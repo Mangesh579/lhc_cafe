@@ -17,6 +17,7 @@ import { ssfToDeposit, payrollStatus } from "./payroll";
 import { reviewMonth } from "./monthClose";
 import { computeDay } from "../routes/cash";
 import { netDaily } from "../routes/opcosting";
+import { logger } from "./logger";
 
 export type OwnerRole = "admin" | "accountant" | "supervisor" | "head_barista";
 export const OWNER_ROLES: OwnerRole[] = ["admin", "accountant", "supervisor", "head_barista"];
@@ -131,78 +132,97 @@ async function stock(today: string) {
 type Item = { code: string; level: "red" | "amber" | "info"; text: string; link: string };
 const daysTo = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
 
-async function attention(role: OwnerRole, today: string): Promise<Item[]> {
+// 8-fix: each section and each attention item is built on its own. A failure is logged with its name, that section comes
+// back as { error: true } (an item is skipped), and the admin sees "Part of this view could not be loaded: <name>".
+async function safely<T>(failed: string[], label: string, fn: () => Promise<T>): Promise<T | { error: true }> {
+  try { return await fn(); }
+  catch (err) { logger.error({ err, section: label }, "owner view: a section failed"); failed.push(label); return { error: true }; }
+}
+
+async function attention(role: OwnerRole, today: string, failed: string[]): Promise<Item[]> {
   const out: Item[] = [];
+  const item = (label: string, fn: () => Promise<void>) => safely(failed, label, fn);
   const money = MONEY.includes(role);
   const s: any = await ledgerSettings(db);
   const bm = bsYearMonthOf(today), cur = bsMonthRange(bm.year, bm.month);
   const lm = bm.month === 1 ? { year: bm.year - 1, month: 12 } : { year: bm.year, month: bm.month - 1 }, last = bsMonthRange(lm.year, lm.month);
   const due25 = adOfBs(bm.year, bm.month, 25), due15 = adOfBs(bm.year, bm.month, 15);
   if (money) {
-    // A1 days not posted (from the ledger start to yesterday)
-    const yday = addDays(today, -1);
-    if (s.startDate <= yday) {
+    await item("days not posted", async () => { // A1, from the ledger start to yesterday
+      const yday = addDays(today, -1);
+      if (s.startDate > yday) return;
       const [np] = await rows(sql`SELECT count(*)::int AS n, min(d)::text AS first FROM generate_series(${s.startDate}::date, ${yday}::date, '1 day') d WHERE NOT EXISTS (SELECT 1 FROM posting_days p WHERE p.day = d::date)`);
       if (Number(np?.n) > 0) out.push({ code: "A1", level: Number(np.n) > 2 ? "red" : "amber", text: `${np.n} day(s) not posted, from ${String(np.first).slice(0, 10)}`, link: "/chart-of-accounts?tab=post" });
-    }
-    // A2 problems acknowledged on the last 7 posted days
-    const [pp] = await rows(sql`SELECT count(*)::int AS n FROM posting_days WHERE day >= ${addDays(today, -7)} AND problems IS NOT NULL AND problems NOT IN ('[]', '')`);
-    if (Number(pp?.n) > 0) out.push({ code: "A2", level: "info", text: `${pp.n} posted day(s) this week had problems to review`, link: "/chart-of-accounts?tab=post" });
-    // A3 the last ended month is not closed (its blockers, cached)
-    const [closed] = await rows(sql`SELECT 1 AS y FROM period_closes WHERE bs_year = ${lm.year} AND bs_month = ${lm.month} AND status = 'closed' LIMIT 1`);
-    if (!closed && last.toDay >= s.startDate) {
+    });
+    await item("posting problems", async () => { // A2
+      const [pp] = await rows(sql`SELECT count(*)::int AS n FROM posting_days WHERE day >= ${addDays(today, -7)} AND problems IS NOT NULL AND problems NOT IN ('[]', '')`);
+      if (Number(pp?.n) > 0) out.push({ code: "A2", level: "info", text: `${pp.n} posted day(s) this week had problems to review`, link: "/chart-of-accounts?tab=post" });
+    });
+    await item("month close", async () => { // A3, the last ended month (its blockers, cached)
+      const [closed] = await rows(sql`SELECT 1 AS y FROM period_closes WHERE bs_year = ${lm.year} AND bs_month = ${lm.month} AND status = 'closed' LIMIT 1`);
+      if (closed || last.toDay < s.startDate) return;
       const mb = await cached(slowCache, `month:${lm.year}-${lm.month}`, 600000, async () => (await reviewMonth(lm.year, lm.month)).blockers as string[]);
       out.push({ code: "A3", level: "amber", text: `${last.label} is not closed${mb.length ? `: ${mb[0]}` : " (ready to close)"}`, link: "/chart-of-accounts?tab=close" });
-    }
-    // A4 TDS certificates missing (5c)
-    const [tc] = await rows(sql`SELECT count(*)::int AS n FROM customer_receipts WHERE status = 'active' AND tds_amount > 0 AND (tds_reference IS NULL OR tds_reference = '')`);
-    if (Number(tc?.n) > 0) out.push({ code: "A4", level: "info", text: `${tc.n} receipt(s) with TDS are waiting for the certificate`, link: "/reports?tab=tdsr" });
-    // A5 TDS, A6 VAT, A7 SSF for last month, with the days to their due day in this month
-    const tds = await cached(slowCache, `tds:${lm.year}-${lm.month}`, 600000, () => tdsToDeposit(lm.year, lm.month));
-    if (tds.toDeposit > 0.004) out.push({ code: "A5", level: daysTo(today, due25) <= 5 ? "red" : "amber", text: `TDS for ${last.label} to deposit: Rs. ${tds.toDeposit.toFixed(2)}, due ${bsLabel(due25)} (${daysTo(today, due25)} days)`, link: "/chart-of-accounts?tab=taxes" });
-    if (s.vatEnabled && last.toDay >= (s.vatStartDate ?? "9999")) {
+    });
+    await item("TDS certificates", async () => { // A4 (5c)
+      const [tc] = await rows(sql`SELECT count(*)::int AS n FROM customer_receipts WHERE status = 'active' AND tds_amount > 0 AND (tds_reference IS NULL OR tds_reference = '')`);
+      if (Number(tc?.n) > 0) out.push({ code: "A4", level: "info", text: `${tc.n} receipt(s) with TDS are waiting for the certificate`, link: "/reports?tab=tdsr" });
+    });
+    await item("TDS to deposit", async () => { // A5
+      const tds = await cached(slowCache, `tds:${lm.year}-${lm.month}`, 600000, () => tdsToDeposit(lm.year, lm.month));
+      if (tds.toDeposit > 0.004) out.push({ code: "A5", level: daysTo(today, due25) <= 5 ? "red" : "amber", text: `TDS for ${last.label} to deposit: Rs. ${tds.toDeposit.toFixed(2)}, due ${bsLabel(due25)} (${daysTo(today, due25)} days)`, link: "/chart-of-accounts?tab=taxes" });
+    });
+    await item("VAT return", async () => { // A6
+      if (!s.vatEnabled || last.toDay < (s.vatStartDate ?? "9999")) return;
       const [vf] = await rows(sql`SELECT 1 AS y FROM tax_payments WHERE kind = 'vat_payment' AND status = 'active' AND bs_year = ${lm.year} AND bs_month = ${lm.month} LIMIT 1`);
       if (!vf) out.push({ code: "A6", level: daysTo(today, due25) <= 5 ? "red" : "amber", text: `VAT return for ${last.label} not filed, due ${bsLabel(due25)} (${daysTo(today, due25)} days)`, link: "/reports?tab=vat" });
-    }
-    const ssf = await cached(slowCache, `ssf:${lm.year}-${lm.month}`, 600000, () => ssfToDeposit(lm.year, lm.month));
-    if (ssf.toDeposit > 0.004) out.push({ code: "A7", level: daysTo(today, due15) <= 3 ? "red" : "amber", text: `SSF for ${last.label} to deposit, due ${bsLabel(due15)}`, link: "/payroll" });
-    // A8 payroll: last month not done, or this month ends within 3 days (a yes or no, never a person's pay)
-    const pl = await payrollStatus(lm.year, lm.month), pc = await payrollStatus(bm.year, bm.month);
-    if (!pl.done && last.toDay >= s.startDate) out.push({ code: "A8", level: "red", text: `The payroll for ${pl.label} is not approved`, link: "/payroll" });
-    else if (!pc.done && daysTo(today, cur.toDay) <= 3) out.push({ code: "A8", level: "amber", text: `The payroll for ${pc.label} is not approved yet (the month ends ${bsLabel(cur.toDay)})`, link: "/payroll" });
-    // A9 money waiting: advances not set against an invoice, credit invoices more than 30 days old
-    const ow = await cached(slowCache, "owed", 600000, owedToLhc);
-    if (ow.unallocated > 0.004) out.push({ code: "A9", level: "info", text: `Rs. ${ow.unallocated.toFixed(2)} received but not set against an invoice (advances or released fees)`, link: "/receivables" });
-    if (ow.oldestDue && daysTo(ow.oldestDue, today) > 30) out.push({ code: "A9", level: "amber", text: `A credit invoice is more than 30 days past due (since ${ow.oldestDue})`, link: "/receivables" });
-    // A11 rates not confirmed, A12 opening balances
-    const [un] = await rows(sql`SELECT
-      (SELECT count(*) FROM tds_types WHERE active AND confirmed_at IS NULL) +
-      (SELECT count(*) FROM tax_rates WHERE confirmed_at IS NULL AND ${s.vatEnabled ? sql`true` : sql`false`}) +
-      (SELECT CASE WHEN EXISTS (SELECT 1 FROM employees WHERE status = 'active') THEN (SELECT count(*) FROM payroll_rules WHERE confirmed_at IS NULL AND value IS NOT NULL) + (SELECT count(*) FROM income_tax_slabs WHERE confirmed_at IS NULL) ELSE 0 END) AS n`);
-    const recvRate = s.tdsReceivableRateConfirmedAt ? 0 : 1;
-    if (Number(un?.n) + recvRate > 0) out.push({ code: "A11", level: "info", text: `${Number(un.n) + recvRate} tax or payroll rate(s) are not confirmed by the accountant (UNVERIFIED)`, link: "/chart-of-accounts?tab=taxes" });
+    });
+    await item("SSF to deposit", async () => { // A7
+      const ssf = await cached(slowCache, `ssf:${lm.year}-${lm.month}`, 600000, () => ssfToDeposit(lm.year, lm.month));
+      if (ssf.toDeposit > 0.004) out.push({ code: "A7", level: daysTo(today, due15) <= 3 ? "red" : "amber", text: `SSF for ${last.label} to deposit, due ${bsLabel(due15)}`, link: "/payroll" });
+    });
+    await item("payroll", async () => { // A8: a yes or no, never a person's pay
+      const pl = await payrollStatus(lm.year, lm.month), pc = await payrollStatus(bm.year, bm.month);
+      if (!pl.done && last.toDay >= s.startDate) out.push({ code: "A8", level: "red", text: `The payroll for ${pl.label} is not approved`, link: "/payroll" });
+      else if (!pc.done && daysTo(today, cur.toDay) <= 3) out.push({ code: "A8", level: "amber", text: `The payroll for ${pc.label} is not approved yet (the month ends ${bsLabel(cur.toDay)})`, link: "/payroll" });
+    });
+    await item("money waiting", async () => { // A9
+      const ow = await cached(slowCache, "owed", 600000, owedToLhc);
+      if (ow.unallocated > 0.004) out.push({ code: "A9", level: "info", text: `Rs. ${ow.unallocated.toFixed(2)} received but not set against an invoice (advances or released fees)`, link: "/receivables" });
+      if (ow.oldestDue && daysTo(ow.oldestDue, today) > 30) out.push({ code: "A9", level: "amber", text: `A credit invoice is more than 30 days past due (since ${ow.oldestDue})`, link: "/receivables" });
+    });
+    await item("rates not confirmed", async () => { // A11
+      const [un] = await rows(sql`SELECT
+        (SELECT count(*) FROM tds_types WHERE active AND confirmed_at IS NULL) +
+        (SELECT count(*) FROM tax_rates WHERE confirmed_at IS NULL AND ${s.vatEnabled ? sql`true` : sql`false`}) +
+        (SELECT CASE WHEN EXISTS (SELECT 1 FROM employees WHERE status = 'active') THEN (SELECT count(*) FROM payroll_rules WHERE confirmed_at IS NULL AND value IS NOT NULL) + (SELECT count(*) FROM income_tax_slabs WHERE confirmed_at IS NULL) ELSE 0 END) AS n`);
+      const n = Number(un?.n) + (s.tdsReceivableRateConfirmedAt ? 0 : 1);
+      if (n > 0) out.push({ code: "A11", level: "info", text: `${n} tax or payroll rate(s) are not confirmed by the accountant (UNVERIFIED)`, link: "/chart-of-accounts?tab=taxes" });
+    });
     if (s.openingStatus !== "confirmed") out.push({ code: "A12", level: "red", text: "The opening balances are not confirmed", link: "/chart-of-accounts?tab=opening" });
-    // A16 and A17: card and QR days not settled (older than 2 days); Sulimha's machines older than 7 days
-    const st = await cached(slowCache, "settle", 600000, () => unsettled(today));
-    if (st.own > 0) out.push({ code: "A16", level: "amber", text: `${st.own} card or QR day(s) not settled (older than 2 days)`, link: "/settlements" });
-    if (st.sulimha > 0) out.push({ code: "A17", level: "amber", text: `Sulimha Durbar has not transferred ${st.sulimha} day(s) of card money (older than 7 days)`, link: "/settlements" });
+    await item("settlements", async () => { // A16 and A17
+      const st = await cached(slowCache, "settle", 600000, () => unsettled(today));
+      if (st.own > 0) out.push({ code: "A16", level: "amber", text: `${st.own} card or QR day(s) not settled (older than 2 days)`, link: "/settlements" });
+      if (st.sulimha > 0) out.push({ code: "A17", level: "amber", text: `Sulimha Durbar has not transferred ${st.sulimha} day(s) of card money (older than 7 days)`, link: "/settlements" });
+    });
   }
-  // A10 fee instalments overdue (admin, accountant, head barista)
-  if (money || role === "head_barista") {
+  if (money || role === "head_barista") await item("fees overdue", async () => { // A10
     const f = await cached(slowCache, "fees", 600000, () => feesDue(today));
     if (f.overdue > 0.004) out.push({ code: "A10", level: "amber", text: `Course fees overdue: Rs. ${f.overdue.toFixed(2)}`, link: "/school" });
-  }
-  // A13 the drawer, A14 low stock (admin, accountant, supervisor)
+  });
   if (role !== "head_barista") {
-    const [open] = await rows(sql`SELECT count(*)::int AS n, min(day)::text AS first FROM cash_days WHERE status = 'open' AND day < ${today}`);
-    if (Number(open?.n) > 0) out.push({ code: "A13", level: "red", text: `${open.n} drawer day(s) before today not closed, from ${String(open.first).slice(0, 10)}`, link: "/cash-drawer" });
-    const [diff] = await rows(sql`SELECT count(*)::int AS n FROM cash_days WHERE status = 'closed' AND day >= ${addDays(today, -7)} AND abs(COALESCE(difference, 0)) >= 0.005`);
-    if (Number(diff?.n) > 0) out.push({ code: "A13", level: "amber", text: `${diff.n} drawer close(s) this week had a difference`, link: "/cash-drawer" });
-    const [low] = await rows(sql`SELECT count(*)::int AS n FROM inventory_items WHERE min_stock_level IS NOT NULL AND current_stock < min_stock_level`);
-    if (Number(low?.n) > 0) out.push({ code: "A14", level: "info", text: `${low.n} ingredient(s) below their minimum stock`, link: "/inventory" });
+    await item("drawer", async () => { // A13
+      const [open] = await rows(sql`SELECT count(*)::int AS n, min(day)::text AS first FROM cash_days WHERE status = 'open' AND day < ${today}`);
+      if (Number(open?.n) > 0) out.push({ code: "A13", level: "red", text: `${open.n} drawer day(s) before today not closed, from ${String(open.first).slice(0, 10)}`, link: "/cash-drawer" });
+      const [diff] = await rows(sql`SELECT count(*)::int AS n FROM cash_days WHERE status = 'closed' AND day >= ${addDays(today, -7)} AND abs(COALESCE(difference, 0)) >= 0.005`);
+      if (Number(diff?.n) > 0) out.push({ code: "A13", level: "amber", text: `${diff.n} drawer close(s) this week had a difference`, link: "/cash-drawer" });
+    });
+    await item("low stock", async () => { // A14
+      const [low] = await rows(sql`SELECT count(*)::int AS n FROM inventory_items WHERE min_stock_level IS NOT NULL AND current_stock < min_stock_level`);
+      if (Number(low?.n) > 0) out.push({ code: "A14", level: "info", text: `${low.n} ingredient(s) below their minimum stock`, link: "/inventory" });
+    });
   }
-  // A15 the backup (owner only): a stamp the nightly backup writes (BACKUP_STAMP_PATH)
-  if (role === "admin") {
+  if (role === "admin") { // A15 the backup (owner only)
     const b = backupStamp();
     if (!b.at) out.push({ code: "A15", level: "info", text: "Check that last night's backup reached Google Drive (no backup stamp is set up yet)", link: "" });
     else if (Date.now() - b.at.getTime() > 26 * 3600000) out.push({ code: "A15", level: "red", text: `The last backup was ${Math.round((Date.now() - b.at.getTime()) / 3600000)} hours ago`, link: "" });
@@ -241,28 +261,33 @@ async function unsettled(today: string) {
 // ── the summary of one role class ──
 async function build(role: OwnerRole) {
   const now = new Date(), today = nepalDay(now);
+  const failed: string[] = [];
+  const part = <T>(label: string, fn: () => Promise<T>) => safely(failed, label, fn);
   const s: any = await ledgerSettings(db);
   const [pu] = await rows(sql`SELECT max(day)::text AS d FROM posting_days`);
   const postedUpTo = pu?.d ? String(pu.d).slice(0, 10) : null;
   const money = MONEY.includes(role);
   const out: Record<string, unknown> = { role, asOf: now.toISOString(), day: today, dayBs: bsLabel(today) };
-  out.today = await todaySoFar(now);
-  out.drawer = await drawerNow(today);
-  out.stock = await cached(slowCache, `stock:${today}`, 600000, () => stock(today));
+  out.today = await part("today so far", () => todaySoFar(now));
+  out.drawer = await part("cash drawer", () => drawerNow(today));
+  out.stock = await part("stock", () => cached(slowCache, `stock:${today}`, 600000, () => stock(today)));
   if (money) {
-    out.banks = await banks(postedUpTo);
-    out.owedToLhc = await cached(slowCache, "owed", 600000, owedToLhc);
-    out.lhcOwes = await cached(slowCache, `owes:${today}`, 600000, () => lhcOwes(today));
-    out.rooms = await rooms(today);
-    out.profit = await cached(slowCache, `profit:${today}`, 120000, async () => {
+    out.banks = await part("banks", () => banks(postedUpTo));
+    out.owedToLhc = await part("owed to LHC", () => cached(slowCache, "owed", 600000, owedToLhc));
+    out.lhcOwes = await part("LHC owes", () => cached(slowCache, `owes:${today}`, 600000, () => lhcOwes(today)));
+    out.rooms = await part("rooms", () => rooms(today));
+    out.profit = await part("profit estimate", () => cached(slowCache, `profit:${today}`, 120000, async () => {
       const p = await netDaily(dayRangeUtc(today).from, now);
       return { revenue: round2(p.net.revenue), profit: round2(p.net.profit), marginPct: p.net.marginPct == null ? null : round2(p.net.marginPct), orders: p.net.orders, excludedOrders: p.net.excludedOrders, overheadAvailable: p.overhead.available };
-    });
+    }));
     out.ledger = { postedUpTo, postedUpToBs: postedUpTo ? bsLabel(postedUpTo) : null, startDate: s.startDate };
   }
-  if (money || role === "head_barista") out.school = await cached(slowCache, `school:${today}`, 600000, () => school(today));
+  if (money || role === "head_barista") out.school = await part("school", () => cached(slowCache, `school:${today}`, 600000, () => school(today)));
   if (role === "admin") out.backup = { at: backupStamp().at?.toISOString() ?? null };
-  out.attention = await attention(role, today);
+  const att = await part("needs attention", () => attention(role, today, failed));
+  const list: Item[] = Array.isArray(att) ? att : [];
+  if (role === "admin" && failed.length) list.unshift({ code: "A0", level: "red", text: `Part of this view could not be loaded: ${failed.join(", ")}`, link: "" });
+  out.attention = list;
   return out;
 }
 

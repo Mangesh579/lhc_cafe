@@ -2970,3 +2970,25 @@ Plan: docs/specs/step8-owner-live-view.md (approved as recommended). As built: s
 ### Decisions
 - **The /loyalty/me query form** is still accepted for one release, so phones with the old page keep working (spec 10, deviation from 8).
 - **"Not selling"** is a server setting (OWNER_STALE_DAYS), not a screen setting.
+
+## 2026-11-29 (n): 8-fix, one broken part never breaks the owner view
+- **The change** (lib/owner.ts): build() and attention() run each section and each "needs attention" item through safely(label, fn). A failure:
+  - logs the real error on the server with the section name ("owner view: a section failed");
+  - returns that section as `{ error: true }`, or skips that item;
+  - adds a red "Part of this view could not be loaded: <names>" item (code A0), for the admin only.
+  - The rest of the summary still loads.
+- **The Owner page** shows "Could not load this part" in the card of a failed section instead of breaking the page.
+- **Files:** artifacts/api-server/src/lib/owner.ts, artifacts/lhc-cafe/src/pages/owner.tsx, artifacts/api-server/src/__tests__/owner8.test.ts.
+- **Migration:** none.
+- **Tests** (owner8, 2 new):
+  - **A broken section:** with the stock table renamed for the test:
+    - the admin's summary is 200 with stock `{ error: true }`, today, owed, drawer and the other items still there, and the notice "Part of this view could not be loaded: stock, low stock";
+    - the supervisor gets 200 with stock `{ error: true }` and no notice;
+    - after the table is back, no notice.
+  - **A5 to A8 and A10 against a real database:** VAT on from 2026-12-16, two employees (one in SSF), and a batch that started on 10 Jan with its fee unpaid.
+    - A8 shows "The payroll for Poush 2083 is not approved".
+    - After the rules are confirmed and the payroll approved, A8 is gone and these show: A5 "TDS for Poush 2083 to deposit: Rs. 200.00" (the SSF member's first slab is waived), A6 the VAT return not filed, A7 SSF to deposit, A10 fees overdue.
+    - School shows 1 batch running. The head barista sees only A10.
+    - The supervisor sees none of these and no employee name.
+- **Results:** `pnpm test` 65 files, 659 tests pass; typecheck clean for api-server and lhc-cafe.
+
