@@ -1,4 +1,6 @@
 import { Router } from "express";
+import { feeAllocationsTable, feeInvoicesTable } from "@workspace/db";
+import { feeInvoices, validateFeeAllocations } from "../lib/school";
 import type { Response } from "express";
 import { db, customerReceiptsTable, receiptAllocationsTable, loyaltyCustomersTable, ordersTable, orderItemsTable, menuItemsTable, creditNotesTable, creditNoteItemsTable, creditSettingsTable, orderPaymentsTable, roomStaysTable } from "@workspace/db";
 import { and, eq, gte, lte, desc, inArray, sql } from "drizzle-orm";
@@ -50,8 +52,11 @@ async function receiptsWithAllocations(where: any) {
     amount: receiptAllocationsTable.amount, invoiceNumber: ordersTable.invoiceNumber,
   }).from(receiptAllocationsTable).leftJoin(ordersTable, eq(receiptAllocationsTable.orderId, ordersTable.id))
     .where(inArray(receiptAllocationsTable.receiptId, ids)).orderBy(receiptAllocationsTable.id) : [];
+  const feeAllocs = ids.length ? await db.select({ id: feeAllocationsTable.id, receiptId: feeAllocationsTable.receiptId, feeInvoiceId: feeAllocationsTable.feeInvoiceId, amount: feeAllocationsTable.amount, invoiceNumber: feeInvoicesTable.invoiceNo })
+    .from(feeAllocationsTable).leftJoin(feeInvoicesTable, eq(feeInvoicesTable.id, feeAllocationsTable.feeInvoiceId)).where(inArray(feeAllocationsTable.receiptId, ids)).orderBy(feeAllocationsTable.id) : [];
   return rows.map(r => {
-    const mine = allocs.filter(a => a.receiptId === r.id).map(a => ({ ...a, amount: round2(num(a.amount)) }));
+    const mine = [...allocs.filter(a => a.receiptId === r.id).map(a => ({ ...a, amount: round2(num(a.amount)) })),
+      ...feeAllocs.filter(a => a.receiptId === r.id).map(a => ({ id: -a.id, receiptId: a.receiptId, orderId: null as number | null, feeInvoiceId: a.feeInvoiceId, invoiceNumber: a.invoiceNumber, amount: round2(num(a.amount)) }))];
     const amount = round2(num(r.amount)), tdsAmount = round2(num(r.tdsAmount));
     const settled = round2(amount + tdsAmount); // 5c: the money received plus the TDS the customer withheld
     const allocated = round2(mine.reduce((s, a) => s + a.amount, 0));
@@ -79,6 +84,8 @@ router.get("/receivables/customers/:id", authenticate, async (req: AuthRequest, 
   const items = [
     ...notes.filter(n => n.status === "active").map(n => ({ day: n.noteDate, t: new Date(n.createdAt).toISOString(), type: "credit_note", ref: n.noteNo, orderId: n.orderId,
       description: `Credit note on ${n.invoiceNumber ?? `order #${n.orderId}`}: ${n.reason}`, debit: 0, credit: n.total })),
+    ...(await feeInvoices({ customerId: id })).map(f => ({ day: f.day, t: `${f.day}T00:00:00.000Z`, type: "fee_invoice", ref: f.taxInvoiceNo ?? f.invoiceNumber, orderId: null,
+      description: `Course fee${f.batch ? ` · ${f.batch}` : ""}${f.studentName && f.studentName !== customer.name ? ` · student ${f.studentName}` : ""}`, debit: f.total, credit: 0 })),
     ...invoices.map(i => ({ day: i.day, t: i.at, type: "invoice", ref: i.invoiceNumber ?? `Order #${i.orderId}`, orderId: i.orderId, description: `${i.creditAmount < i.billTotal ? `Credit sale (part of a Rs. ${i.billTotal.toFixed(2)} bill)` : "Credit sale"}${i.stayText ? ` · ${i.stayText}` : ""}`, debit: i.creditAmount, credit: 0 })),
     ...receipts.filter(r => r.status === "active").map(r => ({ day: r.receiptDate, t: new Date(r.createdAt).toISOString(), type: "receipt", ref: r.voucherNo, orderId: null, description: `Receipt (${r.modeLabel})${r.tdsAmount > 0 ? ` (TDS withheld Rs. ${r.tdsAmount.toFixed(2)})` : ""}${r.reference ? ` · ${r.reference}` : ""}`, debit: 0, credit: r.settled })),
   ].sort((a, b) => a.day.localeCompare(b.day) || a.t.localeCompare(b.t));
@@ -91,6 +98,7 @@ router.get("/receivables/customers/:id", authenticate, async (req: AuthRequest, 
   res.json({
     customer: { id: customer.id, name: customer.name, phone: customer.phone, pan: customer.pan ?? null, kind: customer.kind, creditLimit: customer.creditLimit != null ? num(customer.creditLimit) : null, creditDays: customer.creditDays },
     balance: balance ?? null, invoices, receipts, notes, ledger, ...(await creditDefaults()),
+    feeInvoices: await feeInvoices({ customerId: id }), // 6a: course fee invoices billed to this customer
     tds: { fiscalYearFrom: fyFrom, withheld: round2(fyTds.reduce((s, r) => s + r.tdsAmount, 0)), receipts: fyTds.length, waitingForCertificate: fyTds.filter(r => r.waitingForCertificate).length },
   });
 });
@@ -164,7 +172,10 @@ router.get("/receivables/open-invoices", authenticate, async (req: AuthRequest, 
   if (!can(req, res, VIEW_ROLES)) return;
   const customerId = Number(req.query.customerId);
   const all = await creditInvoices(Number.isInteger(customerId) && customerId > 0 ? { customerId } : {});
-  res.json(all.filter(i => i.outstanding > 0));
+  const fees = (await feeInvoices(Number.isInteger(customerId) && customerId > 0 ? { customerId } : {})).filter(f => f.outstanding > 0.004)
+    .map(f => ({ kind: "fee", feeInvoiceId: f.feeInvoiceId, orderId: null, invoiceNumber: f.taxInvoiceNo ?? f.invoiceNumber, customerId: f.customerId, customerName: f.customerName, day: f.day,
+      billTotal: f.total, vatAmount: f.vatAmount, outstanding: f.outstanding, dueDate: f.dueDate ?? f.day, daysOverdue: f.daysOverdue, stayText: f.batch ? `Course fee · ${f.batch}` : "Course fee" }));
+  res.json([...all.filter(i => i.outstanding > 0), ...fees]);
 });
 
 // ── Receipt vouchers (RV) ──
@@ -189,6 +200,15 @@ router.get("/receipts/:id", authenticate, async (req: AuthRequest, res: Response
 async function lockCustomer(tx: any, customerId: number) {
   const r = await tx.execute(sql`SELECT id FROM loyalty_customers WHERE id = ${customerId} FOR UPDATE`);
   if (!(r.rows ?? r).length) throw new HttpError(400, "Receipts and credit notes are only for customers on the loyalty list.");
+}
+
+// 6a: a receipt's allocations: [{ orderId, amount }] for cafe invoices and [{ feeInvoiceId, amount }] for fee invoices
+function splitAllocations(input: unknown): { orders: unknown; fees: unknown[] } {
+  if (!Array.isArray(input)) return { orders: input, fees: [] };
+  return { orders: input.filter((a: any) => a?.feeInvoiceId == null), fees: input.filter((a: any) => a?.feeInvoiceId != null) };
+}
+async function openFeeMap(tx: any, customerId: number) {
+  return new Map((await feeInvoices({ customerId }, tx)).filter(f => f.outstanding > 0.004).map(f => [f.feeInvoiceId, { customerId: f.customerId, outstanding: f.outstanding }]));
 }
 
 async function openInvoiceMap(tx: any, customerId: number) {
@@ -221,9 +241,13 @@ router.post("/receipts", authenticate, async (req: AuthRequest, res: Response): 
   try {
     const id = await db.transaction(async (tx) => {
       await lockCustomer(tx, customerId);
-      const v = validateAllocations(b.allocations, round2(amount + Math.max(0, tds)), customerId, await openInvoiceMap(tx, customerId));
+      const split = splitAllocations(b.allocations);
+      const v = validateAllocations(split.orders, round2(amount + Math.max(0, tds)), customerId, await openInvoiceMap(tx, customerId));
       if ("error" in v) throw new HttpError(400, v.error);
-      const tdsError = receiptTdsError(mode, tds, v.total);
+      const fv = validateFeeAllocations(split.fees, customerId, await openFeeMap(tx, customerId));
+      if ("error" in fv) throw new HttpError(400, fv.error);
+      if (round2(v.total + fv.total) - round2(amount + Math.max(0, tds)) >= 0.005) throw new HttpError(400, `Allocations (Rs. ${round2(v.total + fv.total).toFixed(2)}) are more than the receipt (Rs. ${round2(amount + Math.max(0, tds)).toFixed(2)}).`);
+      const tdsError = receiptTdsError(mode, tds, round2(v.total + fv.total));
       if (tdsError) throw new HttpError(400, tdsError);
       const voucherNo = await nextVoucherNumber(tx, "RV");
       const [row] = await tx.insert(customerReceiptsTable).values({
@@ -233,6 +257,7 @@ router.post("/receipts", authenticate, async (req: AuthRequest, res: Response): 
       }).returning();
       for (const a of v.allocations) await tx.insert(receiptAllocationsTable).values({ receiptId: row.id, orderId: a.orderId, amount: String(a.amount), createdBy: user });
       for (const a of v.allocations) await syncLoyaltyForOrder(tx, a.orderId, `Points for Rs. ${a.amount.toFixed(2)} paid by ${voucherNo}`, user);
+      for (const a of fv.allocations) await tx.insert(feeAllocationsTable).values({ receiptId: row.id, feeInvoiceId: a.feeInvoiceId, amount: String(a.amount), createdBy: user }); // 6a: no points on fees
       return row.id;
     });
     const [r] = await receiptsWithAllocations(eq(customerReceiptsTable.id, id));
@@ -255,10 +280,16 @@ router.post("/receipts/:id/allocate", authenticate, async (req: AuthRequest, res
       if (rc.status !== "active") throw new HttpError(400, "This receipt is void.");
       await lockCustomer(tx, rc.customerId);
       const [done] = await tx.select({ s: sql<string>`COALESCE(SUM(${receiptAllocationsTable.amount}), 0)` }).from(receiptAllocationsTable).where(eq(receiptAllocationsTable.receiptId, id));
-      const available = round2(num(rc.amount) + num(rc.tdsAmount) - num(done?.s)); // 5c: money + TDS
-      const v = validateAllocations(req.body?.allocations, available, rc.customerId, await openInvoiceMap(tx, rc.customerId));
+      const [doneFee] = await tx.select({ s: sql<string>`COALESCE(SUM(${feeAllocationsTable.amount}), 0)` }).from(feeAllocationsTable).where(eq(feeAllocationsTable.receiptId, id));
+      const available = round2(num(rc.amount) + num(rc.tdsAmount) - num(done?.s) - num(doneFee?.s)); // 5c: money + TDS; 6a: fee allocations too
+      const split = splitAllocations(req.body?.allocations);
+      const v = validateAllocations(split.orders, available, rc.customerId, await openInvoiceMap(tx, rc.customerId));
       if ("error" in v) throw new HttpError(400, v.error);
-      if (v.allocations.length === 0) throw new HttpError(400, "Enter an amount for at least one invoice.");
+      const fv = validateFeeAllocations(split.fees, rc.customerId, await openFeeMap(tx, rc.customerId));
+      if ("error" in fv) throw new HttpError(400, fv.error);
+      if (v.allocations.length + fv.allocations.length === 0) throw new HttpError(400, "Enter an amount for at least one invoice.");
+      if (round2(v.total + fv.total) - available >= 0.005) throw new HttpError(400, `Allocations (Rs. ${round2(v.total + fv.total).toFixed(2)}) are more than the receipt has left (Rs. ${available.toFixed(2)}).`);
+      for (const a of fv.allocations) await tx.insert(feeAllocationsTable).values({ receiptId: id, feeInvoiceId: a.feeInvoiceId, amount: String(a.amount), createdBy: user });
       for (const a of v.allocations) await tx.insert(receiptAllocationsTable).values({ receiptId: id, orderId: a.orderId, amount: String(a.amount), createdBy: user });
       for (const a of v.allocations) await syncLoyaltyForOrder(tx, a.orderId, `Points for Rs. ${a.amount.toFixed(2)} paid by ${rc.voucherNo}`, user);
     });

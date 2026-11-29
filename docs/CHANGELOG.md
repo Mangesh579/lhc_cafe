@@ -2489,3 +2489,69 @@ Plan: docs/specs/step5-vat-tds.md section 18 (approved as recommended); as built
 - **Tests:**
   - `pnpm test`: 59 files, 601 tests pass; typecheck clean; both artifacts build.
   - New: Poush (a credit month) files with Rs 0. Magh is closed with Rs 78 payable: Rs 77.99 is refused with the new message, Rs 78.01 with the old one, and Rs 78 files (output 123.50, input 0).
+
+## 2026-11-29 (z): Step 6a, the barista school: admission, fee invoices and fees (and a voucher numbering fix)
+Plan: docs/specs/step6-course-fees.md (all recommended answers approved 2026-11-28); as built in section 12.
+
+### Delivered
+- **School page** (/school; admin, accountant, supervisor, head barista):
+  - **Courses** (admin, head barista): code, name, fee, length, hours, VAT taxable or exempt (UNVERIFIED), extra charges earned over the course or at the end. A change applies to later admissions.
+  - **Batches** (admin, head barista): the end date defaults to the course length. The dates are fixed once the batch has started (admin, with a reason).
+  - **Admit a student** (admin, supervisor, head barista):
+    - a customer, or a new student (kind 'student');
+    - an optional sponsor who is billed;
+    - the charges, and a discount or scholarship (admin, with a reason);
+    - the instalments (due dates, adding up to the total);
+    - it makes one fee invoice FI-2083/84-00001 (and TI- when taxable with VAT on), and prints it.
+  - **Students:** each enrolment with invoice, paid, owed, overdue and next due. The detail shows the invoice lines, the instalments (paid oldest first) and the receipts.
+- **Fees** are paid in Receivables > Record receipt (and Allocate), set against fee invoices (fee_allocations), with TDS as in 5c. No loyalty points on fees.
+- **Posting** (source fee_invoice, journal FJ): Dr 1300 (who is billed), Cr 2350 (fee before VAT), Cr 2200 (VAT).
+- **Receivables:**
+  - balances, open invoices, overdue, the receivables-as-at checks and the customer ledger count fee invoices;
+  - the customer page lists them;
+  - the 4b statement labels them "Course fee";
+  - the TDS register lists them.
+- **VAT:** taxable fee invoices with TI- numbers are in the tax invoice list (gap check over both) and the VAT return's sales book; exempt ones are in its non-taxable column.
+- **The day's checks:** "Sales for the day" and "VAT for the day (2200)" compare only the sales sources, because a fee invoice or a VAT filing also moves 2200.
+- **Numbering fix (found while building 6a):** posting numbers each journal entry in its voucher type's series. The tax payment journals used type TX, so posting a TDS deposit or a VAT filing took the next TX number and left a gap in the TX vouchers.
+  - Tax payment journals now use TJ, and fee invoice journals FJ (never FI).
+  - Journals already posted keep their TX numbers. The Day Book lists TJ, FJ, and TX as "Tax payments (before 6a)".
+
+### Files
+- **New:**
+  - db/migrations/027_school_fees.sql;
+  - lib/db schema/school.ts;
+  - api-server: lib/school.ts, routes/school.ts, __tests__/school6a.test.ts;
+  - lhc-cafe: pages/school.tsx.
+- **Changed:**
+  - lib/db schema/index.ts;
+  - api-server: lib/postingRules.ts, lib/glPosting.ts, lib/receivables.ts, lib/reports/statements.ts, lib/reports/drilldown.ts, lib/reports/tdsReceivable.ts, lib/reports/taxInvoices.ts, lib/reports/vatReturn.ts, lib/reports/exportDocs.ts, lib/reports/books.ts, routes/receivables.ts, routes/index.ts, __tests__/vatReturn5f.test.ts (the TX numbers checked);
+  - lhc-cafe: App.tsx, components/layout/Sidebar.tsx, pages/receivables.tsx.
+
+### Migration
+- db/migrations/027_school_fees.sql. **Not yet run on the server.** Idempotent (run twice in the tests).
+
+### Tests
+- Run on the dev machine:
+  - `pnpm test`: 60 files, 612 tests pass;
+  - typecheck clean for api-server, lhc-cafe and the libs;
+  - both artifacts build.
+- **No earlier test changed** except one added assertion in vatReturn5f: the TX vouchers are TX-2 and TX-3, with no gap.
+- New, school6a (11):
+  - **Courses:** set up by the admin and head barista (staff, supervisor and accountant get 403); a code check; a duplicate is 409; the batch end date from the length.
+  - **The rules:** the fee and a 10% scholarship (29,000), the discount cap, the default instalment, and the instalments paid oldest first.
+  - **Admission:** a supervisor admits a new student. FI-1 is Rs 32,000, kind 'student'; a second admission is 409; instalments that do not add up are refused.
+  - **A scholarship** needs the admin (403 for a supervisor) and a reason. **A sponsor** is billed; the capacity warning shows.
+  - **The entries:** Dr 1300 32,000 (the student) / Cr 2350, and Dr 1300 30,000 (the sponsor) / Cr 2350.
+  - **A fee paid** by the head barista: over-allocation and another customer's invoice are refused; the balance, open invoices, instalments, receipt and ledger follow; no points and no orders.
+  - **An advance** allocated later. **The sponsor's TDS** (29,550 + 450) settles its invoice, and the TDS register lists FI-3.
+  - **Overdue:** an instalment past its date is overdue (16,000).
+  - **Posted:** the Receivables check agrees; the TB (2350 91,000; 1300 35,000), the 4b statement ("Course fee") and the BS agree.
+  - **VAT on:** a taxable course gets TI-1 and 13% (Dr 1300 11,300 / Cr 2350 10,000 / Cr 2200 1,300); an exempt course is non-taxable in the VAT return; FI numbers stay gap-free across posting; the tax invoice list is gap-free.
+  - **Batch dates and access:** batch dates after the start need the admin and a reason; staff get 403 on every school route; 027 runs twice and allows 'student'.
+- Not run: the screens in a browser; anything against production.
+
+### Decisions and open questions
+- **Supervisors see fee amounts** (they admit, and they already see Receivables). The spec listed amounts for the admin, accountant and head barista.
+- **No correction of a fee invoice until 6c** (credit notes). Check each admission before saving.
+- **For the server:** any TX tax payment vouchers already posted have TX journal numbers between them. The server steps include a query to see whether that happened.

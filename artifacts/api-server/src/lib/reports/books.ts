@@ -15,6 +15,7 @@ export const DAY_BOOK_PAGE = 200, LEDGER_PAGE = 500;
 export const VOUCHER_TYPES: Record<string, string> = {
   SJ: "Sales", RJ: "Receipts", ST: "Settlements", PB: "Purchases", SP: "Supplier payments", CV: "Cash vouchers", DJ: "Debit notes",
   EX: "Expenses", CM: "Cash movements", CC: "Drawer close", CO: "Consumption", SA: "Stock adjustments", JV: "Journal vouchers", OPEN: "Opening",
+  TJ: "Tax payments", TX: "Tax payments (before 6a)", FJ: "Course fees",
 };
 // A posted entry made by a later day's posting says so in its narration (glPosting.postDay): "(corrected: ...)" or "(late: ...)"
 export const KINDS = ["posted", "correction", "late", "reversal", "manual", "opening"] as const;

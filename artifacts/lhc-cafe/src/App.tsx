@@ -21,6 +21,7 @@ import Expenses from "@/pages/expenses";
 import CashDrawer from "@/pages/cash-drawer";
 import Ledgers from "@/pages/ledgers";
 import Receivables from "@/pages/receivables";
+import School from "@/pages/school";
 import Settlements from "@/pages/settlements";
 import Stays from "@/pages/stays";
 import StayFolio from "@/pages/stay-folio";
@@ -112,6 +113,7 @@ function Router() {
         <Route path="/cash-drawer" component={CashDrawer} />
         <Route path="/ledgers" component={Ledgers} />
         <Route path="/receivables" component={Receivables} />
+        <Route path="/school" component={School} />
         <Route path="/settlements" component={Settlements} />
         <Route path="/stays" component={Stays} />
         <Route path="/stays/:id" component={StayFolio} />

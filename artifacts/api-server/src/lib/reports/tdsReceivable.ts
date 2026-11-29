@@ -20,8 +20,9 @@ export async function tdsReceivableReport(year: number, month: number) {
     WHERE r.status = 'active' AND r.tds_amount > 0 AND r.receipt_date BETWEEN ${range.fromDay} AND ${range.toDay}
     ORDER BY c.name, r.receipt_date, r.id`);
   const ids = rc.map(r => Number(r.id));
-  const inv = ids.length ? await rows(sql`SELECT a.receipt_id, COALESCE(o.invoice_number, 'Order #' || o.id) AS invoice FROM receipt_allocations a JOIN orders o ON o.id = a.order_id
-    WHERE a.receipt_id IN (${sql.join(ids.map(i => sql`${i}`), sql`, `)}) ORDER BY a.id`) : [];
+  const idList = sql.join(ids.map(i => sql`${i}`), sql`, `);
+  const inv = ids.length ? await rows(sql`SELECT * FROM (SELECT a.receipt_id, a.id, COALESCE(o.invoice_number, 'Order #' || o.id) AS invoice FROM receipt_allocations a JOIN orders o ON o.id = a.order_id WHERE a.receipt_id IN (${idList})
+    UNION ALL SELECT f.receipt_id, f.id + 1000000000, COALESCE(fi.tax_invoice_no, fi.invoice_no) FROM fee_allocations f JOIN fee_invoices fi ON fi.id = f.fee_invoice_id WHERE f.receipt_id IN (${idList})) x ORDER BY id`) : [];
   const invoicesOf = (id: number) => inv.filter(a => Number(a.receipt_id) === id).map(a => a.invoice as string);
 
   const run = new Map<number, number>();

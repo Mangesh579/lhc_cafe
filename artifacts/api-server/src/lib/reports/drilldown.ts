@@ -29,6 +29,7 @@ export const SOURCE_LINKS: Record<string, { page: string; label: string; path: (
   stock_adjustment: { page: "Inventory", label: "Stock adjustment (Stock Log)", path: () => "/inventory" },
   opening: { page: "Chart of Accounts", label: "Opening balances", path: () => "/chart-of-accounts" },
   tax_payment: { page: "Chart of Accounts", label: "Tax payment (TDS deposit)", path: () => "/chart-of-accounts" },
+  fee_invoice: { page: "School", label: "Fee invoice", path: () => "/school" },
 };
 const MANUAL_LINK = { page: "Chart of Accounts", label: "Journal voucher", path: () => "/chart-of-accounts" };
 export const linkFor = (sourceType: string | null, sourceId: number | null) => {
@@ -131,6 +132,12 @@ export async function sourceDocument(type: string, id: number): Promise<Doc | nu
     case "tax_payment": {
       const t = await one(sql`SELECT * FROM tax_payments WHERE id = ${id}`);
       return t ? { title: `Tax payment ${t.voucher_no}`, fields: [["Kind", t.kind === "tds_deposit" ? "TDS deposit" : "VAT payment"], ["For", `${t.bs_year}-${String(t.bs_month).padStart(2, "0")}`], ["Paid on", dayOf(t.payment_date)], ["Bank", t.bank_account], ["Reference", t.reference], ["Amount", rs(t.amount)], ["Status", t.status], ["Void reason", t.void_reason]] } : null;
+    }
+    case "fee_invoice": {
+      const f = await one(sql`SELECT f.*, c.name AS billed, s.name AS student, b.name AS batch FROM fee_invoices f LEFT JOIN loyalty_customers c ON c.id = f.customer_id
+        LEFT JOIN enrolments e ON e.id = f.enrolment_id LEFT JOIN loyalty_customers s ON s.id = e.customer_id LEFT JOIN course_batches b ON b.id = e.batch_id WHERE f.id = ${id}`);
+      return f ? { title: `Fee invoice ${f.invoice_no}`, fields: [["Date", dayOf(f.invoice_date)], ["Billed to", f.billed], ["Student", f.student], ["Batch", f.batch], ["Tax invoice", f.tax_invoice_no],
+        ["Fee before VAT", rs(f.net)], ["VAT", rs(f.vat_amount)], ["Total", rs(f.total)], ["VAT treatment", f.vat_treatment], ["Status", f.status]] } : null;
     }
     case "consumption": {
       const c = await consumptionView(keyDay(id));

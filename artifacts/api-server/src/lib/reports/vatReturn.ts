@@ -16,8 +16,8 @@ const dayOf = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v)).
 const ndayOf = (col: SQL) => sql`to_char(${col} + interval '345 minutes', 'YYYY-MM-DD')`; // a UTC timestamp's Nepal day
 
 export type BookLine = { kind: string; ref: string; against: string | null; day: string; dayBs: string; party: string | null; pan: string | null; billNo?: string | null;
-  taxable: number; vat: number; total: number; note: string | null };
-const line = (o: Omit<BookLine, "dayBs">): BookLine => ({ ...o, dayBs: bsLabel(o.day), taxable: paisa(o.taxable), vat: paisa(o.vat), total: paisa(o.total) });
+  taxable: number; nonTaxable?: number; vat: number; total: number; note: string | null };
+const line = (o: Omit<BookLine, "dayBs">): BookLine => ({ ...o, dayBs: bsLabel(o.day), taxable: paisa(o.taxable), nonTaxable: paisa(o.nonTaxable ?? 0), vat: paisa(o.vat), total: paisa(o.total) });
 
 export async function salesBook(fromDay: string, toDay: string): Promise<BookLine[]> {
   const inMonth = (d: string) => d >= fromDay && d <= toDay;
@@ -34,6 +34,12 @@ export async function salesBook(fromDay: string, toDay: string): Promise<BookLin
       taxable: nil ? 0 : num(r.taxable_amount), vat: nil ? 0 : num(r.vat_amount), total: nil ? 0 : num(r.total_amount),
       note: cancelledHere ? "cancelled" : r.replaces ? `replaces ${r.replaces} (the VAT stays there)` : null });
   });
+  // 6a: course fee invoices made while VAT was in force: taxable ones with their TI- number, exempt ones as non-taxable sales
+  const fees = await rows(sql`SELECT f.invoice_no, f.tax_invoice_no, f.invoice_date, f.taxable, f.non_taxable, f.vat_amount, f.total, c.name AS buyer, c.pan
+    FROM fee_invoices f LEFT JOIN loyalty_customers c ON c.id = f.customer_id
+    WHERE f.status = 'active' AND (f.vat_rate IS NOT NULL OR f.non_taxable > 0) AND f.invoice_date BETWEEN ${fromDay} AND ${toDay}`);
+  for (const f of fees) out.push(line({ kind: "fee_invoice", ref: f.tax_invoice_no ?? f.invoice_no, against: null, day: dayOf(f.invoice_date), party: f.buyer ?? null, pan: f.pan ?? null,
+    taxable: num(f.taxable), nonTaxable: num(f.non_taxable), vat: num(f.vat_amount), total: num(f.total), note: f.tax_invoice_no ? `course fee ${f.invoice_no}` : `course fee ${f.invoice_no} (exempt)` }));
   // credit notes in the month on tax invoices: item notes always; a cancel only when its invoice is in an earlier month
   const notes = await rows(sql`SELECT n.note_no, n.note_date, n.kind, n.subtotal, n.vat_amount, n.total, o.tax_invoice_no, ${ndayOf(sql`o.tax_invoice_at`)} AS inv_day,
       COALESCE(o.other_party_name, c.name) AS buyer, COALESCE(o.other_party_pan, c.pan) AS pan

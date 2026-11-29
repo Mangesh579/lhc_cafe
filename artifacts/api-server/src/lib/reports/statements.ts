@@ -118,7 +118,7 @@ export async function compareView(p: Period) {
 }
 
 // ── Customer and supplier statements ──
-const KIND_LABEL: Record<string, string> = { order: "Invoice", credit_note: "Credit note", receipt: "Receipt", purchase_bill: "Bill", supplier_payment: "Payment", debit_note: "Debit note", opening: "Opening" };
+const KIND_LABEL: Record<string, string> = { fee_invoice: "Course fee", order: "Invoice", credit_note: "Credit note", receipt: "Receipt", purchase_bill: "Bill", supplier_payment: "Payment", debit_note: "Debit note", opening: "Opening" };
 async function statementLines(code: "1300" | "2100", partyId: number, from: string, to: string, page: number) {
   const gl: any = await generalLedger(code, from, to, code === "1300" ? { customerId: partyId, page } : { supplierId: partyId, page });
   const noteIds = gl.lines.filter((l: any) => l.sourceType === "credit_note").map((l: any) => l.sourceId);

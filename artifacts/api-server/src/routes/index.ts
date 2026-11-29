@@ -21,6 +21,7 @@ import staysRouter from "./stays";
 import glRouter from "./gl";
 import reportsRouter from "./reports";
 import taxesRouter from "./taxes";
+import schoolRouter from "./school";
 import purchasesRouter from "./purchases";
 
 const router: IRouter = Router();
@@ -48,5 +49,6 @@ router.use(staysRouter);
 router.use(glRouter);
 router.use(reportsRouter);
 router.use(taxesRouter);
+router.use(schoolRouter);
 
 export default router;

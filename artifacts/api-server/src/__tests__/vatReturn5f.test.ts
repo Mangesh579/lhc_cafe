@@ -242,6 +242,8 @@ describe("5f-fix: a VAT return is filed for the full payable", () => {
     const ok = await file(78);
     expect(ok.status, JSON.stringify(ok.body)).toBe(201);
     expect(ok.body).toMatchObject({ amount: "78.00", vatOutput: "123.50", vatInput: "0.00" });
+    // 6a-fix: the TX vouchers are gap-free (the journals take their own TJ numbers): Poush TX-1 (voided), Poush again TX-2, Magh TX-3
+    expect([p.body.voucherNo, ok.body.voucherNo]).toEqual(["TX-2083/84-00002", "TX-2083/84-00003"]);
   }, 120000); // posting 25 days
 });
 
