@@ -2753,3 +2753,106 @@ Plan: docs/specs/step6-course-fees.md section 14 (the owner approved it as recom
 
 ## 2026-11-29 (g): Migration 028 recorded as run
 - The owner ran 028_school_corrections.sql on the server. CLAUDE.md and HANDOFF.md updated (moved to "Applied on the server"). Docs only; no code or SQL change.
+
+## 2026-11-29 (h): Step 7, payroll
+Plan: docs/specs/step7-payroll.md. The owner's answers:
+- there could be more staff;
+- monthly pay for everyone;
+- LHC is not registered with the SSF;
+- overtime is priced by LHC, with the rate entered;
+- the rest as recommended.
+
+As built: section 11.
+
+### Delivered
+- **Employees** apart from app logins: department, PAN, tax status, SSF switch (off for everyone), how paid, default OT rate. Salary structures are effective dated (a raise is a new row). Admin only.
+- **A payroll per BS month:**
+  - the draft (admin or accountant) has one payslip per employee, prorated by the days employed less unpaid days;
+  - the payslip carries overtime (hours × LHC's rate), the festival allowance (when chosen), bonus, arrears or recovery, advance recovery, a fine (admin only) and other deductions, each with a reason;
+  - TDS uses the slab table, so 1% while pay is under the first slab, as today;
+  - gratuity 8.33% of the basic is provided, because nobody is in SSF.
+- **Approval and corrections:**
+  - the admin approves only when every rule the payroll uses is confirmed;
+  - the journal posts on the month's last day (PY), and that day cannot post until the payroll is approved or marked "no payroll";
+  - a reopen before the lock reverses and reposts;
+  - after a payment, a correction is an arrears or recovery line next month.
+- **Payments:** by bank or cheque (PV) or from the drawer (CV, counted in the drawer); part payments; never more than owed.
+- **Advances and loans:** from the drawer or a bank, or as an opening advance. They are recovered on the payslips, and can't be voided once recovered.
+- **Deposits:** the TDS deposit limit includes salary TDS. There is a new SSF deposit kind on the tax payment voucher, not used while nobody is in SSF.
+- **Reports:**
+  - the payroll register, TDS on salary and SSF, with Excel and PDF;
+  - the TDS payable report lists salary TDS;
+  - payslip prints;
+  - drill-down for payroll_run, salary_payment and staff_advance.
+- **The rest of the system:**
+  - the P&L places 6010, 6050, 6060 and 6070, and they count in the salaries %;
+  - the Balance Sheet places 2310 and 2330;
+  - menu costing uses approved payroll;
+  - salary expenses are refused from the first payroll month.
+- **Privacy:** every payroll route is admin and accountant only, and other roles get 403.
+
+### Tables
+- **New:** employees, salary_structures, payroll_runs, payslips, staff_advances, salary_payments, payroll_rules (8 rows), income_tax_slabs (2 rows: 2083/84 single and couple, 1% up to 10,00,000).
+- **Changed:**
+  - journal_lines: + employee_id;
+  - tax_payments: the kind check now includes ssf_deposit.
+- **Accounts:** 2310 SSF payable, 2330 Gratuity payable, 6010 Trainer salaries (school), 6050 Employer SSF contribution, 6060 Gratuity, 6070 Staff bonus and festival allowance.
+
+### Files
+- **New:**
+  - db/migrations/029_payroll.sql;
+  - lib/db: src/schema/payroll.ts;
+  - api-server: lib/payroll.ts, lib/payrollRules.ts, lib/reports/payrollReports.ts, routes/payroll.ts, __tests__/payroll7.test.ts;
+  - lhc-cafe: pages/payroll.tsx;
+  - docs/specs/step7-payroll.md.
+- **Changed:**
+  - lib/db: src/schema/index.ts, src/schema/ledger.ts (journal_lines.employee_id);
+  - api-server:
+    - lib/glPosting.ts, glRules.ts, ledger.ts, postingRules.ts, monthClose.ts, opcosting.ts, reportLayout.ts;
+    - lib/reports/drilldown.ts, exportDocs.ts, tdsReport.ts;
+    - routes/cash.ts, expenses.ts, index.ts, taxes.ts;
+  - lhc-cafe: App.tsx, components/layout/Sidebar.tsx, pages/cash-drawer.tsx.
+
+### Migration
+- 029_payroll.sql: NOT yet run on the server. The owner runs it after a backup, before deploy.sh and before pushing to main. It is idempotent: tested twice on PGlite.
+
+### Tests
+- **Run on the dev machine:**
+  - `pnpm test`: 64 files, 645 tests pass;
+  - typecheck clean for api-server, lhc-cafe and lib/db;
+  - both artifacts build.
+- **One earlier test kept unchanged** by adding a journal line's employeeId only when it is set.
+- **New, payroll7 (12):**
+  - **The arithmetic:** the slabs (including the "slabs stop" refusal and the SST waiver), the months left, proration, overtime, gratuity, and SSF for a registered employee.
+  - **Roles:** staff, supervisor and head barista get 403. The accountant cannot add employees or salaries, set a fine, approve, reopen or mark no payroll.
+  - **An advance** from the drawer is counted in the drawer.
+  - **The Poush draft:**
+    - Ram's gross is 23,000 with TDS 230; with 5 OT hours at his rate, the gross is 24,000 and TDS 240; a fine of 100 with a reason makes the net 21,660;
+    - Sita (trainer, transport not taxable) has TDS 300 and net 31,700;
+    - Hari (10 of 30 days) has a basic of 5,000.
+  - **The salary expense** is refused.
+  - **The month end** does not post before approval. Approval is refused until gratuity_rate and the 2083/84 slabs are confirmed.
+  - **The PY entry:**
+    - debits: 6000 29,000, 6010 32,000, 6060 4,581.50;
+    - credits: 2300 58,310, 2250 590, 1350 2,000, 2330 4,581.50, 4200 100.
+    - The TB, P&L and BS agree, and the TDS report lists the salary TDS and agrees with 2250.
+  - **Reopen and approve again** (Hari's overtime 2 h at 250, so TDS 55 and net 5,445): the next day reverses (JV) and reposts. The TB then shows 2300 58,805 and 2250 595.
+  - **Payments:**
+    - PV and CV numbering;
+    - the drawer counts 31,700;
+    - an overpayment is refused (Rs 3,445 still owed);
+    - a reopen is refused once paid;
+    - the register totals.
+  - **Deposits:** the TDS suggestion is 595, and 600 is refused. The SSF deposit is refused because nothing is owed. The SSF report notes that nobody is registered.
+  - **The advance void** is refused once recovered. Magh's month review shows the payroll blocker, which is gone after "no payroll". The drill-down and the six exports work.
+  - **Migration 029** runs twice.
+- **Not run:** the screens in a browser; anything against production.
+
+### Decisions and open questions
+- **Overtime counts as regular pay** in the TDS projection. The festival allowance, bonus and arrears count once.
+- **Fines and other deductions** go to 4200 Other income (the accountant to confirm).
+- **For the accountant to confirm** on Payroll > Rules before the first approval:
+  - gratuity 8.33% (and the festival rule if used);
+  - the 2083/84 slabs, adding the higher slabs and checking the couple slab;
+  - the salary TDS rate.
+- **Gratuity is paid on leaving with a JV** (Dr 2330 / Cr bank). There is no gratuity payout screen.

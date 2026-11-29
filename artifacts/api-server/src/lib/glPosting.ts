@@ -3,7 +3,10 @@
 import { isEarningDay, earnedOnDay, earnedBefore, advanceFeesExpected } from "./feeEarning";
 import { feeRecognitionEntry } from "./postingRules";
 import { feeInvoicesTable, enrolmentsTable, loyaltyCustomersTable as studentsTable, feeCreditNotesTable, feeRefundsTable } from "@workspace/db";
-import { feeInvoiceEntry, feeCreditNoteEntry, feeRefundEntry } from "./postingRules";
+import { feeInvoiceEntry, feeCreditNoteEntry, feeRefundEntry, payrollEntry, salaryPaymentEntry, staffAdvanceEntry } from "./postingRules";
+import { payrollRunsTable, salaryPaymentsTable, staffAdvancesTable, employeesTable } from "@workspace/db";
+import { payrollStatus } from "./payroll";
+import { bsYearMonthOf, bsMonthRange } from "./fiscal";
 import { filedReturns } from "./reports/vatReturn";
 import {
   db, ordersTable, orderItemsTable, menuItemsTable, menuCategoriesTable, creditNotesTable, customerReceiptsTable, settlementsTable,
@@ -26,7 +29,7 @@ import { bsLabel } from "./fiscal";
 
 import { lockOnDay } from "./periodLock";
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
-type SourceType = "order" | "credit_note" | "receipt" | "settlement" | "purchase_bill" | "supplier_payment" | "debit_note" | "expense" | "cash_movement" | "cash_close" | "consumption" | "stock_adjustment" | "tax_payment" | "fee_invoice" | "fee_recognition" | "fee_credit_note" | "fee_refund";
+type SourceType = "order" | "credit_note" | "receipt" | "settlement" | "purchase_bill" | "supplier_payment" | "debit_note" | "expense" | "cash_movement" | "cash_close" | "consumption" | "stock_adjustment" | "tax_payment" | "fee_invoice" | "fee_recognition" | "fee_credit_note" | "fee_refund" | "payroll_run" | "salary_payment" | "staff_advance";
 const keyDay = (k: number) => `${String(k).slice(0, 4)}-${String(k).slice(4, 6)}-${String(k).slice(6, 8)}`;
 export type LateItem = { action: "reverse" | "repost" | "add"; sourceType: string; sourceId: number; sourceRef: string | null; entryId?: number; entryNo?: string; oldLines?: Line[]; draft?: Draft; reason: string };
 
@@ -156,6 +159,22 @@ async function feeRefundSources(where: any) {
   return rows.map(({ f, receiptNo }) => ({ id: f.id, day: f.refundDate, postable: f.status === "active",
     built: feeRefundEntry({ refundId: f.id, voucherNo: f.voucherNo, day: f.refundDate, customerId: f.customerId, amount: round2(num(f.amount)), paidVia: f.paidVia, bankAccount: f.bankAccount ?? null, receiptNo: receiptNo ?? null }) }));
 }
+// Step 7: payroll runs (postable once approved: the frozen journal posts; a reopened run keeps it until approved again),
+// salary payments and staff advances
+async function payrollSources(where: any) {
+  return (await db.select().from(payrollRunsTable).where(where)).map(r => ({ id: r.id, day: r.toDay, postable: !!r.journal,
+    built: payrollEntry({ runId: r.id, label: `${r.bsYear}-${String(r.bsMonth).padStart(2, "0")}`, day: r.toDay, lines: (r.journal ?? null) as any }) }));
+}
+async function salaryPaymentSources(where: any) {
+  const rows = await db.select({ p: salaryPaymentsTable, name: employeesTable.name }).from(salaryPaymentsTable).leftJoin(employeesTable, eq(employeesTable.id, salaryPaymentsTable.employeeId)).where(where);
+  return rows.map(({ p, name }) => ({ id: p.id, day: p.paymentDate, postable: p.status === "active",
+    built: salaryPaymentEntry({ paymentId: p.id, voucherNo: p.voucherNo, day: p.paymentDate, employeeId: p.employeeId, employee: name ?? `employee #${p.employeeId}`, amount: round2(num(p.amount)), paidVia: p.paidVia, bankAccount: p.bankAccount ?? null }) }));
+}
+async function staffAdvanceSources(where: any) {
+  const rows = await db.select({ a: staffAdvancesTable, name: employeesTable.name }).from(staffAdvancesTable).leftJoin(employeesTable, eq(employeesTable.id, staffAdvancesTable.employeeId)).where(where);
+  return rows.map(({ a, name }) => ({ id: a.id, day: a.advanceDate, postable: a.status === "active",
+    built: staffAdvanceEntry({ advanceId: a.id, ref: a.voucherNo ?? `Opening advance #${a.id}`, day: a.advanceDate, employeeId: a.employeeId, employee: name ?? `employee #${a.employeeId}`, amount: round2(num(a.amount)), kind: a.kind, paidVia: a.paidVia ?? null, bankAccount: a.bankAccount ?? null }) }));
+}
 async function movementSources(where: any) {
   return (await db.select().from(cashMovementsTable).where(where)).map(m => ({ id: m.id, day: m.day, postable: m.status === "active",
     built: cashMovementEntry({ movementId: m.id, day: m.day, kind: m.kind, amount: round2(num(m.amount)), bankAccount: (m as any).bankAccount ?? null, accountCode: (m as any).accountCode ?? null, reference: m.reference }) }));
@@ -245,7 +264,7 @@ async function inForceEntries(beforeDay: string) {
   const ids = entries.map(e => e.id);
   const lines = ids.length ? await db.select().from(journalLinesTable).where(inArray(journalLinesTable.entryId, ids)) : [];
   const byEntry = new Map<number, Line[]>();
-  for (const l of lines) byEntry.set(l.entryId, [...(byEntry.get(l.entryId) ?? []), { accountCode: l.accountCode, debit: num(l.debit), credit: num(l.credit), customerId: l.customerId, supplierId: l.supplierId, memo: l.memo }]);
+  for (const l of lines) byEntry.set(l.entryId, [...(byEntry.get(l.entryId) ?? []), { accountCode: l.accountCode, debit: num(l.debit), credit: num(l.credit), customerId: l.customerId, supplierId: l.supplierId, employeeId: l.employeeId, memo: l.memo }]);
   const map = new Map<string, { id: number; entryNo: string; lines: Line[] }>();
   for (const e of entries) map.set(`${e.sourceType}:${e.sourceId}`, { id: e.id, entryNo: e.entryNo, lines: byEntry.get(e.id) ?? [] });
   return map;
@@ -283,6 +302,9 @@ async function docs3c(fromDay: string, toDay: string, onlyUnposted: boolean) {
   for (const t of await taxPaymentSources(and(eq(taxPaymentsTable.status, "active"), gte(taxPaymentsTable.paymentDate, fromDay), lte(taxPaymentsTable.paymentDate, toDay), ne("tax_payment", taxPaymentsTable.id)))) out.push({ type: "tax_payment", ...t });
   for (const f of await feeInvoiceSources(and(eq(feeInvoicesTable.status, "active"), gte(feeInvoicesTable.invoiceDate, fromDay), lte(feeInvoicesTable.invoiceDate, toDay), ne("fee_invoice", feeInvoicesTable.id)))) out.push({ type: "fee_invoice", ...f });
   for (const n of await feeNoteSources(and(eq(feeCreditNotesTable.status, "active"), gte(feeCreditNotesTable.noteDate, fromDay), lte(feeCreditNotesTable.noteDate, toDay), ne("fee_credit_note", feeCreditNotesTable.id)))) out.push({ type: "fee_credit_note", ...n });
+  for (const p of await payrollSources(and(sql`${payrollRunsTable.journal} IS NOT NULL`, gte(payrollRunsTable.toDay, fromDay), lte(payrollRunsTable.toDay, toDay), ne("payroll_run", payrollRunsTable.id)))) out.push({ type: "payroll_run", ...p });
+  for (const p of await salaryPaymentSources(and(eq(salaryPaymentsTable.status, "active"), gte(salaryPaymentsTable.paymentDate, fromDay), lte(salaryPaymentsTable.paymentDate, toDay), ne("salary_payment", salaryPaymentsTable.id)))) out.push({ type: "salary_payment", ...p });
+  for (const a of await staffAdvanceSources(and(eq(staffAdvancesTable.status, "active"), gte(staffAdvancesTable.advanceDate, fromDay), lte(staffAdvancesTable.advanceDate, toDay), ne("staff_advance", staffAdvancesTable.id)))) out.push({ type: "staff_advance", ...a });
   for (const r of await feeRefundSources(and(eq(feeRefundsTable.status, "active"), gte(feeRefundsTable.refundDate, fromDay), lte(feeRefundsTable.refundDate, toDay), ne("fee_refund", feeRefundsTable.id)))) out.push({ type: "fee_refund", ...r });
   for (const a of await adjustmentSources(and(gte(inventoryLogsTable.createdAt, dayRangeUtc(fromDay).from), lte(inventoryLogsTable.createdAt, dayRangeUtc(toDay).to), ne("stock_adjustment", inventoryLogsTable.id)))) out.push({ type: "stock_adjustment", ...a });
   return out;
@@ -326,6 +348,9 @@ async function currentOf(keys: { type: string; id: number }[], opts: { vatEnable
   const tp = ids("tax_payment"); if (tp.length) for (const s of await taxPaymentSources(inArray(taxPaymentsTable.id, tp))) out.set(`tax_payment:${s.id}`, s);
   const fi = ids("fee_invoice"); if (fi.length) for (const s of await feeInvoiceSources(inArray(feeInvoicesTable.id, fi))) out.set(`fee_invoice:${s.id}`, s);
   const fc = ids("fee_credit_note"); if (fc.length) for (const s of await feeNoteSources(inArray(feeCreditNotesTable.id, fc))) out.set(`fee_credit_note:${s.id}`, s);
+  const pr = ids("payroll_run"); if (pr.length) for (const s of await payrollSources(inArray(payrollRunsTable.id, pr))) out.set(`payroll_run:${s.id}`, s);
+  const sp2 = ids("salary_payment"); if (sp2.length) for (const s of await salaryPaymentSources(inArray(salaryPaymentsTable.id, sp2))) out.set(`salary_payment:${s.id}`, s);
+  const sa = ids("staff_advance"); if (sa.length) for (const s of await staffAdvanceSources(inArray(staffAdvancesTable.id, sa))) out.set(`staff_advance:${s.id}`, s);
   const fd = ids("fee_refund"); if (fd.length) for (const s of await feeRefundSources(inArray(feeRefundsTable.id, fd))) out.set(`fee_refund:${s.id}`, s);
   for (const k of ids("consumption")) out.set(`consumption:${k}`, { postable: true, built: await consumptionFor(keyDay(k), opts.reissued) });
   return out;
@@ -406,6 +431,9 @@ export async function reviewDay(day: string, opts_: { preview?: boolean } = {}) 
   if (posted) blockers.push(`${day} is already posted.`);
   if (day < settings.startDate) blockers.push(`The ledger starts on ${settings.startDate} (${bsLabel(settings.startDate)}). Nothing before it posts.`);
   if (day >= today) blockers.push("A day is posted the next day, once it has ended.");
+  // step 7: the last day of a BS month posts only once that month's payroll is approved (or marked "no payroll")
+  { const bm = bsYearMonthOf(day);
+    if (bsMonthRange(bm.year, bm.month).toDay === day) { const ps = await payrollStatus(bm.year, bm.month); if (!ps.done) blockers.push(`The payroll for ${ps.label} is not approved yet (Payroll page). Approve it, or mark the month "no payroll".`); } }
   if (day > settings.startDate) {
     const [prev] = await db.select().from(postingDaysTable).where(eq(postingDaysTable.day, addDays(day, -1)));
     if (!prev) blockers.push(`Days post in date order: post ${addDays(day, -1)} first.`);

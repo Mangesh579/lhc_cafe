@@ -4,7 +4,7 @@
 import { round2 } from "./payments";
 
 export type Problem = { level: "fix" | "ack"; code: string; message: string; ref?: string | null };
-export type Line = { accountCode: string; debit: number; credit: number; customerId?: number | null; supplierId?: number | null; memo?: string | null };
+export type Line = { accountCode: string; debit: number; credit: number; customerId?: number | null; supplierId?: number | null; employeeId?: number | null; memo?: string | null };
 export type Draft = { voucherType: string; narration: string; sourceType: string; sourceId: number; sourceRef: string | null; date: string; lines: Line[] };
 export type Built = { entry: Draft | null; problems: Problem[] };
 
@@ -141,7 +141,7 @@ export function settlementEntry(s: SettlementSource): Built {
 
 // Two line sets are the same entry (to tell whether a posted source changed)
 export function sameLines(a: Line[], b: Line[]): boolean {
-  const key = (ls: Line[]) => ls.map(l => `${l.accountCode}|${l.customerId ?? ""}|${l.supplierId ?? ""}|${round2(l.debit).toFixed(2)}|${round2(l.credit).toFixed(2)}`).sort().join(";");
+  const key = (ls: Line[]) => ls.map(l => `${l.accountCode}|${l.customerId ?? ""}|${l.supplierId ?? ""}|${l.employeeId ?? ""}|${round2(l.debit).toFixed(2)}|${round2(l.credit).toFixed(2)}`).sort().join(";");
   return key(a) === key(b);
 }
 
@@ -327,12 +327,46 @@ export function taxPaymentEntry(t: TaxPaymentSource): Built {
     return { entry: { voucherType: "TJ", narration: `${t.voucherNo}: VAT return for ${t.bsLabel}${t.reference ? ` (${t.reference})` : ""}`, sourceType: "tax_payment", sourceId: t.paymentId, sourceRef: t.voucherNo, date: t.day,
       lines: tidy([{ accountCode: OUTPUT_VAT, debit: round2(used + paid), credit: 0 }, ...(used > 0 ? [{ accountCode: "1450", debit: 0, credit: used }] : []), ...(paid > 0 ? [{ accountCode: bank, debit: 0, credit: paid }] : [])]) }, problems: [] };
   }
+  // step 7: an SSF deposit clears 2310 SSF payable from the bank
+  if (t.kind === "ssf_deposit") {
+    const s = round2(t.amount);
+    if (s < 0.005) return { entry: null, problems: [] };
+    return { entry: { voucherType: "TJ", narration: `${t.voucherNo}: SSF deposit for ${t.bsLabel}${t.reference ? ` (${t.reference})` : ""}`, sourceType: "tax_payment", sourceId: t.paymentId, sourceRef: t.voucherNo, date: t.day,
+      lines: [{ accountCode: "2310", debit: s, credit: 0 }, { accountCode: bank, debit: 0, credit: s }] }, problems: [] };
+  }
   if (t.kind !== "tds_deposit") return { entry: null, problems: [{ level: "fix", code: "tax_payment_kind", message: `${t.voucherNo}: an unknown tax payment kind ${t.kind}.`, ref: t.voucherNo }] };
   const a = round2(t.amount);
   if (a < 0.005) return { entry: null, problems: [] };
   // 6a-fix: the journal's own type TJ (the TX series belongs to the tax payment vouchers and stays gap-free)
   return { entry: { voucherType: "TJ", narration: `${t.voucherNo}: TDS deposit for ${t.bsLabel}${t.reference ? ` (${t.reference})` : ""}`, sourceType: "tax_payment", sourceId: t.paymentId, sourceRef: t.voucherNo, date: t.day,
     lines: [{ accountCode: TDS_PAYABLE, debit: a, credit: 0 }, { accountCode: bank, debit: 0, credit: a }] }, problems: [] };
+}
+
+// Step 7: the payroll of a BS month (journal PY), dated its last day, from the lines frozen at the last approval
+export function payrollEntry(p: { runId: number; label: string; day: string; lines: Line[] | null }): Built {
+  if (!p.lines || !p.lines.length) return { entry: null, problems: [] };
+  const lines = p.lines.map(l => ({ accountCode: l.accountCode, debit: round2(l.debit), credit: round2(l.credit), employeeId: l.employeeId ?? null, memo: l.memo ?? null }));
+  if (!balanced(lines)) return { entry: null, problems: [{ level: "fix", code: "payroll", message: `Payroll ${p.label}: the journal does not balance.`, ref: `Payroll ${p.label}` }] };
+  return { entry: { voucherType: "PY", narration: `Payroll ${p.label}`, sourceType: "payroll_run", sourceId: p.runId, sourceRef: `Payroll ${p.label}`, date: p.day, lines }, problems: [] };
+}
+
+// Step 7: a salary paid (journal PP): Dr 2300 the employee / Cr 1100 (drawer) or the bank
+export function salaryPaymentEntry(s: { paymentId: number; voucherNo: string; day: string; employeeId: number; employee: string; amount: number; paidVia: string; bankAccount: string | null }): Built {
+  const credit = s.paidVia === "drawer" ? CASH : BANK_ACCOUNT[s.bankAccount ?? ""];
+  if (!credit) return { entry: null, problems: [{ level: "fix", code: "salary_payment_bank", message: `${s.voucherNo}: no bank recorded.`, ref: s.voucherNo }] };
+  const a = round2(s.amount);
+  if (a < 0.005) return { entry: null, problems: [] };
+  return { entry: { voucherType: "PP", narration: `${s.voucherNo}: salary paid to ${s.employee}`, sourceType: "salary_payment", sourceId: s.paymentId, sourceRef: s.voucherNo, date: s.day,
+    lines: [{ accountCode: "2300", debit: a, credit: 0, employeeId: s.employeeId }, { accountCode: credit, debit: 0, credit: a }] }, problems: [] };
+}
+
+// Step 7: a staff advance (journal AD): Dr 1350 the employee / Cr 1100, the bank, or 3050 for an opening advance
+export function staffAdvanceEntry(s: { advanceId: number; ref: string; day: string; employeeId: number; employee: string; amount: number; kind: string; paidVia: string | null; bankAccount: string | null }): Built {
+  const credit = s.kind === "opening" ? "3050" : s.paidVia === "drawer" ? CASH : BANK_ACCOUNT[s.bankAccount ?? ""];
+  if (!credit) return { entry: null, problems: [{ level: "fix", code: "staff_advance_bank", message: `${s.ref}: no bank recorded.`, ref: s.ref }] };
+  const a = round2(s.amount);
+  return { entry: { voucherType: "AD", narration: `${s.ref}: ${s.kind === "opening" ? "opening advance" : "advance"} to ${s.employee}`, sourceType: "staff_advance", sourceId: s.advanceId, sourceRef: s.ref, date: s.day,
+    lines: [{ accountCode: "1350", debit: a, credit: 0, employeeId: s.employeeId }, { accountCode: credit, debit: 0, credit: a }] }, problems: [] };
 }
 
 export type MovementSource = { movementId: number; day: string; kind: string; amount: number; bankAccount: string | null; accountCode: string | null; reference: string | null };

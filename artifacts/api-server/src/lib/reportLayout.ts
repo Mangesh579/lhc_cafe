@@ -18,7 +18,7 @@ export const PL_LAYOUT: { revenue: Item[]; deductions: Item[]; costOfSales: Item
   deductions: [["4950", "Less: Discounts allowed"], ["4900", "Less: Sales returns (credit notes)"]],
   costOfSales: [["5000", "Ingredient consumption - Food"], ["5010", "Ingredient consumption - Beverage"], ["5200", "Complimentary (NC) cost"], ["5100", "Waste and spoilage"],
     ["5150", "Stock adjustment"], ["5300", "Other direct costs (operating consumables)"]],
-  operating: [["6000", null], ["6100", null], ["6200", null], ["6300", null], ["6400", null], ["6500", null], ["6600", null], ["6700", null], ["6800", null],
+  operating: [["6000", null], ["6010", null, true], ["6050", null, true], ["6060", null, true], ["6070", null, true], ["6100", null], ["6200", null], ["6300", null], ["6400", null], ["6500", null], ["6600", null], ["6700", null], ["6800", null],
     ["7000", null], ["7050", "Cash short/(over)"], ["7100", null], ["7110", null, true]],
   otherIncome: [["4200", "Other income"]],
 };
@@ -69,7 +69,8 @@ export const amountOf = (rows: Row[], key: string) => rows.find(r => r.key === k
 const pct = (a: number, b: number) => (b ? r2((a / b) * 100) : null);
 // Key ratios (owner, question 8): GP %, food cost % (5000/4000), beverage cost % (5010/4010), salaries % (6000), prime cost %
 export function keyRatios(rows: Row[]) {
-  const ns = amountOf(rows, "netSales"), cos = amountOf(rows, "costOfSales"), sal = amountOf(rows, "6000");
+  // step 7: salaries are 6000 plus the payroll accounts (trainers, employer SSF, gratuity, bonus)
+  const ns = amountOf(rows, "netSales"), cos = amountOf(rows, "costOfSales"), sal = ["6000", "6010", "6050", "6060", "6070"].reduce((t, c) => t + amountOf(rows, c), 0);
   return [
     { key: "gpPct", label: "Gross profit %", value: pct(amountOf(rows, "grossProfit"), ns), better: "up" as const },
     { key: "foodCostPct", label: "Food cost % (5000 / 4000)", value: pct(amountOf(rows, "5000"), amountOf(rows, "4000")), better: "down" as const },
@@ -85,7 +86,7 @@ export type BsInput = { balances: Sums; accounts: Account[]; customers: number[]
 export const BS_LAYOUT = {
   current: ["1100", "1200", "1210", "1250", "1260", "1270", "1280", "AR", "SUPPLIER_ADV", "1350", "1400", "1410", "1450", "1460"],
   nonCurrent: ["1600"],
-  liabilities: ["AP", "CUSTOMER_ADV", "2200", "2250", "2270", "2300", "2350"],
+  liabilities: ["AP", "CUSTOMER_ADV", "2200", "2250", "2270", "2300", "2310", "2330", "2350"],
   equity: ["3000", "3100", "3050", "RE", "CYP"],
 };
 // accounts the special rows cover (1300, 2100, 2360, 3200)

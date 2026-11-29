@@ -1,4 +1,5 @@
 import express, { Router } from "express";
+import { salaryExpenseError, payrollStart, SALARY_EXPENSE_CATEGORY } from "../lib/payroll";
 import type { Response } from "express";
 import fs from "fs";
 import path from "path";
@@ -138,14 +139,20 @@ router.post("/expenses/copy-recurring", authenticate, requireAdminOrAccountant, 
   const have = new Set(existing.map(sig));
 
   // step 3d: every date the copy would write must be open (all or nothing)
+  // step 7: salaries from the first payroll month are paid through payroll, so those rows are not copied
+  const payrollFrom = await payrollStart();
+  const dayIn = (r: any) => `${toMonth}-${String(Math.min(parseInt(r.expenseDate.slice(8, 10), 10), dst.days)).padStart(2, "0")}`;
+  const salaryRow = (r: any) => r.category === SALARY_EXPENSE_CATEGORY && !!payrollFrom && dayIn(r) >= payrollFrom;
   for (const r of source) {
     if (r.inventoryItemId != null || have.has(sig(r))) continue;
+    if (salaryRow(r)) continue;
     const d = `${toMonth}-${String(Math.min(parseInt(r.expenseDate.slice(8, 10), 10), dst.days)).padStart(2, "0")}`;
     if (!(await lockGuard(res, d, `A copied recurring expense (${r.category})`))) return;
   }
   let copied = 0;
   for (const r of source) {
     if (r.inventoryItemId != null || have.has(sig(r))) continue;
+    if (salaryRow(r)) continue;
     const day = Math.min(parseInt(r.expenseDate.slice(8, 10), 10), dst.days);
     const [row] = await db.insert(expensesTable).values({
       expenseDate: `${toMonth}-${String(day).padStart(2, "0")}`, type: r.type, category: r.category, subcategory: r.subcategory,
@@ -167,6 +174,7 @@ router.post("/expenses", authenticate, requireAdminOrAccountant, async (req: Aut
   if (!(amount > 0)) { res.status(400).json({ error: "Enter an amount above 0." }); return; }
   if (!isDate(b.expenseDate)) { res.status(400).json({ error: "A valid date is required." }); return; }
   if (!(await lockGuard(res, b.expenseDate, "This expense"))) return;
+  { const sal = await salaryExpenseError(b.category, b.expenseDate); if (sal) { res.status(400).json({ error: sal }); return; } } // step 7
   if (b.paymentMethod === "cash" && b.paidFromDrawer && await isDrawerClosed(b.expenseDate)) { res.status(400).json({ error: "That day's cash drawer is already closed." }); return; }
   const bankAccount = bankFor(b.paymentMethod, b.bankAccount);
   if (bankAccount === false) { res.status(400).json({ error: "Choose the bank it was paid from: Nabil or HBL." }); return; }
@@ -211,6 +219,8 @@ router.patch("/expenses/:id", authenticate, requireAdminOrAccountant, async (req
   if (ex.status === "void") { res.status(400).json({ error: "A voided expense can't be edited." }); return; }
   if (!(await lockGuard(res, ex.expenseDate, "This expense"))) return;
   if (isDate(req.body?.expenseDate) && req.body.expenseDate !== ex.expenseDate && !(await lockGuard(res, req.body.expenseDate, "The new date of this expense"))) return;
+  { const sal = await salaryExpenseError(req.body?.category ?? ex.category, isDate(req.body?.expenseDate) ? req.body.expenseDate : ex.expenseDate);
+    if (sal && (req.body?.category !== undefined || req.body?.expenseDate !== undefined)) { res.status(400).json({ error: sal }); return; } } // step 7
 
   const b = req.body ?? {};
   const user = req.user?.username ?? "user";

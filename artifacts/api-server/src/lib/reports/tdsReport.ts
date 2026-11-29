@@ -21,7 +21,13 @@ export async function tdsLines(year: number, month: number) {
   const sp = await rows(sql`SELECT p.id, p.payment_date AS day, p.voucher_no AS voucher, s.name AS supplier_name, s.pan, p.tds_type, p.tds_rate, p.tds_amount, p.amount, t.label, t.confirmed_at
     FROM supplier_payments p JOIN suppliers s ON s.id = p.supplier_id LEFT JOIN tds_types t ON t.code = p.tds_type
     WHERE p.status = 'active' AND p.tds_type IS NOT NULL AND p.payment_date BETWEEN ${r.fromDay} AND ${r.toDay} ORDER BY p.payment_date, p.id`);
+  // step 7: TDS on salary from the approved payroll of the month (one line per payslip, dated the month end)
+  const ps = await rows(sql`SELECT p.id, r.to_day AS day, r.bs_year, r.bs_month, e.name, e.pan, p.taxable, p.tds, t.confirmed_at
+    FROM payslips p JOIN payroll_runs r ON r.id = p.run_id JOIN employees e ON e.id = p.employee_id LEFT JOIN tds_types t ON t.code = 'salary'
+    WHERE r.status = 'approved' AND p.tds > 0 AND r.to_day BETWEEN ${r.fromDay} AND ${r.toDay} ORDER BY e.name, p.id`);
   const out = [
+    ...ps.map(x => ({ source: "payslip" as const, id: Number(x.id), day: dayOf(x.day), voucher: `Payroll ${x.bs_year}-${String(x.bs_month).padStart(2, "0")}`, payee: x.name as string, pan: x.pan, type: "salary", typeLabel: "Salary",
+      gross: paisa(num(x.taxable)), rate: num(x.taxable) > 0 ? Math.round((num(x.tds) / num(x.taxable)) * 100000) / 1000 : null, tds: paisa(num(x.tds)), confirmed: true })),
     ...ex.map(x => ({ source: "expense" as const, id: Number(x.id), day: dayOf(x.day), voucher: x.voucher, payee: x.supplier_name ?? x.vendor ?? "(no name)", pan: x.pan, type: x.tds_type, typeLabel: x.label ?? x.tds_type,
       gross: paisa(num(x.amount)), rate: x.tds_rate == null ? null : num(x.tds_rate), tds: paisa(num(x.tds_amount)), confirmed: !!x.confirmed_at })),
     ...sp.map(x => ({ source: "supplier_payment" as const, id: Number(x.id), day: dayOf(x.day), voucher: x.voucher, payee: x.supplier_name, pan: x.pan, type: x.tds_type, typeLabel: x.label ?? x.tds_type,

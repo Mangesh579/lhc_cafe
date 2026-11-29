@@ -34,6 +34,9 @@ export const SOURCE_LINKS: Record<string, { page: string; label: string; path: (
   fee_recognition: { page: "Reports", label: "Course fees earned", path: (id) => `/reports?tab=advance&at=${keyDay(id)}` },
   fee_credit_note: { page: "School", label: "Fee credit note", path: () => "/school" },
   fee_refund: { page: "School", label: "Fee refund", path: () => "/school" },
+  payroll_run: { page: "Payroll", label: "Payroll of the month", path: (id) => `/payroll?run=${id}` },
+  salary_payment: { page: "Payroll", label: "Salary payment", path: () => "/payroll" },
+  staff_advance: { page: "Payroll", label: "Staff advance", path: () => "/payroll" },
 };
 const MANUAL_LINK = { page: "Chart of Accounts", label: "Journal voucher", path: () => "/chart-of-accounts" };
 export const linkFor = (sourceType: string | null, sourceId: number | null) => {
@@ -152,6 +155,22 @@ export async function sourceDocument(type: string, id: number): Promise<Doc | nu
       const r = await one(sql`SELECT f.*, r.voucher_no AS receipt_no, c.name AS customer FROM fee_refunds f LEFT JOIN customer_receipts r ON r.id = f.receipt_id LEFT JOIN loyalty_customers c ON c.id = f.customer_id WHERE f.id = ${id}`);
       return r ? { title: `Fee refund ${r.voucher_no}`, fields: [["Date", dayOf(r.refund_date)], ["To", r.customer], ["From receipt", r.receipt_no], ["Amount", rs(r.amount)],
         ["Paid", r.paid_via === "drawer" ? `From the drawer (${r.cv_no ?? ""})` : `${r.paid_via} (${r.bank_account ?? ""})`], ["Reference", r.reference], ["Reason", r.reason], ["By", r.created_by], ["Status", r.status], ["Void reason", r.void_reason]] } : null;
+    }
+    case "payroll_run": {
+      const r = await one(sql`SELECT r.*, (SELECT count(*) FROM payslips p WHERE p.run_id = r.id) AS n, (SELECT COALESCE(sum(gross), 0) FROM payslips p WHERE p.run_id = r.id) AS gross,
+        (SELECT COALESCE(sum(net), 0) FROM payslips p WHERE p.run_id = r.id) AS net, (SELECT COALESCE(sum(tds), 0) FROM payslips p WHERE p.run_id = r.id) AS tds FROM payroll_runs r WHERE r.id = ${id}`);
+      return r ? { title: `Payroll ${r.bs_year}-${String(r.bs_month).padStart(2, "0")}`, fields: [["From", dayOf(r.from_day)], ["To", dayOf(r.to_day)], ["Status", r.status], ["Payslips", Number(r.n)],
+        ["Gross pay", rs(r.gross)], ["TDS", rs(r.tds)], ["Net pay", rs(r.net)], ["Approved by", r.approved_by], ["Approved at", at(r.approved_at)], ["Note", r.note]] } : null;
+    }
+    case "salary_payment": {
+      const p = await one(sql`SELECT p.*, e.name FROM salary_payments p LEFT JOIN employees e ON e.id = p.employee_id WHERE p.id = ${id}`);
+      return p ? { title: `Salary payment ${p.voucher_no}`, fields: [["Date", dayOf(p.payment_date)], ["Employee", p.name], ["Amount", rs(p.amount)], ["Paid", p.paid_via === "drawer" ? "From the drawer" : `${p.paid_via} (${p.bank_account ?? ""})`],
+        ["Reference", p.reference], ["By", p.created_by], ["Status", p.status], ["Void reason", p.void_reason]] } : null;
+    }
+    case "staff_advance": {
+      const a = await one(sql`SELECT a.*, e.name FROM staff_advances a LEFT JOIN employees e ON e.id = a.employee_id WHERE a.id = ${id}`);
+      return a ? { title: `Staff advance ${a.voucher_no ?? `#${id} (opening)`}`, fields: [["Date", dayOf(a.advance_date)], ["Employee", a.name], ["Kind", a.kind], ["Amount", rs(a.amount)], ["Monthly instalment", rs(a.instalment)],
+        ["Paid", a.paid_via ? (a.paid_via === "drawer" ? "From the drawer" : `${a.paid_via} (${a.bank_account ?? ""})`) : "Opening balance"], ["Reason", a.reason], ["Status", a.status], ["Void reason", a.void_reason]] } : null;
     }
     case "fee_recognition": {
       const day = keyDay(id);

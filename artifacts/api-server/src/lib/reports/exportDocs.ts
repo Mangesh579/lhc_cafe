@@ -428,7 +428,47 @@ async function batchFeesDoc(q: Record<string, any>): Promise<ReportDoc> {
       { key: "fee", label: "Fee", type: "money" }, { key: "discount", label: "Discount", type: "money" }, { key: "credited", label: "Credited", type: "money" }, { key: "paid", label: "Paid", type: "money" }, { key: "owed", label: "Owed", type: "money" }, { key: "earned", label: "Earned", type: "money" }] }] };
 }
 
+// Step 7: the payroll reports (admin and accountant; ?month=2083-09)
+const payMonth = (q: Record<string, any>) => { const m = String(q.month ?? "").match(/^(\d{4})-(\d{1,2})$/); if (!m || +m[2] < 1 || +m[2] > 12) throw new ExportError(400, "Choose the BS month (?month=2083-09)."); return { y: +m[1], m: +m[2] }; };
+const payBase = (title: string, fileReport: string, mm: { y: number; m: number }, label: string, pdfRows: number) => ({ title, fileReport, filePeriod: `${mm.y}-${String(mm.m).padStart(2, "0")}`, periodText: label,
+  postedText: "Payroll figures (approved payslips)", warning: null, orientation: "landscape" as const, zero: "dash" as const, pdfRows });
+async function payrollRegisterDoc(q: Record<string, any>): Promise<ReportDoc> {
+  const mm = payMonth(q);
+  const { payrollRegister } = await import("./payrollReports");
+  const r = await payrollRegister(mm.y, mm.m);
+  const cols: [string, string][] = [["gross", "Gross"], ["ssfEmployee", "SSF (staff)"], ["tds", "TDS"], ["advanceRecovery", "Advance"], ["fine", "Fine"], ["otherDeduction", "Other"], ["net", "Net"], ["ssfEmployer", "SSF (LHC)"], ["gratuity", "Gratuity"], ["paid", "Paid"]];
+  const rows: XRow[] = [...r.list.map(l => ({ cells: { code: l.code, name: l.name, department: l.department, days: `${l.daysEmployed - l.unpaidDays}/${l.daysInMonth}`, ...Object.fromEntries(cols.map(([k]) => [k, l[k]])) } })),
+    ...r.departments.map(d => ({ style: "subtotal" as const, cells: { name: `${d.department} (${d.count})`, gross: d.gross, net: d.net } })),
+    { style: "total" as const, cells: { name: "Total", ...Object.fromEntries(cols.map(([k]) => [k, r.totals[k]])) } }];
+  return { ...payBase("Payroll register", "PayrollRegister", mm, `${r.label} (${bsWithAd(r.from)} to ${bsWithAd(r.to)})`, rows.length),
+    extraLines: [r.run ? `Status: ${r.run.status}${r.run.approvedBy ? `, approved by ${r.run.approvedBy}` : ""}` : "No payroll for this month", `Staff cost (gross + SSF (LHC) + gratuity): Rs. ${money(r.cost)}`],
+    sections: [{ title: "Payslips", rows, columns: [{ key: "code", label: "Code", type: "text", width: 8 }, { key: "name", label: "Employee", type: "text", width: 22 }, { key: "department", label: "Department", type: "text", width: 11 },
+      { key: "days", label: "Days", type: "text", width: 7 }, ...cols.map(([key, label]) => ({ key, label, type: "money" as const }))] }] };
+}
+async function salaryTdsDoc(q: Record<string, any>): Promise<ReportDoc> {
+  const mm = payMonth(q);
+  const { salaryTds } = await import("./payrollReports");
+  const r = await salaryTds(mm.y, mm.m);
+  const rows: XRow[] = [...r.list.map(l => ({ cells: { code: l.code, name: l.name, pan: l.pan ?? "(no PAN)", taxable: l.taxable, tds: l.tds, ytdTaxable: l.ytdTaxable, ytdTds: l.ytdTds } })),
+    { style: "total" as const, cells: { name: "Total", taxable: r.totals.taxable, tds: r.totals.tds } }];
+  return { ...payBase("TDS on salary", "SalaryTDS", mm, `${r.label} (fiscal year ${r.fiscalYear})`, rows.length), extraLines: [r.deposit.note, r.due.text],
+    sections: [{ title: "Each employee", rows, columns: [{ key: "code", label: "Code", type: "text", width: 8 }, { key: "name", label: "Employee", type: "text", width: 24 }, { key: "pan", label: "PAN", type: "text", width: 12 },
+      { key: "taxable", label: "Taxable this month", type: "money" }, { key: "tds", label: "TDS this month", type: "money" }, { key: "ytdTaxable", label: "Taxable this year", type: "money" }, { key: "ytdTds", label: "TDS this year", type: "money" }] }] };
+}
+async function ssfDoc(q: Record<string, any>): Promise<ReportDoc> {
+  const mm = payMonth(q);
+  const { ssfReport } = await import("./payrollReports");
+  const r = await ssfReport(mm.y, mm.m);
+  const rows: XRow[] = [...r.list.map(l => ({ cells: { code: l.code, name: l.name, ssfNo: l.ssfNo ?? "", base: l.base, employee: l.employee, employer: l.employer, total: l.total } })),
+    { style: "total" as const, cells: { name: "Total", base: r.totals.base, employee: r.totals.employee, employer: r.totals.employer, total: r.totals.total } }];
+  return { ...payBase("SSF contributions", "SSF", mm, r.label, rows.length),
+    extraLines: [...(r.note ? [r.note] : []), `Deposited Rs. ${money(r.deposited)} · still to deposit Rs. ${money(r.toDeposit)}`, r.due.text],
+    sections: [{ title: "Each employee in SSF", rows, columns: [{ key: "code", label: "Code", type: "text", width: 8 }, { key: "name", label: "Employee", type: "text", width: 24 }, { key: "ssfNo", label: "SSF number", type: "text", width: 14 },
+      { key: "base", label: "Base (basic)", type: "money" }, { key: "employee", label: "Employee share", type: "money" }, { key: "employer", label: "Employer share", type: "money" }, { key: "total", label: "Total", type: "money" }] }] };
+}
+
 export const EXPORTS: Record<string, (q: Record<string, any>) => Promise<ReportDoc>> = {
+  "payroll-register": payrollRegisterDoc, "salary-tds": salaryTdsDoc, ssf: ssfDoc,
   "fees-due": feesDueDoc, "fees-collected": feesCollectedDoc, "batch-fees": batchFeesDoc,
   "tds-payable": tdsPayableDoc,
   "advance-course-fees": advanceFeesDoc,

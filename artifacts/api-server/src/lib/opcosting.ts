@@ -74,6 +74,10 @@ async function loadCostingContextFresh(): Promise<CostingContext> {
 
   const ex = await db.select().from(expensesTable).where(and(eq(expensesTable.status, "active"), eq(expensesTable.type, "indirect")));
   const indirect = ex.map(e => ({ expenseDate: e.expenseDate, category: e.category, amount: parseFloat(String(e.amount)), isRecurring: e.isRecurring }));
+  // step 7: approved payroll is the salary cost from its month on (gross plus employer SSF and gratuity), dated the month end
+  const pay = ((await db.execute(sql`SELECT r.to_day, COALESCE(sum(p.gross + p.ssf_employer + p.gratuity), 0) AS n FROM payroll_runs r JOIN payslips p ON p.run_id = r.id
+    WHERE r.journal IS NOT NULL GROUP BY r.id, r.to_day`)) as any).rows;
+  for (const r of pay) indirect.push({ expenseDate: String(r.to_day instanceof Date ? r.to_day.toISOString() : r.to_day).slice(0, 10), category: SALARY_CATEGORY, amount: parseFloat(String(r.n)) || 0, isRecurring: true });
 
   const monthExpr = sql`to_char(CASE WHEN ${ordersTable.accountBill} = true AND ${ordersTable.backdatedAt} IS NULL AND ${orderItemsTable.kotAt} IS NOT NULL THEN ${orderItemsTable.kotAt} ELSE COALESCE(${ordersTable.backdatedAt}, ${ordersTable.createdAt}) END, 'YYYY-MM')`;
   const volRows = await db

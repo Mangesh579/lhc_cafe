@@ -49,6 +49,13 @@ export async function computeDay(day: string) {
   const feeRefunds = ((await db.execute(sql`SELECT f.id, f.voucher_no, f.cv_no, f.amount, c.name FROM fee_refunds f LEFT JOIN loyalty_customers c ON c.id = f.customer_id
     WHERE f.status = 'active' AND f.paid_via = 'drawer' AND f.refund_date = ${day} ORDER BY f.id`)) as any).rows.map((r: any) => ({ id: Number(r.id), voucherNo: r.voucher_no, cvNo: r.cv_no, customer: r.name ?? null, amount: round2(parseFloat(r.amount) || 0) }));
   const feeRefundsTotal = round2(feeRefunds.reduce((s: number, r: any) => s + r.amount, 0));
+  // step 7: salaries and staff advances paid from the drawer (CV)
+  const staffCash = ((await db.execute(sql`SELECT 'salary' AS kind, p.id, p.voucher_no, p.amount, e.name FROM salary_payments p LEFT JOIN employees e ON e.id = p.employee_id
+      WHERE p.status = 'active' AND p.paid_via = 'drawer' AND p.payment_date = ${day}
+    UNION ALL SELECT 'advance', a.id, a.voucher_no, a.amount, e.name FROM staff_advances a LEFT JOIN employees e ON e.id = a.employee_id
+      WHERE a.status = 'active' AND a.kind = 'advance' AND a.paid_via = 'drawer' AND a.advance_date = ${day} ORDER BY 1, 2`)) as any).rows
+    .map((r: any) => ({ kind: r.kind as string, id: Number(r.id), voucherNo: r.voucher_no, employee: r.name ?? null, amount: round2(parseFloat(r.amount) || 0) }));
+  const staffCashTotal = round2(staffCash.reduce((s: number, r: any) => s + r.amount, 0));
 
   const exp = await db.select().from(expensesTable)
     .where(and(eq(expensesTable.expenseDate, day), eq(expensesTable.status, "active"), eq(expensesTable.paidFromDrawer, true)))
@@ -62,7 +69,7 @@ export async function computeDay(day: string) {
   const sum = (kind: string) => moves.filter(m => m.kind === kind).reduce((s, m) => s + num(m.amount), 0);
   const deposits = sum("deposit"), ownerDraws = sum("owner_draw"), otherIn = sum("other_in"), otherOut = sum("other_out");
 
-  const expected = round2(opening + salesTotal + receiptsTotal + otherIn - payoutsTotal - supplierPaymentsTotal - feeRefundsTotal - deposits - ownerDraws - otherOut);
+  const expected = round2(opening + salesTotal + receiptsTotal + otherIn - payoutsTotal - supplierPaymentsTotal - feeRefundsTotal - staffCashTotal - deposits - ownerDraws - otherOut);
   return {
     date: day,
     record: row ?? null,
@@ -71,7 +78,7 @@ export async function computeDay(day: string) {
     cashSales, salesTotal: round2(salesTotal),
     cashReceipts, receiptsTotal: round2(receiptsTotal),
     payouts, payoutsTotal: round2(payoutsTotal),
-    supplierPayments, supplierPaymentsTotal: round2(supplierPaymentsTotal), feeRefunds, feeRefundsTotal,
+    supplierPayments, supplierPaymentsTotal: round2(supplierPaymentsTotal), feeRefunds, feeRefundsTotal, staffCash, staffCashTotal,
     movements: moves, deposits: round2(deposits), ownerDraws: round2(ownerDraws), otherIn: round2(otherIn), otherOut: round2(otherOut),
     expected,
   };

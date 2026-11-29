@@ -34,3 +34,4 @@ export { orderCorrectionsTable } from "./order-corrections";
 export { billPrintLogsTable } from "./bill-print-logs";
 export { invoiceSequencesTable } from "./invoice-sequences";
 export { coursesTable, courseChargesTable, courseBatchesTable, enrolmentsTable, feeScheduleTable, feeInvoicesTable, feeInvoiceLinesTable, feeAllocationsTable, feeCreditNotesTable, feeRefundsTable } from "./school";
+export * from "./payroll";
