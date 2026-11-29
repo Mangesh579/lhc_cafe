@@ -240,7 +240,7 @@
   - **The check:** "Advance course fees (2350)" in the day review and the month close.
   - **Report:** Reports > Advance course fees (and School > Fees earned), with Excel and PDF.
 
-47. Step 6c, withdrawals, fee credit notes, refunds and the school reports, 2026-11-29 (docs/specs/step6-course-fees.md section 14.11). Migration 028 NOT yet run.
+47. Step 6c, withdrawals, fee credit notes, refunds and the school reports, 2026-11-29 (docs/specs/step6-course-fees.md section 14.11). Migration 028 run (recorded 2026-11-29).
   - **Corrections on School > Students > a student:**
     - Withdraw (credit note FC- for the days not given, its VAT share; another amount with a reason);
     - Cancel before the start;
@@ -284,9 +284,10 @@
 - 025_output_vat.sql (recorded 2026-11-28, by the owner): orders.vat_rate, taxable_amount, tax_invoice_no (unique), tax_invoice_at.
 - 026_vat_return.sql (recorded 2026-11-28, by the owner): one active VAT filing per BS month (unique index on tax_payments).
 - 027_school_fees.sql (recorded 2026-11-29, by the owner): the school tables (courses, batches, enrolments, instalments, fee invoices and lines, fee allocations) and the customer kind student.
+- 028_school_corrections.sql (recorded 2026-11-29, by the owner): enrolments withdrawn and completed columns, fee_invoices void columns, fee_credit_notes, fee_refunds, fee_allocations.released_by_note_id and the amount check amount <> 0.
 
 # Not yet applied on the server
-- 028_school_corrections.sql (step 6c): enrolments withdrawn and completed columns, fee_invoices void columns, fee_credit_notes, fee_refunds, fee_allocations.released_by_note_id and the amount check amount <> 0. Run after a backup, before deploy.sh and before pushing to main.
+- None.
 
 # Known limits
 - **School (6c):** a void of a fee invoice dated in a locked day is refused (use a credit note, or the admin reopens the day). The Fees due report takes money paid and credited as it stands now; only the aging follows the chosen day.
