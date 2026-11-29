@@ -384,7 +384,52 @@ async function advanceFeesDoc(q: Record<string, any>): Promise<ReportDoc> {
         { key: "dates", label: "Dates", type: "text", width: 24 }, { key: "days", label: "Days", type: "text", width: 8 }, { key: "billed", label: "Billed", type: "money" }, { key: "earned", label: "Earned", type: "money" }, { key: "toEarn", label: "Still to earn", type: "money" }] }] };
 }
 
+// 6c: the school's reports
+const docBase = (title: string, fileReport: string, filePeriod: string, periodText: string, pdfRows: number) => ({ title, fileReport, filePeriod, periodText,
+  postedText: "School figures (from the school's own records, not the ledger)", warning: null, orientation: "landscape" as const, zero: "dash" as const, pdfRows });
+async function feesDueDoc(q: Record<string, any>): Promise<ReportDoc> {
+  if (!isDay(q.at)) throw new ExportError(400, "Choose the day (?at=YYYY-MM-DD).");
+  const { feesDue, AGING } = await import("./schoolReports");
+  const r = await feesDue(String(q.at));
+  const label = Object.fromEntries(AGING.map(a => [a.key, a.label])) as Record<string, string>;
+  const rows: XRow[] = [...r.list.map(l => ({ cells: { due: l.dueDate, invoice: l.invoice, billedTo: nameCell(l.billedTo ?? "", "customer", l.customerId), student: l.student ?? "", batch: l.batch ?? "",
+      no: String(l.instalmentNo), owed: l.owed, aging: label[l.bucket], days: l.daysOverdue ? String(l.daysOverdue) : "" } })),
+    ...AGING.map(a => ({ style: "subtotal" as const, cells: { billedTo: a.label, owed: r.buckets[a.key] } })),
+    { style: "total" as const, cells: { billedTo: "Total owed", owed: r.total } }, { style: "total" as const, cells: { billedTo: "Overdue", owed: r.overdue } }];
+  return { ...docBase("Course fees due", "FeesDue", r.at, `As at ${bsWithAd(r.at)}`, rows.length),
+    sections: [{ title: "Instalments still owed", rows, columns: [{ key: "due", label: "Due", type: "date", width: 12 }, { key: "invoice", label: "Invoice", type: "text", width: 18 },
+      { key: "billedTo", label: "Billed to", type: "text", width: 24 }, { key: "student", label: "Student", type: "text", width: 20 }, { key: "batch", label: "Course and batch", type: "text", width: 26 },
+      { key: "no", label: "No.", type: "text", width: 5 }, { key: "owed", label: "Owed", type: "money" }, { key: "aging", label: "Aging", type: "text", width: 13 }, { key: "days", label: "Days overdue", type: "text", width: 8 }] }] };
+}
+async function feesCollectedDoc(q: Record<string, any>): Promise<ReportDoc> {
+  if (!isDay(q.from) || !isDay(q.to) || String(q.from) > String(q.to)) throw new ExportError(400, "Choose the period (?from=YYYY-MM-DD&to=YYYY-MM-DD).");
+  const { feesCollected } = await import("./schoolReports");
+  const r = await feesCollected(String(q.from), String(q.to));
+  const rows: XRow[] = [...r.list.map(l => ({ cells: { day: l.day, voucher: l.voucherNo, customer: l.customer ?? "", mode: l.mode + (l.bankAccount ? ` (${l.bankAccount})` : ""), invoices: l.invoices, fees: l.fees, released: l.released } })),
+    ...r.modes.map(m => ({ style: "subtotal" as const, cells: { customer: `By ${m.mode}`, fees: m.fees } })),
+    { style: "total" as const, cells: { customer: "Total", fees: r.totals.fees, released: r.totals.released } }];
+  const refunds: XRow[] = [...r.refunds.map(f => ({ cells: { day: f.day, voucher: f.voucherNo, customer: f.customer ?? "", mode: f.paidVia === "drawer" ? `drawer (${f.cvNo ?? ""})` : `${f.paidVia} (${f.bankAccount ?? ""})`, invoices: f.receiptNo ?? "", fees: f.amount, released: null } })),
+    { style: "total" as const, cells: { customer: "Total refunds", fees: r.totals.refunds } }];
+  const cols = (money: string, rel: string | null, inv: string): Col[] => [{ key: "day", label: "Date", type: "date", width: 12 }, { key: "voucher", label: "Voucher", type: "text", width: 18 }, { key: "customer", label: "Customer", type: "text", width: 24 },
+    { key: "mode", label: "Mode", type: "text", width: 18 }, { key: "invoices", label: inv, type: "text", width: 28 }, { key: "fees", label: money, type: "money" }, ...(rel ? [{ key: "released", label: rel, type: "money" as const }] : [])];
+  return { ...docBase("Course fees collected", "FeesCollected", `${r.from}_to_${r.to}`, `${bsWithAd(r.from)} to ${bsWithAd(r.to)}`, rows.length + refunds.length + 2),
+    sections: [{ title: "Receipts set against fee invoices", rows, columns: cols("Fees", "Released by credit notes", "Invoices") }, { title: "Refunds (RF)", rows: refunds, columns: cols("Refunded", null, "From receipt") }] };
+}
+async function batchFeesDoc(q: Record<string, any>): Promise<ReportDoc> {
+  const { batchFees } = await import("./schoolReports");
+  const today = new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
+  const r = await batchFees(int(q.batchId) ?? 0, today);
+  if (!r) throw new ExportError(404, "Batch not found");
+  const rows: XRow[] = [...r.list.map(l => ({ cells: { student: l.student ?? "", status: l.status, invoice: l.invoice ?? "", fee: l.fee, discount: l.discount, credited: l.credited, paid: l.paid, owed: l.owed, earned: l.earned } })),
+    { style: "total" as const, cells: { student: "Total", ...r.totals } }];
+  return { ...docBase(`Batch fees: ${r.batch.course ?? ""} · ${r.batch.name}`, "BatchFees", safePart(r.batch.name, `batch-${r.batch.id}`), `${bsWithAd(r.batch.startDate)} to ${bsWithAd(r.batch.endDate)}`, rows.length),
+    extraLines: [r.lastEarningDay ? `Earned up to the last earning day, ${bsWithAd(r.lastEarningDay)}` : "Nothing earned yet"],
+    sections: [{ title: "Each admission", rows, columns: [{ key: "student", label: "Student", type: "text", width: 24 }, { key: "status", label: "Status", type: "text", width: 11 }, { key: "invoice", label: "Invoice", type: "text", width: 18 },
+      { key: "fee", label: "Fee", type: "money" }, { key: "discount", label: "Discount", type: "money" }, { key: "credited", label: "Credited", type: "money" }, { key: "paid", label: "Paid", type: "money" }, { key: "owed", label: "Owed", type: "money" }, { key: "earned", label: "Earned", type: "money" }] }] };
+}
+
 export const EXPORTS: Record<string, (q: Record<string, any>) => Promise<ReportDoc>> = {
+  "fees-due": feesDueDoc, "fees-collected": feesCollectedDoc, "batch-fees": batchFeesDoc,
   "tds-payable": tdsPayableDoc,
   "advance-course-fees": advanceFeesDoc,
   "vat-return": vatReturnDoc,

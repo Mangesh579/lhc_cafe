@@ -240,6 +240,21 @@
   - **The check:** "Advance course fees (2350)" in the day review and the month close.
   - **Report:** Reports > Advance course fees (and School > Fees earned), with Excel and PDF.
 
+47. Step 6c, withdrawals, fee credit notes, refunds and the school reports, 2026-11-29 (docs/specs/step6-course-fees.md section 14.11). Migration 028 NOT yet run.
+  - **Corrections on School > Students > a student:**
+    - Withdraw (credit note FC- for the days not given, its VAT share; another amount with a reason);
+    - Cancel before the start;
+    - Discount (admin);
+    - Void an unpaid, unearned invoice (admin);
+    - Mark completed (admin, head barista);
+    - Refund (RF-, from a receipt's unallocated money; drawer, cheque or online);
+    - void of a note or a refund (admin).
+  - **Money already paid:** a note above what is owed releases the money to the receipt (newest first), ready to refund.
+  - **Earning stops** at the last day taught. The days given stay earned and nothing is reversed.
+  - **Posting:** FN and FD journals. The 2350 check, Receivables, the drawer, the VAT return and the tax invoice list count them.
+  - **Reports:** Fees due (aging), Fees collected, By batch; Excel and PDF.
+  - **Prints:** the admission slip, the credit note, the refund voucher.
+
 # Applied on the server
 - 001_payments_credit.sql (2026-11-22, by the owner).
 - 002_credit_rules_billno.sql (2026-11-24, by the owner): credit_settings, credit_notes, credit_note_items, orders.loyalty_paid_basis, expenses.bill_number.
@@ -271,10 +286,10 @@
 - 027_school_fees.sql (recorded 2026-11-29, by the owner): the school tables (courses, batches, enrolments, instalments, fee invoices and lines, fee allocations) and the customer kind student.
 
 # Not yet applied on the server
-- None.
+- 028_school_corrections.sql (step 6c): enrolments withdrawn and completed columns, fee_invoices void columns, fee_credit_notes, fee_refunds, fee_allocations.released_by_note_id and the amount check amount <> 0. Run after a backup, before deploy.sh and before pushing to main.
 
 # Known limits
-- **School (6a):** a fee invoice cannot be corrected until 6c: check the admission before saving.
+- **School (6c):** a void of a fee invoice dated in a locked day is refused (use a credit note, or the admin reopens the day). The Fees due report takes money paid and credited as it stands now; only the aging follows the chosen day.
 - **VAT follows the payment day (5e, known rule):** a sale backdated to before the VAT start date but paid after VAT is switched on gets VAT, because its VAT, like its posting, follows the day it is paid. While VAT is on, the VAT start date cannot be changed (switch VAT off first).
 - **Tests:** the database tests run on PGlite (in-memory PostgreSQL), so `pnpm test` needs no server. On Windows, tests and builds need ESBUILD_BINARY_PATH (pnpm-workspace.yaml strips esbuild's Windows binary). scripts/src/seed.ts fails typecheck (bcryptjs and pg missing from scripts/package.json), unrelated.
 - **Credit notes:**

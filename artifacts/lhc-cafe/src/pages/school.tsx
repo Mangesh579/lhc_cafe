@@ -1,6 +1,7 @@
 // Step 6a: the barista school (docs/specs/step6-course-fees.md). Courses and batches (admin, head barista), admitting a
 // student (admin, supervisor, head barista) with one fee invoice for the whole fee and the instalments as due dates, and
 // the students with what is paid and owed. Fees are paid in Receivables > Record receipt (set against the fee invoice).
+// 6c: withdrawal, cancel, discount, void, completion and refunds from a student's detail; the school reports.
 import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,8 @@ import { apiJson } from "@/lib/expenseApi";
 import { rs, round2 } from "@/lib/payments";
 import { printReceiptHtml } from "@/lib/kot";
 import { AdvanceFeesTab } from "@/components/reports/AdvanceFees";
+import { Corrections } from "@/components/school/Corrections";
+import { FeesDueTab, FeesCollectedTab, BatchFeesTab } from "@/components/school/SchoolReports";
 
 const SEL = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
 const today = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
@@ -40,6 +43,8 @@ function printFeeInvoice(d: any) {
       <div style="border-top:1px dashed #999;border-bottom:1px dashed #999;padding:8px 0;margin:8px 0;">${(f.lines ?? []).map((l: any) => row(esc(l.name), money(l.amount))).join("")}</div>
       ${f.vatAmount > 0 ? row("Taxable amount", money(f.taxable)) + row(`VAT @ ${f.vatRate}%`, money(f.vatAmount)) : f.nonTaxable > 0 ? row("Non-taxable (exempt)", money(f.nonTaxable)) : ""}
       ${row("TOTAL", money(f.total), "font-weight:bold;font-size:14px;border-top:2px solid #1a1a1a;margin-top:6px;padding-top:6px;")}
+      ${(d.creditNotes ?? []).filter((n: any) => n.status === "active").map((n: any) => row(`Less credit note ${esc(n.noteNo)} (${esc(n.noteDate)})`, `- ${money(n.total)}`)).join("")}
+      ${f.status === "void" ? `<p style="margin:6px 0;font-weight:bold;">CANCELLED: ${esc(f.voidReason)}</p>` : ""}
       <p style="margin:10px 0 2px;font-weight:bold;">Instalments</p>
       ${(d.instalments ?? []).map((i: any) => row(`${i.instalmentNo}. due ${esc(i.dueDate)}`, `${money(i.amount)}${i.paid > 0 ? ` (paid ${money(i.paid)})` : ""}`)).join("")}
       <p style="text-align:center;margin-top:16px;font-size:11px;">Thank you for learning with LHC!</p>
@@ -219,14 +224,17 @@ function Admit({ isAdmin, onDone }: { isAdmin: boolean; onDone: () => void }) {
   );
 }
 
-function Students({ reload }: { reload: number }) {
+function Students({ reload, role }: { reload: number; role: string }) {
   const [list, setList] = useState<any[]>([]);
   const [batches, setBatches] = useState<any[]>([]);
   const [batchId, setBatchId] = useState("");
   const [detail, setDetail] = useState<any | null>(null);
   useEffect(() => { apiJson("/school/batches").then(setBatches).catch(() => {}); }, []);
   useEffect(() => { apiJson(`/school/enrolments${batchId ? `?batchId=${batchId}` : ""}`).then(setList).catch(() => {}); }, [batchId, reload]);
+  const [again, setAgain] = useState(0);
+  useEffect(() => { if (again) apiJson(`/school/enrolments${batchId ? `?batchId=${batchId}` : ""}`).then(setList).catch(() => {}); }, [again]); // eslint-disable-line react-hooks/exhaustive-deps
   const open = async (id: number) => setDetail(await apiJson(`/school/enrolments/${id}`));
+  const changed = async () => { setAgain(a => a + 1); if (detail) await open(detail.id); };
   return (
     <div className="space-y-3 mt-3">
       <select className={`${SEL} max-w-sm`} value={batchId} onChange={e => setBatchId(e.target.value)}><option value="">All batches</option>{batches.map(b => <option key={b.id} value={b.id}>{b.course} · {b.name}</option>)}</select>
@@ -245,13 +253,16 @@ function Students({ reload }: { reload: number }) {
           <div><p className="text-xs font-semibold uppercase text-muted-foreground">Invoice {detail.invoiceDetail?.taxInvoiceNo ?? detail.invoiceDetail?.invoiceNo}</p>
             {(detail.invoiceDetail?.lines ?? []).map((l: any) => <p key={l.id} className="flex justify-between"><span>{l.name}</span><span>{rs(l.amount)}</span></p>)}
             {detail.invoiceDetail?.vatAmount > 0 && <p className="flex justify-between"><span>VAT</span><span>{rs(detail.invoiceDetail.vatAmount)}</span></p>}
-            <p className="flex justify-between font-semibold border-t"><span>Total</span><span>{rs(detail.invoiceDetail?.total ?? 0)}</span></p></div>
+            <p className="flex justify-between font-semibold border-t"><span>Total</span><span>{rs(detail.invoiceDetail?.total ?? 0)}</span></p>
+            {detail.credited > 0 && <p className="flex justify-between"><span>Credited</span><span>- {rs(detail.credited)}</span></p>}
+            {detail.invoiceDetail?.status === "void" && <p className="text-xs text-red-700">Voided: {detail.invoiceDetail.voidReason}</p>}</div>
           <div><p className="text-xs font-semibold uppercase text-muted-foreground">Instalments</p>
             {detail.instalments.map((i: any) => <p key={i.instalmentNo} className={`flex justify-between ${i.overdue ? "text-red-700" : ""}`}><span>{i.instalmentNo}. due {i.dueDate}</span><span>{rs(i.amount)} · paid {rs(i.paid)}</span></p>)}
             <p className="text-xs font-semibold uppercase text-muted-foreground pt-2">Receipts</p>
             {detail.receipts.length === 0 && <p className="text-xs text-muted-foreground">None yet. Record one in Receivables.</p>}
             {detail.receipts.map((r: any) => <p key={r.id} className={`flex justify-between ${r.status !== "active" ? "line-through opacity-60" : ""}`}><span>{r.voucherNo} · {r.date}</span><span>{rs(r.amount)}</span></p>)}</div>
         </div>
+        <Corrections d={detail} role={role} onChanged={changed} />
       </CardContent></Card>}
     </div>
   );
@@ -275,12 +286,18 @@ export default function School() {
           <TabsTrigger value="batches">Batches</TabsTrigger>
           <TabsTrigger value="courses">Courses</TabsTrigger>
           {role !== "supervisor" && <TabsTrigger value="advance">Fees earned</TabsTrigger>}
+          {role !== "supervisor" && <TabsTrigger value="due">Fees due</TabsTrigger>}
+          {role !== "supervisor" && <TabsTrigger value="collected">Fees collected</TabsTrigger>}
+          {role !== "supervisor" && <TabsTrigger value="bybatch">By batch</TabsTrigger>}
         </TabsList>
-        <TabsContent value="students"><Students reload={reload} /></TabsContent>
+        <TabsContent value="students"><Students reload={reload} role={role} /></TabsContent>
         {canAdmit && <TabsContent value="admit"><Admit isAdmin={role === "admin"} onDone={() => setReload(r => r + 1)} /></TabsContent>}
         <TabsContent value="batches"><Batches canSetup={canSetup} isAdmin={role === "admin"} /></TabsContent>
         <TabsContent value="courses"><Courses canSetup={canSetup} /></TabsContent>
         {role !== "supervisor" && <TabsContent value="advance"><AdvanceFeesTab downloads={role === "admin" || role === "accountant"} /></TabsContent>}
+        {role !== "supervisor" && <TabsContent value="due"><FeesDueTab downloads={role === "admin" || role === "accountant"} /></TabsContent>}
+        {role !== "supervisor" && <TabsContent value="collected"><FeesCollectedTab downloads={role === "admin" || role === "accountant"} /></TabsContent>}
+        {role !== "supervisor" && <TabsContent value="bybatch"><BatchFeesTab downloads={role === "admin" || role === "accountant"} /></TabsContent>}
       </Tabs>
     </div>
   );

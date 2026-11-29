@@ -35,11 +35,31 @@ export async function salesBook(fromDay: string, toDay: string): Promise<BookLin
       note: cancelledHere ? "cancelled" : r.replaces ? `replaces ${r.replaces} (the VAT stays there)` : null });
   });
   // 6a: course fee invoices made while VAT was in force: taxable ones with their TI- number, exempt ones as non-taxable sales
-  const fees = await rows(sql`SELECT f.invoice_no, f.tax_invoice_no, f.invoice_date, f.taxable, f.non_taxable, f.vat_amount, f.total, c.name AS buyer, c.pan
+  // 6c: a void in the invoice's own month is a nil line; a void in a later month is a negative line in the void's month
+  const fees = await rows(sql`SELECT f.invoice_no, f.tax_invoice_no, f.invoice_date, f.taxable, f.non_taxable, f.vat_amount, f.total, f.status, ${ndayOf(sql`f.voided_at`)} AS void_day, c.name AS buyer, c.pan
     FROM fee_invoices f LEFT JOIN loyalty_customers c ON c.id = f.customer_id
-    WHERE f.status = 'active' AND (f.vat_rate IS NOT NULL OR f.non_taxable > 0) AND f.invoice_date BETWEEN ${fromDay} AND ${toDay}`);
-  for (const f of fees) out.push(line({ kind: "fee_invoice", ref: f.tax_invoice_no ?? f.invoice_no, against: null, day: dayOf(f.invoice_date), party: f.buyer ?? null, pan: f.pan ?? null,
-    taxable: num(f.taxable), nonTaxable: num(f.non_taxable), vat: num(f.vat_amount), total: num(f.total), note: f.tax_invoice_no ? `course fee ${f.invoice_no}` : `course fee ${f.invoice_no} (exempt)` }));
+    WHERE (f.vat_rate IS NOT NULL OR f.non_taxable > 0) AND (f.invoice_date BETWEEN ${fromDay} AND ${toDay} OR (f.status = 'void' AND ${ndayOf(sql`f.voided_at`)} BETWEEN ${fromDay} AND ${toDay}))`);
+  for (const f of fees) {
+    const day = dayOf(f.invoice_date), voidDay = f.status === "void" ? String(f.void_day) : null;
+    const base = { ref: f.tax_invoice_no ?? f.invoice_no, party: f.buyer ?? null, pan: f.pan ?? null };
+    const what = f.tax_invoice_no ? `course fee ${f.invoice_no}` : `course fee ${f.invoice_no} (exempt)`;
+    if (inMonth(day)) {
+      const nil = !!voidDay && inMonth(voidDay);
+      out.push(line({ kind: "fee_invoice", ...base, against: null, day, taxable: nil ? 0 : num(f.taxable), nonTaxable: nil ? 0 : num(f.non_taxable), vat: nil ? 0 : num(f.vat_amount), total: nil ? 0 : num(f.total),
+        note: nil ? `${what}, cancelled` : voidDay ? `${what}, voided later` : what }));
+    } else if (voidDay && inMonth(voidDay)) {
+      out.push(line({ kind: "fee_invoice_void", ...base, against: base.ref, day: voidDay, taxable: -num(f.taxable), nonTaxable: -num(f.non_taxable), vat: -num(f.vat_amount), total: -num(f.total), note: `${what}, voided` }));
+    }
+  }
+  // 6c: fee credit notes in the month on invoices in the VAT books (a taxable one with its VAT, an exempt one as non-taxable)
+  const fns = await rows(sql`SELECT n.note_no, n.note_date, n.fee, n.vat_amount, n.total, f.invoice_no, f.tax_invoice_no, f.taxable, c.name AS buyer, c.pan
+    FROM fee_credit_notes n JOIN fee_invoices f ON f.id = n.invoice_id LEFT JOIN loyalty_customers c ON c.id = f.customer_id
+    WHERE n.status = 'active' AND f.status = 'active' AND (f.vat_rate IS NOT NULL OR f.non_taxable > 0) AND n.note_date BETWEEN ${fromDay} AND ${toDay}`);
+  for (const n of fns) {
+    const taxed = num(n.taxable) > 0, on = n.tax_invoice_no ?? n.invoice_no;
+    out.push(line({ kind: "fee_credit_note", ref: n.note_no, against: on, day: dayOf(n.note_date), party: n.buyer ?? null, pan: n.pan ?? null,
+      taxable: taxed ? -num(n.fee) : 0, nonTaxable: taxed ? 0 : -num(n.fee), vat: -num(n.vat_amount), total: -num(n.total), note: `on ${on}` }));
+  }
   // credit notes in the month on tax invoices: item notes always; a cancel only when its invoice is in an earlier month
   const notes = await rows(sql`SELECT n.note_no, n.note_date, n.kind, n.subtotal, n.vat_amount, n.total, o.tax_invoice_no, ${ndayOf(sql`o.tax_invoice_at`)} AS inv_day,
       COALESCE(o.other_party_name, c.name) AS buyer, COALESCE(o.other_party_pan, c.pan) AS pan

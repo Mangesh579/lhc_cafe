@@ -1,4 +1,4 @@
-import { db, ordersTable, orderPaymentsTable, customerReceiptsTable, receiptAllocationsTable, loyaltyCustomersTable, creditNotesTable, creditSettingsTable, loyaltyPointLogsTable , hotelSettingsTable } from "@workspace/db";
+import { db, feeRefundsTable, ordersTable, orderPaymentsTable, customerReceiptsTable, receiptAllocationsTable, loyaltyCustomersTable, creditNotesTable, creditSettingsTable, loyaltyPointLogsTable , hotelSettingsTable } from "@workspace/db";
 import { feeInvoices } from "./school";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { nepalDay } from "./ledgerData";
@@ -118,6 +118,10 @@ export async function customerBalances(customerId?: number, ex: Exec = db): Prom
     .where(and(eq(customerReceiptsTable.status, "active"), ...(customerId ? [eq(customerReceiptsTable.customerId, customerId)] : [])))
     .groupBy(customerReceiptsTable.customerId);
   const receivedBy = new Map(rec.map(r => [r.customerId, round2(num(r.total))]));
+  // 6c: money refunded (RF-) is taken off what was received
+  const refs = await e.select({ customerId: feeRefundsTable.customerId, total: sql<string>`SUM(${feeRefundsTable.amount})` }).from(feeRefundsTable)
+    .where(and(eq(feeRefundsTable.status, "active"), ...(customerId ? [eq(feeRefundsTable.customerId, customerId)] : []))).groupBy(feeRefundsTable.customerId);
+  for (const r of refs) receivedBy.set(r.customerId, round2((receivedBy.get(r.customerId) ?? 0) - num(r.total)));
   const fees = await feeInvoices(customerId ? { customerId } : {}, ex); // 6a: course fee invoices
   const ids = new Set<number>([...invoices.map(i => i.customerId).filter((x): x is number => x != null), ...receivedBy.keys(), ...fees.map(f => f.customerId)]);
   if (customerId) ids.add(customerId);
@@ -126,9 +130,9 @@ export async function customerBalances(customerId?: number, ex: Exec = db): Prom
   return customers.map(c => {
     const mine = invoices.filter(i => i.customerId === c.id);
     const myFees = fees.filter(f => f.customerId === c.id);
-    const fsum = (k: "total" | "allocated" | "outstanding" | "overdueAmount") => round2(myFees.reduce((s, f) => s + f[k], 0));
+    const fsum = (k: "total" | "credited" | "allocated" | "outstanding" | "overdueAmount") => round2(myFees.reduce((s, f) => s + f[k], 0));
     const sum = (f: (i: CreditInvoice) => number) => round2(mine.reduce((s, i) => s + f(i), 0));
-    const invoiced = round2(sum(i => i.creditAmount) + fsum("total")), cn = sum(i => i.creditNotes), allocated = round2(sum(i => i.allocated) + fsum("allocated"));
+    const invoiced = round2(sum(i => i.creditAmount) + fsum("total")), cn = round2(sum(i => i.creditNotes) + fsum("credited")), allocated = round2(sum(i => i.allocated) + fsum("allocated"));
     const received = receivedBy.get(c.id) ?? 0;
     const open = mine.filter(i => i.outstanding > 0);
     const own = { creditLimit: c.creditLimit != null ? num(c.creditLimit) : null, creditDays: c.creditDays ?? null };
