@@ -202,6 +202,30 @@ describe("the Poush payroll", () => {
     expect((await register()).totals).toMatchObject({ net: 58805, paid: 55360, owed: 3445, gratuity: 4581.5 });
   });
 
+  it("7-fix: after a drawer salary, a supervisor and the head barista get the total only, never a name or a row", async () => {
+    const full = (await api("acct", "GET", "/cash/day?date=2027-01-16")).body;
+    expect(full.staffCash).toEqual([expect.objectContaining({ kind: "salary", employee: "Sita", amount: 31700 })]);
+    for (const who of ["super", "barista"]) {
+      const d = await api(who, "GET", "/cash/day?date=2027-01-16");
+      expect(d.status, who).toBe(200);
+      expect(d.body).toMatchObject({ staffCash: [], staffCashTotal: 31700, expected: full.expected });
+      expect((await api(who, "GET", "/cash/day?date=2026-12-20")).body).toMatchObject({ staffCash: [], staffCashTotal: 5000 }); // the advance
+      // every route this role can read: nothing names an employee or shows a pay row
+      const readable = ["/cash/day?date=2027-01-16", "/cash/day?date=2026-12-20", "/cash/history"];
+      for (const path of readable) {
+        const r = await api(who, "GET", path);
+        expect(r.status, `${who} ${path}`).toBe(200);
+        expect(JSON.stringify(r.body), `${who} ${path}`).not.toMatch(/Sita|Ram\b|Hari|"staffCash":\[\{|21660|31700\.?0*,"employee"/);
+      }
+      const refused = ["/payroll/employees", "/payroll/register?month=2083-09", "/payroll/payments", "/payroll/advances", "/payroll/rules", "/payroll/reports/salary-tds?month=2083-09",
+        "/payroll/reports/ssf?month=2083-09", "/reports/day-book?from=2027-01-14&to=2027-01-16", "/reports/ledger/2300?from=2027-01-14&to=2027-01-16", "/reports/tds-payable?month=2083-09",
+        `/reports/source/payroll_run/${run.id}`, "/reports/source/salary_payment/1", "/gl/days/2027-01-14", "/gl/months/2083/9", "/reports/export/payroll-register?month=2083-09&format=xlsx",
+        "/costing/month-summary?month=2027-01", "/profit/net-daily"];
+      for (const path of refused) expect((await api(who, "GET", path)).status, `${who} ${path}`).toBe(403);
+    }
+    expect((await api("staff", "GET", "/cash/day?date=2027-01-16")).status).toBe(403);
+  });
+
   it("deposits: TDS within the 5b limit (salary included); no SSF while nobody is registered", async () => {
     expect((await api("acct", "GET", "/tax-payments/suggest?month=2083-09")).body).toMatchObject({ withheld: 595, toDeposit: 595 });
     expect((await api("acct", "POST", "/tax-payments", { kind: "tds_deposit", month: "2083-09", paymentDate: "2027-01-16", bankAccount: "nabil", amount: 600 })).body.error).toMatch(/more than the TDS/);

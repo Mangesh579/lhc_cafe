@@ -2859,3 +2859,37 @@ As built: section 11.
 
 ## 2026-11-29 (i): Migration 029 recorded as run
 - The owner ran 029_payroll.sql on the server. CLAUDE.md and HANDOFF.md updated (moved to "Applied on the server"). Docs only; no code or SQL change.
+
+## 2026-11-29 (j): 7-fix, salaries hidden from the drawer roles
+- **The leak:** GET /cash/day returned staffCash (each salary or staff advance paid from the drawer, with the employee's name, the voucher and the amount) to every drawer role: admin, accountant, supervisor and head barista.
+- **The fix:**
+  - the admin and accountant still get the rows;
+  - every other drawer role gets `staffCash: []` and only `staffCashTotal`;
+  - the expected cash is unchanged for everyone;
+  - the Cash Drawer page shows "Salaries and staff advances Rs X", and the voucher numbers only when the rows are there.
+- **Checked:**
+  - GET /cash/history returns the drawer day rows only (no payroll field);
+  - every other route that carries payroll data refuses other roles: all /payroll routes, the Day Book, ledgers, TDS payable, the drill-down, the day review and month close, the exports, and the costing and profit routes;
+  - menu costing's per-dish overhead (which includes salaries in total) is already stripped for other roles by hideCosts.
+- **Roles:** there is no "cashier" role. The counter roles with drawer access are the supervisor and the head barista; staff are refused the drawer (403).
+- **Files:** artifacts/api-server/src/routes/cash.ts, artifacts/lhc-cafe/src/pages/cash-drawer.tsx, artifacts/api-server/src/__tests__/payroll7.test.ts.
+- **Migration:** none.
+- **Tests:** a new payroll7 test, after a drawer salary and a drawer advance:
+  - for the supervisor and the head barista: /cash/day gives the total only and no row, and the same expected figure as the accountant;
+  - no response they can read contains an employee name or a pay row;
+  - 17 payroll, ledger, report, drill-down, export and costing routes give them 403;
+  - staff get 403 on the drawer.
+  - The test fails without the fix (checked) and passes with it. Full run: `pnpm test` 64 files, 646 tests pass; typecheck clean for api-server and lhc-cafe. Not run: the screen in a browser.
+
+## 2026-11-29 (k): Step 8 plan, owner live view (FOR APPROVAL, not built)
+- docs/specs/step8-owner-live-view.md:
+  - what exists;
+  - a one-screen Owner page (phone first, 60-second refresh);
+  - 17 "needs attention" items with links;
+  - roles enforced by the API (one summary endpoint, sections left out per role);
+  - a 45-second in-memory cache, with the heavier parts cached for 10 minutes;
+  - a daily summary email via the existing Resend set-up;
+  - optional hardening;
+  - tests and 10 questions.
+- No code and no migration.
+

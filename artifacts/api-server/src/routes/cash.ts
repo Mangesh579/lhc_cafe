@@ -12,6 +12,7 @@ import { isDay, dayRangeUtc, paidOrdersBetween, nepalDay, cashSalesOf, receiptsB
 const router = Router();
 
 const DRAWER_ROLES = ["admin", "supervisor", "head_barista", "accountant"];
+const PAY_VIEW = ["admin", "accountant"]; // step 7: who may see a salary
 const MOVE_KINDS = ["deposit", "owner_draw", "other_in", "other_out"];
 // Step 3b (accountant): other cash in / out names its account; a deposit names its bank
 export const OTHER_CASH_ACCOUNTS = ["4200", "7100", "3000", "3100"];
@@ -92,7 +93,9 @@ router.get("/cash/day", authenticate, async (req: AuthRequest, res: Response): P
     .where(and(eq(cashDaysTable.status, "open"), lt(cashDaysTable.day, day))).orderBy(cashDaysTable.day);
   const changedAfterClose = data.record?.status === "closed" && data.record.expectedClosing != null
     ? round2(data.expected - num(data.record.expectedClosing)) : 0;
-  res.json({ ...data, unclosedBefore: open.map(o => o.day), changedAfterClose });
+  // 7-fix: salaries are for the admin and the accountant only; other drawer roles see the day's total, no names or rows
+  const seesPay = PAY_VIEW.includes((req.user?.role as string | undefined) ?? "");
+  res.json({ ...data, staffCash: seesPay ? data.staffCash : [], unclosedBefore: open.map(o => o.day), changedAfterClose });
 });
 
 router.get("/cash/history", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
