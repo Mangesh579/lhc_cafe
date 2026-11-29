@@ -1,5 +1,7 @@
 // Step 3b: the next-day review and posting of sales, credit notes, receipts and settlements (docs/specs/step3-ledger.md 4, 5, 7).
 // Reads run on the shared connection before the posting transaction (PGlite has one connection); the posting is one transaction.
+import { isEarningDay, earnedOnDay, earnedBefore, advanceFeesExpected } from "./feeEarning";
+import { feeRecognitionEntry } from "./postingRules";
 import { feeInvoicesTable, enrolmentsTable, loyaltyCustomersTable as studentsTable } from "@workspace/db";
 import { feeInvoiceEntry } from "./postingRules";
 import { filedReturns } from "./reports/vatReturn";
@@ -24,7 +26,7 @@ import { bsLabel } from "./fiscal";
 
 import { lockOnDay } from "./periodLock";
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
-type SourceType = "order" | "credit_note" | "receipt" | "settlement" | "purchase_bill" | "supplier_payment" | "debit_note" | "expense" | "cash_movement" | "cash_close" | "consumption" | "stock_adjustment" | "tax_payment" | "fee_invoice";
+type SourceType = "order" | "credit_note" | "receipt" | "settlement" | "purchase_bill" | "supplier_payment" | "debit_note" | "expense" | "cash_movement" | "cash_close" | "consumption" | "stock_adjustment" | "tax_payment" | "fee_invoice" | "fee_recognition";
 const keyDay = (k: number) => `${String(k).slice(0, 4)}-${String(k).slice(4, 6)}-${String(k).slice(6, 8)}`;
 export type LateItem = { action: "reverse" | "repost" | "add"; sourceType: string; sourceId: number; sourceRef: string | null; entryId?: number; entryNo?: string; oldLines?: Line[]; draft?: Draft; reason: string };
 
@@ -173,6 +175,15 @@ async function kitchenShares(menuItemIds: number[]) {
 }
 
 // The day's consumption (sold items' cost snapshots), NC bills, stock put back by not-served cancels, and Waste Log entries
+// 6b: the course fees earned on an earning day
+export async function feeRecognitionFor(day: string): Promise<Built> {
+  if (!(await isEarningDay(day))) return { entry: null, problems: [] };
+  const { list, total } = await earnedOnDay(day);
+  const amount = round2(total - (await earnedBefore(day)));
+  const memo = list.filter(r => r.earned > 0).slice(0, 8).map(r => `${r.invoiceNo} ${r.given}/${r.total} days`).join(", ") + (list.length > 8 ? ` and ${list.length - 8} more` : "");
+  return feeRecognitionEntry({ day, amount, memo: memo || "course fees" });
+}
+
 async function consumptionFor(day: string, reissued: Set<number>): Promise<Built> {
   const range = dayRangeUtc(day);
   const sold = (await paidOrdersBetween(range.from, range.to)).filter(o => !reissued.has(o.id)).map(o => o.id);
@@ -394,13 +405,16 @@ export async function reviewDay(day: string, opts_: { preview?: boolean } = {}) 
   const consumption = await consumptionFor(day, opts.reissued);
   problems.push(...consumption.problems);
   if (consumption.entry && !inForce.has(`consumption:${dayKey(day)}`)) regular.push(consumption.entry);
+  // 6b: on an earning day, the course fees earned to date less earned before (posted once; a change waits for the next earning day)
+  if (!inForce.has(`fee_recognition:${dayKey(day)}`)) { const fr = await feeRecognitionFor(day); if (fr.entry) regular.push(fr.entry); }
 
   // late changes: posted sources that changed, and sources from earlier (posted) days that were never posted
   const late: LateItem[] = [];
   if (day > settings.startDate) {
     const posted = await inForceEntries(day);
     // a Stock Log row never changes once written, so a posted stock adjustment is not re-checked (late ones are added below)
-    const keys = [...posted.keys()].map(k => { const [type, id] = k.split(":"); return { type, id: Number(id) }; }).filter(k => k.type !== "stock_adjustment");
+    // 6b: a posted fee_recognition is not re-checked either: the next earning day books any change (earned to date less earned before)
+    const keys = [...posted.keys()].map(k => { const [type, id] = k.split(":"); return { type, id: Number(id) }; }).filter(k => k.type !== "stock_adjustment" && k.type !== "fee_recognition");
     const now = await currentOf(keys, opts);
     for (const k of keys) {
       const e = posted.get(`${k.type}:${k.id}`)!, cur = now.get(`${k.type}:${k.id}`);
@@ -458,6 +472,14 @@ export async function reviewDay(day: string, opts_: { preview?: boolean } = {}) 
   const custs = new Set([...[...arLedger.keys()].map(k => Number(k.split(":")[1])).filter(Boolean), ...arOp.keys()]);
   const off = [...custs].filter(c => Math.abs((arLedger.get(`1300:${c}`) ?? 0) - (arOp.get(c) ?? 0)) >= 0.01);
   push("Receivables at the end of the day (1300)", [...arLedger.values()].reduce((a, b) => a + b, 0), [...arOp.values()].reduce((a, b) => a + b, 0), off.length ? `${off.length} customer(s) differ: ${off.slice(0, 5).map(c => `#${c}`).join(", ")}` : "Receivables: every customer's balance");
+  // 6b: 2350 Advance course fees = the fees invoiced (before VAT, from the fee invoices) less what 4100 has earned; and, for
+  // information, what the ledger has earned against the school's own figure at the latest earning day (a batch-date change
+  // shows here until the next earning day books it)
+  const adv = await advanceFeesExpected(day, settings.startDate);
+  const earnedLedger = -(((await ledgerNet(["4100"], day)).get("4100") ?? 0) + (pendingNet(allLines, ["4100"]).get("4100") ?? 0));
+  push("Advance course fees at the end of the day (2350)", -(((await ledgerNet(["2350"], day)).get("2350") ?? 0) + (pendingNet(allLines, ["2350"]).get("2350") ?? 0)), round2(adv.billed - earnedLedger),
+    `School: fees billed ${adv.billed.toFixed(2)} less earned in 4100 ${earnedLedger.toFixed(2)}`);
+  push("Course fees earned (4100), information only", earnedLedger, adv.earned, `School: earned to ${adv.lastEarningDay ?? "none"} by the course days; a change since then is booked on the next earning day`);
   const mLedger = add(await ledgerNet(["1250", "1260", "1270", "1280"], day), pendingNet(allLines, ["1250", "1260", "1270", "1280"]));
   const mOp = await machinesAsOf(day);
   // payables: each supplier, against Suppliers' own figures as at the day (credit bills less payments and debit notes)
@@ -536,6 +558,8 @@ export async function balanceChecksAt(day: string) {
   const sum = (m: Map<any, number>) => [...m.values()].reduce((a, b) => a + b, 0);
   push("Receivables at the month end (1300)", sum(await ledgerNet(["1300"], day)), sum(await receivablesAsOf(day)), "Receivables");
   push("Payables at the month end (2100)", -sum(await ledgerNet(["2100"], day)), sum(await payablesAsOf(day)), "Suppliers");
+  const ls = await ledgerSettings(db);
+  push("Advance course fees at the month end (2350)", -sum(await ledgerNet(["2350"], day)), round2((await advanceFeesExpected(day, ls.startDate)).billed + sum(await ledgerNet(["4100"], day))), "School: fees billed less earned in 4100"); // 6b
   const mLedger = await ledgerNet(["1250", "1260", "1270", "1280"], day), mOp = await machinesAsOf(day);
   for (const [a, label] of [["1250", "LHC Nabil POS"], ["1260", "LHC HBL POS"], ["1270", "QR"], ["1280", "Sulimha machines"]]) push(`Unsettled ${label} (${a})`, mLedger.get(a) ?? 0, mOp.get(a) ?? 0, "Settlements");
   const [cd] = await db.select().from(cashDaysTable).where(eq(cashDaysTable.day, day));

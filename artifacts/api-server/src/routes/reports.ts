@@ -17,6 +17,7 @@ import { tdsPayableReport } from "../lib/reports/tdsReport";
 import { tdsReceivableReport } from "../lib/reports/tdsReceivable";
 import { taxInvoiceList } from "../lib/reports/taxInvoices";
 import { vatReturn } from "../lib/reports/vatReturn";
+import { advanceCourseFees } from "../lib/reports/advanceFees";
 import { PassThrough } from "node:stream";
 import { logger } from "../lib/logger";
 import { profitLoss, balanceSheet, compareView, customerStatement, supplierStatement, partySummary, reportSettings, fyRange } from "../lib/reports/statements";
@@ -152,6 +153,13 @@ router.get("/reports/export/:report", authenticate, only, async (req: AuthReques
 });
 
 // 5b: the TDS payable report for one BS month (?month=2083-09)
+// 6b: Advance course fees (2350) as at a day; the head barista may view it too (?at=2027-01-14, default today)
+router.get("/reports/advance-course-fees", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (![...REPORT_ROLES, "head_barista"].includes((req.user?.role as string | undefined) ?? "")) { res.status(403).json({ error: "This report is for the admin, the accountant and the head barista." }); return; }
+  const at = isDay(req.query.at) ? String(req.query.at) : new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
+  res.json(await advanceCourseFees(at));
+});
+
 // 5f: the VAT return for one BS month (?month=2083-09)
 router.get("/reports/vat-return", authenticate, only, async (req: AuthRequest, res: Response): Promise<void> => {
   const m = String(req.query.month ?? "").match(/^(\d{4})-(\d{1,2})$/);

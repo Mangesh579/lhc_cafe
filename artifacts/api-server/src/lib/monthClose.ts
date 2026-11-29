@@ -73,6 +73,8 @@ export async function reviewMonth(year: number, month: number) {
     }
   }
   const checks = r.toDay < today ? await balanceChecksAt(r.toDay) : [];
+  const adv = checks.find(c => c.check.startsWith("Advance course fees"));
+  if (adv && !adv.ok && !closed) blockers.push(`Advance course fees (2350): the ledger shows Rs. ${adv.ledger.toFixed(2)}, the school's fees billed less earned Rs. ${adv.operational.toFixed(2)}.`);
   const tb = await trialBalance(db, r.toDay);
   const movement = await trialBalance(db, r.toDay, r.fromDay);
   const income = movement.rows.filter((x: any) => x.type === "income").reduce((t: number, x: any) => t + x.credit - x.debit, 0);

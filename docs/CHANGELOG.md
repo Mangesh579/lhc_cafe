@@ -2558,3 +2558,77 @@ Plan: docs/specs/step6-course-fees.md (all recommended answers approved 2026-11-
 
 ## 2026-11-29 (aa): Migration 027 recorded as run
 - The owner ran db/migrations/027_school_fees.sql on the server. Recorded in CLAUDE.md, docs/HANDOFF.md and the 6a entry above. Docs only; no code, no SQL, nothing to deploy.
+
+## 2026-11-29 (ab): 6a-fix, students and sponsors are billed; a student who signs up becomes a member
+- **Archiving:** billedCounts and billedCountsMany (lib/stayEvents.ts) also count fee invoices (fee_invoices.customer_id, active or void) and admissions (enrolments.customer_id and bill_to_id). isBilled uses them, and the archive refusal says "n fee invoice(s)", "n admission(s)". So an admitted student, and a sponsor billed for one, can never be archived, even before anything is paid or posted.
+- **The same phone:** a customer of kind 'student' is treated like a hotel guest and promoted to member, keeping the name on their admission and fee invoice (3f), instead of a duplicate-phone error. This applies in:
+  - the QR sign-up (routes/public.ts);
+  - Add member on the Loyalty page (routes/loyalty.ts);
+  - promoteGuest (routes/loyalty.ts).
+  - Their enrolments and fee invoices stay, because they point at the customer id.
+- **HANDOFF (Known limits):** "A fee invoice cannot be corrected until 6c: check the admission before saving."
+- **Files:** api-server lib/stayEvents.ts, routes/loyalty.ts, routes/public.ts, __tests__/school6aFix.test.ts (new); docs/HANDOFF.md.
+- **No migration.**
+- **Tests:**
+  - New, school6aFix (4):
+    - an admitted, unpaid, unposted student, the sponsor and a sponsored student are refused archiving, with the new text;
+    - a student is not on the members list;
+    - the QR sign-up with a student's phone promotes them ("Ram Thapa" kept; the enrolment and the Rs 30,000 balance stay);
+    - Add member on the Loyalty page does the same; a member's phone is still refused.
+  - `pnpm test`: 61 files, 616 tests pass; typecheck clean; the API builds.
+
+## 2026-11-29 (ac): Step 6b, earning course fees over the course
+Plan: docs/specs/step6-course-fees.md section 13 (approved as recommended); as built in 13.7.
+
+### Delivered
+- **The rule** (lib/feeEarning.ts):
+  - each active admission's fee before VAT has a course part (the fee, the "over the course" charges, less the discount) earned by calendar days given (both ends included; exactly the part on the last day) and an end part (the "at the end" charges) earned on the batch end day;
+  - each admission rounds its own cumulative figure to the paisa, so nothing is left over.
+- **Posting:**
+  - on an earning day (a BS month end, a batch end, or the day of an invoice made after its batch ended), the day posting books fee_recognition (journal FR): the total earned to date less what 4100 earned before, Dr 2350 / Cr 4100, the other way round when a change earns less;
+  - the source id is the day;
+  - a posted earning is never re-checked as a late change: the next earning day settles any change (a late admission, a batch-date change), never in a posted or locked day;
+  - the 6c hook earningEnd(enrolment) returns the batch end for now.
+- **The checks:**
+  - "Advance course fees (2350)" (2350 against the fees billed less earned in 4100) in the day review, the month-end checks and the month close blockers;
+  - "Course fees earned (4100), information only" (4100 against the school's own figure at the latest earning day).
+- **Reports > Advance course fees** (admin, accountant; the head barista can view it on School > Fees earned):
+  - each admission with days given, billed, earned and still to earn;
+  - the check against 2350;
+  - Excel and PDF (LHC_AdvanceCourseFees_YYYY-MM-DD).
+  - The fee_recognition drill-down lists each admission and opens the report on the day.
+- **P&L:** 4100 Course fees moves as it is earned. **VAT:** no effect (billed at admission).
+
+### Files
+- **New:**
+  - api-server: lib/feeEarning.ts, lib/reports/advanceFees.ts, __tests__/school6b.test.ts;
+  - lhc-cafe: components/reports/AdvanceFees.tsx.
+- **Changed:**
+  - api-server: lib/postingRules.ts, lib/glPosting.ts, lib/monthClose.ts, lib/reports/drilldown.ts, lib/reports/exportDocs.ts, routes/reports.ts;
+  - lhc-cafe: pages/reports.tsx (the Advance course fees tab; ?tab= and ?at= open it), pages/school.tsx (Fees earned).
+
+### Migration
+- None.
+
+### Tests
+- Run on the dev machine:
+  - `pnpm test`: 62 files, 623 tests pass;
+  - typecheck clean for api-server, lhc-cafe and the libs;
+  - both artifacts build.
+- **No earlier test changed.**
+- New, school6b (7):
+  - **The rule:** 16,500 at 11 of 20 days; exact on the last day; an odd Rs 1,000 over 7 days (428.57 then 571.43); the end charge waits; the discount and end-part split.
+  - **Admissions:** a late admission (after the start); taxable (VAT 650) and exempt courses; an invoice after its batch ended.
+  - **Posted through the Poush end:** FR entries on 9 Jan (28,100), 11 Jan (32,700, the late invoice), 12 Jan (8,350) and 14 Jan (8,700).
+    - Ram 16,500 of 30,000 (11/20), Hari 14,850 of 27,000 (the discount), Gita 16,500 (days before her admission), Sita 11,000 (with the certificate), Kiran 5,000 (before VAT);
+    - the report and the 2350 check agree (39,150);
+    - the TB: 2350 39,150, 4100 77,850, 2200 2,080 (from the invoices only); the P&L and the BS agree.
+  - **The drill-down** lists each admission.
+  - **A batch made longer after the Poush end:** 2350 still agrees, the 4100 info line differs (73,500), nothing is re-posted; 25 Jan earns 39,150 (Ram 30,000 in all: 16,500 then 13,500); nothing on the 23rd; 2350 is 0.
+  - **A reopened day** does not earn twice (five FR entries in all).
+  - **Poush month review:** no 2350 blocker. The report's access (the head barista views; staff get 403) and both exports.
+- Not run: the screens in a browser; anything against production.
+
+### Decisions and open questions
+- **The 2350 check** compares 2350 with the fees billed less what 4100 has earned, rather than with the school's own figure as 13.3 planned. So a batch-date change after a month end never leaves that month blocked. The school's figure is the information line.
+- **Reopening a day** does not re-post it (as for every document): a change is posted with the next day.

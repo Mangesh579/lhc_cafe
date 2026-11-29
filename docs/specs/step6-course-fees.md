@@ -237,3 +237,94 @@ All 14 recommended answers in section 10 approved as written:
   - withdrawals, fee credit notes, refunds, and the school reports with exports (6c).
   - A fee invoice cannot be corrected until 6c (a credit note), so check the admission before saving.
   - Supervisors see the fee amounts (as they do in Receivables).
+
+## 13. Part 6b plan: earning course fees over the course (approved as recommended 2026-11-29; built, see 13.7)
+No migration: the earned amounts are worked out from the fee invoices, the batches and the ledger, not stored.
+
+### 13.1 The rule
+- **Which enrolments earn:** the fee invoice is active (not void), and the enrolment is admitted or completed.
+  - A 6c hook: earningEnd(enrolment) returns the batch end today. 6c (withdrawal, cancel) will return the withdrawal day instead, and the credit note takes the rest out of 2350. Nothing in 6b stops the earning early.
+- **The parts of the fee before VAT** (from the invoice lines, frozen at admission):
+  - **course part C** = the course fee, plus charges marked "over the course", plus the discount (negative);
+  - **end part X** = charges marked "at the end".
+  - If a discount is larger than the course part, the excess comes off the end part, so C and X are never below 0 and C + X = the invoice's net.
+- **Days:** the batch runs from S to E. N = E - S + 1 calendar days, both included. Days given g(D) = D - S + 1, between 0 and N.
+- **Earned to date on day D:**
+  - course part: C x g / N rounded to the paisa, and exactly C once g = N;
+  - end part: X when D >= E, otherwise 0;
+  - earned_e(D) is the sum of the two.
+
+### 13.2 Posting (source type fee_recognition, journal type FR, one entry per earning day)
+- **Earning days:**
+  - the last day of every BS month;
+  - the end day of any batch;
+  - the day a fee invoice is made for a batch that has already ended (so it is all earned at that day's posting).
+- **The entry on an earning day D:** Dr 2350 / Cr 4100 for the total of Σ earned_e(D) over the enrolments, less what fee_recognition has already credited to 4100 before D (from the ledger). The memo lists each enrolment's share.
+  - Source id = the day (as consumption is), with a drill-down link (SOURCE_LINKS; the test that every source type has one). The drill-down shows each enrolment: days given, earned to date, earned before, this entry.
+  - An earning of Rs 0 posts nothing.
+- **The cumulative method:** each entry is "earned to date less earned before", read from the ledger.
+  - **Why it stays right:** whatever happened in between, the next earning day brings 4100 to exactly the earned-to-date figure. An earlier difference is never re-posted into a past or locked day.
+  - **Re-checking:** a posted fee_recognition entry is not re-checked as a late change, like stock adjustments today. Any change is picked up by the next earning day instead.
+- **The cases:**
+  - **Admission after the start:** the days already given are earned at the next earning day.
+  - **Invoice after the batch end:** that day is an earning day, so everything is earned at its own posting.
+  - **Batch dates changed after the start** (admin, with a reason): the next earning day books the difference (positive or negative, e.g. Dr 4100 / Cr 2350 if the batch was made longer). Never into a locked month.
+  - **A day posted late, or a reopened day posted again:** its entry is recomputed as earned to date less earned before that day. Nothing changed means the same lines, so nothing is earned twice.
+  - **Withdrawn or cancelled** (6c): the hook above.
+- **Rounding:** each enrolment is rounded on its own cumulative figure, to the paisa. On the batch end day, g = N gives exactly C, and X is added, so the total earned equals the net fee to the paisa. A day's entry is a difference of two rounded cumulative totals, so no leftover paisa builds up.
+
+### 13.3 The check and the report
+- **Daily check "Advance course fees (2350)"**, next to the Receivables check:
+  - ledger 2350 at the day, against Σ (invoiced fee before VAT, dated up to the day) less Σ earned_e(R), where R is the latest earning day up to the day;
+  - later, less fee credit notes (6c);
+  - per enrolment in the report, and in total in the check.
+  - It is a blocker in the month close, where the month end is itself an earning day.
+  - Between earning days a batch-date change shows as a difference until the next earning day (the note says so).
+- **Reports > Advance course fees** (admin and accountant; head barista can view; GET only):
+  - as at a day: each enrolment with student, batch and dates, days given, billed (before VAT), earned to date and still to earn;
+  - totals, the 2350 ledger balance and the check, and the "Posted up to" line;
+  - Excel and PDF through the 4c builders (LHC_AdvanceCourseFees_YYYY-MM-DD).
+  - The School page links to it.
+
+### 13.4 P&L and VAT
+- **P&L:** the 4100 Course fees line moves as it is earned (month end and batch end). The comparison columns use the same journal. The drill-down from 4100 opens the fee_recognition entry and its enrolment list.
+- **VAT:** no effect (the VAT was billed at admission, on the fee invoice).
+
+### 13.5 Tests
+- **The example:** Rs 30,000, Poush 20 to Magh 9 (4 to 23 Jan 2027): Rs 16,500 at the Poush end (11 of 20 days), Rs 13,500 on the batch end day.
+- **A course inside one month:** everything on its end day.
+- **"End" charges:** earned on the end day only.
+- **A late admission:** the days already given at the next earning day.
+- **A discount:** the net fee is earned. **Exempt and taxable courses:** the fee before VAT is earned, and 2200 is untouched.
+- **An invoice after the batch end:** all earned at that day's posting.
+- **A changed batch date:** the difference is on the next earning day; the posted Poush is not re-posted.
+- **Re-posting a reopened day** does not earn twice.
+- **2350 agrees** with the enrolments (the check, the report and the month close). The TB, P&L (4100) and BS agree.
+- **Rounding:** an odd fee over a 7-day course finishes exactly at the net, with no leftover paisa.
+- **Access, exports and links:** the report's roles, its Excel and PDF, the drill-down link.
+- **Every earlier test passes unchanged.**
+
+### 13.6 Questions (recommended answers first)
+1. **Earning days:** recommended, each BS month end, each batch end, and the day of an invoice made after its batch ended. The alternative is every posted day (more entries, the same result).
+2. **Batch dates changed after earning has started:** recommended, the difference on the next earning day, never touching a posted or locked day.
+3. **Charges "over the course"** are earned with the course days. A discount comes off the course part first.
+4. **The report:** recommended, admin and accountant, with the head barista able to view.
+5. **A cancelled batch** (status) with students still admitted: recommended, 6b keeps earning by the dates. Stopping it is a 6c withdrawal or cancel (with the credit note), so the money and the earning never disagree.
+
+### 13.7 As built (2026-11-29)
+- **lib/feeEarning.ts:**
+  - feeParts (course part and end part; a discount above the course part comes off the end part);
+  - daysGiven and earnedOn (exact on the last day);
+  - earningEnd, the 6c hook (the batch end for now);
+  - earningRows, isEarningDay, lastEarningDay, earnedBefore (from the ledger), earnedOnDay, advanceFeesExpected.
+- **Posting:** glPosting adds the day's fee_recognition (feeRecognitionFor) next to consumption. It is posted once per day and never re-checked as a late change, because the next earning day books any change.
+  - **Journal type FR.** The entry is Dr 2350 / Cr 4100, or the other way round when a change earns less.
+- **Reopening a day** does not re-post it: a change is posted with the next day, as for every document. A reopened day's earning is never posted again.
+- **The checks** (narrower than 13.3, so a past month never stays blocked after a later batch-date change):
+  - "Advance course fees (2350)" compares 2350 with the fees billed (from the fee invoices) less what 4100 has earned. It is in the daily review, the month-end checks and the month close blockers.
+  - "Course fees earned (4100), information only" compares 4100 with the school's own figure at the latest earning day. It differs after a batch-date change until the next earning day books the difference.
+- **Reports > Advance course fees** (GET /reports/advance-course-fees?at=; admin, accountant, head barista):
+  - each admission with days given, billed, earned and still to earn;
+  - the check against 2350;
+  - Excel and PDF (admin and accountant).
+  - Also on the School page as "Fees earned" (not for supervisors). The fee_recognition drill-down opens it on the day.
