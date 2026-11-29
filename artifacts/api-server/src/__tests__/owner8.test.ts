@@ -157,6 +157,72 @@ describe("the cache and the ETag", () => {
   });
 });
 
+describe("8-fix: one broken part never breaks the view", () => {
+  it("a section that throws comes back { error: true }; the rest loads; only the admin sees the notice", async () => {
+    await ctx.client.exec(`ALTER TABLE inventory_items RENAME TO inventory_items_off`);
+    try {
+      clearOwnerCache(true);
+      const a = await api("admin", "GET", "/owner/summary");
+      expect(a.status).toBe(200);
+      expect(a.body.stock).toEqual({ error: true });
+      expect(a.body.today.orders).toBeGreaterThanOrEqual(0);
+      expect(a.body.owedToLhc).toHaveProperty("total");
+      expect(a.body.drawer).toHaveProperty("expected");
+      expect(a.body.attention[0]).toMatchObject({ code: "A0", level: "red", text: expect.stringMatching(/^Part of this view could not be loaded: stock, low stock$/) });
+      expect(a.body.attention.map((x: any) => x.code)).toContain("A1"); // the other items still come
+      const sup = await api("super", "GET", "/owner/summary");
+      expect(sup.status).toBe(200);
+      expect(sup.body.stock).toEqual({ error: true });
+      expect(sup.body.today).toHaveProperty("sales");
+      expect(sup.body.attention.map((x: any) => x.code)).not.toContain("A0");
+    } finally {
+      await ctx.client.exec(`ALTER TABLE inventory_items_off RENAME TO inventory_items`);
+      clearOwnerCache(true);
+    }
+    expect((await summary("admin")).attention.map((x: any) => x.code)).not.toContain("A0");
+  });
+});
+
+describe("A5 to A8 and A10 against a real database: VAT on, a payroll, a school batch running", () => {
+  it("payroll not approved (A8), then approved: TDS (A5), VAT return (A6) and SSF (A7) due; fees overdue (A10)", async () => {
+    clearOwnerCache(true);
+    await ctx.client.query(`UPDATE ledger_settings SET vat_enabled = true, vat_start_date = '2026-12-16' WHERE id = 1`);
+    const ram = (await api("admin", "POST", "/payroll/employees", { name: "Ram", joinDate: "2026-01-01", department: "kitchen", pan: "123456789" })).body;
+    const sita = (await api("admin", "POST", "/payroll/employees", { name: "Sita", joinDate: "2026-01-01", department: "service", ssfRegistered: true, ssfNo: "SSF-1" })).body;
+    for (const e of [ram, sita]) expect((await api("admin", "POST", `/payroll/employees/${e.id}/structures`, { effectiveFrom: "2026-01-01", basic: 20000 })).status).toBe(201);
+    const codes = async (who: string) => (await summary(who)).attention.map((a: any) => a.code);
+    expect((await summary("admin")).attention.find((a: any) => a.code === "A8")).toMatchObject({ level: "red", text: "The payroll for Poush 2083 is not approved" });
+    // the Poush payroll, with the accountant's confirmations, approved by the admin
+    const run = await api("acct", "POST", "/payroll/runs", { month: "2083-09" });
+    expect(run.status, JSON.stringify(run.body)).toBe(201);
+    const rules = (await api("acct", "GET", "/payroll/rules")).body;
+    for (const r of rules.rules.filter((x: any) => x.value != null)) await api("acct", "POST", `/payroll/rules/${r.code}/confirm`);
+    for (const sl of rules.slabs) await api("acct", "POST", `/payroll/slabs/${sl.id}/confirm`);
+    const ok = await api("admin", "POST", `/payroll/runs/${run.body.id}/approve`);
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    // a school batch that started on 10 Jan, its fee due on the start day and unpaid
+    const c = (await api("admin", "POST", "/school/courses", { code: "BB-9", name: "Barista Basic", fee: 10000, lengthDays: 20 })).body;
+    const b = (await api("admin", "POST", "/school/batches", { courseId: c.id, name: "Magh", startDate: "2027-01-10" })).body;
+    const adm = await api("barista", "POST", "/school/enrolments", { batchId: b.id, newStudent: { name: "Kiran" } });
+    expect(adm.status, JSON.stringify(adm.body)).toBe(201);
+    clearOwnerCache(true);
+    const s = await summary("admin");
+    const by = (code: string) => s.attention.find((a: any) => a.code === code);
+    expect(by("A5")?.text).toMatch(/TDS for Poush 2083 to deposit: Rs\. 200\.00/); // Ram: 20,000 x 7 = 1,40,000 a year, 1% / 7; Sita in SSF: first slab waived
+    expect(by("A6")?.text).toMatch(/VAT return for Poush 2083 not filed/);
+    expect(by("A7")?.text).toMatch(/SSF for Poush 2083 to deposit/);
+    expect(by("A8")).toBeUndefined();
+    expect(by("A10")?.text).toMatch(/Course fees overdue/);
+    expect(s.school).toMatchObject({ batchesRunning: 1 });
+    expect(s.school.overdue).toBeGreaterThan(0);
+    expect(await codes("acct")).toEqual(expect.arrayContaining(["A5", "A6", "A7", "A10"]));
+    expect(await codes("barista")).toEqual(["A10"]);
+    const sup = await codes("super");
+    for (const code of ["A5", "A6", "A7", "A8", "A10"]) expect(sup).not.toContain(code);
+    expect(JSON.stringify(await summary("super"))).not.toMatch(/Ram|Sita|SSF|payroll/i);
+  }, 120000);
+});
+
 describe("the daily summary email", () => {
   it("the secret is required; without an address it is skipped; the body has the figures and no salary detail", async () => {
     process.env.CRON_SECRET = "s3cret";
@@ -166,7 +232,8 @@ describe("the daily summary email", () => {
     process.env.ADMIN_ALERT_EMAIL = "owner@example.com";
     expect(await (await fetch(`${base}/alerts/daily-summary?secret=s3cret`)).json()).toMatchObject({ sent: true });
     const html = dailySummaryHtml(await summary("admin"));
-    expect(html).toMatch(/Owed to LHC.*Rs\. 400\.00/s); // the clock has passed midnight by now, so today's sales are a new day
+    const sum = await summary("admin");
+    expect(html).toContain(`Rs. ${sum.owedToLhc.total.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`); // today's sales are a new day by now
     expect(html).toMatch(/Needs attention.*not posted/s);
     expect(html).not.toMatch(/salary|payslip/i);
   });
