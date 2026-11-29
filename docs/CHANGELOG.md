@@ -2699,7 +2699,7 @@ Plan: docs/specs/step6-course-fees.md section 14 (the owner approved it as recom
   - docs/specs/step6-course-fees.md (section 14 marked built, 14.11).
 
 ### Migration
-- 028_school_corrections.sql: NOT yet run on the server. The owner runs it after a backup, before deploy.sh and before pushing to main. It is idempotent: tested twice on PGlite.
+- 028_school_corrections.sql: run on the server by the owner (recorded 2026-11-29). It is idempotent: tested twice on PGlite.
 
 ### Tests
 - **Run on the dev machine:**
@@ -2750,3 +2750,6 @@ Plan: docs/specs/step6-course-fees.md section 14 (the owner approved it as recom
 - **For the accountant:**
   - a credit of earned days (Dr 4100) reduces course fee income in the month of the note;
   - a refund from a TDS receipt is refused, so he adjusts it with a JV.
+
+## 2026-11-29 (g): Migration 028 recorded as run
+- The owner ran 028_school_corrections.sql on the server. CLAUDE.md and HANDOFF.md updated (moved to "Applied on the server"). Docs only; no code or SQL change.
