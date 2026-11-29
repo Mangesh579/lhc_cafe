@@ -2529,7 +2529,7 @@ Plan: docs/specs/step6-course-fees.md (all recommended answers approved 2026-11-
   - lhc-cafe: App.tsx, components/layout/Sidebar.tsx, pages/receivables.tsx.
 
 ### Migration
-- db/migrations/027_school_fees.sql. **Not yet run on the server.** Idempotent (run twice in the tests).
+- db/migrations/027_school_fees.sql. Run on the server by the owner (recorded 2026-11-29). Idempotent (run twice in the tests).
 
 ### Tests
 - Run on the dev machine:
@@ -2555,3 +2555,6 @@ Plan: docs/specs/step6-course-fees.md (all recommended answers approved 2026-11-
 - **Supervisors see fee amounts** (they admit, and they already see Receivables). The spec listed amounts for the admin, accountant and head barista.
 - **No correction of a fee invoice until 6c** (credit notes). Check each admission before saving.
 - **For the server:** any TX tax payment vouchers already posted have TX journal numbers between them. The server steps include a query to see whether that happened.
+
+## 2026-11-29 (aa): Migration 027 recorded as run
+- The owner ran db/migrations/027_school_fees.sql on the server. Recorded in CLAUDE.md, docs/HANDOFF.md and the 6a entry above. Docs only; no code, no SQL, nothing to deploy.

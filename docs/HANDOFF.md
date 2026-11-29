@@ -224,7 +224,7 @@
   - **Month close:** a VAT month cannot close while its VAT books disagree with the ledger or tax invoice numbers are missing.
   - **Includes the 5e-fix:** the VAT start date cannot change while VAT is on.
 
-45. Step 6a, the barista school: admission, fee invoices and fees, 2026-11-29 (docs/specs/step6-course-fees.md section 12). Migration 027 NOT yet run.
+45. Step 6a, the barista school: admission, fee invoices and fees, 2026-11-29 (docs/specs/step6-course-fees.md section 12). Migration 027 run (recorded 2026-11-29).
   - **School page** (admin, accountant, supervisor, head barista):
     - Courses (fee, length, VAT taxable or exempt, extra charges);
     - Batches (dates, places, trainer);
@@ -263,9 +263,10 @@
 - 024_tds_receivable_rate.sql (recorded 2026-11-28, by the owner): ledger_settings.tds_receivable_rate (15.00) and its confirmation columns.
 - 025_output_vat.sql (recorded 2026-11-28, by the owner): orders.vat_rate, taxable_amount, tax_invoice_no (unique), tax_invoice_at.
 - 026_vat_return.sql (recorded 2026-11-28, by the owner): one active VAT filing per BS month (unique index on tax_payments).
+- 027_school_fees.sql (recorded 2026-11-29, by the owner): the school tables (courses, batches, enrolments, instalments, fee invoices and lines, fee allocations) and the customer kind student.
 
 # Not yet applied on the server
-- 027_school_fees.sql: the school tables (courses, batches, enrolments, instalments, fee invoices and lines, fee allocations) and the customer kind student. Run before deploy.sh.
+- None.
 
 # Known limits
 - **VAT follows the payment day (5e, known rule):** a sale backdated to before the VAT start date but paid after VAT is switched on gets VAT, because its VAT, like its posting, follows the day it is paid. While VAT is on, the VAT start date cannot be changed (switch VAT off first).
