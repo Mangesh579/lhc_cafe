@@ -328,3 +328,159 @@ No migration: the earned amounts are worked out from the fee invoices, the batch
   - the check against 2350;
   - Excel and PDF (admin and accountant).
   - Also on the School page as "Fees earned" (not for supervisors). The fee_recognition drill-down opens it on the day.
+
+## 14. Part 6c plan: withdrawal, fee credit notes, refunds, reports and prints (approved as recommended 2026-11-29; built, see 14.11)
+Migration 028. The rules come from section 2.4 and the owner's answers 6 and 7.
+
+### 14.1 What 6a and 6b leave
+- **Earning:** feeEarning.earningRows only takes admissions that are admitted or completed, and earningEnd is always the batch end. If a withdrawn admission were simply dropped, the next earning day would reverse income already earned. 6c keeps it, with its days given up to the withdrawal date.
+- **Fee allocations** must be above 0, and a fee invoice has no void columns.
+- **The cash drawer's expected figure** knows payouts, supplier payments and movements. It must also count a refund paid from the drawer.
+
+### 14.2 Withdrawal (admin and accountant)
+- **The enrolment** gets withdrawn_on (the last day taught, on or after the start), withdraw_reason, withdrawn_by and status 'withdrawn'.
+- **Earning stops on that date:** earningEnd = withdrawn_on.
+  - **Before the note** (withdrawn but not yet credited), earned_e(D) for D >= withdrawn_on stays frozen at earned_e(withdrawn_on), the days given. It is never dropped and never reversed.
+  - **After the note,** the final earned is net - Σ the notes' 2350 parts (14.3). This is equal to the days given by default, and higher when the admin kept part of the unearned fee (that part is then earned at the next earning day).
+- **The fee credit note** (FC-2083/84-00001; kind 'withdrawal'). The default credit is the unearned fee before VAT, net - earned_e(withdrawn_on), plus its share of the invoice's VAT (pro rata, to the paisa; all of the VAT when the whole fee is credited).
+  - The admin or accountant may change the amount, with a reason.
+  - **Crediting more than the unearned part** takes earned days, and that part is Dr 4100.
+  - **Crediting less** keeps part of the unearned fee, and that part is earned at the next earning day.
+- **Entry** (source fee_credit_note, journal FN): Dr 2350 (the unearned part credited), Dr 4100 (any earned part credited), Dr 2200 (its VAT share), Cr 1300 (the billed-to customer). It is dated on the note's day, which is never in a locked day.
+- **A note made after earning days were posted:** no change to those days. The note takes the unearned rest, the earning is frozen, so the next earning day books nothing more for that admission.
+- **Cancel before the start** (kind 'cancel'): the whole invoice is credited (Dr 2350 net, Dr 2200 VAT, Cr 1300). The enrolment becomes 'cancelled' and nothing is ever earned.
+- **A discount after admission** (kind 'adjustment', admin, with a reason): the whole credit is Dr 2350. For an admission still running, the rest of the earning shrinks pro rata (both parts x (net - notes) / net). Days already over-earned are corrected by the next earning day, as in 6b.
+- **VAT:** a note on a tax invoice (TI-) is in the VAT return's sales book (5f) as a negative line in the note's month, "FC-... on TI-...". The tax invoice list shows that invoice as "credited". An exempt invoice's note is a negative non-taxable line.
+- **The 2350 check becomes:** fees billed less earned in 4100 (fee_recognition only) less the notes' 2350 parts. The same goes for the 4100 information line and the Advance course fees report (billed, credited, earned, still to earn).
+
+### 14.3 Money already paid: allocations released, then refunds
+- **Releasing allocations:** a note can credit more than is still owed on the invoice (the student has paid part). The excess is released from the invoice's fee allocations, newest receipt first. This is recorded as negative fee_allocations rows, so the history stays (migration: amount <> 0 instead of > 0). The released money becomes unallocated on its receipt, which is the customer's credit.
+- **Refund voucher** (RF-2083/84-00001; admin and accountant; source fee_refund, journal FD):
+  - it is made against one receipt's unallocated money, never more than that, and with a reason;
+  - paid from the cash drawer (it gets a CV number and counts as a payout in that day's drawer; refused if the drawer day is closed), or by cheque or bank (Nabil or HBL, with a reference);
+  - entry: Dr 1300 (the customer) / Cr 1100 or 1200/1210.
+  - A refund can be voided (admin, with a reason), which reverses it.
+- **A sponsor's receipt that carried TDS:** a refund from it is refused, because the certificate already counts the TDS for the whole receipt. The accountant adjusts it with a JV (recommended).
+
+### 14.4 Correcting an admission
+- **Void:** a fee invoice with nothing paid (no fee allocation in force) and nothing earned (no posted earning day with days given) may be voided by the admin, with a reason.
+  - The invoice becomes 'void' (with voided_by, voided_at and the reason) and the enrolment 'cancelled'.
+  - Its journal entry is reversed by the usual late change (a void source is no longer postable).
+  - The FI and TI numbers stay. The 5e rules apply: the tax invoice list shows it "cancelled". The VAT return lists it at nil in its own month, or as a negative line in the void's month when voided in a later month (as purchase bills in 5f).
+- **Otherwise** the correction is a credit note (cancel or adjustment).
+
+### 14.5 Completion and certificate
+- **Who and when:** the admin or the head barista marks an enrolment completed, on or after the batch end, with an optional certificate number and date.
+- **Earning:** nothing changes (completed admissions earn by the dates, as now).
+
+### 14.6 Reports and prints
+- **Reports** (Reports and the School page; GET only; Excel and PDF through the 4c builders, the same header, lakh grouping and limits):
+  - **Fees due:** each open instalment by due date, with aging (not due, 1-30, 31-60, over 60 days) and the overdue total.
+  - **Fees collected:** receipts set against fee invoices in a period, by mode, with refunds shown apart.
+  - **By batch:** each student's fee, discount, credited, paid, owed and earned.
+  - **The student statement:** the 4b customer statement, with the lines "Course fee", "Fee credit note" and "Refund".
+- **Prints:**
+  - the admission slip (student, batch and dates, fee, instalments);
+  - the fee invoice or tax invoice (TI- number, student, sponsor; exists, and gains the credited lines);
+  - the fee credit note (FC-, with the TI- it is against);
+  - the refund voucher (RF-, signed);
+  - the fee receipt (the existing receipt voucher, which lists FI and TI allocations).
+
+### 14.7 Roles, links, checks
+- **Roles:**
+  - withdraw, credit, cancel and refund: admin and accountant;
+  - void: admin;
+  - complete: admin and head barista;
+  - the reports: admin and accountant (the head barista views the school ones).
+- **Drill-down:** fee_credit_note and fee_refund links (the test that every source type has one).
+- **Locks and sums:** the period lock and the month close apply to notes, refunds and voids. These must count fee credit notes and refunds:
+  - Receivables: customerBalances (credited, refunds) and receivablesAsOf;
+  - the customer ledger and the 4b statement labels;
+  - the TDS register (unchanged, since TDS receipts cannot be refunded);
+  - the cash drawer (drawer refunds).
+
+### 14.8 Migration 028 (idempotent)
+- enrolments: + withdrawn_on, withdraw_reason, withdrawn_by, completed_by, completed_at.
+- fee_invoices: + void_reason, voided_by, voided_at.
+- **New tables:**
+  - fee_credit_notes: note_no FC-; invoice; enrolment; customer; note_date; kind withdrawal/cancel/adjustment; fee before VAT, VAT and total; part_2350, part_4100; the default amount; reason; status and void fields; created_by;
+  - fee_refunds: voucher_no RF-; receipt; customer; refund_date; amount; paid_via drawer/cheque/online; bank; reference; CV number; reason; status and void fields; created_by.
+- fee_allocations: the amount check becomes amount <> 0 (negative rows record a release).
+
+### 14.9 Tests
+- **Withdrawal after 5 of 20 days** on a Rs 30,000 course with Rs 15,000 paid: earned 7,500; credit note FC-1 22,500 (Dr 2350 / Cr 1300); 7,500 released from the receipt; refund RF-1 7,500 (Dr 1300 / Cr bank).
+- **Earning stops:** the next earning day books nothing more for that admission, and nothing is reversed.
+- **More or less than the default:** more takes Dr 4100; less is earned at the next earning day.
+- **A cancel before the start:** everything is credited.
+- **A note with VAT:** its VAT share, and a negative line in the VAT return and "credited" in the tax invoice list.
+- **A refund** above the receipt's unallocated is refused, and one from a TDS receipt is refused. A drawer refund counts in the drawer.
+- **A void of an unpaid, unearned admission:** the journal is reversed and the number stays. A void with money paid is refused.
+- **Completion:** with a certificate number.
+- **Reports and prints:** fees due and aging, fees collected, by batch, and the exports.
+- **Access:** 403 for the other roles on each new route.
+- **Everything agrees:** 2350, Receivables and the 4b statements; the TB, P&L and BS.
+- **Migration:** 028 runs twice.
+- **Every earlier test passes unchanged.**
+
+### 14.10 Questions (recommended answers first)
+1. **Withdrawal credit:** the default is the unearned days with its VAT share, which the admin or accountant can change with a reason. More takes earned days (Dr 4100); less keeps part (earned at the next earning day).
+2. **Money already paid:** a note beyond what is owed releases the receipt's allocation (newest first), so the money becomes the student's credit, then refunded with an RF voucher against that receipt.
+3. **Refund of a sponsor's TDS receipt:** refused; the accountant adjusts it with a JV.
+4. **Void:** admin only, with a reason, only when nothing is paid and nothing earned; otherwise a credit note.
+5. **Completion:** admin or head barista, on or after the batch end, with an optional certificate number; earning unchanged.
+6. **A cancelled batch with students:** cancelling a batch asks to cancel or withdraw each admission (a credit note each), so no admission is left earning on a cancelled batch.
+7. **Voiding a fee credit note:** admin, with a reason, only when no refund has been paid from the money it released (the allocations come back).
+
+### 14.11 As built (2026-11-29)
+- **lib/schoolCorrections.ts** (every change in one transaction):
+  - withdrawalDefault, withdraw, cancelAdmission, adjustFee, voidFeeInvoice, voidCreditNote, completeAdmission;
+  - receiptUnallocated, createRefund, voidRefund.
+  - The VAT share of a note is pro rata to the paisa; when the rest of the fee is credited, it takes all the VAT left.
+  - A note above what is still owed releases the excess from the invoice's allocations, newest receipt first, as negative fee_allocations rows (released_by_note_id).
+- **Earning (lib/feeEarning.ts):**
+  - earningEnd is the last day taught for a withdrawn admission. earnedFor:
+    - a withdrawn admission is frozen at its days given until its note; after the note it is the net less every note's 2350 part;
+    - otherwise both parts shrink with the notes' 2350 parts.
+  - advanceFeesExpected gives billed, credited (fee before VAT), credited4100 and earned.
+- **The 2350 check** is billed less credited less the 4100 balance. This equals billed less the 2350 parts less what FR earned. The 4100 information line adds back the 4100 parts.
+- **Posting:**
+  - fee_credit_note (journal FN): Dr 2350, Dr 4100, Dr 2200, Cr 1300;
+  - fee_refund (journal FD): Dr 1300, Cr 1100 or 1200/1210.
+  - A voided invoice, note or refund is reversed by the usual late change (a JV reverse entry on the day of the change).
+- **Rules as built** (narrower than the plan, or added):
+  - **Withdraw** is allowed from the batch start until before the batch end. After the end, mark the admission completed. Before the start, cancel it.
+  - **Last day taught:** from the start to today.
+  - **Credit amount:** from 0 to the fee not yet credited. Another amount than the default needs a reason.
+  - **A discount** after admission is at most the fee not yet credited or earned.
+  - **A void of a fee invoice** is refused when money is set against it, when it has a credit note, or when any of it was earned on a past earning day.
+  - **A voided withdrawal or cancel note** puts the admission back to admitted.
+  - **A receipt** cannot be voided while a refund from it is in force.
+  - **Refunds** are paid from today's drawer (refused if it is closed; a CV number from the drawer's series) or by cheque or online (Nabil or HBL).
+  - **Refund voids** are admin only, as 14.3 says.
+  - **Locks:** every note, refund and void checks the period lock on its own date. A void of an old, locked invoice is refused: use a credit note or ask the admin to reopen the day.
+- **Sums that count them:**
+  - Receivables: customerBalances (credited in creditNotes; refunds off received); feeInvoices (credited, outstanding); receivablesAsOf; the receipt's unallocated and the allocate route; the customer ledger lines.
+  - The cash drawer: drawer refunds are money out (feeRefunds, feeRefundsTotal).
+  - VAT:
+    - the sales book has fee notes (negative, taxable or non-taxable) and fee invoice voids (nil in the same month, negative in a later void month);
+    - the tax invoice list shows a credited invoice as "credited" (or "cancelled" for a cancel note).
+- **Routes:**
+  - admission changes:
+    - withdraw: GET /school/enrolments/:id/withdrawal?lastDay= (the default), POST /school/enrolments/:id/withdraw;
+    - POST /school/enrolments/:id/cancel, /adjust and /complete;
+  - voids: POST /school/fee-invoices/:id/void, POST /school/credit-notes/:id/void;
+  - lists: GET /school/credit-notes, GET /school/refundable?customerId=, GET /school/refunds;
+  - refunds: POST /school/refunds, POST /school/refunds/:id/void.
+  - The enrolment detail now lists its credit notes, the billed-to customer's refunds, and the amount credited.
+  - A batch cannot be set to cancelled while an admission on it is still admitted.
+- **Reports** (lib/reports/schoolReports.ts; admin, accountant and head barista; Excel and PDF for the admin and accountant):
+  - GET /reports/fees-due?at= (aging);
+  - GET /reports/fees-collected?from=&to= (by mode, released apart, refunds apart);
+  - GET /reports/batch-fees?batchId=.
+  - The exports are fees-due, fees-collected and batch-fees.
+- **Screens:**
+  - **School > Students > a student:** Withdraw, Cancel admission, Discount, Void the invoice, Mark completed, Refund; the credit notes and refunds with Print and Void.
+  - **Prints:** the admission slip, the credit note and the refund voucher. The fee invoice print lists its credit notes.
+  - **Report tabs:** Fees due, Fees collected and By batch, on the School page and on Reports. The Advance fees tab gains "Credited".
+  - **The Cash Drawer** shows course fee refunds within "Paid out of the drawer".
+- **Shortcut (known limit):** the Fees due report takes money paid and credited as it stands now, not as at the chosen day. Only the aging follows the day.

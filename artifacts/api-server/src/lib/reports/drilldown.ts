@@ -32,6 +32,8 @@ export const SOURCE_LINKS: Record<string, { page: string; label: string; path: (
   tax_payment: { page: "Chart of Accounts", label: "Tax payment (TDS deposit)", path: () => "/chart-of-accounts" },
   fee_invoice: { page: "School", label: "Fee invoice", path: () => "/school" },
   fee_recognition: { page: "Reports", label: "Course fees earned", path: (id) => `/reports?tab=advance&at=${keyDay(id)}` },
+  fee_credit_note: { page: "School", label: "Fee credit note", path: () => "/school" },
+  fee_refund: { page: "School", label: "Fee refund", path: () => "/school" },
 };
 const MANUAL_LINK = { page: "Chart of Accounts", label: "Journal voucher", path: () => "/chart-of-accounts" };
 export const linkFor = (sourceType: string | null, sourceId: number | null) => {
@@ -140,6 +142,16 @@ export async function sourceDocument(type: string, id: number): Promise<Doc | nu
         LEFT JOIN enrolments e ON e.id = f.enrolment_id LEFT JOIN loyalty_customers s ON s.id = e.customer_id LEFT JOIN course_batches b ON b.id = e.batch_id WHERE f.id = ${id}`);
       return f ? { title: `Fee invoice ${f.invoice_no}`, fields: [["Date", dayOf(f.invoice_date)], ["Billed to", f.billed], ["Student", f.student], ["Batch", f.batch], ["Tax invoice", f.tax_invoice_no],
         ["Fee before VAT", rs(f.net)], ["VAT", rs(f.vat_amount)], ["Total", rs(f.total)], ["VAT treatment", f.vat_treatment], ["Status", f.status]] } : null;
+    }
+    case "fee_credit_note": {
+      const n = await one(sql`SELECT n.*, f.invoice_no, f.tax_invoice_no, c.name AS billed FROM fee_credit_notes n JOIN fee_invoices f ON f.id = n.invoice_id LEFT JOIN loyalty_customers c ON c.id = n.customer_id WHERE n.id = ${id}`);
+      return n ? { title: `Fee credit note ${n.note_no}`, fields: [["Date", dayOf(n.note_date)], ["On", n.tax_invoice_no ?? n.invoice_no], ["Billed to", n.billed], ["Kind", n.kind],
+        ["Fee before VAT", rs(n.fee)], ["Unearned part (2350)", rs(n.part_2350)], ["Earned days (4100)", rs(n.part_4100)], ["VAT", rs(n.vat_amount)], ["Total", rs(n.total)], ["Reason", n.reason], ["By", n.created_by], ["Status", n.status], ["Void reason", n.void_reason]] } : null;
+    }
+    case "fee_refund": {
+      const r = await one(sql`SELECT f.*, r.voucher_no AS receipt_no, c.name AS customer FROM fee_refunds f LEFT JOIN customer_receipts r ON r.id = f.receipt_id LEFT JOIN loyalty_customers c ON c.id = f.customer_id WHERE f.id = ${id}`);
+      return r ? { title: `Fee refund ${r.voucher_no}`, fields: [["Date", dayOf(r.refund_date)], ["To", r.customer], ["From receipt", r.receipt_no], ["Amount", rs(r.amount)],
+        ["Paid", r.paid_via === "drawer" ? `From the drawer (${r.cv_no ?? ""})` : `${r.paid_via} (${r.bank_account ?? ""})`], ["Reference", r.reference], ["Reason", r.reason], ["By", r.created_by], ["Status", r.status], ["Void reason", r.void_reason]] } : null;
     }
     case "fee_recognition": {
       const day = keyDay(id);

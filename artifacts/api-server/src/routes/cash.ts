@@ -1,7 +1,7 @@
 import { Router } from "express";
 import type { Response } from "express";
 import { db, cashDaysTable, cashMovementsTable, expensesTable, expenseChangesTable } from "@workspace/db";
-import { eq, and, lt, gte, lte, desc } from "drizzle-orm";
+import { eq, and, lt, gte, lte, desc, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { validatePayout } from "../lib/cashRules";
 import { nextVoucherNumber } from "../lib/fiscal";
@@ -45,6 +45,10 @@ export async function computeDay(day: string) {
   // Suppliers paid in cash from the drawer (CV). Not expenses: the purchase bill already booked the cost.
   const supplierPayments = (await supplierPaymentsBetween(day, day, ["drawer"])).map(p => ({ id: p.id, voucherNo: p.voucherNo, supplier: p.supplierName, amount: p.amount }));
   const supplierPaymentsTotal = supplierPayments.reduce((s, p) => s + p.amount, 0);
+  // 6c: fee refunds paid from the drawer (RF-, with a CV number)
+  const feeRefunds = ((await db.execute(sql`SELECT f.id, f.voucher_no, f.cv_no, f.amount, c.name FROM fee_refunds f LEFT JOIN loyalty_customers c ON c.id = f.customer_id
+    WHERE f.status = 'active' AND f.paid_via = 'drawer' AND f.refund_date = ${day} ORDER BY f.id`)) as any).rows.map((r: any) => ({ id: Number(r.id), voucherNo: r.voucher_no, cvNo: r.cv_no, customer: r.name ?? null, amount: round2(parseFloat(r.amount) || 0) }));
+  const feeRefundsTotal = round2(feeRefunds.reduce((s: number, r: any) => s + r.amount, 0));
 
   const exp = await db.select().from(expensesTable)
     .where(and(eq(expensesTable.expenseDate, day), eq(expensesTable.status, "active"), eq(expensesTable.paidFromDrawer, true)))
@@ -58,7 +62,7 @@ export async function computeDay(day: string) {
   const sum = (kind: string) => moves.filter(m => m.kind === kind).reduce((s, m) => s + num(m.amount), 0);
   const deposits = sum("deposit"), ownerDraws = sum("owner_draw"), otherIn = sum("other_in"), otherOut = sum("other_out");
 
-  const expected = round2(opening + salesTotal + receiptsTotal + otherIn - payoutsTotal - supplierPaymentsTotal - deposits - ownerDraws - otherOut);
+  const expected = round2(opening + salesTotal + receiptsTotal + otherIn - payoutsTotal - supplierPaymentsTotal - feeRefundsTotal - deposits - ownerDraws - otherOut);
   return {
     date: day,
     record: row ?? null,
@@ -67,7 +71,7 @@ export async function computeDay(day: string) {
     cashSales, salesTotal: round2(salesTotal),
     cashReceipts, receiptsTotal: round2(receiptsTotal),
     payouts, payoutsTotal: round2(payoutsTotal),
-    supplierPayments, supplierPaymentsTotal: round2(supplierPaymentsTotal),
+    supplierPayments, supplierPaymentsTotal: round2(supplierPaymentsTotal), feeRefunds, feeRefundsTotal,
     movements: moves, deposits: round2(deposits), ownerDraws: round2(ownerDraws), otherIn: round2(otherIn), otherOut: round2(otherOut),
     expected,
   };

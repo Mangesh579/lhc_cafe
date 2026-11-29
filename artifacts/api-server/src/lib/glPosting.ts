@@ -2,8 +2,8 @@
 // Reads run on the shared connection before the posting transaction (PGlite has one connection); the posting is one transaction.
 import { isEarningDay, earnedOnDay, earnedBefore, advanceFeesExpected } from "./feeEarning";
 import { feeRecognitionEntry } from "./postingRules";
-import { feeInvoicesTable, enrolmentsTable, loyaltyCustomersTable as studentsTable } from "@workspace/db";
-import { feeInvoiceEntry } from "./postingRules";
+import { feeInvoicesTable, enrolmentsTable, loyaltyCustomersTable as studentsTable, feeCreditNotesTable, feeRefundsTable } from "@workspace/db";
+import { feeInvoiceEntry, feeCreditNoteEntry, feeRefundEntry } from "./postingRules";
 import { filedReturns } from "./reports/vatReturn";
 import {
   db, ordersTable, orderItemsTable, menuItemsTable, menuCategoriesTable, creditNotesTable, customerReceiptsTable, settlementsTable,
@@ -26,7 +26,7 @@ import { bsLabel } from "./fiscal";
 
 import { lockOnDay } from "./periodLock";
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
-type SourceType = "order" | "credit_note" | "receipt" | "settlement" | "purchase_bill" | "supplier_payment" | "debit_note" | "expense" | "cash_movement" | "cash_close" | "consumption" | "stock_adjustment" | "tax_payment" | "fee_invoice" | "fee_recognition";
+type SourceType = "order" | "credit_note" | "receipt" | "settlement" | "purchase_bill" | "supplier_payment" | "debit_note" | "expense" | "cash_movement" | "cash_close" | "consumption" | "stock_adjustment" | "tax_payment" | "fee_invoice" | "fee_recognition" | "fee_credit_note" | "fee_refund";
 const keyDay = (k: number) => `${String(k).slice(0, 4)}-${String(k).slice(4, 6)}-${String(k).slice(6, 8)}`;
 export type LateItem = { action: "reverse" | "repost" | "add"; sourceType: string; sourceId: number; sourceRef: string | null; entryId?: number; entryNo?: string; oldLines?: Line[]; draft?: Draft; reason: string };
 
@@ -140,6 +140,21 @@ async function feeInvoiceSources(where: any) {
     .leftJoin(enrolmentsTable, eq(enrolmentsTable.id, feeInvoicesTable.enrolmentId)).leftJoin(studentsTable, eq(studentsTable.id, enrolmentsTable.customerId)).where(where);
   return rows.map(({ f, student }) => ({ id: f.id, day: f.invoiceDate, postable: f.status === "active",
     built: feeInvoiceEntry({ invoiceId: f.id, invoiceNo: f.invoiceNo, taxInvoiceNo: f.taxInvoiceNo ?? null, day: f.invoiceDate, customerId: f.customerId, net: round2(num(f.net)), vat: round2(num(f.vatAmount)), total: round2(num(f.total)), student: student ?? null }) }));
+}
+// 6c: fee credit notes (FC-) and refunds (RF-)
+async function feeNoteSources(where: any) {
+  const rows = await db.select({ n: feeCreditNotesTable, inv: feeInvoicesTable, student: studentsTable.name }).from(feeCreditNotesTable)
+    .innerJoin(feeInvoicesTable, eq(feeInvoicesTable.id, feeCreditNotesTable.invoiceId))
+    .leftJoin(enrolmentsTable, eq(enrolmentsTable.id, feeCreditNotesTable.enrolmentId)).leftJoin(studentsTable, eq(studentsTable.id, enrolmentsTable.customerId)).where(where);
+  return rows.map(({ n, inv, student }) => ({ id: n.id, day: n.noteDate, postable: n.status === "active",
+    built: feeCreditNoteEntry({ noteId: n.id, noteNo: n.noteNo, invoiceRef: inv.taxInvoiceNo ?? inv.invoiceNo, day: n.noteDate, customerId: n.customerId,
+      part2350: round2(num(n.part2350)), part4100: round2(num(n.part4100)), vat: round2(num(n.vatAmount)), total: round2(num(n.total)), student: student ?? null }) }));
+}
+async function feeRefundSources(where: any) {
+  const rows = await db.select({ f: feeRefundsTable, receiptNo: customerReceiptsTable.voucherNo }).from(feeRefundsTable)
+    .leftJoin(customerReceiptsTable, eq(customerReceiptsTable.id, feeRefundsTable.receiptId)).where(where);
+  return rows.map(({ f, receiptNo }) => ({ id: f.id, day: f.refundDate, postable: f.status === "active",
+    built: feeRefundEntry({ refundId: f.id, voucherNo: f.voucherNo, day: f.refundDate, customerId: f.customerId, amount: round2(num(f.amount)), paidVia: f.paidVia, bankAccount: f.bankAccount ?? null, receiptNo: receiptNo ?? null }) }));
 }
 async function movementSources(where: any) {
   return (await db.select().from(cashMovementsTable).where(where)).map(m => ({ id: m.id, day: m.day, postable: m.status === "active",
@@ -267,6 +282,8 @@ async function docs3c(fromDay: string, toDay: string, onlyUnposted: boolean) {
   for (const c of await closeSources(and(eq(cashDaysTable.status, "closed"), gte(cashDaysTable.day, fromDay), lte(cashDaysTable.day, toDay), noCloseInForce))) out.push({ type: "cash_close", ...c });
   for (const t of await taxPaymentSources(and(eq(taxPaymentsTable.status, "active"), gte(taxPaymentsTable.paymentDate, fromDay), lte(taxPaymentsTable.paymentDate, toDay), ne("tax_payment", taxPaymentsTable.id)))) out.push({ type: "tax_payment", ...t });
   for (const f of await feeInvoiceSources(and(eq(feeInvoicesTable.status, "active"), gte(feeInvoicesTable.invoiceDate, fromDay), lte(feeInvoicesTable.invoiceDate, toDay), ne("fee_invoice", feeInvoicesTable.id)))) out.push({ type: "fee_invoice", ...f });
+  for (const n of await feeNoteSources(and(eq(feeCreditNotesTable.status, "active"), gte(feeCreditNotesTable.noteDate, fromDay), lte(feeCreditNotesTable.noteDate, toDay), ne("fee_credit_note", feeCreditNotesTable.id)))) out.push({ type: "fee_credit_note", ...n });
+  for (const r of await feeRefundSources(and(eq(feeRefundsTable.status, "active"), gte(feeRefundsTable.refundDate, fromDay), lte(feeRefundsTable.refundDate, toDay), ne("fee_refund", feeRefundsTable.id)))) out.push({ type: "fee_refund", ...r });
   for (const a of await adjustmentSources(and(gte(inventoryLogsTable.createdAt, dayRangeUtc(fromDay).from), lte(inventoryLogsTable.createdAt, dayRangeUtc(toDay).to), ne("stock_adjustment", inventoryLogsTable.id)))) out.push({ type: "stock_adjustment", ...a });
   return out;
 }
@@ -308,6 +325,8 @@ async function currentOf(keys: { type: string; id: number }[], opts: { vatEnable
   const cc = ids("cash_close"); if (cc.length) for (const s of await closeSources(inArray(cashDaysTable.day, cc.map(keyDay)))) out.set(`cash_close:${s.id}`, s);
   const tp = ids("tax_payment"); if (tp.length) for (const s of await taxPaymentSources(inArray(taxPaymentsTable.id, tp))) out.set(`tax_payment:${s.id}`, s);
   const fi = ids("fee_invoice"); if (fi.length) for (const s of await feeInvoiceSources(inArray(feeInvoicesTable.id, fi))) out.set(`fee_invoice:${s.id}`, s);
+  const fc = ids("fee_credit_note"); if (fc.length) for (const s of await feeNoteSources(inArray(feeCreditNotesTable.id, fc))) out.set(`fee_credit_note:${s.id}`, s);
+  const fd = ids("fee_refund"); if (fd.length) for (const s of await feeRefundSources(inArray(feeRefundsTable.id, fd))) out.set(`fee_refund:${s.id}`, s);
   for (const k of ids("consumption")) out.set(`consumption:${k}`, { postable: true, built: await consumptionFor(keyDay(k), opts.reissued) });
   return out;
 }
@@ -349,6 +368,8 @@ export async function receivablesAsOf(day: string) {
   for (const i of await creditInvoices()) if ((reissueDay.get(i.orderId) ?? i.day) <= day) plus(i.customerId, i.creditAmount);
   for (const n of await db.select().from(creditNotesTable).where(and(eq(creditNotesTable.status, "active"), lte(creditNotesTable.noteDate, day)))) plus(n.customerId, -num(n.total));
   for (const f of await db.select().from(feeInvoicesTable).where(and(eq(feeInvoicesTable.status, "active"), lte(feeInvoicesTable.invoiceDate, day)))) plus(f.customerId, num(f.total)); // 6a
+  for (const n of await db.select().from(feeCreditNotesTable).where(and(eq(feeCreditNotesTable.status, "active"), lte(feeCreditNotesTable.noteDate, day)))) plus(n.customerId, -num(n.total)); // 6c
+  for (const r of await db.select().from(feeRefundsTable).where(and(eq(feeRefundsTable.status, "active"), lte(feeRefundsTable.refundDate, day)))) plus(r.customerId, num(r.amount)); // 6c
   for (const r of await db.select().from(customerReceiptsTable).where(and(eq(customerReceiptsTable.status, "active"), lte(customerReceiptsTable.receiptDate, day)))) plus(r.customerId, -(num(r.amount) + num(r.tdsAmount))); // 5c: money + TDS
   return m;
 }
@@ -477,9 +498,9 @@ export async function reviewDay(day: string, opts_: { preview?: boolean } = {}) 
   // shows here until the next earning day books it)
   const adv = await advanceFeesExpected(day, settings.startDate);
   const earnedLedger = -(((await ledgerNet(["4100"], day)).get("4100") ?? 0) + (pendingNet(allLines, ["4100"]).get("4100") ?? 0));
-  push("Advance course fees at the end of the day (2350)", -(((await ledgerNet(["2350"], day)).get("2350") ?? 0) + (pendingNet(allLines, ["2350"]).get("2350") ?? 0)), round2(adv.billed - earnedLedger),
-    `School: fees billed ${adv.billed.toFixed(2)} less earned in 4100 ${earnedLedger.toFixed(2)}`);
-  push("Course fees earned (4100), information only", earnedLedger, adv.earned, `School: earned to ${adv.lastEarningDay ?? "none"} by the course days; a change since then is booked on the next earning day`);
+  push("Advance course fees at the end of the day (2350)", -(((await ledgerNet(["2350"], day)).get("2350") ?? 0) + (pendingNet(allLines, ["2350"]).get("2350") ?? 0)), round2(adv.billed - adv.credited - earnedLedger),
+    `School: fees billed ${adv.billed.toFixed(2)} less credit notes ${adv.credited.toFixed(2)} less course fees in 4100 ${earnedLedger.toFixed(2)}`);
+  push("Course fees earned (4100), information only", round2(earnedLedger + adv.credited4100), adv.earned, `School: earned to ${adv.lastEarningDay ?? "none"} by the course days; a change since then is booked on the next earning day`);
   const mLedger = add(await ledgerNet(["1250", "1260", "1270", "1280"], day), pendingNet(allLines, ["1250", "1260", "1270", "1280"]));
   const mOp = await machinesAsOf(day);
   // payables: each supplier, against Suppliers' own figures as at the day (credit bills less payments and debit notes)
@@ -559,7 +580,7 @@ export async function balanceChecksAt(day: string) {
   push("Receivables at the month end (1300)", sum(await ledgerNet(["1300"], day)), sum(await receivablesAsOf(day)), "Receivables");
   push("Payables at the month end (2100)", -sum(await ledgerNet(["2100"], day)), sum(await payablesAsOf(day)), "Suppliers");
   const ls = await ledgerSettings(db);
-  push("Advance course fees at the month end (2350)", -sum(await ledgerNet(["2350"], day)), round2((await advanceFeesExpected(day, ls.startDate)).billed + sum(await ledgerNet(["4100"], day))), "School: fees billed less earned in 4100"); // 6b
+  push("Advance course fees at the month end (2350)", -sum(await ledgerNet(["2350"], day)), round2((await advanceFeesExpected(day, ls.startDate)).billed - (await advanceFeesExpected(day, ls.startDate)).credited + sum(await ledgerNet(["4100"], day))), "School: fees billed less credit notes less course fees in 4100"); // 6b, 6c
   const mLedger = await ledgerNet(["1250", "1260", "1270", "1280"], day), mOp = await machinesAsOf(day);
   for (const [a, label] of [["1250", "LHC Nabil POS"], ["1260", "LHC HBL POS"], ["1270", "QR"], ["1280", "Sulimha machines"]]) push(`Unsettled ${label} (${a})`, mLedger.get(a) ?? 0, mOp.get(a) ?? 0, "Settlements");
   const [cd] = await db.select().from(cashDaysTable).where(eq(cashDaysTable.day, day));

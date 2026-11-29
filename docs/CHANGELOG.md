@@ -2632,3 +2632,121 @@ Plan: docs/specs/step6-course-fees.md section 13 (approved as recommended); as b
 ### Decisions and open questions
 - **The 2350 check** compares 2350 with the fees billed less what 4100 has earned, rather than with the school's own figure as 13.3 planned. So a batch-date change after a month end never leaves that month blocked. The school's figure is the information line.
 - **Reopening a day** does not re-post it (as for every document): a change is posted with the next day.
+
+
+## 2026-11-29 (f): Step 6c, withdrawals, fee credit notes, refunds, school reports and prints
+Plan: docs/specs/step6-course-fees.md section 14 (the owner approved it as recommended). As built: section 14.11.
+
+### Delivered
+- **Withdrawal** (admin, accountant): the enrolment gets withdrawn_on (the last day taught), the reason and who withdrew it.
+  - Earning stops on that day: the days given stay earned, and nothing is reversed.
+  - **The fee credit note FC-** credits by default the fee not yet given (before VAT) plus its VAT share.
+  - **Another amount** can be given, with a reason:
+    - more takes earned days (Dr 4100);
+    - less keeps part, earned at the next earning day.
+- **Cancel before the start** (admin, accountant): the whole fee is credited and the admission is cancelled.
+- **Discount after admission** (admin): at most the fee not yet credited or earned. The rest of the earning shrinks pro rata.
+- **Void of a fee invoice** (admin, with a reason): only with nothing paid, no credit note and nothing earned. The FI and TI numbers stay, listed as cancelled, and the journal is reversed by the late change.
+- **Void of a credit note** (admin): only if no refund was paid from the money it released. The allocations come back, and a withdrawal or cancel is undone.
+- **Money already paid:** a note above what is still owed releases the excess from the receipts' fee allocations, newest first (negative rows), so it becomes the customer's credit on that receipt.
+- **Refunds RF-** (admin, accountant): from one receipt's unallocated money, never more, with a reason.
+  - Paid from today's drawer (a CV number, counted as money out, refused if the drawer is closed) or by cheque or online (Nabil or HBL, with a reference).
+  - Refused from a receipt that carried TDS (the accountant uses a JV).
+  - Voided by the admin.
+  - A receipt cannot be voided while a refund from it is in force.
+- **Completion** (admin, head barista): on or after the batch end, with an optional certificate number and date.
+- **A batch** cannot be set to cancelled while a student on it is still admitted.
+- **Posting:**
+  - fee_credit_note (journal FN): Dr 2350 / Dr 4100 / Dr 2200, Cr 1300;
+  - fee_refund (journal FD): Dr 1300, Cr 1100 or the bank.
+  - Drill-down for both.
+  - The 4b statement labels are "Fee credit note" and "Refund".
+- **Checks:** 2350 = fees billed less credited less 4100. The 4100 information line and the Advance course fees report (now with "Credited") count the notes.
+- **Sums:**
+  - Receivables: balances, the open fee invoices, receivablesAsOf, a receipt's unallocated, the allocate route and the customer ledger count fee notes and refunds;
+  - the cash drawer counts drawer refunds.
+- **VAT:**
+  - the VAT return's sales book lists fee notes (negative) and fee invoice voids (nil in the same month, negative in a later month);
+  - the tax invoice list shows "credited".
+- **Reports** (School and Reports; Excel and PDF):
+  - Fees due (aging);
+  - Fees collected (by mode, released and refunds apart);
+  - By batch (fee, discount, credited, paid, owed, earned).
+- **Prints:**
+  - the admission slip, the fee credit note and the refund voucher (signed);
+  - the fee invoice print lists its credit notes.
+
+### Tables
+- **enrolments:** + withdrawn_on, withdraw_reason, withdrawn_by, completed_by, completed_at.
+- **fee_invoices:** + void_reason, voided_by, voided_at.
+- **New tables:** fee_credit_notes, fee_refunds.
+- **fee_allocations:**
+  - + released_by_note_id;
+  - the amount check is now amount <> 0 (fee_allocations_amount_chk).
+
+### Files
+- **New:**
+  - db/migrations/028_school_corrections.sql;
+  - api-server: lib/schoolCorrections.ts, lib/reports/schoolReports.ts, __tests__/school6c.test.ts;
+  - lhc-cafe: components/school/Corrections.tsx, components/school/SchoolReports.tsx.
+- **Changed:**
+  - lib/db: src/schema/school.ts, src/schema/index.ts;
+  - api-server:
+    - lib/feeEarning.ts, lib/glPosting.ts, lib/postingRules.ts, lib/school.ts, lib/receivables.ts;
+    - lib/reports/advanceFees.ts, drilldown.ts, exportDocs.ts, statements.ts, taxInvoices.ts, vatReturn.ts;
+    - routes/school.ts, receivables.ts, reports.ts, cash.ts;
+  - lhc-cafe: pages/school.tsx, pages/reports.tsx, pages/cash-drawer.tsx, components/reports/AdvanceFees.tsx;
+  - docs/specs/step6-course-fees.md (section 14 marked built, 14.11).
+
+### Migration
+- 028_school_corrections.sql: NOT yet run on the server. The owner runs it after a backup, before deploy.sh and before pushing to main. It is idempotent: tested twice on PGlite.
+
+### Tests
+- **Run on the dev machine:**
+  - `pnpm test`: 63 files, 633 tests pass. One run had tds5c's posting test go just past the 5-second limit under load; it passes alone in 1.1 s, and the next full run was clean;
+  - typecheck clean for api-server, lhc-cafe and lib/db;
+  - both artifacts build.
+- **No earlier test changed.**
+- **New, school6c (10):**
+  - **Withdrawal after 5 of 20 days** on Rs 30,000 with 15,000 paid: earned 7,500; FC-1 22,500 (Dr 2350 / Cr 1300); 7,500 released; the receivable balance is -7,500 until refunded.
+  - **Refunds:**
+    - 7,600 is refused (only 7,500 left), and so is a bank refund with no bank;
+    - RF-1 is voided (the accountant is refused, the admin voids it) and RF-2 made (Dr 1300 / Cr 1200);
+    - the receipt cannot be voided while a refund from it is in force;
+    - the customer ledger nets to 0.
+  - **Cancel and void:**
+    - a cancel before the start credits the whole 10,000;
+    - a void of an unpaid, unearned invoice is admin only (the accountant gets 403) and is refused when money is set against it;
+    - the voided invoice's journal is reversed (JV reverse);
+    - a batch with students still admitted cannot be cancelled.
+  - **Poush end:** one FR entry of 61,000 (Ram frozen at 7,500). The TB shows 2350 46,500, 4100 61,000 and 2200 1,300; the report's check agrees.
+  - **VAT:** Kiran's note is 5,000 + VAT 650 = 5,650. The tax invoice list shows "credited" and the Magh VAT return has a -5,000 / -650 line.
+  - **More and less than the default:**
+    - Hari is credited 12,000 against a default of 10,500 (Dr 2350 10,500 / Dr 4100 1,500), and 7,000 is released and refunded from the drawer: CV-1, counted in the drawer;
+    - the note's void is refused while that refund stands;
+    - Gita is credited 9,000 (1,500 kept);
+    - a refund from her TDS receipt is refused;
+    - a discount above the room (9,000) is refused, and the accountant gets 403.
+  - **The batch end:** FR entries of 17,500 on 20 Jan and 4,500 on 23 Jan, and nothing reversed for Ram.
+    - The TB shows 2350 0, 4100 81,500 and 2200 650; the P&L and the BS agree.
+    - Earned: Ram 7,500, Hari 19,500, Gita 21,000, Mina 30,000.
+    - Balances: Hari 0, Gita 11,000, Kiran 5,650.
+    - The statement labels and both drill-downs work.
+  - **Completion:** the head barista completes with a certificate. The accountant and staff get 403, and a withdrawn admission is refused.
+  - **The reports:**
+    - fees due 46,650 (the buckets add up);
+    - fees collected 50,000, released 14,500, refunds 14,500 (the voided refund left out);
+    - by batch;
+    - staff get 403;
+    - all six exports.
+  - **Migration 028** runs twice.
+- **Not run:** the screens in a browser; anything against production.
+
+### Decisions and open questions
+- **Withdraw window:** withdraw from the batch start until before its end. Before the start, cancel; after the end, mark completed.
+- **The lock:** a void checks the period lock on the document's own date. An old, locked invoice is corrected with a credit note (or the admin reopens the day).
+- **A voided reversal** is the usual JV reverse entry on the day of the change.
+- **Shortcut:** the Fees due report uses money paid and credited as it stands now; only the aging follows the chosen day.
+- **For the accountant:**
+  - a credit of earned days (Dr 4100) reduces course fee income in the month of the note;
+  - a refund from a TDS receipt is refused, so he adjusts it with a JV.

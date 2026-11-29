@@ -3,7 +3,7 @@
 // 2350 balance in the ledger. Read-only.
 import { db } from "@workspace/db";
 import { sql, type SQL } from "drizzle-orm";
-import { earningRows, earnedOn, daysGiven, lastEarningDay } from "../feeEarning";
+import { earningRows, earnedFor, daysGiven, lastEarningDay } from "../feeEarning";
 import { ledgerSettings } from "../ledger";
 import { postedInfo } from "./periods";
 import { paisa } from "../reportFormat";
@@ -17,11 +17,12 @@ export async function advanceCourseFees(at: string) {
   const R = await lastEarningDay(at);
   const earnedTo = R && R >= s.startDate ? R : null;
   const list = (await earningRows(at)).map(r => {
-    const earned = earnedTo && r.invoiceDate <= earnedTo ? earnedOn(r.parts, r.start, r.end, earnedTo) : 0;
+    const earned = earnedTo && r.invoiceDate <= earnedTo ? earnedFor(r, earnedTo) : 0;
     const d = daysGiven(r.start, r.end, at);
-    return { ...r, daysGiven: d.given, days: d.total, billed: r.net, earned, toEarn: paisa(r.net - earned) };
+    const credited = paisa(r.notes.reduce((t, n) => t + n.fee, 0)), credited2350 = paisa(r.notes.reduce((t, n) => t + n.part2350, 0));
+    return { ...r, daysGiven: d.given, days: d.total, billed: r.net, credited, earned, toEarn: paisa(Math.max(0, r.net - credited2350 - earned)) };
   });
-  const totals = { billed: paisa(list.reduce((t, r) => t + r.billed, 0)), earned: paisa(list.reduce((t, r) => t + r.earned, 0)), toEarn: paisa(list.reduce((t, r) => t + r.toEarn, 0)) };
+  const totals = { billed: paisa(list.reduce((t, r) => t + r.billed, 0)), credited: paisa(list.reduce((t, r) => t + r.credited, 0)), earned: paisa(list.reduce((t, r) => t + r.earned, 0)), toEarn: paisa(list.reduce((t, r) => t + r.toEarn, 0)) };
   const [g] = await rows(sql`SELECT COALESCE(sum(jl.credit - jl.debit), 0) AS n FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id WHERE jl.account_code = '2350' AND je.entry_date <= ${at}`);
   const ledger = paisa(num(g?.n));
   const posted = await postedInfo(at, at);

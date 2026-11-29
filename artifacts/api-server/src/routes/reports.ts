@@ -18,6 +18,7 @@ import { tdsReceivableReport } from "../lib/reports/tdsReceivable";
 import { taxInvoiceList } from "../lib/reports/taxInvoices";
 import { vatReturn } from "../lib/reports/vatReturn";
 import { advanceCourseFees } from "../lib/reports/advanceFees";
+import { feesDue, feesCollected, batchFees } from "../lib/reports/schoolReports";
 import { PassThrough } from "node:stream";
 import { logger } from "../lib/logger";
 import { profitLoss, balanceSheet, compareView, customerStatement, supplierStatement, partySummary, reportSettings, fyRange } from "../lib/reports/statements";
@@ -158,6 +159,29 @@ router.get("/reports/advance-course-fees", authenticate, async (req: AuthRequest
   if (![...REPORT_ROLES, "head_barista"].includes((req.user?.role as string | undefined) ?? "")) { res.status(403).json({ error: "This report is for the admin, the accountant and the head barista." }); return; }
   const at = isDay(req.query.at) ? String(req.query.at) : new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
   res.json(await advanceCourseFees(at));
+});
+
+// 6c: the school's reports (the head barista may view them too)
+const SCHOOL_REPORT_ROLES = [...REPORT_ROLES, "head_barista"];
+const schoolOnly = (req: AuthRequest, res: Response) => {
+  if (SCHOOL_REPORT_ROLES.includes((req.user?.role as string | undefined) ?? "")) return true;
+  res.status(403).json({ error: "The school reports are for the admin, the accountant and the head barista." }); return false;
+};
+const todayNp = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
+router.get("/reports/fees-due", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!schoolOnly(req, res)) return;
+  res.json(await feesDue(isDay(req.query.at) ? String(req.query.at) : todayNp()));
+});
+router.get("/reports/fees-collected", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!schoolOnly(req, res)) return;
+  if (!isDay(req.query.from) || !isDay(req.query.to) || String(req.query.from) > String(req.query.to)) { res.status(400).json({ error: "Choose the period (?from=YYYY-MM-DD&to=YYYY-MM-DD)." }); return; }
+  res.json(await feesCollected(String(req.query.from), String(req.query.to)));
+});
+router.get("/reports/batch-fees", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!schoolOnly(req, res)) return;
+  const r = await batchFees(int(req.query.batchId) ?? 0, todayNp());
+  if (!r) { res.status(404).json({ error: "Batch not found" }); return; }
+  res.json(r);
 });
 
 // 5f: the VAT return for one BS month (?month=2083-09)

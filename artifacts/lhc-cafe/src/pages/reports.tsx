@@ -13,6 +13,7 @@ import { TdsReceivableTab } from "@/components/reports/TdsReceivable";
 import { TaxInvoicesTab } from "@/components/reports/TaxInvoices";
 import { VatReturnTab } from "@/components/reports/VatReturn";
 import { AdvanceFeesTab } from "@/components/reports/AdvanceFees";
+import { FeesDueTab, FeesCollectedTab, BatchFeesTab } from "@/components/school/SchoolReports";
 import { ProfitLossTab, BalanceSheetTab, StatementsTab, CompareTab, asAtOf } from "@/components/reports/statements";
 
 export default function Reports() {
@@ -62,6 +63,9 @@ export default function Reports() {
           <TabsTrigger value="taxinv">Tax invoices</TabsTrigger>
           <TabsTrigger value="vat">VAT return</TabsTrigger>
           <TabsTrigger value="advance">Advance course fees</TabsTrigger>
+          <TabsTrigger value="feesdue">Course fees due</TabsTrigger>
+          <TabsTrigger value="feescollected">Course fees collected</TabsTrigger>
+          <TabsTrigger value="batchfees">Fees by batch</TabsTrigger>
         </TabsList>
         <TabsContent value="daybook"><DayBook q={q} meta={meta} parties={parties} accounts={accounts} onEntry={open} /></TabsContent>
         <TabsContent value="ledger"><Ledger q={q} parties={parties} accounts={accounts} onEntry={open} /></TabsContent>
@@ -76,6 +80,9 @@ export default function Reports() {
         <TabsContent value="taxinv"><TaxInvoicesTab /></TabsContent>
         <TabsContent value="vat"><VatReturnTab /></TabsContent>
         <TabsContent value="advance"><AdvanceFeesTab initialAt={new URLSearchParams(search).get("at") ?? undefined} /></TabsContent>
+        <TabsContent value="feesdue"><FeesDueTab /></TabsContent>
+        <TabsContent value="feescollected"><FeesCollectedTab /></TabsContent>
+        <TabsContent value="batchfees"><BatchFeesTab /></TabsContent>
       </Tabs>
       <EntryDialog id={entry} onClose={() => setEntry(null)} onOpen={open} onConsumption={d => { setEntry(null); setConsumption(d); }} />
       <ConsumptionDialog day={consumption} onClose={() => setConsumption(null)} onOpen={id => { setConsumption(null); setEntry(id); }} />

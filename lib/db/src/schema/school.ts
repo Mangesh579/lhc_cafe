@@ -58,6 +58,11 @@ export const enrolmentsTable = pgTable("enrolments", {
   status: text("status").notNull().default("admitted"), // admitted | withdrawn | completed | cancelled
   certificateNo: text("certificate_no"),
   certificateDate: date("certificate_date"),
+  withdrawnOn: date("withdrawn_on"), // 6c (migration 028): the last day taught
+  withdrawReason: text("withdraw_reason"),
+  withdrawnBy: text("withdrawn_by"),
+  completedBy: text("completed_by"),
+  completedAt: timestamp("completed_at"),
   notes: text("notes"),
   admittedBy: text("admitted_by").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -89,6 +94,9 @@ export const feeInvoicesTable = pgTable("fee_invoices", {
   taxInvoiceNo: text("tax_invoice_no"),
   taxInvoiceAt: timestamp("tax_invoice_at"),
   status: text("status").notNull().default("active"),
+  voidReason: text("void_reason"), // 6c: a void keeps its numbers (listed as cancelled)
+  voidedBy: text("voided_by"),
+  voidedAt: timestamp("voided_at"),
   createdBy: text("created_by").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => ({
@@ -110,7 +118,54 @@ export const feeAllocationsTable = pgTable("fee_allocations", {
   id: serial("id").primaryKey(),
   receiptId: integer("receipt_id").notNull(),
   feeInvoiceId: integer("fee_invoice_id").notNull(),
-  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(), // 6c: negative = released by a credit note
+  releasedByNoteId: integer("released_by_note_id"),
   createdBy: text("created_by"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => ({ byReceipt: index("fee_allocations_receipt_idx").on(t.receiptId), byInvoice: index("fee_allocations_invoice_idx").on(t.feeInvoiceId) }));
+
+// 6c: a fee credit note (FC-): a withdrawal (the days not given), a cancel before the start (everything) or an adjustment
+// (a discount after admission). part2350 is the unearned fee credited; part4100 earned days credited too.
+export const feeCreditNotesTable = pgTable("fee_credit_notes", {
+  id: serial("id").primaryKey(),
+  noteNo: text("note_no").notNull().unique(),
+  invoiceId: integer("invoice_id").notNull(),
+  enrolmentId: integer("enrolment_id").notNull(),
+  customerId: integer("customer_id").notNull(),
+  noteDate: date("note_date").notNull(),
+  kind: text("kind").notNull(), // withdrawal | cancel | adjustment
+  fee: numeric("fee", { precision: 12, scale: 2 }).notNull(),
+  vatAmount: numeric("vat_amount", { precision: 12, scale: 2 }).notNull().default("0"),
+  total: numeric("total", { precision: 12, scale: 2 }).notNull(),
+  part2350: numeric("part_2350", { precision: 12, scale: 2 }).notNull().default("0"),
+  part4100: numeric("part_4100", { precision: 12, scale: 2 }).notNull().default("0"),
+  defaultFee: numeric("default_fee", { precision: 12, scale: 2 }),
+  reason: text("reason").notNull(),
+  status: text("status").notNull().default("active"),
+  voidReason: text("void_reason"),
+  voidedBy: text("voided_by"),
+  voidedAt: timestamp("voided_at"),
+  createdBy: text("created_by").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({ byInvoice: index("fee_credit_notes_invoice_idx").on(t.invoiceId), byCustomer: index("fee_credit_notes_customer_idx").on(t.customerId) }));
+
+// 6c: a refund (RF-) of one receipt's unallocated money: from the drawer (with a CV number) or by cheque or bank
+export const feeRefundsTable = pgTable("fee_refunds", {
+  id: serial("id").primaryKey(),
+  voucherNo: text("voucher_no").notNull().unique(),
+  receiptId: integer("receipt_id").notNull(),
+  customerId: integer("customer_id").notNull(),
+  refundDate: date("refund_date").notNull(),
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  paidVia: text("paid_via").notNull(), // drawer | cheque | online
+  bankAccount: text("bank_account"),
+  reference: text("reference"),
+  cvNo: text("cv_no"),
+  reason: text("reason").notNull(),
+  status: text("status").notNull().default("active"),
+  voidReason: text("void_reason"),
+  voidedBy: text("voided_by"),
+  voidedAt: timestamp("voided_at"),
+  createdBy: text("created_by").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({ byReceipt: index("fee_refunds_receipt_idx").on(t.receiptId), byCustomer: index("fee_refunds_customer_idx").on(t.customerId) }));

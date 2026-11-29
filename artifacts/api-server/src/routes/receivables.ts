@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { feeAllocationsTable, feeInvoicesTable } from "@workspace/db";
+import { feeAllocationsTable, feeInvoicesTable, feeCreditNotesTable, feeRefundsTable } from "@workspace/db";
 import { feeInvoices, validateFeeAllocations } from "../lib/school";
 import type { Response } from "express";
 import { db, customerReceiptsTable, receiptAllocationsTable, loyaltyCustomersTable, ordersTable, orderItemsTable, menuItemsTable, creditNotesTable, creditNoteItemsTable, creditSettingsTable, orderPaymentsTable, roomStaysTable } from "@workspace/db";
@@ -54,14 +54,16 @@ async function receiptsWithAllocations(where: any) {
     .where(inArray(receiptAllocationsTable.receiptId, ids)).orderBy(receiptAllocationsTable.id) : [];
   const feeAllocs = ids.length ? await db.select({ id: feeAllocationsTable.id, receiptId: feeAllocationsTable.receiptId, feeInvoiceId: feeAllocationsTable.feeInvoiceId, amount: feeAllocationsTable.amount, invoiceNumber: feeInvoicesTable.invoiceNo })
     .from(feeAllocationsTable).leftJoin(feeInvoicesTable, eq(feeInvoicesTable.id, feeAllocationsTable.feeInvoiceId)).where(inArray(feeAllocationsTable.receiptId, ids)).orderBy(feeAllocationsTable.id) : [];
+  const refunds = ids.length ? await db.select().from(feeRefundsTable).where(and(inArray(feeRefundsTable.receiptId, ids), eq(feeRefundsTable.status, "active"))) : [];
   return rows.map(r => {
+    const refunded = round2(refunds.filter(f => f.receiptId === r.id).reduce((s, f) => s + num(f.amount), 0)); // 6c
     const mine = [...allocs.filter(a => a.receiptId === r.id).map(a => ({ ...a, amount: round2(num(a.amount)) })),
       ...feeAllocs.filter(a => a.receiptId === r.id).map(a => ({ id: -a.id, receiptId: a.receiptId, orderId: null as number | null, feeInvoiceId: a.feeInvoiceId, invoiceNumber: a.invoiceNumber, amount: round2(num(a.amount)) }))];
     const amount = round2(num(r.amount)), tdsAmount = round2(num(r.tdsAmount));
     const settled = round2(amount + tdsAmount); // 5c: the money received plus the TDS the customer withheld
     const allocated = round2(mine.reduce((s, a) => s + a.amount, 0));
     return { ...r, amount, tdsAmount, settled, waitingForCertificate: tdsAmount > 0 && !r.tdsReference,
-      modeLabel: RECEIPT_MODE_LABEL[r.mode] ?? r.mode, allocations: mine, allocated, unallocated: round2(settled - allocated) };
+      modeLabel: RECEIPT_MODE_LABEL[r.mode] ?? r.mode, allocations: mine, allocated, refunded, unallocated: round2(settled - allocated - refunded) };
   });
 }
 
@@ -86,6 +88,12 @@ router.get("/receivables/customers/:id", authenticate, async (req: AuthRequest, 
       description: `Credit note on ${n.invoiceNumber ?? `order #${n.orderId}`}: ${n.reason}`, debit: 0, credit: n.total })),
     ...(await feeInvoices({ customerId: id })).map(f => ({ day: f.day, t: `${f.day}T00:00:00.000Z`, type: "fee_invoice", ref: f.taxInvoiceNo ?? f.invoiceNumber, orderId: null,
       description: `Course fee${f.batch ? ` · ${f.batch}` : ""}${f.studentName && f.studentName !== customer.name ? ` · student ${f.studentName}` : ""}`, debit: f.total, credit: 0 })),
+    // 6c: fee credit notes and refunds
+    ...(await db.select({ n: feeCreditNotesTable, inv: feeInvoicesTable }).from(feeCreditNotesTable).innerJoin(feeInvoicesTable, eq(feeInvoicesTable.id, feeCreditNotesTable.invoiceId))
+      .where(and(eq(feeCreditNotesTable.customerId, id), eq(feeCreditNotesTable.status, "active")))).map(({ n, inv }) => ({ day: n.noteDate, t: new Date(n.createdAt).toISOString(), type: "fee_credit_note", ref: n.noteNo, orderId: null,
+      description: `Fee credit note on ${inv.taxInvoiceNo ?? inv.invoiceNo}: ${n.reason}`, debit: 0, credit: round2(num(n.total)) })),
+    ...(await db.select().from(feeRefundsTable).where(and(eq(feeRefundsTable.customerId, id), eq(feeRefundsTable.status, "active")))).map(f => ({ day: f.refundDate, t: new Date(f.createdAt).toISOString(), type: "fee_refund", ref: f.voucherNo, orderId: null,
+      description: `Refund (${f.paidVia === "drawer" ? `cash, ${f.cvNo ?? ""}` : f.paidVia}): ${f.reason}`, debit: round2(num(f.amount)), credit: 0 })),
     ...invoices.map(i => ({ day: i.day, t: i.at, type: "invoice", ref: i.invoiceNumber ?? `Order #${i.orderId}`, orderId: i.orderId, description: `${i.creditAmount < i.billTotal ? `Credit sale (part of a Rs. ${i.billTotal.toFixed(2)} bill)` : "Credit sale"}${i.stayText ? ` · ${i.stayText}` : ""}`, debit: i.creditAmount, credit: 0 })),
     ...receipts.filter(r => r.status === "active").map(r => ({ day: r.receiptDate, t: new Date(r.createdAt).toISOString(), type: "receipt", ref: r.voucherNo, orderId: null, description: `Receipt (${r.modeLabel})${r.tdsAmount > 0 ? ` (TDS withheld Rs. ${r.tdsAmount.toFixed(2)})` : ""}${r.reference ? ` · ${r.reference}` : ""}`, debit: 0, credit: r.settled })),
   ].sort((a, b) => a.day.localeCompare(b.day) || a.t.localeCompare(b.t));
@@ -281,7 +289,8 @@ router.post("/receipts/:id/allocate", authenticate, async (req: AuthRequest, res
       await lockCustomer(tx, rc.customerId);
       const [done] = await tx.select({ s: sql<string>`COALESCE(SUM(${receiptAllocationsTable.amount}), 0)` }).from(receiptAllocationsTable).where(eq(receiptAllocationsTable.receiptId, id));
       const [doneFee] = await tx.select({ s: sql<string>`COALESCE(SUM(${feeAllocationsTable.amount}), 0)` }).from(feeAllocationsTable).where(eq(feeAllocationsTable.receiptId, id));
-      const available = round2(num(rc.amount) + num(rc.tdsAmount) - num(done?.s) - num(doneFee?.s)); // 5c: money + TDS; 6a: fee allocations too
+      const [doneRefund] = await tx.select({ s: sql<string>`COALESCE(SUM(${feeRefundsTable.amount}), 0)` }).from(feeRefundsTable).where(and(eq(feeRefundsTable.receiptId, id), eq(feeRefundsTable.status, "active")));
+      const available = round2(num(rc.amount) + num(rc.tdsAmount) - num(done?.s) - num(doneFee?.s) - num(doneRefund?.s)); // 5c: money + TDS; 6a: fee allocations too; 6c: less refunds
       const split = splitAllocations(req.body?.allocations);
       const v = validateAllocations(split.orders, available, rc.customerId, await openInvoiceMap(tx, rc.customerId));
       if ("error" in v) throw new HttpError(400, v.error);
@@ -309,6 +318,8 @@ router.post("/receipts/:id/void", authenticate, async (req: AuthRequest, res: Re
   if (!reason) { res.status(400).json({ error: "A reason is required." }); return; }
   const [rc] = await db.select().from(customerReceiptsTable).where(eq(customerReceiptsTable.id, id));
   if (!rc || rc.status !== "active") { res.status(404).json({ error: "Receipt not found" }); return; }
+  const [rf] = await db.select({ no: feeRefundsTable.voucherNo }).from(feeRefundsTable).where(and(eq(feeRefundsTable.receiptId, id), eq(feeRefundsTable.status, "active")));
+  if (rf) { res.status(400).json({ error: `Refund ${rf.no} was paid from this receipt: void the refund first.` }); return; } // 6c
   if (!(await lockGuard(res, rc.receiptDate, `Receipt ${rc.voucherNo}`))) return;
   if (rc.mode === "cash" && await isDrawerClosed(rc.receiptDate)) { res.status(400).json({ error: "That day's cash drawer is closed. Ask the admin to reopen it first." }); return; }
   const user = req.user?.username ?? "user";

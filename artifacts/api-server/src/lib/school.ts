@@ -1,7 +1,7 @@
 // Step 6a: the barista school (docs/specs/step6-course-fees.md). The pure rules (courses, batches, the admission and its
 // instalments) and the readers Receivables uses: the fee invoices of a customer with what is allocated, still owed and
 // overdue (instalments paid oldest first). Admission itself is in routes/school.ts, in one transaction.
-import { db, feeInvoicesTable, feeAllocationsTable, feeScheduleTable, customerReceiptsTable, enrolmentsTable, courseBatchesTable, coursesTable, loyaltyCustomersTable } from "@workspace/db";
+import { db, feeInvoicesTable, feeAllocationsTable, feeCreditNotesTable, feeScheduleTable, customerReceiptsTable, enrolmentsTable, courseBatchesTable, coursesTable, loyaltyCustomersTable } from "@workspace/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { round2 } from "./payments";
 import { daysBetween } from "./receivableRules";
@@ -91,7 +91,7 @@ export function instalmentsDue(schedule: { dueDate: string; amount: number }[], 
 
 export type FeeInvoiceOpen = {
   feeInvoiceId: number; invoiceNumber: string; taxInvoiceNo: string | null; customerId: number; customerName: string | null; enrolmentId: number; studentName: string | null; batch: string | null;
-  day: string; billTotal: number; vatAmount: number; total: number; allocated: number; outstanding: number; dueDate: string | null; daysOverdue: number; overdueAmount: number;
+  day: string; billTotal: number; vatAmount: number; total: number; credited: number; allocated: number; outstanding: number; dueDate: string | null; daysOverdue: number; overdueAmount: number;
   instalments: ReturnType<typeof instalmentsDue>;
 };
 
@@ -114,18 +114,23 @@ export async function feeInvoices(filter: { customerId?: number; ids?: number[];
     .innerJoin(customerReceiptsTable, and(eq(customerReceiptsTable.id, feeAllocationsTable.receiptId), eq(customerReceiptsTable.status, "active")))
     .where(inArray(feeAllocationsTable.feeInvoiceId, ids)).groupBy(feeAllocationsTable.feeInvoiceId);
   const allocBy = new Map<number, number>(alloc.map((a: any) => [a.id, round2(num(a.s))]));
+  // 6c: active fee credit notes (with their VAT) lower what is owed
+  const cred = await ex.select({ id: feeCreditNotesTable.invoiceId, s: sql<string>`SUM(${feeCreditNotesTable.total})` }).from(feeCreditNotesTable)
+    .where(and(eq(feeCreditNotesTable.status, "active"), inArray(feeCreditNotesTable.invoiceId, ids))).groupBy(feeCreditNotesTable.invoiceId);
+  const credBy = new Map<number, number>(cred.map((a: any) => [a.id, round2(num(a.s))]));
   const sched = await ex.select().from(feeScheduleTable).where(inArray(feeScheduleTable.enrolmentId, rows.map((r: any) => r.f.enrolmentId))).orderBy(feeScheduleTable.dueDate, feeScheduleTable.id);
   const studentIds = [...new Set(rows.map((r: any) => r.studentId).filter(Boolean))] as number[];
   const students = new Map<number, string>(studentIds.length ? (await ex.select({ id: loyaltyCustomersTable.id, n: loyaltyCustomersTable.name }).from(loyaltyCustomersTable).where(inArray(loyaltyCustomersTable.id, studentIds))).map((s: any) => [s.id, s.n]) : []);
   const t = today || new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
   return rows.map((r: any) => {
-    const total = round2(num(r.f.total)), allocated = allocBy.get(r.f.id) ?? 0, outstanding = round2(total - allocated);
-    const inst = instalmentsDue(sched.filter((s: any) => s.enrolmentId === r.f.enrolmentId).map((s: any) => ({ dueDate: String(s.dueDate), amount: round2(num(s.amount)) })), allocated, t);
+    const total = round2(num(r.f.total)), allocated = allocBy.get(r.f.id) ?? 0, credited = credBy.get(r.f.id) ?? 0, outstanding = round2(total - credited - allocated);
+    // a credit covers the instalments like money paid (earliest first)
+    const inst = instalmentsDue(sched.filter((s: any) => s.enrolmentId === r.f.enrolmentId).map((s: any) => ({ dueDate: String(s.dueDate), amount: round2(num(s.amount)) })), round2(allocated + credited), t);
     const next = inst.find(i => i.owed > 0.004) ?? null;
     return {
       feeInvoiceId: r.f.id, invoiceNumber: r.f.invoiceNo, taxInvoiceNo: r.f.taxInvoiceNo ?? null, customerId: r.f.customerId, customerName: r.cust ?? null, enrolmentId: r.f.enrolmentId,
       studentName: students.get(r.studentId) ?? null, batch: r.batch ? `${r.course ?? ""} · ${r.batch}` : null,
-      day: String(r.f.invoiceDate), billTotal: total, vatAmount: round2(num(r.f.vatAmount)), total, allocated, outstanding,
+      day: String(r.f.invoiceDate), billTotal: total, vatAmount: round2(num(r.f.vatAmount)), total, credited, allocated, outstanding,
       dueDate: next?.dueDate ?? null, daysOverdue: next?.daysOverdue ?? 0, overdueAmount: round2(inst.filter(i => i.overdue).reduce((s, i) => s + i.owed, 0)), instalments: inst,
     };
   });

@@ -291,6 +291,28 @@ export function feeRecognitionEntry(f: { day: string; amount: number; memo: stri
   return { entry: { voucherType: "FR", narration: `Course fees earned to ${f.day}`, sourceType: "fee_recognition", sourceId: dayKey(f.day), sourceRef: `Course fees ${f.day}`, date: f.day, lines }, problems: [] };
 }
 
+// Step 6c: a fee credit note (FC-): Dr 2350 its unearned part, Dr 4100 any earned days credited too, Dr 2200 its VAT
+// share, Cr 1300 the billed-to customer. Journal FN (the FC series belongs to the notes themselves).
+export type FeeCreditNoteSource = { noteId: number; noteNo: string; invoiceRef: string; day: string; customerId: number; part2350: number; part4100: number; vat: number; total: number; student: string | null };
+export function feeCreditNoteEntry(n: FeeCreditNoteSource): Built {
+  const ref = n.noteNo;
+  if (Math.abs(round2(n.part2350 + n.part4100 + n.vat) - n.total) >= 0.005) return { entry: null, problems: [{ level: "fix", code: "fee_credit_note", message: `${ref}: its parts and VAT do not add up to the total.`, ref }] };
+  if (n.total < 0.005) return { entry: null, problems: [] };
+  return { entry: { voucherType: "FN", narration: `${ref} on ${n.invoiceRef}: fee credit note${n.student ? ` (${n.student})` : ""}`, sourceType: "fee_credit_note", sourceId: n.noteId, sourceRef: ref, date: n.day,
+    lines: tidy([{ accountCode: ADVANCE_COURSE_FEES, debit: round2(n.part2350), credit: 0 }, { accountCode: COURSE_FEES, debit: round2(n.part4100), credit: 0 },
+      { accountCode: OUTPUT_VAT, debit: round2(n.vat), credit: 0 }, { accountCode: RECEIVABLE, debit: 0, credit: round2(n.total), customerId: n.customerId }]) }, problems: [] };
+}
+
+// Step 6c: a fee refund (RF-): Dr 1300 the customer, Cr 1100 (drawer) or the bank. Journal FD.
+export type FeeRefundSource = { refundId: number; voucherNo: string; day: string; customerId: number; amount: number; paidVia: string; bankAccount: string | null; receiptNo: string | null };
+export function feeRefundEntry(r: FeeRefundSource): Built {
+  const credit = r.paidVia === "drawer" ? CASH : BANK_ACCOUNT[r.bankAccount ?? ""];
+  if (!credit) return { entry: null, problems: [{ level: "fix", code: "fee_refund_bank", message: `${r.voucherNo}: no bank recorded.`, ref: r.voucherNo }] };
+  if (r.amount < 0.005) return { entry: null, problems: [] };
+  return { entry: { voucherType: "FD", narration: `${r.voucherNo}: refund${r.receiptNo ? ` from ${r.receiptNo}` : ""}`, sourceType: "fee_refund", sourceId: r.refundId, sourceRef: r.voucherNo, date: r.day,
+    lines: [{ accountCode: RECEIVABLE, debit: round2(r.amount), credit: 0, customerId: r.customerId }, { accountCode: credit, debit: 0, credit: round2(r.amount) }] }, problems: [] };
+}
+
 // 5b: the tax payment voucher. A TDS deposit clears 2250 from the bank. (The VAT payment kind is built in 5f.)
 export type TaxPaymentSource = { paymentId: number; voucherNo: string; day: string; kind: string; amount: number; bankAccount: string; bsLabel: string; reference: string | null;
   vatOutput?: number; vatUsed?: number }; // 5f: a VAT filing clears the month's output VAT, uses input VAT and pays the rest
