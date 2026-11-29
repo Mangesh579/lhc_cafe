@@ -235,12 +235,30 @@ router.patch("/stays/:id", authenticate, async (req: AuthRequest, res: Response)
   if (b.breakfastIncluded !== undefined) set.breakfastIncluded = b.breakfastIncluded !== false;
   if (b.checkOut !== undefined) { if (!isDay(b.checkOut) || b.checkOut < s.checkIn) { res.status(400).json({ error: "Check-out cannot be before check-in." }); return; } set.checkOut = b.checkOut; }
   if (b.notes !== undefined) set.notes = clean(b.notes, 300);
+  // A guest name typed wrong at check-in (owner, 2026-11-29): corrected on the guest's record while the stay is open.
+  // Only a hotel guest (a member's name is changed on the Loyalty page), and never once a tax invoice is in that name.
+  let rename: { old: string; name: string } | null = null;
+  if (b.guestName !== undefined) {
+    const name = clean(b.guestName, 120);
+    if (!name) { res.status(400).json({ error: "Enter the guest's name." }); return; }
+    const [g] = await db.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, s.customerId));
+    if (g && g.name !== name) {
+      if (g.kind !== "hotel_guest") { res.status(400).json({ error: `This stay is on the loyalty member ${g.name} (matched by phone): change a member's name on the Loyalty page.` }); return; }
+      const [ti] = await db.select({ no: ordersTable.taxInvoiceNo }).from(ordersTable).where(and(eq(ordersTable.loyaltyCustomerId, g.id), sql`${ordersTable.taxInvoiceNo} IS NOT NULL`)).limit(1);
+      if (ti) { res.status(400).json({ error: `Tax invoice ${ti.no} is already issued in the name ${g.name}: the name on it cannot change.` }); return; }
+      rename = { old: g.name, name };
+    }
+  }
   const changed = Object.entries(set).filter(([k, v]) => (s as any)[k] !== v);
-  if (changed.length) {
+  if (changed.length || rename) {
     const user = req.user?.username ?? "user";
     await db.transaction(async (tx) => {
-      await tx.update(roomStaysTable).set(Object.fromEntries(changed)).where(eq(roomStaysTable.id, s.id));
+      if (changed.length) await tx.update(roomStaysTable).set(Object.fromEntries(changed)).where(eq(roomStaysTable.id, s.id));
       for (const [field, value] of changed) await stayEvent(tx, s.id, "edited", { field, old: (s as any)[field], new: value }, user);
+      if (rename) {
+        await tx.update(loyaltyCustomersTable).set({ name: rename.name }).where(eq(loyaltyCustomersTable.id, s.customerId));
+        await stayEvent(tx, s.id, "edited", { field: "guestName", old: rename.old, new: rename.name, customerId: s.customerId }, user);
+      }
     });
   }
   const [stay] = await staysWithTotals(eq(roomStaysTable.id, s.id));

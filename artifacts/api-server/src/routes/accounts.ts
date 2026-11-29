@@ -15,7 +15,12 @@ router.get("/accounts", authenticate, async (_req: AuthRequest, res): Promise<vo
 });
 
 // Search loyalty customers (name or phone); used by "Add customer", the Pay dialog's credit search and Receivables
-router.get("/accounts/customers", authenticate, async (req, res): Promise<void> => {
+// Step 8 hardening (7.1): only the roles whose pages pick a customer (the till, Receivables, Stays, School, Chart of
+// Accounts); the till role (staff) gets no phone numbers
+const CUSTOMER_PICK_ROLES = ["admin", "accountant", "supervisor", "head_barista", "staff", "reception"];
+router.get("/accounts/customers", authenticate, async (req: AuthRequest, res): Promise<void> => {
+  const role = (req.user?.role as string | undefined) ?? "";
+  if (!CUSTOMER_PICK_ROLES.includes(role)) { res.status(403).json({ error: "Not allowed" }); return; }
   const q = String(req.query.search ?? "").trim();
   const rows = await db
     // every customer: members, hotel guests and Sulimha Durbar (Record receipt and Wrong customer pick from here)
@@ -24,7 +29,7 @@ router.get("/accounts/customers", authenticate, async (req, res): Promise<void> 
     .where(q ? or(ilike(loyaltyCustomersTable.name, `%${q}%`), ilike(loyaltyCustomersTable.phone, `%${q}%`)) : undefined)
     .orderBy(loyaltyCustomersTable.name)
     .limit(30);
-  res.json(rows);
+  res.json(role === "staff" ? rows.map(({ phone: _p, ...r }) => r) : rows);
 });
 
 // Nobody can become a monthly account any more. Turning the old flag off is still allowed (it changes nothing else).

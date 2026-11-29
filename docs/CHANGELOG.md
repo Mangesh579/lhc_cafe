@@ -2893,3 +2893,80 @@ As built: section 11.
   - tests and 10 questions.
 - No code and no migration.
 
+## 2026-11-29 (l): Room stays, a guest name typed wrong can be corrected
+- **Owner's request:** a name typed wrong at check-in can be changed later.
+- **The change:** PATCH /stays/:id accepts guestName (admin, supervisor, reception; open stays only). It renames the guest's record, and the stay history records an "edited" row (field guestName, old and new).
+- **The rules:**
+  - only a hotel guest is renamed. A stay on a loyalty member (matched by phone) is refused: change the member's name on the Loyalty page;
+  - the rename is refused once a tax invoice (TI-) is issued in that name, because the buyer's name on it must not change.
+- **The screen:** Room Stays > Change shows the guest name, editable for a hotel guest.
+- **Files:** artifacts/api-server/src/routes/stays.ts, artifacts/lhc-cafe/src/pages/stays.tsx, artifacts/api-server/src/__tests__/guests3f.test.ts.
+- **Migration:** none. The history uses the existing "edited" event.
+- **Test:**
+  - the rename and its history row;
+  - staff get 403; an empty name is refused; an unchanged name writes nothing;
+  - a member's stay is refused.
+  - The test stay is cancelled again so room 108 stays free for the tests that follow.
+
+## 2026-11-29 (m): Step 8, the owner live view
+Plan: docs/specs/step8-owner-live-view.md (approved as recommended). As built: section 10.
+
+### Delivered
+- **The Owner page** (/owner, phone first; the admin's start page):
+  - today so far by payment mode, against the same weekday last week;
+  - the drawer and the banks (as posted, plus "since posting");
+  - owed to LHC and what LHC owes this week;
+  - school fees, rooms today, stock and items not selling;
+  - the profit estimate;
+  - "needs attention" (A1 to A17) with links.
+- **Refresh:** every 60 s, with an ETag.
+- **Roles enforced by the API:**
+  - the admin sees everything (with the backup);
+  - the accountant sees the money;
+  - the supervisor sees today, the drawer total and stock;
+  - the head barista sees the supervisor's sections plus the school.
+  - Everyone else gets 403. No salary, payroll item or employee name reaches the supervisor or head barista.
+- **Performance:** a 45-second cache per role, 10 minutes for the slower figures (cleared by any change), 2 minutes for profit. The day review, the full VAT return and exports are never called.
+- **The daily summary email** (GET /alerts/daily-summary?secret=…, for the same external cron as the low-stock email).
+- **The Dashboard** now uses the Nepal day. This removes the known limit.
+- **Hardening:**
+  - /accounts/customers is limited to the roles that pick customers, with no phones for staff;
+  - the QR loyalty tokens are in headers, and redemptions only answer for the signed-in member;
+  - a soft warning when a receipt's TDS is above the default rate.
+
+### Files
+- **New:**
+  - api-server: lib/owner.ts, routes/owner.ts, __tests__/owner8.test.ts;
+  - lhc-cafe: pages/owner.tsx.
+- **Changed:**
+  - api-server: app.ts, routes/index.ts, routes/dashboard.ts, routes/opcosting.ts (netDaily exported), routes/accounts.ts, routes/public.ts, routes/receivables.ts, __tests__/qrSession.test.ts (a new test added; the earlier ones are unchanged);
+  - lhc-cafe: App.tsx, components/layout/Sidebar.tsx, contexts/auth.tsx, pages/public-order.tsx, pages/receivables.tsx.
+
+### Migration
+- None.
+- **Optional server settings:**
+  - BACKUP_STAMP_PATH (the backup time file);
+  - OWNER_STALE_DAYS (14);
+  - the daily email needs CRON_SECRET and ADMIN_ALERT_EMAIL, already used by the low-stock email.
+
+### Tests
+- **Run on the dev machine:**
+  - `pnpm test`: 65 files, 657 tests pass;
+  - typecheck clean for api-server and lhc-cafe;
+  - both artifacts build.
+- **New, owner8 (9):**
+  - **The Nepal day:** 00:10 am and 11:50 pm in, 11:55 pm the day before out. The modes come to cash 800, QR 200, card Nabil 1,000 and credit 400; total 2,400 in 4 orders; NC excluded. Against last week: +1,200, +100%. The Dashboard shows the same day, and its sales-by-day labels are Nepal dates.
+  - **Roles:** the exact JSON keys for the admin, accountant, supervisor and head barista. Staff, the head chef and reception get 403. The supervisor's summary has no profit, money owed, salary or customer name.
+  - **Needs attention:** per role (the backup only for the admin; the supervisor A13 and A14; the head barista none here).
+  - **The sections:** owed to LHC, stock below minimum, items not selling, the drawer total only, banks.
+  - **The backup stamp:** fresh hides A15, and 30 hours old turns it red.
+  - **The cache:** the same summary within 45 s, 304 with the ETag, rebuilt after 45 s.
+  - **The daily email:** a wrong secret gets 403; with no address it skips; it is sent (mocked) with no salary detail.
+  - **7.1:** the head chef gets 403, and staff get no phone.
+  - **7.3:** TDS above the default rate gets 409, then saves when confirmed.
+- **New in qrSession (1):** the header tokens work, a forged one gets 401, and redemptions by a customer id without a sign-in get 401.
+- **Not run:** the Owner page on a phone; the real email (Resend is mocked); anything against production.
+
+### Decisions
+- **The /loyalty/me query form** is still accepted for one release, so phones with the old page keep working (spec 10, deviation from 8).
+- **"Not selling"** is a server setting (OWNER_STALE_DAYS), not a screen setting.

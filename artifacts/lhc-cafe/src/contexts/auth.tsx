@@ -75,7 +75,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const result = await loginMutation.mutateAsync({ data });
     localStorage.setItem("lhc_token", result.token);
     setToken(result.token);
-    setLocation("/dashboard");
+    // step 8 (answer 1): the admin (owner) starts on the Owner page; everyone else on the Dashboard
+    setLocation((result as any)?.user?.role === "admin" ? "/owner" : "/dashboard");
   };
 
   const logout = () => doLogout(false);

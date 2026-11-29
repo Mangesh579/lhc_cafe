@@ -79,6 +79,11 @@ const SESSION_IDLE_MINUTES = 30;
 
 const loyaltyView = (c: typeof loyaltyCustomersTable.$inferSelect) => ({ id: c.id, name: c.name, phone: c.phone, totalPoints: c.totalPoints, loopNumber: c.loopNumber ?? 1 });
 // The member a QR loyalty sign-in stands for, if it was made at this table under the same opening and they are still a member
+// The QR page's tokens: the X-Session-Token and X-Loyalty-Token headers (step 8), else the old query parameters
+function tokensOf(req: any): { sessionToken?: string; loyaltyToken?: string } {
+  const h = (k: string) => { const v = req.headers[k]; return typeof v === "string" && v ? v : undefined; };
+  return { sessionToken: h("x-session-token") ?? (req.query.sessionToken as string | undefined), loyaltyToken: h("x-loyalty-token") ?? (req.query.loyaltyToken as string | undefined) };
+}
 async function signedInMember(token: unknown, session: { tableId: number; tableOpenedAt: string | null }) {
   const p = verifyQrLoyalty(token);
   if (!p || p.tid !== session.tableId || (p.op ?? null) !== (session.tableOpenedAt ?? null)) return null;
@@ -656,7 +661,9 @@ router.post("/loyalty/verify-otp", requireCafeWifi, publicOrderRateLimiter, asyn
 // opening that signed them in lasts. 401 when it has ended (the page then shows the sign-in form again).
 router.get("/loyalty/me", requireCafeWifi, publicOrderRateLimiter, async (req, res): Promise<void> => {
   res.set("Cache-Control", "no-store");
-  const { sessionToken, loyaltyToken } = req.query as { sessionToken?: string; loyaltyToken?: string };
+  // step 8 (7.2): the tokens come in headers so they stay out of URLs and logs; the query form is kept for phones that
+  // still have the old page open (shortcut: drop it one release later, once no old page can be open)
+  const { sessionToken, loyaltyToken } = tokensOf(req);
   const session = sessionToken ? await resolveSession(String(sessionToken)) : null;
   const customer = session ? await signedInMember(loyaltyToken, session) : null;
   if (!customer) { res.status(401).json({ error: "Please verify your loyalty account again." }); return; }
@@ -835,16 +842,19 @@ router.post("/loyalty/redeem", requireCafeWifi, publicOrderRateLimiter, async (r
 // Returns which levels have already been redeemed in the current cycle
 router.get("/loyalty/redemptions", requireCafeWifi, publicOrderRateLimiter, async (req, res): Promise<void> => {
   try {
-    const { loyaltyCustomerId, loopNumber } = req.query;
-    if (!loyaltyCustomerId || !loopNumber) {
-      res.status(400).json({ error: "loyaltyCustomerId and loopNumber required" });
-      return;
-    }
+    // step 8 (7.2): only the member signed in on this phone (the loyalty token), never any customer id from the URL
+    const { sessionToken, loyaltyToken } = tokensOf(req);
+    const session = sessionToken ? await resolveSession(String(sessionToken)) : null;
+    const member = session ? await signedInMember(loyaltyToken, session) : null;
+    if (!member) { res.status(401).json({ error: "Please verify your loyalty account again." }); return; }
+    const loyaltyCustomerId = member.id;
+    const { loopNumber } = req.query;
+    if (!loopNumber) { res.status(400).json({ error: "loopNumber required" }); return; }
     const redemptions = await db
       .select()
       .from(loyaltyRedemptionsTable)
       .where(and(
-        eq(loyaltyRedemptionsTable.loyaltyCustomerId, parseInt(loyaltyCustomerId as string)),
+        eq(loyaltyRedemptionsTable.loyaltyCustomerId, loyaltyCustomerId),
         eq(loyaltyRedemptionsTable.loopNumber, parseInt(loopNumber as string))
       ));
     res.json(redemptions.map(r => r.level));

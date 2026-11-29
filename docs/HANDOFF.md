@@ -265,6 +265,17 @@
   - **Reports:** the payroll register, TDS on salary and SSF, with Excel and PDF, and payslip prints.
   - **Salary expenses** are refused from the first payroll month.
 
+49. Room stays: a guest name typed wrong at check-in can be corrected on the open stay (Room Stays > Change), 2026-11-29. Hotel guests only, and not once a tax invoice is in that name. The history records it. No migration.
+
+50. Step 8, the owner live view, 2026-11-29 (docs/specs/step8-owner-live-view.md section 10). No migration.
+  - **The Owner page** (the admin's start page; also the accountant, supervisor and head barista, each with their own sections, enforced by the API):
+    - today's sales by mode against last week;
+    - the drawer and banks; money owed both ways; school fees; rooms; stock; the profit estimate;
+    - "needs attention" with links.
+  - **The daily summary email:** /alerts/daily-summary, for the external cron.
+  - **The Dashboard** uses the Nepal day.
+  - **Hardening:** customer search limited by role; QR loyalty tokens in headers; redemptions only for the signed-in member; a soft warning for TDS above the default rate.
+
 # Applied on the server
 - 001_payments_credit.sql (2026-11-22, by the owner).
 - 002_credit_rules_billno.sql (2026-11-24, by the owner): credit_settings, credit_notes, credit_note_items, orders.loyalty_paid_basis, expenses.bill_number.
@@ -307,7 +318,6 @@
 - **Credit notes:**
   - Customer credit notes exist only for credit invoices and cannot exceed what is still owed. Refunds of money already received are not modelled (accountant: avoid refunds; void with a reason).
   - Reports subtract credit notes (item 25), but the category totals on the Order Log page are from the order lines and do not subtract item-wise notes. The VAT credit-note register comes with VAT (roadmap step 5).
-  - The dashboard's "today" and "last 7 days" use the server's calendar day (UTC), not the Nepal day (older behaviour; Collections and the drawer use the Nepal day).
 - **Credit limit:** the default credit limit is blank until the owner sets it (Receivables > Change defaults).
 - **Settlements:** one per machine and sales day, only for days that have ended. Older "Card" payments with no machine recorded are listed but cannot be settled. A day's sales that change after settling are flagged; the settled figures are not changed.
 - **Sulimha's machines:** the money is owed by Sulimha Durbar until its settlement. The chart of accounts has no "Receivable - Sulimha Durbar" account yet (ask the accountant before step 3 posting).

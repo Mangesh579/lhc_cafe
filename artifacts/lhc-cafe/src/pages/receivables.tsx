@@ -174,8 +174,13 @@ export default function Receivables() {
     try {
       let r: any;
       if (rvTarget) r = await apiJson(`/receipts/${rvTarget.id}/allocate`, "POST", { allocations });
-      else r = await apiJson("/receipts", "POST", { customerId: rvCustomer.id, date: rvDate, mode: rvMode, bankAccount: rvMode === "bank" ? rvBank : undefined, amount: amountNum, reference: rvRef, notes: rvNotes, allocations,
-        ...(tdsNum > 0 ? { tdsAmount: tdsNum, tdsReference: rvTdsRef } : {}) });
+      else {
+        const body = { customerId: rvCustomer.id, date: rvDate, mode: rvMode, bankAccount: rvMode === "bank" ? rvBank : undefined, amount: amountNum, reference: rvRef, notes: rvNotes, allocations,
+          ...(tdsNum > 0 ? { tdsAmount: tdsNum, tdsReference: rvTdsRef } : {}) };
+        // step 8: TDS above the default rate is a warning: confirm to save it as typed
+        try { r = await apiJson("/receipts", "POST", body); }
+        catch (e: any) { if (e?.status === 409 && confirm(e.error)) r = await apiJson("/receipts", "POST", { ...body, confirmTdsAbove: true }); else throw e; }
+      }
       toast({ title: rvTarget ? "Allocated" : `Receipt ${r.voucherNo} recorded`, description: r.unallocated > 0 ? `${rs(r.unallocated)} is not yet allocated to an invoice.` : undefined });
       setRvOpen(false);
       if (!rvTarget && confirm("Print the receipt voucher?")) printVoucher(r);

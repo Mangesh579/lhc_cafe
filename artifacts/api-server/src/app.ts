@@ -1,4 +1,5 @@
 import express, { type Express } from "express";
+import { clearOwnerCache } from "./lib/owner";
 import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
@@ -52,6 +53,8 @@ app.use(express.urlencoded({ extended: true, limit: "100kb" }));
 app.use(sanitizeBody);
 app.use("/api", generalRateLimiter);
 
+// step 8: any successful change clears the owner view's slower figures (the next refresh rebuilds them)
+app.use("/api", (req, res, next) => { if (req.method !== "GET") res.on("finish", () => { if (res.statusCode < 400) clearOwnerCache(); }); next(); });
 app.use("/api", router);
 
 export default app;

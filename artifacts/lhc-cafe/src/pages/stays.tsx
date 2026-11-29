@@ -52,7 +52,7 @@ export default function Stays() {
 
   const saveForm = () => act(async () => {
     const body = { ...form, adults: Number(form.adults), children: Number(form.children) };
-    if (form.id) await apiJson(`/stays/${form.id}`, "PATCH", { adults: body.adults, children: body.children, breakfastIncluded: body.breakfastIncluded, checkOut: body.checkOut, notes: body.notes });
+    if (form.id) await apiJson(`/stays/${form.id}`, "PATCH", { guestName: body.guestName, adults: body.adults, children: body.children, breakfastIncluded: body.breakfastIncluded, checkOut: body.checkOut, notes: body.notes });
     else await apiJson("/stays", "POST", body);
     setForm(null);
   }, form?.id ? "Stay updated" : "Guest checked in");
@@ -160,6 +160,8 @@ export default function Stays() {
           <DialogHeader><DialogTitle>{form?.id ? `Change stay, room ${form.room}` : `Check in, room ${data.rooms.find(r => r.id === form?.tableId)?.name ?? ""}`}</DialogTitle></DialogHeader>
           {form && (
             <div className="space-y-3 py-1">
+              {form.id && <div className="space-y-1"><Label>Guest name *</Label><Input value={form.guestName} disabled={form.guestKind !== "hotel_guest"} onChange={e => setForm({ ...form, guestName: e.target.value })} />
+                <p className="text-xs text-muted-foreground">{form.guestKind === "hotel_guest" ? "Correct a name typed wrong at check-in. The change is kept in the stay's history." : "This stay is on a loyalty member: change the name on the Loyalty page."}</p></div>}
               {!form.id && <>
                 <div className="space-y-1"><Label>Guest name *</Label><Input value={form.guestName} onChange={e => setForm({ ...form, guestName: e.target.value })} autoFocus /></div>
                 <div className="grid grid-cols-2 gap-2">
@@ -182,7 +184,7 @@ export default function Stays() {
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setForm(null)}>Close</Button>
-            <Button disabled={busy || !form || (!form.id && !form.guestName.trim()) || !(Number(form?.adults) >= 1)} onClick={saveForm}>{form?.id ? "Save" : "Check in"}</Button>
+            <Button disabled={busy || !form || !form.guestName.trim() || !(Number(form?.adults) >= 1)} onClick={saveForm}>{form?.id ? "Save" : "Check in"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

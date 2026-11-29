@@ -1,4 +1,4 @@
-# Step 8: Owner live view (PLAN, FOR APPROVAL, not built)
+# Step 8: Owner live view (approved as recommended 2026-11-29; built, see section 10)
 
 Written 2026-11-29 for the owner. Nothing here is built. The questions are in section 9; reply "as recommended" to take every recommended answer.
 
@@ -156,3 +156,34 @@ Written 2026-11-29 for the owner. Nothing here is built. The questions are in se
 8. **Banks:** recommended: show the ledger balance as posted, plus today's known bank receipts and payments as "since posting", clearly labelled.
 9. **The backup stamp:** recommended: you add one line to the nightly backup script to write the time, and the page warns after 26 hours. Until then it shows a weekly "check the Google Drive backup" reminder.
 10. **Hardening:** recommended: do 7.1, 7.2 and 7.3 at the end of step 8, and leave 7.4 (the Devanagari PDF font) for now.
+
+## 10. As built (2026-11-29)
+- **lib/owner.ts:**
+  - **ownerSummary(role):** one summary per role class (admin, accountant, supervisor, head barista). A section the role may not see is never put in its JSON.
+  - **Caches:**
+    - the summary 45 s;
+    - receivables, payables, school, stock, the last month's TDS, SSF, close blockers and settlements 10 minutes;
+    - the profit estimate 2 minutes.
+  - **Cache clearing:** any successful non-GET request clears the 10-minute part (app.ts).
+  - **Today so far:** uses the same Collections arithmetic as the ledgers (the Nepal day, splits per mode, credit notes off, credit not received). The same weekday last week is counted up to the same time.
+  - **The rest:** the drawer (computeDay, salaries as a total only); the banks as posted, with money in and out "since posting"; receivables (top 3 and oldest 3); supplier bills due in 7 days; school fees; rooms today; stock below minimum and menu items not sold in OWNER_STALE_DAYS (default 14); the profit estimate (netDaily, now exported from routes/opcosting.ts).
+  - **Needs attention:** A1 to A17 as in section 3, sorted red, amber, info. The backup stamp is read from BACKUP_STAMP_PATH (an ISO time in the file, else its modified time).
+- **routes/owner.ts:**
+  - **GET /owner/summary:** admin, accountant, supervisor and head barista; 403 for every other role. An ETag (exposed to the page) lets an unchanged refresh answer 304.
+  - **GET /alerts/daily-summary?secret=CRON_SECRET:** emails the admin's summary to ADMIN_ALERT_EMAIL through Resend. With no address set it skips.
+- **Dashboard:** /dashboard/stats and /dashboard/sales-by-day now use the Nepal day, and each day in sales-by-day is labelled with its Nepal date.
+- **The Owner page:** pages/owner.tsx, in the sidebar for the four roles.
+  - It is the admin's page after login; others still land on the Dashboard.
+  - It refreshes every 60 s while visible, and on return to the tab, with a "Refresh now" button and the ETag.
+- **Hardening:**
+  - **7.1:** /accounts/customers is for admin, accountant, supervisor, head barista, staff and reception (the head chef gets 403). Staff get no phone numbers.
+  - **7.2:**
+    - /public/loyalty/me reads X-Session-Token and X-Loyalty-Token. The QR page sends them as headers, so the tokens are no longer in its URLs.
+    - /public/loyalty/redemptions answers only for the member signed in on that phone (from the loyalty token), never for a customer id in the URL.
+    - **Deviation from 8:** the query form of /loyalty/me is still accepted, for phones that have the old page open and for the existing qrSession test. Remove it in a later release.
+  - **7.3:** a receipt's TDS more than Rs 1 above the default receivable rate on the invoices it settles answers 409. Receivables asks to confirm and then saves it as typed (confirmTdsAbove).
+  - **7.4:** not done, as recommended.
+- **Settings (server .env, all optional):**
+  - BACKUP_STAMP_PATH: the file the nightly backup writes the time to;
+  - OWNER_STALE_DAYS: days for "not selling" (14);
+  - CRON_SECRET and ADMIN_ALERT_EMAIL: already used by the low-stock email.
