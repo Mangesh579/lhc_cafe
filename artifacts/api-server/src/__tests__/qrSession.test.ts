@@ -125,3 +125,19 @@ describe("redeeming", () => {
     expect(row).toBeTruthy();
   });
 });
+
+describe("step 8 (7.2): the loyalty tokens in headers; redemptions only for the signed-in member", () => {
+  it("headers work, a customer id in the URL no longer reveals anyone's redemptions", async () => {
+    later(61 * 60_000);
+    const s = (await call("POST", "/public/session/start", { tableToken: "qr-t5" })).body.sessionToken;
+    const v = await signIn(s);
+    const h = { "X-Session-Token": s, "X-Loyalty-Token": v.loyaltyToken };
+    expect((await call("GET", "/public/loyalty/me", undefined, h)).body.customer).toMatchObject({ id: asha });
+    expect((await call("GET", "/public/loyalty/me", undefined, { "X-Session-Token": s, "X-Loyalty-Token": "forged" })).status).toBe(401);
+    const mine = await call("GET", "/public/loyalty/redemptions?loopNumber=1", undefined, h);
+    expect(mine.status).toBe(200);
+    expect(Array.isArray(mine.body)).toBe(true);
+    // the old form, with somebody else's id and no sign-in, is refused
+    expect((await call("GET", `/public/loyalty/redemptions?loyaltyCustomerId=${bina}&loopNumber=1`)).status).toBe(401);
+  });
+});

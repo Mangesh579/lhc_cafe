@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { ledgerSettings } from "../lib/ledger";
 import { feeAllocationsTable, feeInvoicesTable, feeCreditNotesTable, feeRefundsTable } from "@workspace/db";
 import { feeInvoices, validateFeeAllocations } from "../lib/school";
 import type { Response } from "express";
@@ -257,6 +258,12 @@ router.post("/receipts", authenticate, async (req: AuthRequest, res: Response): 
       if (round2(v.total + fv.total) - round2(amount + Math.max(0, tds)) >= 0.005) throw new HttpError(400, `Allocations (Rs. ${round2(v.total + fv.total).toFixed(2)}) are more than the receipt (Rs. ${round2(amount + Math.max(0, tds)).toFixed(2)}).`);
       const tdsError = receiptTdsError(mode, tds, round2(v.total + fv.total));
       if (tdsError) throw new HttpError(400, tdsError);
+      // step 8 (7.3): a soft warning, never a block: TDS more than the default rate on the invoices settled asks to confirm
+      if (tds > 0 && !b.confirmTdsAbove) {
+        const rate = num((await ledgerSettings(tx) as any).tdsReceivableRate);
+        const usual = round2((rate * round2(v.total + fv.total)) / 100);
+        if (rate > 0 && tds - usual >= 1) throw new HttpError(409, `The TDS typed (Rs. ${tds.toFixed(2)}) is more than the default ${rate}% of the invoices settled (Rs. ${usual.toFixed(2)}). Save it as typed?`);
+      }
       const voucherNo = await nextVoucherNumber(tx, "RV");
       const [row] = await tx.insert(customerReceiptsTable).values({
         voucherNo, customerId, receiptDate: date, mode, amount: String(amount), bankAccount,

@@ -534,9 +534,12 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
   const [redeemedLevels, setRedeemedLevels] = useState<number[]>([]);
   // Monthly accounts were retired on 2026-11-24: no "my monthly account" panel and no "charge to my account".
 
-  const loadRedeemedLevels = async (customerId: number, loopNumber: number) => {
+  // step 8: the signed-in member's own redemptions, with the tokens in headers (never a customer id in the URL)
+  const loadRedeemedLevels = async (_customerId: number, loopNumber: number) => {
     try {
-      const r = await fetch(`${API_BASE}/api/public/loyalty/redemptions?loyaltyCustomerId=${customerId}&loopNumber=${loopNumber}`);
+      const lt = store.get(LOYALTY_KEY);
+      if (!sessionToken || !lt) return;
+      const r = await fetch(`${API_BASE}/api/public/loyalty/redemptions?loopNumber=${loopNumber}`, { headers: { "X-Session-Token": sessionToken, "X-Loyalty-Token": lt }, cache: "no-store" });
       if (r.ok) { const d = await r.json(); setRedeemedLevels(d); }
     } catch { /* silent */ }
   };
@@ -546,7 +549,7 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
     if (sessionState !== "active" || !sessionToken || loyaltyVerifiedCustomer) return;
     const lt = store.get(LOYALTY_KEY);
     if (!lt) return;
-    fetch(`${API_BASE}/api/public/loyalty/me?sessionToken=${encodeURIComponent(sessionToken)}&loyaltyToken=${encodeURIComponent(lt)}`, { cache: "no-store" })
+    fetch(`${API_BASE}/api/public/loyalty/me`, { headers: { "X-Session-Token": sessionToken, "X-Loyalty-Token": lt }, cache: "no-store" })
       .then(r => { if (r.status === 401) { store.del(LOYALTY_KEY); return null; } return r.ok ? r.json() : null; })
       .then(d => {
         if (!d?.customer) return;

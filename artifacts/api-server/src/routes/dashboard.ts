@@ -3,13 +3,13 @@ import { db, ordersTable, menuItemsTable, inventoryItemsTable, loyaltyCustomersT
 import { eq, gte, lte, and, sql, desc, count, sum, notInArray } from "drizzle-orm";
 import { authenticate } from "../middlewares/auth";
 import { accountSalesInRange } from "../lib/accountSales";
-import { creditNotesBetween, reissuedOrderIds, reducesSales } from "../lib/ledgerData";
+import { creditNotesBetween, reissuedOrderIds, reducesSales, nepalDay, dayRangeUtc, addDays } from "../lib/ledgerData";
 
 const router = Router();
 
 // Credit-note aware (2026-11-27): an invoice re-issued by Wrong customer is not a second sale, and credit notes reduce sales
-// on their own day (the day boundaries here follow the dashboard's own, the server's calendar day).
-const dayStr = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+// on their own day. Step 8 (owner, answer 6): every day here is the Nepal day (UTC+5:45), not the server's calendar day.
+const dayStr = (d: Date) => nepalDay(d);
 async function notReissued() {
   const ids = [...(await reissuedOrderIds())];
   return ids.length ? notInArray(ordersTable.id, ids) : undefined;
@@ -19,14 +19,10 @@ async function creditNotesTotal(from: Date, to: Date) {
 }
 
 router.get("/dashboard/stats", authenticate, async (_req, res): Promise<void> => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const todayEnd = new Date();
-  todayEnd.setHours(23, 59, 59, 999);
-
-  const weekStart = new Date();
-  weekStart.setDate(weekStart.getDate() - 7);
-  weekStart.setHours(0, 0, 0, 0);
+  const nd = nepalDay(new Date());
+  const today = dayRangeUtc(nd).from;
+  const todayEnd = dayRangeUtc(nd).to;
+  const weekStart = dayRangeUtc(addDays(nd, -7)).from;
 
   const skipReissued = await notReissued();
   const [todayStats] = await db
@@ -108,11 +104,9 @@ router.get("/dashboard/sales-by-day", authenticate, async (req, res): Promise<vo
   const results = [];
   const skipReissued = await notReissued();
   for (let i = days - 1; i >= 0; i--) {
-    const date = new Date();
-    date.setDate(date.getDate() - i);
-    date.setHours(0, 0, 0, 0);
-    const dateEnd = new Date(date);
-    dateEnd.setHours(23, 59, 59, 999);
+    const nd = addDays(nepalDay(new Date()), -i);
+    const date = dayRangeUtc(nd).from;
+    const dateEnd = dayRangeUtc(nd).to;
     const [stats] = await db
       .select({
         total: sql<number>`COALESCE(SUM(CAST(${ordersTable.totalAmount} AS NUMERIC)), 0)`,
@@ -123,7 +117,7 @@ router.get("/dashboard/sales-by-day", authenticate, async (req, res): Promise<vo
     const acct = await accountSalesInRange(date, dateEnd);
     const creditNotes = await creditNotesTotal(date, dateEnd);
     results.push({
-      date: date.toISOString().split("T")[0],
+      date: nd,
       sales: Number(stats?.total ?? 0) + acct.sales - creditNotes,
       creditNotes,
       orders: Number(stats?.orderCount ?? 0) + acct.kots,

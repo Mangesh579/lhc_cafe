@@ -238,6 +238,11 @@ router.get("/costing/month-summary", authenticate, requireAdminOrAccountant, asy
 router.get("/profit/net-daily", authenticate, requireAdminOrAccountant, async (req, res): Promise<void> => {
   const from = new Date(String(req.query.from ?? "")), to = new Date(String(req.query.to ?? ""));
   if (isNaN(from.getTime()) || isNaN(to.getTime()) || from >= to) { res.status(400).json({ error: "Valid from and to times are required." }); return; }
+  res.json(await netDaily(from, to));
+});
+
+// The profit estimate between two times (also used by the owner view, step 8)
+export async function netDaily(from: Date, to: Date) {
   const ctx = await loadCostingContext();
   const { orders, byOrder } = await paidOrdersWithItems(from, to);
 
@@ -259,13 +264,13 @@ router.get("/profit/net-daily", authenticate, requireAdminOrAccountant, async (r
   g.profit = g.revenue - g.ingredientCost;
   n.profit = n.revenue - n.ingredientCost - n.variableCost - n.overheadCost;
   const rates = ratesFor(ctx, ymOf(from));
-  res.json({
+  return {
     orders: orders.length, gross: g, creditNotes: cn,
     net: { ...n, marginPct: n.revenue > 0 ? (n.profit / n.revenue) * 100 : null },
     ncCost,
     overhead: { available: rates.available, estimatedBuckets: rates.estimatedBuckets, volumeSource: rates.volumeSource },
-  });
-});
+  };
+}
 
 // ── Monthly profit & loss (accounting view) ──
 // Sales - recipe cost of dishes sold - complimentary (NC) food - ACTUAL indirect expenses. Each counted once.

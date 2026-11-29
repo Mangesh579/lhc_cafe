@@ -233,6 +233,22 @@ Step 5 decisions (owner, 2026-11-28, docs/specs/step5-vat-tds.md section 11; VAT
   - the payroll posts on the BS month's last day (journal PY), which cannot post before the payroll is approved or marked "no payroll";
   - salary payments use journal PP and advances AD;
   - fines go to 4200 (the accountant to confirm).
+- **Room stays (owner, 2026-11-29):** a guest name typed wrong at check-in is corrected on the open stay. Only a hotel guest is renamed this way (a member is changed on the Loyalty page), never once a tax invoice is in that name, and the stay history records it.
+- **Owner live view (step 8, owner 2026-11-29, docs/specs/step8-owner-live-view.md, approved as recommended):**
+  - the Owner page is the admin's start page and refreshes every 60 s;
+  - one API summary per role:
+    - the admin sees everything;
+    - the accountant sees the money;
+    - the supervisor sees today's sales, the drawer total and stock;
+    - the head barista sees the supervisor's sections plus the school;
+  - a section a role may not see is never sent, and no salary or payroll item reaches the supervisor or head barista;
+  - today is compared with the same weekday last week up to the same time;
+  - banks show the ledger as posted plus "since posting";
+  - "not selling" means no sale in 14 days (OWNER_STALE_DAYS);
+  - a daily summary email at 10 pm through Resend (no SMS or WhatsApp);
+  - the backup is checked from a stamp the nightly backup writes (BACKUP_STAMP_PATH), with a warning after 26 hours;
+  - the Dashboard uses the Nepal day.
+  - **Hardening:** customer search by role (no phones at the till); QR loyalty tokens in headers; redemptions only for the signed-in member; a soft warning when a receipt's TDS is above the default rate. The Devanagari PDF font is left for now.
 - **Journal voucher types never share a document series (6a-fix, 2026-11-29):** posting numbers each journal entry in its voucher type's series. Fee invoice journals are FJ and tax payment journals TJ, so the FI and TX document numbers stay gap-free.
 - **Default TDS rate customers withhold** (migration 024): 15% while LHC is not VAT registered, 1.5% after, UNVERIFIED until the accountant confirms it. It is only a pre-fill on Record receipt; the amount typed is what is saved.
 
@@ -256,5 +272,5 @@ Done so far: cash drawer and payment-mode ledgers; payment modes, split payment,
 5. VAT (off until registration) and TDS. Plan: docs/specs/step5-vat-tds.md (questions answered 2026-11-28, Step 5 decisions above). Parts: 5a settings and VAT-ready fields (migration 020), 5b TDS payable, 5c TDS receivable, 5d input VAT, 5e output VAT, 5f VAT return and payment. CBMS (9) stays last. Part 5a built 2026-11-28, migration 020 run (recorded 2026-11-28). Part 5b (TDS payable: TDS on expenses and supplier payments, the TX deposit voucher, the TDS payable report, rate confirmation) built 2026-11-28, migration 021 run (recorded 2026-11-28). Part 5c (TDS receivable on customer receipts, the certificate, the TDS receivable register; the 5b deposit limit) built 2026-11-28, migration 022 run (recorded 2026-11-28). Part 5d (input VAT, frozen per document) built 2026-11-28, migration 023 run (recorded 2026-11-28); the default TDS rate on receipts built 2026-11-28, migration 024 run (recorded 2026-11-28). Part 5e (output VAT on sales, tax invoices, switching VAT on) built 2026-11-28, migration 025 run (recorded 2026-11-28); 5e-fix (the VAT start date is fixed while VAT is on) 2026-11-28. Part 5f (the VAT return and the VAT payment) built 2026-11-28, migration 026 run (recorded 2026-11-28). Step 5 is complete apart from CBMS (9).
 6. Course fees. Plan: docs/specs/step6-course-fees.md (all answers approved 2026-11-28). Parts: 6a admission, fee invoice and receipts; 6b earning over the course; 6c withdrawals, refunds and reports. Part 6a built 2026-11-29, migration 027 run (recorded 2026-11-29); 6a-fix (students and sponsors are billed; a student who signs up becomes a member) 2026-11-29. Part 6b (earning course fees over the course) built 2026-11-29, no migration. Part 6c (withdrawals, fee credit notes, refunds, the school reports and prints) built 2026-11-29, migration 028 run (recorded 2026-11-29).
 7. Payroll (check whether staff clock-in exists). Checked 2026-11-24: it does; attendance punches and shifts in routes/staff.ts (POST /staff/punch, attendance_punches, staff_shifts). Plan: docs/specs/step7-payroll.md (approved 2026-11-29 with the owner's answers in section 10). Built 2026-11-29 (section 11), migration 029 run (recorded 2026-11-29). Days are typed on the payroll; the punches are not used.
-8. Owner's live view.
+8. Owner's live view. Plan: docs/specs/step8-owner-live-view.md (approved as recommended 2026-11-29). Built 2026-11-29 (section 10), no migration.
 9. CBMS-ready fields and outbox.

@@ -100,6 +100,25 @@ describe("check-in: only the name is required", () => {
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     expect((await checkIn("108", { guestName: "X", phone: "123" })).body.error).toMatch(/phone number looks too short/);
   });
+
+  it("a name typed wrong at check-in is corrected later on the open stay, with a history row; a member's is not", async () => {
+    const r = await checkIn("108", { guestName: "Ramm Thapa" });
+    expect((await api("staff", "PATCH", `/stays/${r.body.id}`, { guestName: "Ram Thapa" })).status).toBe(403);
+    expect((await api("rec", "PATCH", `/stays/${r.body.id}`, { guestName: "  " })).body.error).toMatch(/guest's name/);
+    const ok = await api("rec", "PATCH", `/stays/${r.body.id}`, { guestName: "Ram Thapa" });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect(ok.body.guestName).toBe("Ram Thapa");
+    expect((await customer(r.body.customerId)).name).toBe("Ram Thapa");
+    expect((await events(r.body.id)).at(-1)).toMatchObject({ event: "edited", userName: "rec", detail: expect.objectContaining({ field: "guestName", old: "Ramm Thapa", new: "Ram Thapa" }) });
+    // the same name again writes nothing
+    await api("rec", "PATCH", `/stays/${r.body.id}`, { guestName: "Ram Thapa" });
+    expect((await events(r.body.id)).filter(e => e.event === "edited")).toHaveLength(1);
+    // a stay on a loyalty member: the name is changed on the Loyalty page, not here
+    const [m] = (await ctx.client.query<any>(`SELECT id FROM room_stays WHERE customer_id = $1 AND status = 'open'`, [member])).rows;
+    expect((await api("rec", "PATCH", `/stays/${m.id}`, { guestName: "Someone Else" })).body.error).toMatch(/Loyalty page/);
+    expect((await customer(member)).name).not.toBe("Someone Else");
+    expect((await api("rec", "POST", `/stays/${r.body.id}/cancel`, { reason: "test stay, frees room 108" })).status).toBe(200); // room 108 is used below
+  });
 });
 
 describe("loyalty lists show members only", () => {
