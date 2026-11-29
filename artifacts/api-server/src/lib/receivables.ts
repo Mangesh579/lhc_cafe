@@ -1,4 +1,5 @@
 import { db, ordersTable, orderPaymentsTable, customerReceiptsTable, receiptAllocationsTable, loyaltyCustomersTable, creditNotesTable, creditSettingsTable, loyaltyPointLogsTable , hotelSettingsTable } from "@workspace/db";
+import { feeInvoices } from "./school";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { nepalDay } from "./ledgerData";
 import { partsFor, creditAmountOf, round2 } from "./payments";
@@ -117,14 +118,17 @@ export async function customerBalances(customerId?: number, ex: Exec = db): Prom
     .where(and(eq(customerReceiptsTable.status, "active"), ...(customerId ? [eq(customerReceiptsTable.customerId, customerId)] : [])))
     .groupBy(customerReceiptsTable.customerId);
   const receivedBy = new Map(rec.map(r => [r.customerId, round2(num(r.total))]));
-  const ids = new Set<number>([...invoices.map(i => i.customerId).filter((x): x is number => x != null), ...receivedBy.keys()]);
+  const fees = await feeInvoices(customerId ? { customerId } : {}, ex); // 6a: course fee invoices
+  const ids = new Set<number>([...invoices.map(i => i.customerId).filter((x): x is number => x != null), ...receivedBy.keys(), ...fees.map(f => f.customerId)]);
   if (customerId) ids.add(customerId);
   if (ids.size === 0) return [];
   const customers = await e.select().from(loyaltyCustomersTable).where(inArray(loyaltyCustomersTable.id, Array.from(ids)));
   return customers.map(c => {
     const mine = invoices.filter(i => i.customerId === c.id);
+    const myFees = fees.filter(f => f.customerId === c.id);
+    const fsum = (k: "total" | "allocated" | "outstanding" | "overdueAmount") => round2(myFees.reduce((s, f) => s + f[k], 0));
     const sum = (f: (i: CreditInvoice) => number) => round2(mine.reduce((s, i) => s + f(i), 0));
-    const invoiced = sum(i => i.creditAmount), cn = sum(i => i.creditNotes), allocated = sum(i => i.allocated);
+    const invoiced = round2(sum(i => i.creditAmount) + fsum("total")), cn = sum(i => i.creditNotes), allocated = round2(sum(i => i.allocated) + fsum("allocated"));
     const received = receivedBy.get(c.id) ?? 0;
     const open = mine.filter(i => i.outstanding > 0);
     const own = { creditLimit: c.creditLimit != null ? num(c.creditLimit) : null, creditDays: c.creditDays ?? null };
@@ -133,9 +137,10 @@ export async function customerBalances(customerId?: number, ex: Exec = db): Prom
       customerId: c.id, name: c.name, phone: c.phone, kind: c.kind,
       creditLimit: terms.creditLimit, creditDays: terms.creditDays, ownCreditLimit: own.creditLimit, ownCreditDays: own.creditDays,
       invoiced, creditNotes: cn, received, balance: round2(invoiced - cn - received),
-      outstanding: sum(i => i.outstanding), unallocated: round2(received - allocated),
-      openInvoices: open.length, overdue: round2(open.filter(i => i.daysOverdue > 0).reduce((s, i) => s + i.outstanding, 0)),
-      oldestDue: open.length ? open.map(i => i.dueDate).sort()[0] : null,
+      outstanding: round2(sum(i => i.outstanding) + fsum("outstanding")), unallocated: round2(received - allocated),
+      openInvoices: open.length + myFees.filter(f => f.outstanding > 0.004).length,
+      overdue: round2(open.filter(i => i.daysOverdue > 0).reduce((s, i) => s + i.outstanding, 0) + fsum("overdueAmount")),
+      oldestDue: [...open.map(i => i.dueDate), ...myFees.filter(f => f.dueDate).map(f => f.dueDate!)].sort()[0] ?? null,
     };
   }).sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name));
 }

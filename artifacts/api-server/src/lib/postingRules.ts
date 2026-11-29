@@ -266,6 +266,20 @@ export function expenseEntry(e: ExpenseSource): Built {
       ...(tds > 0 ? [{ accountCode: TDS_PAYABLE, debit: 0, credit: tds, supplierId: e.payeeSupplierId ?? null, memo: `TDS ${e.tdsType ?? ""} · PAN ${e.payeePan ?? ""}`.trim() }] : [])] }, problems };
 }
 
+// Step 6a: a fee invoice (the whole course fee at admission): billed, not yet earned. Dr 1300 the total (who is billed),
+// Cr 2350 Advance course fees the fee before VAT, Cr 2200 the VAT. 6b moves 2350 to 4100 over the course.
+export const ADVANCE_COURSE_FEES = "2350";
+export type FeeInvoiceSource = { invoiceId: number; invoiceNo: string; taxInvoiceNo: string | null; day: string; customerId: number; net: number; vat: number; total: number; student: string | null };
+export function feeInvoiceEntry(f: FeeInvoiceSource): Built {
+  const ref = f.taxInvoiceNo ?? f.invoiceNo;
+  if (Math.abs(round2(f.net + f.vat) - f.total) >= 0.005) return { entry: null, problems: [{ level: "fix", code: "fee_invoice", message: `${ref}: the fee and VAT do not add up to the total.`, ref }] };
+  if (f.total < 0.005) return { entry: null, problems: [] };
+  // the journal's own voucher type FJ: the FI series belongs to the fee invoices themselves and stays gap-free
+  return { entry: { voucherType: "FJ", narration: `${ref}: course fee${f.student ? ` (${f.student})` : ""}`, sourceType: "fee_invoice", sourceId: f.invoiceId, sourceRef: ref, date: f.day,
+    lines: tidy([{ accountCode: RECEIVABLE, debit: round2(f.total), credit: 0, customerId: f.customerId }, { accountCode: ADVANCE_COURSE_FEES, debit: 0, credit: round2(f.net) },
+      ...(f.vat > 0 ? [{ accountCode: OUTPUT_VAT, debit: 0, credit: round2(f.vat) }] : [])]) }, problems: [] };
+}
+
 // 5b: the tax payment voucher. A TDS deposit clears 2250 from the bank. (The VAT payment kind is built in 5f.)
 export type TaxPaymentSource = { paymentId: number; voucherNo: string; day: string; kind: string; amount: number; bankAccount: string; bsLabel: string; reference: string | null;
   vatOutput?: number; vatUsed?: number }; // 5f: a VAT filing clears the month's output VAT, uses input VAT and pays the rest
@@ -277,13 +291,14 @@ export function taxPaymentEntry(t: TaxPaymentSource): Built {
     const used = round2(t.vatUsed ?? 0), paid = round2(t.amount);
     if (used < 0 || paid < 0) return { entry: null, problems: [{ level: "fix", code: "vat_payment", message: `${t.voucherNo}: a VAT filing below zero.`, ref: t.voucherNo }] };
     if (used + paid < 0.005) return { entry: null, problems: [] }; // a nil return: nothing to post
-    return { entry: { voucherType: "TX", narration: `${t.voucherNo}: VAT return for ${t.bsLabel}${t.reference ? ` (${t.reference})` : ""}`, sourceType: "tax_payment", sourceId: t.paymentId, sourceRef: t.voucherNo, date: t.day,
+    return { entry: { voucherType: "TJ", narration: `${t.voucherNo}: VAT return for ${t.bsLabel}${t.reference ? ` (${t.reference})` : ""}`, sourceType: "tax_payment", sourceId: t.paymentId, sourceRef: t.voucherNo, date: t.day,
       lines: tidy([{ accountCode: OUTPUT_VAT, debit: round2(used + paid), credit: 0 }, ...(used > 0 ? [{ accountCode: "1450", debit: 0, credit: used }] : []), ...(paid > 0 ? [{ accountCode: bank, debit: 0, credit: paid }] : [])]) }, problems: [] };
   }
   if (t.kind !== "tds_deposit") return { entry: null, problems: [{ level: "fix", code: "tax_payment_kind", message: `${t.voucherNo}: an unknown tax payment kind ${t.kind}.`, ref: t.voucherNo }] };
   const a = round2(t.amount);
   if (a < 0.005) return { entry: null, problems: [] };
-  return { entry: { voucherType: "TX", narration: `${t.voucherNo}: TDS deposit for ${t.bsLabel}${t.reference ? ` (${t.reference})` : ""}`, sourceType: "tax_payment", sourceId: t.paymentId, sourceRef: t.voucherNo, date: t.day,
+  // 6a-fix: the journal's own type TJ (the TX series belongs to the tax payment vouchers and stays gap-free)
+  return { entry: { voucherType: "TJ", narration: `${t.voucherNo}: TDS deposit for ${t.bsLabel}${t.reference ? ` (${t.reference})` : ""}`, sourceType: "tax_payment", sourceId: t.paymentId, sourceRef: t.voucherNo, date: t.day,
     lines: [{ accountCode: TDS_PAYABLE, debit: a, credit: 0 }, { accountCode: bank, debit: 0, credit: a }] }, problems: [] };
 }
 

@@ -340,7 +340,7 @@ async function vatReturnDoc(q: Record<string, any>): Promise<ReportDoc> {
   const { vatReturn } = await import("./vatReturn");
   const r = await vatReturn(+m[1], +m[2]);
   const book = (ls: any[], party: string) => [...ls.map(l => ({ cells: { date: l.day, ref: l.ref, against: l.against ?? "", party: nameCell(l.party ?? "", party, null), pan: l.pan ?? "", billNo: l.billNo ?? "",
-      taxable: l.taxable, nonTaxable: 0, export: 0, vat: l.vat, total: l.total, note: l.note ?? "" } })),
+      taxable: l.taxable, nonTaxable: l.nonTaxable ?? 0, export: 0, vat: l.vat, total: l.total, note: l.note ?? "" } })),
     { style: "total" as const, cells: { party: "Total", taxable: ls.reduce((t, l) => t + l.taxable, 0), vat: ls.reduce((t, l) => t + l.vat, 0), total: ls.reduce((t, l) => t + l.total, 0) } }];
   const cols = (party: string, bill: boolean) => [{ key: "date", label: "Date", type: "date" }, { key: "ref", label: bill ? "Voucher" : "Tax invoice / note", type: "text", width: 18 }, { key: "against", label: "Against", type: "text", width: 16 },
     { key: "party", label: party, type: "text", width: 26 }, { key: "pan", label: "PAN", type: "text", width: 12 }, ...(bill ? [{ key: "billNo", label: "Bill no.", type: "text", width: 14 }] : []),

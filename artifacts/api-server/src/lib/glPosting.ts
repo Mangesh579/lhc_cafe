@@ -1,5 +1,7 @@
 // Step 3b: the next-day review and posting of sales, credit notes, receipts and settlements (docs/specs/step3-ledger.md 4, 5, 7).
 // Reads run on the shared connection before the posting transaction (PGlite has one connection); the posting is one transaction.
+import { feeInvoicesTable, enrolmentsTable, loyaltyCustomersTable as studentsTable } from "@workspace/db";
+import { feeInvoiceEntry } from "./postingRules";
 import { filedReturns } from "./reports/vatReturn";
 import {
   db, ordersTable, orderItemsTable, menuItemsTable, menuCategoriesTable, creditNotesTable, customerReceiptsTable, settlementsTable,
@@ -22,7 +24,7 @@ import { bsLabel } from "./fiscal";
 
 import { lockOnDay } from "./periodLock";
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
-type SourceType = "order" | "credit_note" | "receipt" | "settlement" | "purchase_bill" | "supplier_payment" | "debit_note" | "expense" | "cash_movement" | "cash_close" | "consumption" | "stock_adjustment" | "tax_payment";
+type SourceType = "order" | "credit_note" | "receipt" | "settlement" | "purchase_bill" | "supplier_payment" | "debit_note" | "expense" | "cash_movement" | "cash_close" | "consumption" | "stock_adjustment" | "tax_payment" | "fee_invoice";
 const keyDay = (k: number) => `${String(k).slice(0, 4)}-${String(k).slice(4, 6)}-${String(k).slice(6, 8)}`;
 export type LateItem = { action: "reverse" | "repost" | "add"; sourceType: string; sourceId: number; sourceRef: string | null; entryId?: number; entryNo?: string; oldLines?: Line[]; draft?: Draft; reason: string };
 
@@ -129,6 +131,13 @@ async function taxPaymentSources(where: any) {
   return rows.map(t => ({ id: t.id, day: t.paymentDate, postable: t.status === "active",
     built: taxPaymentEntry({ paymentId: t.id, voucherNo: t.voucherNo, day: t.paymentDate, kind: t.kind, amount: round2(num(t.amount)), bankAccount: t.bankAccount, bsLabel: `${t.bsYear}-${String(t.bsMonth).padStart(2, "0")}`, reference: t.reference,
       vatOutput: round2(num(t.vatOutput)), vatUsed: used.get(t.id) ?? round2(Math.max(0, num(t.vatOutput) - num(t.amount))) }) }));
+}
+// 6a: the fee invoices (the whole course fee, billed at admission)
+async function feeInvoiceSources(where: any) {
+  const rows = await db.select({ f: feeInvoicesTable, student: studentsTable.name }).from(feeInvoicesTable)
+    .leftJoin(enrolmentsTable, eq(enrolmentsTable.id, feeInvoicesTable.enrolmentId)).leftJoin(studentsTable, eq(studentsTable.id, enrolmentsTable.customerId)).where(where);
+  return rows.map(({ f, student }) => ({ id: f.id, day: f.invoiceDate, postable: f.status === "active",
+    built: feeInvoiceEntry({ invoiceId: f.id, invoiceNo: f.invoiceNo, taxInvoiceNo: f.taxInvoiceNo ?? null, day: f.invoiceDate, customerId: f.customerId, net: round2(num(f.net)), vat: round2(num(f.vatAmount)), total: round2(num(f.total)), student: student ?? null }) }));
 }
 async function movementSources(where: any) {
   return (await db.select().from(cashMovementsTable).where(where)).map(m => ({ id: m.id, day: m.day, postable: m.status === "active",
@@ -246,6 +255,7 @@ async function docs3c(fromDay: string, toDay: string, onlyUnposted: boolean) {
     AND NOT EXISTS (SELECT 1 FROM journal_entries r WHERE r.reverses_entry_id = je.id))` : sql`true`;
   for (const c of await closeSources(and(eq(cashDaysTable.status, "closed"), gte(cashDaysTable.day, fromDay), lte(cashDaysTable.day, toDay), noCloseInForce))) out.push({ type: "cash_close", ...c });
   for (const t of await taxPaymentSources(and(eq(taxPaymentsTable.status, "active"), gte(taxPaymentsTable.paymentDate, fromDay), lte(taxPaymentsTable.paymentDate, toDay), ne("tax_payment", taxPaymentsTable.id)))) out.push({ type: "tax_payment", ...t });
+  for (const f of await feeInvoiceSources(and(eq(feeInvoicesTable.status, "active"), gte(feeInvoicesTable.invoiceDate, fromDay), lte(feeInvoicesTable.invoiceDate, toDay), ne("fee_invoice", feeInvoicesTable.id)))) out.push({ type: "fee_invoice", ...f });
   for (const a of await adjustmentSources(and(gte(inventoryLogsTable.createdAt, dayRangeUtc(fromDay).from), lte(inventoryLogsTable.createdAt, dayRangeUtc(toDay).to), ne("stock_adjustment", inventoryLogsTable.id)))) out.push({ type: "stock_adjustment", ...a });
   return out;
 }
@@ -286,6 +296,7 @@ async function currentOf(keys: { type: string; id: number }[], opts: { vatEnable
   const cm = ids("cash_movement"); if (cm.length) for (const s of await movementSources(inArray(cashMovementsTable.id, cm))) out.set(`cash_movement:${s.id}`, s);
   const cc = ids("cash_close"); if (cc.length) for (const s of await closeSources(inArray(cashDaysTable.day, cc.map(keyDay)))) out.set(`cash_close:${s.id}`, s);
   const tp = ids("tax_payment"); if (tp.length) for (const s of await taxPaymentSources(inArray(taxPaymentsTable.id, tp))) out.set(`tax_payment:${s.id}`, s);
+  const fi = ids("fee_invoice"); if (fi.length) for (const s of await feeInvoiceSources(inArray(feeInvoicesTable.id, fi))) out.set(`fee_invoice:${s.id}`, s);
   for (const k of ids("consumption")) out.set(`consumption:${k}`, { postable: true, built: await consumptionFor(keyDay(k), opts.reissued) });
   return out;
 }
@@ -326,6 +337,7 @@ export async function receivablesAsOf(day: string) {
   const plus = (c: number | null, v: number) => { if (c == null) return; m.set(c, round2((m.get(c) ?? 0) + v)); };
   for (const i of await creditInvoices()) if ((reissueDay.get(i.orderId) ?? i.day) <= day) plus(i.customerId, i.creditAmount);
   for (const n of await db.select().from(creditNotesTable).where(and(eq(creditNotesTable.status, "active"), lte(creditNotesTable.noteDate, day)))) plus(n.customerId, -num(n.total));
+  for (const f of await db.select().from(feeInvoicesTable).where(and(eq(feeInvoicesTable.status, "active"), lte(feeInvoicesTable.invoiceDate, day)))) plus(f.customerId, num(f.total)); // 6a
   for (const r of await db.select().from(customerReceiptsTable).where(and(eq(customerReceiptsTable.status, "active"), lte(customerReceiptsTable.receiptDate, day)))) plus(r.customerId, -(num(r.amount) + num(r.tdsAmount))); // 5c: money + TDS
   return m;
 }
@@ -427,7 +439,7 @@ export async function reviewDay(day: string, opts_: { preview?: boolean } = {}) 
   // reconciliation
   const recon: { check: string; ledger: number; operational: number; difference: number; ok: boolean; note?: string }[] = [];
   const push = (check: string, ledger: number, operational: number, note?: string) => { const difference = round2(ledger - operational); recon.push({ check, ledger: round2(ledger), operational: round2(operational), difference, ok: Math.abs(difference) < 0.01, note }); };
-  const reg = pendingNet(regular.map(r => r.lines), ["4000", "4010", "4020", "4950", "4900", "2200"]);
+  const reg = pendingNet(regular.filter(r => r.sourceType === "order" || r.sourceType === "credit_note").map(r => r.lines), ["4000", "4010", "4020", "4950", "4900", "2200"]);
   const ledgerSales = -((reg.get("4000") ?? 0) + (reg.get("4010") ?? 0) + (reg.get("4020") ?? 0) + (reg.get("4950") ?? 0) + (reg.get("4900") ?? 0));
   const notes = await creditNotesBetween(day, day);
   const [row] = collectionsByDay(await paidOrdersBetween(dayRangeUtc(day).from, dayRangeUtc(day).to), await receiptsBetween(day, day), { notes, reissued: opts.reissued });

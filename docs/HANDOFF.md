@@ -224,6 +224,17 @@
   - **Month close:** a VAT month cannot close while its VAT books disagree with the ledger or tax invoice numbers are missing.
   - **Includes the 5e-fix:** the VAT start date cannot change while VAT is on.
 
+45. Step 6a, the barista school: admission, fee invoices and fees, 2026-11-29 (docs/specs/step6-course-fees.md section 12). Migration 027 NOT yet run.
+  - **School page** (admin, accountant, supervisor, head barista):
+    - Courses (fee, length, VAT taxable or exempt, extra charges);
+    - Batches (dates, places, trainer);
+    - Admit a student (one fee invoice FI- for the whole fee, instalments as due dates, an optional sponsor, a discount or scholarship by the admin with a reason; it prints the invoice);
+    - Students (paid, owed, overdue, the detail).
+  - **Fees:** paid in Receivables > Record receipt, set against the fee invoice; TDS from a sponsor as in 5c.
+  - **The entry:** Dr 1300, Cr 2350 Advance course fees (and Cr 2200 when taxable with VAT on). The income stays in 2350 until 6b earns it.
+  - **No corrections yet:** a fee invoice cannot be cancelled or credited until 6c.
+  - **Numbering fix:** tax payment journals use TJ and fee journals FJ, so the TX and FI voucher numbers have no gaps from now on.
+
 # Applied on the server
 - 001_payments_credit.sql (2026-11-22, by the owner).
 - 002_credit_rules_billno.sql (2026-11-24, by the owner): credit_settings, credit_notes, credit_note_items, orders.loyalty_paid_basis, expenses.bill_number.
@@ -254,7 +265,7 @@
 - 026_vat_return.sql (recorded 2026-11-28, by the owner): one active VAT filing per BS month (unique index on tax_payments).
 
 # Not yet applied on the server
-- None.
+- 027_school_fees.sql: the school tables (courses, batches, enrolments, instalments, fee invoices and lines, fee allocations) and the customer kind student. Run before deploy.sh.
 
 # Known limits
 - **VAT follows the payment day (5e, known rule):** a sale backdated to before the VAT start date but paid after VAT is switched on gets VAT, because its VAT, like its posting, follows the day it is paid. While VAT is on, the VAT start date cannot be changed (switch VAT off first).

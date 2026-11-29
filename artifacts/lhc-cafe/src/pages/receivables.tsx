@@ -95,7 +95,9 @@ export default function Receivables() {
   const [tdsRate, setTdsRate] = useState<{ rate: number; confirmed: boolean } | null>(null);
   const [rvNotes, setRvNotes] = useState("");
   const [rvInvoices, setRvInvoices] = useState<any[]>([]);
-  const [rvAlloc, setRvAlloc] = useState<Record<number, string>>({});
+  const [rvAlloc, setRvAlloc] = useState<Record<string, string>>({});
+  // 6a: an open invoice is a cafe credit invoice (orderId) or a course fee invoice (feeInvoiceId)
+  const keyOf = (inv: any) => (inv.feeInvoiceId ? `f${inv.feeInvoiceId}` : String(inv.orderId));
   const [rvTarget, setRvTarget] = useState<any | null>(null); // allocating the rest of an existing receipt
   const [busy, setBusy] = useState(false);
   const [invAction, setInvAction] = useState<{ action: "cancel" | "move"; invoice: any } | null>(null);
@@ -147,8 +149,8 @@ export default function Receivables() {
   const tdsOk = canAdmin && !rvTarget && (rvMode === "cash" || rvMode === "bank");
   const tdsNum = tdsOk && rvTdsOn ? round2(parseFloat(rvTds.value) || 0) : 0;
   // the taxable part of the invoices being settled: the whole amount while VAT is off, the amount before VAT once on
-  const taxable = taxableSettled(rvInvoices.filter(i => parseFloat(rvAlloc[i.orderId] ?? "") > 0)
-    .map(i => ({ allocated: parseFloat(rvAlloc[i.orderId]) || 0, billTotal: Number(i.billTotal) || 0, vat: Number(i.vatAmount) || 0 })), true);
+  const taxable = taxableSettled(rvInvoices.filter(i => parseFloat(rvAlloc[keyOf(i)] ?? "") > 0)
+    .map(i => ({ allocated: parseFloat(rvAlloc[keyOf(i)]) || 0, billTotal: Number(i.billTotal) || 0, vat: Number(i.vatAmount) || 0 })), true);
   const prefill = tdsRate ? tdsPrefill(tdsRate.rate, taxable) : 0;
   const tdsWarn = tdsRate && tdsNum > 0 ? tdsWarning(tdsNum, taxable, tdsRate.rate) : null;
   const settledNum = round2(amountNum + tdsNum); // the receipt settles the money plus the TDS
@@ -156,18 +158,18 @@ export default function Receivables() {
   useEffect(() => { if (rvTdsOn) setRvTdsField(f => followPrefill(f, prefill)); }, [rvTdsOn, prefill]);
   const autoFill = () => {
     let left = settledNum;
-    const next: Record<number, string> = {};
+    const next: Record<string, string> = {};
     for (const inv of rvInvoices) {
       if (left <= 0) break;
       const take = round2(Math.min(left, inv.outstanding));
-      if (take > 0) { next[inv.orderId] = String(take); left = round2(left - take); }
+      if (take > 0) { next[keyOf(inv)] = String(take); left = round2(left - take); }
     }
     setRvAlloc(next);
   };
 
   const saveReceipt = async () => {
     if (!rvCustomer) return;
-    const allocations = Object.entries(rvAlloc).map(([orderId, v]) => ({ orderId: Number(orderId), amount: round2(parseFloat(v) || 0) })).filter(a => a.amount > 0);
+    const allocations = Object.entries(rvAlloc).map(([k, v]) => ({ ...(k.startsWith("f") ? { feeInvoiceId: Number(k.slice(1)) } : { orderId: Number(k) }), amount: round2(parseFloat(v) || 0) })).filter(a => a.amount > 0);
     setBusy(true);
     try {
       let r: any;
@@ -317,6 +319,13 @@ export default function Receivables() {
             {(detail.tds?.receipts ?? 0) > 0 && <div><p className="text-xs text-muted-foreground">TDS withheld this fiscal year</p><p className="font-semibold">{rs(detail.tds.withheld)}
               {detail.tds.waitingForCertificate > 0 ? <span className="ml-1 text-xs font-normal text-amber-700">{detail.tds.waitingForCertificate} certificate(s) missing</span> : <span className="ml-1 text-xs font-normal text-muted-foreground">all certificates in</span>}</p></div>}
           </CardContent></Card>
+
+          {(detail.feeInvoices ?? []).length > 0 && <Card><CardContent className="p-0">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-4 py-3 bg-muted/40">Course fee invoices (School)</p>
+            <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="text-xs text-muted-foreground"><tr><th className="px-3 py-2 text-left">Invoice</th><th className="px-3 py-2 text-left">Course</th><th className="px-3 py-2 text-left">Next due</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2 text-right">Received</th><th className="px-3 py-2 text-right">Outstanding</th></tr></thead>
+              <tbody className="divide-y">{detail.feeInvoices.map((f: any) => <tr key={f.feeInvoiceId}><td className="px-3 py-1.5">{f.taxInvoiceNo ?? f.invoiceNumber}</td><td className="px-3 py-1.5">{f.batch}{f.studentName && f.studentName !== detail.customer.name ? <span className="block text-xs text-muted-foreground">student {f.studentName}</span> : null}</td>
+                <td className={`px-3 py-1.5 ${f.overdueAmount > 0 ? "text-red-700" : ""}`}>{f.dueDate ?? "—"}{f.overdueAmount > 0 ? ` · overdue ${rs(f.overdueAmount)}` : ""}</td><td className="px-3 py-1.5 text-right">{rs(f.total)}</td><td className="px-3 py-1.5 text-right">{rs(f.allocated)}</td><td className="px-3 py-1.5 text-right font-medium">{rs(f.outstanding)}</td></tr>)}</tbody></table></div>
+          </CardContent></Card>}
 
           <Card><CardContent className="p-0">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-4 py-3 bg-muted/40">Credit invoices</p>
@@ -512,13 +521,13 @@ export default function Receivables() {
                 <div className="border rounded-md divide-y max-h-56 overflow-y-auto">
                   {rvInvoices.length === 0 && <p className="p-2 text-sm text-muted-foreground">No open credit invoices. The receipt will be kept as an advance.</p>}
                   {rvInvoices.map(inv => (
-                    <div key={inv.orderId} className="flex items-center gap-2 px-2 py-1.5 text-sm">
+                    <div key={keyOf(inv)} className="flex items-center gap-2 px-2 py-1.5 text-sm">
                       <div className="flex-1 min-w-0">
-                        <p className="truncate">{inv.invoiceNumber ?? `Order #${inv.orderId}`} <span className="text-xs text-muted-foreground">{inv.day}</span></p>
+                        <p className="truncate">{inv.invoiceNumber ?? `Order #${inv.orderId}`} <span className="text-xs text-muted-foreground">{inv.day}</span>{inv.kind === "fee" && <span className="ml-1 text-xs text-sky-800">{inv.stayText}</span>}</p>
                         <p className={`text-xs ${inv.daysOverdue > 0 ? "text-red-600" : "text-muted-foreground"}`}>Owes {rs(inv.outstanding)}{inv.daysOverdue > 0 ? ` · ${inv.daysOverdue} days late` : ` · due ${inv.dueDate}`}</p>
                       </div>
-                      <button type="button" className="text-xs text-primary underline" onClick={() => setRvAlloc(a => ({ ...a, [inv.orderId]: String(inv.outstanding) }))}>Full</button>
-                      <Input type="number" min="0" step="0.01" className="h-8 w-24 text-sm" value={rvAlloc[inv.orderId] ?? ""} onChange={e => setRvAlloc(a => ({ ...a, [inv.orderId]: e.target.value }))} />
+                      <button type="button" className="text-xs text-primary underline" onClick={() => setRvAlloc(a => ({ ...a, [keyOf(inv)]: String(inv.outstanding) }))}>Full</button>
+                      <Input type="number" min="0" step="0.01" className="h-8 w-24 text-sm" value={rvAlloc[keyOf(inv)] ?? ""} onChange={e => setRvAlloc(a => ({ ...a, [keyOf(inv)]: e.target.value }))} />
                     </div>
                   ))}
                 </div>
