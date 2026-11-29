@@ -29,6 +29,13 @@ router.post("/loyalty/customers", authenticate, async (req, res): Promise<void> 
   const [existingPhone] = await db.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.phone, phone));
   if (existingPhone?.archived) { res.status(400).json({ error: "This customer is archived. Ask the admin or a supervisor to bring them back.", archivedCustomerId: existingPhone.id }); return; }
   if (existingPhone?.kind === "hotel_guest") { res.status(400).json({ error: `This phone belongs to hotel guest ${existingPhone.name}. Make them a member from Stays > Guests (Promote), so they keep their stays.` }); return; }
+  // 6a-fix: a student with this phone becomes the member (keeping the name on their admission and fee invoice, as in 3f);
+  // their enrolments and fee invoices stay with them
+  if (existingPhone?.kind === "student") {
+    const r = await promoteGuest(db, existingPhone.id, phone, email ?? null, null, (req as any).user?.username ?? "user");
+    if ("error" in r) { res.status(r.status).json({ error: r.error }); return; }
+    res.status(201).json({ ...r.customer, promotedFrom: "student" }); return;
+  }
   if (existingPhone) { res.status(400).json({ error: "A loyalty account with this phone number already exists." }); return; }
 
   if (email) {
@@ -187,8 +194,9 @@ async function archiveCustomer(req: AuthRequest, res: Response) {
   if (id === (await sulimhaId(db))) { res.status(400).json({ error: "Sulimha Durbar is the hotel's account and cannot be archived." }); return; }
   const b = await billedCounts(db, id);
   if (isBilled(b)) {
-    const parts = [b.orders && `${b.orders} bill(s)`, b.receipts && `${b.receipts} receipt(s)`, b.creditNotes && `${b.creditNotes} credit note(s)`].filter(Boolean).join(", ") || "ledger entries";
-    res.status(400).json({ error: `${c.name} has ${parts}: a billed ${c.kind === "hotel_guest" ? "guest" : "customer"} cannot be archived or deleted.`, billed: b });
+    const parts = [b.orders && `${b.orders} bill(s)`, b.receipts && `${b.receipts} receipt(s)`, b.creditNotes && `${b.creditNotes} credit note(s)`,
+      b.feeInvoices && `${b.feeInvoices} fee invoice(s)`, b.admissions && `${b.admissions} admission(s)`].filter(Boolean).join(", ") || "ledger entries";
+    res.status(400).json({ error: `${c.name} has ${parts}: a billed ${c.kind === "hotel_guest" ? "guest" : c.kind === "student" ? "student" : "customer"} cannot be archived or deleted.`, billed: b });
     return;
   }
   const [row] = await db.update(loyaltyCustomersTable).set({ archived: true, archivedBy: req.user?.username ?? "user", archivedAt: new Date() }).where(eq(loyaltyCustomersTable.id, id)).returning();
@@ -214,11 +222,11 @@ router.post("/loyalty/customers/:id/unarchive", authenticate, async (req: AuthRe
 });
 
 // 3f: a hotel guest becomes a loyalty member. A member needs a phone and an email (the email unique among members).
-// The guest keeps their stays, invoices and points.
+// The guest keeps their stays, invoices and points. 6a-fix: a student is promoted the same way (keeping enrolments and fees).
 export async function promoteGuest(ex: any, id: number, phone: string | null, email: string | null, name: string | null, by: string): Promise<{ error: string; status: number } | { customer: any }> {
   const [c] = await ex.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, id));
   if (!c) return { status: 404, error: "Customer not found" };
-  if (c.kind !== "hotel_guest") return { status: 400, error: `${c.name} is already a loyalty member.` };
+  if (c.kind !== "hotel_guest" && c.kind !== "student") return { status: 400, error: `${c.name} is already a loyalty member.` };
   const ph = (phone ?? c.phone ?? "").trim(), em = (email ?? c.email ?? "").trim().toLowerCase();
   if (ph.replace(/\D/g, "").length < 7) return { status: 400, error: "A loyalty member needs a phone number." };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return { status: 400, error: "A loyalty member needs an email address." };

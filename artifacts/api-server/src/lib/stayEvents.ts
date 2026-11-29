@@ -16,7 +16,8 @@ export async function orderStayEvent(tx: any, orderId: number, event: StayEvent,
   await stayEvent(tx, o.roomStayId, event, { orderId, invoice: o.invoiceNumber, charge: o.stayCharge, ...detail }, user);
 }
 
-// A customer has been billed when anything financial points at them: an order, a receipt, a credit note or a journal line.
+// A customer has been billed when anything financial points at them: an order, a receipt, a credit note, a journal line,
+// a course fee invoice (6a, active or void) or an admission (as the student or as the sponsor billed).
 // A billed customer is never archived (the receivable, the journal and the statements need them).
 export async function billedCounts(ex: any, customerId: number) {
   const one = async (q: any) => Number(((await ex.execute(q)) as any).rows[0]?.n ?? 0);
@@ -25,13 +26,15 @@ export async function billedCounts(ex: any, customerId: number) {
     receipts: await one(sql`SELECT count(*)::int AS n FROM customer_receipts WHERE customer_id = ${customerId}`),
     creditNotes: await one(sql`SELECT count(*)::int AS n FROM credit_notes WHERE customer_id = ${customerId}`),
     journalLines: await one(sql`SELECT count(*)::int AS n FROM journal_lines WHERE customer_id = ${customerId}`),
+    feeInvoices: await one(sql`SELECT count(*)::int AS n FROM fee_invoices WHERE customer_id = ${customerId}`),
+    admissions: await one(sql`SELECT count(*)::int AS n FROM enrolments WHERE customer_id = ${customerId} OR bill_to_id = ${customerId}`),
   };
 }
 // The same counts for many customers in one grouped query (the Guests view)
 export async function billedCountsMany(ex: any, customerIds: number[]): Promise<Map<number, Awaited<ReturnType<typeof billedCounts>>>> {
   const out = new Map<number, Awaited<ReturnType<typeof billedCounts>>>();
   const ids = [...new Set(customerIds)];
-  for (const id of ids) out.set(id, { orders: 0, receipts: 0, creditNotes: 0, journalLines: 0 });
+  for (const id of ids) out.set(id, { orders: 0, receipts: 0, creditNotes: 0, journalLines: 0, feeInvoices: 0, admissions: 0 });
   if (!ids.length) return out;
   const list = sql.join(ids.map(i => sql`${i}`), sql`, `);
   const rows = ((await ex.execute(sql`
@@ -40,11 +43,14 @@ export async function billedCountsMany(ex: any, customerIds: number[]): Promise<
       UNION ALL SELECT customer_id, 'receipts' FROM customer_receipts WHERE customer_id IN (${list})
       UNION ALL SELECT customer_id, 'creditNotes' FROM credit_notes WHERE customer_id IN (${list})
       UNION ALL SELECT customer_id, 'journalLines' FROM journal_lines WHERE customer_id IN (${list})
+      UNION ALL SELECT customer_id, 'feeInvoices' FROM fee_invoices WHERE customer_id IN (${list})
+      UNION ALL SELECT customer_id, 'admissions' FROM enrolments WHERE customer_id IN (${list})
+      UNION ALL SELECT bill_to_id, 'admissions' FROM enrolments WHERE bill_to_id IN (${list}) AND bill_to_id <> customer_id
     ) x GROUP BY cid, kind`)) as any).rows;
   for (const r of rows) (out.get(Number(r.cid)) as any)[r.kind] = Number(r.n);
   return out;
 }
-export const isBilled = (c: Awaited<ReturnType<typeof billedCounts>>) => c.orders + c.receipts + c.creditNotes + c.journalLines > 0;
+export const isBilled = (c: Awaited<ReturnType<typeof billedCounts>>) => c.orders + c.receipts + c.creditNotes + c.journalLines + c.feeInvoices + c.admissions > 0;
 
 export async function sulimhaId(ex: any): Promise<number | null> {
   const [s] = await ex.select({ id: hotelSettingsTable.sulimhaCustomerId }).from(hotelSettingsTable).where(eq(hotelSettingsTable.id, 1));

@@ -235,6 +235,11 @@
   - **No corrections yet:** a fee invoice cannot be cancelled or credited until 6c.
   - **Numbering fix:** tax payment journals use TJ and fee journals FJ, so the TX and FI voucher numbers have no gaps from now on.
 
+46. Step 6b, course fees earned over the course, 2026-11-29 (docs/specs/step6-course-fees.md section 13). No migration.
+  - **Earning:** the day posting moves the fees from 2350 Advance course fees into 4100 Course fees on each BS month end and each batch end (and on the day of an invoice made after its batch ended), by the days given. It is exact to the paisa at the end.
+  - **The check:** "Advance course fees (2350)" in the day review and the month close.
+  - **Report:** Reports > Advance course fees (and School > Fees earned), with Excel and PDF.
+
 # Applied on the server
 - 001_payments_credit.sql (2026-11-22, by the owner).
 - 002_credit_rules_billno.sql (2026-11-24, by the owner): credit_settings, credit_notes, credit_note_items, orders.loyalty_paid_basis, expenses.bill_number.
@@ -269,6 +274,7 @@
 - None.
 
 # Known limits
+- **School (6a):** a fee invoice cannot be corrected until 6c: check the admission before saving.
 - **VAT follows the payment day (5e, known rule):** a sale backdated to before the VAT start date but paid after VAT is switched on gets VAT, because its VAT, like its posting, follows the day it is paid. While VAT is on, the VAT start date cannot be changed (switch VAT off first).
 - **Tests:** the database tests run on PGlite (in-memory PostgreSQL), so `pnpm test` needs no server. On Windows, tests and builds need ESBUILD_BINARY_PATH (pnpm-workspace.yaml strips esbuild's Windows binary). scripts/src/seed.ts fails typecheck (bcryptjs and pg missing from scripts/package.json), unrelated.
 - **Credit notes:**

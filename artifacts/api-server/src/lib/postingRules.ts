@@ -280,6 +280,17 @@ export function feeInvoiceEntry(f: FeeInvoiceSource): Built {
       ...(f.vat > 0 ? [{ accountCode: OUTPUT_VAT, debit: 0, credit: round2(f.vat) }] : [])]) }, problems: [] };
 }
 
+// Step 6b: course fees earned on an earning day: "earned to date less earned before" (Dr 2350 / Cr 4100; the other
+// way round when a change earns less, e.g. a batch made longer). Source id = the day, journal type FR.
+export const COURSE_FEES = "4100";
+export function feeRecognitionEntry(f: { day: string; amount: number; memo: string }): Built {
+  const a = round2(f.amount);
+  if (Math.abs(a) < 0.005) return { entry: null, problems: [] };
+  const lines = a > 0 ? [{ accountCode: ADVANCE_COURSE_FEES, debit: a, credit: 0 }, { accountCode: COURSE_FEES, debit: 0, credit: a, memo: f.memo }]
+                      : [{ accountCode: COURSE_FEES, debit: -a, credit: 0, memo: f.memo }, { accountCode: ADVANCE_COURSE_FEES, debit: 0, credit: -a }];
+  return { entry: { voucherType: "FR", narration: `Course fees earned to ${f.day}`, sourceType: "fee_recognition", sourceId: dayKey(f.day), sourceRef: `Course fees ${f.day}`, date: f.day, lines }, problems: [] };
+}
+
 // 5b: the tax payment voucher. A TDS deposit clears 2250 from the bank. (The VAT payment kind is built in 5f.)
 export type TaxPaymentSource = { paymentId: number; voucherNo: string; day: string; kind: string; amount: number; bankAccount: string; bsLabel: string; reference: string | null;
   vatOutput?: number; vatUsed?: number }; // 5f: a VAT filing clears the month's output VAT, uses input VAT and pays the rest

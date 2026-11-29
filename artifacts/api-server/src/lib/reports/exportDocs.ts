@@ -366,8 +366,27 @@ async function vatReturnDoc(q: Record<string, any>): Promise<ReportDoc> {
     ] };
 }
 
+// 6b: Advance course fees (2350) as at a day
+async function advanceFeesDoc(q: Record<string, any>): Promise<ReportDoc> {
+  if (!isDay(q.at)) throw new ExportError(400, "Choose the day (?at=YYYY-MM-DD).");
+  const { advanceCourseFees } = await import("./advanceFees");
+  const r = await advanceCourseFees(String(q.at));
+  const rows: XRow[] = [...r.list.map(l => ({ cells: { invoice: l.invoiceNo, student: nameCell(l.student ?? "", "student", null), course: `${l.course ?? ""} · ${l.batch ?? ""}`, dates: `${l.start} to ${l.end}`,
+      days: `${l.daysGiven}/${l.days}`, billed: l.billed, earned: l.earned, toEarn: l.toEarn } })),
+    { style: "total" as const, cells: { student: "Total", billed: r.totals.billed, earned: r.totals.earned, toEarn: r.totals.toEarn } }];
+  const posted = r.posted;
+  return { title: "Advance course fees", fileReport: "AdvanceCourseFees", filePeriod: r.at, periodText: `As at ${bsWithAd(r.at)}`,
+    postedText: posted.postedUpTo ? `Posted up to ${bsWithAd(posted.postedUpTo)}` : "Posted up to: no day posted yet", warning: posted.warning, orientation: "landscape", zero: "dash", pdfRows: rows.length,
+    extraLines: [r.lastEarningDay ? `Earned up to the last earning day, ${bsWithAd(r.lastEarningDay)}` : "Nothing earned yet"],
+    sections: [{ title: "Fees billed, earned and still to earn", rows,
+      notes: [r.check.agrees ? `2350 in the ledger (Rs. ${money(r.check.ledger)}) equals the fees still to earn.` : `2350 in the ledger (Rs. ${money(r.check.ledger)}) differs from the fees still to earn (Rs. ${money(r.check.expected)}). ${r.check.note}.`],
+      columns: [{ key: "invoice", label: "Invoice", type: "text", width: 18 }, { key: "student", label: "Student", type: "text", width: 24 }, { key: "course", label: "Course and batch", type: "text", width: 30 },
+        { key: "dates", label: "Dates", type: "text", width: 24 }, { key: "days", label: "Days", type: "text", width: 8 }, { key: "billed", label: "Billed", type: "money" }, { key: "earned", label: "Earned", type: "money" }, { key: "toEarn", label: "Still to earn", type: "money" }] }] };
+}
+
 export const EXPORTS: Record<string, (q: Record<string, any>) => Promise<ReportDoc>> = {
   "tds-payable": tdsPayableDoc,
+  "advance-course-fees": advanceFeesDoc,
   "vat-return": vatReturnDoc,
   "tds-receivable": tdsReceivableDoc,
   "day-book": dayBookDoc, ledger: ledgerDoc, book: bookDoc, "trial-balance": trialBalanceDoc, "profit-loss": profitLossDoc, "balance-sheet": balanceSheetDoc,

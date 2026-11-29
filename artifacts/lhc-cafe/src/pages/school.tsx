@@ -12,6 +12,7 @@ import { useAuth } from "@/contexts/auth";
 import { apiJson } from "@/lib/expenseApi";
 import { rs, round2 } from "@/lib/payments";
 import { printReceiptHtml } from "@/lib/kot";
+import { AdvanceFeesTab } from "@/components/reports/AdvanceFees";
 
 const SEL = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
 const today = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
@@ -273,11 +274,13 @@ export default function School() {
           {canAdmit && <TabsTrigger value="admit">Admit a student</TabsTrigger>}
           <TabsTrigger value="batches">Batches</TabsTrigger>
           <TabsTrigger value="courses">Courses</TabsTrigger>
+          {role !== "supervisor" && <TabsTrigger value="advance">Fees earned</TabsTrigger>}
         </TabsList>
         <TabsContent value="students"><Students reload={reload} /></TabsContent>
         {canAdmit && <TabsContent value="admit"><Admit isAdmin={role === "admin"} onDone={() => setReload(r => r + 1)} /></TabsContent>}
         <TabsContent value="batches"><Batches canSetup={canSetup} isAdmin={role === "admin"} /></TabsContent>
         <TabsContent value="courses"><Courses canSetup={canSetup} /></TabsContent>
+        {role !== "supervisor" && <TabsContent value="advance"><AdvanceFeesTab downloads={role === "admin" || role === "accountant"} /></TabsContent>}
       </Tabs>
     </div>
   );

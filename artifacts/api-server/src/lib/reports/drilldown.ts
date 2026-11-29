@@ -1,6 +1,7 @@
 // Step 4a: drill-down (docs/specs/step4-reports.md section 3). A journal line opens its entry; an entry opens its source
 // document. The document is shown read-only here (its own fields, not ledger figures) with a link to its page; only the
 // purchase bill page opens one document from the URL today (/suppliers?bill=<id>). Read-only: SELECTs only.
+import { earnedOnDay, earnedBefore } from "../feeEarning";
 import { db } from "@workspace/db";
 import { sql, type SQL } from "drizzle-orm";
 import { round2 } from "../payments";
@@ -30,6 +31,7 @@ export const SOURCE_LINKS: Record<string, { page: string; label: string; path: (
   opening: { page: "Chart of Accounts", label: "Opening balances", path: () => "/chart-of-accounts" },
   tax_payment: { page: "Chart of Accounts", label: "Tax payment (TDS deposit)", path: () => "/chart-of-accounts" },
   fee_invoice: { page: "School", label: "Fee invoice", path: () => "/school" },
+  fee_recognition: { page: "Reports", label: "Course fees earned", path: (id) => `/reports?tab=advance&at=${keyDay(id)}` },
 };
 const MANUAL_LINK = { page: "Chart of Accounts", label: "Journal voucher", path: () => "/chart-of-accounts" };
 export const linkFor = (sourceType: string | null, sourceId: number | null) => {
@@ -138,6 +140,13 @@ export async function sourceDocument(type: string, id: number): Promise<Doc | nu
         LEFT JOIN enrolments e ON e.id = f.enrolment_id LEFT JOIN loyalty_customers s ON s.id = e.customer_id LEFT JOIN course_batches b ON b.id = e.batch_id WHERE f.id = ${id}`);
       return f ? { title: `Fee invoice ${f.invoice_no}`, fields: [["Date", dayOf(f.invoice_date)], ["Billed to", f.billed], ["Student", f.student], ["Batch", f.batch], ["Tax invoice", f.tax_invoice_no],
         ["Fee before VAT", rs(f.net)], ["VAT", rs(f.vat_amount)], ["Total", rs(f.total)], ["VAT treatment", f.vat_treatment], ["Status", f.status]] } : null;
+    }
+    case "fee_recognition": {
+      const day = keyDay(id);
+      const { list, total } = await earnedOnDay(day);
+      const before = await earnedBefore(day);
+      return { title: `Course fees earned to ${day}`, fields: [["Earned to date", total], ["Earned before", before], ["This entry", Math.round((total - before) * 100) / 100],
+        ...list.map(r => [`${r.invoiceNo} ${r.student ?? ""} (${r.course ?? ""}, ${r.batch ?? ""})`, `${r.given}/${r.total} days: Rs. ${r.earned.toFixed(2)} of ${r.net.toFixed(2)}`] as [string, string])] };
     }
     case "consumption": {
       const c = await consumptionView(keyDay(id));
