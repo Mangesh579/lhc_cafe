@@ -62,6 +62,7 @@ export const journalLinesTable = pgTable("journal_lines", {
   credit: numeric("credit", { precision: 14, scale: 2 }).notNull().default("0"),
   customerId: integer("customer_id"), // the receivables sub-ledger (1300)
   supplierId: integer("supplier_id"), // the payables sub-ledger (2100)
+  employeeId: integer("employee_id"), // step 7: the staff sub-ledger (2300, 1350, 2250, 2330)
   memo: text("memo"),
 }, (t) => ({
   byEntry: index("journal_lines_entry_idx").on(t.entryId),

@@ -10,6 +10,7 @@ import { isDay, nepalDay } from "../lib/ledgerData";
 import { nextVoucherNumber, bsMonthRange } from "../lib/fiscal";
 import { lockGuard } from "../lib/periodLock";
 import { tdsToDeposit } from "../lib/reports/tdsReport";
+import { ssfToDeposit } from "../lib/payroll";
 import { paisa } from "../lib/reportFormat";
 import { vatReturn, filedReturns } from "../lib/reports/vatReturn";
 
@@ -60,7 +61,8 @@ router.post("/tax-payments", authenticate, async (req: AuthRequest, res: Respons
   if (!can(req, res)) return;
   const b = req.body ?? {};
   if ((b.kind ?? "tds_deposit") === "vat_payment") { await fileVat(req, res); return; }
-  if ((b.kind ?? "tds_deposit") !== "tds_deposit") { res.status(400).json({ error: "A tax payment is a TDS deposit or a VAT payment." }); return; }
+  if (b.kind === "ssf_deposit") { await depositSsf(req, res); return; }
+  if ((b.kind ?? "tds_deposit") !== "tds_deposit") { res.status(400).json({ error: "A tax payment is a TDS deposit, an SSF deposit or a VAT payment." }); return; }
   const mm = monthOf(b.month);
   if (!mm) { res.status(400).json({ error: "Choose the BS month the TDS is for." }); return; }
   if (!isDay(b.paymentDate)) { res.status(400).json({ error: "Enter the date the TDS was deposited." }); return; }
@@ -81,6 +83,29 @@ router.post("/tax-payments", authenticate, async (req: AuthRequest, res: Respons
   });
   res.status(201).json({ ...row, suggested });
 });
+
+// Step 7: an SSF deposit for a BS month (Dr 2310 / Cr bank), never more than its approved payroll's SSF still owed
+async function depositSsf(req: AuthRequest, res: Response) {
+  const b = req.body ?? {};
+  const mm = monthOf(b.month);
+  if (!mm) { res.status(400).json({ error: "Choose the BS month the SSF is for." }); return; }
+  if (!isDay(b.paymentDate)) { res.status(400).json({ error: "Enter the date the SSF was deposited." }); return; }
+  if (b.paymentDate > nepalDay(new Date())) { res.status(400).json({ error: "The deposit date cannot be in the future." }); return; }
+  if (!["nabil", "hbl"].includes(b.bankAccount)) { res.status(400).json({ error: "Choose the bank it was paid from: Nabil or HBL." }); return; }
+  if (!(await lockGuard(res, b.paymentDate, "This SSF deposit"))) return;
+  const s = await ssfToDeposit(mm.y, mm.m);
+  const amount = b.amount === undefined || b.amount === null || b.amount === "" ? s.toDeposit : paisa(Number(b.amount));
+  if (!Number.isFinite(amount) || !(amount > 0)) { res.status(400).json({ error: s.toDeposit > 0 ? "The amount is above 0." : `No SSF to deposit for ${bsMonthRange(mm.y, mm.m).label}.` }); return; }
+  if (amount - s.toDeposit >= 0.005) { res.status(400).json({ error: `That is more than the SSF still to deposit (Rs ${s.toDeposit.toFixed(2)}).` }); return; }
+  const user = req.user?.username ?? "user";
+  const row = await db.transaction(async (tx) => {
+    const voucherNo = await nextVoucherNumber(tx, "TX", "TX", new Date(`${b.paymentDate}T06:00:00Z`));
+    const [r] = await tx.insert(taxPaymentsTable).values({ voucherNo, kind: "ssf_deposit", bsYear: mm.y, bsMonth: mm.m, paymentDate: b.paymentDate, amount: String(amount),
+      bankAccount: b.bankAccount, reference: String(b.reference ?? "").trim().slice(0, 80) || null, notes: String(b.notes ?? "").trim().slice(0, 300) || null, createdBy: user }).returning();
+    return r;
+  });
+  res.status(201).json(row);
+}
 
 // 5f: filing the month's VAT return: Dr 2200 the output VAT cleared, Cr 1450 the input VAT used, Cr bank the VAT paid.
 // The amount is the payable (default), never above it; a credit month or a nil month is filed with Rs 0.

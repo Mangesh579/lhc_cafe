@@ -1,6 +1,7 @@
 // Step 3d: the Nepali (BS) month close and the admin reopen of a locked day (docs/specs/step3-ledger.md sections 5 and 17).
 // A month closes only when it has ended, every day in it (from the ledger start) is posted and locked, and its month-end
 // checks agree or are acknowledged with a note. A closed month locks all its days; only the admin reopens it, with a reason.
+import { payrollStatus } from "./payroll";
 import { vatReturn } from "./reports/vatReturn";
 import { taxInvoiceList } from "./reports/taxInvoices";
 import { db, postingDaysTable, periodClosesTable, dayReopensTable, journalEntriesTable } from "@workspace/db";
@@ -72,6 +73,8 @@ export async function reviewMonth(year: number, month: number) {
       if (!ti.gapFree) blockers.push(`Tax invoice numbers are missing: ${ti.gaps.slice(0, 6).join(", ")}${ti.gaps.length > 6 ? ` and ${ti.gaps.length - 6} more` : ""}.`);
     }
   }
+  // step 7: the month's payroll is approved (or marked "no payroll")
+  if (!closed) { const ps = await payrollStatus(year, month); if (!ps.done) blockers.push(`The payroll for ${ps.label} is not approved (Payroll page).`); }
   const checks = r.toDay < today ? await balanceChecksAt(r.toDay) : [];
   const adv = checks.find(c => c.check.startsWith("Advance course fees"));
   if (adv && !adv.ok && !closed) blockers.push(`Advance course fees (2350): the ledger shows Rs. ${adv.ledger.toFixed(2)}, the school's fees billed less earned Rs. ${adv.operational.toFixed(2)}.`);

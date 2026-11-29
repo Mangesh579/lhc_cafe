@@ -2,7 +2,9 @@
 import { round2 } from "./payments";
 
 export type AccountInfo = { code: string; name: string; isPostable: boolean; active: boolean; normalSide: string };
-export type EntryLine = { accountCode: string; debit: number; credit: number; customerId: number | null; supplierId: number | null; memo: string | null };
+export type EntryLine = { accountCode: string; debit: number; credit: number; customerId: number | null; supplierId: number | null; employeeId?: number | null; memo: string | null };
+// Step 7: the staff sub-ledger accounts (an employee sits only on these)
+export const EMPLOYEE_ACCOUNTS = ["2300", "1350", "2250", "2330", "2310"];
 
 export const RECEIVABLE = "1300";   // customers are its sub-ledger
 export const PAYABLE = "2100";      // suppliers are its sub-ledger
@@ -32,8 +34,10 @@ export function checkEntryLines(raw: unknown, accounts: Map<string, AccountInfo>
     // 5b: the payee also sits on a TDS line (supplier on 2250); 5c: the customer on 1460 (TDS the customer withheld)
     if (customerId && accountCode !== RECEIVABLE && accountCode !== "1460") return { error: `Line ${n}: a customer belongs only on 1300 or 1460.` };
     if (supplierId && accountCode !== PAYABLE && accountCode !== "2250") return { error: `Line ${n}: a supplier belongs only on 2100 or 2250.` };
+    const employeeId = r?.employeeId ? Number(r.employeeId) : null;
+    if (employeeId && !EMPLOYEE_ACCOUNTS.includes(accountCode)) return { error: `Line ${n}: an employee belongs only on ${EMPLOYEE_ACCOUNTS.join(", ")}.` };
     const memo = String(r?.memo ?? "").trim().slice(0, 200) || null;
-    lines.push({ accountCode, debit, credit, customerId, supplierId, memo });
+    lines.push({ accountCode, debit, credit, customerId, supplierId, ...(employeeId ? { employeeId } : {}), memo });
   }
   const d = round2(lines.reduce((s, l) => s + l.debit, 0)), c = round2(lines.reduce((s, l) => s + l.credit, 0));
   if (Math.abs(d - c) >= 0.005) return { error: `The entry does not balance: debit Rs. ${d.toFixed(2)}, credit Rs. ${c.toFixed(2)}.` };

@@ -65,7 +65,7 @@ export async function postEntry(tx: Db, e: NewEntry): Promise<{ id: number; entr
     sourceType: e.sourceType ?? null, sourceId: e.sourceId ?? null, sourceRef: e.sourceRef ?? null, reversesEntryId: e.reversesEntryId ?? null, revision, createdBy: e.user,
   }).returning();
   for (const [i, l] of v.lines.entries()) {
-    await tx.insert(journalLinesTable).values({ entryId: row.id, lineNo: i + 1, accountCode: l.accountCode, debit: String(l.debit), credit: String(l.credit), customerId: l.customerId, supplierId: l.supplierId, memo: l.memo });
+    await tx.insert(journalLinesTable).values({ entryId: row.id, lineNo: i + 1, accountCode: l.accountCode, debit: String(l.debit), credit: String(l.credit), customerId: l.customerId, supplierId: l.supplierId, employeeId: l.employeeId ?? null, memo: l.memo });
   }
   return { id: row.id, entryNo, revision };
 }
@@ -87,7 +87,7 @@ export async function reverseEntry(tx: Db, id: number, date: string, reason: str
   if (e.kind === "reverse") throw new LedgerError(400, "A reversing entry cannot be reversed. Post a new entry instead.");
   const [done] = await tx.select({ id: journalEntriesTable.id, no: journalEntriesTable.entryNo }).from(journalEntriesTable).where(eq(journalEntriesTable.reversesEntryId, id));
   if (done) throw new LedgerError(400, `${e.entryNo} is already reversed by ${done.no}.`);
-  const lines: EntryLine[] = e.lines.map((l: any) => ({ accountCode: l.accountCode, debit: l.debit, credit: l.credit, customerId: l.customerId, supplierId: l.supplierId, memo: l.memo }));
+  const lines: EntryLine[] = e.lines.map((l: any) => ({ accountCode: l.accountCode, debit: l.debit, credit: l.credit, customerId: l.customerId, supplierId: l.supplierId, employeeId: l.employeeId ?? null, memo: l.memo }));
   return postEntry(tx, { entryDate: date, voucherType: "JV", narration: `Reversal of ${e.entryNo}: ${reason_}`, kind: "reverse", reversesEntryId: id, revision: e.revision, sourceType: e.sourceType, sourceId: e.sourceId, sourceRef: e.sourceRef, lines: mirrorLines(lines), user });
 }
 
