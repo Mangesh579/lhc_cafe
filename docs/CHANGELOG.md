@@ -2814,7 +2814,7 @@ As built: section 11.
   - lhc-cafe: App.tsx, components/layout/Sidebar.tsx, pages/cash-drawer.tsx.
 
 ### Migration
-- 029_payroll.sql: NOT yet run on the server. The owner runs it after a backup, before deploy.sh and before pushing to main. It is idempotent: tested twice on PGlite.
+- 029_payroll.sql: run on the server by the owner (recorded 2026-11-29). It is idempotent: tested twice on PGlite.
 
 ### Tests
 - **Run on the dev machine:**
@@ -2856,3 +2856,6 @@ As built: section 11.
   - the 2083/84 slabs, adding the higher slabs and checking the couple slab;
   - the salary TDS rate.
 - **Gratuity is paid on leaving with a JV** (Dr 2330 / Cr bank). There is no gratuity payout screen.
+
+## 2026-11-29 (i): Migration 029 recorded as run
+- The owner ran 029_payroll.sql on the server. CLAUDE.md and HANDOFF.md updated (moved to "Applied on the server"). Docs only; no code or SQL change.

@@ -255,7 +255,7 @@
   - **Reports:** Fees due (aging), Fees collected, By batch; Excel and PDF.
   - **Prints:** the admission slip, the credit note, the refund voucher.
 
-48. Step 7, payroll, 2026-11-29 (docs/specs/step7-payroll.md section 11). Migration 029 NOT yet run.
+48. Step 7, payroll, 2026-11-29 (docs/specs/step7-payroll.md section 11). Migration 029 run (recorded 2026-11-29).
   - **The Payroll page** (admin and accountant):
     - employees with dated salaries;
     - one payroll per BS month with payslips (overtime at LHC's rate, festival allowance, bonus, arrears, advance recovery, fines by the admin);
@@ -295,9 +295,10 @@
 - 026_vat_return.sql (recorded 2026-11-28, by the owner): one active VAT filing per BS month (unique index on tax_payments).
 - 027_school_fees.sql (recorded 2026-11-29, by the owner): the school tables (courses, batches, enrolments, instalments, fee invoices and lines, fee allocations) and the customer kind student.
 - 028_school_corrections.sql (recorded 2026-11-29, by the owner): enrolments withdrawn and completed columns, fee_invoices void columns, fee_credit_notes, fee_refunds, fee_allocations.released_by_note_id and the amount check amount <> 0.
+- 029_payroll.sql (recorded 2026-11-29, by the owner): the payroll tables (employees, salary structures, runs, payslips, advances, salary payments, rules, tax slabs), journal_lines.employee_id, the ssf_deposit tax payment kind and accounts 2310, 2330, 6010, 6050, 6060, 6070.
 
 # Not yet applied on the server
-- 029_payroll.sql (step 7): the payroll tables (employees, salary structures, runs, payslips, advances, salary payments, rules, tax slabs), journal_lines.employee_id, the ssf_deposit tax payment kind and accounts 2310, 2330, 6010, 6050, 6060, 6070. Run after a backup, before deploy.sh and before pushing to main.
+- None.
 
 # Known limits
 - **School (6c):** a void of a fee invoice dated in a locked day is refused (use a credit note, or the admin reopens the day). The Fees due report takes money paid and credited as it stands now; only the aging follows the chosen day.
