@@ -53,7 +53,14 @@ export default function Stays() {
   const saveForm = () => act(async () => {
     const body = { ...form, adults: Number(form.adults), children: Number(form.children) };
     if (form.id) await apiJson(`/stays/${form.id}`, "PATCH", { guestName: body.guestName, adults: body.adults, children: body.children, breakfastIncluded: body.breakfastIncluded, checkOut: body.checkOut, notes: body.notes });
-    else await apiJson("/stays", "POST", body);
+    else {
+      // Stays-fix: the same phone on another open room is asked about once, then sent again with confirmShared
+      try { await apiJson("/stays", "POST", body); }
+      catch (e: any) {
+        if (e?.status !== 409 || !confirm(e.error)) throw e;
+        await apiJson("/stays", "POST", { ...body, confirmShared: true });
+      }
+    }
     setForm(null);
   }, form?.id ? "Stay updated" : "Guest checked in");
 

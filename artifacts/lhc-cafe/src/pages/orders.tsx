@@ -97,8 +97,9 @@ export default function Orders() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
 
+  // speed 2026-11-30: only the open orders (was the whole history every 5 s); the cache key stays the same
   const { data: orders, isLoading, refetch, dataUpdatedAt } = useListOrders(
-    {},
+    { active: "1" },
     { query: { queryKey: getListOrdersQueryKey(), refetchInterval: POLL_INTERVAL } }
   );
   const updateStatus = useUpdateOrderStatus();

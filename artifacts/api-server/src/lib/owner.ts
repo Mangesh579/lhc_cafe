@@ -162,7 +162,7 @@ async function attention(role: OwnerRole, today: string, failed: string[]): Prom
       const [closed] = await rows(sql`SELECT 1 AS y FROM period_closes WHERE bs_year = ${lm.year} AND bs_month = ${lm.month} AND status = 'closed' LIMIT 1`);
       if (closed || last.toDay < s.startDate) return;
       const mb = await cached(slowCache, `month:${lm.year}-${lm.month}`, 600000, async () => (await reviewMonth(lm.year, lm.month)).blockers as string[]);
-      out.push({ code: "A3", level: "amber", text: `${last.label} is not closed${mb.length ? `: ${mb[0]}` : " (ready to close)"}`, link: "/chart-of-accounts?tab=close" });
+      out.push({ code: "A3", level: "amber", text: `${last.label} is not closed${mb.length ? `: ${mb[0]}` : " (ready to close)"}`, link: "/chart-of-accounts?tab=month" });
     });
     await item("TDS certificates", async () => { // A4 (5c)
       const [tc] = await rows(sql`SELECT count(*)::int AS n FROM customer_receipts WHERE status = 'active' AND tds_amount > 0 AND (tds_reference IS NULL OR tds_reference = '')`);

@@ -532,6 +532,16 @@ paths:
           in: query
           schema:
             type: string
+        - name: active
+          in: query
+          description: "1 = open orders only (not completed or cancelled)"
+          schema:
+            type: string
+        - name: from
+          in: query
+          description: "From this Nepal day on (YYYY-MM-DD); ignored when date is given"
+          schema:
+            type: string
       responses:
         "200":
           description: Orders list

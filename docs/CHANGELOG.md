@@ -3106,3 +3106,173 @@ Plan: docs/specs/step8-owner-live-view.md (approved as recommended). As built: s
 - **The login token** in localStorage: an httpOnly cookie would be stronger (a larger change).
 - **CI:** no GitHub Actions workflow yet.
 
+
+## 2026-11-30 (q): Stays-fix: renaming a guest never changes another room's guest
+
+Two rooms checked in with the same phone share one guest record, so renaming the guest from one room renamed the other room's guest as well.
+
+### What changed
+1. **Rename on a guest used by one stay only:** unchanged; the record is renamed in place.
+2. **Rename on a guest used by another stay too** (any status, so a closed earlier stay counts): the shared record is not touched. In one transaction a new hotel guest is made with the new name (no phone, no email), this stay points at it, and this stay's unpaid orders on the old guest move to it. The phone, email and points stay on the original. The stay history gets one "edited" row: field guestName, old, new, oldCustomerId, newCustomerId, "split from a guest shared with another room". The other stays' histories get nothing.
+3. **Refused** when this room already has a paid extra on the old guest or its bill was printed: "This room's bills are already in <old name>'s account: use Wrong customer." The earlier rules still apply first: hotel guests only (members change on the Loyalty page), and never once a tax invoice is in that name.
+4. **Check-in:** a phone that matches a customer with another open stay answers 409 "This phone is already on Room X (open). Same guest in two rooms? Save anyway?" (`needsConfirm: "confirmShared"`). The Stays screen asks and sends again with `confirmShared: true`. A member or guest with no open stay checks in without the question.
+
+### Files
+- api-server: routes/stays.ts; tests: __tests__/staysFix.test.ts (new, 7 tests).
+- lhc-cafe: pages/stays.tsx (the check-in confirm).
+- CLAUDE.md (Room stays decision).
+- Tables touched: loyalty_customers (insert), room_stays.customer_id, orders.loyalty_customer_id (unpaid only), stay_events. No migration.
+
+### Tests
+- staysFix: 409 and confirm; a member with no open stay; the split (other room unchanged, phone and points on the original, unpaid orders move, the other room's order does not, history row); Guests tab and Receivables show both names; refused after a paid extra and after a printed bill; rename in place for a single stay; a closed earlier stay counts as shared.
+- pnpm test, both typechecks and both builds: see below.
+
+### Open question
+- Check-in still uses the matched record's name, not the name typed, when the phone matches (as before). If reception types a different name for a matched phone, it is not saved; they can rename after check-in, which now splits safely.
+
+## 2026-11-30 (r): The accounts checked end to end on a month of dummy data; stock kept to 4 decimals
+
+The owner asked whether the accounting was checked for every function with realistic dummy data. It had not been: the review looked at the screens, but never posted days, closed a month or checked the books against each other. The ledger starts on Poush 1, 2083 (16 Dec 2026), so this was run with the clock moved forward.
+
+### The run (__tests__/accountsMonth.test.ts, new, part of pnpm test)
+Poush 2083 on the real routes, PGlite with every migration (001-030), one login per role. Each step is a real request; any refusal fails the test with its message.
+- **Opening:** the system's stock filled in, banks and equipment typed in, owner's capital, the difference to 3050, confirmed by the admin.
+- **Sales:** cash, QR, a cash and card split, HBL card, credit to a member, a Sulimha machine, complimentary (NC), and a Rs 0 loyalty reward bill.
+- **Drawer and suppliers:** the drawer is Rs 20 short (to 7050); petty cash; a purchase on credit; a cash purchase from the drawer.
+- **Next morning:** each day is posted the next morning, as the accountant will.
+- **Settlements:** card, QR and Sulimha (fees to 7000).
+- **Receivables:** a receipt by bank with 1.5% TDS withheld (to 1460); an item-wise credit note.
+- **Room stay:** breakfast billed to Sulimha at Rs 800; an extra paid in cash at check-out.
+- **Stock:** waste; a stock count (to 5150); a debit note for returned milk; the dairy paid online.
+- **Expenses:** rent by bank; a plumber with 15% TDS. An internet bill entered twice is voided after its day was posted: reversed on the day of the void.
+- **School:** an admission and a fee receipt, earned to 4100 over the course. Once VAT is on, a second student pays a VAT fee in full, withdraws after 5 of 15 days, gets a credit note and is refunded the rest by bank.
+- **VAT:** switched on from Poush 6. A VAT sale, a VAT credit sale and a VAT purchase bill (input VAT).
+- **Payroll:** three employees; the rules confirmed; approved; posted on the month's last day (salaries, trainer salaries, gratuity, TDS); paid on Magh 1.
+- **Month end:** every day posted and locked; Poush closed.
+- **Magh:** the TDS deposited; the VAT return filed (a credit carried forward); a Poush VAT invoice cancelled (negative VAT in Magh).
+
+### What is checked (expected figures worked out by hand from the bills, not from the code)
+- **The statements:**
+  - the trial balance balances;
+  - the Balance Sheet balances;
+  - the P&L net profit equals the Balance Sheet's current-year profit.
+- **Each income and cost account:** 4000, 4010, 4020, 4100, 4900, 4950, 5000, 5010, 5100, 5150, 5200, 5300, 6000, 6010, 6060, 6100, 6300 (0 after the void), 6700 and 7050.
+- **Cash and machines:**
+  - cash (1100) equals the drawer's last counted closing;
+  - the card, QR and Sulimha receivables (1250, 1260, 1270, 1280) are all 0 after settlement.
+- **Control accounts equal their registers:**
+  - 1300 = the customer balances, and 2100 = the supplier balances;
+  - 2250 = the TDS payable report;
+  - 2200 and 1450 = the VAT return;
+  - 2350 = the advance course fees report;
+  - 2300 and 2330 = the payroll register;
+  - 1460 = the TDS a customer withheld.
+- **Stock:** 1400 and 1410 equal the stock on hand at cost.
+- **After Magh:** the TDS and salaries are cleared to 0, and the VAT credit carries forward.
+
+### Bug found and fixed: stock kept to 2 decimals
+- **The problem:** inventory_items.current_stock was numeric(10,2), while recipes use 4 decimals. A latte's 0.018 kg of beans took 0.02 kg off the stock, 11% too much on every coffee, while the ledger posted the exact cost. The stock and the inventory accounts drifted apart on every sale. In the run, beans were Rs 24 apart after 20 coffees. The monthly count would have shown it as stock missing (5150).
+- **The fix:** migration **030_stock_precision.sql** widens current_stock, min_stock_level and inventory_logs (change, before, after) to numeric(12,4), like the purchase bills already are. It only widens: existing values stay as they are. It has **NOT been run on the server**; the owner runs it. Schema: lib/db/src/schema/inventory.ts. The screens already show stock to 1 decimal.
+- **Earlier drift:** stock rounded before 030 is not corrected by it; the first stock count corrects it as usual.
+
+### Other findings (no change needed)
+- **An expense category the screen never offers:** the API accepts it, then posting blocks it with a clear message ("has no account"). The screens send only the listed categories.
+- **The local copy for the earlier review** ran only migrations 013 and later, so the card machines (003, 009) were missing there. zzDevServer now runs every migration, as the server has.
+- **Things that looked wrong but were correct:**
+  - the fee credit note is 16,666.67 + 13% VAT on that = 18,833.34 (VAT on the rounded taxable amount);
+  - a VAT course fee invoice made after the switch-on carries VAT.
+
+### Files
+- db/migrations/030_stock_precision.sql (new, not run).
+- lib/db/src/schema/inventory.ts.
+- api-server tests: __tests__/accountsMonth.test.ts (new, 10 steps), __tests__/zzDevServer.test.ts (every migration).
+- docs/HANDOFF.md (030 under "Not yet applied").
+
+### Not covered by the run (covered by their own tests)
+Wrong-customer move, staff advances, opening supplier bills, receipt and debit note voids, day and month reopen, and the Sulimha HBL machine.
+
+## 2026-11-30 (s): The money screens made easier to read (usability, every accounting page checked on a running month)
+
+The month of dummy books from (r) was served locally (DEV_SERVER=1 on accountsMonth.test.ts, port 3999). Every money page was screenshot as the accountant at laptop and phone size, and reviewed with impeccable's critique and audit lenses. Nothing was removed; only how things read and where links lead changed.
+
+### Fixed
+1. **Links into the Chart of Accounts opened the wrong tab (bug).**
+   - The page always opened on "Post a day" and ignored `?tab=`.
+   - The Owner page's "month not closed" link said `tab=close` (the tab is `month`).
+   - Now the page opens the tab in the link, and the link says `tab=month`.
+2. **Posted entries showed bare account codes.** The posting screen showed "1200", "2250"; it now shows "1200 Bank - Nabil", "2250 TDS payable" (in the entry lines and the day's totals).
+3. **The Owner page's "Needs attention" items did not look clickable.** Each one that has a page now shows "Open →".
+4. **Approved payroll still looked editable.** An approved (or no-payroll) month showed greyed input boxes that could not be typed in. It now shows the figures as text; the admin's Reopen is unchanged.
+5. **BS dates on the money lists.** Cash Drawer (recent days, "carried from"), Receivables (oldest due, due dates), Settlements (sales day) and Expenses (date) show the BS date first with the AD date small beside it. One shared helper: lhc-cafe/src/lib/bsDate.ts.
+
+### Not changed (recommendations)
+- **Daily posting** stays a tab of the Chart of Accounts. The Owner page's links now reach it directly, so no new menu item.
+- **Date pickers** show the browser's own format (mm/dd/yyyy on an English-US browser). A BS date picker is a bigger change.
+
+### Files
+- lhc-cafe:
+  - components/PostDay.tsx;
+  - pages/chart-of-accounts.tsx, owner.tsx, payroll.tsx, cash-drawer.tsx, receivables.tsx, settlements.tsx, expenses.tsx;
+  - lib/bsDate.ts (new).
+- api-server: lib/owner.ts (the A3 link).
+- api-server tests: __tests__/accountsMonth.test.ts can serve the month (DEV_SERVER=1).
+
+## 2026-11-30 (t): Speed: the open orders only, batched queries, gzip, the preflight remembered, the Speed card
+
+The owner's earlier speed plan (a Speed card plus a direct café-network route) was checked against the code first. The code had bigger, cheaper problems, fixed here. Then the plan's Speed card and the optional route were added.
+
+### Found and fixed
+1. **Active Orders downloaded the whole order history every 5 seconds, on every device.** `GET /orders` with no filter returns every order ever taken; the screen then dropped the completed and cancelled ones. It now asks `GET /orders?active=1` (the same open orders, filtered on the server) and keeps its cache key, so every refresh after a change works as before. On 6 months of history (30,000 orders): 8 open orders in about 100 ms.
+2. **3 extra queries per order.** The lines, corrections and cancelled KOTs were fetched one order at a time. They are now 3 queries for the whole list, in parts of 5,000 orders. The payment step is chunked too: a 30,000-order list crashed it (500).
+3. **The Order Log opened on the whole history.** With no date chosen, it now shows the last 30 days (`?from=`), and "Show all history" loads everything as before.
+4. **The Order Log's date filter used the server's UTC midnight (bug).** An order at 12:35 am Nepal time showed on the day before. It now uses the Nepal day (dayRangeUtc).
+5. **Replies were not compressed.** Every reply left the café's internet line at full size. They are now gzipped (express `compression` 1.8.1, the one new dependency): JSON shrinks 80 to 90% on the upload, often the café's slowest link.
+6. **The browser's permission check (CORS preflight) was forgotten after 5 seconds.** Every call carries an Authorization header, so Chrome asks first (OPTIONS). With no maxAge it remembered the answer for 5 s, so most taps went through the tunnel twice. Now `maxAge: 7200` (Chrome's cap).
+7. **Background polling.**
+   - The admin's stock-request card checked every 5 s, hidden or not. It now checks every 15 s, and only while the page is in view.
+   - The menu-gaps and server-stats cards also pause while hidden.
+   - The new-order and table-request sounds still check every 5 s (a kitchen tablet must hear them).
+   - Moving between pages reuses data loaded in the last 10 s (React Query staleTime). A change still refreshes at once.
+
+### From the owner's plan, added
+- **The Speed card** on the admin's Dashboard (components/ConnectionSpeedCard.tsx). It shows:
+  - this device to the server, typical and worst of 5;
+  - the café-network route, once set up;
+  - the database;
+  - the server calling itself, directly and through the tunnel;
+  - the slowest API calls since the last restart, timed for every route in app.ts (lib/slowLog.ts), not only orders and inventory.
+
+  It tests once on opening and on "Test again", not every minute.
+- **API:** `GET /api/speed/ping` (public, tiny) and `GET /api/speed/server` (admin only) in routes/speed.ts.
+- **The optional café-network route** (lib/apiRoute.ts):
+  - it does nothing unless VITE_LAN_API_BASE is set in Vercel;
+  - the API now answers Chrome's private-network check (Access-Control-Allow-Private-Network);
+  - the steps are in docs/SPEED.md, including Chrome's one-time "devices on your local network" prompt.
+
+### Files
+- api-server:
+  - app.ts, routes/orders.ts, routes/index.ts;
+  - routes/speed.ts and lib/slowLog.ts (new);
+  - package.json (compression, @types/compression).
+- lhc-cafe:
+  - App.tsx, main.tsx;
+  - pages/orders.tsx, order-log.tsx, dashboard.tsx;
+  - components/StockRequestsCard.tsx, MenuGapsBanner.tsx, ServerStatsCard.tsx;
+  - components/ConnectionSpeedCard.tsx and lib/apiRoute.ts (new).
+- lib:
+  - api-spec/openapi.yaml, api-client-react generated types, api-zod generated params (active, from);
+  - pnpm-lock.yaml.
+- docs/SPEED.md (new).
+- No migration for (t).
+
+### Tests
+- __tests__/ordersPerf.test.ts (new):
+  - 30,000 orders: ?active=1 is the 8 open orders, fast;
+  - the full list is complete, in batches, gzipped;
+  - ?date= is the Nepal day.
+- __tests__/speed.test.ts (new):
+  - the preflight is remembered for 7200 s and answers the private-network check;
+  - ping is public; the server test is admin only; ids are folded into ":id" in the slowest list.
+
+### Open
+- **The tunnel's own delay:** the Speed card on a café device will show it. If it is still above about 250 ms, set up the café-network route (docs/SPEED.md).

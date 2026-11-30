@@ -356,7 +356,9 @@ export const AdjustInventoryResponse = zod.object({
 export const ListOrdersQueryParams = zod.object({
   "status": zod.coerce.string().optional(),
   "date": zod.coerce.string().optional(),
-  "paymentMethod": zod.coerce.string().optional()
+  "paymentMethod": zod.coerce.string().optional(),
+  "active": zod.coerce.string().optional(),
+  "from": zod.coerce.string().optional()
 })
 
 export const ListOrdersResponseItem = zod.object({

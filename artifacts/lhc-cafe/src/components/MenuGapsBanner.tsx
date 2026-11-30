@@ -12,7 +12,7 @@ export default function MenuGapsBanner() {
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 30000);
+    const t = setInterval(() => { if (document.visibilityState === "visible") load(); }, 30000); // speed: not while hidden
     window.addEventListener("focus", load);
     return () => { clearInterval(t); window.removeEventListener("focus", load); };
   }, [load]);

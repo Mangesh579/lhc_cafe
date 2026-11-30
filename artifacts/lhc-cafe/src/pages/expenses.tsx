@@ -17,6 +17,7 @@ import { DIRECT_CATEGORIES, INDIRECT_CATEGORIES, PAYMENT_METHODS, apiJson, uploa
 import { printPettyCashVoucher } from "@/lib/pettyCash";
 import OperatingCosts from "@/components/OperatingCosts";
 import ProfitLoss from "@/components/ProfitLoss";
+import { bsDay } from "@/lib/bsDate";
 
 const money = (n: number) => `Rs. ${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 const methodLabel = (v: string) => v === "credit" ? "Credit (supplier bill)" : PAYMENT_METHODS.find(m => m.value === v)?.label ?? v;
@@ -257,7 +258,7 @@ export default function Expenses() {
                       <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">No expenses for this period.</td></tr>
                     ) : visible.map(r => (
                       <tr key={r.id} className={`hover:bg-muted/20 ${r.status === "void" ? "opacity-50" : ""}`}>
-                        <td className="px-4 py-3 whitespace-nowrap">{r.expenseDate}</td>
+                        <td className="px-4 py-3 whitespace-nowrap">{bsDay(r.expenseDate)} <span className="text-xs text-muted-foreground">{r.expenseDate}</span></td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <Badge variant="secondary" className={r.type === "direct" ? "bg-amber-100 text-amber-800" : "bg-blue-100 text-blue-800"}>{r.type === "direct" ? "Direct" : "Indirect"}</Badge>

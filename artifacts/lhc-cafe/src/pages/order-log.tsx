@@ -238,6 +238,9 @@ export default function OrderLog() {
   const [paymentFilter, setPaymentFilter] = useState("all");
   const [paymentStatusFilter, setPaymentStatusFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("");
+  // speed 2026-11-30: with no date chosen, the last 30 days (was the café's whole history on every visit); one click loads it all
+  const [allHistory, setAllHistory] = useState(false);
+  const since30 = new Date(Date.now() + 345 * 60000 - 30 * 86400000).toISOString().slice(0, 10); // Nepal day, 30 days ago
   const [exportFrom, setExportFrom] = useState("");
   const [exportTo, setExportTo] = useState("");
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
@@ -307,7 +310,7 @@ export default function OrderLog() {
       ).slice(0, 6)
     : [];
 
-  const { data: orders, isLoading, refetch: refetchOrders } = useListOrders({ date: dateFilter || undefined });
+  const { data: orders, isLoading, refetch: refetchOrders } = useListOrders(dateFilter ? { date: dateFilter } : allHistory ? {} : { from: since30 });
 
   
 
@@ -785,6 +788,12 @@ export default function OrderLog() {
               </div>
               {dateFilter && useNepaliDate && (
                 <p className="text-xs text-muted-foreground">BS: {toNepaliDate(dateFilter)}</p>
+              )}
+              {!dateFilter && (
+                <p className="text-xs text-muted-foreground">
+                  {allHistory ? "Showing all history." : "Showing the last 30 days."}{" "}
+                  <button type="button" className="underline" onClick={() => setAllHistory(v => !v)}>{allHistory ? "Last 30 days only" : "Show all history"}</button>
+                </p>
               )}
             </div>
         </div>

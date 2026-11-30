@@ -442,6 +442,8 @@ export type ListOrdersParams = {
 status?: string;
 date?: string;
 paymentMethod?: string;
+active?: string;
+from?: string;
 };
 
 export type ListLoyaltyCustomersParams = {

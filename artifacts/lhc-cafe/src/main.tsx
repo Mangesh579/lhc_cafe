@@ -1,3 +1,4 @@
+import "@/lib/apiRoute"; // first: the optional café-network route (does nothing without VITE_LAN_API_BASE)
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";

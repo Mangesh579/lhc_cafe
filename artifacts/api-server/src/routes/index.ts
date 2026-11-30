@@ -24,6 +24,7 @@ import taxesRouter from "./taxes";
 import schoolRouter from "./school";
 import payrollRouter from "./payroll";
 import ownerRouter from "./owner";
+import speedRouter from "./speed";
 import purchasesRouter from "./purchases";
 
 const router: IRouter = Router();
@@ -54,5 +55,6 @@ router.use(taxesRouter);
 router.use(schoolRouter);
 router.use(payrollRouter);
 router.use(ownerRouter);
+router.use(speedRouter);
 
 export default router;

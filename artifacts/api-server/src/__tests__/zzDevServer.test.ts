@@ -22,7 +22,7 @@ describe.skipIf(!ON)("dev server", () => {
     const { freshDb } = await import("./pgliteDb");
     const ctx = await freshDb();
     const dir = fileURLToPath(new URL("../../../../db/migrations/", import.meta.url));
-    for (const f of readdirSync(dir).filter(f => /^\d{3}_.*\.sql$/.test(f) && f >= "013").sort()) await ctx.client.exec(readFileSync(dir + f, "utf8"));
+    for (const f of readdirSync(dir).filter(f => /^\d{3}_.*\.sql$/.test(f)).sort()) await ctx.client.exec(readFileSync(dir + f, "utf8"));
     holder.db = ctx.db;
     const { usersTable, cafeTablesTable } = await import("@workspace/db");
     const { signToken, hashPassword } = await import("../lib/auth");
