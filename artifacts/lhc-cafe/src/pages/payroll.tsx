@@ -75,8 +75,9 @@ function PayrollTab({ role }: { role: string }) {
   const isAdmin = role === "admin";
   const draft = r?.run?.status === "draft", approved = r?.run?.status === "approved";
   const patch = async (l: any, k: string, v: string) => { if (String(l[k] ?? "") === v) return; await run(() => apiJson(`/payroll/payslips/${l.payslipId}`, "PATCH", { [k]: k.endsWith("Reason") ? v : v === "" ? 0 : Number(v) })); load(); };
-  const cell = (l: any, k: string, w = "w-20", disabled = false) => <Input className={`h-7 ${w} text-right px-1`} defaultValue={l[k] ?? ""} disabled={!draft || disabled} onBlur={e => patch(l, k, e.target.value)} key={`${l.payslipId}-${k}-${l[k]}`} />;
-  const reason = (l: any, k: string, disabled = false) => <Input className="h-7 w-28 px-1 text-xs" placeholder="reason" defaultValue={l[k] ?? ""} disabled={!draft || disabled} onBlur={e => patch(l, k, e.target.value)} key={`${l.payslipId}-${k}-${l[k]}`} />;
+  // usability 2026-11-30: an approved (or no-payroll) month shows its figures as text, not as boxes that cannot be typed in
+  const cell = (l: any, k: string, w = "w-20", disabled = false) => !draft ? <span className={`inline-block ${w} text-right tabular-nums`}>{Number(l[k] ?? 0) ? l[k] : "–"}</span> : <Input className={`h-7 ${w} text-right px-1`} defaultValue={l[k] ?? ""} disabled={!draft || disabled} onBlur={e => patch(l, k, e.target.value)} key={`${l.payslipId}-${k}-${l[k]}`} />;
+  const reason = (l: any, k: string, disabled = false) => !draft ? <span className="text-xs text-muted-foreground">{l[k] ?? ""}</span> : <Input className="h-7 w-28 px-1 text-xs" placeholder="reason" defaultValue={l[k] ?? ""} disabled={!draft || disabled} onBlur={e => patch(l, k, e.target.value)} key={`${l.payslipId}-${k}-${l[k]}`} />;
   return (
     <div className="space-y-3 mt-3">
       <div className="flex flex-wrap items-end justify-between gap-2">{picker}

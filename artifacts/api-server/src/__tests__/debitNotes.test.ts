@@ -68,9 +68,9 @@ describe("debit notes", () => {
     ids.DN1 = r.body.id;
     expect(r.body).toMatchObject({ noteNo: "DN-2083/84-00001", total: 452, vatAmount: 52, allocated: 452, unallocated: 0 });
     const rc = await item(rice);
-    expect([rc.department, rc.currentStock, rc.costPerUnit]).toEqual(["kitchen", "6.00", costBefore]);
+    expect([rc.department, rc.currentStock, rc.costPerUnit]).toEqual(["kitchen", "6.0000", costBefore]);
     const logs = await ctx.db.select().from(inventoryLogsTable).where(eq(inventoryLogsTable.inventoryItemId, rice));
-    expect(logs.at(-1)).toMatchObject({ changeAmount: "-4.00" });
+    expect(logs.at(-1)).toMatchObject({ changeAmount: "-4.0000" });
     expect(logs.at(-1).reason).toMatch(/Returned to Dairy Co: DN-2083\/84-00001/);
     const [neg] = await ctx.db.select().from(expensesTable).where(eq(expensesTable.debitNoteId, ids.DN1));
     expect(neg).toMatchObject({ amount: "-452.00", type: "direct", category: "Food ingredients (meat, vegetables, fruits)", paidFromDrawer: false, purchaseBillId: ids.X, status: "active" });
@@ -148,7 +148,7 @@ describe("debit notes", () => {
     expect((await api("super", "POST", `/debit-notes/${ids.DN1}/void`, { reason: "x" })).status).toBe(403);
     expect((await api("acct", "POST", `/debit-notes/${ids.DN1}/void`, { reason: "" })).status).toBe(400);
     expect((await api("acct", "POST", `/debit-notes/${ids.DN1}/void`, { reason: "Supplier refused the return" })).status).toBe(200);
-    expect((await item(rice)).currentStock).toBe("4.00"); // 10 - 4 - 6 + 4
+    expect((await item(rice)).currentStock).toBe("4.0000"); // 10 - 4 - 6 + 4
     const [neg] = await ctx.db.select().from(expensesTable).where(eq(expensesTable.debitNoteId, ids.DN1));
     expect(neg.status).toBe("void");
     const riceLine = await lineOf(ids.X, rice);

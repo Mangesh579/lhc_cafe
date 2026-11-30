@@ -104,12 +104,12 @@ describe("purchase bills", () => {
     expect(r.body).toMatchObject({ pjNumber: "PJ-2083/84-00001", total: 1808, vatAmount: 208, paid: 0, balance: 1808, dueDate: "2026-12-05", overdue: false });
 
     const m = await item(milk), rc = await item(rice);
-    expect([m.department, m.currentStock, m.costPerUnit]).toEqual(["drink", "15.00", "111.8667"]); // (10 x 100 + 678) / 15
+    expect([m.department, m.currentStock, m.costPerUnit]).toEqual(["drink", "15.0000", "111.8667"]); // (10 x 100 + 678) / 15
     expect([m.lastPurchasePrice, m.lastPurchaseQty, m.lastPurchaseDate, m.lastSupplier]).toEqual(["678.00", "5.0000", "2026-11-20", "Dairy Co"]);
-    expect([rc.department, rc.currentStock, rc.costPerUnit]).toEqual(["kitchen", "10.00", "113.0000"]); // 1130 / 10
+    expect([rc.department, rc.currentStock, rc.costPerUnit]).toEqual(["kitchen", "10.0000", "113.0000"]); // 1130 / 10
 
     const logs = await ctx.db.select().from(inventoryLogsTable);
-    expect(logs.map((l: any) => [l.inventoryItemId, l.changeAmount])).toEqual(expect.arrayContaining([[milk, "5.00"], [rice, "10.00"]]));
+    expect(logs.map((l: any) => [l.inventoryItemId, l.changeAmount])).toEqual(expect.arrayContaining([[milk, "5.0000"], [rice, "10.0000"]]));
     const exps = await ctx.db.select().from(expensesTable).where(eq(expensesTable.purchaseBillId, creditBillId));
     expect(exps.map((e: any) => [e.type, e.category, e.amount, e.paymentMethod, e.paidFromDrawer, e.billNumber]).sort()).toEqual([
       ["direct", "Beverages and drink ingredients", "678.00", "credit", false, "INV-77"],
@@ -137,7 +137,7 @@ describe("purchase bills", () => {
     expect(r.status).toBe(409);
     expect(r.body.error).toMatch(/already entered/);
     expect((await api("acct", "GET", "/purchase-bills/check?pan=123456789&billNumber=INV-77")).body.duplicate.pjNumber).toBe("PJ-2083/84-00001");
-    expect((await item(milk)).currentStock).toBe("15.00"); // nothing posted
+    expect((await item(milk)).currentStock).toBe("15.0000"); // nothing posted
   });
 
   it("refuses composite ingredients, service providers, future and earlier-fiscal-year dates", async () => {
@@ -204,8 +204,8 @@ describe("purchase bills", () => {
     const r = await api("acct", "POST", `/purchase-bills/${creditBillId}/void`, { reason: "Entered against the wrong supplier" });
     expect(r.status).toBe(200);
     expect(r.body.costLeft.sort()).toEqual(["Milk", "Rice"]);
-    expect((await item(milk)).currentStock).toBe("15.00");  // 20 - 5
-    expect((await item(rice)).currentStock).toBe("4.00");   // 14 - 10 (2 + 10 + 1 cheque + 1 online, then this void)
+    expect((await item(milk)).currentStock).toBe("15.0000");  // 20 - 5
+    expect((await item(rice)).currentStock).toBe("4.0000");   // 14 - 10 (2 + 10 + 1 cheque + 1 online, then this void)
     const exps = await ctx.db.select().from(expensesTable).where(eq(expensesTable.purchaseBillId, creditBillId));
     expect(exps.every((e: any) => e.status === "void")).toBe(true);
     const hist = await ctx.db.select().from(ingredientPriceHistoryTable).where(eq(ingredientPriceHistoryTable.billId, creditBillId));
@@ -224,7 +224,7 @@ describe("purchase bills", () => {
     const v = await api("acct", "POST", `/purchase-bills/${b.body.id}/void`, { reason: "Wrong quantity" });
     expect(v.body.costRestored).toEqual(["Sugar"]);
     const s = await item(sugar);
-    expect([s.currentStock, s.costPerUnit, s.lastPurchaseDate, s.lastPurchasePrice, s.lastSupplier]).toEqual(["4.00", "90.0000", "2026-11-01", "360.00", "Old shop"]);
+    expect([s.currentStock, s.costPerUnit, s.lastPurchaseDate, s.lastPurchasePrice, s.lastSupplier]).toEqual(["4.0000", "90.0000", "2026-11-01", "360.00", "Old shop"]);
   });
 
   it("a credit bill past its due date is overdue (Nepal day)", async () => {

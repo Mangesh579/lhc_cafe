@@ -21,6 +21,10 @@ export function PostDayTab() {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
+  // usability 2026-11-30: entries showed bare account codes ("1200"); the names make them readable
+  const [names, setNames] = useState<Record<string, string>>({});
+  useEffect(() => { apiJson("/gl/accounts").then((a: any[]) => setNames(Object.fromEntries(a.map(x => [x.code, x.name])))).catch(() => {}); }, []);
+  const acct = (code: string) => names[code] ? `${code} ${names[code]}` : code;
   const { user } = useAuth();
   const isAdmin = (user?.role as string | undefined) === "admin";
   const [reopenReason, setReopenReason] = useState("");
@@ -129,7 +133,7 @@ export function PostDayTab() {
                     <span>{e.entryNo ? `${e.entryNo} · ` : `${e.voucherType} · `}{e.narration}{e.revision > 1 ? <Badge variant="secondary" className="ml-1 text-[10px]">revision {e.revision}</Badge> : null}</span>
                     {e.lines && <span className="text-muted-foreground">{rs(e.lines.reduce((t: number, l: any) => t + l.debit, 0))}</span>}
                   </button>
-                  {open === i && e.lines && <table className="w-full text-xs mt-1"><tbody>{e.lines.map((l: any, j: number) => <tr key={j}><td className="py-0.5">{l.accountCode}{l.customerId ? ` · customer #${l.customerId}` : ""}</td><td className="text-right">{amt(l.debit)}</td><td className="text-right">{amt(l.credit)}</td></tr>)}</tbody></table>}
+                  {open === i && e.lines && <table className="w-full text-xs mt-1"><tbody>{e.lines.map((l: any, j: number) => <tr key={j}><td className="py-0.5">{acct(l.accountCode)}{l.customerId ? ` · customer #${l.customerId}` : ""}</td><td className="text-right">{amt(l.debit)}</td><td className="text-right">{amt(l.credit)}</td></tr>)}</tbody></table>}
                 </div>
               ))}
               {!r.entries.length && <p className="px-3 py-3 text-muted-foreground">Nothing to post for this day.</p>}
@@ -139,7 +143,7 @@ export function PostDayTab() {
           {r.totals?.length > 0 && (
             <Card><CardContent className="p-0"><table className="w-full text-sm">
               <thead className="text-xs text-muted-foreground bg-muted/40"><tr><th className="px-3 py-2 text-left">Account</th><th className="px-3 py-2 text-right">Debit</th><th className="px-3 py-2 text-right">Credit</th></tr></thead>
-              <tbody className="divide-y">{r.totals.map((t: any) => <tr key={t.accountCode}><td className="px-3 py-1">{t.accountCode}</td><td className="px-3 py-1 text-right">{amt(t.debit)}</td><td className="px-3 py-1 text-right">{amt(t.credit)}</td></tr>)}</tbody>
+              <tbody className="divide-y">{r.totals.map((t: any) => <tr key={t.accountCode}><td className="px-3 py-1">{acct(t.accountCode)}</td><td className="px-3 py-1 text-right">{amt(t.debit)}</td><td className="px-3 py-1 text-right">{amt(t.credit)}</td></tr>)}</tbody>
             </table></CardContent></Card>
           )}
 

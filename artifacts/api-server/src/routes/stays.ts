@@ -4,7 +4,7 @@
 import { Router } from "express";
 import type { Response } from "express";
 import { db, roomStaysTable, hotelSettingsTable, cafeTablesTable, loyaltyCustomersTable, ordersTable, orderItemsTable, menuItemsTable, creditNotesTable, orderPaymentsTable, stayEventsTable } from "@workspace/db";
-import { and, eq, desc, asc, inArray, sql, or, ilike } from "drizzle-orm";
+import { and, eq, ne, desc, asc, inArray, sql, or, ilike } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { nepalDay, isDay } from "../lib/ledgerData";
 import { creditInvoices } from "../lib/receivables";
@@ -26,7 +26,7 @@ export const BUSINESS_HEADER = { name: "Legendary House Cafe & Barista Coffee Sc
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
 const idOf = (raw: string | string[]) => parseInt(Array.isArray(raw) ? raw[0] : raw, 10);
 const clean = (v: unknown, max: number): string | null => { const s = String(v ?? "").trim().slice(0, max); return s || null; };
-class StayError extends Error { constructor(public status: number, message: string) { super(message); } }
+class StayError extends Error { constructor(public status: number, message: string, public extra: Record<string, unknown> = {}) { super(message); } }
 
 function can(req: AuthRequest, res: Response, roles: string[], msg = "Not allowed"): boolean {
   if (!roles.includes(roleOf(req))) { res.status(403).json({ error: msg }); return false; }
@@ -204,6 +204,12 @@ router.post("/stays", authenticate, async (req: AuthRequest, res: Response): Pro
       // 3f: a phone that matches a customer uses that customer (a member stays a member); otherwise, and always without a
       // phone, a new hotel guest (never matched by name). The email is not checked against members: a guest may share one.
       let [guest] = v.phone ? await tx.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.phone, v.phone)) : [];
+      // Stays-fix: the same phone already on another open room is asked about once (a family in two rooms is allowed)
+      if (guest && req.body?.confirmShared !== true) {
+        const [other] = await tx.select({ room: cafeTablesTable.name }).from(roomStaysTable).leftJoin(cafeTablesTable, eq(cafeTablesTable.id, roomStaysTable.tableId))
+          .where(and(eq(roomStaysTable.customerId, guest.id), eq(roomStaysTable.status, "open"))).limit(1);
+        if (other) throw new StayError(409, `This phone is already on Room ${other.room ?? "?"} (open). Same guest in two rooms? Save anyway?`, { needsConfirm: "confirmShared" });
+      }
       const unarchive = !!guest?.archived;
       if (unarchive) await tx.update(loyaltyCustomersTable).set({ archived: false, archivedBy: null, archivedAt: null }).where(eq(loyaltyCustomersTable.id, guest.id));
       if (!guest) [guest] = await tx.insert(loyaltyCustomersTable).values({ name: v.guestName, phone: v.phone, email: v.email, kind: "hotel_guest" }).returning();
@@ -218,7 +224,7 @@ router.post("/stays", authenticate, async (req: AuthRequest, res: Response): Pro
     const [stay] = await staysWithTotals(eq(roomStaysTable.id, id));
     res.status(201).json(stay);
   } catch (e: any) {
-    if (e instanceof StayError) { res.status(e.status).json({ error: e.message }); return; }
+    if (e instanceof StayError) { res.status(e.status).json({ error: e.message, ...e.extra }); return; }
     throw e;
   }
 });
@@ -237,7 +243,9 @@ router.patch("/stays/:id", authenticate, async (req: AuthRequest, res: Response)
   if (b.notes !== undefined) set.notes = clean(b.notes, 300);
   // A guest name typed wrong at check-in (owner, 2026-11-29): corrected on the guest's record while the stay is open.
   // Only a hotel guest (a member's name is changed on the Loyalty page), and never once a tax invoice is in that name.
-  let rename: { old: string; name: string } | null = null;
+  // Stays-fix: a guest record shared with another room (same phone at check-in) is never renamed; this stay is split onto
+  // a new hotel guest instead, so the other room keeps its name.
+  let rename: { old: string; name: string; split: boolean } | null = null;
   if (b.guestName !== undefined) {
     const name = clean(b.guestName, 120);
     if (!name) { res.status(400).json({ error: "Enter the guest's name." }); return; }
@@ -246,7 +254,13 @@ router.patch("/stays/:id", authenticate, async (req: AuthRequest, res: Response)
       if (g.kind !== "hotel_guest") { res.status(400).json({ error: `This stay is on the loyalty member ${g.name} (matched by phone): change a member's name on the Loyalty page.` }); return; }
       const [ti] = await db.select({ no: ordersTable.taxInvoiceNo }).from(ordersTable).where(and(eq(ordersTable.loyaltyCustomerId, g.id), sql`${ordersTable.taxInvoiceNo} IS NOT NULL`)).limit(1);
       if (ti) { res.status(400).json({ error: `Tax invoice ${ti.no} is already issued in the name ${g.name}: the name on it cannot change.` }); return; }
-      rename = { old: g.name, name };
+      const [shared] = await db.select({ id: roomStaysTable.id }).from(roomStaysTable).where(and(eq(roomStaysTable.customerId, g.id), ne(roomStaysTable.id, s.id))).limit(1);
+      if (shared) {
+        const [paid] = await db.select({ id: ordersTable.id }).from(ordersTable).where(and(eq(ordersTable.roomStayId, s.id), eq(ordersTable.loyaltyCustomerId, g.id), eq(ordersTable.paymentStatus, "paid"))).limit(1);
+        const [printed] = await db.select({ id: stayEventsTable.id }).from(stayEventsTable).where(and(eq(stayEventsTable.stayId, s.id), eq(stayEventsTable.event, "bill_printed"))).limit(1);
+        if (paid || printed) { res.status(400).json({ error: `This room's bills are already in ${g.name}'s account: use Wrong customer.` }); return; }
+      }
+      rename = { old: g.name, name, split: !!shared };
     }
   }
   const changed = Object.entries(set).filter(([k, v]) => (s as any)[k] !== v);
@@ -255,9 +269,16 @@ router.patch("/stays/:id", authenticate, async (req: AuthRequest, res: Response)
     await db.transaction(async (tx) => {
       if (changed.length) await tx.update(roomStaysTable).set(Object.fromEntries(changed)).where(eq(roomStaysTable.id, s.id));
       for (const [field, value] of changed) await stayEvent(tx, s.id, "edited", { field, old: (s as any)[field], new: value }, user);
-      if (rename) {
+      if (rename && !rename.split) {
         await tx.update(loyaltyCustomersTable).set({ name: rename.name }).where(eq(loyaltyCustomersTable.id, s.customerId));
         await stayEvent(tx, s.id, "edited", { field: "guestName", old: rename.old, new: rename.name, customerId: s.customerId }, user);
+      } else if (rename) {
+        // the phone, email and points stay on the original record; only this stay and its unpaid orders move
+        const [fresh] = await tx.insert(loyaltyCustomersTable).values({ name: rename.name, phone: null, email: null, kind: "hotel_guest" }).returning();
+        await tx.update(roomStaysTable).set({ customerId: fresh.id }).where(eq(roomStaysTable.id, s.id));
+        await tx.update(ordersTable).set({ loyaltyCustomerId: fresh.id })
+          .where(and(eq(ordersTable.roomStayId, s.id), ne(ordersTable.paymentStatus, "paid"), eq(ordersTable.loyaltyCustomerId, s.customerId)));
+        await stayEvent(tx, s.id, "edited", { field: "guestName", old: rename.old, new: rename.name, oldCustomerId: s.customerId, newCustomerId: fresh.id, reason: "split from a guest shared with another room" }, user);
       }
     });
   }

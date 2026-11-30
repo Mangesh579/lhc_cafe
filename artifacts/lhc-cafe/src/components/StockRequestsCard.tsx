@@ -27,7 +27,8 @@ export default function StockRequestsCard() {
   useEffect(() => {
     if (!isAdmin) return;
     load();
-    const t = setInterval(load, 5000);
+    // speed 2026-11-30: every 15 s while the page is in view (was every 5 s, hidden or not)
+    const t = setInterval(() => { if (document.visibilityState === "visible") load(); }, 15000);
     return () => clearInterval(t);
   }, [isAdmin, load]);
 

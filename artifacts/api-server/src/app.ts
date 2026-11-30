@@ -1,6 +1,8 @@
 import express, { type Express } from "express";
 import { clearOwnerCache } from "./lib/owner";
 import cors from "cors";
+import compression from "compression";
+import { recordRequest } from "./lib/slowLog";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { sanitizeBody } from "./middlewares/sanitize";
@@ -19,6 +21,15 @@ app.use((_req, res, next) => {
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
   res.setHeader("Strict-Transport-Security", "max-age=15552000; includeSubDomains");
+  next();
+});
+
+// speed 2026-11-30: replies are gzipped before they leave the café's internet line (JSON shrinks 80-90%); and every
+// API call's time on the server is kept for the Speed card's "slowest calls"
+app.use(compression());
+app.use("/api", (req, res, next) => {
+  const t0 = process.hrtime.bigint();
+  res.on("finish", () => recordRequest(req.method, req.originalUrl ?? req.url ?? "", Number(process.hrtime.bigint() - t0) / 1e6));
   next();
 });
 
@@ -46,6 +57,8 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? "")
   .map(o => o.trim())
   .filter(Boolean);
 
+// Chrome asks before a public page (the app on Vercel) calls a private address (the optional café-network route)
+app.use((req, res, next) => { if (req.headers["access-control-request-private-network"] === "true") res.setHeader("Access-Control-Allow-Private-Network", "true"); next(); });
 app.use(cors({
   origin: (origin, callback) => {
     // Allow requests with no origin (mobile apps, curl, server-to-server) —
@@ -58,6 +71,9 @@ app.use(cors({
     }
   },
   credentials: true,
+  // speed 2026-11-30: every call carries an Authorization header, so the browser asks first (OPTIONS). Without maxAge
+  // Chrome remembers the answer for 5 seconds, so most taps went through the tunnel twice; now for 2 hours (Chrome's cap)
+  maxAge: 7200,
 }));
 app.use(express.json({ limit: "100kb" }));
 app.use(express.urlencoded({ extended: true, limit: "100kb" }));

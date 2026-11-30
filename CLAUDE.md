@@ -233,7 +233,7 @@ Step 5 decisions (owner, 2026-11-28, docs/specs/step5-vat-tds.md section 11; VAT
   - the payroll posts on the BS month's last day (journal PY), which cannot post before the payroll is approved or marked "no payroll";
   - salary payments use journal PP and advances AD;
   - fines go to 4200 (the accountant to confirm).
-- **Room stays (owner, 2026-11-29):** a guest name typed wrong at check-in is corrected on the open stay. Only a hotel guest is renamed this way (a member is changed on the Loyalty page), never once a tax invoice is in that name, and the stay history records it.
+- **Room stays (owner, 2026-11-29):** a guest name typed wrong at check-in is corrected on the open stay. Only a hotel guest is renamed this way (a member is changed on the Loyalty page), never once a tax invoice is in that name, and the stay history records it. Stays-fix (2026-11-30): a guest record shared with another stay (same phone) is never renamed; this stay moves to a new hotel guest with the new name (the phone, email and points stay on the original), refused once this room has paid extras or a printed bill (use Wrong customer). Check-in asks before putting a phone already on an open room on a second room.
 - **Owner live view (step 8, owner 2026-11-29, docs/specs/step8-owner-live-view.md, approved as recommended):**
   - the Owner page is the admin's start page and refreshes every 60 s;
   - one API summary per role:

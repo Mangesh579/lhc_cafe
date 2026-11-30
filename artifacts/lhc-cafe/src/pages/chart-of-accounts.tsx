@@ -32,7 +32,9 @@ export default function ChartOfAccounts() {
   const [settings, setSettings] = useState<any>(null);
   const [accounts, setAccounts] = useState<any[]>([]);
   const [map, setMap] = useState<any>(null);
-  const [tab, setTab] = useState("post");
+  // usability 2026-11-30: the Owner page's "needs attention" links open the right tab (?tab=month, ?tab=taxes...)
+  const TABS = ["post", "month", "accounts", "map", "journals", "tb", "opening", "categories", "taxes", "taxpay"];
+  const [tab, setTab] = useState(() => { const t = new URLSearchParams(window.location.search).get("tab"); return t && TABS.includes(t) ? t : "post"; });
   const fail = (e: any, title = "Not saved") => toast({ title, description: e?.error, variant: "destructive" });
 
   const load = useCallback(async () => {

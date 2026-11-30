@@ -63,7 +63,8 @@ export default function Owner() {
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Needs attention</p>
         {s.attention.map((a: any, i: number) => {
           const box = `block rounded-md border px-3 py-2 text-sm ${LEVEL[a.level] ?? LEVEL.info}`;
-          return a.link ? <Link key={i} href={a.link} className={`${box} hover:underline`}>{a.text}</Link> : <p key={i} className={box}>{a.text}</p>;
+          // usability 2026-11-30: an arrow shows each item opens the page where it is fixed
+          return a.link ? <Link key={i} href={a.link} className={`${box} flex items-center justify-between gap-2 hover:underline`}><span>{a.text}</span><span aria-hidden className="shrink-0 text-xs font-semibold">Open →</span></Link> : <p key={i} className={box}>{a.text}</p>;
         })}
       </div>}
 

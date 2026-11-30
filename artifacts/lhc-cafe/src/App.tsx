@@ -67,7 +67,9 @@ function AppLayout({ children }: { children: React.ReactNode }) {
   );
 }
 
-const queryClient = new QueryClient();
+// speed 2026-11-30: data a page just loaded is reused for 10 s when you move between pages (a change still refreshes it
+// at once, and polling screens keep their own interval)
+const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 10_000 } } });
 
 function Router() {
   const { token, isLoading, user } = useAuth();

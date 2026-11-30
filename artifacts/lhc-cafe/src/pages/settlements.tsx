@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
 import { apiJson } from "@/lib/expenseApi";
 import { round2, rs } from "@/lib/payments";
+import { bsDay } from "@/lib/bsDate";
 
 const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
 const BANK: Record<string, string> = { nabil: "Nabil Bank", hbl: "HBL" };
@@ -164,7 +165,7 @@ export default function Settlements() {
               const s = r.settlement;
               return (
                 <tr key={`${r.day}|${r.machine}`} className={s ? "bg-muted/10" : ""}>
-                  <td className="px-3 py-2 whitespace-nowrap">{r.day}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">{bsDay(r.day)} <span className="text-xs text-muted-foreground">{r.day}</span></td>
                   <td className="px-3 py-2">{r.label}<span className="block text-[11px] text-muted-foreground">{r.collectedBy === "sulimha" ? `via Sulimha Durbar${r.settlement ? ` to ${BANK[r.settlement.bankAccount] ?? r.settlement.bankAccount}` : ""}` : `to ${BANK[r.bankAccount] ?? r.bankAccount}`}</span></td>
                   <td className="px-3 py-2 text-right">{r.bills}</td>
                   <td className="px-3 py-2 text-right font-medium">{rs(s ? s.gross : r.gross)}

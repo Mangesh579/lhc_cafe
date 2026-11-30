@@ -16,6 +16,7 @@ import { taxableSettled, tdsPrefill, followPrefill, typeTds, tdsWarning, type Td
 import { ConvertedMonthlyBills } from "@/components/ConvertedMonthlyBills";
 import { InvoiceActionDialog } from "@/components/InvoiceActions";
 import { CreditNoteDialog, printNote } from "@/components/CreditNoteDialog";
+import { bsDay } from "@/lib/bsDate";
 
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
 const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
@@ -342,7 +343,7 @@ export default function Receivables() {
                   <tr key={i.orderId}>
                     <td className="px-3 py-1.5">{i.invoiceNumber ?? "—"} <span className="text-xs text-muted-foreground">#{i.orderId}</span>{i.stayText && <span className="block text-xs text-sky-800">{i.stayText}</span>}</td>
                     <td className="px-3 py-1.5">{i.day}</td>
-                    <td className={`px-3 py-1.5 ${i.daysOverdue > 0 ? "text-red-600 font-medium" : ""}`}>{i.dueDate}{i.daysOverdue > 0 ? ` (${i.daysOverdue} days late)` : ""}</td>
+                    <td className={`px-3 py-1.5 ${i.daysOverdue > 0 ? "text-red-600 font-medium" : ""}`}>{bsDay(i.dueDate)}{i.daysOverdue > 0 ? ` (${i.daysOverdue} days late)` : ""}</td>
                     <td className="px-3 py-1.5 text-right">{rs(i.creditAmount)}{i.creditAmount < i.billTotal && <span className="text-xs text-muted-foreground"> of {rs(i.billTotal)}</span>}</td>
                     <td className="px-3 py-1.5 text-right text-green-700">{i.creditNotes > 0 ? `− ${rs(i.creditNotes)}` : ""}</td>
                     <td className="px-3 py-1.5 text-right">{rs(i.allocated)}</td>
@@ -424,7 +425,7 @@ export default function Receivables() {
                         <td className="px-3 py-2 text-right">{c.creditLimit != null ? rs(c.creditLimit) : "—"}{c.creditLimit != null && c.ownCreditLimit == null && <span className="block text-[10px] text-muted-foreground">default</span>}{over && <span className="block text-xs text-red-600">over limit</span>}</td>
                         <td className="px-3 py-2 text-right">{c.openInvoices}</td>
                         <td className={`px-3 py-2 text-right ${c.overdue > 0 ? "text-red-600 font-medium" : ""}`}>{c.overdue > 0 ? rs(c.overdue) : "—"}</td>
-                        <td className="px-3 py-2">{c.oldestDue ?? "—"}</td>
+                        <td className="px-3 py-2">{c.oldestDue ? <>{bsDay(c.oldestDue)} <span className="text-xs text-muted-foreground">{c.oldestDue}</span></> : "—"}</td>
                       </tr>
                     );
                   })}
@@ -448,7 +449,7 @@ export default function Receivables() {
                       <td className="px-3 py-2">{i.customerName ?? "No customer"} <span className="text-xs text-muted-foreground">{i.customerPhone}</span></td>
                       <td className="px-3 py-2">{i.invoiceNumber ?? `#${i.orderId}`}</td>
                       <td className="px-3 py-2">{i.day}</td>
-                      <td className="px-3 py-2">{i.dueDate}</td>
+                      <td className="px-3 py-2">{bsDay(i.dueDate)}</td>
                       <td className="px-3 py-2 text-right text-red-600 font-medium">{i.daysOverdue}</td>
                       <td className="px-3 py-2 text-right font-medium">{rs(i.outstanding)}</td>
                     </tr>

@@ -309,9 +309,10 @@
 - 029_payroll.sql (recorded 2026-11-29, by the owner): the payroll tables (employees, salary structures, runs, payslips, advances, salary payments, rules, tax slabs), journal_lines.employee_id, the ssf_deposit tax payment kind and accounts 2310, 2330, 6010, 6050, 6060, 6070.
 
 # Not yet applied on the server
-- None.
+- **030_stock_precision.sql** (2026-11-30, accounts check): stock to 4 decimals (inventory_items.current_stock and min_stock_level, inventory_logs change and before/after). Run after a backup, before deploy.sh and before pushing; best before the ledger starts (16 Dec 2026).
 
 # Known limits
+- **Speed (2026-11-30):** the optional café-network route (docs/SPEED.md) is not set up; the Speed card on the admin's Dashboard shows whether it is needed. The API has one new dependency, express `compression` (deploy.sh's pnpm install fetches it).
 - **School (6c):** a void of a fee invoice dated in a locked day is refused (use a credit note, or the admin reopens the day). The Fees due report takes money paid and credited as it stands now; only the aging follows the chosen day.
 - **VAT follows the payment day (5e, known rule):** a sale backdated to before the VAT start date but paid after VAT is switched on gets VAT, because its VAT, like its posting, follows the day it is paid. While VAT is on, the VAT start date cannot be changed (switch VAT off first).
 - **Tests:** the database tests run on PGlite (in-memory PostgreSQL), so `pnpm test` needs no server. On Windows, tests and builds need ESBUILD_BINARY_PATH (pnpm-workspace.yaml strips esbuild's Windows binary). scripts/src/seed.ts fails typecheck (bcryptjs and pg missing from scripts/package.json), unrelated.

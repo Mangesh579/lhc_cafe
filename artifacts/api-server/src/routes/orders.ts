@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { checkOrderItems } from "../lib/orderItems";
 import { db, orderPaymentsTable, ordersTable, orderItemsTable, menuItemsTable, inventoryItemsTable, inventoryLogsTable, recipesTable, loyaltyCustomersTable, cafeTablesTable, tableSessionsTable, loyaltyRedemptionsTable, orderCorrectionsTable, billPrintLogsTable, invoiceSequencesTable, wasteLogsTable, orderKotCancellationsTable, roomStaysTable, creditNotesTable } from "@workspace/db";
-import { eq, and, gte, lte, desc, sql, inArray } from "drizzle-orm";
+import { eq, and, gte, lte, desc, sql, inArray, notInArray } from "drizzle-orm";
 import { authenticate, requireAdmin } from "../middlewares/auth";
 import { applyPrepWaste } from "../lib/prepWaste";
 import { claimOrderRequest, completeOrderRequest } from "../lib/idempotency";
@@ -19,7 +19,7 @@ import { breakfastBill, breakfastCost, allocateTotal, stayText, breakfastWarning
 import { stayInfoByOrder } from "../lib/stayInfo";
 import { ledgerSettings } from "../lib/ledger";
 import { lockGuard, orderDay, PAID_ORDER_ALT } from "../lib/periodLock";
-import { creditNotesBetween, creditNoteEffect, reissuedOrderIds, nepalDay } from "../lib/ledgerData";
+import { creditNotesBetween, creditNoteEffect, reissuedOrderIds, nepalDay, dayRangeUtc, isDay } from "../lib/ledgerData";
 import { hotelSettings } from "./stays";
 import { saleVat, saleVatOn, nextTaxInvoiceNumber, SaleVatError } from "../lib/salesVat";
 import { bsLabel } from "../lib/fiscal";
@@ -158,16 +158,20 @@ async function getOrderWithItems(orderId: number) {
 }
 
 router.get("/orders", authenticate, async (req, res): Promise<void> => {
-  const { status, date, paymentMethod } = req.query;
+  const { status, date, paymentMethod, active, from } = req.query;
   const conditions = [];
   if (status) conditions.push(eq(ordersTable.orderStatus, status as string));
+  // speed 2026-11-30: Active Orders polls every 5 s; it asks for the open orders only, not the whole history
+  if (active === "1") conditions.push(notInArray(ordersTable.orderStatus, ["completed", "cancelled"]));
   if (paymentMethod) conditions.push(eq(ordersTable.paymentMethod, paymentMethod as string));
-  if (date) {
-    const startDate = new Date(date as string); startDate.setHours(0, 0, 0, 0);
-    const endDate = new Date(date as string); endDate.setHours(23, 59, 59, 999);
-    conditions.push(gte(ordersTable.createdAt, startDate));
-    conditions.push(lte(ordersTable.createdAt, endDate));
+  // the Nepal day (was the server's UTC midnight, which put an order at 12:30 am on the day before)
+  if (isDay(date)) {
+    const { from, to } = dayRangeUtc(date as string);
+    conditions.push(gte(ordersTable.createdAt, from));
+    conditions.push(lte(ordersTable.createdAt, to));
   }
+  // ?from=: from that Nepal day on (the Order Log opens on the last 30 days instead of the whole history)
+  if (isDay(from) && !isDay(date)) conditions.push(gte(ordersTable.createdAt, dayRangeUtc(from as string).from));
 
   const ordersList = await db
     .select({
@@ -212,12 +216,19 @@ router.get("/orders", authenticate, async (req, res): Promise<void> => {
 
   // 5e: the tax invoice's Nepal day, in AD and BS, for the reprint
   for (const o of ordersList as any[]) if (o.taxInvoiceAt) { o.taxInvoiceDay = nepalDay(new Date(o.taxInvoiceAt)); o.taxInvoiceDayBs = bsLabel(o.taxInvoiceDay); }
-  const payInfo = await paymentInfo(ordersList);
-  const ordersWithItems = await Promise.all(
-    ordersList.map(async (order) => {
-      const items = await db
+  // speed 2026-11-30: the lines, corrections and cancelled KOTs of every order in 3 queries (was 3 per order); big lists
+  // go in parts of 5,000 so no single statement carries tens of thousands of parameters
+  const ids = ordersList.map(o => o.id);
+  const chunks = <T,>(xs: T[], n = 5000) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+  const payInfo = new Map<number, any>();
+  for (const part of chunks(ordersList)) for (const [k, v] of await paymentInfo(part)) payInfo.set(k, v);
+  const group = <T extends Record<string, any>>(rows: T[], key: keyof T) => { const m = new Map<number, T[]>(); for (const r of rows) { const k = Number(r[key]); const a = m.get(k); if (a) a.push(r); else m.set(k, [r]); } return m; };
+  const allItems: any[] = [], allCorrections: any[] = [], allKotCancels: any[] = [];
+  for (const part of chunks(ids)) {
+    allItems.push(...await db
         .select({
           id: orderItemsTable.id,
+          orderId: orderItemsTable.orderId,
           menuItemId: orderItemsTable.menuItemId,
           menuItemName: menuItemsTable.name,
           isBreakfast: menuItemsTable.isBreakfast,
@@ -236,14 +247,17 @@ router.get("/orders", authenticate, async (req, res): Promise<void> => {
         })
         .from(orderItemsTable)
         .leftJoin(menuItemsTable, eq(orderItemsTable.menuItemId, menuItemsTable.id))
-        .where(eq(orderItemsTable.orderId, order.id));
-
-      const corrections = await db.select().from(orderCorrectionsTable).where(eq(orderCorrectionsTable.originalOrderId, order.id)).orderBy(desc(orderCorrectionsTable.createdAt));
-      const kotCancellations = await db.select().from(orderKotCancellationsTable).where(eq(orderKotCancellationsTable.orderId, order.id)).orderBy(orderKotCancellationsTable.cancelledAt);
-
+        .where(inArray(orderItemsTable.orderId, part)).orderBy(orderItemsTable.id));
+    allCorrections.push(...await db.select().from(orderCorrectionsTable).where(inArray(orderCorrectionsTable.originalOrderId, part)).orderBy(desc(orderCorrectionsTable.createdAt)));
+    allKotCancels.push(...await db.select().from(orderKotCancellationsTable).where(inArray(orderKotCancellationsTable.orderId, part)).orderBy(orderKotCancellationsTable.cancelledAt));
+  }
+  const itemsOf = group(allItems, "orderId"), correctionsOf = group(allCorrections, "originalOrderId"), kotCancelsOf = group(allKotCancels, "orderId");
+  const ordersWithItems = ordersList.map((order) => {
+      const items = itemsOf.get(order.id) ?? [];
+      const corrections = correctionsOf.get(order.id) ?? [];
+      const kotCancellations = kotCancelsOf.get(order.id) ?? [];
       return { ...order, ...payInfo.get(order.id), items: order.isNc ? items.map((i: any) => ({ ...i, ncCost: i.unitCost != null ? Math.round(parseFloat(String(i.unitCost)) * i.quantity * 100) / 100 : null, ncCostComplete: !!i.costComplete })) : items, corrections, kotCancellations };
-    })
-  );
+    });
 
   const viewerRole = (req as any).user?.role;
   if (viewerRole === "admin" || viewerRole === "accountant") await attachOperatingCosts(ordersWithItems as any[]);

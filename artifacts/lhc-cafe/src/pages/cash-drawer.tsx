@@ -10,6 +10,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { format, addDays } from "date-fns";
 import { DIRECT_CATEGORIES, INDIRECT_CATEGORIES, apiJson } from "@/lib/expenseApi";
 import { printPettyCashVoucher } from "@/lib/pettyCash";
+import { bsDay } from "@/lib/bsDate";
 
 const money = (n: number) => `Rs. ${(Math.round(n * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
@@ -98,7 +99,7 @@ export default function CashDrawer() {
             <div className="space-y-1">
               <Label>Opening cash in the drawer (Rs.)</Label>
               <Input type="number" className="w-48" value={openAmt} onChange={e => setOpenAmt(e.target.value)} />
-              {d.suggestedFrom && <p className="text-xs text-muted-foreground">Carried from the count on {d.suggestedFrom}.</p>}
+              {d.suggestedFrom && <p className="text-xs text-muted-foreground">Carried from the count on {bsDay(d.suggestedFrom)} ({d.suggestedFrom}).</p>}
             </div>
             <Button disabled={busy} onClick={() => act(() => apiJson("/cash/open", "POST", { date, openingBalance: parseFloat(openAmt) || 0 }), "Day opened")}>Open day</Button>
           </div>
@@ -220,7 +221,7 @@ export default function CashDrawer() {
           <tbody className="divide-y">
             {history.map(h => (
               <tr key={h.day} className="cursor-pointer hover:bg-muted/20" onClick={() => setDate(h.day)}>
-                <td className="px-4 py-1.5">{h.day}</td>
+                <td className="px-4 py-1.5">{bsDay(h.day)} <span className="text-xs text-muted-foreground">{h.day}</span></td>
                 <td className="px-4 py-1.5 text-right">{money(parseFloat(h.openingBalance))}</td>
                 <td className="px-4 py-1.5 text-right">{h.expectedClosing != null ? money(parseFloat(h.expectedClosing)) : "—"}</td>
                 <td className="px-4 py-1.5 text-right">{h.countedClosing != null ? money(parseFloat(h.countedClosing)) : "—"}</td>

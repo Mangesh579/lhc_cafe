@@ -76,7 +76,7 @@ describe("cancel invoice", () => {
     expect(r.body).toMatchObject({ kind: "cancel", total: 290, stockRestored: false, noteDate: "2026-11-25" });
     expect(r.body.items).toEqual([expect.objectContaining({ quantity: 2, amount: 290 })]);
     expect(await owed(ram, id)).toBe(0);
-    expect(await stock()).toBe("10.00");
+    expect(await stock()).toBe("10.0000");
     expect((await api("acct", "POST", `/receivables/invoices/${id}/cancel`, { reason: "again" })).body.error).toMatch(/Nothing is left|not a credit invoice/);
   });
 
@@ -84,9 +84,9 @@ describe("cancel invoice", () => {
     const id = await creditInvoice(ram);
     const r = await api("admin", "POST", `/receivables/invoices/${id}/cancel`, { reason: "Not served", restoreStock: true });
     expect(r.body.stockRestored).toBe(true);
-    expect(await stock()).toBe("10.50"); // 2 x (0.2 + 0.05)
+    expect(await stock()).toBe("10.5000"); // 2 x (0.2 + 0.05)
     expect((await api("acct", "POST", `/credit-notes/${r.body.id}/void`, { reason: "Was served after all" })).status).toBe(200);
-    expect(await stock()).toBe("10.00");
+    expect(await stock()).toBe("10.0000");
     expect(await owed(ram, id)).toBe(290);
   });
 
@@ -113,7 +113,7 @@ describe("wrong customer", () => {
     expect(h.invoices).toEqual([expect.objectContaining({ orderId: r.body.newInvoice.orderId, day: "2026-11-23", creditAmount: 290, outstanding: 290 })]);
     const items = await ctx.db.select().from(orderItemsTable).where(eq(orderItemsTable.orderId, r.body.newInvoice.orderId));
     expect(items).toEqual([expect.objectContaining({ menuItemId: latte, quantity: 2, subtotal: "300.00", kotNumber: 1, unitCost: "40.0000" })]);
-    expect(await stock()).toBe("10.00"); // served once; stock untouched
+    expect(await stock()).toBe("10.0000"); // served once; stock untouched
     expect((await api("acct", "POST", `/credit-notes/${r.body.note.id}/void`, { reason: "x" })).body.error).toMatch(/cannot be voided/);
     // and back again from the new invoice
     expect((await api("acct", "POST", `/receivables/invoices/${r.body.newInvoice.orderId}/move`, { customerId: ram, reason: "Was Ram after all" })).status).toBe(201);
