@@ -3276,3 +3276,7 @@ The owner's earlier speed plan (a Speed card plus a direct café-network route) 
 
 ### Open
 - **The tunnel's own delay:** the Speed card on a café device will show it. If it is still above about 250 ms, set up the café-network route (docs/SPEED.md).
+
+## 2026-11-30 (u): deploy.sh health check waits for the API
+- The first deploy of 2026-11-30 printed "❌ Health check failed" while the API was still starting (it answered a few seconds later). deploy.sh now tries /api/healthz every 2 s for up to 30 s before failing. File: deploy.sh. No migration, no tables.
+- Server notes from the same deploy: migration 030_stock_precision.sql applied by the owner on 2026-11-30 (to be recorded as run once the owner confirms). Running as root, `psql -f ~/file.sql` cannot read /root (feed the file with `<`), and git needs `safe.directory /mnt/e/lhc_cafe`.
