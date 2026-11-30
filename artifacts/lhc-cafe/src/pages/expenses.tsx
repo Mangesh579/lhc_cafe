@@ -187,9 +187,9 @@ export default function Expenses() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <h1 className="text-2xl md:text-3xl font-serif font-bold">Expenses</h1>
         <div className="flex items-center gap-2 flex-wrap">
-          <Button variant="outline" size="icon" className="h-9 w-9" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}><ChevronLeft className="w-4 h-4" /></Button>
+          <Button aria-label="Previous" variant="outline" size="icon" className="h-9 w-9" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}><ChevronLeft className="w-4 h-4" /></Button>
           <span className="font-semibold min-w-36 text-center">{format(month, "MMMM yyyy")}</span>
-          <Button variant="outline" size="icon" className="h-9 w-9" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}><ChevronRight className="w-4 h-4" /></Button>
+          <Button aria-label="Next" variant="outline" size="icon" className="h-9 w-9" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}><ChevronRight className="w-4 h-4" /></Button>
         </div>
       </div>
 

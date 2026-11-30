@@ -11,7 +11,8 @@ const MAX_OBJECT_DEPTH = 6;
 function isDangerousString(value: string): boolean {
   // Catches obvious script/HTML injection attempts in text fields
   // (notes, descriptions, names) without blocking normal punctuation.
-  return /<script|<\/script|javascript:|on\w+\s*=/i.test(value);
+  // audit 2026-11-29: an event handler counts only inside a tag; "Phone = 9841" or "Bonus = 500" were refused before
+  return /<script|<\/script|javascript:|<[a-z!/][^>]*\bon\w+\s*=/i.test(value);
 }
 
 function validateValue(value: unknown, depth: number): string | null {

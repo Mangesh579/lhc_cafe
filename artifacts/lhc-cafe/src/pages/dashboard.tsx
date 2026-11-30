@@ -59,10 +59,11 @@ export default function Dashboard() {
   const formatCurrency = (val: number) => `Rs. ${val.toLocaleString()}`;
 
   return (
-    <div className="p-8 space-y-8 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between">
+    <div className="p-4 sm:p-8 space-y-6 sm:space-y-8 max-w-7xl mx-auto">
+      {/* audit 2026-11-29: on a phone the 160 px logo pushed the title over the date */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex items-center gap-3">
-          <img src="/LHC_logo.png" alt="LHC Cafe" className="w-40 h-40 rounded-full object-cover" />
+          <img src="/LHC_logo.png" alt="LHC Cafe" className="w-16 h-16 sm:w-40 sm:h-40 rounded-full object-cover shrink-0" />
           <h1 className="text-3xl font-serif font-bold text-foreground">Dashboard</h1>
         </div>
         <div className="text-muted-foreground text-sm">
@@ -219,7 +220,7 @@ export default function Dashboard() {
                       <UsageBar used={health.cloudinary.bandwidthUsedGB} total={health.cloudinary.bandwidthLimitGB} label={`Bandwidth: ${health.cloudinary.bandwidthUsedGB.toFixed(2)} GB / ${health.cloudinary.bandwidthLimitGB} GB`} />
                     </div>
                   ) : (
-                    <p className="text-xs text-muted-foreground">Configure CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET in Railway to see usage.</p>
+                    <p className="text-xs text-muted-foreground">Set CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET in the server .env to see usage.</p>
                   )}
                 </div>
 
@@ -238,17 +239,14 @@ export default function Dashboard() {
 
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                      <h4 className="text-sm font-semibold">Neon PostgreSQL</h4>
-                      <a href={(health as any).links?.neon ?? "https://console.neon.tech"} target="_blank" rel="noopener noreferrer" className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1">
+                      <h4 className="text-sm font-semibold">Database (PostgreSQL on the server PC)</h4>
+                      <a hidden href={(health as any).links?.neon ?? "https://console.neon.tech"} target="_blank" rel="noopener noreferrer" className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1">
                         Dashboard <ExternalLink className="w-3 h-3" />
                       </a>
                     </div>
-                    <UsageBar
-                      used={(health.database as any).bytes}
-                      total={(health.database as any).limitBytes ?? 512 * 1024 * 1024}
-                      label={`Size: ${health.database.pretty} / 0.5 GB`}
-                    />
-                    <p className="text-xs text-muted-foreground">Free tier: 0.5 GiB storage, no expiry</p>
+                    {/* audit 2026-11-29: the database runs on LHC's own server; the old 0.5 GB "free tier" bar would one day look full for no reason */}
+                    <p className="text-sm">Size: <strong>{health.database.pretty}</strong></p>
+                    <p className="text-xs text-muted-foreground">Backed up nightly to Google Drive (the Owner page warns when the backup is late).</p>
                   </div>
                 </div>
 
@@ -257,17 +255,7 @@ export default function Dashboard() {
                   <h4 className="text-sm font-semibold">Platform Links</h4>
                   <p className="text-xs text-muted-foreground">These platforms don't expose public usage APIs — check their dashboards directly.</p>
                   <div className="space-y-2">
-                    <a href={(health as any).render?.dashboardUrl ?? "https://dashboard.render.com"} target="_blank" rel="noopener noreferrer"
-                      className="flex items-center justify-between p-3 rounded-md border hover:bg-muted/50 transition-colors">
-                      <div>
-                        <p className="text-sm font-medium flex items-center gap-2">
-                          Render
-                          <span className="text-xs font-normal px-1.5 py-0.5 rounded-full bg-green-100 text-green-700">● Awake</span>
-                        </p>
-                        <p className="text-xs text-muted-foreground">{(health as any).render?.region} · {(health as any).render?.plan}</p>
-                      </div>
-                      <ExternalLink className="w-4 h-4 text-muted-foreground" />
-                    </a>
+
                     <a href={health.links.vercel} target="_blank" rel="noopener noreferrer"
                       className="flex items-center justify-between p-3 rounded-md border hover:bg-muted/50 transition-colors">
                       <div>
@@ -276,14 +264,7 @@ export default function Dashboard() {
                       </div>
                       <ExternalLink className="w-4 h-4 text-muted-foreground" />
                     </a>
-                    <a href={health.links.railway} target="_blank" rel="noopener noreferrer"
-                      className="flex items-center justify-between p-3 rounded-md border hover:bg-muted/50 transition-colors opacity-60">
-                      <div>
-                        <p className="text-sm font-medium">Railway</p>
-                        <p className="text-xs text-muted-foreground">Previous hosting — kept for reference</p>
-                      </div>
-                      <ExternalLink className="w-4 h-4 text-muted-foreground" />
-                    </a>
+
                   </div>
                 </div>
 

@@ -310,7 +310,7 @@ function RecipeDialog({ item, inventory, open, onClose }: { item: any; inventory
                   {parseFloat(String(r.wasteQuantity ?? 0)) > 0 && <span className="text-xs text-amber-600 ml-2">({r.quantityRequired} + {r.wasteQuantity} waste)</span>}
                   {r.caloriesPerUnit && <span className="text-xs text-muted-foreground ml-2">({(parseFloat(String(r.caloriesPerUnit)) * parseFloat(String(r.quantityRequired))).toFixed(1)} kcal)</span>}
                 </div>
-                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => handleDelete(r.inventoryItemId)}><Trash2 className="w-3.5 h-3.5" /></Button>
+                <Button aria-label="Delete" variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => handleDelete(r.inventoryItemId)}><Trash2 className="w-3.5 h-3.5" /></Button>
               </div>
             ))}
           </div>
@@ -587,13 +587,13 @@ export default function Menu() {
                           <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setRecipeDialog({ open: true, item })}>
                             <ChefHat className="w-3.5 h-3.5" /> Recipes
                           </Button>
-                          <Button variant="ghost" size="icon" onClick={() => handleDuplicate(item)} title="Duplicate">
+                          <Button aria-label="Copy" variant="ghost" size="icon" onClick={() => handleDuplicate(item)} title="Duplicate">
                             <Copy className="w-4 h-4 text-muted-foreground" />
                           </Button>
-                          <Button variant="ghost" size="icon" onClick={() => setItemDialog({ open: true, item })}>
+                          <Button aria-label="Edit" variant="ghost" size="icon" onClick={() => setItemDialog({ open: true, item })}>
                             <Edit2 className="w-4 h-4 text-muted-foreground" />
                           </Button>
-                          <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id, item.name)}>
+                          <Button aria-label="Delete" variant="ghost" size="icon" onClick={() => handleDelete(item.id, item.name)}>
                             <Trash2 className="w-4 h-4 text-destructive" />
                           </Button>
                         </div>
@@ -633,8 +633,8 @@ export default function Menu() {
                       <td className="px-5 py-3 text-muted-foreground">{menuItems?.filter(i => i.categoryId === cat.id).length ?? 0}</td>
                       <td className="px-5 py-3 text-right">
                         <div className="flex justify-end gap-1">
-                          <Button variant="ghost" size="icon" onClick={() => setCatDialog({ open: true, cat })}><Edit2 className="w-4 h-4 text-muted-foreground" /></Button>
-                          <Button variant="ghost" size="icon" onClick={() => setDeleteCat(cat)}><Trash2 className="w-4 h-4 text-destructive" /></Button>
+                          <Button aria-label="Edit" variant="ghost" size="icon" onClick={() => setCatDialog({ open: true, cat })}><Edit2 className="w-4 h-4 text-muted-foreground" /></Button>
+                          <Button aria-label="Delete" variant="ghost" size="icon" onClick={() => setDeleteCat(cat)}><Trash2 className="w-4 h-4 text-destructive" /></Button>
                         </div>
                       </td>
                     </tr>

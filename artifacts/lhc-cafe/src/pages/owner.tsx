@@ -55,7 +55,7 @@ export default function Owner() {
   return (
     <div className="p-4 md:p-6 space-y-4 max-w-6xl">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <div><h1 className="text-2xl font-semibold">Today at LHC</h1><p className="text-sm text-muted-foreground">{s.dayBs} · as of {asOf}{err ? ` · ${err}` : ""}</p></div>
+        <div><h1 className="text-3xl font-serif font-bold">Today at LHC</h1><p className="text-sm text-muted-foreground">{s.dayBs} · as of {asOf}{err ? ` · ${err}` : ""}</p></div>
         <Button size="sm" variant="outline" disabled={busy} onClick={load}>{busy ? "Refreshing…" : "Refresh now"}</Button>
       </div>
 

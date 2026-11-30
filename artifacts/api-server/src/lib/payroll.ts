@@ -7,6 +7,7 @@ import { round2 } from "./payments";
 import { computePayslip, festivalDefault, monthsLeftInFy, type Rules, type Slab } from "./payrollRules";
 
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
+const idOrZero = (v: unknown) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : 0; }; // NaN in a query crashed it
 const dayOf = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v)).slice(0, 10);
 export class PayrollError extends Error { constructor(public status: number, message: string) { super(message); } }
 const fail = (status: number, msg: string): never => { throw new PayrollError(status, msg); };
@@ -257,7 +258,7 @@ export async function netLeft(payslip: any, ex: any = db) {
 }
 
 export async function paySalary(tx: any, b: Record<string, any>, today: string, user: string) {
-  const runId = Number(b.runId), employeeId = Number(b.employeeId);
+  const runId = idOrZero(b.runId), employeeId = idOrZero(b.employeeId);
   const [run] = await tx.select().from(payrollRunsTable).where(eq(payrollRunsTable.id, runId));
   if (!run) fail(404, "Payroll not found");
   if (run.status !== "approved") fail(400, "Salaries are paid once the payroll is approved.");
@@ -281,7 +282,7 @@ export async function paySalary(tx: any, b: Record<string, any>, today: string, 
 }
 
 export async function giveAdvance(tx: any, b: Record<string, any>, today: string, user: string) {
-  const employeeId = Number(b.employeeId);
+  const employeeId = idOrZero(b.employeeId);
   const [emp] = await tx.select().from(employeesTable).where(eq(employeesTable.id, employeeId));
   if (!emp) fail(404, "Employee not found");
   const kind = b.kind === "opening" ? "opening" : "advance";

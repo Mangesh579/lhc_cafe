@@ -50,7 +50,11 @@ router.post("/loyalty/customers", authenticate, async (req, res): Promise<void> 
 
 router.patch("/loyalty/customers/:id", authenticate, async (req, res): Promise<void> => {
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
-  const { name, phone, email } = req.body;
+  const { name, phone, email } = req.body ?? {};
+  // audit 2026-11-29: an empty or junk body crashed the update
+  if (name === undefined && phone === undefined && email === undefined) { res.status(400).json({ error: "Send a name, phone or email." }); return; }
+  for (const [k, v] of [["name", name], ["phone", phone], ["email", email]] as const) if (v !== undefined && v !== null && typeof v !== "string") { res.status(400).json({ error: `The ${k} is text.` }); return; }
+  if (name !== undefined && !String(name ?? "").trim()) { res.status(400).json({ error: "The name cannot be empty." }); return; }
 
   if (phone) {
     const [existingPhone] = await db.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.phone, phone));
@@ -78,9 +82,13 @@ router.patch("/loyalty/customers/:id", authenticate, async (req, res): Promise<v
 
 router.post("/loyalty/customers/:id/points", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
-  const { points, reason } = req.body;
+  const { reason } = req.body ?? {};
+  // audit 2026-11-29: points sent as text were joined as strings ("100" + "50" = 10050 points); now a whole number
+  const points = Number(req.body?.points);
+  if (!Number.isInteger(points) || points === 0 || Math.abs(points) > 100000) { res.status(400).json({ error: "Points are a whole number (not 0)." }); return; }
   const [customer] = await db.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, id));
   if (!customer) { res.status(404).json({ error: "Customer not found" }); return; }
+  if (customer.totalPoints + points < 0) { res.status(400).json({ error: `That would leave ${customer.totalPoints + points} points.` }); return; }
   const [updated] = await db.update(loyaltyCustomersTable).set({ totalPoints: customer.totalPoints + points }).where(eq(loyaltyCustomersTable.id, id)).returning();
 
   await db.insert(loyaltyPointLogsTable).values({

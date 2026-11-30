@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db, cafeTablesTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { authenticate } from "../middlewares/auth";
 import { createHmac, randomBytes } from "crypto";
 
@@ -17,13 +17,17 @@ function tableToken(tableNumber: number): string {
 }
 
 router.get("/tables", authenticate, async (_req, res): Promise<void> => {
-  const tables = await db.select().from(cafeTablesTable).orderBy(cafeTablesTable.tableNumber);
+  // a table removed while it had orders or stays is kept inactive (its history stays); the lists show active tables
+  const tables = await db.select().from(cafeTablesTable).where(eq(cafeTablesTable.isActive, true)).orderBy(cafeTablesTable.tableNumber);
   res.json(tables);
 });
 
+// audit 2026-11-29: setting up tables is for the admin and supervisors (the Tables page); any login could before
+const tableAdmin = (req: any, res: any) => { if (["admin", "supervisor"].includes(req.user?.role ?? "")) return true; res.status(403).json({ error: "Only the admin or a supervisor can set up tables." }); return false; };
 router.post("/tables", authenticate, async (req, res): Promise<void> => {
-  const { tableNumber } = req.body;
-  if (!tableNumber) { res.status(400).json({ error: "tableNumber required" }); return; }
+  if (!tableAdmin(req, res)) return;
+  const tableNumber = Number(req.body?.tableNumber);
+  if (!Number.isInteger(tableNumber) || tableNumber < 1 || tableNumber > 100000) { res.status(400).json({ error: "tableNumber required" }); return; }
   const token = tableToken(tableNumber);
   // If a table with this number was deleted and recreated, upsert to reuse the same token
   const existing = await db.select().from(cafeTablesTable).where(eq(cafeTablesTable.tableNumber, tableNumber)).limit(1);
@@ -37,14 +41,20 @@ router.post("/tables", authenticate, async (req, res): Promise<void> => {
 });
 
 router.delete("/tables/:id", authenticate, async (req, res): Promise<void> => {
+  if (!tableAdmin(req, res)) return;
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
+  // a table with orders or room stays keeps its history: it is set inactive instead
+  const hist = ((await db.execute(sql`SELECT (SELECT count(*) FROM orders WHERE table_id = ${id}) + (SELECT count(*) FROM room_stays WHERE table_id = ${id}) AS n`)) as any).rows[0];
+  if (Number(hist?.n) > 0) { await db.update(cafeTablesTable).set({ isActive: false }).where(eq(cafeTablesTable.id, id)); res.json({ success: true, deactivated: true }); return; }
   await db.delete(cafeTablesTable).where(eq(cafeTablesTable.id, id));
   res.sendStatus(204);
 });
 
 router.patch("/tables/:id/rename", authenticate, async (req, res): Promise<void> => {
+  if (!tableAdmin(req, res)) return;
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
-  const { name } = req.body;
+  const name = typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 60) : req.body?.name == null ? "" : null;
+  if (name === null) { res.status(400).json({ error: "The name is text." }); return; }
   const [table] = await db.update(cafeTablesTable).set({ name: name || null }).where(eq(cafeTablesTable.id, id)).returning();
   if (!table) { res.status(404).json({ error: "Table not found" }); return; }
   res.json(table);

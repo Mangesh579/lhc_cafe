@@ -22,30 +22,40 @@ import { UserRole } from "@workspace/api-client-react";
 import { Wallet, Receipt, Banknote, BookOpen, HandCoins, Landmark, Truck, BedDouble, Library, ScrollText, GraduationCap, IdCard, Gauge } from "lucide-react";
 
 const navItems = [
-  { href: "/owner", label: "Owner", icon: Gauge, roles: ["admin", "accountant", "supervisor", "head_barista"] },
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista", "accountant"] },
-  { href: "/pos", label: "POS", icon: Coffee, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista"] },
-  { href: "/orders", label: "Active Orders", icon: ClipboardList, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista"] },
-  { href: "/order-log", label: "Order Log", icon: History, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista", "accountant"] },
-  { href: "/menu", label: "Menu", icon: MenuSquare, roles: ["admin", "supervisor"] },
-  { href: "/inventory", label: "Inventory", icon: PackageSearch, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista", "accountant"] },
-  { href: "/tables", label: "Tables", icon: Grid2X2, roles: ["admin", "supervisor"] },
-  { href: "/loyalty", label: "Loyalty", icon: Users, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista"] },
-  { href: "/users", label: "Users", icon: UserCog, roles: ["admin"] },
-  { href: "/expenses", label: "Expenses", icon: Wallet, roles: ["admin", "accountant"] },
-  { href: "/cash-drawer", label: "Cash Drawer", icon: Banknote, roles: ["admin", "supervisor", "head_barista", "accountant"] },
-  { href: "/ledgers", label: "Ledgers", icon: BookOpen, roles: ["admin", "accountant", "supervisor"] },
-  { href: "/receivables", label: "Receivables", icon: HandCoins, roles: ["admin", "accountant", "supervisor", "head_barista"] },
-  { href: "/school", label: "School", icon: GraduationCap, roles: ["admin", "accountant", "supervisor", "head_barista"] },
-  { href: "/payroll", label: "Payroll", icon: IdCard, roles: ["admin", "accountant"] },
-  { href: "/chart-of-accounts", label: "Chart of Accounts", icon: Library, roles: ["admin", "accountant"] },
-  { href: "/reports", label: "Reports", icon: ScrollText, roles: ["admin", "accountant"] },
-  { href: "/stays", label: "Room Stays", icon: BedDouble, roles: ["admin", "supervisor", "reception", "accountant", "head_barista", "staff", "head_chef"] },
-  { href: "/settlements", label: "Settlements", icon: Landmark, roles: ["admin", "accountant", "supervisor"] },
-  { href: "/suppliers", label: "Suppliers", icon: Truck, roles: ["admin", "accountant", "supervisor", "head_chef", "head_barista"] },
-  { href: "/staff", label: "Staff", icon: CalendarCheck, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista"] },
-  { href: "/settings", label: "Settings", icon: Settings, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista", "accountant"] },
+  { group: "Today", href: "/owner", label: "Owner", icon: Gauge, roles: ["admin", "accountant", "supervisor", "head_barista"] },
+  { group: "Today", href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista", "accountant"] },
+  { group: "Today", href: "/pos", label: "POS", icon: Coffee, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista"] },
+  { group: "Today", href: "/orders", label: "Active Orders", icon: ClipboardList, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista"] },
+  { group: "Today", href: "/order-log", label: "Order Log", icon: History, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista", "accountant"] },
+  { group: "Stock & menu", href: "/menu", label: "Menu", icon: MenuSquare, roles: ["admin", "supervisor"] },
+  { group: "Stock & menu", href: "/inventory", label: "Inventory", icon: PackageSearch, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista", "accountant"] },
+  { group: "Stock & menu", href: "/tables", label: "Tables", icon: Grid2X2, roles: ["admin", "supervisor"] },
+  { group: "People & school", href: "/loyalty", label: "Loyalty", icon: Users, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista"] },
+  { group: "System", href: "/users", label: "Users", icon: UserCog, roles: ["admin"] },
+  { group: "Money", href: "/expenses", label: "Expenses", icon: Wallet, roles: ["admin", "accountant"] },
+  { group: "Today", href: "/cash-drawer", label: "Cash Drawer", icon: Banknote, roles: ["admin", "supervisor", "head_barista", "accountant"] },
+  { group: "Money", href: "/ledgers", label: "Ledgers", icon: BookOpen, roles: ["admin", "accountant", "supervisor"] },
+  { group: "Money", href: "/receivables", label: "Receivables", icon: HandCoins, roles: ["admin", "accountant", "supervisor", "head_barista"] },
+  { group: "People & school", href: "/school", label: "School", icon: GraduationCap, roles: ["admin", "accountant", "supervisor", "head_barista"] },
+  { group: "People & school", href: "/payroll", label: "Payroll", icon: IdCard, roles: ["admin", "accountant"] },
+  { group: "Money", href: "/chart-of-accounts", label: "Chart of Accounts", icon: Library, roles: ["admin", "accountant"] },
+  { group: "Money", href: "/reports", label: "Reports", icon: ScrollText, roles: ["admin", "accountant"] },
+  { group: "Today", href: "/stays", label: "Room Stays", icon: BedDouble, roles: ["admin", "supervisor", "reception", "accountant", "head_barista", "staff", "head_chef"] },
+  { group: "Money", href: "/settlements", label: "Settlements", icon: Landmark, roles: ["admin", "accountant", "supervisor"] },
+  { group: "Stock & menu", href: "/suppliers", label: "Suppliers", icon: Truck, roles: ["admin", "accountant", "supervisor", "head_chef", "head_barista"] },
+  { group: "People & school", href: "/staff", label: "Staff", icon: CalendarCheck, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista"] },
+  { group: "System", href: "/settings", label: "Settings", icon: Settings, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista", "accountant"] },
 ];
+
+// audit 2026-11-29: the links come in groups (22 in one list for the admin was hard to scan), and the top bar names
+// the page you are on
+const GROUPS = ["Today", "Stock & menu", "Money", "People & school", "System"];
+export function pageTitle(path: string) {
+  if (path.startsWith("/stays/")) return "Room Stays";
+  if (path.startsWith("/purchases")) return "Suppliers";
+  return navItems.find(i => i.href === path)?.label ?? "LHC Cafe";
+}
+const ROLE_LABEL: Record<string, string> = { admin: "Admin", accountant: "Accountant", supervisor: "Supervisor", staff: "Staff", head_chef: "Head chef", head_barista: "Head barista", reception: "Reception" };
 
 export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [location] = useLocation();
@@ -77,44 +87,51 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
             <h1 className="text-2xl font-bold text-sidebar-primary">LHC Cafe</h1>
             <p className="text-sm text-sidebar-foreground/70">Management System</p>
           </div>
-          <Button variant="ghost" size="icon" onClick={onClose} className="text-sidebar-foreground/70 -mr-2 -mt-1">
+          <Button aria-label="Close menu" variant="ghost" size="icon" onClick={onClose} className="text-sidebar-foreground/70 -mr-2 -mt-1">
             <X className="w-5 h-5" />
           </Button>
         </div>
 
-        <nav className="flex-1 px-4 space-y-1 overflow-y-auto">
-          {navItems
-            .filter(item => item.roles.includes(role))
-            .map((item) => {
-              const isActive = location === item.href;
-              const Icon = item.icon;
-
-              return (
-                <Link key={item.href} href={item.href}>
-                  <span
-                    onClick={onClose}
-                    className={cn(
-                      "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors cursor-pointer",
-                      isActive
-                        ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                        : "text-sidebar-foreground/80 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
-                    )}
-                  >
-                    <Icon className="w-4 h-4" />
-                    {item.label}
-                  </span>
-                </Link>
-              );
-            })}
+        <nav aria-label="Main" className="flex-1 px-4 overflow-y-auto">
+          {GROUPS.map(group => {
+            const items = navItems.filter(item => item.group === group && item.roles.includes(role));
+            if (!items.length) return null;
+            return (
+              <div key={group} className="pb-2">
+                <p className="px-3 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-sidebar-foreground/50">{group}</p>
+                {items.map((item) => {
+                  const isActive = location === item.href;
+                  const Icon = item.icon;
+                  return (
+                    <Link key={item.href} href={item.href}>
+                      <span
+                        onClick={onClose}
+                        aria-current={isActive ? "page" : undefined}
+                        className={cn(
+                          "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors cursor-pointer",
+                          isActive
+                            ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                            : "text-sidebar-foreground/80 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
+                        )}
+                      >
+                        <Icon className="w-4 h-4" />
+                        {item.label}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            );
+          })}
         </nav>
 
         <div className="p-4 border-t border-sidebar-border bg-sidebar-accent/20">
           <div className="flex items-center justify-between">
             <div className="flex flex-col">
               <span className="text-sm font-medium">{user.username}</span>
-              <span className="text-xs text-sidebar-foreground/60 capitalize">{user.role}</span>
+              <span className="text-xs text-sidebar-foreground/60">{ROLE_LABEL[user.role as string] ?? user.role}</span>
             </div>
-            <Button variant="ghost" size="icon" onClick={() => logout()} className="text-sidebar-foreground/80 hover:text-destructive">
+            <Button aria-label="Log out" variant="ghost" size="icon" onClick={() => logout()} className="text-sidebar-foreground/80 hover:text-destructive">
               <LogOut className="w-4 h-4" />
             </Button>
           </div>

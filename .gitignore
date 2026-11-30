@@ -55,3 +55,7 @@ Thumbs.db
 artifacts/*/.env
 attached_assets/
 artifacts/api-server/uploads/
+
+# local audit tools (zzDevServer, routeSweep) write these
+artifacts/api-server/dev-tokens.json
+artifacts/api-server/route-sweep*.json

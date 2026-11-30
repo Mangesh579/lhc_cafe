@@ -451,7 +451,7 @@ function ComponentsDialog({ item, inventory, open, onClose, onSaved, canEdit }: 
                   <span className="flex-1 text-sm font-medium truncate">{child?.name ?? `#${r.childItemId}`}</span>
                   <Input type="number" value={r.quantity} disabled={!canEdit} onChange={e => setRows(prev => prev.map((x, i) => i === idx ? { ...x, quantity: e.target.value } : x))} className="w-24 h-8" />
                   <span className="text-xs text-muted-foreground w-12">{child?.unit}</span>
-                  {canEdit && <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => setRows(prev => prev.filter((_, i) => i !== idx))}><Trash2 className="w-3.5 h-3.5" /></Button>}
+                  {canEdit && <Button aria-label="Delete" variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => setRows(prev => prev.filter((_, i) => i !== idx))}><Trash2 className="w-3.5 h-3.5" /></Button>}
                 </div>
               );
             })}
@@ -995,11 +995,11 @@ export default function Inventory() {
                               <RefreshCw className="w-3 h-3" /> {role === "admin" ? "Adjust" : "Request change"}
                             </Button>
                             {(role === "admin" || role === "accountant") && (compMap[item.id] ?? []).length === 0 && (
-                              <Button variant="ghost" size="icon" onClick={() => setLocation(`/purchases/new?item=${item.id}`)} title="Enter a purchase bill"><ShoppingCart className="w-4 h-4 text-muted-foreground" /></Button>
+                              <Button aria-label="Buy more" variant="ghost" size="icon" onClick={() => setLocation(`/purchases/new?item=${item.id}`)} title="Enter a purchase bill"><ShoppingCart className="w-4 h-4 text-muted-foreground" /></Button>
                             )}
-                            <Button variant="ghost" size="icon" onClick={() => setCompDialog({ open: true, item })} title="Components (what this ingredient is made of)"><Layers className="w-4 h-4 text-muted-foreground" /></Button>
-                            <Button variant="ghost" size="icon" onClick={() => setIngDialog({ open: true, item })} disabled={!canWriteIngredient} title={!canWriteIngredient ? noWritePermissionMsg(ingredientDept) : undefined}><Edit2 className="w-4 h-4 text-muted-foreground" /></Button>
-                            <Button variant="ghost" size="icon" onClick={() => handleDeleteIngredient(item.id, item.name)} disabled={role !== "admin"} title={role !== "admin" ? "Only an admin can delete items" : undefined}><Trash2 className="w-4 h-4 text-destructive" /></Button>
+                            <Button aria-label="Ingredient components" variant="ghost" size="icon" onClick={() => setCompDialog({ open: true, item })} title="Components (what this ingredient is made of)"><Layers className="w-4 h-4 text-muted-foreground" /></Button>
+                            <Button aria-label="Edit" variant="ghost" size="icon" onClick={() => setIngDialog({ open: true, item })} disabled={!canWriteIngredient} title={!canWriteIngredient ? noWritePermissionMsg(ingredientDept) : undefined}><Edit2 className="w-4 h-4 text-muted-foreground" /></Button>
+                            <Button aria-label="Delete" variant="ghost" size="icon" onClick={() => handleDeleteIngredient(item.id, item.name)} disabled={role !== "admin"} title={role !== "admin" ? "Only an admin can delete items" : undefined}><Trash2 className="w-4 h-4 text-destructive" /></Button>
                           </div>
                         </td>
                       </tr>
@@ -1061,8 +1061,8 @@ export default function Inventory() {
                       <td className="px-5 py-3 text-muted-foreground">{eq.purchaseDate || "—"}</td>
                       <td className="px-5 py-3 text-right">
                         <div className="flex justify-end gap-1">
-                          <Button variant="ghost" size="icon" onClick={() => setEqDialog({ open: true, eq })} disabled={!canWriteEquipment} title={!canWriteEquipment ? noWritePermissionMsg(equipmentDept) : undefined}><Edit2 className="w-4 h-4 text-muted-foreground" /></Button>
-                          <Button variant="ghost" size="icon" onClick={() => handleDeleteEquipment(eq.id)} disabled={role !== "admin"} title={role !== "admin" ? "Only an admin can delete equipment" : undefined}><Trash2 className="w-4 h-4 text-destructive" /></Button>
+                          <Button aria-label="Edit" variant="ghost" size="icon" onClick={() => setEqDialog({ open: true, eq })} disabled={!canWriteEquipment} title={!canWriteEquipment ? noWritePermissionMsg(equipmentDept) : undefined}><Edit2 className="w-4 h-4 text-muted-foreground" /></Button>
+                          <Button aria-label="Delete" variant="ghost" size="icon" onClick={() => handleDeleteEquipment(eq.id)} disabled={role !== "admin"} title={role !== "admin" ? "Only an admin can delete equipment" : undefined}><Trash2 className="w-4 h-4 text-destructive" /></Button>
                         </div>
                       </td>
                     </tr>

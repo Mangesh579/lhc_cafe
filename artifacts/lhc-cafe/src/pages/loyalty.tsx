@@ -313,7 +313,7 @@ export default function Loyalty() {
                   </td>
                   <td className="px-6 py-4 text-right">
                     {isAdmin && (
-                      <Button variant="ghost" size="icon" onClick={async () => {
+                      <Button aria-label="Points and history" variant="ghost" size="icon" onClick={async () => {
                         setAdjustCustomer(customer); setAdjustPoints(""); setAdjustReason("");
                         const API_BASE = import.meta.env.VITE_API_BASE ?? "";
                         try {
@@ -324,14 +324,14 @@ export default function Loyalty() {
                         <Sparkles className="w-4 h-4 text-muted-foreground" />
                       </Button>
                     )}
-                    <Button variant="ghost" size="icon" onClick={() => openHistory(customer)} title="Order history">
+                    <Button aria-label="History" variant="ghost" size="icon" onClick={() => openHistory(customer)} title="Order history">
                       <History className="w-4 h-4 text-muted-foreground" />
                     </Button>
-                    <Button variant="ghost" size="icon" onClick={() => openEdit(customer)}>
+                    <Button aria-label="Edit" variant="ghost" size="icon" onClick={() => openEdit(customer)}>
                       <Edit2 className="w-4 h-4 text-muted-foreground" />
                     </Button>
                     {isAdmin && (
-                      <Button variant="ghost" size="icon" onClick={() => setDeleteCustomer(customer)}>
+                      <Button aria-label="Delete" variant="ghost" size="icon" onClick={() => setDeleteCustomer(customer)}>
                         <Trash2 className="w-4 h-4 text-destructive" />
                       </Button>
                     )}

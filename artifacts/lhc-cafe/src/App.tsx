@@ -7,7 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/contexts/auth";
 import { NotificationProvider } from "@/contexts/notifications";
 import NotFound from "@/pages/not-found";
-import { Sidebar } from "@/components/layout/Sidebar";
+import { Sidebar, pageTitle } from "@/components/layout/Sidebar";
 import { Button } from "@/components/ui/button";
 import { Menu } from "lucide-react";
 import Staff from "@/pages/staff";
@@ -42,6 +42,7 @@ import PublicOrder from "@/pages/public-order";
 
 function AppLayout({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
+  const [location] = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   if (!user) return null; // Will redirect to login
 
@@ -51,10 +52,12 @@ function AppLayout({ children }: { children: React.ReactNode }) {
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top bar with hamburger trigger — shown on every screen size */}
         <div className="flex items-center gap-3 px-4 h-14 border-b bg-card shrink-0">
-          <Button variant="ghost" size="icon" onClick={() => setSidebarOpen(true)}>
+          <Button aria-label="Open menu" variant="ghost" size="icon" onClick={() => setSidebarOpen(true)}>
             <Menu className="w-5 h-5" />
           </Button>
-          <span className="font-semibold text-sm">LHC Cafe</span>
+          <span className="text-xs text-muted-foreground hidden sm:inline">LHC Cafe</span>
+          <span className="text-xs text-muted-foreground hidden sm:inline" aria-hidden="true">/</span>
+          <h2 className="font-semibold text-sm">{pageTitle(location)}</h2>
         </div>
         <main className="flex-1 overflow-y-auto">
           {children}
