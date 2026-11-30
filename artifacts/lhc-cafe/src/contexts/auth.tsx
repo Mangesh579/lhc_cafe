@@ -42,7 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(getValidToken);
   const [, setLocation] = useLocation();
 
-  const { data: user, isLoading: isUserLoading, isError } = useGetMe({
+  const { data: user, isLoading: isUserLoading, isError, error: meError } = useGetMe({
     query: {
       queryKey: ["auth", "me"],
       enabled: !!token,
@@ -66,10 +66,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // change), log out immediately instead of leaving the app in a broken
   // half-authenticated state with a stale token and no user data.
   useEffect(() => {
-    if (isError && token) {
+    // audit 2026-11-29: only a rejected session logs out (401). A busy server (429), a restart during a deploy or a
+    // network blip used to log everyone out; those now retry on the next check.
+    const status = (meError as any)?.status ?? (meError as any)?.response?.status;
+    if (isError && token && status === 401) {
       doLogout(true);
     }
-  }, [isError, token, doLogout]);
+  }, [isError, token, doLogout, meError]);
 
   const login = async (data: LoginInput) => {
     const result = await loginMutation.mutateAsync({ data });

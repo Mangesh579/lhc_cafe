@@ -74,9 +74,9 @@ export default function CashDrawer() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <h1 className="text-2xl md:text-3xl font-serif font-bold">Cash Drawer</h1>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="icon" className="h-9 w-9" onClick={() => shift(-1)}><ChevronLeft className="w-4 h-4" /></Button>
+          <Button aria-label="Previous" variant="outline" size="icon" className="h-9 w-9" onClick={() => shift(-1)}><ChevronLeft className="w-4 h-4" /></Button>
           <Input type="date" className="h-9 w-40" value={date} onChange={e => e.target.value && setDate(e.target.value)} />
-          <Button variant="outline" size="icon" className="h-9 w-9" onClick={() => shift(1)}><ChevronRight className="w-4 h-4" /></Button>
+          <Button aria-label="Next" variant="outline" size="icon" className="h-9 w-9" onClick={() => shift(1)}><ChevronRight className="w-4 h-4" /></Button>
         </div>
       </div>
 

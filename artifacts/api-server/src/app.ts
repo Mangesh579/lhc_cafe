@@ -10,6 +10,17 @@ import { logger } from "./lib/logger";
 
 const app: Express = express();
 app.set("trust proxy", 1);
+// audit 2026-11-29: no "X-Powered-By: Express", and the standard headers for a JSON API (it is never framed, never
+// sniffed, and sends no referrer). HSTS matters only over HTTPS, which Cloudflare provides in production.
+app.disable("x-powered-by");
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+  res.setHeader("Strict-Transport-Security", "max-age=15552000; includeSubDomains");
+  next();
+});
 
 app.use(
   pinoHttp({
@@ -56,5 +67,15 @@ app.use("/api", generalRateLimiter);
 // step 8: any successful change clears the owner view's slower figures (the next refresh rebuilds them)
 app.use("/api", (req, res, next) => { if (req.method !== "GET") res.on("finish", () => { if (res.statusCode < 400) clearOwnerCache(); }); next(); });
 app.use("/api", router);
+
+// audit 2026-11-29: an unexpected error answers JSON with no stack trace (Express's own page shows the stack unless
+// NODE_ENV is production); the real error goes to the log
+app.use((err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  const given = Number(err?.status ?? err?.statusCode);
+  const status = err?.message === "Not allowed by CORS" ? 403 : given >= 400 && given < 500 ? given : 500;
+  if (status >= 500) logger.error({ err, url: req.url?.split("?")[0], method: req.method }, "unhandled error");
+  if (res.headersSent) { res.end(); return; }
+  res.status(status).json({ error: status >= 500 ? "Something went wrong. Please try again." : status === 403 ? "Not allowed" : (err?.expose && err?.message) || "Bad request" });
+});
 
 export default app;

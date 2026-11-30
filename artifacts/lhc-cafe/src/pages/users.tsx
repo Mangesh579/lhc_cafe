@@ -131,8 +131,11 @@ export default function Users() {
     if (!deleteUser) return;
     if (deleteUser.id === currentUser?.id) { toast({ title: "Cannot delete your own account", variant: "destructive" }); setDeleteUser(null); return; }
     try {
-      await fetch(`${import.meta.env.VITE_API_BASE ?? ""}/api/auth/users/${deleteUser.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}` } });
-      toast({ title: "User deleted" }); setDeleteUser(null); await loadUsers();
+      const r = await fetch(`${import.meta.env.VITE_API_BASE ?? ""}/api/auth/users/${deleteUser.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}` } });
+      // audit 2026-11-29: a refusal (the last admin) used to show "User deleted"; a login with attendance history is disabled
+      const d = r.status === 204 ? null : await r.json().catch(() => null);
+      if (!r.ok) { toast({ title: d?.error ?? "Failed to delete user", variant: "destructive" }); setDeleteUser(null); return; }
+      toast({ title: d?.disabled ? "User disabled" : "User deleted", description: d?.message }); setDeleteUser(null); await loadUsers();
     } catch { toast({ title: "Failed to delete user", variant: "destructive" }); }
   };
 
@@ -175,8 +178,8 @@ export default function Users() {
                       <Button variant="outline" size="sm" className="gap-1" onClick={() => setResetDialog({ open: true, user })}>
                         <KeyRound className="w-3 h-3" /> Reset PW
                       </Button>
-                      <Button variant="ghost" size="icon" onClick={() => setUserDialog({ open: true, user })}><Edit2 className="w-4 h-4 text-muted-foreground" /></Button>
-                      <Button variant="ghost" size="icon" onClick={() => setDeleteUser(user)} disabled={user.id === currentUser?.id}><Trash2 className="w-4 h-4 text-destructive" /></Button>
+                      <Button aria-label="Edit" variant="ghost" size="icon" onClick={() => setUserDialog({ open: true, user })}><Edit2 className="w-4 h-4 text-muted-foreground" /></Button>
+                      <Button aria-label="Delete" variant="ghost" size="icon" onClick={() => setDeleteUser(user)} disabled={user.id === currentUser?.id}><Trash2 className="w-4 h-4 text-destructive" /></Button>
                     </div>
                   </td>
                 </tr>

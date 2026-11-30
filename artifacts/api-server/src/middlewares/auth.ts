@@ -37,7 +37,10 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
     return;
   }
 
-  req.user = { id: payload.id, username: payload.username, role: payload.role };
+  // audit 2026-11-29: the role and name come from the database, so a demoted or disabled user loses the old powers
+  // at once (the token's copy could be up to 8 hours old)
+  if (dbUser.role === "disabled") { res.status(401).json({ error: "This login is disabled." }); return; }
+  req.user = { id: dbUser.id, username: dbUser.username, role: dbUser.role };
   next();
 }
 

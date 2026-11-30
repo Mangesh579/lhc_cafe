@@ -237,9 +237,9 @@ function AttendanceCalendar({
       {/* Calendar header */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="icon" className="h-8 w-8" onClick={prevMonth}><ChevronLeft className="w-4 h-4" /></Button>
+          <Button variant="outline" size="icon" className="h-8 w-8" onClick={prevMonth} aria-label="Previous"><ChevronLeft className="w-4 h-4" /></Button>
           <span className="font-semibold text-base min-w-40 text-center">{monthLabel}</span>
-          <Button variant="outline" size="icon" className="h-8 w-8" onClick={nextMonth}><ChevronRight className="w-4 h-4" /></Button>
+          <Button variant="outline" size="icon" className="h-8 w-8" onClick={nextMonth} aria-label="Next"><ChevronRight className="w-4 h-4" /></Button>
           <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setViewMonth(new Date(now.getFullYear(), now.getMonth(), 1))}>Today</Button>
         </div>
         {/* AD / BS toggle */}

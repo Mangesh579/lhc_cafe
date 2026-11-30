@@ -52,7 +52,7 @@ export default function ChartOfAccounts() {
       <div className="flex items-start justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl md:text-3xl font-serif font-bold">Chart of Accounts</h1>
-          <p className="text-sm text-muted-foreground">Double-entry ledger (step 3a). Daily posting from bills, receipts and purchases comes in 3b and 3c.</p>
+          <p className="text-sm text-muted-foreground">The accounts, the daily posting of every bill, receipt and payment, the month close and the taxes.</p>
         </div>
         <SettingsCard settings={settings} isAdmin={isAdmin} onSaved={load} />
       </div>

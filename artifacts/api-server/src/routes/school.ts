@@ -20,6 +20,8 @@ const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "
 const userOf = (req: AuthRequest) => req.user?.username ?? "user";
 const idOf = (raw: string | string[]) => parseInt(Array.isArray(raw) ? raw[0] : raw, 10);
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
+// audit 2026-11-29: Number(missing) is NaN, and NaN in a query crashed the route; 0 matches nothing (a clean 400)
+const idOrZero = (v: unknown) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : 0; };
 function can(req: AuthRequest, res: Response, roles: string[], msg = "The school pages are for the admin, the accountant, supervisors and the head barista."): boolean {
   if (roles.includes(roleOf(req))) return true;
   res.status(403).json({ error: msg }); return false;
@@ -84,7 +86,7 @@ router.get("/school/batches", authenticate, async (req: AuthRequest, res: Respon
 
 router.post("/school/batches", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, SCHOOL_SETUP, "Only the admin or the head barista can open batches.")) return;
-  const [c] = await db.select().from(coursesTable).where(eq(coursesTable.id, Number(req.body?.courseId)));
+  const [c] = await db.select().from(coursesTable).where(eq(coursesTable.id, idOrZero(req.body?.courseId)));
   if (!c || !c.active) { res.status(400).json({ error: "Choose an active course." }); return; }
   const v = validateBatch(req.body, c.lengthDays);
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
@@ -178,7 +180,7 @@ router.post("/school/enrolments", authenticate, async (req: AuthRequest, res: Re
   const user = userOf(req);
   try {
     const out = await db.transaction(async (tx) => {
-      const [batch] = await tx.select().from(courseBatchesTable).where(eq(courseBatchesTable.id, Number(b.batchId)));
+      const [batch] = await tx.select().from(courseBatchesTable).where(eq(courseBatchesTable.id, idOrZero(b.batchId)));
       if (!batch || batch.status === "cancelled" || batch.status === "finished") throw new SchoolError(400, "Choose a batch that is planned or running.");
       const [course] = await tx.select().from(coursesTable).where(eq(coursesTable.id, batch.courseId));
       if (!course || !course.active) throw new SchoolError(400, "The batch's course is not active.");

@@ -12,7 +12,8 @@ const ADMIN_EMAIL = process.env.ADMIN_ALERT_EMAIL;
 // query param instead of JWT since cron services can't easily send auth headers.
 router.get("/alerts/low-stock-check", async (req, res): Promise<void> => {
   const { secret } = req.query;
-  if (secret !== process.env.CRON_SECRET) {
+  // audit 2026-11-29: with CRON_SECRET unset, undefined === undefined let anyone trigger the email
+  if (!process.env.CRON_SECRET || secret !== process.env.CRON_SECRET) {
     res.status(403).json({ error: "Forbidden" });
     return;
   }

@@ -140,10 +140,10 @@ export default function Tables() {
                   {table.name && <span className="block text-xs text-sidebar-foreground/50">Table {table.tableNumber}</span>}
                 </div>
                 <div className="flex items-center gap-1">
-                  <Button variant="ghost" size="icon" className="h-8 w-8 text-sidebar-foreground/50 hover:text-foreground" onClick={() => { setRenameTable(table); setRenameValue(table.name || ""); }}>
+                  <Button aria-label="Edit" variant="ghost" size="icon" className="h-8 w-8 text-sidebar-foreground/50 hover:text-foreground" onClick={() => { setRenameTable(table); setRenameValue(table.name || ""); }}>
                     <Edit2 className="w-4 h-4" />
                   </Button>
-                  <Button variant="ghost" size="icon" className="h-8 w-8 text-sidebar-foreground/50 hover:text-destructive" onClick={() => handleDelete(table.id)}>
+                  <Button aria-label="Delete" variant="ghost" size="icon" className="h-8 w-8 text-sidebar-foreground/50 hover:text-destructive" onClick={() => handleDelete(table.id)}>
                     <Trash2 className="w-4 h-4" />
                   </Button>
                 </div>

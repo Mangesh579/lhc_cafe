@@ -3,7 +3,7 @@ import { db, ordersTable, menuItemsTable, inventoryItemsTable, loyaltyCustomersT
 import { eq, gte, lte, and, sql, desc, count, sum, notInArray } from "drizzle-orm";
 import { authenticate } from "../middlewares/auth";
 import { accountSalesInRange } from "../lib/accountSales";
-import { creditNotesBetween, reissuedOrderIds, reducesSales, nepalDay, dayRangeUtc, addDays } from "../lib/ledgerData";
+import { creditNotesBetween, reissuedOrderIds, reducesSales, nepalDay, dayRangeUtc, addDays, paidOrdersBetween, collectionsByDay } from "../lib/ledgerData";
 
 const router = Router();
 
@@ -18,48 +18,31 @@ async function creditNotesTotal(from: Date, to: Date) {
   return (await creditNotesBetween(dayStr(from), dayStr(to))).filter(reducesSales).reduce((s, n) => s + n.total, 0);
 }
 
+// audit 2026-11-29: today's sales, orders and the week come from the paid bills of each Nepal day (the Collections
+// arithmetic, as the ledgers and the Owner page use: split bills per mode, credit notes off, re-issues once). Counting
+// orders with the kitchen status "completed" left out every bill paid at the till while its order was still open.
+async function salesByNepalDay(fromDay: string, toDay: string) {
+  const orders = await paidOrdersBetween(dayRangeUtc(fromDay).from, dayRangeUtc(toDay).to);
+  const rows = collectionsByDay(orders, [], { notes: await creditNotesBetween(fromDay, toDay), reissued: await reissuedOrderIds() });
+  return new Map(rows.map(r => [r.day, r]));
+}
+
 router.get("/dashboard/stats", authenticate, async (_req, res): Promise<void> => {
   const nd = nepalDay(new Date());
-  const today = dayRangeUtc(nd).from;
-  const todayEnd = dayRangeUtc(nd).to;
-  const weekStart = dayRangeUtc(addDays(nd, -7)).from;
-
-  const skipReissued = await notReissued();
-  const [todayStats] = await db
-    .select({
-      totalSales: sql<number>`COALESCE(SUM(CAST(${ordersTable.totalAmount} AS NUMERIC)), 0)`,
-      orderCount: sql<number>`COUNT(*)`,
-    })
-    .from(ordersTable)
-    .where(and(gte(ordersTable.createdAt, today), lte(ordersTable.createdAt, todayEnd), eq(ordersTable.orderStatus, "completed"), eq(ordersTable.isNc, false), eq(ordersTable.accountBill, false), skipReissued));
+  const byDay = await salesByNepalDay(addDays(nd, -7), nd);
+  const t = byDay.get(nd);
+  const todaySales = t?.netSales ?? 0, todayOrders = t?.orders ?? 0;
+  const week = [...byDay.values()];
+  const weekSales = Math.round(week.reduce((s, r) => s + r.netSales, 0) * 100) / 100;
 
   const [pendingCount] = await db
     .select({ count: sql<number>`COUNT(*)` })
     .from(ordersTable)
     .where(sql`${ordersTable.orderStatus} IN ('pending', 'preparing', 'ready')`);
-
-  const [weekStats] = await db
-    .select({ total: sql<number>`COALESCE(SUM(CAST(${ordersTable.totalAmount} AS NUMERIC)), 0)` })
-    .from(ordersTable)
-    .where(and(gte(ordersTable.createdAt, weekStart), eq(ordersTable.orderStatus, "completed"), eq(ordersTable.isNc, false), eq(ordersTable.accountBill, false), skipReissued));
-
   const [menuCount] = await db.select({ count: sql<number>`COUNT(*)` }).from(menuItemsTable);
-
   const [loyaltyCount] = await db.select({ count: sql<number>`COUNT(*)` }).from(loyaltyCustomersTable);
-
   const allInventory = await db.select().from(inventoryItemsTable);
-  const lowStockCount = allInventory.filter(i => {
-    if (!i.minStockLevel) return false;
-    return parseFloat(String(i.currentStock)) < parseFloat(String(i.minStockLevel));
-  }).length;
-
-  const acctToday = await accountSalesInRange(today, todayEnd);
-  const acctWeek = await accountSalesInRange(weekStart, todayEnd);
-  const todayCreditNotes = await creditNotesTotal(today, todayEnd);
-  const weekCreditNotes = await creditNotesTotal(weekStart, todayEnd);
-  const todaySales = Number(todayStats?.totalSales ?? 0) + acctToday.sales - todayCreditNotes;
-  const todayOrders = Number(todayStats?.orderCount ?? 0) + acctToday.kots;
-  const weekSales = Number(weekStats?.total ?? 0) + acctWeek.sales - weekCreditNotes;
+  const lowStockCount = allInventory.filter(i => i.minStockLevel && parseFloat(String(i.currentStock)) < parseFloat(String(i.minStockLevel))).length;
 
   res.json({
     todaySales,
@@ -69,7 +52,7 @@ router.get("/dashboard/stats", authenticate, async (_req, res): Promise<void> =>
     totalMenuItems: Number(menuCount?.count ?? 0),
     activeCustomers: Number(loyaltyCount?.count ?? 0),
     weekSales,
-    todayCreditNotes, weekCreditNotes,
+    todayCreditNotes: t?.creditNotes ?? 0, weekCreditNotes: Math.round(week.reduce((s, r) => s + r.creditNotes, 0) * 100) / 100,
     avgOrderValue: todayOrders > 0 ? todaySales / todayOrders : 0,
   });
 });
@@ -100,28 +83,13 @@ router.get("/dashboard/activity", authenticate, async (req, res): Promise<void> 
 });
 
 router.get("/dashboard/sales-by-day", authenticate, async (req, res): Promise<void> => {
-  const days = req.query.days ? parseInt(req.query.days as string, 10) : 7;
+  const days = Math.min(Math.max(parseInt(String(req.query.days ?? "7"), 10) || 7, 1), 92);
+  const nd = nepalDay(new Date());
+  const byDay = await salesByNepalDay(addDays(nd, -(days - 1)), nd);
   const results = [];
-  const skipReissued = await notReissued();
   for (let i = days - 1; i >= 0; i--) {
-    const nd = addDays(nepalDay(new Date()), -i);
-    const date = dayRangeUtc(nd).from;
-    const dateEnd = dayRangeUtc(nd).to;
-    const [stats] = await db
-      .select({
-        total: sql<number>`COALESCE(SUM(CAST(${ordersTable.totalAmount} AS NUMERIC)), 0)`,
-        orderCount: sql<number>`COUNT(*)`,
-      })
-      .from(ordersTable)
-      .where(and(gte(ordersTable.createdAt, date), lte(ordersTable.createdAt, dateEnd), eq(ordersTable.orderStatus, "completed"), eq(ordersTable.isNc, false), eq(ordersTable.accountBill, false), skipReissued));
-    const acct = await accountSalesInRange(date, dateEnd);
-    const creditNotes = await creditNotesTotal(date, dateEnd);
-    results.push({
-      date: nd,
-      sales: Number(stats?.total ?? 0) + acct.sales - creditNotes,
-      creditNotes,
-      orders: Number(stats?.orderCount ?? 0) + acct.kots,
-    });
+    const d = addDays(nd, -i), r = byDay.get(d);
+    results.push({ date: d, sales: r?.netSales ?? 0, creditNotes: r?.creditNotes ?? 0, orders: r?.orders ?? 0 });
   }
   res.json(results);
 });

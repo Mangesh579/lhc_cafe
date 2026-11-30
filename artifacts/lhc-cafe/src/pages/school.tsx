@@ -277,7 +277,7 @@ export default function School() {
   const canAdmit = role === "admin" || role === "supervisor" || role === "head_barista";
   return (
     <div className="p-4 md:p-6 space-y-4">
-      <div><h1 className="text-2xl font-semibold">Barista School</h1>
+      <div><h1 className="text-3xl font-serif font-bold">Barista School</h1>
         <p className="text-sm text-muted-foreground">Courses, batches and admissions. One fee invoice per admission; the instalments are due dates. Fees are paid in Receivables (Record receipt).</p></div>
       <Tabs defaultValue="students">
         <TabsList className="flex-wrap h-auto">

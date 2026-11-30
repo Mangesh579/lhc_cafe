@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { checkOrderItems } from "../lib/orderItems";
 import { db, orderPaymentsTable, ordersTable, orderItemsTable, menuItemsTable, inventoryItemsTable, inventoryLogsTable, recipesTable, loyaltyCustomersTable, cafeTablesTable, tableSessionsTable, loyaltyRedemptionsTable, orderCorrectionsTable, billPrintLogsTable, invoiceSequencesTable, wasteLogsTable, orderKotCancellationsTable, roomStaysTable, creditNotesTable } from "@workspace/db";
 import { eq, and, gte, lte, desc, sql, inArray } from "drizzle-orm";
 import { authenticate, requireAdmin } from "../middlewares/auth";
@@ -253,12 +254,13 @@ router.post("/orders", authenticate, async (req, res): Promise<void> => {
   const { tableId, paymentMethod, loyaltyCustomerId, notes, items, discountAmount, backdatedAt, isNc, ncPersonName, ncReason } = req.body;
   // Step 3d: a backdated order cannot land in a locked day
   if (backdatedAt && !(await lockGuard(res, nepalDay(new Date(backdatedAt)), "A backdated order"))) return;
-  if (!items?.length) { res.status(400).json({ error: "Order must have at least one item" }); return; }
+  const checked = checkOrderItems(items);
+  if ("error" in checked) { res.status(400).json({ error: checked.error }); return; }
   if (isNc && !ncPersonName?.trim()) { res.status(400).json({ error: "Person name is required for Not Chargeable orders" }); return; }
 
   let totalAmount = 0;
   const resolvedItems: Array<{ menuItemId: number; quantity: number; unitPrice: number; subtotal: number; notes?: string }> = [];
-  for (const item of items) {
+  for (const item of checked.items) {
     const [menuItem] = await db.select().from(menuItemsTable).where(eq(menuItemsTable.id, item.menuItemId));
     if (!menuItem) { res.status(400).json({ error: `Menu item ${item.menuItemId} not found` }); return; }
     const unitPrice = parseFloat(String(menuItem.price));

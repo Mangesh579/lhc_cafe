@@ -448,7 +448,10 @@ router.get("/gl/months", authenticate, async (req: AuthRequest, res: Response): 
 });
 router.get("/gl/months/:y/:m", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res)) return;
-  await run(res, () => reviewMonth(idOf(req.params.y), idOf(req.params.m)));
+  const y = idOf(req.params.y), m = idOf(req.params.m);
+  // audit 2026-11-29: an impossible month crashed the BS date conversion (500); the converter covers 2000 to 2090 BS
+  if (!(y >= 2070 && y <= 2090 && m >= 1 && m <= 12)) { res.status(400).json({ error: "Choose a BS month, like 2083/9." }); return; }
+  await run(res, () => reviewMonth(y, m));
 });
 // The accountant closes the month (the admin may too); only the admin reopens it
 router.post("/gl/months/:y/:m/close", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {

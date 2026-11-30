@@ -4,6 +4,9 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts"],
     environment: "node",
+    // audit 2026-11-29: posting tests on the in-memory database took just over 5 s when the suite ran in parallel (tds5b,
+    // tds5c); 20 s keeps a real hang visible without failing on a busy machine
+    testTimeout: 20000,
     env: {
       // lib/ledgerData.ts imports @workspace/db, which needs a DATABASE_URL to load. This address is never
       // connected to: pure tests do not touch a database, and route tests swap in an in-memory PGlite database.

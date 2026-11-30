@@ -1,4 +1,5 @@
 import { QR_ACCOUNT_RETIRED_MSG } from "../lib/monthlyRetired";
+import { checkOrderItems } from "../lib/orderItems";
 import { Router } from "express";
 import { db, menuItemsTable, menuCategoriesTable, ordersTable, orderItemsTable, cafeTablesTable, tableSessionsTable, recipesTable, inventoryItemsTable, inventoryLogsTable, bestsellerCacheTable, loyaltyEmailVerificationsTable, loyaltyCustomersTable, loyaltyRedemptionsTable, tableRequestsTable, orderKotCancellationsTable } from "@workspace/db";
 import { eq, and, gte, desc, sql } from "drizzle-orm";
@@ -347,17 +348,20 @@ router.post("/order", requireCafeWifi, publicOrderRateLimiter, async (req, res):
       return;
     }
 
+    const checked = checkOrderItems(items);
+    if ("error" in checked) { res.status(400).json({ error: checked.error }); return; }
     let totalAmount = 0;
     const resolvedItems: Array<{ menuItemId: number; quantity: number; unitPrice: number; subtotal: number; notes?: string }> = [];
 
-    for (const item of items) {
+    for (const item of checked.items) {
       const [menuItem] = await db.select().from(menuItemsTable).where(eq(menuItemsTable.id, item.menuItemId)).limit(1);
-      if (!menuItem) continue;
+      if (!menuItem || !menuItem.isAvailable) continue; // a phone may still show an item taken off the menu
       const unitPrice = parseFloat(String(menuItem.price));
       const subtotal = unitPrice * item.quantity;
       totalAmount += subtotal;
       resolvedItems.push({ menuItemId: item.menuItemId, quantity: item.quantity, unitPrice, subtotal, notes: item.notes });
     }
+    if (!resolvedItems.length) { res.status(400).json({ error: "None of these items is on the menu any more. Please refresh the menu." }); return; }
 
     // ── Place each order only once: a repeated request id returns the order already made ──
     const requestId: string | undefined = typeof req.body.requestId === "string" && req.body.requestId.length >= 8 ? req.body.requestId.slice(0, 80) : undefined;

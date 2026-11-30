@@ -48,7 +48,10 @@ export default function ProfitTodayCard() {
             <div className="flex flex-wrap items-end gap-x-10 gap-y-2">
               <div>
                 <p className="text-xs text-muted-foreground">Net profit (after ingredients, operating costs and overhead)</p>
-                <p className={`text-3xl font-bold ${d.net.profit >= 0 ? "text-green-700" : "text-red-600"}`}>{money(d.net.profit)}</p>
+                {/* audit 2026-11-29: with every paid order left out (no costs set up yet), "Rs. 0" in green read as "nothing earned" */}
+                {d.net.orders === 0 && d.net.excludedOrders > 0
+                  ? <p className="text-3xl font-bold text-muted-foreground" title="Not enough cost data yet">—<span className="block text-xs font-normal">Not worked out yet: see the note below</span></p>
+                  : <p className={`text-3xl font-bold ${d.net.profit >= 0 ? "text-green-700" : "text-red-600"}`}>{money(d.net.profit)}</p>}
                 {d.net.marginPct != null && <p className="text-xs text-muted-foreground">{d.net.marginPct.toFixed(0)}% margin on {d.net.orders} fully costed order{d.net.orders === 1 ? "" : "s"}</p>}
               </div>
               <div className="text-sm">

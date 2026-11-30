@@ -29,8 +29,10 @@ function useToastRun() {
 function useMonths() {
   const [months, setMonths] = useState<any[]>([]);
   const [month, setMonth] = useState("");
-  useEffect(() => { apiJson("/gl/months").then((d: any) => { const ms = d.months ?? []; setMonths(ms); const ended = ms.filter((m: any) => m.ended); if (ms[0]) setMonth(keyOf(ended[0] ?? ms[0])); }).catch(() => {}); }, []);
-  const picker = <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">BS month</span>
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => { apiJson("/gl/months").then((d: any) => { const ms = d.months ?? []; setMonths(ms); setLoaded(true); const ended = ms.filter((m: any) => m.ended); if (ms[0]) setMonth(keyOf(ended[0] ?? ms[0])); }).catch(() => {}); }, []);
+  const none = loaded && months.length === 0;
+  const picker = none ? <p className="text-sm text-muted-foreground">No BS month yet: payrolls start with the ledger (Poush 2083). You can already add employees and their salaries.</p> : <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">BS month</span>
     <select className={select} value={month} onChange={e => setMonth(e.target.value)}>{months.map(m => <option key={keyOf(m)} value={keyOf(m)}>{m.label}</option>)}</select></label>;
   return { month, picker };
 }
@@ -80,7 +82,7 @@ function PayrollTab({ role }: { role: string }) {
       <div className="flex flex-wrap items-end justify-between gap-2">{picker}
         <div className="flex flex-wrap gap-2">{r?.list?.length > 0 && <Button size="sm" variant="outline" onClick={() => printPayslips(r)}>Print all payslips</Button>}
           {month && <DownloadButtons path={`/reports/export/payroll-register?month=${month}`} />}</div></div>
-      {!r && <p className="text-sm text-muted-foreground">Loading…</p>}
+      {!r && month && <p className="text-sm text-muted-foreground">Loading…</p>}
       {r && !r.run && <Card><CardContent className="p-3 space-y-2 text-sm">
         <p>No payroll for {r.label} yet.</p>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={festival} onChange={e => setFestival(e.target.checked)} /> Add the festival (Dashain) allowance this month</label>
@@ -298,7 +300,7 @@ export default function Payroll() {
   if (!["admin", "accountant"].includes(role)) return <p className="p-6 text-sm text-muted-foreground">Payroll is for the admin and the accountant only.</p>;
   return (
     <div className="p-4 md:p-6 space-y-4">
-      <div><h1 className="text-2xl font-semibold">Payroll</h1>
+      <div><h1 className="text-3xl font-serif font-bold">Payroll</h1>
         <p className="text-sm text-muted-foreground">One payroll per BS month, posted on its last day once approved by the admin. LHC is not in SSF: gratuity is provided for everyone.</p></div>
       <Tabs defaultValue="payroll">
         <TabsList className="flex-wrap h-auto">

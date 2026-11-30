@@ -441,6 +441,8 @@ export default function Orders() {
   };
 
   const printNcBill = (order: any) => {
+    // audit 2026-11-29: every typed value is escaped (the print frame shares the app's origin, so HTML in a name would run)
+    const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     const receiptHtml = `
       <div style="font-family:monospace;font-size:12px;padding:20px;color:black;background:white;">
         <div style="text-align:center;margin-bottom:12px;border-bottom:2px solid #1a1a1a;padding-bottom:12px;">
@@ -449,14 +451,14 @@ export default function Orders() {
           <p style="font-size:11px;">PAN/VAT No: 194139113</p>
           <p style="font-size:11px;font-weight:bold;margin-top:4px;display:inline-block;border:2px solid #1a1a1a;padding:2px 8px;">NOT CHARGEABLE</p>
         </div>
-        <p style="text-align:center;margin:6px 0;"><span style="display:inline-block;border:2px solid #000;padding:2px 12px;font-weight:bold;font-size:15px;">${order.tableNumber ? (order.tableName || `Table ${order.tableNumber}`) : "TAKEAWAY"}</span></p>
+        <p style="text-align:center;margin:6px 0;"><span style="display:inline-block;border:2px solid #000;padding:2px 12px;font-weight:bold;font-size:15px;">${order.tableNumber ? esc(order.tableName || `Table ${order.tableNumber}`) : "TAKEAWAY"}</span></p>
         <p>Order #${order.id}</p>
-        ${order.invoiceNumber ? `<p style="font-weight:bold;">Invoice No: ${order.invoiceNumber}</p>` : ""}
+        ${order.invoiceNumber ? `<p style="font-weight:bold;">Invoice No: ${esc(order.invoiceNumber)}</p>` : ""}
         <p>${new Date().toLocaleString()}</p>
-        <p style="font-weight:bold;">Issued To: ${order.ncPersonName}</p>
-        ${order.ncReason ? `<p>Reason: ${order.ncReason}</p>` : ""}
+        <p style="font-weight:bold;">Issued To: ${esc(order.ncPersonName)}</p>
+        ${order.ncReason ? `<p>Reason: ${esc(order.ncReason)}</p>` : ""}
         <div style="border-top:1px dashed #999;border-bottom:1px dashed #999;padding:8px 0;margin:8px 0;">
-          ${order.items?.map((i: any) => `<div style="display:flex;justify-content:space-between;"><span>${i.quantity}× ${i.menuItemName}</span><span>${i.ncCost != null ? "Rs. " + Number(i.ncCost).toFixed(2) : "-"}</span></div>`).join("")}
+          ${order.items?.map((i: any) => `<div style="display:flex;justify-content:space-between;"><span>${esc(i.quantity)}× ${esc(i.menuItemName)}</span><span>${i.ncCost != null ? "Rs. " + Number(i.ncCost).toFixed(2) : "-"}</span></div>`).join("")}
         </div>
         <div style="display:flex;justify-content:space-between;font-weight:bold;"><span>COST VALUE (NOT CHARGED)</span><span>Rs. ${parseFloat(order.totalAmount).toFixed(2)}</span></div>
         <div style="margin-top:28px;padding-top:16px;border-top:1px solid #999;display:flex;justify-content:space-between;font-size:11px;">

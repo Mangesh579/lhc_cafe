@@ -2992,3 +2992,117 @@ Plan: docs/specs/step8-owner-live-view.md (approved as recommended). As built: s
     - The supervisor sees none of these and no employee name.
 - **Results:** `pnpm test` 65 files, 659 tests pass; typecheck clean for api-server and lhc-cafe.
 
+## 2026-11-29 (o): Whole-system audit (security, correctness, load, accessibility), findings fixed
+- **Skills used:** ponytail-audit, security-audit, production-audit, impeccable (audit and detector).
+- **The prod-like copy:** PGlite with every migration 013 to 029, seeded through the real routes (opening balances, a course, a batch, an admission, an employee and salary, a payroll draft) and one login per role. Nothing touched production.
+- **The sweep (__tests__/routeSweep.test.ts):**
+  - every GET route (about 200) for all 7 roles: no 5xx;
+  - every write route as the admin, with an empty body and with junk: no 5xx.
+  - The per-role readable list is written only with ROUTE_SWEEP_REPORT=1.
+
+### Fixed
+1. **The role comes from the database** (middlewares/auth.ts). The token's role was used, so a demoted user kept the old powers for up to 8 hours. A role change now also logs the person out.
+2. **Menu and table set-up are admin and supervisor only, in the API** (routes/menu.ts, routes/tables.ts). Any login could change prices, delete items or edit recipes before. Marking an item sold out stays open to every role.
+3. **Order lines are checked** (lib/orderItems.ts) on the till and the QR page. A negative quantity took money off a bill, a fractional one crashed, and a non-list crashed. The QR page also refuses items taken off the menu.
+4. **The NC bill print escapes every typed value** (pages/orders.tsx). The print frame shares the app's origin, so HTML in a name could have run with the admin's session.
+5. **The cron routes need CRON_SECRET to be set** (routes/alerts.ts). With it unset, anyone could trigger the low-stock email.
+6. **Users** (routes/auth.ts):
+   - a new password needs 6 characters;
+   - roles must be real;
+   - an empty edit, or a non-text login, is a 400 (it crashed before);
+   - you cannot delete yourself or the last admin;
+   - a login with attendance history is disabled (kept) instead of deleted, because the delete cascaded its punches away.
+   - The Users page no longer says "User deleted" when the server refused.
+7. **Manual loyalty points must be a whole number** (routes/loyalty.ts). "100" + "50" made 10050 points before. The total cannot go below 0.
+8. **A sold menu item, a category with items and a table with history are kept** (deleted before, which left old bills pointing at nothing and could block posting). The table is set inactive, and the table lists show active ones only.
+9. **One JSON error handler** (app.ts): no stack trace in an error page, and the real error goes to the log. A CORS refusal is a 403.
+10. **The body check no longer refuses everyday text** (middlewares/sanitize.ts): "Phone = 9841", "Bonus = 500" and "Donation = 500" were "disallowed content". HTML event handlers are still refused.
+11. **Bad ids are a 400, not a 500:**
+    - an impossible BS month on the month review (routes/gl.ts);
+    - NaN ids on school batches and admissions, payroll payments and advances;
+    - empty or junk menu, category, recipe, loyalty and table-name edits.
+12. **The health check reaches the database** (routes/health.ts), and deploy.sh fails when it does not answer and installs with --frozen-lockfile.
+13. **Accessibility:** 34 icon-only buttons got labels (screen readers said only "button"), and pinch-zoom is allowed again (index.html had maximum-scale=1).
+14. **Test timeout:** posting tests could pass 5 s when the suite ran in parallel. The vitest default is now 20 s.
+
+### Files
+- api-server:
+  - app.ts, middlewares/auth.ts, middlewares/sanitize.ts;
+  - routes: alerts, auth, gl, health, loyalty, menu, orders, public, school, tables;
+  - lib/orderItems.ts (new), lib/payroll.ts;
+  - vitest.config.ts;
+  - __tests__/routeSweep.test.ts and __tests__/auditFixes.test.ts (new).
+- lhc-cafe: index.html, pages/orders.tsx, pages/users.tsx, and aria-labels in App.tsx, Sidebar.tsx, cash-drawer, expenses, inventory, loyalty, menu, pos, purchase-bill, staff, tables and users.
+- deploy.sh.
+
+### Migration
+- None.
+
+### Tests
+- `pnpm test`: 67 files, 673 tests pass. Typecheck clean for api-server and lhc-cafe. Both artifacts build.
+- **New:** the 2 sweep tests, and 12 audit regression tests (one per confirmed finding).
+
+### Not done (recommendations)
+- **CI:** there is no GitHub Actions workflow, so tests run only on the dev machine.
+- **Customer details by role:** staff and the head chef can read loyalty customers' phones and emails (Loyalty page). This is the owner's decision.
+- **The login token** sits in localStorage, so any future XSS could read it. An httpOnly cookie would be stronger, as a larger change.
+- **One cosmetic:** the impeccable detector flagged a side accent border on the QR page.
+
+### Not checked
+- The screens in a real browser.
+- Production data and server settings (NODE_ENV, firewall, Cloudflare).
+- Load beyond one café.
+
+## 2026-11-30 (p): Usability and security review on a running copy, every role
+- **Skills used:** impeccable (critique, audit, detector), hallmark (the design lens only, no redesign), security-audit with the web-perimeter checks, ponytail-audit, production-audit.
+- **The running copy:**
+  - __tests__/zzDevServer.test.ts runs only with DEV_SERVER=1: PGlite, every migration, a realistic café day seeded through the real routes, one login per role (password Test@12345), the API on port 3999;
+  - the Vite dev server was pointed at it;
+  - about 60 screenshots at phone (390 px) and laptop (1366 px) sizes for admin, accountant, supervisor, staff, head barista and reception, through headless Edge (no new dependency);
+  - no page scrolls sideways on a phone.
+
+### Fixed: bugs found on the screens
+1. **The Dashboard showed the wrong sales.** Rs 1,410 from 1 order against the Owner page's Rs 4,810 from 5. It counted only orders the kitchen had marked completed. It now uses the paid bills of each Nepal day (the Collections arithmetic), and so does its weekly chart.
+2. **Busy times logged staff out.** Every café device shares one public IP, and the limit was 120 requests a minute per IP: four tills on Active Orders (a refresh every 2 seconds) used it up. A 429 then logged the user out, and so did any server restart during a deploy (seen on the copy).
+   - Limits are now per login (300 a minute) and per QR table session (60), with a 3,000 a minute per-IP ceiling.
+   - The app logs out only on a real 401.
+3. **Payroll hung on "Loading…"** when there was no BS month yet (before the ledger start). It now says why, and that employees can already be added.
+
+### Fixed: usability
+4. **The sidebar's 22 links are in five groups** (Today, Stock & menu, Money, People & school, System). The current link is marked for screen readers, and roles read "Head barista", not "head_barista".
+5. **The top bar names the page you are on** (it always said "LHC Cafe").
+6. **Till cards with no photo are compact:** 10 items per phone screen instead of 4. Every card works from the keyboard (Enter or Space), and the info button has a label.
+7. **The Dashboard header** no longer runs the title over the date on a phone.
+8. **"Net profit Rs. 0" in green** when nothing could be costed now shows "—" with "Not worked out yet".
+9. **The admin's System Health panel** no longer shows a 0.5 GB "Neon free tier" bar (the database is on the server PC) or the old Render and Railway links.
+10. **Chart of Accounts** dropped a stale developer note ("step 3a … comes in 3b and 3c").
+11. **School, Payroll and Owner** use the same page title style as the other pages.
+
+### Fixed: security
+12. **Standard security headers on every API answer:** nosniff, no framing, no referrer, a CSP of default-src 'none' and HSTS. No "X-Powered-By: Express".
+13. **The frontend (vercel.json)** cannot be framed (clickjacking), and sends nosniff, a referrer policy and a permissions policy.
+14. **vercel.json's /api fallback** pointed at an old Railway address. If VITE_API_BASE were ever missing, logins would have gone to an abandoned host. It now points at api.sulimhadurbar.com.
+15. **The login lockout** is per username from one network (5 failures in 15 minutes), plus 30 per IP. Before, five wrong passwords by anyone in the café locked everyone out.
+
+### Files
+- api-server:
+  - app.ts, middlewares/rateLimit.ts, routes/auth.ts, routes/dashboard.ts;
+  - tests: __tests__/auditFixes.test.ts (+3 tests) and __tests__/zzDevServer.test.ts (new; skipped in pnpm test).
+- lhc-cafe:
+  - vercel.json, App.tsx, contexts/auth.tsx, components/layout/Sidebar.tsx, components/ProfitTodayCard.tsx;
+  - pages: dashboard, pos, payroll, school, owner, chart-of-accounts.
+- .gitignore (the local audit outputs).
+
+### Migration
+- None.
+
+### Tests
+- `pnpm test`: 67 files, 676 tests pass (the dev-server harness is skipped).
+- Typecheck clean for api-server and lhc-cafe. Both artifacts build.
+
+### Recommendations, not done
+- **Dates:** tables show AD dates (2026-11-29) while the Owner page shows BS. Showing BS beside AD on the main lists would suit staff better, but it touches many screens.
+- **Passwords:** the minimum is 6 characters. Raise it to 8 or more and ask the admin to reset the weak ones.
+- **The login token** in localStorage: an httpOnly cookie would be stronger (a larger change).
+- **CI:** no GitHub Actions workflow yet.
+

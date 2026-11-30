@@ -269,22 +269,24 @@ export default function POS() {
       <ScrollArea className="flex-1 min-h-0 bg-muted/20 border rounded-lg p-4">
         <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
           {filteredItems.map(item => (
-            <Card key={item.id} className="cursor-pointer hover:shadow-md transition-all active:scale-95 border-border/50 overflow-hidden" onClick={() => addToCart(item)}>
-              <div className="h-28 w-full bg-muted/60 flex items-center justify-center relative">
-                {item.imageUrl ? (
-                  <img src={item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
-                ) : (
-                  <Coffee className="w-10 h-10 text-muted-foreground/30" />
-                )}
-                <button
-                  className="absolute top-1 right-1 p-1 rounded-full bg-white/80 hover:bg-white shadow-sm"
-                  onClick={(e) => { e.stopPropagation(); setInfoItemId(item.id); }}
-                >
-                  <Info className="w-3.5 h-3.5 text-muted-foreground" />
-                </button>
-              </div>
+            // audit 2026-11-29: with no photo the card is compact (twice as many items fit on a phone) and every card works
+            // from the keyboard too
+            <Card key={item.id} role="button" tabIndex={0} aria-label={`Add ${item.name}, Rs. ${item.price}`}
+              className="cursor-pointer hover:shadow-md transition-all active:scale-95 border-border/50 overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              onClick={() => addToCart(item)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); addToCart(item); } }}>
+              {item.imageUrl && (
+                <div className="h-28 w-full bg-muted/60 flex items-center justify-center">
+                  <img src={item.imageUrl} alt="" className="w-full h-full object-cover" />
+                </div>
+              )}
               <CardContent className="p-3">
-                <h3 className="font-medium text-sm leading-tight">{item.name}</h3>
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="font-medium text-sm leading-tight">{item.name}</h3>
+                  <button aria-label={`About ${item.name}`} className="shrink-0 -mt-1 -mr-1 p-1 rounded-full hover:bg-muted"
+                    onClick={(e) => { e.stopPropagation(); setInfoItemId(item.id); }} onKeyDown={(e) => e.stopPropagation()}>
+                    <Info className="w-3.5 h-3.5 text-muted-foreground" />
+                  </button>
+                </div>
                 <div className="flex items-center justify-between mt-1">
                   <p className="text-primary font-bold">Rs. {item.price}</p>
                   {item.calories && <span className="text-xs text-muted-foreground">{item.calories}kcal</span>}
@@ -334,11 +336,11 @@ export default function POS() {
                 </div>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1 bg-background border rounded-md">
-                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => updateQuantity(item.id, -1)}><Minus className="h-3 w-3" /></Button>
+                    <Button aria-label="Remove one" variant="ghost" size="icon" className="h-7 w-7" onClick={() => updateQuantity(item.id, -1)}><Minus className="h-3 w-3" /></Button>
                     <span className="w-5 text-center text-sm font-medium">{item.cartQuantity}</span>
-                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => updateQuantity(item.id, 1)}><Plus className="h-3 w-3" /></Button>
+                    <Button aria-label="Add" variant="ghost" size="icon" className="h-7 w-7" onClick={() => updateQuantity(item.id, 1)}><Plus className="h-3 w-3" /></Button>
                   </div>
-                  <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => removeFromCart(item.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                  <Button aria-label="Delete" variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => removeFromCart(item.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
                 </div>
                 <Input
                   placeholder="Item notes..."
