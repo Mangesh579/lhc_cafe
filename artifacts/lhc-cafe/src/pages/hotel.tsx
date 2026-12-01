@@ -1,0 +1,600 @@
+// Step 10 H1 (docs/specs/step10-hotel.md v2, section 4.9): the Hotel page replaces Room Stays. Today · Rooms · Calendar ·
+// Reservations · Housekeeping · History · Guests · Settings (admin) · USD rate. Rooms, History and Guests are the Room Stays
+// views as they were (pages/stays.tsx); the rest is new. No amounts other than room rates are shown here.
+import { useState, useEffect, useCallback, useMemo, type ReactNode } from "react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/contexts/auth";
+import Stays from "@/pages/stays";
+import { STATUS, StatusBadge } from "@/lib/hotelStatus";
+
+const API_BASE = import.meta.env.VITE_API_BASE ?? "";
+const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
+const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
+const addDays = (d: string, n: number) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const weekday = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" });
+const money = (n: number | null | undefined, cur = "NPR") => n == null ? "—" : `${cur === "USD" ? "US$" : "Rs."} ${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+
+// Like apiJson, but a refusal keeps the server's extra fields (needsOverride, needsConfirm, reservationId)
+async function hotelApi(path: string, method = "GET", body?: unknown) {
+  const r = await fetch(`${API_BASE}/api${path}`, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` }, body: body !== undefined ? JSON.stringify(body) : undefined });
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw { status: r.status, ...(data ?? {}), error: data?.error ?? "Request failed" };
+  return data;
+}
+
+const RES_STATUS: Record<string, string> = { confirmed: "Confirmed", checked_in: "In house", checked_out: "Checked out", cancelled: "Cancelled", no_show: "No show" };
+
+export default function Hotel() {
+  const { user } = useAuth();
+  const role = (user?.role as string | undefined) ?? "";
+  const front = ["admin", "supervisor", "reception", "accountant"].includes(role);
+  const hk = ["admin", "supervisor", "reception", "housekeeping"].includes(role);
+  const isAdmin = role === "admin";
+  const tabs = role === "housekeeping" ? ["housekeeping"]
+    : front ? ["today", "rooms", "calendar", "reservations", ...(hk ? ["housekeeping"] : []), "history", "guests", ...(isAdmin ? ["settings"] : []), "fx"]
+    : ["rooms", "history"];
+  const [tab, setTab] = useState(tabs[0]);
+  const [openRes, setOpenRes] = useState<number | null>(null);
+  const [newRes, setNewRes] = useState<{ tableId?: number; arrival?: string } | null>(null);
+  const [bump, setBump] = useState(0); // reload the open tab after a change
+  const changed = () => setBump(b => b + 1);
+  const LABEL: Record<string, string> = { today: "Today", rooms: "Rooms", calendar: "Calendar", reservations: "Reservations", housekeeping: "Housekeeping", history: "History", guests: "Guests", settings: "Settings", fx: "USD rate" };
+
+  return (
+    <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-4">
+      <div className="flex items-start justify-between flex-wrap gap-3">
+        <div>
+          <h1 className="text-2xl md:text-3xl font-serif font-bold">Hotel</h1>
+          <p className="text-sm text-muted-foreground">Sulimha Durbar: bookings, rooms and cleaning. Check-in from 1 PM, check-out by noon.</p>
+        </div>
+        {["admin", "supervisor", "reception"].includes(role) && <Button onClick={() => setNewRes({})}>New booking</Button>}
+      </div>
+      <Tabs value={tab} onValueChange={setTab}>
+        {tabs.length > 1 && <div className="overflow-x-auto -mx-1 px-1"><TabsList className="w-max">{tabs.map(t => <TabsTrigger key={t} value={t}>{LABEL[t]}</TabsTrigger>)}</TabsList></div>}
+        <TabsContent value="today">{tab === "today" && <TodayTab key={bump} role={role} onOpen={setOpenRes} onChanged={changed} />}</TabsContent>
+        <TabsContent value="rooms">{tab === "rooms" && <Stays key={bump} only="rooms" />}</TabsContent>
+        <TabsContent value="calendar">{tab === "calendar" && <CalendarTab key={bump} canBook={["admin", "supervisor", "reception"].includes(role)} onOpen={setOpenRes} onNew={(tableId, arrival) => setNewRes({ tableId, arrival })} />}</TabsContent>
+        <TabsContent value="reservations">{tab === "reservations" && <ReservationsTab key={bump} onOpen={setOpenRes} />}</TabsContent>
+        <TabsContent value="housekeeping">{tab === "housekeeping" && <HousekeepingTab role={role} />}</TabsContent>
+        <TabsContent value="history">{tab === "history" && <Stays only="history" />}</TabsContent>
+        <TabsContent value="guests">{tab === "guests" && <Stays only="guests" />}</TabsContent>
+        <TabsContent value="settings">{tab === "settings" && <SettingsTab />}</TabsContent>
+        <TabsContent value="fx">{tab === "fx" && <FxTab canEdit={["admin", "accountant"].includes(role)} />}</TabsContent>
+      </Tabs>
+      {newRes && <NewReservation preset={newRes} role={role} onClose={() => setNewRes(null)} onSaved={(id) => { setNewRes(null); changed(); setOpenRes(id); }} />}
+      {openRes && <ReservationDialog id={openRes} role={role} onClose={() => setOpenRes(null)} onChanged={changed} />}
+    </div>
+  );
+}
+
+// Check in a reservation: asks for a reason when the room is not Ready (admin, supervisor), and once for a shared phone
+async function checkInFlow(id: number, role: string, toast: any) {
+  let body: any = {};
+  for (let i = 0; i < 3; i++) {
+    try { await hotelApi(`/hotel/reservations/${id}/check-in`, "POST", body); toast({ title: "Checked in" }); return true; }
+    catch (e: any) {
+      if (e.needsConfirm && confirm(e.error)) { body = { ...body, confirmShared: true }; continue; }
+      if (e.needsOverride && ["admin", "supervisor"].includes(role)) { const why = window.prompt(`${e.error}\n\nReason:`); if (why?.trim()) { body = { ...body, overrideReason: why.trim() }; continue; } return false; }
+      toast({ title: "Not checked in", description: e.error, variant: "destructive" }); return false;
+    }
+  }
+  return false;
+}
+
+function TodayTab({ role, onOpen, onChanged }: { role: string; onOpen: (id: number) => void; onChanged: () => void }) {
+  const { toast } = useToast();
+  const [d, setD] = useState<any>(null);
+  const canAct = ["admin", "supervisor", "reception"].includes(role);
+  const load = useCallback(() => hotelApi("/hotel/today").then(setD).catch((e: any) => toast({ title: "Could not load today", description: e.error, variant: "destructive" })), []);
+  useEffect(() => { load(); }, [load]);
+  if (!d) return <p className="text-sm text-muted-foreground py-6">Loading…</p>;
+  const noShow = async (r: any) => {
+    if (!confirm(`Mark ${r.guestName} (room ${r.room}, due ${r.arrival}) as a no-show? The room's nights are released.`)) return;
+    try { await hotelApi(`/hotel/reservations/${r.id}/no-show`, "POST", {}); toast({ title: "Marked as no-show" }); onChanged(); }
+    catch (e: any) { toast({ title: "Not changed", description: e.error, variant: "destructive" }); }
+  };
+  const Row = ({ r, action }: { r: any; action?: ReactNode }) => (
+    <div className="flex items-center justify-between gap-2 py-2 border-b last:border-0">
+      <button className="text-left min-w-0" onClick={() => onOpen(r.id)}>
+        <p className="font-medium truncate">{r.room} · {r.guestName}</p>
+        <p className="text-xs text-muted-foreground">{r.adults + r.children} guest{r.adults + r.children === 1 ? "" : "s"} · {shortDay(r.arrival)} → {shortDay(r.departure)} · {r.channelName}{r.bookingRef ? ` ${r.bookingRef}` : ""}{r.breakfastIncluded ? " · breakfast" : ""}</p>
+      </button>
+      {action}
+    </div>
+  );
+  const Box = ({ title, n, children, tone }: { title: string; n: number; children: ReactNode; tone?: string }) => (
+    <Card className={tone}><CardContent className="p-4">
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1">{title} <span className="text-foreground">{n}</span></p>
+      {n === 0 ? <p className="text-sm text-muted-foreground">None.</p> : children}
+    </CardContent></Card>
+  );
+  return (
+    <div className="grid gap-3 md:grid-cols-2 mt-3">
+      <Box title="Arriving today" n={d.arrivals.length}>{d.arrivals.map((r: any) => <Row key={r.id} r={r} action={canAct && <Button size="sm" onClick={async () => { if (await checkInFlow(r.id, role, toast)) onChanged(); }}>Check in</Button>} />)}</Box>
+      <Box title="Leaving today" n={d.departures.length}>{d.departures.map((r: any) => <Row key={r.id} r={r} />)}<p className="text-xs text-muted-foreground mt-1">Check out from the Rooms tab (the guest's extras must be paid at LHC first).</p></Box>
+      {d.overstays.length > 0 && <Box title="Overstaying (room stays blocked)" n={d.overstays.length} tone="border-red-300">{d.overstays.map((r: any) => <Row key={r.id} r={r} />)}</Box>}
+      {d.overdueArrivals.length > 0 && <Box title="Did not arrive" n={d.overdueArrivals.length} tone="border-amber-300">{d.overdueArrivals.map((r: any) => <Row key={r.id} r={r} action={canAct && <Button size="sm" variant="outline" onClick={() => noShow(r)}>No-show</Button>} />)}</Box>}
+      <Box title="Rooms to clean" n={d.roomsToClean.length}><div className="flex flex-wrap gap-2 pt-1">{d.roomsToClean.map((r: any) => <span key={r.id} className="text-sm">{r.name} <StatusBadge s={r.status} /></span>)}</div></Box>
+      <Card><CardContent className="p-4 text-sm space-y-1">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Breakfast (included)</p>
+        <p>This morning: <strong>{d.breakfast.thisMorning}</strong> · Tomorrow morning: <strong>{d.breakfast.tomorrow}</strong></p>
+        <p className="text-xs text-muted-foreground">Guests who sleep here with breakfast included. In house now: {d.inHouse.length} room{d.inHouse.length === 1 ? "" : "s"}.</p>
+        {d.outOfOrder.length > 0 && <p className="text-xs">Out of order: {d.outOfOrder.map((r: any) => r.name).join(", ")}</p>}
+      </CardContent></Card>
+    </div>
+  );
+}
+
+function CalendarTab({ canBook, onOpen, onNew }: { canBook: boolean; onOpen: (id: number) => void; onNew: (tableId: number, arrival: string) => void }) {
+  const { toast } = useToast();
+  const [from, setFrom] = useState(addDays(nepalToday(), -1));
+  const [d, setD] = useState<any>(null);
+  useEffect(() => { hotelApi(`/hotel/calendar?from=${from}&days=14`).then(setD).catch((e: any) => toast({ title: "Could not load the calendar", description: e.error, variant: "destructive" })); }, [from]);
+  const days = useMemo(() => Array.from({ length: 14 }, (_, i) => addDays(from, i)), [from]);
+  if (!d) return <p className="text-sm text-muted-foreground py-6">Loading…</p>;
+  const resById = new Map<number, any>(d.reservations.map((r: any) => [r.id, r]));
+  const blockById = new Map<number, any>(d.blocks.map((b: any) => [b.id, b]));
+  const cell = new Map<string, any>(d.nights.map((n: any) => [`${n.tableId}:${n.night}`, n]));
+  const colour = (r: any) => r.status === "checked_in" ? "bg-blue-600 text-white" : r.status === "checked_out" ? "bg-zinc-300 text-zinc-700" : "bg-emerald-500 text-white";
+  return (
+    <div className="space-y-2 mt-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" onClick={() => setFrom(addDays(from, -7))}>← Week</Button>
+        <Button size="sm" variant="outline" onClick={() => setFrom(addDays(nepalToday(), -1))}>Today</Button>
+        <Button size="sm" variant="outline" onClick={() => setFrom(addDays(from, 7))}>Week →</Button>
+        <div className="flex flex-wrap gap-2 text-xs ml-auto">
+          <span className="flex items-center gap-1"><i className="w-3 h-3 rounded bg-emerald-500" />Booked</span>
+          <span className="flex items-center gap-1"><i className="w-3 h-3 rounded bg-blue-600" />In house</span>
+          <span className="flex items-center gap-1"><i className="w-3 h-3 rounded bg-zinc-300" />Checked out</span>
+          <span className="flex items-center gap-1"><i className="w-3 h-3 rounded bg-zinc-700" />Blocked</span>
+          <span className="flex items-center gap-1"><i className="w-3 h-3 rounded bg-red-500" />Overstay</span>
+        </div>
+      </div>
+      <Card><CardContent className="p-0 overflow-x-auto">
+        <table className="text-xs border-separate border-spacing-0 min-w-max">
+          <thead><tr>
+            <th className="sticky left-0 z-10 bg-card px-2 py-1.5 text-left border-b">Room</th>
+            {days.map(n => <th key={n} className={`px-1 py-1.5 border-b font-medium w-16 ${n === d.today ? "bg-primary/10" : ""}`}><div>{weekday(n)}</div><div className="text-muted-foreground font-normal">{shortDay(n)}</div></th>)}
+          </tr></thead>
+          <tbody>
+            {d.rooms.map((rm: any) => (
+              <tr key={rm.id}>
+                <td className="sticky left-0 z-10 bg-card px-2 py-1 border-b whitespace-nowrap"><span className="font-semibold">{rm.name}</span> <span className="text-muted-foreground">{rm.typeName ?? "no type"}</span></td>
+                {days.map((n, i) => {
+                  const c = cell.get(`${rm.id}:${n}`);
+                  const over = !c && d.overstays.find((o: any) => o.tableId === rm.id && n === d.today);
+                  if (c?.reservationId) {
+                    const r = resById.get(c.reservationId);
+                    const first = i === 0 || cell.get(`${rm.id}:${days[i - 1]}`)?.reservationId !== c.reservationId;
+                    return <td key={n} className="border-b p-0.5"><button title={`${r?.guestName} · ${RES_STATUS[r?.status] ?? ""}`} onClick={() => onOpen(c.reservationId)} className={`w-full h-8 rounded px-1 text-left truncate ${colour(r ?? {})}`}>{first ? r?.guestName : ""}</button></td>;
+                  }
+                  if (c?.blockId) return <td key={n} className="border-b p-0.5"><div title={blockById.get(c.blockId)?.reason} className="w-full h-8 rounded bg-zinc-700 text-white px-1 truncate leading-8">{i === 0 || !cell.get(`${rm.id}:${days[i - 1]}`)?.blockId ? "Blocked" : ""}</div></td>;
+                  if (over) return <td key={n} className="border-b p-0.5"><div title={`Overstay since ${over.since}`} className="w-full h-8 rounded bg-red-500 text-white px-1 truncate leading-8">{over.guest}</div></td>;
+                  return <td key={n} className="border-b p-0.5">{canBook && n >= d.today ? <button aria-label={`Book room ${rm.name} from ${n}`} onClick={() => onNew(rm.id, n)} className="w-full h-8 rounded hover:bg-muted" /> : <div className="h-8" />}</td>;
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </CardContent></Card>
+      <p className="text-xs text-muted-foreground">Tap a free night to book it, or a booking to open it. Bookings move with the Move and Change dates buttons in the booking.</p>
+    </div>
+  );
+}
+
+function ReservationsTab({ onOpen }: { onOpen: (id: number) => void }) {
+  const { toast } = useToast();
+  const [view, setView] = useState("upcoming");
+  const [q, setQ] = useState("");
+  const [rows, setRows] = useState<any[] | null>(null);
+  useEffect(() => {
+    const t = setTimeout(() => hotelApi(`/hotel/reservations?view=${view}&q=${encodeURIComponent(q.trim())}`).then(d => setRows(d.reservations)).catch((e: any) => toast({ title: "Could not load", description: e.error, variant: "destructive" })), 250);
+    return () => clearTimeout(t);
+  }, [view, q]);
+  return (
+    <div className="space-y-3 mt-3">
+      <div className="flex flex-wrap gap-2">
+        <select aria-label="Which bookings" className={`${SELECT} w-44`} value={view} onChange={e => setView(e.target.value)}>
+          <option value="upcoming">Upcoming</option><option value="in_house">In house</option><option value="past">Checked out</option><option value="cancelled">Cancelled and no-shows</option><option value="all">All</option>
+        </select>
+        <Input aria-label="Search bookings" className="h-9 w-64" placeholder="Guest, phone, reference or room" value={q} onChange={e => setQ(e.target.value)} />
+      </div>
+      <Card><CardContent className="p-0 overflow-x-auto">
+        <table className="w-full text-sm min-w-[720px]">
+          <thead className="text-xs text-muted-foreground bg-muted/40"><tr><th className="px-3 py-2 text-left">#</th><th className="px-3 py-2 text-left">Guest</th><th className="px-3 py-2 text-left">Room</th><th className="px-3 py-2 text-left">Dates</th><th className="px-3 py-2 text-left">Channel</th><th className="px-3 py-2 text-left">Status</th></tr></thead>
+          <tbody className="divide-y">
+            {rows === null && <tr><td colSpan={6} className="px-3 py-3 text-muted-foreground">Loading…</td></tr>}
+            {rows?.length === 0 && <tr><td colSpan={6} className="px-3 py-3 text-muted-foreground">No bookings.</td></tr>}
+            {rows?.map(r => (
+              <tr key={r.id} className="hover:bg-muted/40 cursor-pointer" onClick={() => onOpen(r.id)}>
+                <td className="px-3 py-2 text-muted-foreground">{r.id}</td>
+                <td className="px-3 py-2 font-medium">{r.guestName}<span className="block text-xs text-muted-foreground font-normal">{r.guestPhone ?? ""}</span></td>
+                <td className="px-3 py-2">{r.room}</td>
+                <td className="px-3 py-2 whitespace-nowrap">{shortDay(r.arrival)} → {shortDay(r.departure)}</td>
+                <td className="px-3 py-2">{r.channelName}{r.bookingRef ? <span className="block text-xs text-muted-foreground">{r.bookingRef}</span> : null}</td>
+                <td className="px-3 py-2">{RES_STATUS[r.status]}{r.backfilled ? <span className="block text-xs text-muted-foreground">from before bookings</span> : null}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </CardContent></Card>
+    </div>
+  );
+}
+
+function useSetup() {
+  const [s, setS] = useState<any>(null);
+  const load = useCallback(() => hotelApi("/hotel/setup").then(setS).catch(() => setS(null)), []);
+  useEffect(() => { load(); }, [load]);
+  return { setup: s, reload: load };
+}
+
+function NewReservation({ preset, role, onClose, onSaved }: { preset: { tableId?: number; arrival?: string }; role: string; onClose: () => void; onSaved: (id: number) => void }) {
+  const { toast } = useToast();
+  const { setup } = useSetup();
+  const arrival0 = preset.arrival ?? nepalToday();
+  const [f, setF] = useState<any>({ guestName: "", phone: "", email: "", arrival: arrival0, departure: addDays(arrival0, 1), adults: "2", children: "0", channelId: "", bookingRef: "", platformRoomName: "", tableId: preset.tableId ? String(preset.tableId) : "", currency: "NPR", rate: "", breakfastIncluded: true, extraBed: false, notes: "" });
+  const [avail, setAvail] = useState<any[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const set = (k: string, v: any) => setF((x: any) => ({ ...x, [k]: v }));
+  useEffect(() => {
+    if (!(f.departure > f.arrival)) { setAvail(null); return; }
+    hotelApi(`/hotel/availability?from=${f.arrival}&to=${f.departure}`).then(d => setAvail(d.rooms)).catch(() => setAvail(null));
+  }, [f.arrival, f.departure]);
+  const channel = setup?.channels.find((c: any) => String(c.id) === String(f.channelId));
+  const needsRef = channel && (channel.kind === "ota" || channel.kind === "agency");
+  const mapped = setup?.map.filter((m: any) => String(m.channelId) === String(f.channelId)) ?? [];
+  const typeFilter = mapped.find((m: any) => m.platformRoomName === f.platformRoomName)?.roomTypeId;
+  const rooms = (avail ?? []).filter((r: any) => !typeFilter || r.roomTypeId === typeFilter);
+  const guests = Number(f.adults) + Number(f.children);
+  const save = async () => {
+    setBusy(true);
+    try {
+      const d = await hotelApi("/hotel/reservations", "POST", { ...f, tableId: Number(f.tableId), adults: Number(f.adults), children: Number(f.children), channelId: f.channelId ? Number(f.channelId) : undefined, rate: f.rate === "" ? null : Number(f.rate) });
+      toast({ title: `Booking #${d.id} saved`, description: d.nightsWithoutRate ? `${d.nightsWithoutRate} night(s) have no rate yet.` : undefined });
+      onSaved(d.id);
+    } catch (e: any) { toast({ title: "Not booked", description: e.error, variant: "destructive" }); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Dialog open onOpenChange={o => !o && onClose()}>
+      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogHeader><DialogTitle>New booking</DialogTitle></DialogHeader>
+        <div className="space-y-3 py-1">
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1"><Label htmlFor="nr-arr">Arrival</Label><Input id="nr-arr" type="date" min={nepalToday()} value={f.arrival} onChange={e => { set("arrival", e.target.value); if (f.departure <= e.target.value) set("departure", addDays(e.target.value, 1)); }} /></div>
+            <div className="space-y-1"><Label htmlFor="nr-dep">Departure</Label><Input id="nr-dep" type="date" min={addDays(f.arrival, 1)} value={f.departure} onChange={e => set("departure", e.target.value)} /></div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1"><Label htmlFor="nr-ch">Channel</Label>
+              <select id="nr-ch" className={SELECT} value={f.channelId} onChange={e => { set("channelId", e.target.value); set("platformRoomName", ""); }}>
+                <option value="">Direct</option>{setup?.channels.filter((c: any) => c.active && c.kind !== "walk_in" && c.kind !== "direct").map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select></div>
+            {needsRef && <div className="space-y-1"><Label htmlFor="nr-ref">{channel.name} reference *</Label><Input id="nr-ref" value={f.bookingRef} onChange={e => set("bookingRef", e.target.value)} /></div>}
+          </div>
+          {mapped.length > 0 && <div className="space-y-1"><Label htmlFor="nr-prn">{channel?.name} room name</Label>
+            <select id="nr-prn" className={SELECT} value={f.platformRoomName} onChange={e => set("platformRoomName", e.target.value)}><option value="">Any room</option>{mapped.map((m: any) => <option key={m.id} value={m.platformRoomName}>{m.platformRoomName}</option>)}</select></div>}
+          <div className="space-y-1"><Label htmlFor="nr-room">Room</Label>
+            <select id="nr-room" className={SELECT} value={f.tableId} onChange={e => set("tableId", e.target.value)}>
+              <option value="">Choose a free room…</option>
+              {rooms.map((r: any) => <option key={r.id} value={r.id} disabled={!r.free || (r.pax != null && guests > r.pax + (f.extraBed ? 1 : 0))}>{r.name} · {r.typeName ?? "no type"}{r.pax ? ` (${r.pax})` : ""}{r.free ? "" : r.inHouse ? " · guest in house" : " · booked"}</option>)}
+            </select>
+            {avail === null && <p className="text-xs text-muted-foreground">Choose the dates to see the free rooms.</p>}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1"><Label htmlFor="nr-ad">Adults</Label><Input id="nr-ad" type="number" min="1" value={f.adults} onChange={e => set("adults", e.target.value)} /></div>
+            <div className="space-y-1"><Label htmlFor="nr-ch2">Children</Label><Input id="nr-ch2" type="number" min="0" value={f.children} onChange={e => set("children", e.target.value)} /></div>
+          </div>
+          {role === "admin" && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.extraBed} onChange={e => set("extraBed", e.target.checked)} /> Extra bed (one guest above the room's limit)</label>}
+          <div className="space-y-1"><Label htmlFor="nr-name">Guest name *</Label><Input id="nr-name" value={f.guestName} onChange={e => set("guestName", e.target.value)} /></div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1"><Label htmlFor="nr-ph">Phone</Label><Input id="nr-ph" value={f.phone} onChange={e => set("phone", e.target.value)} /></div>
+            <div className="space-y-1"><Label htmlFor="nr-em">Email</Label><Input id="nr-em" value={f.email} onChange={e => set("email", e.target.value)} /></div>
+          </div>
+          <p className="text-xs text-muted-foreground">A phone that belongs to a customer puts the booking on their record; otherwise the guest is added as a new hotel guest.</p>
+          <div className="grid grid-cols-3 gap-2">
+            <div className="space-y-1"><Label htmlFor="nr-cur">Currency</Label><select id="nr-cur" className={SELECT} value={f.currency} onChange={e => set("currency", e.target.value)}><option value="NPR">NPR</option><option value="USD">USD</option></select></div>
+            <div className="space-y-1 col-span-2"><Label htmlFor="nr-rate">Rate per night (optional)</Label><Input id="nr-rate" type="number" min="0" step="0.01" value={f.rate} onChange={e => set("rate", e.target.value)} placeholder="from the rate table" /></div>
+          </div>
+          <p className="text-xs text-muted-foreground">Rates are the final price. Leave empty to use the rate table. A different rate on a direct booking needs the admin; an OTA's contract rate can be typed.</p>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.breakfastIncluded} onChange={e => set("breakfastIncluded", e.target.checked)} /> Breakfast included</label>
+          <div className="space-y-1"><Label htmlFor="nr-notes">Notes</Label><Input id="nr-notes" value={f.notes} onChange={e => set("notes", e.target.value)} placeholder="e.g. airport pickup, late arrival" /></div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Close</Button>
+          <Button disabled={busy || !f.guestName.trim() || !f.tableId || (needsRef && !f.bookingRef.trim())} onClick={save}>{busy ? "Saving…" : "Book"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ReservationDialog({ id, role, onClose, onChanged }: { id: number; role: string; onClose: () => void; onChanged: () => void }) {
+  const { toast } = useToast();
+  const [r, setR] = useState<any>(null);
+  const [mode, setMode] = useState<"" | "dates" | "move" | "edit">("");
+  const [form, setForm] = useState<any>({});
+  const [rooms, setRooms] = useState<any[]>([]);
+  const canAct = ["admin", "supervisor", "reception"].includes(role);
+  const load = useCallback(() => hotelApi(`/hotel/reservations/${id}`).then(setR).catch((e: any) => toast({ title: "Could not load the booking", description: e.error, variant: "destructive" })), [id]);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (mode !== "move" || !r) return;
+    const from = r.status === "checked_in" && nepalToday() > r.arrival ? nepalToday() : r.arrival;
+    hotelApi(`/hotel/availability?from=${from}&to=${r.departure}&except=${id}`).then(d => setRooms(d.rooms.filter((x: any) => x.id !== r.tableId))).catch(() => setRooms([]));
+  }, [mode]);
+  const act = async (path: string, body: any, ok: string) => {
+    try { await hotelApi(`/hotel/reservations/${id}${path}`, path === "" ? "PATCH" : "POST", body); toast({ title: ok }); setMode(""); await load(); onChanged(); }
+    catch (e: any) {
+      if (e.needsOverride && ["admin", "supervisor"].includes(role)) { const why = window.prompt(`${e.error}\n\nReason:`); if (why?.trim()) return act(path, { ...body, overrideReason: why.trim() }, ok); return; }
+      toast({ title: "Not saved", description: e.error, variant: "destructive" });
+    }
+  };
+  if (!r) return null;
+  const today = nepalToday();
+  return (
+    <Dialog open onOpenChange={o => !o && onClose()}>
+      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogHeader><DialogTitle>Booking #{r.id} · {r.guestName}</DialogTitle></DialogHeader>
+        <div className="space-y-3 text-sm">
+          <div className="flex flex-wrap gap-2 items-center"><Badge variant={r.status === "checked_in" ? "default" : "secondary"}>{RES_STATUS[r.status]}</Badge><span>Room <strong>{r.room}</strong></span><span>{shortDay(r.arrival)} → {shortDay(r.departure)} ({r.nights.length} night{r.nights.length === 1 ? "" : "s"})</span></div>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+            <span className="text-muted-foreground">Guests</span><span>{r.adults} adult{r.adults === 1 ? "" : "s"}{r.children ? `, ${r.children} child${r.children === 1 ? "" : "ren"}` : ""}{r.extraBed ? " + extra bed" : ""}</span>
+            <span className="text-muted-foreground">Phone</span><span>{r.guestPhone ?? "—"}</span>
+            <span className="text-muted-foreground">Channel</span><span>{r.channelName}{r.bookingRef ? ` · ${r.bookingRef}` : ""}{r.platformRoomName ? ` · "${r.platformRoomName}"` : ""}</span>
+            <span className="text-muted-foreground">Who collects</span><span>{r.collectModel === "ota_collects" ? "The OTA collects" : "The hotel collects"}{r.commissionPct != null ? ` · commission ${Number(r.commissionPct)}%` : ""}</span>
+            <span className="text-muted-foreground">Breakfast</span><span>{r.breakfastIncluded ? "Included" : "Not included"}</span>
+            <span className="text-muted-foreground">Rate</span><span>{r.nights.length && r.nightsWithoutRate < r.nights.length ? `${money(r.total, r.currency)} for ${r.nights.length - r.nightsWithoutRate} night(s)` : "not set yet"}{r.nightsWithoutRate ? <span className="text-amber-700"> · {r.nightsWithoutRate} night(s) without a rate</span> : null}</span>
+            {r.estimate && <><span className="text-muted-foreground">In NPR</span><span>{r.estimate.npr != null ? <>{money(r.estimate.npr)} <span className="text-xs text-muted-foreground">at Rs. {r.estimate.sell} (NRB selling{r.estimate.carriedFrom ? `, carried from ${r.estimate.carriedFrom}` : ""}) · estimate until invoiced</span></> : r.estimate.note}</span></>}
+            {r.notes && <><span className="text-muted-foreground">Notes</span><span>{r.notes}</span></>}
+            {r.cancelReason && <><span className="text-muted-foreground">Reason</span><span>{r.cancelReason}</span></>}
+          </div>
+
+          {mode === "dates" && <div className="rounded-md border p-3 space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1"><Label htmlFor="rd-arr">Arrival</Label><Input id="rd-arr" type="date" disabled={r.status === "checked_in"} value={form.arrival} onChange={e => setForm({ ...form, arrival: e.target.value })} /></div>
+              <div className="space-y-1"><Label htmlFor="rd-dep">Departure</Label><Input id="rd-dep" type="date" value={form.departure} onChange={e => setForm({ ...form, departure: e.target.value })} /></div>
+            </div>
+            <Button size="sm" onClick={() => act("/dates", r.status === "checked_in" ? { departure: form.departure } : form, "Dates changed")}>Save dates</Button>
+          </div>}
+          {mode === "move" && <div className="rounded-md border p-3 space-y-2">
+            <Label htmlFor="rd-room">Move to</Label>
+            <select id="rd-room" className={SELECT} value={form.tableId ?? ""} onChange={e => setForm({ ...form, tableId: e.target.value })}>
+              <option value="">Choose a room…</option>{rooms.map(x => <option key={x.id} value={x.id} disabled={!x.free}>{x.name} · {x.typeName ?? "no type"}{x.free ? "" : " · not free"}{r.status === "checked_in" && x.free ? ` · ${x.status}` : ""}</option>)}
+            </select>
+            {r.status === "checked_in" && <p className="text-xs text-muted-foreground">The guest moves from tonight. The old room becomes Dirty; the new room must be Ready.</p>}
+            <Button size="sm" disabled={!form.tableId} onClick={() => act("/move", { tableId: Number(form.tableId) }, "Moved")}>Move</Button>
+          </div>}
+          {mode === "edit" && <div className="rounded-md border p-3 space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1"><Label htmlFor="rd-ad">Adults</Label><Input id="rd-ad" type="number" min="1" value={form.adults} onChange={e => setForm({ ...form, adults: e.target.value })} /></div>
+              <div className="space-y-1"><Label htmlFor="rd-chn">Children</Label><Input id="rd-chn" type="number" min="0" value={form.children} onChange={e => setForm({ ...form, children: e.target.value })} /></div>
+            </div>
+            <div className="space-y-1"><Label htmlFor="rd-ref">Booking reference</Label><Input id="rd-ref" value={form.bookingRef} onChange={e => setForm({ ...form, bookingRef: e.target.value })} /></div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1"><Label htmlFor="rd-col">Who collects</Label><select id="rd-col" className={SELECT} value={form.collectModel} onChange={e => setForm({ ...form, collectModel: e.target.value })}><option value="hotel_collects">The hotel</option><option value="ota_collects">The OTA</option></select></div>
+              <div className="space-y-1"><Label htmlFor="rd-com">Commission %</Label><Input id="rd-com" type="number" min="0" max="100" step="0.01" value={form.commissionPct} onChange={e => setForm({ ...form, commissionPct: e.target.value })} /></div>
+            </div>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={form.breakfastIncluded} onChange={e => setForm({ ...form, breakfastIncluded: e.target.checked })} /> Breakfast included</label>
+            <div className="space-y-1"><Label htmlFor="rd-notes">Notes</Label><Input id="rd-notes" value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} /></div>
+            <Button size="sm" onClick={() => act("", { ...form, adults: Number(form.adults), children: Number(form.children) }, "Booking updated")}>Save</Button>
+          </div>}
+
+          <details>
+            <summary className="cursor-pointer text-xs font-semibold uppercase text-muted-foreground">History ({r.events.length})</summary>
+            <ul className="mt-1 space-y-0.5 text-xs">{r.events.map((e: any) => <li key={e.id}><span className="text-muted-foreground">{new Date(e.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · {e.user}:</span> {e.event.replace(/_/g, " ")} {Object.entries(e.detail ?? {}).filter(([k]) => !["stayId"].includes(k)).map(([k, v]) => `${k} ${typeof v === "object" ? JSON.stringify(v) : v}`).join(", ")}</li>)}</ul>
+          </details>
+        </div>
+        <DialogFooter className="flex-wrap gap-2 sm:justify-between">
+          {canAct && ["confirmed", "checked_in"].includes(r.status) ? <div className="flex flex-wrap gap-1.5">
+            {r.status === "confirmed" && r.arrival <= today && <Button size="sm" onClick={async () => { if (await checkInFlow(id, role, toast)) { await load(); onChanged(); } }}>Check in</Button>}
+            <Button size="sm" variant="outline" onClick={() => { setForm({ arrival: r.arrival, departure: r.departure }); setMode(mode === "dates" ? "" : "dates"); }}>Change dates</Button>
+            <Button size="sm" variant="outline" onClick={() => { setForm({}); setMode(mode === "move" ? "" : "move"); }}>Move</Button>
+            <Button size="sm" variant="outline" onClick={() => { setForm({ adults: String(r.adults), children: String(r.children), bookingRef: r.bookingRef ?? "", collectModel: r.collectModel, commissionPct: r.commissionPct ?? "", breakfastIncluded: r.breakfastIncluded, notes: r.notes ?? "" }); setMode(mode === "edit" ? "" : "edit"); }}>Edit</Button>
+            {r.status === "confirmed" && r.arrival < today && <Button size="sm" variant="outline" onClick={() => confirm("Mark as a no-show? The nights are released.") && act("/no-show", {}, "Marked as no-show")}>No-show</Button>}
+            {r.status === "confirmed" && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => { const why = window.prompt("Cancel this booking. Reason:"); if (why?.trim()) act("/cancel", { reason: why.trim() }, "Booking cancelled"); }}>Cancel booking</Button>}
+          </div> : <span />}
+          <Button variant="outline" onClick={onClose}>Close</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Housekeeping on a phone: one card per room with big buttons (spec 4.8)
+function HousekeepingTab({ role }: { role: string }) {
+  const { toast } = useToast();
+  const [d, setD] = useState<any>(null);
+  const load = useCallback(() => hotelApi("/hotel/housekeeping").then(setD).catch((e: any) => toast({ title: "Could not load", description: e.error, variant: "destructive" })), []);
+  useEffect(() => { load(); }, [load]);
+  const move = async (r: any, to: string, label: string) => {
+    let reason: string | null = null;
+    if (to === "out_of_order") { reason = window.prompt(`Put room ${r.name} out of order. Reason:`); if (!reason?.trim()) return; }
+    try { await hotelApi(`/hotel/rooms/${r.id}/status`, "POST", { to, reason }); toast({ title: `Room ${r.name}: ${label}` }); load(); }
+    catch (e: any) { toast({ title: "Not changed", description: e.error, variant: "destructive" }); }
+  };
+  if (!d) return <p className="text-sm text-muted-foreground py-6">Loading…</p>;
+  const next: Record<string, [string, string][]> = { dirty: [["cleaning", "Start"]], cleaning: [["cleaned", "Done"], ["dirty", "Report dirty"]], cleaned: [["ready", "Ready"], ["dirty", "Report dirty"]], ready: [["dirty", "Report dirty"]] };
+  return (
+    <div className="space-y-4 mt-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+        {d.rooms.map((r: any) => (
+          <Card key={r.id} className={r.status === "dirty" ? "border-red-300" : ""}><CardContent className="p-3 space-y-2">
+            <div className="flex items-center justify-between"><p className="text-xl font-serif font-bold">{r.name}</p><StatusBadge s={r.status} /></div>
+            <p className="text-xs text-muted-foreground truncate">{r.typeName ?? "no type"}{r.statusBy ? ` · ${r.statusBy}, ${new Date(r.statusAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}</p>
+            <div className="grid gap-1.5">
+              {(next[r.status] ?? []).map(([to, label]) => <Button key={to} className="h-11" variant={label === "Report dirty" ? "outline" : "default"} onClick={() => move(r, to, label)}>{label}</Button>)}
+              {role === "admin" && r.status !== "occupied" && (r.status === "out_of_order"
+                ? <Button className="h-9" variant="outline" onClick={() => move(r, "dirty", "back in use (Dirty)")}>Back in use</Button>
+                : <Button className="h-9" variant="ghost" onClick={() => move(r, "out_of_order", "out of order")}>Out of order</Button>)}
+              {r.status === "occupied" && <p className="text-xs text-muted-foreground">A guest is in. Check-out makes the room Dirty.</p>}
+            </div>
+          </CardContent></Card>
+        ))}
+      </div>
+      <details className="rounded-lg border bg-card">
+        <summary className="cursor-pointer px-4 py-2 text-sm font-medium">Recent changes</summary>
+        <ul className="px-4 pb-3 text-xs space-y-0.5">{d.log.map((l: any) => <li key={l.id}><span className="text-muted-foreground">{new Date(l.createdAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span> · {l.room}: {STATUS[l.fromStatus]?.label ?? "—"} → {STATUS[l.toStatus]?.label ?? l.toStatus} · {l.userName}{l.reason ? ` · ${l.reason}` : ""}</li>)}</ul>
+      </details>
+    </div>
+  );
+}
+
+// Outside SettingsTab so its inputs keep focus while typing
+function Section({ title, children, hint }: { title: string; children: ReactNode; hint?: string }) {
+  return <Card><CardContent className="p-4 space-y-3"><div><p className="font-semibold">{title}</p>{hint && <p className="text-xs text-muted-foreground">{hint}</p>}</div>{children}</CardContent></Card>;
+}
+
+function SettingsTab() {
+  const { toast } = useToast();
+  const { setup, reload } = useSetup();
+  const [rate, setRate] = useState<any>({ roomTypeId: "", seasonId: "", currency: "NPR", rate: "", extraBedRate: "", includesVat: true });
+  const [season, setSeason] = useState<any>({ name: "", from: "", to: "" });
+  const [agency, setAgency] = useState<any>({ name: "", kind: "agency", commissionPct: "" });
+  const [map, setMap] = useState<any>({ channelId: "", platformRoomName: "", roomTypeId: "" });
+  const [hs, setHs] = useState<any>(null);
+  useEffect(() => { if (setup && !hs) setHs(setup.settings); }, [setup]);
+  const call = async (path: string, method: string, body: any, ok: string) => {
+    try { await hotelApi(path, method, body); toast({ title: ok }); await reload(); return true; }
+    catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); return false; }
+  };
+  if (!setup || !hs) return <p className="text-sm text-muted-foreground py-6">Loading…</p>;
+  const typeName = (id: number) => setup.types.find((t: any) => t.id === id)?.name ?? "?";
+  const seasonName = (id: number | null) => id == null ? "Base" : setup.seasons.find((s: any) => s.id === id)?.name ?? "?";
+  return (
+    <div className="grid gap-3 lg:grid-cols-2 mt-3">
+      <Section title="Room types and rooms" hint="Pax is the most guests a room of the type takes (the admin can allow an extra bed on a booking).">
+        <div className="space-y-1.5">{setup.types.map((t: any) => (
+          <div key={t.id} className="flex gap-2 items-center">
+            <Input aria-label="Type name" className="h-8" defaultValue={t.name} onBlur={e => e.target.value.trim() && e.target.value !== t.name && call(`/hotel/room-types/${t.id}`, "PATCH", { name: e.target.value }, "Type renamed")} />
+            <Input aria-label="Pax" className="h-8 w-16" type="number" min="1" defaultValue={t.pax} onBlur={e => Number(e.target.value) !== t.pax && call(`/hotel/room-types/${t.id}`, "PATCH", { pax: Number(e.target.value) }, "Pax changed")} />
+          </div>))}
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">{setup.rooms.map((r: any) => (
+          <label key={r.id} className="text-xs space-y-0.5"><span className="font-semibold">{r.name}</span>
+            <select className={`${SELECT} h-8 text-xs`} value={r.roomTypeId ?? ""} onChange={e => call(`/hotel/rooms/${r.id}`, "PATCH", { roomTypeId: e.target.value || null }, `Room ${r.name} updated`)}>
+              <option value="">No type</option>{setup.types.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select></label>))}
+        </div>
+      </Section>
+
+      <Section title="Rates" hint="Per room type, for the base (all year) or a season, in NPR or USD. Rates are the final price; after Sulimha's VAT registration the VAT inside is amount × 13 / 113. Booked nights keep their rate.">
+        <table className="w-full text-sm"><tbody className="divide-y">{setup.rates.map((x: any) => (
+          <tr key={x.id}><td className="py-1">{typeName(x.roomTypeId)}</td><td>{seasonName(x.seasonId)}</td><td className="text-right">{money(Number(x.rate), x.currency)}{x.extraBedRate ? <span className="block text-xs text-muted-foreground">extra bed {money(Number(x.extraBedRate), x.currency)}</span> : null}</td><td className="text-xs text-muted-foreground pl-2">{x.includesVat ? "incl. VAT" : "+ VAT"}</td>
+            <td className="text-right"><Button size="sm" variant="ghost" className="h-7 text-destructive" onClick={() => confirm("Delete this rate?") && call(`/hotel/rates/${x.id}`, "DELETE", undefined, "Rate deleted")}>Delete</Button></td></tr>))}
+          {!setup.rates.length && <tr><td className="py-1 text-muted-foreground">No rates yet.</td></tr>}
+        </tbody></table>
+        <div className="grid grid-cols-2 gap-2">
+          <select aria-label="Room type" className={SELECT} value={rate.roomTypeId} onChange={e => setRate({ ...rate, roomTypeId: e.target.value })}><option value="">Room type…</option>{setup.types.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+          <select aria-label="Season" className={SELECT} value={rate.seasonId} onChange={e => setRate({ ...rate, seasonId: e.target.value })}><option value="">Base (all year)</option>{setup.seasons.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+          <select aria-label="Currency" className={SELECT} value={rate.currency} onChange={e => setRate({ ...rate, currency: e.target.value })}><option value="NPR">NPR</option><option value="USD">USD</option></select>
+          <Input aria-label="Rate per night" type="number" min="0" placeholder="Rate per night" value={rate.rate} onChange={e => setRate({ ...rate, rate: e.target.value })} />
+          <Input aria-label="Extra bed per night" type="number" min="0" placeholder="Extra bed (optional)" value={rate.extraBedRate} onChange={e => setRate({ ...rate, extraBedRate: e.target.value })} />
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rate.includesVat} onChange={e => setRate({ ...rate, includesVat: e.target.checked })} /> Includes VAT</label>
+        </div>
+        <Button size="sm" disabled={!rate.roomTypeId || rate.rate === ""} onClick={async () => { if (await call("/hotel/rates", "POST", { ...rate, rate: Number(rate.rate) }, "Rate saved")) setRate({ ...rate, rate: "", extraBedRate: "" }); }}>Save rate</Button>
+        <div className="border-t pt-3 space-y-2">
+          <p className="text-sm font-medium">Seasons</p>
+          {setup.seasons.map((s: any) => <p key={s.id} className="text-sm">{s.name}: {s.fromDate} to {s.toDate}</p>)}
+          <div className="grid grid-cols-3 gap-2">
+            <Input aria-label="Season name" placeholder="Name" value={season.name} onChange={e => setSeason({ ...season, name: e.target.value })} />
+            <Input aria-label="First day" type="date" value={season.from} onChange={e => setSeason({ ...season, from: e.target.value })} />
+            <Input aria-label="Last day" type="date" value={season.to} onChange={e => setSeason({ ...season, to: e.target.value })} />
+          </div>
+          <Button size="sm" variant="outline" disabled={!season.name || !season.from || !season.to} onClick={async () => { if (await call("/hotel/seasons", "POST", season, "Season added")) setSeason({ name: "", from: "", to: "" }); }}>Add season</Button>
+        </div>
+      </Section>
+
+      <Section title="Channels" hint="Where bookings come from. An OTA or agency is never a café customer. The commission and who collects are copied onto each booking and can be changed there.">
+        <table className="w-full text-sm"><tbody className="divide-y">{setup.channels.map((c: any) => (
+          <tr key={c.id}><td className="py-1">{c.name}<span className="block text-xs text-muted-foreground">{c.kind.replace("_", "-")}</span></td>
+            <td><select aria-label={`${c.name}: who collects`} className={`${SELECT} h-8 text-xs`} value={c.collectModel} onChange={e => call(`/hotel/channels/${c.id}`, "PATCH", { collectModel: e.target.value }, `${c.name} updated`)}><option value="hotel_collects">Hotel collects</option><option value="ota_collects">OTA collects</option></select></td>
+            <td className="pl-2"><Input aria-label={`${c.name}: commission %`} className="h-8 w-20" type="number" min="0" max="100" step="0.01" defaultValue={c.commissionPct ?? ""} placeholder="%" onBlur={e => String(e.target.value) !== String(c.commissionPct ?? "") && call(`/hotel/channels/${c.id}`, "PATCH", { commissionPct: e.target.value }, `${c.name} updated`)} /></td></tr>))}
+        </tbody></table>
+        <div className="grid grid-cols-3 gap-2">
+          <Input aria-label="New channel name" className="col-span-2" placeholder="New agency or OTA name" value={agency.name} onChange={e => setAgency({ ...agency, name: e.target.value })} />
+          <select aria-label="Kind" className={SELECT} value={agency.kind} onChange={e => setAgency({ ...agency, kind: e.target.value })}><option value="agency">Agency</option><option value="ota">OTA</option></select>
+        </div>
+        <Button size="sm" variant="outline" disabled={!agency.name.trim()} onClick={async () => { if (await call("/hotel/channels", "POST", agency, "Channel added")) setAgency({ name: "", kind: "agency", commissionPct: "" }); }}>Add channel</Button>
+        <div className="border-t pt-3 space-y-2">
+          <p className="text-sm font-medium">Platform room names</p>
+          {setup.map.map((m: any) => <div key={m.id} className="flex justify-between text-sm"><span>{setup.channels.find((c: any) => c.id === m.channelId)?.name}: "{m.platformRoomName}" → {typeName(m.roomTypeId)}</span><button className="text-xs text-destructive underline" onClick={() => call(`/hotel/channel-room-map/${m.id}`, "DELETE", undefined, "Removed")}>Remove</button></div>)}
+          <div className="grid grid-cols-3 gap-2">
+            <select aria-label="Channel" className={SELECT} value={map.channelId} onChange={e => setMap({ ...map, channelId: e.target.value })}><option value="">Channel…</option>{setup.channels.filter((c: any) => c.kind === "ota" || c.kind === "agency").map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+            <Input aria-label="Platform room name" placeholder="Their room name" value={map.platformRoomName} onChange={e => setMap({ ...map, platformRoomName: e.target.value })} />
+            <select aria-label="Our room type" className={SELECT} value={map.roomTypeId} onChange={e => setMap({ ...map, roomTypeId: e.target.value })}><option value="">Our type…</option>{setup.types.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+          </div>
+          <Button size="sm" variant="outline" disabled={!map.channelId || !map.platformRoomName.trim() || !map.roomTypeId} onClick={async () => { if (await call("/hotel/channel-room-map", "POST", { ...map, channelId: Number(map.channelId), roomTypeId: Number(map.roomTypeId) }, "Mapped")) setMap({ ...map, platformRoomName: "" }); }}>Add mapping</Button>
+        </div>
+      </Section>
+
+      <Section title="Hotel settings" hint="Sulimha's details print on its invoices from the next phase. The books' start date is stored now and used when Sulimha's books are built.">
+        <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-1"><Label htmlFor="hs-in">Check-in time</Label><Input id="hs-in" type="time" value={hs.checkInTime} onChange={e => setHs({ ...hs, checkInTime: e.target.value })} /></div>
+          <div className="space-y-1"><Label htmlFor="hs-out">Check-out time</Label><Input id="hs-out" type="time" value={hs.checkOutTime} onChange={e => setHs({ ...hs, checkOutTime: e.target.value })} /></div>
+        </div>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hs.cleanBeforeCheckIn} onChange={e => setHs({ ...hs, cleanBeforeCheckIn: e.target.checked })} /> A room must be Ready before check-in (a supervisor or the admin can override with a reason)</label>
+        <div className="space-y-1"><Label htmlFor="hs-name">Sulimha's name</Label><Input id="hs-name" value={hs.sulimhaName} onChange={e => setHs({ ...hs, sulimhaName: e.target.value })} /></div>
+        <div className="space-y-1"><Label htmlFor="hs-addr">Address</Label><Input id="hs-addr" value={hs.sulimhaAddress} onChange={e => setHs({ ...hs, sulimhaAddress: e.target.value })} /></div>
+        <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-1"><Label htmlFor="hs-pan">PAN (9 digits)</Label><Input id="hs-pan" inputMode="numeric" value={hs.sulimhaPan ?? ""} onChange={e => setHs({ ...hs, sulimhaPan: e.target.value })} placeholder="to be added" /></div>
+          <div className="space-y-1"><Label htmlFor="hs-start">Books start</Label><Input id="hs-start" type="date" value={hs.sulimhaBooksStart} onChange={e => setHs({ ...hs, sulimhaBooksStart: e.target.value })} /></div>
+        </div>
+        <div className="space-y-1"><Label htmlFor="hs-warn">Warn about café charges on a room bill after (days)</Label><Input id="hs-warn" type="number" min="1" max="90" value={hs.roomChargeWarnDays} onChange={e => setHs({ ...hs, roomChargeWarnDays: Number(e.target.value) })} /></div>
+        <Button size="sm" onClick={() => call("/hotel/settings", "PATCH", { ...hs, sulimhaPan: hs.sulimhaPan || null }, "Settings saved")}>Save settings</Button>
+      </Section>
+    </div>
+  );
+}
+
+// The USD rate (spec 4.11): NRB's selling rate per day; a missing day carries the latest earlier one
+function FxTab({ canEdit }: { canEdit: boolean }) {
+  const { toast } = useToast();
+  const [d, setD] = useState<any>(null);
+  const [m, setM] = useState<any>({ day: nepalToday(), sell: "", buy: "", reason: "" });
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => hotelApi("/hotel/fx").then(setD).catch((e: any) => toast({ title: "Could not load", description: e.error, variant: "destructive" })), []);
+  useEffect(() => { load(); }, [load]);
+  const fetchNow = async () => {
+    setBusy(true);
+    try { const r = await hotelApi("/hotel/fx/fetch", "POST", {}); toast({ title: r.stored.length ? `Stored ${r.stored.length} day(s) from NRB` : "Nothing new from NRB" }); load(); }
+    catch (e: any) { toast({ title: "NRB not reached", description: e.error, variant: "destructive" }); }
+    finally { setBusy(false); }
+  };
+  const saveManual = async () => {
+    try { await hotelApi("/hotel/fx", "POST", { ...m, sell: Number(m.sell), buy: m.buy === "" ? null : Number(m.buy) }); toast({ title: "Rate saved" }); setM({ ...m, sell: "", buy: "", reason: "" }); load(); }
+    catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); }
+  };
+  if (!d) return <p className="text-sm text-muted-foreground py-6">Loading…</p>;
+  return (
+    <div className="grid gap-3 lg:grid-cols-2 mt-3">
+      <Card><CardContent className="p-4 space-y-2">
+        <p className="text-xs font-semibold uppercase text-muted-foreground">In force today ({d.today})</p>
+        {d.inForce ? <p className="text-2xl font-semibold">1 USD = Rs. {d.inForce.sell}{d.inForce.carriedFrom && <span className="block text-sm font-normal text-amber-700">carried from {d.inForce.carriedFrom} (no rate for today yet)</span>}</p> : <p className="text-sm text-muted-foreground">No rate stored yet.</p>}
+        <p className="text-xs text-muted-foreground">Nepal Rastra Bank's selling rate. The app fetches it every day by itself; invoices will freeze the rate of their date.</p>
+        {canEdit && <Button size="sm" variant="outline" disabled={busy} onClick={fetchNow}>{busy ? "Fetching…" : "Fetch now from NRB"}</Button>}
+        <table className="w-full text-sm mt-2"><thead className="text-xs text-muted-foreground"><tr><th className="text-left py-1">Day</th><th className="text-right">Buy</th><th className="text-right">Sell</th><th className="text-left pl-3">Source</th></tr></thead>
+          <tbody className="divide-y">{d.rates.map((r: any) => <tr key={r.id}><td className="py-1">{r.day}</td><td className="text-right">{r.buy ?? "—"}</td><td className="text-right font-medium">{r.sell}</td><td className="pl-3 text-xs">{r.source === "nrb" ? "NRB" : <>by hand, {r.enteredBy}<span className="block text-muted-foreground">{r.reason}</span></>}</td></tr>)}</tbody></table>
+      </CardContent></Card>
+      {canEdit && <Card><CardContent className="p-4 space-y-2">
+        <p className="font-semibold">Enter a rate by hand</p>
+        <p className="text-xs text-muted-foreground">Only for a day NRB could not give. An NRB rate is never overwritten.</p>
+        <div className="grid grid-cols-3 gap-2">
+          <div className="space-y-1"><Label htmlFor="fx-day">Day</Label><Input id="fx-day" type="date" max={nepalToday()} value={m.day} onChange={e => setM({ ...m, day: e.target.value })} /></div>
+          <div className="space-y-1"><Label htmlFor="fx-sell">Selling *</Label><Input id="fx-sell" type="number" min="0" step="0.01" value={m.sell} onChange={e => setM({ ...m, sell: e.target.value })} /></div>
+          <div className="space-y-1"><Label htmlFor="fx-buy">Buying</Label><Input id="fx-buy" type="number" min="0" step="0.01" value={m.buy} onChange={e => setM({ ...m, buy: e.target.value })} /></div>
+        </div>
+        <div className="space-y-1"><Label htmlFor="fx-why">Reason *</Label><Input id="fx-why" value={m.reason} onChange={e => setM({ ...m, reason: e.target.value })} placeholder="e.g. NRB's site could not be reached" /></div>
+        <Button size="sm" disabled={!m.sell || !m.reason.trim()} onClick={saveManual}>Save rate</Button>
+      </CardContent></Card>}
+    </div>
+  );
+}

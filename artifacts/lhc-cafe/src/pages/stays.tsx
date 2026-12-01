@@ -16,12 +16,14 @@ import * as XLSX from "xlsx";
 import { InvoiceFixButtons } from "@/components/InvoiceFix";
 import { useLocation } from "wouter";
 import { printGuestBill } from "@/lib/guestBill";
+import { StatusBadge } from "@/lib/hotelStatus";
 
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
 const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
 const EMPTY = { tableId: 0, guestName: "", phone: "", email: "", adults: "2", children: "0", breakfastIncluded: true, checkIn: "", checkOut: "", notes: "" };
 
-export default function Stays() {
+// Step 10 H1: shown inside the Hotel page, one view at a time (only = rooms | history | guests), without its own heading
+export default function Stays({ only }: { only?: "rooms" | "history" | "guests" } = {}) {
   const { user } = useAuth();
   const { toast } = useToast();
   const role = (user?.role as string | undefined) ?? "";
@@ -32,7 +34,7 @@ export default function Stays() {
   const [, navigate] = useLocation();
   const [data, setData] = useState<{ rooms: any[]; settings: any } | null>(null);
   const [history, setHistory] = useState<any[]>([]);
-  const [tab, setTab] = useState("rooms");
+  const [tab, setTab] = useState<string>(only ?? "rooms");
   const [form, setForm] = useState<any | null>(null); // check-in or edit
   const [folio, setFolio] = useState<any | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,11 +56,19 @@ export default function Stays() {
     const body = { ...form, adults: Number(form.adults), children: Number(form.children) };
     if (form.id) await apiJson(`/stays/${form.id}`, "PATCH", { guestName: body.guestName, adults: body.adults, children: body.children, breakfastIncluded: body.breakfastIncluded, checkOut: body.checkOut, notes: body.notes });
     else {
-      // Stays-fix: the same phone on another open room is asked about once, then sent again with confirmShared
-      try { await apiJson("/stays", "POST", body); }
-      catch (e: any) {
-        if (e?.status !== 409 || !confirm(e.error)) throw e;
-        await apiJson("/stays", "POST", { ...body, confirmShared: true });
+      // Stays-fix: the same phone on another open room is asked about once, then sent again with confirmShared.
+      // Step 10 H1: a room that is not Ready needs a reason from a supervisor or the admin.
+      let extra: Record<string, unknown> = {};
+      for (let i = 0; ; i++) {
+        try { await apiJson("/stays", "POST", { ...body, ...extra }); break; }
+        catch (e: any) {
+          if (i < 3 && e?.status === 409 && /Same guest in two rooms/.test(e.error ?? "") && confirm(e.error)) { extra = { ...extra, confirmShared: true }; continue; }
+          if (i < 3 && e?.status === 400 && /not Ready/.test(e.error ?? "") && ["admin", "supervisor"].includes(role)) {
+            const why = window.prompt(`${e.error}\n\nReason:`);
+            if (why?.trim()) { extra = { ...extra, overrideReason: why.trim() }; continue; }
+          }
+          throw e;
+        }
       }
     }
     setForm(null);
@@ -95,18 +105,22 @@ export default function Stays() {
   if (!data) return <p className="p-6 text-sm text-muted-foreground">Loading…</p>;
 
   return (
-    <div className="p-4 md:p-6 max-w-6xl mx-auto space-y-5">
-      <div className="flex items-center justify-between flex-wrap gap-3">
+    <div className={only ? "space-y-3" : "p-4 md:p-6 max-w-6xl mx-auto space-y-5"}>
+      {!only && <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl md:text-3xl font-serif font-bold">Room Stays</h1>
           <p className="text-sm text-muted-foreground">Sulimha Durbar guests. Included breakfast is billed to Sulimha at {rs(data.settings.breakfastPrice)} per person; extras are paid by the guest at LHC before check-out.</p>
         </div>
         {isAdmin && <Button variant="outline" size="sm" onClick={() => setSettingsOpen(true)}>Settings</Button>}
-      </div>
-      {isAdmin && !data.settings.sulimhaCustomerId && <p className="text-sm bg-amber-50 text-amber-800 border border-amber-200 rounded-md px-3 py-2">Choose which customer is Sulimha Durbar (Settings) before charging a hotel breakfast.</p>}
+      </div>}
+      {only === "rooms" && <div className="flex items-center justify-between flex-wrap gap-2 mt-3">
+        <p className="text-sm text-muted-foreground">Included breakfast is billed to Sulimha at {rs(data.settings.breakfastPrice)} per person; extras are paid by the guest at LHC before check-out.</p>
+        {isAdmin && <Button variant="outline" size="sm" onClick={() => setSettingsOpen(true)}>Breakfast settings</Button>}
+      </div>}
+      {isAdmin && (!only || only === "rooms") && !data.settings.sulimhaCustomerId && <p className="text-sm bg-amber-50 text-amber-800 border border-amber-200 rounded-md px-3 py-2">Choose which customer is Sulimha Durbar (Settings) before charging a hotel breakfast.</p>}
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList><TabsTrigger value="rooms">Rooms</TabsTrigger><TabsTrigger value="history">History</TabsTrigger>{(canStay || role === "accountant") && <TabsTrigger value="guests">Guests</TabsTrigger>}</TabsList>
+        {!only && <TabsList><TabsTrigger value="rooms">Rooms</TabsTrigger><TabsTrigger value="history">History</TabsTrigger>{(canStay || role === "accountant") && <TabsTrigger value="guests">Guests</TabsTrigger>}</TabsList>}
         <TabsContent value="rooms">
           {data.rooms.length === 0 && <p className="text-sm text-muted-foreground py-6">No rooms yet. Migration 012 marks the tables named 103 to 402 as rooms.</p>}
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-3">
@@ -114,9 +128,9 @@ export default function Stays() {
               const s = r.stay;
               return (
                 <Card key={r.id} className={s ? "border-primary/40" : ""}><CardContent className="p-4 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xl font-serif font-bold">{r.name}</p>
-                    {s ? <Badge>Occupied</Badge> : <Badge variant="secondary">Free</Badge>}
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xl font-serif font-bold">{r.name} {r.housekeeping?.typeName && <span className="text-xs font-sans font-normal text-muted-foreground">{r.housekeeping.typeName}</span>}</p>
+                    {s ? <Badge>Occupied</Badge> : <span className="flex items-center gap-1"><Badge variant="secondary">Free</Badge>{r.housekeeping && r.housekeeping.status !== "ready" && <StatusBadge s={r.housekeeping.status} />}</span>}
                   </div>
                   {s ? (
                     <>

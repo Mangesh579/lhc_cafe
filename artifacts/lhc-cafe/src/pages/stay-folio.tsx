@@ -70,7 +70,7 @@ export default function StayFolio() {
   const sum = (xs: any[], k: string) => xs.reduce((t, b) => t + (b[k] ?? 0), 0);
   return (
     <div className="p-4 md:p-6 max-w-5xl mx-auto space-y-4">
-      <Link href="/stays" className="text-sm underline text-muted-foreground">← Room Stays</Link>
+      <Link href="/hotel" className="text-sm underline text-muted-foreground">← Hotel</Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-serif font-bold">Room {f.room}: {f.guestName}</h1>

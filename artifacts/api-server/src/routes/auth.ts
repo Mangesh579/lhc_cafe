@@ -8,7 +8,7 @@ import type { Response } from "express";
 
 const router = Router();
 // audit 2026-11-29: the roles a login may have ("disabled" keeps a removed user's history, see DELETE below)
-export const ROLES = ["admin", "accountant", "supervisor", "staff", "head_chef", "head_barista", "reception"];
+export const ROLES = ["admin", "accountant", "supervisor", "staff", "head_chef", "head_barista", "reception", "housekeeping"]; // housekeeping: step 10 H1, Hotel page Housekeeping tab only (not used yet)
 const MIN_PASSWORD = 6;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const adminsBesides = async (id: number) => Number((await db.select({ n: sql<number>`count(*)::int` }).from(usersTable).where(and(eq(usersTable.role, "admin"), ne(usersTable.id, id))))[0]?.n ?? 0);

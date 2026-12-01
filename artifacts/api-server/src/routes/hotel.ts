@@ -1,0 +1,747 @@
+// Step 10 H1 (docs/specs/step10-hotel.md v2, sections 4.1-4.11): Sulimha Durbar reservations, the room calendar, housekeeping
+// by reception, out-of-order blocks, the hotel settings and the NRB USD rate. No ledger, invoice or VAT row is touched.
+// Check-in through a reservation opens the existing room stay (routes/stays.ts keeps check-out, the folio and the bills).
+import { Router } from "express";
+import type { Response } from "express";
+import { db, cafeTablesTable, loyaltyCustomersTable, roomStaysTable, hotelSettingsTable, hotelRoomTypesTable, hotelRoomsTable, hotelRoomStatusLogTable,
+  hotelSeasonsTable, hotelRatesTable, hotelChannelsTable, hotelChannelRoomMapTable, hotelReservationsTable, hotelReservationEventsTable,
+  hotelRoomBlocksTable, hotelRoomNightsTable, fxRatesTable } from "@workspace/db";
+import { and, eq, ne, gte, lt, lte, inArray, asc, desc, sql, or, ilike } from "drizzle-orm";
+import { authenticate, type AuthRequest } from "../middlewares/auth";
+import { nepalDay } from "../lib/ledgerData";
+import { stayEvent } from "../lib/stayEvents";
+import { HotelError, addDays, nightsOf, realDay, paxProblem, statusChange, HK_ROLES, STATUS_LABEL, uniqueViolation, resEvent, roomRow, setRoomStatus,
+  hotelRoom, openStayConflict, claimNights, tableRates, channelByCode, releaseNights, setDeparture, type RoomStatus } from "../lib/hotel";
+import { storedRate, fetchNrb, recentRates, usdToNpr } from "../lib/fx";
+
+const router = Router();
+const VIEW = ["admin", "supervisor", "reception", "accountant"];
+const EDIT = ["admin", "supervisor", "reception"];
+const OVERRIDE = ["admin", "supervisor"];
+const FX_EDIT = ["admin", "accountant"];
+const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
+const userOf = (req: AuthRequest) => req.user?.username ?? "user";
+const idOf = (raw: string | string[]) => parseInt(Array.isArray(raw) ? raw[0] : raw, 10);
+const clean = (v: unknown, max: number): string | null => { const s = String(v ?? "").trim().slice(0, max); return s || null; };
+const today = () => nepalDay(new Date());
+const num = (v: unknown) => (v == null ? null : parseFloat(String(v)));
+
+function can(req: AuthRequest, res: Response, roles: string[], msg = "Not allowed"): boolean {
+  if (!roles.includes(roleOf(req))) { res.status(403).json({ error: msg }); return false; }
+  return true;
+}
+// Runs a handler; a HotelError or a unique-index refusal (two saves at the same moment) answers with its message
+async function run(res: Response, fn: () => Promise<unknown>) {
+  try { const out = await fn(); if (!res.headersSent) res.json(out); }
+  catch (e: any) {
+    if (e instanceof HotelError) { res.status(e.status).json({ error: e.message, ...e.extra }); return; }
+    if (uniqueViolation(e)) { res.status(409).json({ error: "Someone else just booked this room or used this reference. Refresh and try again." }); return; }
+    throw e;
+  }
+}
+
+export async function hotelSettingsFull(ex: any = db) {
+  const [s] = await ex.select().from(hotelSettingsTable).where(eq(hotelSettingsTable.id, 1));
+  return {
+    checkInTime: s?.checkInTime ?? "13:00", checkOutTime: s?.checkOutTime ?? "12:00", cleanBeforeCheckIn: s?.cleanBeforeCheckIn ?? true,
+    sulimhaName: s?.sulimhaName ?? "Sulimha Durbar", sulimhaAddress: s?.sulimhaAddress ?? "Sulimha-16, Pimbahal, Patan, Nepal", sulimhaPan: s?.sulimhaPan ?? null,
+    sulimhaBooksStart: s?.sulimhaBooksStart ?? "2027-01-14", roomChargeWarnDays: s?.roomChargeWarnDays ?? 7,
+  };
+}
+
+// ── the guest: an existing customer, a phone match (3f rules), or a new hotel guest ──
+async function resolveGuest(tx: any, b: any) {
+  if (b?.customerId) {
+    const [c] = await tx.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, Number(b.customerId)));
+    if (!c) throw new HotelError(400, "That guest was not found.");
+    return c;
+  }
+  const name = clean(b?.guestName, 120);
+  if (!name) throw new HotelError(400, "Enter the guest's name.");
+  const phone = clean(b?.phone, 30), email = clean(b?.email, 120);
+  if (phone && phone.replace(/\D/g, "").length < 7) throw new HotelError(400, "That phone number looks too short. Leave it empty if the guest has none.");
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HotelError(400, "That email does not look right. Leave it empty if the guest has none.");
+  let [guest] = phone ? await tx.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.phone, phone)) : [];
+  if (guest?.archived) await tx.update(loyaltyCustomersTable).set({ archived: false, archivedBy: null, archivedAt: null }).where(eq(loyaltyCustomersTable.id, guest.id));
+  if (!guest) [guest] = await tx.insert(loyaltyCustomersTable).values({ name, phone, email, kind: "hotel_guest" }).returning();
+  return guest;
+}
+
+export type NewReservation = {
+  tableId: number; customerId: number; channelId: number; bookingRef: string | null; platformRoomName: string | null; collectModel: string; commissionPct: string | null;
+  arrival: string; departure: string; adults: number; children: number; extraBed: boolean; breakfastIncluded: boolean; currency: string; rate: number | null; includesVat: boolean | null; notes: string | null;
+};
+
+// Validates a booking's fields (not the guest). The walk-in (POST /stays) builds its own from the check-in form.
+async function readBooking(tx: any, b: any, role: string, forToday: string, guestId: number): Promise<NewReservation> {
+  const tableId = Number(b?.tableId);
+  if (!Number.isInteger(tableId) || tableId <= 0) throw new HotelError(400, "Choose the room.");
+  if (!realDay(b?.arrival) || !realDay(b?.departure)) throw new HotelError(400, "Enter the arrival and departure dates.");
+  if (b.departure <= b.arrival) throw new HotelError(400, "Departure must be at least one night after arrival.");
+  if (b.arrival < forToday) throw new HotelError(400, "Arrival cannot be in the past. For a guest already here, use Check in on the Rooms tab.");
+  if (nightsOf(b.arrival, b.departure).length > 120) throw new HotelError(400, "A booking can be at most 120 nights.");
+  const adults = Number(b?.adults ?? 1), children = Number(b?.children ?? 0);
+  if (!Number.isInteger(adults) || adults < 1 || adults > 20) throw new HotelError(400, "Enter the number of adults (at least 1).");
+  if (!Number.isInteger(children) || children < 0 || children > 20) throw new HotelError(400, "Enter the number of children (0 or more).");
+  const extraBed = b?.extraBed === true;
+  if (extraBed && role !== "admin") throw new HotelError(403, "Only the admin can allow an extra bed.");
+  const channel = b?.channelId ? (await tx.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, Number(b.channelId))))[0] : await channelByCode(tx, "direct");
+  if (!channel || !channel.active) throw new HotelError(400, "Choose the channel (where the booking came from).");
+  const bookingRef = clean(b?.bookingRef, 60);
+  if ((channel.kind === "ota" || channel.kind === "agency") && !bookingRef) throw new HotelError(400, `Enter ${channel.name}'s booking reference.`);
+  const currency = b?.currency === "USD" ? "USD" : "NPR";
+  const collectModel = ["ota_collects", "hotel_collects"].includes(b?.collectModel) ? b.collectModel : channel.collectModel;
+  const pct = b?.commissionPct === undefined || b?.commissionPct === null || b?.commissionPct === "" ? channel.commissionPct : Number(b.commissionPct);
+  if (pct != null && !(Number(pct) >= 0 && Number(pct) <= 100)) throw new HotelError(400, "The commission is a % from 0 to 100.");
+  const rate = b?.rate === undefined || b?.rate === null || b?.rate === "" ? null : Number(b.rate);
+  if (rate != null && !(rate >= 0 && rate <= 10000000)) throw new HotelError(400, "Enter the rate per night (0 or more).");
+  return { tableId, customerId: guestId, channelId: channel.id, bookingRef, platformRoomName: clean(b?.platformRoomName, 80), collectModel, commissionPct: pct == null ? null : String(pct),
+    arrival: b.arrival, departure: b.departure, adults, children, extraBed, breakfastIncluded: b?.breakfastIncluded !== false, currency, rate, includesVat: typeof b?.includesVat === "boolean" ? b.includesVat : null, notes: clean(b?.notes, 300) };
+}
+
+// Saves a reservation and claims its nights in the caller's transaction (also used by the walk-in in routes/stays.ts)
+export async function saveReservation(tx: any, r: NewReservation, opts: { user: string; role: string; today: string; status: "confirmed" | "checked_in"; stayId?: number; skipOpenStay?: boolean }) {
+  const room = await hotelRoom(tx, r.tableId);
+  const info = await roomRow(tx, r.tableId);
+  const pax = paxProblem(r.adults, r.children, info.pax, r.extraBed);
+  if (pax) throw new HotelError(400, pax);
+  const [channel] = await tx.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, r.channelId));
+  if (r.bookingRef) {
+    const [dup] = await tx.select({ id: hotelReservationsTable.id }).from(hotelReservationsTable).where(and(eq(hotelReservationsTable.channelId, r.channelId), eq(hotelReservationsTable.bookingRef, r.bookingRef)));
+    if (dup) throw new HotelError(409, `${channel?.name ?? "This channel"}'s reference ${r.bookingRef} is already entered (reservation #${dup.id}).`, { reservationId: dup.id });
+  }
+  if (!opts.skipOpenStay) {
+    const busy = await openStayConflict(tx, r.tableId, r.arrival, r.departure, opts.today);
+    if (busy) throw new HotelError(409, `Room ${room.name} still has ${busy.guest} in house${busy.overstay ? " (overstaying)" : ""} until at least ${busy.until}. Check them out first, or choose another room or dates.`);
+  }
+  // the rate: the table's, or typed. A typed rate that differs from the table on a direct or walk-in booking needs the admin.
+  const table = await tableRates(tx, info.roomTypeId, r.currency, r.arrival, r.departure);
+  let rates = table, typed = false;
+  if (r.rate != null) {
+    typed = true;
+    const differs = [...table.values()].some(t => t && t.rate !== r.rate);
+    if (differs && (channel?.kind === "direct" || channel?.kind === "walk_in") && opts.role !== "admin") throw new HotelError(403, "This rate differs from the rate table. Only the admin can change the rate of a direct or walk-in booking.");
+    rates = new Map([...table.keys()].map(n => [n, { rate: r.rate!, includesVat: r.includesVat ?? table.get(n)?.includesVat ?? true }]));
+  }
+  const [row] = await tx.insert(hotelReservationsTable).values({
+    tableId: r.tableId, customerId: r.customerId, channelId: r.channelId, bookingRef: r.bookingRef, platformRoomName: r.platformRoomName, collectModel: r.collectModel, commissionPct: r.commissionPct,
+    arrival: r.arrival, departure: r.departure, adults: r.adults, children: r.children, extraBed: r.extraBed, breakfastIncluded: r.breakfastIncluded, currency: r.currency,
+    status: opts.status, stayId: opts.stayId ?? null, notes: r.notes, createdBy: opts.user,
+  }).returning();
+  await claimNights(tx, { tableId: r.tableId, from: r.arrival, to: r.departure, today: opts.today, kind: "reservation", reservationId: row.id, rates, currency: r.currency, roomName: room.name });
+  const missing = [...rates.values()].filter(x => !x).length;
+  await resEvent(tx, row.id, "created", { room: room.name, arrival: r.arrival, departure: r.departure, channel: channel?.name, status: opts.status, adults: r.adults, children: r.children,
+    ...(typed ? { typedRate: r.rate, currency: r.currency } : {}), ...(missing ? { nightsWithoutRate: missing } : {}), ...(r.extraBed ? { extraBed: true } : {}) }, opts.user);
+  return row;
+}
+
+// ── reads ──
+async function reservationRows(where: any, limit = 300) {
+  return db.select({ r: hotelReservationsTable, room: cafeTablesTable.name, guest: loyaltyCustomersTable.name, phone: loyaltyCustomersTable.phone, channel: hotelChannelsTable.name, channelKind: hotelChannelsTable.kind })
+    .from(hotelReservationsTable)
+    .leftJoin(cafeTablesTable, eq(cafeTablesTable.id, hotelReservationsTable.tableId))
+    .leftJoin(loyaltyCustomersTable, eq(loyaltyCustomersTable.id, hotelReservationsTable.customerId))
+    .leftJoin(hotelChannelsTable, eq(hotelChannelsTable.id, hotelReservationsTable.channelId))
+    .where(where).orderBy(asc(hotelReservationsTable.arrival), asc(hotelReservationsTable.id)).limit(limit);
+}
+const flat = (x: any) => ({ ...x.r, room: x.room, guestName: x.guest, guestPhone: x.phone, channelName: x.channel, channelKind: x.channelKind });
+
+async function reservationView(id: number) {
+  if (!Number.isInteger(id)) throw new HotelError(404, "Reservation not found.");
+  const [x] = await reservationRows(eq(hotelReservationsTable.id, id), 1);
+  if (!x) throw new HotelError(404, "Reservation not found.");
+  const nights = await db.select().from(hotelRoomNightsTable).where(eq(hotelRoomNightsTable.reservationId, id)).orderBy(asc(hotelRoomNightsTable.night));
+  const events = (await db.select().from(hotelReservationEventsTable).where(eq(hotelReservationEventsTable.reservationId, id)).orderBy(asc(hotelReservationEventsTable.id)))
+    .map(e => ({ id: e.id, event: e.event, detail: e.detail, user: e.userName, at: e.createdAt }));
+  const priced = nights.filter(n => n.rate != null);
+  const total = Math.round(priced.reduce((t, n) => t + parseFloat(String(n.rate)), 0) * 100) / 100;
+  let estimate: any = null;
+  if (x.r.currency === "USD" && priced.length) {
+    const fx = await storedRate(today());
+    estimate = fx ? { npr: usdToNpr(total, fx.sell), sell: fx.sell, rateDay: fx.carriedFrom ?? fx.day, carriedFrom: fx.carriedFrom, note: "estimate until invoiced" } : { npr: null, note: "no USD rate stored yet" };
+  }
+  return { ...flat(x), nights: nights.map(n => ({ night: n.night, rate: num(n.rate), currency: n.currency, includesVat: n.includesVat })), nightsWithoutRate: nights.length - priced.length, total, estimate, events };
+}
+
+router.get("/hotel/setup", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, [...VIEW, "housekeeping"])) return;
+  const [types, rooms, seasons, rates, channels, map] = await Promise.all([
+    db.select().from(hotelRoomTypesTable).orderBy(asc(hotelRoomTypesTable.sortOrder), asc(hotelRoomTypesTable.id)),
+    db.select({ id: cafeTablesTable.id, name: cafeTablesTable.name, roomTypeId: hotelRoomsTable.roomTypeId, status: hotelRoomsTable.status })
+      .from(cafeTablesTable).leftJoin(hotelRoomsTable, eq(hotelRoomsTable.tableId, cafeTablesTable.id)).where(and(eq(cafeTablesTable.isRoom, true), eq(cafeTablesTable.isActive, true))).orderBy(cafeTablesTable.name),
+    db.select().from(hotelSeasonsTable).orderBy(asc(hotelSeasonsTable.fromDate)),
+    db.select().from(hotelRatesTable).orderBy(asc(hotelRatesTable.roomTypeId)),
+    db.select().from(hotelChannelsTable).orderBy(asc(hotelChannelsTable.id)),
+    db.select().from(hotelChannelRoomMapTable).orderBy(asc(hotelChannelRoomMapTable.channelId)),
+  ]);
+  res.json({ types, rooms: rooms.map(r => ({ ...r, status: r.status ?? "ready" })), seasons, rates, channels, map, settings: await hotelSettingsFull(), today: today() });
+});
+
+// Today: arrivals, overdue arrivals, departures, overstays, in house, rooms to clean, breakfasts expected
+router.get("/hotel/today", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, VIEW)) return;
+  const d = today();
+  const [arrivals, overdue, inHouse] = await Promise.all([
+    reservationRows(and(eq(hotelReservationsTable.status, "confirmed"), eq(hotelReservationsTable.arrival, d))),
+    reservationRows(and(eq(hotelReservationsTable.status, "confirmed"), lt(hotelReservationsTable.arrival, d))),
+    reservationRows(eq(hotelReservationsTable.status, "checked_in")),
+  ]);
+  const rooms = await db.select({ id: cafeTablesTable.id, name: cafeTablesTable.name, status: hotelRoomsTable.status }).from(hotelRoomsTable)
+    .innerJoin(cafeTablesTable, eq(cafeTablesTable.id, hotelRoomsTable.tableId)).where(inArray(hotelRoomsTable.status, ["dirty", "cleaning", "cleaned", "out_of_order"])).orderBy(cafeTablesTable.name);
+  // breakfast (spec 8): guests who sleep tonight with breakfast eat tomorrow morning; last night's eat this morning
+  const count = async (night: string) => Number(((await db.execute(sql`
+    SELECT coalesce(sum(r.adults + r.children), 0)::int AS n FROM hotel_room_nights n JOIN hotel_reservations r ON r.id = n.reservation_id
+    WHERE n.night = ${night} AND r.breakfast_included AND r.status IN ('confirmed', 'checked_in', 'checked_out')`)) as any).rows[0]?.n ?? 0);
+  const ih = inHouse.map(flat);
+  res.json({
+    today: d, arrivals: arrivals.map(flat), overdueArrivals: overdue.map(flat),
+    departures: ih.filter(r => r.departure === d), overstays: ih.filter(r => r.departure < d), inHouse: ih,
+    roomsToClean: rooms.filter(r => r.status !== "out_of_order"), outOfOrder: rooms.filter(r => r.status === "out_of_order"),
+    breakfast: { thisMorning: await count(addDays(d, -1)), tomorrow: await count(d) },
+  });
+});
+
+router.get("/hotel/calendar", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, VIEW)) return;
+  const d = today();
+  const from = realDay(req.query.from) ? String(req.query.from) : d;
+  const days = Math.min(62, Math.max(1, parseInt(String(req.query.days ?? "14"), 10) || 14));
+  const to = addDays(from, days);
+  const rooms = await db.select({ id: cafeTablesTable.id, name: cafeTablesTable.name, status: hotelRoomsTable.status, typeName: hotelRoomTypesTable.name, pax: hotelRoomTypesTable.pax })
+    .from(cafeTablesTable).leftJoin(hotelRoomsTable, eq(hotelRoomsTable.tableId, cafeTablesTable.id)).leftJoin(hotelRoomTypesTable, eq(hotelRoomTypesTable.id, hotelRoomsTable.roomTypeId))
+    .where(and(eq(cafeTablesTable.isRoom, true), eq(cafeTablesTable.isActive, true))).orderBy(cafeTablesTable.name);
+  const nights = await db.select({ tableId: hotelRoomNightsTable.tableId, night: hotelRoomNightsTable.night, reservationId: hotelRoomNightsTable.reservationId, blockId: hotelRoomNightsTable.blockId })
+    .from(hotelRoomNightsTable).where(and(gte(hotelRoomNightsTable.night, from), lt(hotelRoomNightsTable.night, to)));
+  const resIds = [...new Set(nights.map(n => n.reservationId).filter((x): x is number => x != null))];
+  const reservations = resIds.length ? (await reservationRows(inArray(hotelReservationsTable.id, resIds), 2000)).map(flat) : [];
+  const blockIds = [...new Set(nights.map(n => n.blockId).filter((x): x is number => x != null))];
+  const blocks = blockIds.length ? await db.select().from(hotelRoomBlocksTable).where(inArray(hotelRoomBlocksTable.id, blockIds)) : [];
+  // an overstay: an open stay past its expected check-out keeps the room blocked tonight (spec 4.2)
+  const open = await db.select({ stayId: roomStaysTable.id, tableId: roomStaysTable.tableId, checkOut: roomStaysTable.checkOut, guest: loyaltyCustomersTable.name, reservationId: roomStaysTable.reservationId })
+    .from(roomStaysTable).leftJoin(loyaltyCustomersTable, eq(loyaltyCustomersTable.id, roomStaysTable.customerId)).where(eq(roomStaysTable.status, "open"));
+  const overstays = open.filter(s => s.checkOut <= d && d >= from && d < to).map(s => ({ ...s, since: s.checkOut }));
+  res.json({ from, days, today: d, rooms: rooms.map(r => ({ ...r, status: r.status ?? "ready" })), nights, reservations, blocks, overstays });
+});
+
+// Which rooms are free for every night in [from, to)
+router.get("/hotel/availability", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, VIEW)) return;
+  const from = String(req.query.from ?? ""), to = String(req.query.to ?? "");
+  if (!realDay(from) || !realDay(to) || to <= from) { res.status(400).json({ error: "Enter the arrival and departure dates." }); return; }
+  const d = today();
+  const rooms = await db.select({ id: cafeTablesTable.id, name: cafeTablesTable.name, status: hotelRoomsTable.status, roomTypeId: hotelRoomsTable.roomTypeId, typeName: hotelRoomTypesTable.name, pax: hotelRoomTypesTable.pax })
+    .from(cafeTablesTable).leftJoin(hotelRoomsTable, eq(hotelRoomsTable.tableId, cafeTablesTable.id)).leftJoin(hotelRoomTypesTable, eq(hotelRoomTypesTable.id, hotelRoomsTable.roomTypeId))
+    .where(and(eq(cafeTablesTable.isRoom, true), eq(cafeTablesTable.isActive, true))).orderBy(cafeTablesTable.name);
+  const taken = await db.select({ tableId: hotelRoomNightsTable.tableId, night: hotelRoomNightsTable.night }).from(hotelRoomNightsTable)
+    .where(and(gte(hotelRoomNightsTable.night, from), lt(hotelRoomNightsTable.night, to)));
+  const except = Number(req.query.except) || null; // a reservation being moved does not block itself
+  const mineNights = except ? new Set((await db.select({ tableId: hotelRoomNightsTable.tableId, night: hotelRoomNightsTable.night }).from(hotelRoomNightsTable).where(eq(hotelRoomNightsTable.reservationId, except))).map(n => `${n.tableId}:${n.night}`)) : new Set<string>();
+  const out = [];
+  for (const r of rooms) {
+    const busy = taken.filter(t => t.tableId === r.id && !mineNights.has(`${t.tableId}:${t.night}`)).map(t => t.night).sort();
+    const stay = await openStayConflict(db, r.id, from, to, d);
+    const mineStay = stay && except ? (await db.select({ id: hotelReservationsTable.id }).from(hotelReservationsTable).where(and(eq(hotelReservationsTable.id, except), eq(hotelReservationsTable.stayId, stay.stayId))))[0] : null;
+    out.push({ ...r, status: r.status ?? "ready", free: !busy.length && (!stay || !!mineStay), takenNights: busy, inHouse: stay && !mineStay ? stay : null });
+  }
+  res.json({ from, to, rooms: out });
+});
+
+router.get("/hotel/reservations", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, VIEW)) return;
+  const d = today();
+  const view = String(req.query.view ?? "upcoming");
+  const conds: any[] = [];
+  if (view === "upcoming") conds.push(eq(hotelReservationsTable.status, "confirmed"));
+  else if (view === "in_house") conds.push(eq(hotelReservationsTable.status, "checked_in"));
+  else if (view === "past") conds.push(eq(hotelReservationsTable.status, "checked_out"));
+  else if (view === "cancelled") conds.push(inArray(hotelReservationsTable.status, ["cancelled", "no_show"]));
+  const q = String(req.query.q ?? "").trim().slice(0, 60);
+  if (q) { const like = `%${q.replace(/[%_\\]/g, m => `\\${m}`)}%`; conds.push(or(ilike(loyaltyCustomersTable.name, like), ilike(loyaltyCustomersTable.phone, like), ilike(hotelReservationsTable.bookingRef, like), ilike(cafeTablesTable.name, like))); }
+  const rows = (await reservationRows(conds.length ? and(...conds) : undefined, 500)).map(flat);
+  res.json({ today: d, reservations: view === "past" || view === "cancelled" ? rows.reverse() : rows });
+});
+
+router.get("/hotel/reservations/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, VIEW)) return;
+  await run(res, () => reservationView(idOf(req.params.id)));
+});
+
+router.post("/hotel/reservations", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, EDIT, "Only reception, a supervisor or the admin can make a booking.")) return;
+  await run(res, async () => {
+    const id = await db.transaction(async (tx) => {
+      const guest = await resolveGuest(tx, req.body);
+      const r = await readBooking(tx, req.body, roleOf(req), today(), guest.id);
+      return (await saveReservation(tx, r, { user: userOf(req), role: roleOf(req), today: today(), status: "confirmed" })).id;
+    });
+    res.status(201);
+    return reservationView(id);
+  });
+});
+
+async function lockReservation(tx: any, id: number) {
+  if (!Number.isInteger(id)) throw new HotelError(404, "Reservation not found.");
+  const rows = await tx.select().from(hotelReservationsTable).where(eq(hotelReservationsTable.id, id)).for("update");
+  if (!rows[0]) throw new HotelError(404, "Reservation not found.");
+  return rows[0] as typeof hotelReservationsTable.$inferSelect;
+}
+
+// Guests, breakfast, notes, reference, commission, collect model (a checked-in guest's stay follows)
+router.patch("/hotel/reservations/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, EDIT)) return;
+  const id = idOf(req.params.id), b = req.body ?? {}, user = userOf(req);
+  await run(res, async () => {
+    await db.transaction(async (tx) => {
+      const r = await lockReservation(tx, id);
+      if (!["confirmed", "checked_in"].includes(r.status)) throw new HotelError(400, "Only a confirmed or checked-in reservation can be changed.");
+      const set: Record<string, unknown> = {};
+      if (b.adults !== undefined) { const n = Number(b.adults); if (!Number.isInteger(n) || n < 1 || n > 20) throw new HotelError(400, "Enter the number of adults (at least 1)."); set.adults = n; }
+      if (b.children !== undefined) { const n = Number(b.children); if (!Number.isInteger(n) || n < 0 || n > 20) throw new HotelError(400, "Enter the number of children (0 or more)."); set.children = n; }
+      if (b.extraBed !== undefined) { if (roleOf(req) !== "admin" && (b.extraBed === true) !== r.extraBed) throw new HotelError(403, "Only the admin can allow an extra bed."); set.extraBed = b.extraBed === true; }
+      if (b.breakfastIncluded !== undefined) set.breakfastIncluded = b.breakfastIncluded !== false;
+      if (b.notes !== undefined) set.notes = clean(b.notes, 300);
+      if (b.bookingRef !== undefined) set.bookingRef = clean(b.bookingRef, 60);
+      if (b.platformRoomName !== undefined) set.platformRoomName = clean(b.platformRoomName, 80);
+      if (b.collectModel !== undefined) { if (!["ota_collects", "hotel_collects"].includes(b.collectModel)) throw new HotelError(400, "Choose who collects the money."); set.collectModel = b.collectModel; }
+      if (b.commissionPct !== undefined) { const p = b.commissionPct === null || b.commissionPct === "" ? null : Number(b.commissionPct); if (p != null && !(p >= 0 && p <= 100)) throw new HotelError(400, "The commission is a % from 0 to 100."); set.commissionPct = p == null ? null : String(p); }
+      const next = { ...r, ...set } as any;
+      const pax = paxProblem(next.adults, next.children, (await roomRow(tx, r.tableId)).pax, next.extraBed);
+      if (pax) throw new HotelError(400, pax);
+      const [ch] = await tx.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, r.channelId));
+      if ((ch?.kind === "ota" || ch?.kind === "agency") && !next.bookingRef) throw new HotelError(400, `Enter ${ch.name}'s booking reference.`);
+      if (next.bookingRef && next.bookingRef !== r.bookingRef) {
+        const [dup] = await tx.select({ id: hotelReservationsTable.id }).from(hotelReservationsTable).where(and(eq(hotelReservationsTable.channelId, r.channelId), eq(hotelReservationsTable.bookingRef, next.bookingRef), ne(hotelReservationsTable.id, id)));
+        if (dup) throw new HotelError(409, `${ch?.name ?? "This channel"}'s reference ${next.bookingRef} is already entered (reservation #${dup.id}).`);
+      }
+      const changed = Object.entries(set).filter(([k, v]) => String((r as any)[k] ?? "") !== String(v ?? ""));
+      if (!changed.length) return;
+      await tx.update(hotelReservationsTable).set({ ...Object.fromEntries(changed), updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, id));
+      for (const [field, value] of changed) await resEvent(tx, id, "edited", { field, old: (r as any)[field], new: value }, user);
+      // a checked-in guest's stay keeps the same guests and breakfast
+      if (r.status === "checked_in" && r.stayId) {
+        const staySet = Object.fromEntries(changed.filter(([k]) => ["adults", "children", "breakfastIncluded"].includes(k)));
+        if (Object.keys(staySet).length) {
+          await tx.update(roomStaysTable).set(staySet).where(eq(roomStaysTable.id, r.stayId));
+          for (const [field, value] of Object.entries(staySet)) await stayEvent(tx, r.stayId, "edited", { field, old: (r as any)[field], new: value, from: "reservation" }, user);
+        }
+      }
+    });
+    return reservationView(id);
+  });
+});
+
+// New dates: a confirmed booking moves all its nights; a checked-in guest changes only the departure (extend or shorten)
+router.post("/hotel/reservations/:id/dates", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, EDIT)) return;
+  const id = idOf(req.params.id), b = req.body ?? {}, user = userOf(req), d = today();
+  await run(res, async () => {
+    await db.transaction(async (tx) => {
+      const r = await lockReservation(tx, id);
+      const room = await hotelRoom(tx, r.tableId);
+      const arrival = b.arrival === undefined ? r.arrival : b.arrival, departure = b.departure === undefined ? r.departure : b.departure;
+      if (!realDay(arrival) || !realDay(departure)) throw new HotelError(400, "Enter the arrival and departure dates.");
+      if (departure <= arrival) throw new HotelError(400, "Departure must be at least one night after arrival.");
+      if (r.status === "checked_in") {
+        if (arrival !== r.arrival) throw new HotelError(400, "The guest is already in: only the departure can change.");
+        if (departure < d) throw new HotelError(400, "The new departure cannot be in the past.");
+        if (!(await setDeparture(tx, { ...r, roomTypeId: null }, departure, d, room.name))) return;
+        if (r.stayId) {
+          const [s] = await tx.select({ checkOut: roomStaysTable.checkOut }).from(roomStaysTable).where(eq(roomStaysTable.id, r.stayId));
+          await tx.update(roomStaysTable).set({ checkOut: departure }).where(eq(roomStaysTable.id, r.stayId));
+          await stayEvent(tx, r.stayId, "edited", { field: "checkOut", old: s?.checkOut, new: departure, from: "reservation" }, user);
+        }
+        await resEvent(tx, id, "dates_changed", { oldDeparture: r.departure, departure }, user);
+        return;
+      }
+      if (r.status !== "confirmed") throw new HotelError(400, "Only a confirmed or checked-in reservation can change dates.");
+      if (arrival < d) throw new HotelError(400, "Arrival cannot be in the past.");
+      if (arrival === r.arrival && departure === r.departure) return;
+      const busy = await openStayConflict(tx, r.tableId, arrival, departure, d);
+      if (busy) throw new HotelError(409, `Room ${room.name} still has ${busy.guest} in house until at least ${busy.until}.`);
+      // keep a typed rate: every new night gets the rate the booking had (the first priced night), otherwise the table's
+      const old = await tx.select().from(hotelRoomNightsTable).where(eq(hotelRoomNightsTable.reservationId, id)).orderBy(asc(hotelRoomNightsTable.night));
+      const kept = old.find((n: any) => n.rate != null);
+      const rates = kept ? new Map(nightsOf(arrival, departure).map(n => [n, { rate: parseFloat(String(kept.rate)), includesVat: kept.includesVat ?? true }])) : await tableRates(tx, (await roomRow(tx, r.tableId)).roomTypeId, r.currency, arrival, departure);
+      await releaseNights(tx, id);
+      await claimNights(tx, { tableId: r.tableId, from: arrival, to: departure, today: d, kind: "reservation", reservationId: id, rates, currency: r.currency, roomName: room.name });
+      await tx.update(hotelReservationsTable).set({ arrival, departure, updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, id));
+      await resEvent(tx, id, "dates_changed", { oldArrival: r.arrival, oldDeparture: r.departure, arrival, departure }, user);
+    });
+    return reservationView(id);
+  });
+});
+
+// Move to another room. A checked-in guest moves from tonight: the stay follows, the old room is Dirty, the new one must be Ready.
+router.post("/hotel/reservations/:id/move", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, EDIT)) return;
+  const id = idOf(req.params.id), b = req.body ?? {}, user = userOf(req), d = today();
+  const tableId = Number(b.tableId), override = clean(b.overrideReason, 300);
+  await run(res, async () => {
+    await db.transaction(async (tx) => {
+      const r = await lockReservation(tx, id);
+      if (!["confirmed", "checked_in"].includes(r.status)) throw new HotelError(400, "Only a confirmed or checked-in reservation can move.");
+      if (tableId === r.tableId) throw new HotelError(400, "That is already the reservation's room.");
+      const oldRoom = await hotelRoom(tx, r.tableId), room = await hotelRoom(tx, tableId);
+      const info = await roomRow(tx, tableId);
+      const pax = paxProblem(r.adults, r.children, info.pax, r.extraBed);
+      if (pax) throw new HotelError(400, `Room ${room.name}: ${pax}`);
+      const from = r.status === "checked_in" ? (d > r.arrival ? d : r.arrival) : r.arrival;
+      const busy = await openStayConflict(tx, tableId, from, r.departure, d);
+      if (busy) throw new HotelError(409, `Room ${room.name} still has ${busy.guest} in house until at least ${busy.until}.`);
+      if (r.status === "checked_in") await readyOrOverride(tx, tableId, room.name, roleOf(req), override, info.status);
+      const moving = await tx.select().from(hotelRoomNightsTable).where(and(eq(hotelRoomNightsTable.reservationId, id), gte(hotelRoomNightsTable.night, from)));
+      const rates = new Map(nightsOf(from, r.departure).map(n => { const m = moving.find((x: any) => x.night === n); return [n, m?.rate != null ? { rate: parseFloat(String(m.rate)), includesVat: m.includesVat ?? true } : null]; }));
+      await releaseNights(tx, id, from);
+      await claimNights(tx, { tableId, from, to: r.departure, today: d, kind: "reservation", reservationId: id, rates, currency: r.currency, roomName: room.name });
+      await tx.update(hotelReservationsTable).set({ tableId, updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, id));
+      await resEvent(tx, id, "moved", { from: oldRoom.name, to: room.name, fromNight: from, ...(override ? { override } : {}) }, user);
+      if (r.status === "checked_in" && r.stayId) {
+        await tx.update(roomStaysTable).set({ tableId }).where(eq(roomStaysTable.id, r.stayId));
+        await stayEvent(tx, r.stayId, "edited", { field: "room", old: oldRoom.name, new: room.name, from: "reservation" }, user);
+        await setRoomStatus(tx, r.tableId, "dirty", user, `guest moved to ${room.name}`);
+        await setRoomStatus(tx, tableId, "occupied", user, `guest moved in from ${oldRoom.name}${override ? ` (override: ${override})` : ""}`, true);
+      }
+    });
+    return reservationView(id);
+  });
+});
+
+// Clean before check-in (spec 4.1): a room that is not Ready needs the admin or a supervisor, with a reason
+async function readyOrOverride(tx: any, tableId: number, roomName: string | null, role: string, override: string | null, status?: RoomStatus) {
+  const st = status ?? (await roomRow(tx, tableId)).status;
+  if (st === "ready") return;
+  if (st === "out_of_order") throw new HotelError(400, `Room ${roomName} is out of order. The admin must bring it back into use first.`);
+  if (!(await hotelSettingsFull(tx)).cleanBeforeCheckIn) return;
+  if (!OVERRIDE.includes(role)) throw new HotelError(400, `Room ${roomName} is ${STATUS_LABEL[st]}, not Ready. Clean it first (Housekeeping), or ask a supervisor or the admin to override.`, { needsOverride: true, roomStatus: st });
+  if (!override) throw new HotelError(400, `Room ${roomName} is ${STATUS_LABEL[st]}, not Ready. Give a reason to check in anyway.`, { needsOverride: true, roomStatus: st });
+}
+export { readyOrOverride };
+
+// Check-in opens the existing room stay with the reservation's guest (spec 4.1)
+router.post("/hotel/reservations/:id/check-in", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, EDIT, "Only reception, a supervisor or the admin can check a guest in.")) return;
+  const id = idOf(req.params.id), user = userOf(req), d = today(), override = clean(req.body?.overrideReason, 300);
+  await run(res, async () => {
+    const stayId = await db.transaction(async (tx) => {
+      const r = await lockReservation(tx, id);
+      if (r.status !== "confirmed") throw new HotelError(400, "Only a confirmed reservation can be checked in.");
+      if (r.arrival > d) throw new HotelError(400, `This booking arrives on ${r.arrival}. To check in early, change the dates first.`);
+      if (r.departure <= d) throw new HotelError(400, "This booking's departure has passed. Change the dates first.");
+      const room = await hotelRoom(tx, r.tableId);
+      const [busy] = await tx.select({ id: roomStaysTable.id }).from(roomStaysTable).where(and(eq(roomStaysTable.tableId, r.tableId), eq(roomStaysTable.status, "open")));
+      if (busy) throw new HotelError(409, `Room ${room.name} still has an open stay. Check that guest out first, or move this booking.`);
+      await readyOrOverride(tx, r.tableId, room.name, roleOf(req), override);
+      const [guest] = await tx.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, r.customerId));
+      // Stays-fix: the same guest already on another open room is asked about once
+      if (guest?.phone && req.body?.confirmShared !== true) {
+        const [other] = await tx.select({ room: cafeTablesTable.name }).from(roomStaysTable).leftJoin(cafeTablesTable, eq(cafeTablesTable.id, roomStaysTable.tableId))
+          .where(and(eq(roomStaysTable.customerId, guest.id), eq(roomStaysTable.status, "open"))).limit(1);
+        if (other) throw new HotelError(409, `This guest's phone is already on Room ${other.room ?? "?"} (open). Same guest in two rooms? Check in anyway?`, { needsConfirm: "confirmShared" });
+      }
+      const [stay] = await tx.insert(roomStaysTable).values({ tableId: r.tableId, customerId: r.customerId, adults: r.adults, children: r.children, breakfastIncluded: r.breakfastIncluded,
+        checkIn: d, checkOut: r.departure, notes: r.notes, reservationId: id, createdBy: user }).returning();
+      await stayEvent(tx, stay.id, "opened", { room: room.name, guest: guest?.name, customerId: r.customerId, kind: guest?.kind, checkIn: d, checkOut: r.departure, adults: r.adults, children: r.children, breakfastIncluded: r.breakfastIncluded, reservationId: id, ...(override ? { override } : {}) }, user);
+      await tx.update(hotelReservationsTable).set({ status: "checked_in", stayId: stay.id, updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, id));
+      await resEvent(tx, id, "checked_in", { stayId: stay.id, room: room.name, ...(override ? { override } : {}) }, user);
+      await setRoomStatus(tx, r.tableId, "occupied", user, `check-in, reservation #${id}${override ? ` (override: ${override})` : ""}`, true);
+      return stay.id;
+    });
+    return { ...(await reservationView(id)), stayId };
+  });
+});
+
+router.post("/hotel/reservations/:id/cancel", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, EDIT)) return;
+  const id = idOf(req.params.id), user = userOf(req), reason = clean(req.body?.reason, 300);
+  await run(res, async () => {
+    if (!reason) throw new HotelError(400, "Give a reason for the cancellation.");
+    await db.transaction(async (tx) => {
+      const r = await lockReservation(tx, id);
+      if (r.status !== "confirmed") throw new HotelError(400, r.status === "checked_in" ? "The guest is in: check them out, or cancel the stay on the Rooms tab if it was opened by mistake." : "Only a confirmed reservation can be cancelled.");
+      await releaseNights(tx, id);
+      await tx.update(hotelReservationsTable).set({ status: "cancelled", cancelReason: reason, updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, id));
+      await resEvent(tx, id, "cancelled", { reason }, user);
+    });
+    return reservationView(id);
+  });
+});
+
+router.post("/hotel/reservations/:id/no-show", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, EDIT)) return;
+  const id = idOf(req.params.id), user = userOf(req), d = today();
+  await run(res, async () => {
+    await db.transaction(async (tx) => {
+      const r = await lockReservation(tx, id);
+      if (r.status !== "confirmed") throw new HotelError(400, "Only a confirmed reservation can be a no-show.");
+      if (r.arrival >= d) throw new HotelError(400, `A no-show can be marked from the day after arrival (${addDays(r.arrival, 1)}).`);
+      await releaseNights(tx, id);
+      await tx.update(hotelReservationsTable).set({ status: "no_show", cancelReason: clean(req.body?.reason, 300), updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, id));
+      await resEvent(tx, id, "no_show", { reason: clean(req.body?.reason, 300) }, user);
+    });
+    return reservationView(id);
+  });
+});
+
+// ── housekeeping ──
+router.get("/hotel/housekeeping", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, [...HK_ROLES, "accountant"])) return;
+  const rooms = await db.select({ id: cafeTablesTable.id, name: cafeTablesTable.name, status: hotelRoomsTable.status, statusBy: hotelRoomsTable.statusBy, statusAt: hotelRoomsTable.statusAt, typeName: hotelRoomTypesTable.name })
+    .from(cafeTablesTable).leftJoin(hotelRoomsTable, eq(hotelRoomsTable.tableId, cafeTablesTable.id)).leftJoin(hotelRoomTypesTable, eq(hotelRoomTypesTable.id, hotelRoomsTable.roomTypeId))
+    .where(and(eq(cafeTablesTable.isRoom, true), eq(cafeTablesTable.isActive, true))).orderBy(cafeTablesTable.name);
+  const log = await db.select({ l: hotelRoomStatusLogTable, room: cafeTablesTable.name }).from(hotelRoomStatusLogTable)
+    .leftJoin(cafeTablesTable, eq(cafeTablesTable.id, hotelRoomStatusLogTable.tableId)).orderBy(desc(hotelRoomStatusLogTable.id)).limit(60);
+  res.json({ rooms: rooms.map(r => ({ ...r, status: r.status ?? "ready" })), log: log.map(x => ({ ...x.l, room: x.room })) });
+});
+
+router.post("/hotel/rooms/:tableId/status", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const tableId = idOf(req.params.tableId), to = String(req.body?.to ?? "") as RoomStatus, reason = clean(req.body?.reason, 300), user = userOf(req);
+  await run(res, async () => {
+    if (!(to in STATUS_LABEL)) throw new HotelError(400, "Choose the new status.");
+    await db.transaction(async (tx) => {
+      const room = await hotelRoom(tx, tableId);
+      await tx.execute(sql`SELECT 1 FROM cafe_tables WHERE id = ${tableId} FOR UPDATE`);
+      const cur = await roomRow(tx, tableId);
+      const why = statusChange(cur.status, to, roleOf(req), reason);
+      if (why) throw new HotelError(roleOf(req) && !HK_ROLES.includes(roleOf(req)) ? 403 : 400, why);
+      if (to === "out_of_order") {
+        const [open] = await tx.select({ id: roomStaysTable.id }).from(roomStaysTable).where(and(eq(roomStaysTable.tableId, tableId), eq(roomStaysTable.status, "open")));
+        if (open) throw new HotelError(400, `Room ${room.name} has a guest in.`);
+      }
+      await setRoomStatus(tx, tableId, to, user, reason, false, false);
+    });
+    const r = await roomRow(db, tableId);
+    return { tableId, status: r.status };
+  });
+});
+
+// ── out-of-order blocks (admin): dates no booking can take ──
+router.post("/hotel/blocks", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, ["admin"], "Only the admin can block a room's dates.")) return;
+  const b = req.body ?? {}, user = userOf(req), d = today();
+  await run(res, async () => {
+    const tableId = Number(b.tableId), reason = clean(b.reason, 300);
+    if (!realDay(b.from) || !realDay(b.to) || b.to <= b.from) throw new HotelError(400, "Enter the first blocked night and the first free night.");
+    if (b.from < d) throw new HotelError(400, "A block cannot start in the past.");
+    if (!reason) throw new HotelError(400, "Give a reason for the block.");
+    const id = await db.transaction(async (tx) => {
+      const room = await hotelRoom(tx, tableId);
+      const busy = await openStayConflict(tx, tableId, b.from, b.to, d);
+      if (busy) throw new HotelError(409, `Room ${room.name} has ${busy.guest} in house until at least ${busy.until}.`);
+      const [blk] = await tx.insert(hotelRoomBlocksTable).values({ tableId, fromDate: b.from, toDate: b.to, reason, createdBy: user }).returning();
+      await claimNights(tx, { tableId, from: b.from, to: b.to, today: d, kind: "block", blockId: blk.id, roomName: room.name });
+      return blk.id;
+    });
+    res.status(201);
+    return (await db.select().from(hotelRoomBlocksTable).where(eq(hotelRoomBlocksTable.id, id)))[0];
+  });
+});
+
+router.post("/hotel/blocks/:id/release", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, ["admin"], "Only the admin can release a block.")) return;
+  const id = idOf(req.params.id), user = userOf(req), d = today();
+  await run(res, async () => {
+    await db.transaction(async (tx) => {
+      const [blk] = await tx.select().from(hotelRoomBlocksTable).where(eq(hotelRoomBlocksTable.id, id));
+      if (!blk || blk.releasedAt) throw new HotelError(400, "That block is not active.");
+      await tx.delete(hotelRoomNightsTable).where(and(eq(hotelRoomNightsTable.blockId, id), gte(hotelRoomNightsTable.night, d)));
+      await tx.update(hotelRoomBlocksTable).set({ releasedBy: user, releasedAt: new Date() }).where(eq(hotelRoomBlocksTable.id, id));
+    });
+    return { success: true };
+  });
+});
+
+// ── settings (admin) ──
+const ADMIN = (req: AuthRequest, res: Response) => can(req, res, ["admin"], "Only the admin can change the hotel settings.");
+
+router.post("/hotel/room-types", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!ADMIN(req, res)) return;
+  await run(res, async () => {
+    const name = clean(req.body?.name, 80), pax = Number(req.body?.pax);
+    if (!name) throw new HotelError(400, "Enter the room type's name.");
+    if (!Number.isInteger(pax) || pax < 1 || pax > 20) throw new HotelError(400, "Enter the number of guests (1 to 20).");
+    const [t] = await db.insert(hotelRoomTypesTable).values({ name, pax, sortOrder: Number(req.body?.sortOrder) || 99 }).returning();
+    res.status(201); return t;
+  });
+});
+router.patch("/hotel/room-types/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!ADMIN(req, res)) return;
+  await run(res, async () => {
+    const b = req.body ?? {}, set: Record<string, unknown> = {};
+    if (b.name !== undefined) { const n = clean(b.name, 80); if (!n) throw new HotelError(400, "Enter the room type's name."); set.name = n; }
+    if (b.pax !== undefined) { const p = Number(b.pax); if (!Number.isInteger(p) || p < 1 || p > 20) throw new HotelError(400, "Enter the number of guests (1 to 20)."); set.pax = p; }
+    if (b.active !== undefined) set.active = b.active !== false;
+    if (b.sortOrder !== undefined) set.sortOrder = Number(b.sortOrder) || 0;
+    if (!Object.keys(set).length) throw new HotelError(400, "Nothing to change.");
+    const [t] = await db.update(hotelRoomTypesTable).set(set).where(eq(hotelRoomTypesTable.id, idOf(req.params.id))).returning();
+    if (!t) throw new HotelError(404, "Room type not found.");
+    return t;
+  });
+});
+router.patch("/hotel/rooms/:tableId", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!ADMIN(req, res)) return;
+  await run(res, async () => {
+    const tableId = idOf(req.params.tableId);
+    await hotelRoom(db, tableId);
+    const typeId = req.body?.roomTypeId == null || req.body?.roomTypeId === "" ? null : Number(req.body.roomTypeId);
+    if (typeId != null && !(await db.select({ id: hotelRoomTypesTable.id }).from(hotelRoomTypesTable).where(eq(hotelRoomTypesTable.id, typeId)))[0]) throw new HotelError(400, "Choose a room type.");
+    await db.insert(hotelRoomsTable).values({ tableId, roomTypeId: typeId }).onConflictDoUpdate({ target: hotelRoomsTable.tableId, set: { roomTypeId: typeId } });
+    return { tableId, roomTypeId: typeId };
+  });
+});
+
+async function seasonOverlap(from: string, to: string, except?: number) {
+  const [o] = await db.select({ name: hotelSeasonsTable.name }).from(hotelSeasonsTable)
+    .where(and(lte(hotelSeasonsTable.fromDate, to), gte(hotelSeasonsTable.toDate, from), except ? ne(hotelSeasonsTable.id, except) : sql`true`));
+  if (o) throw new HotelError(400, `These dates overlap the season "${o.name}".`);
+}
+router.post("/hotel/seasons", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!ADMIN(req, res)) return;
+  await run(res, async () => {
+    const name = clean(req.body?.name, 60), from = req.body?.from, to = req.body?.to;
+    if (!name || !realDay(from) || !realDay(to) || to < from) throw new HotelError(400, "Enter the season's name, first day and last day.");
+    await seasonOverlap(from, to);
+    const [s] = await db.insert(hotelSeasonsTable).values({ name, fromDate: from, toDate: to }).returning();
+    res.status(201); return s;
+  });
+});
+router.patch("/hotel/seasons/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!ADMIN(req, res)) return;
+  await run(res, async () => {
+    const id = idOf(req.params.id);
+    const [s] = await db.select().from(hotelSeasonsTable).where(eq(hotelSeasonsTable.id, id));
+    if (!s) throw new HotelError(404, "Season not found.");
+    const name = req.body?.name === undefined ? s.name : clean(req.body.name, 60), from = req.body?.from ?? s.fromDate, to = req.body?.to ?? s.toDate;
+    if (!name || !realDay(from) || !realDay(to) || to < from) throw new HotelError(400, "Enter the season's name, first day and last day.");
+    await seasonOverlap(from, to, id);
+    const [u] = await db.update(hotelSeasonsTable).set({ name, fromDate: from, toDate: to }).where(eq(hotelSeasonsTable.id, id)).returning();
+    return u;
+  });
+});
+
+// One rate per room type, season (or base) and currency: saving again replaces it
+router.post("/hotel/rates", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!ADMIN(req, res)) return;
+  await run(res, async () => {
+    const b = req.body ?? {};
+    const roomTypeId = Number(b.roomTypeId), seasonId = b.seasonId == null || b.seasonId === "" ? null : Number(b.seasonId);
+    const currency = b.currency === "USD" ? "USD" : "NPR", rate = Number(b.rate), extra = b.extraBedRate == null || b.extraBedRate === "" ? null : Number(b.extraBedRate);
+    if (!Number.isInteger(roomTypeId) || (seasonId != null && !Number.isInteger(seasonId))) throw new HotelError(400, "Choose the room type (and the season, or none for the base rate).");
+    if (!(await db.select({ id: hotelRoomTypesTable.id }).from(hotelRoomTypesTable).where(eq(hotelRoomTypesTable.id, roomTypeId)))[0]) throw new HotelError(400, "Choose the room type.");
+    if (seasonId != null && !(await db.select({ id: hotelSeasonsTable.id }).from(hotelSeasonsTable).where(eq(hotelSeasonsTable.id, seasonId)))[0]) throw new HotelError(400, "Choose the season, or none for the base rate.");
+    if (!(rate >= 0 && rate <= 10000000)) throw new HotelError(400, "Enter the rate per night.");
+    if (extra != null && !(extra >= 0)) throw new HotelError(400, "Enter the extra bed rate (0 or more), or leave it empty.");
+    const vals = { roomTypeId, seasonId, currency, rate: String(rate), extraBedRate: extra == null ? null : String(extra), includesVat: b.includesVat !== false, updatedBy: userOf(req), updatedAt: new Date() };
+    const [cur] = await db.select().from(hotelRatesTable).where(and(eq(hotelRatesTable.roomTypeId, roomTypeId), seasonId == null ? sql`${hotelRatesTable.seasonId} IS NULL` : eq(hotelRatesTable.seasonId, seasonId), eq(hotelRatesTable.currency, currency)));
+    if (cur) return (await db.update(hotelRatesTable).set(vals).where(eq(hotelRatesTable.id, cur.id)).returning())[0];
+    res.status(201); return (await db.insert(hotelRatesTable).values(vals).returning())[0];
+  });
+});
+router.delete("/hotel/rates/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!ADMIN(req, res)) return;
+  await db.delete(hotelRatesTable).where(eq(hotelRatesTable.id, idOf(req.params.id)));
+  res.json({ success: true }); // booked nights keep the rate they were booked at
+});
+
+router.post("/hotel/channels", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!ADMIN(req, res)) return;
+  await run(res, async () => {
+    const b = req.body ?? {};
+    const name = clean(b.name, 80), kind = String(b.kind ?? "");
+    if (!name) throw new HotelError(400, "Enter the channel's name.");
+    if (!["ota", "agency", "direct"].includes(kind)) throw new HotelError(400, "Choose the kind: OTA, agency or direct.");
+    const code = (clean(b.code, 30) ?? name).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    const pct = b.commissionPct == null || b.commissionPct === "" ? null : Number(b.commissionPct);
+    if (pct != null && !(pct >= 0 && pct <= 100)) throw new HotelError(400, "The commission is a % from 0 to 100.");
+    if ((await db.select({ id: hotelChannelsTable.id }).from(hotelChannelsTable).where(eq(hotelChannelsTable.code, code)))[0]) throw new HotelError(409, "A channel with that name already exists.");
+    const [c] = await db.insert(hotelChannelsTable).values({ code, name, kind, collectModel: b.collectModel === "ota_collects" ? "ota_collects" : "hotel_collects", commissionPct: pct == null ? null : String(pct) }).returning();
+    res.status(201); return c;
+  });
+});
+router.patch("/hotel/channels/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!ADMIN(req, res)) return;
+  await run(res, async () => {
+    const b = req.body ?? {}, set: Record<string, unknown> = {};
+    if (b.name !== undefined) { const n = clean(b.name, 80); if (!n) throw new HotelError(400, "Enter the channel's name."); set.name = n; }
+    if (b.collectModel !== undefined) { if (!["ota_collects", "hotel_collects"].includes(b.collectModel)) throw new HotelError(400, "Choose who collects the money."); set.collectModel = b.collectModel; }
+    if (b.commissionPct !== undefined) { const p = b.commissionPct === null || b.commissionPct === "" ? null : Number(b.commissionPct); if (p != null && !(p >= 0 && p <= 100)) throw new HotelError(400, "The commission is a % from 0 to 100."); set.commissionPct = p == null ? null : String(p); }
+    if (b.active !== undefined) set.active = b.active !== false;
+    if (!Object.keys(set).length) throw new HotelError(400, "Nothing to change.");
+    const [c] = await db.update(hotelChannelsTable).set(set).where(eq(hotelChannelsTable.id, idOf(req.params.id))).returning();
+    if (!c) throw new HotelError(404, "Channel not found.");
+    return c;
+  });
+});
+router.post("/hotel/channel-room-map", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!ADMIN(req, res)) return;
+  await run(res, async () => {
+    const channelId = Number(req.body?.channelId), roomTypeId = Number(req.body?.roomTypeId), name = clean(req.body?.platformRoomName, 80);
+    if (!name) throw new HotelError(400, "Enter the platform's room name.");
+    if (!(await db.select({ id: hotelChannelsTable.id }).from(hotelChannelsTable).where(eq(hotelChannelsTable.id, channelId)))[0]) throw new HotelError(400, "Choose the channel.");
+    if (!(await db.select({ id: hotelRoomTypesTable.id }).from(hotelRoomTypesTable).where(eq(hotelRoomTypesTable.id, roomTypeId)))[0]) throw new HotelError(400, "Choose our room type.");
+    const [dup] = await db.select({ id: hotelChannelRoomMapTable.id }).from(hotelChannelRoomMapTable).where(and(eq(hotelChannelRoomMapTable.channelId, channelId), sql`lower(${hotelChannelRoomMapTable.platformRoomName}) = lower(${name})`));
+    if (dup) throw new HotelError(409, "That platform room name is already mapped for this channel.");
+    const [m] = await db.insert(hotelChannelRoomMapTable).values({ channelId, roomTypeId, platformRoomName: name }).returning();
+    res.status(201); return m;
+  });
+});
+router.delete("/hotel/channel-room-map/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!ADMIN(req, res)) return;
+  await db.delete(hotelChannelRoomMapTable).where(eq(hotelChannelRoomMapTable.id, idOf(req.params.id)));
+  res.json({ success: true });
+});
+
+router.patch("/hotel/settings", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!ADMIN(req, res)) return;
+  await run(res, async () => {
+    const b = req.body ?? {}, set: Record<string, unknown> = {};
+    const time = (v: unknown, label: string) => { if (typeof v !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) throw new HotelError(400, `Enter the ${label} as HH:MM (24-hour).`); return v; };
+    if (b.checkInTime !== undefined) set.checkInTime = time(b.checkInTime, "check-in time");
+    if (b.checkOutTime !== undefined) set.checkOutTime = time(b.checkOutTime, "check-out time");
+    if (b.cleanBeforeCheckIn !== undefined) set.cleanBeforeCheckIn = b.cleanBeforeCheckIn !== false;
+    if (b.sulimhaName !== undefined) { const n = clean(b.sulimhaName, 120); if (!n) throw new HotelError(400, "Enter Sulimha's name."); set.sulimhaName = n; }
+    if (b.sulimhaAddress !== undefined) { const a = clean(b.sulimhaAddress, 200); if (!a) throw new HotelError(400, "Enter Sulimha's address."); set.sulimhaAddress = a; }
+    if (b.sulimhaPan !== undefined) { const p = clean(b.sulimhaPan, 20); if (p && !/^\d{9}$/.test(p)) throw new HotelError(400, "A PAN has 9 digits."); set.sulimhaPan = p; }
+    if (b.sulimhaBooksStart !== undefined) { if (!realDay(b.sulimhaBooksStart)) throw new HotelError(400, "Enter the books' start date."); set.sulimhaBooksStart = b.sulimhaBooksStart; } // not enforced until H2b
+    if (b.roomChargeWarnDays !== undefined) { const n = Number(b.roomChargeWarnDays); if (!Number.isInteger(n) || n < 1 || n > 90) throw new HotelError(400, "Enter the warning days (1 to 90)."); set.roomChargeWarnDays = n; }
+    if (!Object.keys(set).length) throw new HotelError(400, "Nothing to change.");
+    const full = { ...set, updatedBy: userOf(req), updatedAt: new Date() };
+    await db.insert(hotelSettingsTable).values({ id: 1, ...full } as any).onConflictDoUpdate({ target: hotelSettingsTable.id, set: full });
+    return hotelSettingsFull();
+  });
+});
+
+// ── USD rate (spec 4.11) ──
+router.get("/hotel/fx", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, VIEW)) return;
+  const d = today();
+  res.json({ today: d, inForce: await storedRate(d), rates: await recentRates(30) });
+});
+// A day NRB cannot give: the accountant (or admin) types the selling rate, with a reason. An NRB rate is never overwritten.
+router.post("/hotel/fx", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, FX_EDIT, "Only the accountant or the admin can enter a rate.")) return;
+  await run(res, async () => {
+    const b = req.body ?? {}, reason = clean(b.reason, 300);
+    const sell = Number(b.sell), buy = b.buy == null || b.buy === "" ? null : Number(b.buy);
+    if (!realDay(b.day) || b.day > today()) throw new HotelError(400, "Enter the day (today or earlier).");
+    if (!(sell > 0 && sell < 100000)) throw new HotelError(400, "Enter NRB's selling rate for 1 USD in NPR.");
+    if (buy != null && !(buy > 0 && buy < 100000)) throw new HotelError(400, "Enter the buying rate, or leave it empty.");
+    if (!reason) throw new HotelError(400, "Give a reason (e.g. NRB's site could not be reached).");
+    const [cur] = await db.select().from(fxRatesTable).where(and(eq(fxRatesTable.currency, "USD"), eq(fxRatesTable.day, b.day)));
+    if (cur?.source === "nrb") throw new HotelError(409, `NRB's rate for ${b.day} is already stored (${cur.sell}). It cannot be overwritten.`);
+    const vals = { currency: "USD", day: b.day, sell: String(sell), buy: buy == null ? null : String(buy), source: "manual", reason, enteredBy: userOf(req) };
+    if (cur) await db.update(fxRatesTable).set(vals).where(eq(fxRatesTable.id, cur.id));
+    else await db.insert(fxRatesTable).values(vals);
+    return { success: true, inForce: await storedRate(today()) };
+  });
+});
+router.post("/hotel/fx/fetch", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, FX_EDIT, "Only the accountant or the admin can fetch the rate.")) return;
+  const d = today();
+  const from = realDay(req.body?.from) ? req.body.from : addDays(d, -7), to = realDay(req.body?.to) ? req.body.to : d;
+  const r = await fetchNrb(from, to);
+  // 424: the request depended on NRB, which failed (a 4xx, so it is not counted as a server fault)
+  if (r.error) { res.status(424).json({ error: `NRB could not be reached: ${r.error}. Try again later, or enter the rate by hand.` }); return; }
+  res.json({ stored: r.stored, inForce: await storedRate(d) });
+});
+
+export default router;

@@ -180,6 +180,7 @@ A Dirty room is refused for reception and allowed for the admin or a supervisor 
 - **The log:** every change writes `hotel_room_status_log` (insert-only, refused by a trigger like `stay_events`), with who, when, from, to and the reason.
 - **No separate task table:** a Dirty room *is* the task.
 - **Starting status (migration 032):** Occupied if the room has an open stay, otherwise Ready ("clean").
+- **Tracked rooms:** housekeeping tracks the rooms that have a `hotel_rooms` row. Migration 032 gives one to all 12 rooms. A room table marked as a room later gets one when the admin sets its type in Settings, or with its first manual status change. Until then, check-in and check-out leave it untracked (it counts as Ready).
 - **A stay cancelled as a mistake** puts the room back to the status it had before check-in (`prev_status`).
 - **Blocks:** blocking dates for repairs or an owner's use (`hotel_room_blocks`, admin, with a reason) writes `kind = block` nights, so a block cannot overlap a booking and the calendar shows it. The room status itself is set separately.
 - **The housekeeping role** is added to the role list. It sees only the Housekeeping tab, and nobody needs it yet.

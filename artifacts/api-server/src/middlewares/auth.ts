@@ -32,8 +32,14 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
 
   // Sulimha Durbar's reception (owner, 2026-11-26) works only with room stays: every other API answer is refused,
   // so a receptionist never sees prices, costs, orders or reports. Login, logout and password change stay open.
-  if (dbUser.role === "reception" && !/^\/api\/(stays(\/|\?|$)|auth\/(me|change-password))/.test(req.originalUrl)) {
-    res.status(403).json({ error: "Reception can use the Stays page only." });
+  // Step 10 H1: the Hotel page (/api/hotel/...) replaces Room Stays for reception; the housekeeping role (not used yet) gets
+  // only the housekeeping screen.
+  if (dbUser.role === "reception" && !/^\/api\/(stays(\/|\?|$)|hotel(\/|\?|$)|auth\/(me|change-password))/.test(req.originalUrl)) {
+    res.status(403).json({ error: "Reception can use the Hotel page only." });
+    return;
+  }
+  if (dbUser.role === "housekeeping" && !/^\/api\/(hotel\/(housekeeping|setup|rooms\/\d+\/status)(\/|\?|$)|auth\/(me|change-password))/.test(req.originalUrl)) {
+    res.status(403).json({ error: "Housekeeping can use the Housekeeping screen only." });
     return;
   }
 
