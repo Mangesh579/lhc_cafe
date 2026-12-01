@@ -23,6 +23,8 @@ Measure first: open the Dashboard as the admin on a café device, press **Test a
 
 **What you need:** the café Wi-Fi on 192.168.2.x, the PC at 192.168.2.50, and the API port (`ss -ltnp | grep -i node` on the server).
 
+**It must be HTTPS.** The app is served over HTTPS (Vercel), and a page on HTTPS cannot call a plain `http://` address: the browser blocks it as mixed content. So `VITE_LAN_API_BASE` must be an `https://` URL with a certificate the browsers trust, such as `https://lan-api.sulimhadurbar.com:8443` with the Let's Encrypt certificate Caddy gets in step 3. `http://192.168.2.50:3000` or a self-signed certificate will not work. If `VITE_LAN_API_BASE` is not reachable this way, the app simply keeps using the tunnel.
+
 ### 1. DNS record
 In Cloudflare, open the domain, then DNS, then **Add record**:
 - Type: A
