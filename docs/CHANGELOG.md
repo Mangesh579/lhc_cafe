@@ -3303,3 +3303,62 @@ Owner's request, approved as recommended with: retiring a sold item is admin onl
 4. **GET /orders:** a non-empty `date` or `from` that is not a real YYYY-MM-DD day answers 400 "Enter the date as YYYY-MM-DD" (was ignored, or failed on an impossible day). Test in menuRetireRemoveItem.test.ts.
 5. **docs/SPEED.md:** the café-network route needs an https URL with a trusted certificate (an HTTPS page cannot call plain http).
 - Files: routes/orders.ts, routes/public.ts, routes/auth.ts, routes/stays.ts, lhc-cafe pages/users.tsx, docs/SPEED.md; tests menuRetireRemoveItem, staysFix, qrSession, auditFixes. No tables, no migration.
+
+## 2026-12-01 (y): step 10 plan v2, and H1 built (reservations, calendar, housekeeping, walk-ins, USD rate)
+Owner's and accountant's answers of 2026-12-01. Branch hotel-h1.
+- **Plan v2** (docs/specs/step10-hotel.md, its own commit):
+  - **Rooms:** the six types placed on the 12 rooms.
+  - **Rates and VAT:** rates are the final price, each with "includes VAT". After Sulimha's VAT registration the VAT inside is amount × 13 / 113 (A8, confirmed). No service charge.
+  - **USD:** NRB selling rate of the invoice date (A6).
+  - **Housekeeping:** run by reception (Start, Done, Ready). Clean before check-in is on.
+  - **Payers:** OTAs and agencies are channel rows, never LHC customers.
+  - **Pages:** the Hotel page replaces Room Stays, and Sulimha Accounts is a separate page (reuse and new screens listed).
+  - **Extras on the room bill (A7):** LHC's invoice names Sulimha as the buyer and is issued when the guest pays at the desk. Until then the bill is an open room charge (alerts, posting, stock check, period lock, a guest who leaves, the check-out rule; open points A7a to A7e).
+  - **Sulimha's books:** start 1 Magh 2083 (2027-01-14), not enforced until H2b. What the engine ignores before that date, and what moving the date means.
+  - **Links:** with breakfast, the Owner view and the email.
+  - **Phases:** H1, H2a, H2b (after LHC's ledger is live and one month is closed), H2c, H3, H4.
+- **Migration 032_hotel_reservations.sql (NOT run):**
+  - **New tables:** `hotel_room_types`, `hotel_rooms`, `hotel_room_status_log` (insert-only), `hotel_seasons`, `hotel_rates`, `hotel_channels`, `hotel_channel_room_map`, `hotel_reservations`, `hotel_reservation_events` (insert-only), `hotel_room_blocks`, `hotel_room_nights` (unique room + night) and `fx_rates`.
+  - **Columns:** `room_stays.reservation_id`, and on `hotel_settings` the times, clean before check-in, Sulimha's name, address and PAN, the books start and the room-charge warning days.
+  - **Seeds:** the types and rooms, the seven channels, and the starting statuses (Occupied with an open stay, otherwise Ready).
+  - **Backfill:** every open stay gets a checked-in reservation and its nights.
+  - **Untouched:** no ledger, invoice, VAT or customer row.
+- **API (routes/hotel.ts, lib/hotel.ts, lib/fx.ts):**
+  - **Endpoints:** today, calendar, availability; reservations (create, edit, dates, move, check-in, cancel, no-show); housekeeping and the status change; blocks; setup and the settings (types, rooms, seasons, rates, channels, room-name map, hotel settings); the USD rate (list, manual entry, fetch now).
+  - **The NRB job:** in src/index.ts, it refills the last 7 days at start-up and retries hourly until today's rate is stored. It never runs in tests.
+- **routes/stays.ts:**
+  - **POST /stays** writes a walk-in reservation and its nights in the same transaction, and refuses a room that is not Ready unless a supervisor or the admin gives a reason.
+  - **PATCH** keeps the reservation in step (guests, breakfast, nights for a new check-out; 409 on a clash).
+  - **Close** checks the reservation out, frees tonight onwards and makes the room Dirty.
+  - **Cancel:** a walk-in is cancelled with its nights, a booking goes back to Confirmed, and the room returns to its status before check-in.
+  - **GET /stays/rooms** adds each room's housekeeping status and type.
+- **Access:**
+  - **Reception** may use /api/hotel (middlewares/auth.ts; the message now says "Hotel page").
+  - **New role `housekeeping`:** housekeeping screen only, not used yet.
+- **Web:**
+  - **pages/hotel.tsx (new):** Today, Rooms, Calendar, Reservations, Housekeeping, History, Guests, Settings and USD rate tabs, the booking form and the booking dialog.
+  - **pages/stays.tsx** is shown inside it.
+  - **Routing:** `/stays` redirects to `/hotel`; reception and housekeeping logins open the Hotel page.
+  - **Labels:** the sidebar says Hotel, and the Owner tile and the folio link point to /hotel.
+  - **Users page:** the housekeeping role.
+- **Decisions in the build:**
+  - **Tracked rooms:** housekeeping tracks rooms with a `hotel_rooms` row (all 12 after 032; a later room when the admin sets its type). Check-in and check-out leave an untracked room alone, which also keeps the existing stay tests unchanged.
+  - **Past nights:** when a walk-in is entered late, a past night already held by a checked-out booking is skipped, not refused.
+  - **Rates:** a booking may leave the rate empty ("to be set"); H2a will refuse to invoice it.
+  - **NRB failures:** "Fetch now" answers 424 when NRB cannot be reached.
+- **Tests:**
+  - **New file:** hotel1.test.ts (29 tests) covers:
+    - double booking, including at the same moment, and the unique index itself;
+    - blocks; new dates and moves;
+    - check-in opening the stay, and extending from the Rooms view;
+    - check-out to Dirty, and Start → Done → Ready by reception, never automatic;
+    - the Dirty-room override; a stay cancelled as a mistake (both kinds);
+    - the walk-in as one transaction; the pax cap and extra bed;
+    - the OTA reference per channel; rates and the admin-only typed rate;
+    - cancel and no-show; insert-only histories; roles;
+    - migration 032 idempotent, seeds, backfill; in-house and overstay blocking;
+    - the USD parse, conversion, carried-forward flag, manual entry, fetch and NRB failure.
+  - **Existing stay tests:** unchanged and passing.
+  - **routeSweep:** passes; its sweep no longer reaches the network.
+- **Checks:** after merging main (fix-pack) into hotel-h1, pnpm test ran 73 files: 745 passed, 2 skipped. API and web typecheck clean; both build. **Not checked by eye in a browser.**
+- **Open:** the owner's O6, O13, O14 and O15 (platform room names, commissions, Sulimha's PAN, rates) and the accountant's A1 to A5 and A7a to A7e (plan section 13).

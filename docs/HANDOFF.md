@@ -311,9 +311,15 @@
 - 031_menu_retire_item_removal.sql (recorded 2026-12-01, by the owner): menu_items retired_at, retired_by, retire_reason, replaced_by_id; order_kot_cancellations kind, order_item_id, quantity, was_made.
 
 # Not yet applied on the server
-- None.
+- 032_hotel_reservations.sql (step 10 H1, branch hotel-h1): the hotel tables (room types and rooms, status log, seasons, rates, channels and room-name map, reservations and their history, blocks, room nights, fx_rates), room_stays.reservation_id, the new hotel_settings columns, the seeds and the open-stay backfill. Run it after a backup, before deploy.sh and before pushing to main.
 
 # Known limits
+- **Hotel H1 (step 10, docs/specs/step10-hotel.md v2):**
+  - No money yet: no folio, deposits, Sulimha invoice or posting (H2a and H2b). Rates are stored on each night for H2a, and USD shows an NPR estimate only.
+  - **Housekeeping:** it tracks rooms with a hotel_rooms row. All 12 get one from 032; a room table added later joins when the admin sets its type.
+  - **Calendar:** no drag-and-drop (Move and Change dates buttons instead). No iCal (H4).
+  - **The NRB rate:** fetched by the API process (refill of 7 days at start-up, hourly until today's is stored). If the PC has no internet, the accountant enters the rate by hand.
+  - **The calendar on a phone** scrolls sideways with the room column fixed. Not checked in a browser yet.
 - **Removing items (031):** refused on a bill that already has a discount or loyalty reward (the discount was worked out on the old items); remove items before giving the discount, or the admin cancels the KOT. A made item's waste uses the ingredient cost per unit on the posting day.
 - **Speed (2026-11-30):** the optional café-network route (docs/SPEED.md) is not set up; the Speed card on the admin's Dashboard shows whether it is needed. The API has one new dependency, express `compression` (deploy.sh's pnpm install fetches it).
 - **School (6c):** a void of a fee invoice dated in a locked day is refused (use a credit note, or the admin reopens the day). The Fees due report takes money paid and credited as it stands now; only the aging follows the chosen day.
