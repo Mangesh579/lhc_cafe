@@ -3289,3 +3289,6 @@ Owner's request, approved as recommended with: retiring a sold item is admin onl
 - **Not as recommended:** removing an item from a bill that already has a discount or loyalty reward is refused instead of recalculating the discount (the % or reward was worked out on the old items and is not stored per item). Remove items before giving the discount.
 - Files: db/migrations/031_menu_retire_item_removal.sql (NOT run), lib/db schema menu-items.ts and order-kot-cancellations.ts, routes/menu.ts, routes/orders.ts, routes/dashboard.ts, routes/opcosting.ts, lib/owner.ts; web pages orders.tsx, order-log.tsx, menu.tsx, inventory.tsx, owner.tsx; tests menuRetireRemoveItem.test.ts (new, 12), auditFixes and owner8 updated.
 - Tests: pnpm test 72 files, 710 passed, 2 skipped; api and web typecheck clean; both build. Not checked by eye in a browser.
+
+## 2026-12-01 (w): migrations 030 and 031 recorded as run
+- The owner ran 030_stock_precision.sql (2026-11-30, column check: numeric(12,4)) and 031_menu_retire_item_removal.sql on the server, after backups, and deployed (main at 6834248 Merge menu-retire-item-removal). Recorded in CLAUDE.md and docs/HANDOFF.md ("Applied on the server"); nothing is waiting to be applied. Docs only, no code or tables.

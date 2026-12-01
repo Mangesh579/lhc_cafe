@@ -307,10 +307,11 @@
 - 027_school_fees.sql (recorded 2026-11-29, by the owner): the school tables (courses, batches, enrolments, instalments, fee invoices and lines, fee allocations) and the customer kind student.
 - 028_school_corrections.sql (recorded 2026-11-29, by the owner): enrolments withdrawn and completed columns, fee_invoices void columns, fee_credit_notes, fee_refunds, fee_allocations.released_by_note_id and the amount check amount <> 0.
 - 029_payroll.sql (recorded 2026-11-29, by the owner): the payroll tables (employees, salary structures, runs, payslips, advances, salary payments, rules, tax slabs), journal_lines.employee_id, the ssf_deposit tax payment kind and accounts 2310, 2330, 6010, 6050, 6060, 6070.
+- 030_stock_precision.sql (2026-11-30, by the owner; recorded 2026-12-01): stock to 4 decimals (inventory_items.current_stock and min_stock_level, inventory_logs change_amount, stock_before, stock_after: numeric(12,4)).
+- 031_menu_retire_item_removal.sql (recorded 2026-12-01, by the owner): menu_items retired_at, retired_by, retire_reason, replaced_by_id; order_kot_cancellations kind, order_item_id, quantity, was_made.
 
 # Not yet applied on the server
-- **030_stock_precision.sql** (2026-11-30, accounts check): stock to 4 decimals (inventory_items.current_stock and min_stock_level, inventory_logs change and before/after). Run after a backup, before deploy.sh and before pushing; best before the ledger starts (16 Dec 2026).
-- **031_menu_retire_item_removal.sql** (2026-11-30): menu_items retired_at, retired_by, retire_reason, replaced_by_id; order_kot_cancellations kind, order_item_id, quantity, was_made. Run after a backup, before deploy.sh and before pushing (root: feed it with `<`).
+- None.
 
 # Known limits
 - **Removing items (031):** refused on a bill that already has a discount or loyalty reward (the discount was worked out on the old items); remove items before giving the discount, or the admin cancels the KOT. A made item's waste uses the ingredient cost per unit on the posting day.
