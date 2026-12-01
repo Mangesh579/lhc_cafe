@@ -12,11 +12,13 @@ const nf = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFra
 export const amt = (v: number | null | undefined) => v == null ? "" : v < 0 ? `(${nf.format(-v)})` : nf.format(v);
 export const side = (v: number) => (v ? amt(v) : "");
 export const drcr = (v: number, normal: string) => `${amt(Math.abs(v))} ${(v >= 0) === (normal === "debit") ? "Dr" : "Cr"}`;
-export const select = "h-9 rounded-md border border-input bg-background px-2 text-sm";
+export const select = "h-9 max-w-full rounded-md border border-input bg-background px-2 text-sm";
 
 export type Meta = { startDate: string; startDateBs: string; today: string; postedUpTo: string | null; postedUpToBs: string | null; months: { value: string; label: string }[]; fiscalYears: { value: string; label: string }[]; voucherTypes: Record<string, string>; kinds: string[]; books: Record<string, string> };
 export type Period = { kind: "month" | "fy" | "day" | "custom"; month: string; fy: string; day: string; from: string; to: string };
-export const initialPeriod = (m: Meta): Period => ({ kind: "month", month: m.months[0]?.value ?? "", fy: m.fiscalYears[0]?.value ?? "", day: m.today, from: m.months[0] ? m.startDate : m.today, to: m.today });
+export const NO_MONTH_YET = "No BS month yet: this report starts with the ledger start date (Chart of Accounts).";
+// before the ledger start there is no BS month yet: open on the fiscal year (or today) instead of sending month= empty (a 400 on every tab)
+export const initialPeriod = (m: Meta): Period => ({ kind: m.months[0] ? "month" : m.fiscalYears[0] ? "fy" : "day", month: m.months[0]?.value ?? "", fy: m.fiscalYears[0]?.value ?? "", day: m.today, from: m.months[0] ? m.startDate : m.today, to: m.today });
 export function periodQuery(p: Period) {
   if (p.kind === "month") return `month=${p.month}`;
   if (p.kind === "fy") return `fy=${encodeURIComponent(p.fy)}`;

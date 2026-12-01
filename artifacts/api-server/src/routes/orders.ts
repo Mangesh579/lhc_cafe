@@ -25,6 +25,8 @@ import { saleVat, saleVatOn, nextTaxInvoiceNumber, SaleVatError } from "../lib/s
 import { bsLabel } from "../lib/fiscal";
 
 const router = Router();
+// QA 2026-12-02: /orders/abc reached the database as NaN and answered 500
+router.param("id", (_req, res, next, v) => { if (/^\d+$/.test(String(v))) next(); else res.status(400).json({ error: "The order number must be a whole number." }); });
 router.use(hideCosts);
 
 // Invoice numbers like 2082/83-00001 (Nepali fiscal year). Atomic: see lib/fiscal.ts.
@@ -302,7 +304,9 @@ router.post("/orders", authenticate, async (req, res): Promise<void> => {
     }
   }
 
-  const discountValue = discountAmount ? parseFloat(String(discountAmount)) : 0;
+  // QA 2026-12-02: a negative discount raised the bill and "abc" gave NaN; same rule as PATCH /discount
+  const discountValue = discountAmount ? Number(discountAmount) : 0;
+  if (!Number.isFinite(discountValue) || discountValue < 0 || discountValue > totalAmount) { res.status(400).json({ error: `A discount is a number from 0 to the bill (Rs. ${totalAmount}).` }); return; }
   const finalTotal = Math.max(0, totalAmount - discountValue);
 
   // NC (Not Chargeable) orders are marked paid immediately — no payment is

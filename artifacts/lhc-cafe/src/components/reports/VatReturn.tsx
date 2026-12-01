@@ -4,7 +4,7 @@
 import { useState, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { apiJson } from "@/lib/expenseApi";
-import { amt, select, DownloadButtons } from "@/components/reports/common";
+import { amt, select, DownloadButtons, NO_MONTH_YET } from "@/components/reports/common";
 
 const key = (m: any) => `${m.year}-${String(m.month).padStart(2, "0")}`;
 const th = "px-3 py-1.5 text-left", thr = "px-3 py-1.5 text-right", td = "px-3 py-1.5", tdr = "px-3 py-1.5 text-right tabular-nums";
@@ -28,7 +28,7 @@ function Book({ title, lines, party, bill }: { title: string; lines: any[]; part
 }
 
 export function VatReturnTab() {
-  const [months, setMonths] = useState<any[]>([]);
+  const [months, setMonths] = useState<any[] | null>(null);
   const [month, setMonth] = useState("");
   const [r, setR] = useState<any>(null);
   const [err, setErr] = useState("");
@@ -45,11 +45,11 @@ export function VatReturnTab() {
     <div className="space-y-3 mt-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">BS month</span>
-          <select className={select} value={month} onChange={e => setMonth(e.target.value)}>{months.map(m => <option key={key(m)} value={key(m)}>{m.label}</option>)}</select></label>
+          <select className={select} value={month} onChange={e => setMonth(e.target.value)}>{(months ?? []).map(m => <option key={key(m)} value={key(m)}>{m.label}</option>)}</select></label>
         {month && <DownloadButtons path={`/reports/export/vat-return?month=${month}`} />}
       </div>
       {err && <p className="text-sm text-red-700">{err}</p>}
-      {!r && !err && <p className="text-sm text-muted-foreground">Loading…</p>}
+      {!r && !err && <p className="text-sm text-muted-foreground">{months?.length === 0 ? NO_MONTH_YET : "Loading…"}</p>}
       {r && <>
         <div className="space-y-1">
           <p className="text-sm"><strong>{r.label}</strong> <span className="text-muted-foreground">({r.from} to {r.to})</span>{!r.vatMonth && <span className="text-muted-foreground"> · VAT was not in force</span>}</p>

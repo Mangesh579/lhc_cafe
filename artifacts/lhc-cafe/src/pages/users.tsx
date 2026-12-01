@@ -141,14 +141,14 @@ export default function Users() {
   };
 
   return (
-    <div className="p-6 max-w-4xl mx-auto space-y-5">
-      <div className="flex items-center justify-between">
+    <div className="p-4 md:p-6 max-w-4xl mx-auto space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-serif font-bold">User Management</h1>
         <Button onClick={() => setUserDialog({ open: true })} className="gap-2"><Plus className="w-4 h-4" /> Add User</Button>
       </div>
 
       <Card>
-        <CardContent className="p-0">
+        <CardContent className="p-0 overflow-x-auto">
           <table className="w-full text-sm text-left">
             <thead className="bg-muted/50 text-muted-foreground uppercase tracking-wider text-xs">
               <tr>

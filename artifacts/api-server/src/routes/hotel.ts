@@ -168,7 +168,7 @@ router.get("/hotel/setup", authenticate, async (req: AuthRequest, res: Response)
   const [types, rooms, seasons, rates, channels, map] = await Promise.all([
     db.select().from(hotelRoomTypesTable).orderBy(asc(hotelRoomTypesTable.sortOrder), asc(hotelRoomTypesTable.id)),
     db.select({ id: cafeTablesTable.id, name: cafeTablesTable.name, roomTypeId: hotelRoomsTable.roomTypeId, status: hotelRoomsTable.status })
-      .from(cafeTablesTable).leftJoin(hotelRoomsTable, eq(hotelRoomsTable.tableId, cafeTablesTable.id)).where(and(eq(cafeTablesTable.isRoom, true), eq(cafeTablesTable.isActive, true))).orderBy(cafeTablesTable.name),
+      .from(cafeTablesTable).leftJoin(hotelRoomsTable, eq(hotelRoomsTable.tableId, cafeTablesTable.id)).where(and(eq(cafeTablesTable.isRoom, true), eq(cafeTablesTable.isActive, true))).orderBy(sql`trim(${cafeTablesTable.name})`),
     db.select().from(hotelSeasonsTable).orderBy(asc(hotelSeasonsTable.fromDate)),
     db.select().from(hotelRatesTable).orderBy(asc(hotelRatesTable.roomTypeId)),
     db.select().from(hotelChannelsTable).orderBy(asc(hotelChannelsTable.id)),
@@ -187,7 +187,7 @@ router.get("/hotel/today", authenticate, async (req: AuthRequest, res: Response)
     reservationRows(eq(hotelReservationsTable.status, "checked_in")),
   ]);
   const rooms = await db.select({ id: cafeTablesTable.id, name: cafeTablesTable.name, status: hotelRoomsTable.status }).from(hotelRoomsTable)
-    .innerJoin(cafeTablesTable, eq(cafeTablesTable.id, hotelRoomsTable.tableId)).where(inArray(hotelRoomsTable.status, ["dirty", "cleaning", "cleaned", "out_of_order"])).orderBy(cafeTablesTable.name);
+    .innerJoin(cafeTablesTable, eq(cafeTablesTable.id, hotelRoomsTable.tableId)).where(inArray(hotelRoomsTable.status, ["dirty", "cleaning", "cleaned", "out_of_order"])).orderBy(sql`trim(${cafeTablesTable.name})`);
   // breakfast (spec 8): guests who sleep tonight with breakfast eat tomorrow morning; last night's eat this morning
   const count = async (night: string) => Number(((await db.execute(sql`
     SELECT coalesce(sum(r.adults + r.children), 0)::int AS n FROM hotel_room_nights n JOIN hotel_reservations r ON r.id = n.reservation_id
@@ -209,7 +209,7 @@ router.get("/hotel/calendar", authenticate, async (req: AuthRequest, res: Respon
   const to = addDays(from, days);
   const rooms = await db.select({ id: cafeTablesTable.id, name: cafeTablesTable.name, status: hotelRoomsTable.status, typeName: hotelRoomTypesTable.name, pax: hotelRoomTypesTable.pax })
     .from(cafeTablesTable).leftJoin(hotelRoomsTable, eq(hotelRoomsTable.tableId, cafeTablesTable.id)).leftJoin(hotelRoomTypesTable, eq(hotelRoomTypesTable.id, hotelRoomsTable.roomTypeId))
-    .where(and(eq(cafeTablesTable.isRoom, true), eq(cafeTablesTable.isActive, true))).orderBy(cafeTablesTable.name);
+    .where(and(eq(cafeTablesTable.isRoom, true), eq(cafeTablesTable.isActive, true))).orderBy(sql`trim(${cafeTablesTable.name})`);
   const nights = await db.select({ tableId: hotelRoomNightsTable.tableId, night: hotelRoomNightsTable.night, reservationId: hotelRoomNightsTable.reservationId, blockId: hotelRoomNightsTable.blockId })
     .from(hotelRoomNightsTable).where(and(gte(hotelRoomNightsTable.night, from), lt(hotelRoomNightsTable.night, to)));
   const resIds = [...new Set(nights.map(n => n.reservationId).filter((x): x is number => x != null))];
@@ -231,7 +231,7 @@ router.get("/hotel/availability", authenticate, async (req: AuthRequest, res: Re
   const d = today();
   const rooms = await db.select({ id: cafeTablesTable.id, name: cafeTablesTable.name, status: hotelRoomsTable.status, roomTypeId: hotelRoomsTable.roomTypeId, typeName: hotelRoomTypesTable.name, pax: hotelRoomTypesTable.pax })
     .from(cafeTablesTable).leftJoin(hotelRoomsTable, eq(hotelRoomsTable.tableId, cafeTablesTable.id)).leftJoin(hotelRoomTypesTable, eq(hotelRoomTypesTable.id, hotelRoomsTable.roomTypeId))
-    .where(and(eq(cafeTablesTable.isRoom, true), eq(cafeTablesTable.isActive, true))).orderBy(cafeTablesTable.name);
+    .where(and(eq(cafeTablesTable.isRoom, true), eq(cafeTablesTable.isActive, true))).orderBy(sql`trim(${cafeTablesTable.name})`);
   const taken = await db.select({ tableId: hotelRoomNightsTable.tableId, night: hotelRoomNightsTable.night }).from(hotelRoomNightsTable)
     .where(and(gte(hotelRoomNightsTable.night, from), lt(hotelRoomNightsTable.night, to)));
   const except = Number(req.query.except) || null; // a reservation being moved does not block itself
@@ -487,7 +487,7 @@ router.get("/hotel/housekeeping", authenticate, async (req: AuthRequest, res: Re
   if (!can(req, res, [...HK_ROLES, "accountant"])) return;
   const rooms = await db.select({ id: cafeTablesTable.id, name: cafeTablesTable.name, status: hotelRoomsTable.status, statusBy: hotelRoomsTable.statusBy, statusAt: hotelRoomsTable.statusAt, typeName: hotelRoomTypesTable.name })
     .from(cafeTablesTable).leftJoin(hotelRoomsTable, eq(hotelRoomsTable.tableId, cafeTablesTable.id)).leftJoin(hotelRoomTypesTable, eq(hotelRoomTypesTable.id, hotelRoomsTable.roomTypeId))
-    .where(and(eq(cafeTablesTable.isRoom, true), eq(cafeTablesTable.isActive, true))).orderBy(cafeTablesTable.name);
+    .where(and(eq(cafeTablesTable.isRoom, true), eq(cafeTablesTable.isActive, true))).orderBy(sql`trim(${cafeTablesTable.name})`);
   const log = await db.select({ l: hotelRoomStatusLogTable, room: cafeTablesTable.name }).from(hotelRoomStatusLogTable)
     .leftJoin(cafeTablesTable, eq(cafeTablesTable.id, hotelRoomStatusLogTable.tableId)).orderBy(desc(hotelRoomStatusLogTable.id)).limit(60);
   res.json({ rooms: rooms.map(r => ({ ...r, status: r.status ?? "ready" })), log: log.map(x => ({ ...x.l, room: x.room })) });

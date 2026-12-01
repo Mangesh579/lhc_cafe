@@ -72,7 +72,7 @@ async function staysWithTotals(where: any) {
 router.get("/stays/rooms", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, VIEW_ROLES)) return;
   const rooms = await db.select({ id: cafeTablesTable.id, name: cafeTablesTable.name, tableNumber: cafeTablesTable.tableNumber })
-    .from(cafeTablesTable).where(and(eq(cafeTablesTable.isRoom, true), eq(cafeTablesTable.isActive, true))).orderBy(cafeTablesTable.name);
+    .from(cafeTablesTable).where(and(eq(cafeTablesTable.isRoom, true), eq(cafeTablesTable.isActive, true))).orderBy(sql`trim(${cafeTablesTable.name})`);
   const open = await staysWithTotals(eq(roomStaysTable.status, "open"));
   const hk = await db.select({ tableId: hotelRoomsTable.tableId, status: hotelRoomsTable.status, typeName: hotelRoomTypesTable.name, pax: hotelRoomTypesTable.pax })
     .from(hotelRoomsTable).leftJoin(hotelRoomTypesTable, eq(hotelRoomTypesTable.id, hotelRoomsTable.roomTypeId));

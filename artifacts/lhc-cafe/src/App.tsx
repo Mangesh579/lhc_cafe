@@ -103,7 +103,7 @@ function Router() {
   // sees the Housekeeping tab only.
   const r = user?.role as string | undefined;
   if (r === "reception" || r === "housekeeping") {
-    return <AppLayout><Switch>{r === "reception" && <Route path="/stays/:id" component={StayFolio} />}<Route component={Hotel} /></Switch></AppLayout>;
+    return <AppLayout><Switch>{r === "reception" && <Route path="/stays/:id" component={StayFolio} />}<Route path="/hotel" component={Hotel} /><Route><Redirect to="/hotel" /></Route></Switch></AppLayout>;
   }
 
   // Protected routes

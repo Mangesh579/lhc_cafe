@@ -3362,3 +3362,16 @@ Owner's and accountant's answers of 2026-12-01. Branch hotel-h1.
   - **routeSweep:** passes; its sweep no longer reaches the network.
 - **Checks:** after merging main (fix-pack) into hotel-h1, pnpm test ran 73 files: 745 passed, 2 skipped. API and web typecheck clean; both build. **Not checked by eye in a browser.**
 - **Open:** the owner's O6, O13, O14 and O15 (platform room names, commissions, Sulimha's PAN, rates) and the accountant's A1 to A5 and A7a to A7e (plan section 13).
+
+## 2026-12-02 (z): QA on a local copy of production (no migration)
+Tested on a private copy: the 2026-08-30 Neon backup + Drizzle tables + migrations 002-031 replayed, 12 rooms and two open stays seeded, then 032 (ran clean, idempotent on a re-run). Every page at desktop and phone size, every tab and dropdown, 49 API edge cases, hotel flows as reception in the browser.
+- Dropdowns ran off the screen and could not scroll (Order Log methods, Inventory > Stock Log ingredients, Expenses categories, every Radix Select): Tailwind v4 ignores the v3 `max-h-[--var]` syntax. All `-[--var]` classes in components/ui now use `-(--var)` (select height, calendar cell size, chart colours, animation origins).
+- Phone: a long tab row pushed the whole page sideways when a far tab was chosen (Suppliers > Aging went blank). TabsList scrolls inside itself. Tables and Users headers wrap; the Users table scrolls; report selects capped at the screen width.
+- Reports before the ledger start (production until 2026-12-16): every tab answered 400 ("A BS month is written like 2083-09"), the tax tabs said "Loading..." forever. The default period is the fiscal year when no month exists yet; the tax tabs say there is no month yet.
+- POST /orders took any discountAmount: -50 raised the bill, "abc" gave NaN. Now 0 to the bill total, as PATCH /discount.
+- A non-number id (/orders/abc, /stays/abc, /expenses/abc, /inventory/abc ...) answered 500; now 400 (orders router param + PostgreSQL 22P02 in the error handler).
+- The API would not start without RESEND_API_KEY; the email client is built at send time.
+- Reception and housekeeping: any other address now redirects to /hotel (the header said "Dashboard" over the Hotel page).
+- Hotel: rooms sort by the trimmed name; the housekeeping card no longer shows "migration 032" as the last person.
+- Chart of Accounts > Opening balances: a Badge (div) inside a p.
+- Tests: qaCopy1202.test.ts (11). 756 passed, 2 skipped; both typechecks clean.

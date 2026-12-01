@@ -380,7 +380,7 @@ function OpeningTab({ postable, isAdmin, onChanged }: { postable: any[]; isAdmin
   return (
     <div className="space-y-3 mt-3">
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <p className="text-sm">{draft ? <Badge variant="secondary" className="bg-amber-100 text-amber-900">DUMMY: draft until the owner confirms</Badge> : <Badge className="bg-green-700">Confirmed by {d.confirmedBy}</Badge>} <span className="text-muted-foreground">at the start date {d.startDate}</span></p>
+        <div className="text-sm">{draft ? <Badge variant="secondary" className="bg-amber-100 text-amber-900">DUMMY: draft until the owner confirms</Badge> : <Badge className="bg-green-700">Confirmed by {d.confirmedBy}</Badge>} <span className="text-muted-foreground">at the start date {d.startDate}</span></div>
         {draft && <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={() => act(() => apiJson("/gl/opening/fill", "POST"), "Filled from the app")}>Fill from the app</Button>
           <Button size="sm" variant="outline" onClick={() => setEdit({ id: null, line: emptyLine() })}>Add a line</Button>

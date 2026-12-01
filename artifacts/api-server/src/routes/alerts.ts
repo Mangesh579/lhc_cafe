@@ -3,7 +3,8 @@ import { db, inventoryItemsTable } from "@workspace/db";
 import { Resend } from "resend";
 
 const router = Router();
-const resend = new Resend(process.env.RESEND_API_KEY);
+// QA 2026-12-02: built at send time, so a missing RESEND_API_KEY fails only the email, not the whole API at start
+const mail = () => new Resend(process.env.RESEND_API_KEY);
 const FROM_EMAIL = process.env.RESEND_FROM_EMAIL ?? "noreply@example.com";
 const ADMIN_EMAIL = process.env.ADMIN_ALERT_EMAIL;
 
@@ -42,7 +43,7 @@ router.get("/alerts/low-stock-check", async (req, res): Promise<void> => {
       </tr>
     `).join("");
 
-    await resend.emails.send({
+    await mail().emails.send({
       from: FROM_EMAIL,
       to: ADMIN_EMAIL,
       subject: `⚠️ ${lowStock.length} item${lowStock.length > 1 ? "s" : ""} low on stock — LHC Cafe`,

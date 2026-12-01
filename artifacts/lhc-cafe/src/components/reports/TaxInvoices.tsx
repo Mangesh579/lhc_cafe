@@ -3,14 +3,14 @@
 import { useState, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { apiJson } from "@/lib/expenseApi";
-import { amt, select } from "@/components/reports/common";
+import { amt, select, NO_MONTH_YET } from "@/components/reports/common";
 
 const key = (m: any) => `${m.year}-${String(m.month).padStart(2, "0")}`;
 const th = "px-3 py-1.5 text-left", thr = "px-3 py-1.5 text-right", td = "px-3 py-1.5", tdr = "px-3 py-1.5 text-right tabular-nums";
 const STATE: Record<string, string> = { issued: "issued", credited: "credited", cancelled: "cancelled" };
 
 export function TaxInvoicesTab() {
-  const [months, setMonths] = useState<any[]>([]);
+  const [months, setMonths] = useState<any[] | null>(null);
   const [month, setMonth] = useState("");
   const [r, setR] = useState<any>(null);
   const [err, setErr] = useState("");
@@ -25,9 +25,9 @@ export function TaxInvoicesTab() {
   return (
     <div className="space-y-3 mt-3">
       <label className="text-xs space-y-0.5 inline-block"><span className="block text-muted-foreground">BS month</span>
-        <select className={select} value={month} onChange={e => setMonth(e.target.value)}>{months.map(m => <option key={key(m)} value={key(m)}>{m.label}</option>)}</select></label>
+        <select className={select} value={month} onChange={e => setMonth(e.target.value)}>{(months ?? []).map(m => <option key={key(m)} value={key(m)}>{m.label}</option>)}</select></label>
       {err && <p className="text-sm text-red-700">{err}</p>}
-      {!r && !err && <p className="text-sm text-muted-foreground">Loading…</p>}
+      {!r && !err && <p className="text-sm text-muted-foreground">{months?.length === 0 ? NO_MONTH_YET : "Loading…"}</p>}
       {r && <>
         <p className="text-sm"><strong>{r.label}</strong> <span className="text-muted-foreground">({r.from} to {r.to})</span> · {r.count} tax invoice(s){r.count ? `, ${r.first} to ${r.last}` : ""}{r.cancelled ? ` · ${r.cancelled} cancelled` : ""}</p>
         <p className={`text-xs ${r.gapFree ? "text-emerald-700" : "text-red-700"}`}>{r.gapFree ? "No gaps in the numbering." : `Missing numbers: ${r.gaps.join(", ")}`}</p>

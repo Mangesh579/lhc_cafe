@@ -429,7 +429,7 @@ function HousekeepingTab({ role }: { role: string }) {
         {d.rooms.map((r: any) => (
           <Card key={r.id} className={r.status === "dirty" ? "border-red-300" : ""}><CardContent className="p-3 space-y-2">
             <div className="flex items-center justify-between"><p className="text-xl font-serif font-bold">{r.name}</p><StatusBadge s={r.status} /></div>
-            <p className="text-xs text-muted-foreground truncate">{r.typeName ?? "no type"}{r.statusBy ? ` · ${r.statusBy}, ${new Date(r.statusAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}</p>
+            <p className="text-xs text-muted-foreground truncate">{r.typeName ?? "no type"}{r.statusBy && !r.statusBy.startsWith("migration") ? ` · ${r.statusBy}, ${new Date(r.statusAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}</p>
             <div className="grid gap-1.5">
               {(next[r.status] ?? []).map(([to, label]) => <Button key={to} className="h-11" variant={label === "Report dirty" ? "outline" : "default"} onClick={() => move(r, to, label)}>{label}</Button>)}
               {role === "admin" && r.status !== "occupied" && (r.status === "out_of_order"
