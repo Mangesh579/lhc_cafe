@@ -5,11 +5,12 @@ import { hashPassword, comparePassword, signToken } from "../lib/auth";
 import { authenticate, requireAdmin, type AuthRequest } from "../middlewares/auth";
 import { authRateLimiter } from "../middlewares/rateLimit";
 import type { Response } from "express";
+import { randomUUID } from "node:crypto";
 
 const router = Router();
 // audit 2026-11-29: the roles a login may have ("disabled" keeps a removed user's history, see DELETE below)
 export const ROLES = ["admin", "accountant", "supervisor", "staff", "head_chef", "head_barista", "reception"];
-const MIN_PASSWORD = 6;
+const MIN_PASSWORD = 8; // fix-pack 2026-12-01 (was 6): only new and reset passwords; existing ones stay valid
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const adminsBesides = async (id: number) => Number((await db.select({ n: sql<number>`count(*)::int` }).from(usersTable).where(and(eq(usersTable.role, "admin"), ne(usersTable.id, id))))[0]?.n ?? 0);
 
@@ -104,7 +105,7 @@ router.delete("/auth/users/:id", authenticate, requireAdmin, async (req: AuthReq
   // audit 2026-11-29: deleting a login cascaded away its shifts and attendance; one with history is disabled instead
   const [h] = ((await db.execute(sql`SELECT (SELECT count(*) FROM attendance_punches WHERE user_id = ${id}) + (SELECT count(*) FROM attendance_comments WHERE user_id = ${id}) AS n`)) as any).rows;
   if (Number(h?.n) > 0) {
-    await db.update(usersTable).set({ role: "disabled", tokenVersion: u.tokenVersion + 1, passwordHash: hashPassword(crypto.randomUUID()) }).where(eq(usersTable.id, id));
+    await db.update(usersTable).set({ role: "disabled", tokenVersion: u.tokenVersion + 1, passwordHash: hashPassword(randomUUID()) }).where(eq(usersTable.id, id));
     res.json({ success: true, disabled: true, message: "This login has attendance history, so it is disabled (kept) instead of deleted." });
     return;
   }
@@ -115,8 +116,8 @@ router.delete("/auth/users/:id", authenticate, requireAdmin, async (req: AuthReq
 router.post("/auth/users/:id/reset-password", authRateLimiter, authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const { newPassword } = req.body;
-  if (!newPassword || newPassword.length < 6) {
-    res.status(400).json({ error: "Password must be at least 6 characters" });
+  if (typeof newPassword !== "string" || newPassword.length < MIN_PASSWORD) {
+    res.status(400).json({ error: `The new password needs at least ${MIN_PASSWORD} characters.` });
     return;
   }
   const [existing] = await db.select().from(usersTable).where(eq(usersTable.id, id));

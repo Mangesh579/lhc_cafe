@@ -48,7 +48,7 @@ function UserDialog({ user, open, onClose, onSaved }: { user?: any; open: boolea
         <DialogHeader><DialogTitle>{user ? "Edit User" : "Add User"}</DialogTitle></DialogHeader>
         <div className="space-y-4 py-4">
           <div className="space-y-1"><Label>Username *</Label><Input value={username} onChange={e => setUsername(e.target.value)} placeholder="staff_username" /></div>
-          {!user && <div className="space-y-1"><Label>Password *</Label><Input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Minimum 6 characters" /></div>}
+          {!user && <div className="space-y-1"><Label>Password *</Label><Input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Minimum 8 characters" /></div>}
           <div className="space-y-1">
             <Label>Role</Label>
             <Select value={role} onValueChange={setRole}>
@@ -80,7 +80,7 @@ function ResetPasswordDialog({ user, open, onClose }: { user: any; open: boolean
   const { toast } = useToast();
 
   const handleReset = async () => {
-    if (!newPassword || newPassword.length < 6) { toast({ title: "Password must be at least 6 characters", variant: "destructive" }); return; }
+    if (!newPassword || newPassword.length < 8) { toast({ title: "The password needs at least 8 characters", variant: "destructive" }); return; }
     setLoading(true);
     try {
       const r = await fetch(`${import.meta.env.VITE_API_BASE ?? ""}/api/auth/users/${user.id}/reset-password`, {

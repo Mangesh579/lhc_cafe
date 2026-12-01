@@ -159,6 +159,9 @@ async function getOrderWithItems(orderId: number) {
 
 router.get("/orders", authenticate, async (req, res): Promise<void> => {
   const { status, date, paymentMethod, active, from } = req.query;
+  // fix-pack 2026-12-01: a date that is given but is not a real YYYY-MM-DD day is refused, never silently ignored
+  const realDay = (v: unknown) => { if (!isDay(v)) return false; const t = Date.parse(`${v}T00:00:00Z`); return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v; };
+  for (const v of [date, from]) if (v !== undefined && v !== "" && !realDay(v)) { res.status(400).json({ error: "Enter the date as YYYY-MM-DD" }); return; }
   const conditions = [];
   if (status) conditions.push(eq(ordersTable.orderStatus, status as string));
   // speed 2026-11-30: Active Orders polls every 5 s; it asks for the open orders only, not the whole history
@@ -913,7 +916,18 @@ router.post("/orders/:id/items/:itemId/remove", authenticate, async (req: any, r
   const amount = round2(unitPrice * qty);
   const label = `Order #${id} · KOT ${kot}: ${qty}× ${line.name ?? "item"} removed`;
   const recipe = await expandRecipeLines(line.menuItemId); // read before the transaction (it uses its own connection)
-  await db.transaction(async (tx) => {
+  // fix-pack 2026-12-01: everything read above may have changed (a new KOT, a payment, another removal), so the order row
+  // is locked and the rules are checked again inside the transaction; the total is lowered in SQL, never overwritten
+  class Refused extends Error { constructor(public status: number, msg: string) { super(msg); } }
+  try { await db.transaction(async (tx) => {
+    const [locked] = await tx.select().from(ordersTable).where(eq(ordersTable.id, id)).for("update");
+    if (!locked || locked.paymentStatus !== "pending" || locked.orderStatus === "cancelled") throw new Refused(400, "Only items on an unpaid bill can be removed. Use a correction for paid orders.");
+    if (parseFloat(String(locked.discountAmount ?? 0)) > 0) throw new Refused(400, "This bill already has a discount or loyalty reward, which was worked out on these items. Remove items before giving the discount.");
+    const now = await tx.select({ id: orderItemsTable.id, quantity: orderItemsTable.quantity, kotNumber: orderItemsTable.kotNumber }).from(orderItemsTable).where(eq(orderItemsTable.orderId, id));
+    const cur = now.find(i => i.id === line.id);
+    if (!cur || cur.quantity < qty) throw new Refused(409, "This item changed on the bill meanwhile. Refresh and try again.");
+    if (now.reduce((t, i) => t + i.quantity, 0) - qty <= 0) throw new Refused(400, "This is the last item on the bill. Cancel the whole order instead (admin).");
+    if (now.filter(i => (i.kotNumber ?? 1) === kot).reduce((t, i) => t + i.quantity, 0) - qty <= 0 && role !== "admin") throw new Refused(403, `This is the last item on KOT #${kot}. Ask the admin to cancel the KOT.`);
     for (const r of recipe) {
       const used = r.quantityRequired * qty, prep = r.wasteQuantity * qty;
       // this KOT's prep-waste rows for the ingredient shrink by the removed quantity (they belong to the sale)
@@ -936,11 +950,14 @@ router.post("/orders/:id/items/:itemId/remove", authenticate, async (req: any, r
         await tx.insert(inventoryLogsTable).values({ inventoryItemId: inv.id, changeAmount: String(used + prep), stockBefore: String(before), stockAfter: String(after), reason: `${label} (not made): stock restored`, orderId: id, menuItemId: line.menuItemId, changedBy: by });
       }
     }
-    if (qty === line.quantity) await tx.delete(orderItemsTable).where(eq(orderItemsTable.id, line.id));
-    else await tx.update(orderItemsTable).set({ quantity: line.quantity - qty, subtotal: String(round2(unitPrice * (line.quantity - qty))) }).where(eq(orderItemsTable.id, line.id));
+    if (qty === cur.quantity) await tx.delete(orderItemsTable).where(eq(orderItemsTable.id, line.id));
+    else await tx.update(orderItemsTable).set({ quantity: cur.quantity - qty, subtotal: String(round2(unitPrice * (cur.quantity - qty))) }).where(eq(orderItemsTable.id, line.id));
     await tx.insert(orderKotCancellationsTable).values({ orderId: id, kotNumber: kot, kind: "item", orderItemId: line.id, quantity: qty, wasMade, itemsText: `${qty}× ${line.name ?? "item"}`, amount: String(amount), reason, cancelledBy: by });
-    await tx.update(ordersTable).set({ totalAmount: String(Math.max(0, round2(parseFloat(String(order.totalAmount)) - amount))) }).where(eq(ordersTable.id, id));
-  });
+    await tx.update(ordersTable).set({ totalAmount: sql`GREATEST(0, ${ordersTable.totalAmount} - ${String(amount)}::numeric)` }).where(eq(ordersTable.id, id));
+  }); } catch (err) {
+    if (err instanceof Refused) { res.status(err.status).json({ error: err.message }); return; }
+    throw err;
+  }
   res.json(await getOrderWithItems(id));
 });
 

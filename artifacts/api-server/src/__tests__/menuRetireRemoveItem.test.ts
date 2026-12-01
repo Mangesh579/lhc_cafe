@@ -11,6 +11,13 @@ vi.mock("@workspace/db", async (importOriginal) => {
   return { ...actual, db };
 });
 
+// fix-pack 2026-12-01: lets a test add a KOT while a removal is between its first read and its transaction
+const hooks = vi.hoisted(() => ({ beforeRecipe: null as null | (() => Promise<void>) }));
+vi.mock("../lib/ingredientUsage", async (importOriginal) => {
+  const actual: any = await importOriginal();
+  return { ...actual, expandRecipeLines: async (...a: any[]) => { const h = hooks.beforeRecipe; hooks.beforeRecipe = null; if (h) await h(); return actual.expandRecipeLines(...a); } };
+});
+
 import { usersTable, menuCategoriesTable, menuItemsTable, inventoryItemsTable, recipesTable, cafeTablesTable, wasteLogsTable, ordersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { freshDb } from "./pgliteDb";
@@ -131,6 +138,42 @@ describe("removing items from an unpaid order", () => {
     expect([adm.items, adm.itemsAmount]).toEqual([2, 400]);
     expect((await call("supervisor", "GET", "/owner/summary")).body.removals).toBeUndefined();
     expect((await call("accountant", "GET", "/owner/summary")).body.removals).toBeUndefined();
+  });
+});
+
+describe("fix-pack 2026-12-01", () => {
+  it("a KOT added while a removal is under way is not lost (the total is lowered in SQL)", async () => {
+    const [t] = await ctx.db.insert(cafeTablesTable).values({ tableNumber: 7, token: "t7", isOccupied: true }).returning();
+    const first = await call("staff", "POST", "/orders", { tableId: t.id, items: [{ menuItemId: cake, quantity: 2 }] });
+    const line = first.body.items[0];
+    hooks.beforeRecipe = async () => { // a waiter adds Cake x1 in between
+      const k = await call("staff", "POST", "/orders", { tableId: t.id, items: [{ menuItemId: cake, quantity: 1 }] });
+      expect([k.body.id, k.body.kotNumber]).toEqual([first.body.id, 2]);
+    };
+    const r = await call("supervisor", "POST", `/orders/${first.body.id}/items/${line.id}/remove`, { quantity: 1, reason: "Customer changed their mind", wasMade: false });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(parseFloat(r.body.totalAmount)).toBe(300 + 300); // 2 - 1 on KOT 1, plus KOT 2's cake
+    expect(r.body.items.reduce((t: number, i: any) => t + parseFloat(i.subtotal), 0)).toBe(600);
+  });
+
+  it("the line is checked again inside the transaction", async () => {
+    const [t] = await ctx.db.insert(cafeTablesTable).values({ tableNumber: 8, token: "t8", isOccupied: true }).returning();
+    const o = await call("staff", "POST", "/orders", { tableId: t.id, items: [{ menuItemId: cake, quantity: 2 }, { menuItemId: latte, quantity: 1 }] });
+    const line = o.body.items.find((i: any) => i.menuItemId === cake);
+    hooks.beforeRecipe = async () => { await call("admin", "POST", `/orders/${o.body.id}/items/${line.id}/remove`, { quantity: 1, reason: "x", wasMade: false }); };
+    // that inner removal runs first (the hook is used once), then this one finds only 1 left and stays within it
+    const r = await call("supervisor", "POST", `/orders/${o.body.id}/items/${line.id}/remove`, { quantity: 2, reason: "x", wasMade: false });
+    expect(r.status).toBe(409);
+    expect(r.body.error).toContain("changed on the bill");
+  });
+
+  it("GET /orders refuses a date that is not YYYY-MM-DD", async () => {
+    for (const q of ["date=2026-13-45", "date=30-11-2026", "from=yesterday", "from=2026-02-30"]) {
+      const r = await call("admin", "GET", `/orders?${q}`);
+      expect([q, r.status, r.body.error]).toEqual([q, 400, "Enter the date as YYYY-MM-DD"]);
+    }
+    expect((await call("admin", "GET", "/orders?date=")).status).toBe(200);
+    expect((await call("admin", "GET", "/orders?from=2026-11-01")).status).toBe(200);
   });
 });
 

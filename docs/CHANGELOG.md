@@ -3292,3 +3292,14 @@ Owner's request, approved as recommended with: retiring a sold item is admin onl
 
 ## 2026-12-01 (w): migrations 030 and 031 recorded as run
 - The owner ran 030_stock_precision.sql (2026-11-30, column check: numeric(12,4)) and 031_menu_retire_item_removal.sql on the server, after backups, and deployed (main at 6834248 Merge menu-retire-item-removal). Recorded in CLAUDE.md and docs/HANDOFF.md ("Applied on the server"); nothing is waiting to be applied. Docs only, no code or tables.
+
+## 2026-12-01 (x): fix-pack (no migration)
+1. **Remove item** (routes/orders.ts, POST /orders/:id/items/:itemId/remove): inside the transaction the order row is locked (SELECT … FOR UPDATE) and checked again (unpaid, not cancelled, no discount, the line still there with enough quantity, the last-item rules); the total is lowered in SQL (`GREATEST(0, total_amount - amount)`) instead of writing a value worked out before the transaction. A changed line answers 409 "This item changed on the bill meanwhile". Tests: a KOT added mid-removal is kept; a line shrunk mid-removal is refused.
+2. **Audit fixes:**
+   - routes/public.ts: POST /public/session/start refuses an inactive (deleted) table and deletes its sessions; resolveSession ends a session whose table is inactive (session/validate says "ended", not "idle"). Set up again (POST /tables reactivates it), the table works. Test in qrSession.test.ts.
+   - routes/auth.ts: `randomUUID` imported from node:crypto.
+   - Passwords: MIN_PASSWORD 8 (was 6), also in reset-password (was a hard-coded 6), same message everywhere; the Users page says 8. Existing passwords stay valid (login never checks the length). Tests in auditFixes.test.ts.
+3. **Stays rename split** (routes/stays.ts): when the guest is shared with another stay, the tax-invoice check looks only at this stay's bills (orders.room_stay_id); not shared, any tax invoice of the guest still blocks. Tests for both in staysFix.test.ts.
+4. **GET /orders:** a non-empty `date` or `from` that is not a real YYYY-MM-DD day answers 400 "Enter the date as YYYY-MM-DD" (was ignored, or failed on an impossible day). Test in menuRetireRemoveItem.test.ts.
+5. **docs/SPEED.md:** the café-network route needs an https URL with a trusted certificate (an HTTPS page cannot call plain http).
+- Files: routes/orders.ts, routes/public.ts, routes/auth.ts, routes/stays.ts, lhc-cafe pages/users.tsx, docs/SPEED.md; tests menuRetireRemoveItem, staysFix, qrSession, auditFixes. No tables, no migration.

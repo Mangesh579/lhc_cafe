@@ -81,10 +81,17 @@ describe("access", () => {
 });
 
 describe("users", () => {
-  it("passwords need 6 characters; roles must be real; the last admin and yourself cannot be removed", async () => {
+  it("passwords need 8 characters (fix-pack 2026-12-01); roles must be real; the last admin and yourself cannot be removed", async () => {
     expect((await api("admin", "POST", "/auth/change-password", { currentPassword: "secret123", newPassword: "" })).status).toBe(400);
+    expect((await api("admin", "POST", "/auth/change-password", { currentPassword: "secret123", newPassword: "1234567" })).body.error).toMatch(/at least 8/);
     expect((await api("admin", "POST", "/auth/users", { username: "x", password: "123", role: "staff" })).status).toBe(400);
-    expect((await api("admin", "POST", "/auth/users", { username: "x", password: "123456", role: "superadmin" })).status).toBe(400);
+    expect((await api("admin", "POST", "/auth/users", { username: "x", password: "1234567", role: "staff" })).body.error).toMatch(/at least 8/);
+    expect((await api("admin", "POST", "/auth/users", { username: "x", password: "12345678", role: "superadmin" })).status).toBe(400);
+    const temp = await api("admin", "POST", "/auth/users", { username: "temp8", password: "12345678", role: "staff" });
+    expect(temp.status, JSON.stringify(temp.body)).toBe(201);
+    const reset7 = await api("admin", "POST", `/auth/users/${temp.body.id}/reset-password`, { newPassword: "1234567" });
+    expect([reset7.status, reset7.body.error]).toEqual([400, "The new password needs at least 8 characters."]);
+    expect((await api("admin", "POST", `/auth/users/${temp.body.id}/reset-password`, { newPassword: "abcdefgh" })).status).toBe(200);
     expect((await api("admin", "PATCH", `/auth/users/${ids.staff}`, {})).status).toBe(400);
     expect((await api("admin", "DELETE", `/auth/users/${ids.admin}`)).status).toBe(400); // yourself
     expect((await api("admin", "PATCH", `/auth/users/${ids.admin}`, { role: "staff" })).body.error).toMatch(/last admin/); // boss2 is staff now

@@ -117,7 +117,8 @@ async function resolveSession(sessionToken: string) {
   // Check the table is still occupied AND hasn't been reopened since this session was created.
   // If staff closed and reopened the table, openedAt changes — old sessions die instantly.
   const [table] = await db.select().from(cafeTablesTable).where(eq(cafeTablesTable.id, session.tableId)).limit(1);
-  if (!table || !table.isOccupied) {
+  // fix-pack 2026-12-01: a deleted (inactive) table's QR is dead too, even while it still shows occupied
+  if (!table || !table.isActive || !table.isOccupied) {
     await db.delete(tableSessionsTable).where(eq(tableSessionsTable.id, session.id));
     return null;
   }
@@ -147,6 +148,11 @@ router.post("/session/start", requireCafeWifi, publicOrderRateLimiter, async (re
       .limit(1);
 
     if (!table) { res.status(404).json({ error: "Invalid QR code" }); return; }
+    if (!table.isActive) {
+      await db.delete(tableSessionsTable).where(eq(tableSessionsTable.tableId, table.id));
+      res.status(404).json({ error: "This table is no longer in use. Please ask staff." });
+      return;
+    }
 
     if (!table.isOccupied) {
       res.status(403).json({ error: "This table is not currently active. Please ask staff to seat you." });
@@ -209,7 +215,7 @@ router.get("/session/validate", requireCafeWifi, publicOrderRateLimiter, async (
     let reason = "ended";
     if (row) {
       const [t] = await db.select().from(cafeTablesTable).where(eq(cafeTablesTable.id, row.tableId)).limit(1);
-      if (t?.isOccupied && t.openedAt === row.tableOpenedAt) reason = "idle";
+      if (t?.isActive && t.isOccupied && t.openedAt === row.tableOpenedAt) reason = "idle";
     }
     res.status(401).json({ valid: false, reason }); return;
   }
