@@ -987,7 +987,7 @@ export default function OrderLog() {
                 {(order as any).kotCancellations?.length > 0 && (
                   <div className="space-y-0.5 mt-1">
                     {(order as any).kotCancellations.map((c: any) => (
-                      <p key={c.id} className="text-xs text-red-600">KOT #{c.kotNumber} cancelled by {c.cancelledBy} ({format(new Date(c.cancelledAt), 'MMM d, h:mm a')}): {c.itemsText} — Rs. {parseFloat(c.amount).toFixed(0)}{c.reason ? ` — ${c.reason}` : ""}</p>
+                      <p key={c.id} className="text-xs text-red-600">{c.kind === "item" ? `Removed from KOT #${c.kotNumber}` : `KOT #${c.kotNumber} cancelled`} by {c.cancelledBy} ({format(new Date(c.cancelledAt), 'MMM d, h:mm a')}): {c.itemsText} — Rs. {parseFloat(c.amount).toFixed(0)}{c.kind === "item" ? (c.wasMade ? " (made: waste)" : " (not made: stock back)") : ""}{c.reason ? ` — ${c.reason}` : ""}</p>
                     ))}
                   </div>
                 )}
@@ -1137,7 +1137,7 @@ export default function OrderLog() {
                             {(order as any).kotCancellations?.length > 0 && (
                               <div className="space-y-0.5 mt-1">
                                 {(order as any).kotCancellations.map((c: any) => (
-                                  <p key={c.id} className="text-xs text-red-600">KOT #{c.kotNumber} cancelled by {c.cancelledBy} ({format(new Date(c.cancelledAt), 'MMM d, h:mm a')}): {c.itemsText} — Rs. {parseFloat(c.amount).toFixed(0)}{c.reason ? ` — ${c.reason}` : ""}</p>
+                                  <p key={c.id} className="text-xs text-red-600">{c.kind === "item" ? `Removed from KOT #${c.kotNumber}` : `KOT #${c.kotNumber} cancelled`} by {c.cancelledBy} ({format(new Date(c.cancelledAt), 'MMM d, h:mm a')}): {c.itemsText} — Rs. {parseFloat(c.amount).toFixed(0)}{c.kind === "item" ? (c.wasMade ? " (made: waste)" : " (not made: stock back)") : ""}{c.reason ? ` — ${c.reason}` : ""}</p>
                                 ))}
                               </div>
                             )}

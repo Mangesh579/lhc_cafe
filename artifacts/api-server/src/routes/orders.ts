@@ -277,6 +277,7 @@ router.post("/orders", authenticate, async (req, res): Promise<void> => {
   for (const item of checked.items) {
     const [menuItem] = await db.select().from(menuItemsTable).where(eq(menuItemsTable.id, item.menuItemId));
     if (!menuItem) { res.status(400).json({ error: `Menu item ${item.menuItemId} not found` }); return; }
+    if (menuItem.retiredAt) { res.status(400).json({ error: `${menuItem.name} is no longer on the menu. Refresh the menu and choose its replacement.` }); return; }
     const unitPrice = parseFloat(String(menuItem.price));
     const subtotal = unitPrice * item.quantity;
     totalAmount += subtotal;
@@ -872,6 +873,75 @@ router.post("/orders/:id/kots/:kot/cancel", authenticate, requireAdmin, async (r
 
   const result = await getOrderWithItems(id);
   res.json(result);
+});
+
+// ── Remove one item (or part of its quantity) from an unpaid order (owner, 2026-11-30, migration 031) ──
+// Admin, supervisor and head barista. Only the admin may take the last item off a KOT (a whole KOT is the admin's Cancel
+// KOT). "Was it already made?": no puts the ingredients back in stock; yes leaves them used and books them as waste
+// (a Waste Log row with no order, so the day's posting takes it to 5100). Every removal is kept in order_kot_cancellations.
+const REMOVE_ROLES = ["admin", "supervisor", "head_barista"];
+router.post("/orders/:id/items/:itemId/remove", authenticate, async (req: any, res): Promise<void> => {
+  const role = String(req.user?.role ?? "");
+  if (!REMOVE_ROLES.includes(role)) { res.status(403).json({ error: "Only the admin, a supervisor or the head barista can remove items." }); return; }
+  const id = parseId(req.params.id);
+  const itemId = parseInt(Array.isArray(req.params.itemId) ? req.params.itemId[0] : req.params.itemId, 10);
+  const qty = Number(req.body?.quantity);
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 300) : "";
+  const wasMade = req.body?.wasMade;
+  if (!reason) { res.status(400).json({ error: "Give a reason." }); return; }
+  if (typeof wasMade !== "boolean") { res.status(400).json({ error: "Say whether it was already made." }); return; }
+
+  const [order] = await db.select().from(ordersTable).where(eq(ordersTable.id, id));
+  if (!order) { res.status(404).json({ error: "Order not found" }); return; }
+  if (order.paymentStatus !== "pending" || order.orderStatus === "cancelled") { res.status(400).json({ error: "Only items on an unpaid bill can be removed. Use a correction for paid orders." }); return; }
+  // shortcut: a discount or loyalty reward was worked out on the old items, so it is not recalculated; removals come first
+  if (parseFloat(String(order.discountAmount ?? 0)) > 0) { res.status(400).json({ error: "This bill already has a discount or loyalty reward, which was worked out on these items. Remove items before giving the discount." }); return; }
+
+  const all = await db.select({ id: orderItemsTable.id, menuItemId: orderItemsTable.menuItemId, name: menuItemsTable.name, quantity: orderItemsTable.quantity, unitPrice: orderItemsTable.unitPrice, kotNumber: orderItemsTable.kotNumber })
+    .from(orderItemsTable).leftJoin(menuItemsTable, eq(menuItemsTable.id, orderItemsTable.menuItemId)).where(eq(orderItemsTable.orderId, id));
+  const line = all.find(i => i.id === itemId);
+  if (!line) { res.status(404).json({ error: "That item is not on this bill." }); return; }
+  if (!Number.isInteger(qty) || qty < 1 || qty > line.quantity) { res.status(400).json({ error: `Remove between 1 and ${line.quantity}.` }); return; }
+  const kot = line.kotNumber ?? 1;
+  const leftOnKot = all.filter(i => (i.kotNumber ?? 1) === kot).reduce((t, i) => t + i.quantity, 0) - qty;
+  const leftOnBill = all.reduce((t, i) => t + i.quantity, 0) - qty;
+  if (leftOnBill <= 0) { res.status(400).json({ error: "This is the last item on the bill. Cancel the whole order instead (admin)." }); return; }
+  if (leftOnKot <= 0 && role !== "admin") { res.status(403).json({ error: `This is the last item on KOT #${kot}. Ask the admin to cancel the KOT.` }); return; }
+
+  const by = req.user?.username ?? role;
+  const unitPrice = parseFloat(String(line.unitPrice));
+  const amount = round2(unitPrice * qty);
+  const label = `Order #${id} · KOT ${kot}: ${qty}× ${line.name ?? "item"} removed`;
+  const recipe = await expandRecipeLines(line.menuItemId); // read before the transaction (it uses its own connection)
+  await db.transaction(async (tx) => {
+    for (const r of recipe) {
+      const used = r.quantityRequired * qty, prep = r.wasteQuantity * qty;
+      // this KOT's prep-waste rows for the ingredient shrink by the removed quantity (they belong to the sale)
+      let toTake = prep;
+      const prepRows = await tx.select().from(wasteLogsTable).where(and(eq(wasteLogsTable.orderId, id), eq(wasteLogsTable.kotNumber, kot), eq(wasteLogsTable.menuItemId, line.menuItemId), eq(wasteLogsTable.inventoryItemId, r.inventoryItemId)));
+      for (const w of prepRows) {
+        if (!(toTake > 1e-9)) break;
+        const q = parseFloat(String(w.quantity)), take = Math.min(q, toTake);
+        toTake -= take;
+        if (q - take <= 1e-9) await tx.delete(wasteLogsTable).where(eq(wasteLogsTable.id, w.id));
+        else await tx.update(wasteLogsTable).set({ quantity: String(Math.round((q - take) * 1000) / 1000) }).where(eq(wasteLogsTable.id, w.id));
+      }
+      const [inv] = await tx.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, r.inventoryItemId));
+      if (!inv || !(used + prep > 0)) continue;
+      if (wasMade) {
+        await tx.insert(wasteLogsTable).values({ inventoryItemId: inv.id, menuItemId: line.menuItemId, itemName: inv.name, quantity: String(Math.round((used + prep) * 1000) / 1000), unit: inv.unit, reason: `${label} after it was made: ${reason}`.slice(0, 500), wasteValue: "0", department: inv.department, changedBy: by });
+      } else {
+        const before = parseFloat(String(inv.currentStock)), after = before + used + prep;
+        await tx.update(inventoryItemsTable).set({ currentStock: String(after) }).where(eq(inventoryItemsTable.id, inv.id));
+        await tx.insert(inventoryLogsTable).values({ inventoryItemId: inv.id, changeAmount: String(used + prep), stockBefore: String(before), stockAfter: String(after), reason: `${label} (not made): stock restored`, orderId: id, menuItemId: line.menuItemId, changedBy: by });
+      }
+    }
+    if (qty === line.quantity) await tx.delete(orderItemsTable).where(eq(orderItemsTable.id, line.id));
+    else await tx.update(orderItemsTable).set({ quantity: line.quantity - qty, subtotal: String(round2(unitPrice * (line.quantity - qty))) }).where(eq(orderItemsTable.id, line.id));
+    await tx.insert(orderKotCancellationsTable).values({ orderId: id, kotNumber: kot, kind: "item", orderItemId: line.id, quantity: qty, wasMade, itemsText: `${qty}× ${line.name ?? "item"}`, amount: String(amount), reason, cancelledBy: by });
+    await tx.update(ordersTable).set({ totalAmount: String(Math.max(0, round2(parseFloat(String(order.totalAmount)) - amount))) }).where(eq(ordersTable.id, id));
+  });
+  res.json(await getOrderWithItems(id));
 });
 
 // ── Change an unpaid order's table (merges into the new table's open bill if it has one) ──

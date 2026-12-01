@@ -491,7 +491,8 @@ export default function Inventory() {
   const canWriteDrink = role === "admin" || role === "supervisor" || role === "head_barista";
 
   const { data: inventory = [], isLoading, refetch } = useListInventory();
-  const { data: menuItems = [] } = useListMenuItems();
+  const { data: allMenuItems = [] } = useListMenuItems();
+  const menuItems = allMenuItems.filter(i => !(i as any).retiredAt); // 031: retired items are off the menu
   const deleteMut = useDeleteInventoryItem();
   const adjustMut = useAdjustInventory();
   const qc = useQueryClient();

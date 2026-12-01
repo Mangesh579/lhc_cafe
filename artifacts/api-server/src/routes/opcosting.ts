@@ -59,6 +59,7 @@ router.get("/costing/config", authenticate, requireAdminOrAccountant, async (_re
     .select({ id: menuItemsTable.id, name: menuItemsTable.name, price: menuItemsTable.price, categoryName: menuCategoriesTable.name, profileId: menuItemsTable.operatingProfileId })
     .from(menuItemsTable)
     .leftJoin(menuCategoriesTable, eq(menuItemsTable.categoryId, menuCategoriesTable.id))
+    .where(sql`${menuItemsTable.retiredAt} IS NULL`) // 031: retired items are off the menu
     .orderBy(menuCategoriesTable.displayOrder, menuItemsTable.name);
   res.json({
     settings: ctx.settings,
@@ -430,6 +431,7 @@ router.get("/costing/menu-summary", authenticate, requireAdminOrAccountant, asyn
     .select({ id: menuItemsTable.id, name: menuItemsTable.name, price: menuItemsTable.price, categoryName: menuCategoriesTable.name })
     .from(menuItemsTable)
     .leftJoin(menuCategoriesTable, eq(menuItemsTable.categoryId, menuCategoriesTable.id))
+    .where(sql`${menuItemsTable.retiredAt} IS NULL`) // 031: retired items are off the menu
     .orderBy(menuCategoriesTable.displayOrder, menuItemsTable.name);
   const rows: any[] = [];
   for (const it of items) {

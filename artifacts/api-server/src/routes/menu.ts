@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { db, menuCategoriesTable, menuItemsTable, recipesTable, inventoryItemsTable, menuChangelogsTable } from "@workspace/db";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, desc, sql, isNull } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { authenticate, requireAdmin, type AuthRequest } from "../middlewares/auth";
 import { menuItemCosting } from "../lib/costing";
 import { menuItemOperating } from "../lib/opcosting";
@@ -12,6 +13,7 @@ const MENU_ROLES = ["admin", "supervisor"];
 const menuWriter = (req: AuthRequest, res: Response) => { if (MENU_ROLES.includes(req.user?.role ?? "")) return true; res.status(403).json({ error: "Only the admin or a supervisor can change the menu." }); return false; };
 const money = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && n >= 0 && n < 10000000 ? n : null; };
 const used = async (q: any) => Number(((await db.execute(q)) as any).rows[0]?.n ?? 0) > 0;
+const replacementTable = alias(menuItemsTable, "replacement");
 
 
 const router = Router();
@@ -74,13 +76,20 @@ router.get("/menu-items", authenticate, async (req, res): Promise<void> => {
       videoUrl: menuItemsTable.videoUrl,
       calories: menuItemsTable.calories,
       createdAt: menuItemsTable.createdAt,
+      // 031: retired items stay in this list (the Order Log needs their category); the Menu page shows them apart
+      retiredAt: menuItemsTable.retiredAt,
+      retiredBy: menuItemsTable.retiredBy,
+      retireReason: menuItemsTable.retireReason,
+      replacedById: menuItemsTable.replacedById,
+      replacedByName: replacementTable.name,
     })
     .from(menuItemsTable)
     .leftJoin(menuCategoriesTable, eq(menuItemsTable.categoryId, menuCategoriesTable.id))
+    .leftJoin(replacementTable, eq(replacementTable.id, menuItemsTable.replacedById))
     .where(
       and(
         categoryId ? eq(menuItemsTable.categoryId, parseInt(categoryId as string, 10)) : undefined,
-        available === "true" ? eq(menuItemsTable.isAvailable, true) : undefined,
+        available === "true" ? and(eq(menuItemsTable.isAvailable, true), isNull(menuItemsTable.retiredAt)) : undefined,
       )
     )
     .orderBy(menuCategoriesTable.displayOrder, menuItemsTable.name);
@@ -173,6 +182,7 @@ router.patch("/menu-items/:id", authenticate, async (req: AuthRequest, res: Resp
   if (!Object.keys(updateData).length) { res.status(400).json({ error: "Nothing to change." }); return; }
 
   const [before] = await db.select().from(menuItemsTable).where(eq(menuItemsTable.id, id));
+  if (before?.retiredAt && isAvailable === true) { res.status(400).json({ error: "This item is retired. Bring it back first (Menu, Retired items)." }); return; }
   const [item] = await db.update(menuItemsTable).set(updateData).where(eq(menuItemsTable.id, id)).returning();
   if (!item) { res.status(404).json({ error: "Menu item not found" }); return; }
 
@@ -212,11 +222,53 @@ router.delete("/menu-items/:id", authenticate, async (req: AuthRequest, res: Res
   if (!menuWriter(req, res)) return;
   const [before] = await db.select().from(menuItemsTable).where(eq(menuItemsTable.id, id));
   // a sold item stays (its bills, costs and Food/Beverage posting point at it): mark it unavailable instead
-  if (await used(sql`SELECT count(*) AS n FROM order_items WHERE menu_item_id = ${id}`)) { res.status(400).json({ error: "This item has been sold: mark it unavailable instead of deleting it." }); return; }
+  // 031: a sold item is retired with a replacement instead (admin only), so old bills keep it
+  if (await used(sql`SELECT count(*) AS n FROM order_items WHERE menu_item_id = ${id}`)) {
+    res.status(409).json({ needsRetire: true, error: req.user?.role === "admin" ? "This item has been sold, so it is retired instead: choose the item that replaces it." : "This item has been sold, so only the admin can retire it (with a replacement item)." });
+    return;
+  }
   await db.delete(recipesTable).where(eq(recipesTable.menuItemId, id));
   await db.delete(menuItemsTable).where(eq(menuItemsTable.id, id));
   if (before) await db.insert(menuChangelogsTable).values({ menuItemId: id, action: "item_deleted", oldValue: before.name, changedBy: req.user?.username ?? "admin" });
   res.sendStatus(204);
+});
+
+// 031 (owner, 2026-11-30): retire a sold item, admin only. It leaves the POS, QR menu and Menu page; old bills, reports,
+// costs and the ledger keep pointing at it. A replacement item is required; it is a link only (no price or recipe copied).
+router.post("/menu-items/:id/retire", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+  const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
+  const replacementId = Number(req.body?.replacementId);
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 300) : "";
+  const [item] = await db.select().from(menuItemsTable).where(eq(menuItemsTable.id, id));
+  if (!item) { res.status(404).json({ error: "Menu item not found" }); return; }
+  if (item.retiredAt) { res.status(400).json({ error: "This item is already retired." }); return; }
+  if (!Number.isInteger(replacementId) || replacementId <= 0) { res.status(400).json({ error: "Choose the item that replaces it." }); return; }
+  if (replacementId === id) { res.status(400).json({ error: "An item cannot replace itself." }); return; }
+  if (!reason) { res.status(400).json({ error: "Give a reason." }); return; }
+  const [repl] = await db.select().from(menuItemsTable).where(eq(menuItemsTable.id, replacementId));
+  if (!repl || repl.retiredAt) { res.status(400).json({ error: "The replacement must be an item still on the menu." }); return; }
+  const open = ((await db.execute(sql`SELECT DISTINCT o.id FROM order_items oi JOIN orders o ON o.id = oi.order_id
+    WHERE oi.menu_item_id = ${id} AND o.payment_status = 'pending' AND o.order_status <> 'cancelled' ORDER BY o.id LIMIT 5`)) as any).rows.map((r: any) => `#${r.id}`);
+  if (open.length) { res.status(400).json({ error: `This item is on an unpaid order (${open.join(", ")}). Bill it or remove it from the order first.` }); return; }
+  const by = req.user?.username ?? "admin";
+  await db.transaction(async (tx) => {
+    await tx.update(menuItemsTable).set({ retiredAt: new Date(), retiredBy: by, retireReason: reason, replacedById: replacementId, isAvailable: false }).where(eq(menuItemsTable.id, id));
+    await tx.insert(menuChangelogsTable).values({ menuItemId: id, action: "item_retired", oldValue: item.name, newValue: `replaced by ${repl.name}: ${reason}`.slice(0, 300), changedBy: by });
+  });
+  res.json({ ok: true });
+});
+
+router.post("/menu-items/:id/restore", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+  const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
+  const [item] = await db.select().from(menuItemsTable).where(eq(menuItemsTable.id, id));
+  if (!item) { res.status(404).json({ error: "Menu item not found" }); return; }
+  if (!item.retiredAt) { res.status(400).json({ error: "This item is not retired." }); return; }
+  const by = req.user?.username ?? "admin";
+  await db.transaction(async (tx) => {
+    await tx.update(menuItemsTable).set({ retiredAt: null, retiredBy: null, retireReason: null, replacedById: null, isAvailable: true }).where(eq(menuItemsTable.id, id));
+    await tx.insert(menuChangelogsTable).values({ menuItemId: id, action: "item_restored", newValue: item.name, changedBy: by });
+  });
+  res.json({ ok: true });
 });
 
 // ─── Menu Changelog ────────────────────────────────────────────────────────────
@@ -239,6 +291,7 @@ router.get("/menu-gaps/no-ingredients", authenticate, async (_req, res): Promise
     .select({ id: menuItemsTable.id, name: menuItemsTable.name, price: menuItemsTable.price, categoryName: gapCategoriesTable.name })
     .from(menuItemsTable)
     .leftJoin(gapCategoriesTable, eq(menuItemsTable.categoryId, gapCategoriesTable.id))
+    .where(isNull(menuItemsTable.retiredAt))
     .orderBy(gapCategoriesTable.displayOrder, menuItemsTable.name);
   const withRecipe = new Set((await db.select({ id: gapRecipesTable.menuItemId }).from(gapRecipesTable)).map(r => r.id));
   res.json(items.filter(i => !withRecipe.has(i.id)).map(i => ({ ...i, price: parseFloat(String(i.price)) })));

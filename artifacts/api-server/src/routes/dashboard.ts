@@ -39,7 +39,7 @@ router.get("/dashboard/stats", authenticate, async (_req, res): Promise<void> =>
     .select({ count: sql<number>`COUNT(*)` })
     .from(ordersTable)
     .where(sql`${ordersTable.orderStatus} IN ('pending', 'preparing', 'ready')`);
-  const [menuCount] = await db.select({ count: sql<number>`COUNT(*)` }).from(menuItemsTable);
+  const [menuCount] = await db.select({ count: sql<number>`COUNT(*)` }).from(menuItemsTable).where(sql`${menuItemsTable.retiredAt} IS NULL`);
   const [loyaltyCount] = await db.select({ count: sql<number>`COUNT(*)` }).from(loyaltyCustomersTable);
   const allInventory = await db.select().from(inventoryItemsTable);
   const lowStockCount = allInventory.filter(i => i.minStockLevel && parseFloat(String(i.currentStock)) < parseFloat(String(i.minStockLevel))).length;
@@ -99,14 +99,15 @@ router.get("/dashboard/top-items", authenticate, async (_req, res): Promise<void
   const topItems = await db
     .select({
       menuItemId: orderItemsTable.menuItemId,
-      name: menuItemsTable.name,
+      // 031: a retired item keeps its sales, labelled with the item that replaced it
+      name: sql<string>`${menuItemsTable.name} || CASE WHEN ${menuItemsTable.retiredAt} IS NULL THEN '' ELSE ' (retired, now ' || COALESCE((SELECT r.name FROM menu_items r WHERE r.id = ${menuItemsTable.replacedById}), '?') || ')' END`,
       totalSold: sql<number>`SUM(${orderItemsTable.quantity})`,
       totalRevenue: sql<number>`SUM(CAST(${orderItemsTable.subtotal} AS NUMERIC))`,
     })
     .from(orderItemsTable)
     .leftJoin(menuItemsTable, eq(orderItemsTable.menuItemId, menuItemsTable.id))
     .where(reissued.length ? notInArray(orderItemsTable.orderId, reissued) : undefined)
-    .groupBy(orderItemsTable.menuItemId, menuItemsTable.name);
+    .groupBy(orderItemsTable.menuItemId, menuItemsTable.name, menuItemsTable.retiredAt, menuItemsTable.replacedById);
   // Credited items (item-wise and cancel notes, not reissue) come off the quantity and revenue they were sold for
   const credited = await db.select({
     menuItemId: orderItemsTable.menuItemId,

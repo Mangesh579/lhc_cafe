@@ -127,6 +127,12 @@ export default function Owner() {
           <p className="text-sm pt-1 border-t">{s.stock.notSelling} menu item(s) not sold in {s.stock.notSellingDays} days</p>
           {s.stock.notSellingItems.length > 0 && <p className="text-xs text-muted-foreground">{s.stock.notSellingItems.join(", ")}{s.stock.notSelling > 5 ? "…" : ""}</p>}
         </Tile>}
+
+        {s.removals?.error ? failed("Removed today") : s.removals && <Tile title="Removed today" to="/order-log">
+          <p className="text-2xl font-bold tabular-nums">{rs(s.removals.amount)} <span className="text-base font-normal text-muted-foreground">{s.removals.count} removal{s.removals.count === 1 ? "" : "s"}</span></p>
+          {s.removals.byPerson.length === 0 ? <p className="text-sm text-muted-foreground">No items removed or KOTs cancelled today.</p>
+            : s.removals.byPerson.map((p: any) => <Row key={p.by} l={p.by} v={[p.items ? `${p.items} item${p.items === 1 ? "" : "s"} ${rs(p.itemsAmount)}` : "", p.kots ? `${p.kots} KOT${p.kots === 1 ? "" : "s"} ${rs(p.kotsAmount)}` : ""].filter(Boolean).join(" · ")} />)}
+        </Tile>}
       </div>
       {s.ledger && <p className="text-xs text-muted-foreground">Ledger posted up to {s.ledger.postedUpToBs ?? "no day yet"}. Today's figures are live; balances and dues refresh every few minutes.</p>}
     </div>
