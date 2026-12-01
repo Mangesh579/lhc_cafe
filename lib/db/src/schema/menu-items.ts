@@ -15,6 +15,11 @@ export const menuItemsTable = pgTable("menu_items", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   operatingProfileId: integer("operating_profile_id"),
   isBreakfast: boolean("is_breakfast").notNull().default(false), // can be served as a hotel guest's included breakfast
+  // 031 (owner, 2026-11-30): a sold item is retired, never erased; old bills keep pointing at it
+  retiredAt: timestamp("retired_at", { withTimezone: true }),
+  retiredBy: text("retired_by"),
+  retireReason: text("retire_reason"),
+  replacedById: integer("replaced_by_id"),
 });
 
 export const insertMenuItemSchema = createInsertSchema(menuItemsTable).omit({ id: true, createdAt: true });

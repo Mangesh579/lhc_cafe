@@ -128,6 +128,22 @@ async function stock(today: string) {
     notSellingDays: STALE_DAYS(), notSelling: stale.length, notSellingItems: stale.slice(0, 5).map(x => x.name as string) };
 }
 
+// 031 (owner, 2026-11-30): items removed from unpaid orders today, and KOTs cancelled, per person (admin only)
+async function removals(today: string) {
+  const { from, to } = dayRangeUtc(today);
+  const list = await rows(sql`SELECT cancelled_by, kind, count(*)::int AS n, COALESCE(sum(amount), 0) AS amount FROM order_kot_cancellations
+    WHERE (cancelled_at AT TIME ZONE 'UTC') >= ${from} AND (cancelled_at AT TIME ZONE 'UTC') <= ${to} GROUP BY cancelled_by, kind ORDER BY cancelled_by`);
+  const people = new Map<string, { by: string; items: number; itemsAmount: number; kots: number; kotsAmount: number }>();
+  for (const r of list) {
+    const p = people.get(r.cancelled_by) ?? { by: r.cancelled_by, items: 0, itemsAmount: 0, kots: 0, kotsAmount: 0 };
+    if (r.kind === "item") { p.items += Number(r.n); p.itemsAmount = round2(p.itemsAmount + num(r.amount)); }
+    else { p.kots += Number(r.n); p.kotsAmount = round2(p.kotsAmount + num(r.amount)); }
+    people.set(r.cancelled_by, p);
+  }
+  const byPerson = [...people.values()].sort((a, b) => (b.itemsAmount + b.kotsAmount) - (a.itemsAmount + a.kotsAmount));
+  return { count: byPerson.reduce((t, p) => t + p.items + p.kots, 0), amount: round2(byPerson.reduce((t, p) => t + p.itemsAmount + p.kotsAmount, 0)), byPerson };
+}
+
 // ── needs attention (spec section 3) ──
 type Item = { code: string; level: "red" | "amber" | "info"; text: string; link: string };
 const daysTo = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
@@ -284,6 +300,7 @@ async function build(role: OwnerRole) {
   }
   if (money || role === "head_barista") out.school = await part("school", () => cached(slowCache, `school:${today}`, 600000, () => school(today)));
   if (role === "admin") out.backup = { at: backupStamp().at?.toISOString() ?? null };
+  if (role === "admin") out.removals = await part("removals", () => removals(today));
   const att = await part("needs attention", () => attention(role, today, failed));
   const list: Item[] = Array.isArray(att) ? att : [];
   if (role === "admin" && failed.length) list.unshift({ code: "A0", level: "red", text: `Part of this view could not be loaded: ${failed.join(", ")}`, link: "" });

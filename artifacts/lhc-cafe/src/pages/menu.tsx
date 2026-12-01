@@ -4,7 +4,6 @@ import {
   useListMenuCategories,
   useCreateMenuItem,
   useUpdateMenuItem,
-  useDeleteMenuItem,
   useListInventory,
   getListMenuItemsQueryKey,
   getListMenuCategoriesQueryKey,
@@ -23,6 +22,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Edit2, Trash2, ChefHat, FolderPlus, BookOpen, RefreshCw, Coffee, Search, X, Copy } from "lucide-react";
 import { format } from "date-fns";
 import MenuGapsBanner from "@/components/MenuGapsBanner";
+import { useAuth } from "@/contexts/auth";
 
 const API = (path: string) => fetch(`/api${path}`, { headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` } });
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
@@ -452,16 +452,24 @@ export default function Menu() {
   const [recipeDialog, setRecipeDialog] = useState<{ open: boolean; item?: any }>({ open: false });
   const [catDialog, setCatDialog] = useState<{ open: boolean; cat?: any }>({ open: false });
   const [deleteCat, setDeleteCat] = useState<any>(null);
-  const deleteMutation = useDeleteMenuItem();
   const updateMutation = useUpdateMenuItem();
   const qc = useQueryClient();
   const { toast } = useToast();
+  const { user } = useAuth();
+  const isAdmin = (user?.role as string | undefined) === "admin";
+  // 031 (owner, 2026-11-30): a sold item is retired (admin only) with a replacement; old bills keep it
+  const liveItems = (menuItems ?? []).filter((i: any) => !i.retiredAt);
+  const retiredItems = (menuItems ?? []).filter((i: any) => i.retiredAt);
+  const [retireDialog, setRetireDialog] = useState<any>(null);
+  const [retireWith, setRetireWith] = useState("");
+  const [retireReason, setRetireReason] = useState("");
+  const [retireSaving, setRetireSaving] = useState(false);
 
-  const filteredItems = menuItems?.filter(item => {
+  const filteredItems = liveItems.filter(item => {
     const matchesCategory = activeCategory === "all" || item.categoryId?.toString() === activeCategory;
     const matchesSearch = !searchQuery.trim() || item.name.toLowerCase().includes(searchQuery.toLowerCase()) || item.description?.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesCategory && matchesSearch;
-  }) ?? [];
+  });
 
   const loadChangelog = async () => {
     setChangelogLoading(true);
@@ -486,10 +494,39 @@ export default function Menu() {
   const handleDelete = async (id: number, name: string) => {
     if (!confirm(`Delete "${name}"? This will also remove its recipes.`)) return;
     try {
-      await deleteMutation.mutateAsync({ id });
+      const r = await fetch(`${API_BASE}/api/menu-items/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}` } });
+      if (r.status === 409) {
+        const d = await r.json().catch(() => ({}));
+        if (d?.needsRetire && isAdmin) { setRetireDialog(menuItems?.find(i => i.id === id) ?? { id, name }); setRetireWith(""); setRetireReason(""); return; }
+        toast({ title: "Can't delete this item", description: d?.error, variant: "destructive" }); return;
+      }
+      if (!r.ok) { const d = await r.json().catch(() => ({})); toast({ title: "Failed to delete", description: d?.error, variant: "destructive" }); return; }
       qc.invalidateQueries({ queryKey: getListMenuItemsQueryKey() });
       toast({ title: "Item deleted" });
-    } catch (err: any) { toast({ title: "Failed to delete", description: err?.data?.error, variant: "destructive" }); }
+    } catch { toast({ title: "Failed to delete", variant: "destructive" }); }
+  };
+
+  const saveRetire = async () => {
+    if (!retireDialog || !retireWith || !retireReason.trim()) return;
+    setRetireSaving(true);
+    try {
+      const d = await APIJSON(`/menu-items/${retireDialog.id}/retire`, "POST", { replacementId: Number(retireWith), reason: retireReason.trim() });
+      if (d?.error) { toast({ title: "Couldn't retire the item", description: d.error, variant: "destructive" }); return; }
+      qc.invalidateQueries({ queryKey: getListMenuItemsQueryKey() });
+      toast({ title: `${retireDialog.name} retired`, description: "It is off the menu. Old bills and reports keep it." });
+      setRetireDialog(null);
+    } catch (err: any) { toast({ title: "Couldn't retire the item", description: err?.message, variant: "destructive" }); }
+    finally { setRetireSaving(false); }
+  };
+
+  const bringBack = async (item: any) => {
+    if (!confirm(`Bring "${item.name}" back onto the menu?`)) return;
+    try {
+      const d = await APIJSON(`/menu-items/${item.id}/restore`, "POST", {});
+      if (d?.error) { toast({ title: "Couldn't bring it back", description: d.error, variant: "destructive" }); return; }
+      qc.invalidateQueries({ queryKey: getListMenuItemsQueryKey() });
+      toast({ title: `${item.name} is back on the menu` });
+    } catch (err: any) { toast({ title: "Couldn't bring it back", description: err?.message, variant: "destructive" }); }
   };
 
   const handleDeleteCategory = async () => {
@@ -607,6 +644,30 @@ export default function Menu() {
               </table>
             </CardContent>
           </Card>
+
+          {retiredItems.length > 0 && (
+            <details className="rounded-lg border bg-card">
+              <summary className="cursor-pointer px-5 py-3 text-sm font-medium">Retired items ({retiredItems.length})<span className="ml-2 text-xs font-normal text-muted-foreground">Sold items taken off the menu. Old bills and reports keep them.</span></summary>
+              <div className="overflow-x-auto border-t">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-muted/50 text-muted-foreground uppercase tracking-wider text-xs">
+                    <tr><th className="px-5 py-2">Item</th><th className="px-5 py-2">Replaced by</th><th className="px-5 py-2">Retired</th><th className="px-5 py-2">Reason</th>{isAdmin && <th className="px-5 py-2 text-right"></th>}</tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {retiredItems.map((i: any) => (
+                      <tr key={i.id}>
+                        <td className="px-5 py-2"><div className="font-medium">{i.name}</div><div className="text-xs text-muted-foreground">{i.categoryName ?? "—"} · Rs. {parseFloat(String(i.price)).toFixed(0)}</div></td>
+                        <td className="px-5 py-2">{i.replacedByName ?? "—"}</td>
+                        <td className="px-5 py-2 text-muted-foreground whitespace-nowrap">{format(new Date(i.retiredAt), "MMM d, yyyy")} by {i.retiredBy}</td>
+                        <td className="px-5 py-2 text-muted-foreground">{i.retireReason}</td>
+                        {isAdmin && <td className="px-5 py-2 text-right"><Button size="sm" variant="outline" onClick={() => bringBack(i)}>Bring back</Button></td>}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          )}
         </TabsContent>
 
         {/* ── Categories Tab ─────────────────────────────────────────────────── */}
@@ -693,6 +754,31 @@ export default function Menu() {
       <ItemDialog item={itemDialog.item} categories={categories} open={itemDialog.open} onClose={() => setItemDialog({ open: false })} onSaved={() => { qc.invalidateQueries({ queryKey: getListMenuItemsQueryKey() }); refetch(); }} />
       <RecipeDialog item={recipeDialog.item} inventory={inventory as any[]} open={recipeDialog.open} onClose={() => setRecipeDialog({ open: false })} />
       <CategoryDialog cat={catDialog.cat} open={catDialog.open} onClose={() => setCatDialog({ open: false })} onSaved={() => { refetchCats(); }} />
+
+      {/* Retire a sold item (admin) */}
+      <Dialog open={!!retireDialog} onOpenChange={(o) => !o && setRetireDialog(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader><DialogTitle>Retire {retireDialog?.name}</DialogTitle></DialogHeader>
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-muted-foreground">This item has been sold, so it can't be erased. Retiring takes it off the POS, the QR menu and this page. Old bills, the Order Log, reports and the accounts keep it.</p>
+            <div className="space-y-1.5">
+              <Label>Replaced by (required)</Label>
+              <SearchableSelect
+                options={liveItems.filter(i => i.id !== retireDialog?.id).map(i => ({ value: String(i.id), label: `${i.name} (Rs. ${parseFloat(String(i.price)).toFixed(0)})` }))}
+                value={retireWith} onChange={setRetireWith} placeholder="Search the menu…" />
+              <p className="text-xs text-muted-foreground">Only a link for reports: the new item keeps its own price and recipe.</p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="retire-reason">Reason (required)</Label>
+              <Input id="retire-reason" value={retireReason} onChange={e => setRetireReason(e.target.value)} placeholder="e.g. new recipe and price" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRetireDialog(null)}>Cancel</Button>
+            <Button variant="destructive" onClick={saveRetire} disabled={!retireWith || !retireReason.trim() || retireSaving}>{retireSaving ? "Retiring…" : "Retire item"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Delete Category Confirm */}
       <Dialog open={!!deleteCat} onOpenChange={(o) => !o && setDeleteCat(null)}>

@@ -310,8 +310,10 @@
 
 # Not yet applied on the server
 - **030_stock_precision.sql** (2026-11-30, accounts check): stock to 4 decimals (inventory_items.current_stock and min_stock_level, inventory_logs change and before/after). Run after a backup, before deploy.sh and before pushing; best before the ledger starts (16 Dec 2026).
+- **031_menu_retire_item_removal.sql** (2026-11-30): menu_items retired_at, retired_by, retire_reason, replaced_by_id; order_kot_cancellations kind, order_item_id, quantity, was_made. Run after a backup, before deploy.sh and before pushing (root: feed it with `<`).
 
 # Known limits
+- **Removing items (031):** refused on a bill that already has a discount or loyalty reward (the discount was worked out on the old items); remove items before giving the discount, or the admin cancels the KOT. A made item's waste uses the ingredient cost per unit on the posting day.
 - **Speed (2026-11-30):** the optional café-network route (docs/SPEED.md) is not set up; the Speed card on the admin's Dashboard shows whether it is needed. The API has one new dependency, express `compression` (deploy.sh's pnpm install fetches it).
 - **School (6c):** a void of a fee invoice dated in a locked day is refused (use a credit note, or the admin reopens the day). The Fees due report takes money paid and credited as it stands now; only the aging follows the chosen day.
 - **VAT follows the payment day (5e, known rule):** a sale backdated to before the VAT start date but paid after VAT is switched on gets VAT, because its VAT, like its posting, follows the day it is paid. While VAT is on, the VAT start date cannot be changed (switch VAT off first).

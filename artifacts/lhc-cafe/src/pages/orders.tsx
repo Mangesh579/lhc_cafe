@@ -401,6 +401,35 @@ export default function Orders() {
     } catch { toast({ title: "Failed to cancel KOT", variant: "destructive" }); }
   };
 
+  // Owner, 2026-11-30 (migration 031): admin, supervisors and the head barista remove single items from an unpaid bill
+  const canRemoveItems = ["admin", "supervisor", "head_barista"].includes((user?.role as string | undefined) ?? "");
+  const REMOVE_REASONS = ["Customer changed their mind", "Wrong item entered", "Out of stock"];
+  const [removeDialog, setRemoveDialog] = useState<{ order: any; item: any } | null>(null);
+  const [removeQty, setRemoveQty] = useState(1);
+  const [removeReason, setRemoveReason] = useState("");
+  const [removeOther, setRemoveOther] = useState("");
+  const [removeMade, setRemoveMade] = useState<boolean | null>(null);
+  const [removeSaving, setRemoveSaving] = useState(false);
+  const openRemove = (order: any, item: any) => { setRemoveDialog({ order, item }); setRemoveQty(1); setRemoveReason(""); setRemoveOther(""); setRemoveMade(null); };
+  const removeWhy = removeReason === "Other" ? removeOther.trim() : removeReason;
+  const saveRemove = async () => {
+    if (!removeDialog || !removeWhy || removeMade === null) return;
+    setRemoveSaving(true);
+    try {
+      const r = await fetch(`${API_BASE}/api/orders/${removeDialog.order.id}/items/${removeDialog.item.id}/remove`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` },
+        body: JSON.stringify({ quantity: removeQty, reason: removeWhy, wasMade: removeMade }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { toast({ title: "Couldn't remove the item", description: d?.error, variant: "destructive" }); return; }
+      queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+      toast({ title: `Removed ${removeQty}× ${removeDialog.item.menuItemName}`, description: removeMade ? "Kept as waste (it was made)." : "Stock put back." });
+      setRemoveDialog(null);
+    } catch { toast({ title: "Failed to remove the item", variant: "destructive" }); }
+    finally { setRemoveSaving(false); }
+  };
+
   const [custDialog, setCustDialog] = useState<{ order: any } | null>(null);
   const [custQuery, setCustQuery] = useState("");
   const [custResults, setCustResults] = useState<any[]>([]);
@@ -765,7 +794,12 @@ export default function Orders() {
                             <span>{item.menuItemName}</span>
                             {item.notes && <span className="text-xs text-muted-foreground italic">({item.notes})</span>}
                           </div>
-                          <span className="text-sm text-muted-foreground">Rs. {parseFloat(String(item.subtotal)).toFixed(0)}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm text-muted-foreground">Rs. {parseFloat(String(item.subtotal)).toFixed(0)}</span>
+                            {canRemoveItems && order.paymentStatus === "pending" && !(order as any).isNc && (
+                              <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-destructive hover:text-destructive" onClick={() => openRemove(order, item)} aria-label={`Remove ${item.menuItemName}`}>Remove</Button>
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -806,7 +840,9 @@ export default function Orders() {
                           </>
                         )}
                         {cancelled.map((c: any) => (
-                          <p key={c.id} className="text-xs text-red-600">KOT #{c.kotNumber} cancelled by {c.cancelledBy}: {c.itemsText} (Rs. {parseFloat(c.amount).toFixed(0)}){c.reason ? ` — ${c.reason}` : ""}</p>
+                          <p key={c.id} className="text-xs text-red-600">{c.kind === "item"
+                            ? <>Removed from KOT #{c.kotNumber} by {c.cancelledBy}: {c.itemsText} (Rs. {parseFloat(c.amount).toFixed(0)}, {c.wasMade ? "made: waste" : "not made: stock back"}){c.reason ? ` — ${c.reason}` : ""}</>
+                            : <>KOT #{c.kotNumber} cancelled by {c.cancelledBy}: {c.itemsText} (Rs. {parseFloat(c.amount).toFixed(0)}){c.reason ? ` — ${c.reason}` : ""}</>}</p>
                         ))}
                       </div>
                     );
@@ -1256,6 +1292,43 @@ export default function Orders() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setCustDialog(null)}>Cancel</Button>
             <Button onClick={saveCustomer} disabled={!custPick || custSaving}>{custSaving ? "Saving…" : "Save"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!removeDialog} onOpenChange={(o) => !o && setRemoveDialog(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader><DialogTitle>Remove {removeDialog?.item?.menuItemName} — Order #{removeDialog?.order?.id}</DialogTitle></DialogHeader>
+          <div className="space-y-4 py-2">
+            {(removeDialog?.item?.quantity ?? 1) > 1 && (
+              <div className="space-y-1.5">
+                <Label htmlFor="remove-qty">How many to remove (of {removeDialog?.item?.quantity})</Label>
+                <Input id="remove-qty" type="number" inputMode="numeric" min={1} max={removeDialog?.item?.quantity} value={removeQty}
+                  onChange={e => setRemoveQty(Math.min(removeDialog?.item?.quantity ?? 1, Math.max(1, parseInt(e.target.value) || 1)))} />
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <Label>Reason</Label>
+              <div className="grid gap-1.5">
+                {[...REMOVE_REASONS, "Other"].map(r => (
+                  <Button key={r} type="button" size="sm" variant={removeReason === r ? "default" : "outline"} className="justify-start h-9" onClick={() => setRemoveReason(r)}>{r}</Button>
+                ))}
+              </div>
+              {removeReason === "Other" && <Input autoFocus placeholder="Write the reason" value={removeOther} onChange={e => setRemoveOther(e.target.value)} aria-label="Other reason" />}
+            </div>
+            <div className="space-y-1.5">
+              <Label>Was it already made?</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <Button type="button" variant={removeMade === false ? "default" : "outline"} onClick={() => setRemoveMade(false)}>No</Button>
+                <Button type="button" variant={removeMade === true ? "default" : "outline"} onClick={() => setRemoveMade(true)}>Yes</Button>
+              </div>
+              <p className="text-xs text-muted-foreground">{removeMade === null ? "No puts the ingredients back in stock. Yes keeps them used and records them as waste." : removeMade ? "The ingredients stay used and are recorded as waste." : "The ingredients go back into stock."}</p>
+            </div>
+            {removeDialog && <p className="text-sm">The bill goes down by <strong>Rs. {(parseFloat(String(removeDialog.item.unitPrice)) * removeQty).toFixed(0)}</strong>.</p>}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRemoveDialog(null)}>Keep it</Button>
+            <Button variant="destructive" onClick={saveRemove} disabled={!removeWhy || removeMade === null || removeSaving}>{removeSaving ? "Removing…" : `Remove ${removeQty}`}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

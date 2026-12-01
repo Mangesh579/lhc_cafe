@@ -97,7 +97,7 @@ describe("roles: the server sends each role only its own sections", () => {
   it("admin, accountant, supervisor and head barista get their keys; other roles 403", async () => {
     const keys = async (who: string) => Object.keys(await summary(who)).sort();
     const base_ = ["role", "asOf", "day", "dayBs", "today", "drawer", "stock", "attention"];
-    expect(await keys("admin")).toEqual([...base_, "banks", "owedToLhc", "lhcOwes", "rooms", "profit", "ledger", "school", "backup"].sort());
+    expect(await keys("admin")).toEqual([...base_, "banks", "owedToLhc", "lhcOwes", "rooms", "profit", "ledger", "school", "backup", "removals"].sort()); // 031: removals, admin only
     expect(await keys("acct")).toEqual([...base_, "banks", "owedToLhc", "lhcOwes", "rooms", "profit", "ledger", "school"].sort());
     expect(await keys("super")).toEqual([...base_].sort());
     expect(await keys("barista")).toEqual([...base_, "school"].sort());

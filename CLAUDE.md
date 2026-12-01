@@ -234,6 +234,11 @@ Step 5 decisions (owner, 2026-11-28, docs/specs/step5-vat-tds.md section 11; VAT
   - salary payments use journal PP and advances AD;
   - fines go to 4200 (the accountant to confirm).
 - **Room stays (owner, 2026-11-29):** a guest name typed wrong at check-in is corrected on the open stay. Only a hotel guest is renamed this way (a member is changed on the Loyalty page), never once a tax invoice is in that name, and the stay history records it. Stays-fix (2026-11-30): a guest record shared with another stay (same phone) is never renamed; this stay moves to a new hotel guest with the new name (the phone, email and points stay on the original), refused once this room has paid extras or a printed bill (use Wrong customer). Check-in asks before putting a phone already on an open room on a second room.
+- **Menu items and removals (owner, 2026-11-30, migration 031, approved as recommended):**
+  - an item never sold is deleted for real (admin, supervisor); a sold item is retired instead, admin only, with a required replacement item (a link for reports, no price or recipe copied) and a reason. It leaves the POS, QR menu, Menu page and menu warnings; old bills, the Order Log, reports, costs and the ledger keep it. Not while it is on an unpaid order. The admin can bring it back.
+  - single items (or part of a quantity) come off an unpaid bill: admin, supervisor and head barista, with a reason. Only the admin takes the last item off a KOT; a whole KOT is cancelled by the admin only, and Cancel KOT always puts the stock back.
+  - "Was it already made?": no puts the ingredients back in stock; yes leaves them used as waste (a Waste Log row with no order, posted to 5100).
+  - removals and KOT cancels of the day show per person on the admin's Owner page (not in the email).
 - **Owner live view (step 8, owner 2026-11-29, docs/specs/step8-owner-live-view.md, approved as recommended):**
   - the Owner page is the admin's start page and refreshes every 60 s;
   - one API summary per role:

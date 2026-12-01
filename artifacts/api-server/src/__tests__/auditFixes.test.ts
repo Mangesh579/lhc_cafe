@@ -124,7 +124,7 @@ describe("money and data", () => {
     const [t] = await ctx.db.insert(cafeTablesTable).values({ tableNumber: 7, token: "t7" } as any).returning();
     const [o] = await ctx.db.insert(ordersTable).values({ tableId: t.id, totalAmount: "250", orderStatus: "completed", paymentStatus: "paid", paymentMethod: "cash" } as any).returning();
     await ctx.db.insert(orderItemsTable).values({ orderId: o.id, menuItemId: ids.latte, quantity: 1, unitPrice: "250", subtotal: "250" } as any);
-    expect((await api("admin", "DELETE", `/menu-items/${ids.latte}`)).body.error).toMatch(/mark it unavailable/);
+    expect((await api("admin", "DELETE", `/menu-items/${ids.latte}`)).body.error).toMatch(/retired instead/); // 031: a sold item is retired with a replacement
     expect((await api("admin", "DELETE", `/menu-categories/${ids.cat}`)).body.error).toMatch(/still has menu items/);
     expect((await api("admin", "DELETE", `/tables/${t.id}`)).body).toMatchObject({ deactivated: true });
     expect((await ctx.db.select().from(cafeTablesTable).where(eq(cafeTablesTable.id, t.id))).length).toBe(1);
