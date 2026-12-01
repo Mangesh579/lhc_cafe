@@ -141,3 +141,20 @@ describe("step 8 (7.2): the loyalty tokens in headers; redemptions only for the 
     expect((await call("GET", `/public/loyalty/redemptions?loyaltyCustomerId=${bina}&loopNumber=1`)).status).toBe(401);
   });
 });
+
+// fix-pack 2026-12-01: a deleted table (kept inactive for its history) no longer opens a QR session; set up again, it does
+describe("an inactive table", () => {
+  it("refuses the session and ends an open one; reactivated, it works again", async () => {
+    const [t] = await ctx.db.insert(cafeTablesTable).values({ tableNumber: 9, name: "T9", token: "qr-t9", isOccupied: true, openedAt: "2026-11-28T06:30:00Z" } as any).returning();
+    const s1 = await call("POST", "/public/session/start", { tableToken: "qr-t9" });
+    expect(s1.status, JSON.stringify(s1.body)).toBe(200);
+    await ctx.db.update(cafeTablesTable).set({ isActive: false }).where(eq(cafeTablesTable.id, t.id));
+    const v = await call("GET", `/public/session/validate?sessionToken=${s1.body.sessionToken}`);
+    expect([v.status, v.body.reason]).toEqual([401, "ended"]);
+    const s2 = await call("POST", "/public/session/start", { tableToken: "qr-t9" });
+    expect([s2.status, s2.body.error]).toEqual([404, "This table is no longer in use. Please ask staff."]);
+    expect(await ctx.db.select().from(tableSessionsTable).where(eq(tableSessionsTable.tableId, t.id))).toEqual([]);
+    await ctx.db.update(cafeTablesTable).set({ isActive: true }).where(eq(cafeTablesTable.id, t.id));
+    expect((await call("POST", "/public/session/start", { tableToken: "qr-t9" })).status).toBe(200);
+  });
+});

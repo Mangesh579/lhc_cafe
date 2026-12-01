@@ -273,9 +273,12 @@ router.patch("/stays/:id", authenticate, async (req: AuthRequest, res: Response)
     const [g] = await db.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, s.customerId));
     if (g && g.name !== name) {
       if (g.kind !== "hotel_guest") { res.status(400).json({ error: `This stay is on the loyalty member ${g.name} (matched by phone): change a member's name on the Loyalty page.` }); return; }
-      const [ti] = await db.select({ no: ordersTable.taxInvoiceNo }).from(ordersTable).where(and(eq(ordersTable.loyaltyCustomerId, g.id), sql`${ordersTable.taxInvoiceNo} IS NOT NULL`)).limit(1);
-      if (ti) { res.status(400).json({ error: `Tax invoice ${ti.no} is already issued in the name ${g.name}: the name on it cannot change.` }); return; }
       const [shared] = await db.select({ id: roomStaysTable.id }).from(roomStaysTable).where(and(eq(roomStaysTable.customerId, g.id), ne(roomStaysTable.id, s.id))).limit(1);
+      // fix-pack 2026-12-01: a split renames nothing on the shared record, so only this stay's own bills matter; another
+      // room's tax invoice stays in the original name. Not shared: the record itself is renamed, so any tax invoice blocks.
+      const [ti] = await db.select({ no: ordersTable.taxInvoiceNo }).from(ordersTable)
+        .where(and(shared ? eq(ordersTable.roomStayId, s.id) : eq(ordersTable.loyaltyCustomerId, g.id), sql`${ordersTable.taxInvoiceNo} IS NOT NULL`)).limit(1);
+      if (ti) { res.status(400).json({ error: `Tax invoice ${ti.no} is already issued in the name ${g.name}: the name on it cannot change.` }); return; }
       if (shared) {
         const [paid] = await db.select({ id: ordersTable.id }).from(ordersTable).where(and(eq(ordersTable.roomStayId, s.id), eq(ordersTable.loyaltyCustomerId, g.id), eq(ordersTable.paymentStatus, "paid"))).limit(1);
         const [printed] = await db.select({ id: stayEventsTable.id }).from(stayEventsTable).where(and(eq(stayEventsTable.stayId, s.id), eq(stayEventsTable.event, "bill_printed"))).limit(1);

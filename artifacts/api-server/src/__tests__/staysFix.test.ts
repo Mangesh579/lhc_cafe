@@ -60,7 +60,7 @@ beforeAll(async () => {
     const [u] = await ctx.db.insert(usersTable).values({ username, passwordHash: "x", role }).returning();
     tokens[username] = signToken({ id: u.id, username, role, tokenVersion: 0 });
   }
-  for (const [i, n] of ["201", "202", "203", "204", "205", "206", "207", "208", "209"].entries()) [{ id: rooms[n] }] = await ctx.db.insert(cafeTablesTable).values({ tableNumber: 20 + i, name: n, token: `t${n}`, isRoom: true }).returning();
+  for (const [i, n] of ["201", "202", "203", "204", "205", "206", "207", "208", "209", "210", "211", "212", "213", "214"].entries()) [{ id: rooms[n] }] = await ctx.db.insert(cafeTablesTable).values({ tableNumber: 20 + i, name: n, token: `t${n}`, isRoom: true }).returning();
   [{ id: club }] = await ctx.db.insert(menuItemsTable).values({ name: "Club sandwich", price: "500" }).returning();
   [{ id: sulimha }] = await ctx.db.insert(loyaltyCustomersTable).values({ name: "Sulimha Durbar", phone: "015500000", email: "accounts@sulimha.example" }).returning();
   [{ id: member }] = await ctx.db.insert(loyaltyCustomersTable).values({ name: "Asha Member", phone: "9800000001", email: "asha@example.com" }).returning();
@@ -154,6 +154,29 @@ describe("renaming a guest shared by two rooms splits this stay", () => {
     expect(ok.body.customerId).toBe(r.body.customerId);
     expect(await customer(r.body.customerId)).toMatchObject({ name: "Ram Thapa", phone: "9844444444" });
     expect((await events(r.body.id)).at(-1).detail).toMatchObject({ field: "guestName", customerId: r.body.customerId });
+  });
+
+  // fix-pack 2026-12-01: a split renames nothing on the shared record, so only this stay's own tax invoices block it
+  it("shared: another room's tax invoice does not block the split; this stay's own does", async () => {
+    const [s10, s11] = await pair("210", "211", "9866666666", "Sonam Lama");
+    await order(rooms["210"], { roomStayId: s10.id, loyaltyCustomerId: s10.customerId, taxInvoiceNo: "TI-2083/84-00101" });
+    const ok = await api("rec", "PATCH", `/stays/${s11.id}`, { guestName: "Sonam Sherpa" });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect(ok.body.customerId).not.toBe(s10.customerId);
+    expect((await customer(s10.customerId)).name).toBe("Sonam Lama"); // the invoice's name is untouched
+
+    const [, s13] = await pair("212", "213", "9877777777", "Pema Dolma");
+    await order(rooms["213"], { roomStayId: s13.id, loyaltyCustomerId: s13.customerId, taxInvoiceNo: "TI-2083/84-00102" });
+    const no = await api("rec", "PATCH", `/stays/${s13.id}`, { guestName: "Pema Lhamo" });
+    expect([no.status, no.body.error]).toEqual([400, "Tax invoice TI-2083/84-00102 is already issued in the name Pema Dolma: the name on it cannot change."]);
+  });
+
+  it("not shared: any tax invoice of the guest still blocks the rename (the record itself would change)", async () => {
+    const r = await checkIn("214", { guestName: "Tashi Gurung", phone: "9888888888" });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    await order(rooms["209"], { loyaltyCustomerId: r.body.customerId, taxInvoiceNo: "TI-2083/84-00103" }); // a till bill, not on this stay
+    const no = await api("rec", "PATCH", `/stays/${r.body.id}`, { guestName: "Tashi Gurung Sherpa" });
+    expect([no.status, no.body.error]).toEqual([400, "Tax invoice TI-2083/84-00103 is already issued in the name Tashi Gurung: the name on it cannot change."]);
   });
 
   it("a closed earlier stay counts as shared too (the old room's history keeps its name)", async () => {
