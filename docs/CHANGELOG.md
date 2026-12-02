@@ -3388,3 +3388,7 @@ Branch ird-pack (on top of hotel-h1). Owner, 2026-12-02: build the four features
 - Checked on the local copy of production: 033 runs twice cleanly; the 11 existing reprints were numbered; samples made with VAT on in the copy only.
 - IRD documents (outside the repo, C:\Users\user\Downloads\Cafe-Nexus\IRD_Pack): Technical and System Documentation, User Manual (signature and stamp box on every page), and the samples (8 prints, the registers, the audit trail, 20 invoices in Excel).
 - Open: Sulimha Durbar's own invoices come with H2a, so its IRD samples wait for it. CBMS sending not built. The limit (Rs 10,000) and the 6-year record keeping are UNVERIFIED until the accountant confirms. The API's database pool has no 'error' handler: a database restart ends the Node process (PM2 restarts it).
+
+## 2026-12-02 (ab): record migrations 032 and 033 as run (no migration)
+- The owner ran 032_hotel_reservations.sql and 033_ird_pack.sql on the server (2026-12-02), after the backup and before the deploy of main (8c3c22d, Merge ird-pack: step 10 H1, QA fixes and the IRD pack).
+- CLAUDE.md: both added to the migrations run; step 10 H1 marked run. HANDOFF.md: both moved from "Not yet applied" to the applied list; nothing is waiting.
