@@ -2,7 +2,7 @@
 // helpers that run inside a route's transaction. Nothing here touches the ledger, invoices or VAT.
 import { cafeTablesTable, hotelRoomsTable, hotelRoomStatusLogTable, hotelRoomNightsTable, hotelReservationsTable, hotelReservationEventsTable,
   hotelRoomTypesTable, hotelRatesTable, hotelSeasonsTable, hotelChannelsTable, roomStaysTable, loyaltyCustomersTable } from "@workspace/db";
-import { and, eq, gte, lt, inArray, sql, isNull } from "drizzle-orm";
+import { and, eq, gte, lt, inArray, sql, isNull, desc } from "drizzle-orm";
 
 export class HotelError extends Error { constructor(public status: number, message: string, public extra: Record<string, unknown> = {}) { super(message); } }
 
@@ -159,8 +159,15 @@ export async function setDeparture(tx: any, res: { id: number; tableId: number; 
   if (departure === res.departure) return false;
   if (departure < res.departure) await releaseNights(tx, res.id, departure);
   else {
-    const rates = await tableRates(tx, res.roomTypeId ?? (await roomRow(tx, res.tableId)).roomTypeId, res.currency, res.departure, departure);
-    await claimNights(tx, { tableId: res.tableId, from: res.departure, to: departure, today, kind: "reservation", reservationId: res.id, rates, currency: res.currency, roomName });
+    // fix-pack 2026-12-02: an extension is priced like the reservation's last night (a typed or channel rate carries on, in its
+    // currency and with its includes-VAT flag); the rate table only when the reservation has no priced night
+    const [last] = await tx.select().from(hotelRoomNightsTable).where(eq(hotelRoomNightsTable.reservationId, res.id)).orderBy(desc(hotelRoomNightsTable.night)).limit(1);
+    let rates: Map<string, { rate: number; includesVat: boolean } | null>, currency = res.currency;
+    if (last?.rate != null) {
+      rates = new Map(nightsOf(res.departure, departure).map(n => [n, { rate: Number(last.rate), includesVat: !!last.includesVat }]));
+      currency = last.currency ?? res.currency;
+    } else rates = await tableRates(tx, res.roomTypeId ?? (await roomRow(tx, res.tableId)).roomTypeId, res.currency, res.departure, departure);
+    await claimNights(tx, { tableId: res.tableId, from: res.departure, to: departure, today, kind: "reservation", reservationId: res.id, rates, currency, roomName });
   }
   await tx.update(hotelReservationsTable).set({ departure, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, res.id));
   return true;

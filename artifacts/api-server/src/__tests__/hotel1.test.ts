@@ -437,3 +437,21 @@ describe("the USD rate", () => {
     expect((await api("admin", "POST", "/hotel/fx/fetch", {})).status).toBe(424);
   });
 });
+
+describe("fix-pack 2026-12-02: an extension is priced like the last night", () => {
+  it("a typed rate carries to the extension nights; with no nights, the rate table is used", async () => {
+    const { setDeparture, releaseNights } = await import("../lib/hotel");
+    // the rate table says Rs 5,000 for this type (set above); the admin typed Rs 4,500 on this booking
+    const r = await book("admin", "106", "2027-01-10", "2027-01-12", { rate: 4500 });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const res = (await ctx.db.select().from(hotelReservationsTable).where(eq(hotelReservationsTable.id, r.body.id)))[0];
+    await ctx.db.transaction((tx: any) => setDeparture(tx, { ...res, roomTypeId: null }, "2027-01-14", "2026-12-05", "106"));
+    expect((await nightsOfRes(res.id)).map(n => `${n.night}:${n.rate}:${n.currency}:${n.includesVat}`)).toEqual(
+      ["2027-01-10:4500.00:NPR:true", "2027-01-11:4500.00:NPR:true", "2027-01-12:4500.00:NPR:true", "2027-01-13:4500.00:NPR:true"]);
+    // a reservation with no nights left: the extension falls back to the rate table
+    await ctx.db.transaction((tx: any) => releaseNights(tx, res.id));
+    const now = (await ctx.db.select().from(hotelReservationsTable).where(eq(hotelReservationsTable.id, res.id)))[0];
+    await ctx.db.transaction((tx: any) => setDeparture(tx, { ...now, roomTypeId: null }, "2027-01-15", "2026-12-05", "106"));
+    expect((await nightsOfRes(res.id)).map(n => `${n.night}:${n.rate}`)).toEqual(["2027-01-14:5000.00"]);
+  });
+});
