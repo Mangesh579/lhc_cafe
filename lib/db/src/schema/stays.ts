@@ -14,6 +14,7 @@ export const roomStaysTable = pgTable("room_stays", {
   checkIn: date("check_in").notNull(),
   checkOut: date("check_out").notNull(), // expected check-out
   status: text("status").notNull().default("open"), // open | checked_out | cancelled
+  reservationId: integer("reservation_id"), // step 10 H1 (migration 032): the reservation this stay belongs to
   notes: text("notes"),
   closeReason: text("close_reason"),
   closedBy: text("closed_by"),
@@ -29,6 +30,15 @@ export const hotelSettingsTable = pgTable("hotel_settings", {
   id: integer("id").primaryKey(),
   breakfastPrice: numeric("breakfast_price", { precision: 10, scale: 2 }).notNull().default("800"),
   sulimhaCustomerId: integer("sulimha_customer_id"),
+  // step 10 H1 (migration 032)
+  checkInTime: text("check_in_time").notNull().default("13:00"),
+  checkOutTime: text("check_out_time").notNull().default("12:00"),
+  cleanBeforeCheckIn: boolean("clean_before_check_in").notNull().default(true),
+  sulimhaName: text("sulimha_name").notNull().default("Sulimha Durbar"),
+  sulimhaAddress: text("sulimha_address").notNull().default("Sulimha-16, Pimbahal, Patan, Nepal"),
+  sulimhaPan: text("sulimha_pan"),
+  sulimhaBooksStart: date("sulimha_books_start").notNull().default("2027-01-14"),
+  roomChargeWarnDays: integer("room_charge_warn_days").notNull().default(7),
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at"),
 });

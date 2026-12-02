@@ -25,7 +25,7 @@ import School from "@/pages/school";
 import Payroll from "@/pages/payroll";
 import Owner from "@/pages/owner";
 import Settlements from "@/pages/settlements";
-import Stays from "@/pages/stays";
+import Hotel from "@/pages/hotel";
 import StayFolio from "@/pages/stay-folio";
 import ChartOfAccounts from "@/pages/chart-of-accounts";
 import Reports from "@/pages/reports";
@@ -99,8 +99,11 @@ function Router() {
   }
 
   // Sulimha Durbar's reception (2026-11-26) uses the Stays page only, whatever address is opened
-  if ((user?.role as string | undefined) === "reception") {
-    return <AppLayout><Stays /></AppLayout>;
+  // Step 10 H1: the Hotel page replaced Room Stays; a stay's folio stays at /stays/:id. The housekeeping role (not used yet)
+  // sees the Housekeeping tab only.
+  const r = user?.role as string | undefined;
+  if (r === "reception" || r === "housekeeping") {
+    return <AppLayout><Switch>{r === "reception" && <Route path="/stays/:id" component={StayFolio} />}<Route path="/hotel" component={Hotel} /><Route><Redirect to="/hotel" /></Route></Switch></AppLayout>;
   }
 
   // Protected routes
@@ -124,7 +127,8 @@ function Router() {
         <Route path="/payroll" component={Payroll} />
         <Route path="/owner" component={Owner} />
         <Route path="/settlements" component={Settlements} />
-        <Route path="/stays" component={Stays} />
+        <Route path="/hotel" component={Hotel} />
+        <Route path="/stays"><Redirect to="/hotel" /></Route>
         <Route path="/stays/:id" component={StayFolio} />
         <Route path="/chart-of-accounts" component={ChartOfAccounts} />
         <Route path="/reports" component={Reports} />

@@ -58,7 +58,8 @@ function UserDialog({ user, open, onClose, onSaved }: { user?: any; open: boolea
                 <SelectItem value="head_chef">Head Chef</SelectItem>
                 <SelectItem value="head_barista">Head Barista</SelectItem>
                 <SelectItem value="accountant">Accountant</SelectItem>
-                <SelectItem value="reception">Reception (Sulimha Durbar, Room Stays only)</SelectItem>
+                <SelectItem value="reception">Reception (Sulimha Durbar, Hotel page only)</SelectItem>
+                <SelectItem value="housekeeping">Housekeeping (Hotel cleaning screen only)</SelectItem>
                 <SelectItem value="supervisor">Supervisor</SelectItem>
                 <SelectItem value="admin">Admin</SelectItem>
               </SelectContent>
@@ -140,14 +141,14 @@ export default function Users() {
   };
 
   return (
-    <div className="p-6 max-w-4xl mx-auto space-y-5">
-      <div className="flex items-center justify-between">
+    <div className="p-4 md:p-6 max-w-4xl mx-auto space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-serif font-bold">User Management</h1>
         <Button onClick={() => setUserDialog({ open: true })} className="gap-2"><Plus className="w-4 h-4" /> Add User</Button>
       </div>
 
       <Card>
-        <CardContent className="p-0">
+        <CardContent className="p-0 overflow-x-auto">
           <table className="w-full text-sm text-left">
             <thead className="bg-muted/50 text-muted-foreground uppercase tracking-wider text-xs">
               <tr>

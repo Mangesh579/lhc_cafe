@@ -88,10 +88,12 @@ app.use("/api", router);
 // NODE_ENV is production); the real error goes to the log
 app.use((err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
   const given = Number(err?.status ?? err?.statusCode);
-  const status = err?.message === "Not allowed by CORS" ? 403 : given >= 400 && given < 500 ? given : 500;
+  // QA 2026-12-02: a non-number in the path (/stays/abc, /expenses/abc ...) reached PostgreSQL as NaN: 22P02 is the caller's mistake, not a 500
+  const badNumber = (err?.code ?? err?.cause?.code) === "22P02";
+  const status = err?.message === "Not allowed by CORS" ? 403 : badNumber ? 400 : given >= 400 && given < 500 ? given : 500;
   if (status >= 500) logger.error({ err, url: req.url?.split("?")[0], method: req.method }, "unhandled error");
   if (res.headersSent) { res.end(); return; }
-  res.status(status).json({ error: status >= 500 ? "Something went wrong. Please try again." : status === 403 ? "Not allowed" : (err?.expose && err?.message) || "Bad request" });
+  res.status(status).json({ error: status >= 500 ? "Something went wrong. Please try again." : status === 403 ? "Not allowed" : badNumber ? "A number in the request is not valid." : (err?.expose && err?.message) || "Bad request" });
 });
 
 export default app;

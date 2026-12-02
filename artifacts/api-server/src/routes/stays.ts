@@ -13,6 +13,11 @@ import { round2 } from "../lib/payments";
 import { reissueInvoice } from "./receivables";
 import { stayEvent, billedCountsMany, isBilled } from "../lib/stayEvents";
 import { promoteGuest } from "./loyalty";
+// Step 10 H1: every stay belongs to a reservation (a walk-in is one made and checked in at once), and the room's housekeeping
+// status follows check-in, check-out and a cancelled stay
+import { hotelReservationsTable, hotelRoomsTable, hotelRoomTypesTable } from "@workspace/db";
+import { HotelError, uniqueViolation, addDays, setRoomStatus, roomRow, channelByCode, releaseNights, setDeparture, resEvent } from "../lib/hotel";
+import { saveReservation, readyOrOverride } from "./hotel";
 
 const router = Router();
 const STAY_ROLES = ["admin", "supervisor", "reception"];                                          // open, close, cancel
@@ -67,9 +72,11 @@ async function staysWithTotals(where: any) {
 router.get("/stays/rooms", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, VIEW_ROLES)) return;
   const rooms = await db.select({ id: cafeTablesTable.id, name: cafeTablesTable.name, tableNumber: cafeTablesTable.tableNumber })
-    .from(cafeTablesTable).where(and(eq(cafeTablesTable.isRoom, true), eq(cafeTablesTable.isActive, true))).orderBy(cafeTablesTable.name);
+    .from(cafeTablesTable).where(and(eq(cafeTablesTable.isRoom, true), eq(cafeTablesTable.isActive, true))).orderBy(sql`trim(${cafeTablesTable.name})`);
   const open = await staysWithTotals(eq(roomStaysTable.status, "open"));
-  res.json({ rooms: rooms.map(r => ({ ...r, stay: open.find(s => s.tableId === r.id) ?? null })), settings: await hotelSettings() });
+  const hk = await db.select({ tableId: hotelRoomsTable.tableId, status: hotelRoomsTable.status, typeName: hotelRoomTypesTable.name, pax: hotelRoomTypesTable.pax })
+    .from(hotelRoomsTable).leftJoin(hotelRoomTypesTable, eq(hotelRoomTypesTable.id, hotelRoomsTable.roomTypeId));
+  res.json({ rooms: rooms.map(r => { const h = hk.find(x => x.tableId === r.id); return { ...r, stay: open.find(s => s.tableId === r.id) ?? null, housekeeping: { status: h?.status ?? "ready", typeName: h?.typeName ?? null, pax: h?.pax ?? null } }; }), settings: await hotelSettings() });
 });
 
 router.get("/stays", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -201,6 +208,9 @@ router.post("/stays", authenticate, async (req: AuthRequest, res: Response): Pro
       if (!room?.isRoom) throw new StayError(400, "That table is not a hotel room.");
       const [busy] = await tx.select({ id: roomStaysTable.id }).from(roomStaysTable).where(and(eq(roomStaysTable.tableId, v.tableId), eq(roomStaysTable.status, "open")));
       if (busy) throw new StayError(400, `Room ${room.name} already has an open stay. Close it first.`);
+      // step 10 H1: clean before check-in (a room that is not Ready needs the admin or a supervisor, with a reason)
+      const override = clean(req.body?.overrideReason, 300);
+      await readyOrOverride(tx, v.tableId, room.name, roleOf(req), override);
       // 3f: a phone that matches a customer uses that customer (a member stays a member); otherwise, and always without a
       // phone, a new hotel guest (never matched by name). The email is not checked against members: a guest may share one.
       let [guest] = v.phone ? await tx.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.phone, v.phone)) : [];
@@ -219,12 +229,23 @@ router.post("/stays", authenticate, async (req: AuthRequest, res: Response): Pro
       }).returning();
       await stayEvent(tx, row.id, "opened", { room: room.name, guest: guest.name, customerId: guest.id, kind: guest.kind, checkIn: v.checkIn, checkOut: v.checkOut, adults: v.adults, children: v.children, breakfastIncluded: v.breakfastIncluded }, user);
       if (unarchive) await stayEvent(tx, row.id, "guest_unarchived", { customerId: guest.id, guest: guest.name, reason: "checked in again with the same phone" }, user);
+      // step 10 H1: the walk-in reservation (checked in at once) and its nights, in the same transaction
+      const today = nepalDay(new Date());
+      const walkIn = await channelByCode(tx, "walk_in");
+      const resv = await saveReservation(tx, {
+        tableId: v.tableId, customerId: guest.id, channelId: walkIn.id, bookingRef: null, platformRoomName: null, collectModel: "hotel_collects", commissionPct: null,
+        arrival: v.checkIn, departure: v.checkOut > v.checkIn ? v.checkOut : addDays(v.checkIn, 1), adults: v.adults, children: v.children, extraBed: req.body?.extraBed === true && roleOf(req) === "admin",
+        breakfastIncluded: v.breakfastIncluded, currency: "NPR", rate: null, includesVat: null, notes: v.notes,
+      }, { user, role: roleOf(req), today, status: "checked_in", stayId: row.id, skipOpenStay: true });
+      await tx.update(roomStaysTable).set({ reservationId: resv.id }).where(eq(roomStaysTable.id, row.id));
+      await setRoomStatus(tx, v.tableId, "occupied", user, `walk-in check-in, stay #${row.id}${override ? ` (override: ${override})` : ""}`, true);
       return row.id;
     });
     const [stay] = await staysWithTotals(eq(roomStaysTable.id, id));
     res.status(201).json(stay);
   } catch (e: any) {
-    if (e instanceof StayError) { res.status(e.status).json({ error: e.message, ...e.extra }); return; }
+    if (e instanceof StayError || e instanceof HotelError) { res.status(e.status).json({ error: e.message, ...e.extra }); return; }
+    if (uniqueViolation(e)) { res.status(409).json({ error: "Someone else just booked this room. Refresh and try again." }); return; }
     throw e;
   }
 });
@@ -269,9 +290,23 @@ router.patch("/stays/:id", authenticate, async (req: AuthRequest, res: Response)
   const changed = Object.entries(set).filter(([k, v]) => (s as any)[k] !== v);
   if (changed.length || rename) {
     const user = req.user?.username ?? "user";
-    await db.transaction(async (tx) => {
+    try { await db.transaction(async (tx) => {
       if (changed.length) await tx.update(roomStaysTable).set(Object.fromEntries(changed)).where(eq(roomStaysTable.id, s.id));
       for (const [field, value] of changed) await stayEvent(tx, s.id, "edited", { field, old: (s as any)[field], new: value }, user);
+      // step 10 H1: the reservation follows (guests, breakfast, and its nights for a new expected check-out)
+      if (s.reservationId && changed.length) {
+        const [r] = await tx.select().from(hotelReservationsTable).where(eq(hotelReservationsTable.id, s.reservationId)).for("update");
+        if (r?.status === "checked_in") {
+          const own = Object.fromEntries(changed.filter(([k]) => ["adults", "children", "breakfastIncluded", "notes"].includes(k)));
+          if (Object.keys(own).length) await tx.update(hotelReservationsTable).set({ ...own, updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, r.id));
+          const co = changed.find(([k]) => k === "checkOut")?.[1] as string | undefined;
+          if (co) {
+            const departure = co > r.arrival ? co : addDays(r.arrival, 1);
+            const [room] = await tx.select({ name: cafeTablesTable.name }).from(cafeTablesTable).where(eq(cafeTablesTable.id, r.tableId));
+            if (await setDeparture(tx, { ...r, roomTypeId: null }, departure, nepalDay(new Date()), room?.name ?? null)) await resEvent(tx, r.id, "dates_changed", { oldDeparture: r.departure, departure, from: "stay" }, user);
+          }
+        }
+      }
       if (rename && !rename.split) {
         await tx.update(loyaltyCustomersTable).set({ name: rename.name }).where(eq(loyaltyCustomersTable.id, s.customerId));
         await stayEvent(tx, s.id, "edited", { field: "guestName", old: rename.old, new: rename.name, customerId: s.customerId }, user);
@@ -282,8 +317,13 @@ router.patch("/stays/:id", authenticate, async (req: AuthRequest, res: Response)
         await tx.update(ordersTable).set({ loyaltyCustomerId: fresh.id })
           .where(and(eq(ordersTable.roomStayId, s.id), ne(ordersTable.paymentStatus, "paid"), eq(ordersTable.loyaltyCustomerId, s.customerId)));
         await stayEvent(tx, s.id, "edited", { field: "guestName", old: rename.old, new: rename.name, oldCustomerId: s.customerId, newCustomerId: fresh.id, reason: "split from a guest shared with another room" }, user);
+        if (s.reservationId) await tx.update(hotelReservationsTable).set({ customerId: fresh.id, updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, s.reservationId));
       }
-    });
+    }); } catch (e: any) {
+      if (e instanceof HotelError) { res.status(e.status).json({ error: e.message, ...e.extra }); return; }
+      if (uniqueViolation(e)) { res.status(409).json({ error: "Someone else just booked this room for those nights. Refresh and try again." }); return; }
+      throw e;
+    }
   }
   const [stay] = await staysWithTotals(eq(roomStaysTable.id, s.id));
   res.json(stay);
@@ -320,6 +360,18 @@ router.post("/stays/:id/close", authenticate, async (req: AuthRequest, res: Resp
       }
       await tx.update(roomStaysTable).set({ status: "checked_out", closedAt: new Date(), closedBy: user, closeReason: reason }).where(eq(roomStaysTable.id, id));
       await stayEvent(tx, id, "closed", { reason, movedToSulimha: out }, user);
+      // step 10 H1: the reservation is checked out, tonight onwards is free again, and the room is Dirty (never Ready by itself)
+      const today = nepalDay(new Date());
+      if (stay.reservationId) {
+        const [r] = await tx.select().from(hotelReservationsTable).where(eq(hotelReservationsTable.id, stay.reservationId)).for("update");
+        if (r) {
+          await releaseNights(tx, r.id, today);
+          const departure = today > r.arrival ? (today < r.departure ? today : r.departure) : addDays(r.arrival, 1);
+          await tx.update(hotelReservationsTable).set({ status: "checked_out", departure, updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, r.id));
+          await resEvent(tx, r.id, "checked_out", { stayId: id, ...(departure !== r.departure ? { oldDeparture: r.departure, departure } : {}) }, user);
+        }
+      }
+      await setRoomStatus(tx, stay.tableId, "dirty", user, `check-out, stay #${id}`);
       return out;
     });
     res.json({ success: true, movedToSulimha: moved });
@@ -343,6 +395,24 @@ router.post("/stays/:id/cancel", authenticate, async (req: AuthRequest, res: Res
   await db.transaction(async (tx) => {
     await tx.update(roomStaysTable).set({ status: "cancelled", closedAt: new Date(), closedBy: user, closeReason: reason }).where(eq(roomStaysTable.id, id));
     await stayEvent(tx, id, "cancelled", { reason }, user);
+    // step 10 H1: a walk-in (or a backfilled stay) is cancelled with its nights; a booking checked in by mistake goes back to
+    // Confirmed with its nights. The room goes back to the status it had before check-in.
+    if (s.reservationId) {
+      const [r] = await tx.select().from(hotelReservationsTable).where(eq(hotelReservationsTable.id, s.reservationId)).for("update");
+      if (r) {
+        const walk = await channelByCode(tx, "walk_in");
+        if (r.channelId === walk?.id || r.backfilled) {
+          await releaseNights(tx, r.id);
+          await tx.update(hotelReservationsTable).set({ status: "cancelled", cancelReason: `stay cancelled: ${reason}`, updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, r.id));
+          await resEvent(tx, r.id, "cancelled", { reason, from: "stay cancelled as a mistake" }, user);
+        } else {
+          await tx.update(hotelReservationsTable).set({ status: "confirmed", stayId: null, updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, r.id));
+          await resEvent(tx, r.id, "check_in_undone", { reason, stayId: id }, user);
+        }
+      }
+    }
+    const before = (await roomRow(tx, s.tableId)).prevStatus;
+    await setRoomStatus(tx, s.tableId, before && before !== "occupied" ? before : "ready", user, `stay #${id} cancelled as a mistake: back to the status before check-in`);
   });
   res.json({ success: true });
 });

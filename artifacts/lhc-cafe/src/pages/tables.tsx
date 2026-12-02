@@ -112,8 +112,8 @@ export default function Tables() {
     `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(orderUrl(token))}`;
 
   return (
-    <div className="p-8 max-w-6xl mx-auto space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="p-4 md:p-8 max-w-6xl mx-auto space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-serif font-bold text-foreground">Table Management</h1>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => handleBulkToggle(true)} disabled={bulkLoading}>Open All</Button>

@@ -10,7 +10,8 @@ import { resolvePeriod, asAt, postedInfo, reportMeta } from "../lib/reports/peri
 import { dayBook, generalLedger, book, trialBalancePeriod, journalParties, BOOKS, VOUCHER_TYPES, KINDS } from "../lib/reports/books";
 import { entryDetail, sourceDocument, consumptionView, SOURCE_LINKS } from "../lib/reports/drilldown";
 import { bsLabel, bsMonthRange } from "../lib/fiscal";
-import { EXPORTS, ExportError } from "../lib/reports/exportDocs";
+import { EXPORTS, ExportError, irdRange } from "../lib/reports/exportDocs";
+import { salesRegister, purchaseRegister, auditTrail } from "../lib/reports/irdRegisters";
 import { toXlsx, toPdf, PDF_LIMIT, PDF_TOO_BIG } from "../lib/reportExport";
 import { fileName } from "../lib/reportFormat";
 import { tdsPayableReport } from "../lib/reports/tdsReport";
@@ -235,5 +236,15 @@ router.get("/reports/consumption/:day", authenticate, only, async (req: AuthRequ
   if (!isDay(day)) { res.status(400).json({ error: "A valid day is required." }); return; }
   res.json(await consumptionView(day));
 });
+
+// IRD pack (2026-12-02): the Sales Register, the Purchase Register and the Audit Trail for a range of days (?from=&to=)
+const irdRoute = (make: (r: { from: string; to: string }, req: AuthRequest) => Promise<unknown>) => async (req: AuthRequest, res: Response): Promise<void> => {
+  let r;
+  try { r = irdRange(req.query as Record<string, any>); } catch (e) { if (e instanceof ExportError) { res.status(e.status).json({ error: e.message }); return; } throw e; }
+  res.json(await make(r, req));
+};
+router.get("/reports/sales-register", authenticate, only, irdRoute(r => salesRegister(r.from, r.to)));
+router.get("/reports/purchase-register", authenticate, only, irdRoute(r => purchaseRegister(r.from, r.to)));
+router.get("/reports/audit-trail", authenticate, only, irdRoute((r, req) => auditTrail(r.from, r.to, { user: req.query.user ? String(req.query.user).slice(0, 40) : undefined })));
 
 export default router;

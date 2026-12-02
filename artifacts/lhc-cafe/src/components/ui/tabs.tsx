@@ -12,7 +12,9 @@ const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      "inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground",
+      // max-w-full + overflow-x-auto: on a phone a long tab row scrolls inside itself; without it the
+      // whole page slid sideways when a far tab was chosen. justify-center-safe keeps the first tab reachable.
+      "inline-flex h-9 max-w-full items-center justify-center-safe overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-lg bg-muted p-1 text-muted-foreground",
       className
     )}
     {...props}

@@ -3303,3 +3303,88 @@ Owner's request, approved as recommended with: retiring a sold item is admin onl
 4. **GET /orders:** a non-empty `date` or `from` that is not a real YYYY-MM-DD day answers 400 "Enter the date as YYYY-MM-DD" (was ignored, or failed on an impossible day). Test in menuRetireRemoveItem.test.ts.
 5. **docs/SPEED.md:** the café-network route needs an https URL with a trusted certificate (an HTTPS page cannot call plain http).
 - Files: routes/orders.ts, routes/public.ts, routes/auth.ts, routes/stays.ts, lhc-cafe pages/users.tsx, docs/SPEED.md; tests menuRetireRemoveItem, staysFix, qrSession, auditFixes. No tables, no migration.
+
+## 2026-12-01 (y): step 10 plan v2, and H1 built (reservations, calendar, housekeeping, walk-ins, USD rate)
+Owner's and accountant's answers of 2026-12-01. Branch hotel-h1.
+- **Plan v2** (docs/specs/step10-hotel.md, its own commit):
+  - **Rooms:** the six types placed on the 12 rooms.
+  - **Rates and VAT:** rates are the final price, each with "includes VAT". After Sulimha's VAT registration the VAT inside is amount × 13 / 113 (A8, confirmed). No service charge.
+  - **USD:** NRB selling rate of the invoice date (A6).
+  - **Housekeeping:** run by reception (Start, Done, Ready). Clean before check-in is on.
+  - **Payers:** OTAs and agencies are channel rows, never LHC customers.
+  - **Pages:** the Hotel page replaces Room Stays, and Sulimha Accounts is a separate page (reuse and new screens listed).
+  - **Extras on the room bill (A7):** LHC's invoice names Sulimha as the buyer and is issued when the guest pays at the desk. Until then the bill is an open room charge (alerts, posting, stock check, period lock, a guest who leaves, the check-out rule; open points A7a to A7e).
+  - **Sulimha's books:** start 1 Magh 2083 (2027-01-14), not enforced until H2b. What the engine ignores before that date, and what moving the date means.
+  - **Links:** with breakfast, the Owner view and the email.
+  - **Phases:** H1, H2a, H2b (after LHC's ledger is live and one month is closed), H2c, H3, H4.
+- **Migration 032_hotel_reservations.sql (NOT run):**
+  - **New tables:** `hotel_room_types`, `hotel_rooms`, `hotel_room_status_log` (insert-only), `hotel_seasons`, `hotel_rates`, `hotel_channels`, `hotel_channel_room_map`, `hotel_reservations`, `hotel_reservation_events` (insert-only), `hotel_room_blocks`, `hotel_room_nights` (unique room + night) and `fx_rates`.
+  - **Columns:** `room_stays.reservation_id`, and on `hotel_settings` the times, clean before check-in, Sulimha's name, address and PAN, the books start and the room-charge warning days.
+  - **Seeds:** the types and rooms, the seven channels, and the starting statuses (Occupied with an open stay, otherwise Ready).
+  - **Backfill:** every open stay gets a checked-in reservation and its nights.
+  - **Untouched:** no ledger, invoice, VAT or customer row.
+- **API (routes/hotel.ts, lib/hotel.ts, lib/fx.ts):**
+  - **Endpoints:** today, calendar, availability; reservations (create, edit, dates, move, check-in, cancel, no-show); housekeeping and the status change; blocks; setup and the settings (types, rooms, seasons, rates, channels, room-name map, hotel settings); the USD rate (list, manual entry, fetch now).
+  - **The NRB job:** in src/index.ts, it refills the last 7 days at start-up and retries hourly until today's rate is stored. It never runs in tests.
+- **routes/stays.ts:**
+  - **POST /stays** writes a walk-in reservation and its nights in the same transaction, and refuses a room that is not Ready unless a supervisor or the admin gives a reason.
+  - **PATCH** keeps the reservation in step (guests, breakfast, nights for a new check-out; 409 on a clash).
+  - **Close** checks the reservation out, frees tonight onwards and makes the room Dirty.
+  - **Cancel:** a walk-in is cancelled with its nights, a booking goes back to Confirmed, and the room returns to its status before check-in.
+  - **GET /stays/rooms** adds each room's housekeeping status and type.
+- **Access:**
+  - **Reception** may use /api/hotel (middlewares/auth.ts; the message now says "Hotel page").
+  - **New role `housekeeping`:** housekeeping screen only, not used yet.
+- **Web:**
+  - **pages/hotel.tsx (new):** Today, Rooms, Calendar, Reservations, Housekeeping, History, Guests, Settings and USD rate tabs, the booking form and the booking dialog.
+  - **pages/stays.tsx** is shown inside it.
+  - **Routing:** `/stays` redirects to `/hotel`; reception and housekeeping logins open the Hotel page.
+  - **Labels:** the sidebar says Hotel, and the Owner tile and the folio link point to /hotel.
+  - **Users page:** the housekeeping role.
+- **Decisions in the build:**
+  - **Tracked rooms:** housekeeping tracks rooms with a `hotel_rooms` row (all 12 after 032; a later room when the admin sets its type). Check-in and check-out leave an untracked room alone, which also keeps the existing stay tests unchanged.
+  - **Past nights:** when a walk-in is entered late, a past night already held by a checked-out booking is skipped, not refused.
+  - **Rates:** a booking may leave the rate empty ("to be set"); H2a will refuse to invoice it.
+  - **NRB failures:** "Fetch now" answers 424 when NRB cannot be reached.
+- **Tests:**
+  - **New file:** hotel1.test.ts (29 tests) covers:
+    - double booking, including at the same moment, and the unique index itself;
+    - blocks; new dates and moves;
+    - check-in opening the stay, and extending from the Rooms view;
+    - check-out to Dirty, and Start → Done → Ready by reception, never automatic;
+    - the Dirty-room override; a stay cancelled as a mistake (both kinds);
+    - the walk-in as one transaction; the pax cap and extra bed;
+    - the OTA reference per channel; rates and the admin-only typed rate;
+    - cancel and no-show; insert-only histories; roles;
+    - migration 032 idempotent, seeds, backfill; in-house and overstay blocking;
+    - the USD parse, conversion, carried-forward flag, manual entry, fetch and NRB failure.
+  - **Existing stay tests:** unchanged and passing.
+  - **routeSweep:** passes; its sweep no longer reaches the network.
+- **Checks:** after merging main (fix-pack) into hotel-h1, pnpm test ran 73 files: 745 passed, 2 skipped. API and web typecheck clean; both build. **Not checked by eye in a browser.**
+- **Open:** the owner's O6, O13, O14 and O15 (platform room names, commissions, Sulimha's PAN, rates) and the accountant's A1 to A5 and A7a to A7e (plan section 13).
+
+## 2026-12-02 (z): QA on a local copy of production (no migration)
+Tested on a private copy: the 2026-08-30 Neon backup + Drizzle tables + migrations 002-031 replayed, 12 rooms and two open stays seeded, then 032 (ran clean, idempotent on a re-run). Every page at desktop and phone size, every tab and dropdown, 49 API edge cases, hotel flows as reception in the browser.
+- Dropdowns ran off the screen and could not scroll (Order Log methods, Inventory > Stock Log ingredients, Expenses categories, every Radix Select): Tailwind v4 ignores the v3 `max-h-[--var]` syntax. All `-[--var]` classes in components/ui now use `-(--var)` (select height, calendar cell size, chart colours, animation origins).
+- Phone: a long tab row pushed the whole page sideways when a far tab was chosen (Suppliers > Aging went blank). TabsList scrolls inside itself. Tables and Users headers wrap; the Users table scrolls; report selects capped at the screen width.
+- Reports before the ledger start (production until 2026-12-16): every tab answered 400 ("A BS month is written like 2083-09"), the tax tabs said "Loading..." forever. The default period is the fiscal year when no month exists yet; the tax tabs say there is no month yet.
+- POST /orders took any discountAmount: -50 raised the bill, "abc" gave NaN. Now 0 to the bill total, as PATCH /discount.
+- A non-number id (/orders/abc, /stays/abc, /expenses/abc, /inventory/abc ...) answered 500; now 400 (orders router param + PostgreSQL 22P02 in the error handler).
+- The API would not start without RESEND_API_KEY; the email client is built at send time.
+- Reception and housekeeping: any other address now redirects to /hotel (the header said "Dashboard" over the Hotel page).
+- Hotel: rooms sort by the trimmed name; the housekeeping card no longer shows "migration 032" as the last person.
+- Chart of Accounts > Opening balances: a Badge (div) inside a p.
+- Tests: qaCopy1202.test.ts (11). 756 passed, 2 skipped; both typechecks clean.
+
+## 2026-12-02 (aa): IRD registration pack (migration 033, NOT run on the server)
+Branch ird-pack (on top of hotel-h1). Owner, 2026-12-02: build the four features IRD's sample prints need; documents in English; Sulimha Durbar registers as a separate business, PAN 108826304 (also its VAT number once registered).
+- **Abbreviated tax invoice (VAT Rules, Rule 17):** when VAT is on, a bill up to the limit (ledger_settings.abbreviated_invoice_limit, Rs 10,000, admin only, Chart of Accounts > settings) with no buyer named (no customer, no name, no PAN) is frozen at payment as orders.tax_invoice_kind 'abbreviated' and prints "ABBREVIATED TAX INVOICE" with no buyer lines; otherwise 'full'. A re-issued (wrong customer) invoice is 'full'. lib/salesVat.ts taxInvoiceKind.
+- **Reprints "COPY OF ORIGINAL - n":** POST /orders/:id/print-log numbers each bill's reprints (bill_print_logs.copy_no, locked per bill, unique index), refuses an unpaid bill. Every reprint (tax invoice, PAN invoice, NC) prints the copy label; a cancelled bill (cancel or reissue note) prints "CANCELLED by credit note CN-... (date)". Order Log > Print log shows the copy number. Existing reprints are numbered by the migration.
+- **Registers and audit trail:** Reports > Sales register, Purchase register, Audit trail, for any range of days (not tied to the ledger), Excel and PDF with a signature line (lib/reports/irdRegisters.ts, exports sales-register, purchase-register, audit-trail). The audit trail unions the new audit_log (logins, failed logins, user created/changed/disabled/deleted, password changes and resets, VAT switched on/off, the limit setting) with the documents' own who/when fields (invoices issued, reprints, corrections, removed items and KOT cancels, credit and debit notes, receipts, fee documents, purchases, supplier payments, voids, reopened days, month closes, drawer closes).
+- **Insert-only:** audit_log and bill_print_logs get a trigger that refuses UPDATE and DELETE (ird_insert_only()).
+- **Prints:** credit and debit notes show the BS date beside the AD date (noteDateBs from the API); the customer credit note shows the tax invoice number it refers to and the customer's PAN.
+- Files: db/migrations/033_ird_pack.sql; lib/db schema (orders, bill-print-logs, ledger, audit-log, index); api-server lib/audit.ts, lib/salesVat.ts, lib/reports/irdRegisters.ts, lib/reports/exportDocs.ts, lib/debitNotes.ts, routes/orders.ts, auth.ts, gl.ts, receivables.ts, reports.ts; lhc-cafe lib/taxInvoice.ts, components/reports/IrdRegisters.tsx, CreditNoteDialog.tsx, DebitNotes.tsx, pages/order-log.tsx, reports.tsx, chart-of-accounts.tsx. Test: src/__tests__/irdPack1202.test.ts (11).
+- Tables touched: bill_print_logs (copy_no, trigger), orders (tax_invoice_kind), ledger_settings (abbreviated_invoice_limit), audit_log (new).
+- Checked on the local copy of production: 033 runs twice cleanly; the 11 existing reprints were numbered; samples made with VAT on in the copy only.
+- IRD documents (outside the repo, C:\Users\user\Downloads\Cafe-Nexus\IRD_Pack): Technical and System Documentation, User Manual (signature and stamp box on every page), and the samples (8 prints, the registers, the audit trail, 20 invoices in Excel).
+- Open: Sulimha Durbar's own invoices come with H2a, so its IRD samples wait for it. CBMS sending not built. The limit (Rs 10,000) and the 6-year record keeping are UNVERIFIED until the accountant confirms. The API's database pool has no 'error' handler: a database restart ends the Node process (PM2 restarts it).

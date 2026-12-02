@@ -4,6 +4,7 @@ import { Router } from "express";
 import type { Response } from "express";
 import { db, accountsTable, expenseAccountMapTable, expensesTable, journalEntriesTable, journalLinesTable, ledgerSettingsTable, loyaltyCustomersTable, suppliersTable, menuCategoriesTable, taxRatesTable, tdsTypesTable } from "@workspace/db";
 import { validateTaxRate, validateTdsType } from "../lib/taxes";
+import { audit } from "../lib/audit";
 
 // 5e: what must be true before VAT is switched on (shown as a checklist; all must pass)
 export const VAT_ON_WORDS = "SWITCH ON VAT", VAT_OFF_WORDS = "SWITCH OFF VAT";
@@ -127,9 +128,18 @@ router.patch("/gl/settings", authenticate, async (req: AuthRequest, res: Respons
     if (n !== 2 && n !== 3) { res.status(400).json({ error: "A posted day locks after 2 or 3 days (accountant's rule)." }); return; }
     set.lockAfterDays = n;
   }
+  // IRD (migration 033): the abbreviated tax invoice limit (Rule 17), admin only
+  if (b.abbreviatedInvoiceLimit !== undefined) {
+    if (roleOf(req) !== "admin") { res.status(403).json({ error: "Only the admin changes the abbreviated invoice limit." }); return; }
+    const n = Number(b.abbreviatedInvoiceLimit);
+    if (b.abbreviatedInvoiceLimit === null || b.abbreviatedInvoiceLimit === "" || !Number.isFinite(n) || n < 0 || n > 1000000) { res.status(400).json({ error: "The abbreviated invoice limit is an amount from 0 to 10,00,000." }); return; }
+    set.abbreviatedInvoiceLimit = (Math.round(n * 100) / 100).toFixed(2);
+  }
   const s = await ledgerSettings(db);
   await db.insert(ledgerSettingsTable).values({ ...s, id: 1, ...set } as any).onConflictDoUpdate({ target: ledgerSettingsTable.id, set });
   const after = await ledgerSettings(db);
+  if (set.vatEnabled !== undefined && !!set.vatEnabled !== !!(s as any).vatEnabled) await audit({ username: userOf(req), action: set.vatEnabled ? "vat_switched_on" : "vat_switched_off", detail: `VAT number ${(after as any).vatNumber ?? "-"}, from ${(after as any).vatStartDate ?? "-"}`, ip: req.ip });
+  if (set.abbreviatedInvoiceLimit !== undefined && set.abbreviatedInvoiceLimit !== String((s as any).abbreviatedInvoiceLimit)) await audit({ username: userOf(req), action: "setting_changed", ref: "abbreviated invoice limit", detail: `${(s as any).abbreviatedInvoiceLimit ?? "10000"} to ${set.abbreviatedInvoiceLimit}`, ip: req.ip });
   res.json({ ...after, startDateBs: bsLabel(after.startDate) });
 });
 

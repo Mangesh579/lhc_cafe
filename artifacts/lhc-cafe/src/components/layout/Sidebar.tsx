@@ -40,7 +40,7 @@ const navItems = [
   { group: "People & school", href: "/payroll", label: "Payroll", icon: IdCard, roles: ["admin", "accountant"] },
   { group: "Money", href: "/chart-of-accounts", label: "Chart of Accounts", icon: Library, roles: ["admin", "accountant"] },
   { group: "Money", href: "/reports", label: "Reports", icon: ScrollText, roles: ["admin", "accountant"] },
-  { group: "Today", href: "/stays", label: "Room Stays", icon: BedDouble, roles: ["admin", "supervisor", "reception", "accountant", "head_barista", "staff", "head_chef"] },
+  { group: "Today", href: "/hotel", label: "Hotel", icon: BedDouble, roles: ["admin", "supervisor", "reception", "accountant", "head_barista", "staff", "head_chef", "housekeeping"] },
   { group: "Money", href: "/settlements", label: "Settlements", icon: Landmark, roles: ["admin", "accountant", "supervisor"] },
   { group: "Stock & menu", href: "/suppliers", label: "Suppliers", icon: Truck, roles: ["admin", "accountant", "supervisor", "head_chef", "head_barista"] },
   { group: "People & school", href: "/staff", label: "Staff", icon: CalendarCheck, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista"] },
@@ -51,11 +51,11 @@ const navItems = [
 // the page you are on
 const GROUPS = ["Today", "Stock & menu", "Money", "People & school", "System"];
 export function pageTitle(path: string) {
-  if (path.startsWith("/stays/")) return "Room Stays";
+  if (path.startsWith("/stays/")) return "Hotel";
   if (path.startsWith("/purchases")) return "Suppliers";
   return navItems.find(i => i.href === path)?.label ?? "LHC Cafe";
 }
-const ROLE_LABEL: Record<string, string> = { admin: "Admin", accountant: "Accountant", supervisor: "Supervisor", staff: "Staff", head_chef: "Head chef", head_barista: "Head barista", reception: "Reception" };
+const ROLE_LABEL: Record<string, string> = { admin: "Admin", accountant: "Accountant", supervisor: "Supervisor", staff: "Staff", head_chef: "Head chef", head_barista: "Head barista", reception: "Reception", housekeeping: "Housekeeping" };
 
 export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [location] = useLocation();

@@ -35,3 +35,10 @@ export async function nextTaxInvoiceNumber(ex: any, at: Date = new Date()): Prom
     .returning();
   return `TI-${fy}-${String(row.lastNumber).padStart(5, "0")}`;
 }
+
+// IRD (migration 033, VAT Rules Rule 17): a sale up to the limit (Rs 10,000, a setting) to a buyer who is not named gets an
+// abbreviated tax invoice; a named buyer (a customer, a name or a PAN on the bill) or a larger sale gets the full one.
+export function taxInvoiceKind(total: number, limit: number, buyer: { customerId?: number | null; name?: string | null; pan?: string | null }): "full" | "abbreviated" {
+  const named = !!buyer.customerId || !!String(buyer.name ?? "").trim() || !!String(buyer.pan ?? "").trim();
+  return !named && total <= limit ? "abbreviated" : "full";
+}

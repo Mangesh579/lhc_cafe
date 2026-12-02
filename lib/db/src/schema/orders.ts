@@ -26,6 +26,7 @@ export const ordersTable = pgTable("orders", {
   vatRate: numeric("vat_rate", { precision: 5, scale: 2 }),
   taxableAmount: numeric("taxable_amount", { precision: 12, scale: 2 }),
   taxInvoiceNo: text("tax_invoice_no"),
+  taxInvoiceKind: text("tax_invoice_kind"), // IRD (migration 033): full | abbreviated, frozen at payment
   taxInvoiceAt: timestamp("tax_invoice_at"),
   isNc: boolean("is_nc").notNull().default(false),
   ncPersonName: text("nc_person_name"),

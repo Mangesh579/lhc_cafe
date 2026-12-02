@@ -5,9 +5,15 @@ const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g,
 const rs = (v: unknown) => `Rs. ${(Number(v) || 0).toFixed(2)}`;
 const row = (l: string, r: string, extra = "") => `<div style="display:flex;justify-content:space-between;gap:8px;${extra}"><span>${l}</span><span>${r}</span></div>`;
 
-export function buildTaxInvoiceHtml(o: any, opts: { reprint?: boolean; payLabel?: string } = {}): string {
-  const buyer = o.otherPartyName || o.loyaltyCustomerName || "";
-  const pan = o.otherPartyPan || o.loyaltyCustomerPan || "";
+// IRD (migration 033): a reprint says "COPY OF ORIGINAL - n" (n from the server's print log); an abbreviated tax invoice
+// (Rule 17: up to the limit, buyer not named) has its own title and no buyer lines
+export const copyLabel = (n: number | null | undefined) => `COPY OF ORIGINAL - ${n ?? 1}`;
+// a cancelled bill (a cancel credit note, or moved to the right customer) reprints with this line under the title
+export const cancelledLine = (note: { noteNo: string; noteDate: string } | null | undefined) => note ? `<p style="font-size:13px;font-weight:bold;margin:6px 0;border:2px solid #1a1a1a;padding:2px 8px;display:inline-block;">CANCELLED by credit note ${esc(note.noteNo)} (${esc(note.noteDate)})</p>` : "";
+export function buildTaxInvoiceHtml(o: any, opts: { reprint?: boolean; copyNo?: number; payLabel?: string; cancelledBy?: { noteNo: string; noteDate: string } | null } = {}): string {
+  const abbreviated = o.taxInvoiceKind === "abbreviated";
+  const buyer = abbreviated ? "" : o.otherPartyName || o.loyaltyCustomerName || "";
+  const pan = abbreviated ? "" : o.otherPartyPan || o.loyaltyCustomerPan || "";
   const items = (o.items ?? []).map((i: any) => row(`${i.quantity}× ${esc(i.menuItemName ?? "")}`, rs(i.subtotal))).join("");
   const discount = Number(o.discountAmount) || 0;
   return `
@@ -16,7 +22,9 @@ export function buildTaxInvoiceHtml(o: any, opts: { reprint?: boolean; payLabel?
         <h2 style="font-size:16px;font-weight:bold;margin:0;">Legendary House Cafe & Barista Coffee School</h2>
         <p style="font-size:11px;margin:2px 0;">Sulimha Durbar, Patan</p>
         <p style="font-size:11px;margin:2px 0;">PAN/VAT No: 194139113</p>
-        <p style="font-size:12px;font-weight:bold;margin-top:4px;display:inline-block;border:2px solid #1a1a1a;padding:2px 8px;">TAX INVOICE${opts.reprint ? " (COPY)" : ""}</p>
+        <p style="font-size:12px;font-weight:bold;margin-top:4px;display:inline-block;border:2px solid #1a1a1a;padding:2px 8px;">${abbreviated ? "ABBREVIATED TAX INVOICE" : "TAX INVOICE"}</p>
+        ${opts.reprint ? `<p style="font-size:12px;font-weight:bold;margin-top:4px;">${copyLabel(opts.copyNo)}</p>` : ""}
+        ${cancelledLine(opts.cancelledBy)}
       </div>
       <p style="margin:2px 0;font-weight:bold;">Tax Invoice No: ${esc(o.taxInvoiceNo)}</p>
       <p style="margin:2px 0;">Date: ${esc(o.taxInvoiceDayBs ?? "")} (${esc(o.taxInvoiceDay ?? "")})</p>
@@ -28,7 +36,7 @@ export function buildTaxInvoiceHtml(o: any, opts: { reprint?: boolean; payLabel?
       ${discount > 0 ? row("Discount", `−${rs(discount)}`) : ""}
       ${row("Taxable amount", rs(o.taxableAmount))}
       ${row(`VAT @ ${Number(o.vatRate) || 13}%`, rs(o.vatAmount))}
-      ${row("TOTAL", rs(o.totalAmount), "font-weight:bold;font-size:14px;border-top:2px solid #1a1a1a;margin-top:6px;padding-top:6px;")}
+      ${row(abbreviated ? "TOTAL (VAT included)" : "TOTAL", rs(o.totalAmount), "font-weight:bold;font-size:14px;border-top:2px solid #1a1a1a;margin-top:6px;padding-top:6px;")}
       <p style="text-align:center;margin-top:16px;font-size:11px;">Thank you for visiting LHC!</p>
     </div>`;
 }
