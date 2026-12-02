@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { useAccess } from "@/lib/access";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -58,8 +59,11 @@ export default function Receivables() {
   const { user } = useAuth();
   const { toast } = useToast();
   const role = (user?.role as string | undefined) ?? "";
-  const canView = ["admin", "accountant", "supervisor", "head_barista"].includes(role);
-  const canWrite = ["admin", "accountant", "supervisor", "head_barista"].includes(role);
+  // page access: the role's bundles; voids, cancelled and moved invoices stay the admin's and the accountant's (fixed)
+  const { can } = useAccess();
+  const canView = can("receivables");
+  const canWrite = can("receivables", "edit");
+  const canCredit = can("credit_control", "edit"); // PAN, terms, defaults, TDS certificates
   const canAdmin = ["admin", "accountant"].includes(role);
 
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -115,7 +119,7 @@ export default function Receivables() {
   }, []);
   useEffect(() => { if (canView) load(); }, [canView, load]);
   // the hint only (the customer's certificate decides the amount): the rate of a service with a VAT bill
-  useEffect(() => { if (canAdmin) apiJson("/gl/settings").then((s: any) => setTdsRate({ rate: Number(s.tdsReceivableRate ?? 15), confirmed: !!s.tdsReceivableRateConfirmedAt })).catch(() => {}); }, [canAdmin]);
+  useEffect(() => { if (canAdmin || can("accounts")) apiJson("/gl/settings").then((s: any) => setTdsRate({ rate: Number(s.tdsReceivableRate ?? 15), confirmed: !!s.tdsReceivableRateConfirmedAt })).catch(() => {}); }, [canAdmin]);
 
   const openDetail = async (id: number) => {
     try { setDetail(await apiJson(`/receivables/customers/${id}`)); } catch (e: any) { fail(e, "Failed to load the customer"); }
@@ -261,8 +265,8 @@ export default function Receivables() {
             <td className="px-3 py-2 text-right">{rs(r.amount)}
               {r.tdsAmount > 0 && <div className="text-xs text-muted-foreground no-underline">+ TDS {rs(r.tdsAmount)} = {rs(r.settled)}</div>}
               {r.tdsAmount > 0 && r.status === "active" && (r.tdsReference
-                ? <div className="text-xs text-muted-foreground">Cert. {r.tdsReference}{canAdmin && <button type="button" className="ml-1 underline text-primary" onClick={() => setCertificate(r)}>change</button>}</div>
-                : <div className="text-xs text-amber-700">Waiting for certificate{canAdmin && <button type="button" className="ml-1 underline text-primary" onClick={() => setCertificate(r)}>add</button>}</div>)}
+                ? <div className="text-xs text-muted-foreground">Cert. {r.tdsReference}{canCredit && <button type="button" className="ml-1 underline text-primary" onClick={() => setCertificate(r)}>change</button>}</div>
+                : <div className="text-xs text-amber-700">Waiting for certificate{canCredit && <button type="button" className="ml-1 underline text-primary" onClick={() => setCertificate(r)}>add</button>}</div>)}
             </td>
             <td className="px-3 py-2 text-xs">
               {r.allocations.map((a: any) => <div key={a.id}>{a.invoiceNumber ?? `#${a.orderId}`}: {rs(a.amount)}</div>)}
@@ -295,7 +299,7 @@ export default function Receivables() {
       <Card><CardContent className="p-3 flex flex-wrap items-center justify-between gap-2 text-sm">
         <span>Default credit terms for everyone: <strong>{defaults.defaultCreditDays} days</strong> · limit <strong>{defaults.defaultCreditLimit != null ? rs(defaults.defaultCreditLimit) : "not set"}</strong>
           <span className="text-xs text-muted-foreground"> (a customer's own terms override these; the limit only warns)</span></span>
-        {canAdmin && <Button size="sm" variant="outline" onClick={() => setDefaultsEdit({ days: String(defaults.defaultCreditDays), limit: defaults.defaultCreditLimit != null ? String(defaults.defaultCreditLimit) : "" })}>Change defaults</Button>}
+        {canCredit && <Button size="sm" variant="outline" onClick={() => setDefaultsEdit({ days: String(defaults.defaultCreditDays), limit: defaults.defaultCreditLimit != null ? String(defaults.defaultCreditLimit) : "" })}>Change defaults</Button>}
       </CardContent></Card>
 
       {detail ? (
@@ -303,7 +307,7 @@ export default function Receivables() {
           <div className="flex items-center justify-between flex-wrap gap-2">
             <Button variant="ghost" size="sm" className="gap-1" onClick={() => setDetail(null)}><ArrowLeft className="w-4 h-4" /> All customers</Button>
             <div className="flex gap-2">
-              {canAdmin && <Button variant="outline" size="sm" onClick={() => setTerms({ id: detail.customer.id, name: detail.customer.name, limit: detail.customer.creditLimit != null ? String(detail.customer.creditLimit) : "", days: detail.customer.creditDays != null ? String(detail.customer.creditDays) : "" })}>Credit terms</Button>}
+              {canCredit && <Button variant="outline" size="sm" onClick={() => setTerms({ id: detail.customer.id, name: detail.customer.name, limit: detail.customer.creditLimit != null ? String(detail.customer.creditLimit) : "", days: detail.customer.creditDays != null ? String(detail.customer.creditDays) : "" })}>Credit terms</Button>}
               {canWrite && <Button size="sm" onClick={() => openNewReceipt({ id: detail.customer.id, name: detail.customer.name })}>Receive payment</Button>}
             </div>
           </div>
@@ -311,7 +315,7 @@ export default function Receivables() {
             <div><p className="text-xs text-muted-foreground">Customer</p><p className="font-semibold">{detail.customer.name} {(detail.customer.kind) === "hotel_guest" && <span className="ml-1 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-800">hotel guest</span>} <span className="text-muted-foreground font-normal">{detail.customer.phone}</span></p></div>
             {/* 5a: a business customer's PAN (e.g. Sulimha Durbar), printed on its tax invoices once VAT is on */}
             <div><p className="text-xs text-muted-foreground">PAN</p><p className="font-semibold">{detail.customer.pan ?? "—"}
-              {canAdmin && <button type="button" className="ml-2 text-xs font-normal underline text-primary" onClick={async () => {
+              {canCredit && <button type="button" className="ml-2 text-xs font-normal underline text-primary" onClick={async () => {
                 const v = window.prompt(`PAN of ${detail.customer.name} (9 digits; empty to remove):`, detail.customer.pan ?? "");
                 if (v === null) return;
                 try { await apiJson(`/receivables/customers/${detail.customer.id}/pan`, "PATCH", { pan: v }); toast({ title: "PAN saved" }); setDetail(await apiJson(`/receivables/customers/${detail.customer.id}`)); }

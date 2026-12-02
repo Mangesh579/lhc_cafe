@@ -30,7 +30,7 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
   const { toast } = useToast();
   const role = (user?.role as string | undefined) ?? "";
   const canStay = useAccess().can("hotel_desk", "edit"); // page access: the grid's Hotel desk area
-  const canMoney = ["admin", "accountant", "supervisor", "head_barista"].includes(role);
+  const canMoney = useAccess().can("receivables"); // page access: amounts on the folio follow Receivables
   const isAdmin = role === "admin";
   const canFolio = canStay || canMoney || role === "accountant"; // 3f: the folio page (reception sees it without amounts)
   const [, navigate] = useLocation();
@@ -352,8 +352,9 @@ function GuestsTab({ role, onOpen }: { role: string; onOpen: (stayId: number) =>
   const [showArchived, setShowArchived] = useState(false);
   const [rows, setRows] = useState<any[] | null>(null);
   const [promote, setPromote] = useState<any | null>(null);
-  const canArchive = role === "admin" || role === "supervisor";
-  const canPromote = ["admin", "supervisor", "reception"].includes(role);
+  const access = useAccess();
+  const canArchive = access.can("customer_records", "edit");
+  const canPromote = access.can("hotel_desk", "edit");
   const load = useCallback(() => {
     apiJson(`/stays/guests?q=${encodeURIComponent(q.trim())}${showArchived ? "&archived=1" : ""}`).then(setRows).catch((e: any) => toast({ title: "Could not load the guests", description: e?.error, variant: "destructive" }));
   }, [q, showArchived]);

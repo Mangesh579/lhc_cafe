@@ -1,5 +1,6 @@
 // New purchase bill (GRN). Admin and accountant only. Saving adds stock, updates costing, books the expense and
 // the supplier payable, all at once on the server. Bills cannot be edited afterwards; void them instead.
+import { useAccess } from "@/lib/access";
 import { useState, useEffect, useMemo } from "react";
 import { useLocation, useSearch } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
@@ -24,7 +25,7 @@ export default function PurchaseBill() {
   const [, setLocation] = useLocation();
   const search = useSearch();
   const role = (user?.role as string | undefined) ?? "";
-  const allowed = role === "admin" || role === "accountant";
+  const allowed = useAccess().can("purchases", "edit"); // page access: the role's bundles
 
   const [suppliers, setSuppliers] = useState<any[]>([]);
   const [items, setItems] = useState<any[]>([]);

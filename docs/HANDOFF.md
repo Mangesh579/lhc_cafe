@@ -315,7 +315,7 @@
 - 033_ird_pack.sql (recorded 2026-12-02, by the owner; IRD pack): bill_print_logs.copy_no (reprints numbered, insert-only trigger), orders.tax_invoice_kind (abbreviated or full), ledger_settings.abbreviated_invoice_limit (Rs 10,000), the insert-only audit_log.
 
 # Not yet applied on the server
-- None.
+- 036_access_bundles.sql (access bundles, branch access-bundles): access_bundles, access_bundle_areas, access_bundle_versions, role_bundles; the 7 built-in "(standard)" bundles, each given to its role (nobody's access changes). Run it after a backup, before deploy.sh and before merging access-bundles to main.
 
 # Known limits
 - **Hotel H2a (step 10, docs/specs/step10-hotel.md v3):**

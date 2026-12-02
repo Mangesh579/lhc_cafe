@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { useAccess } from "@/lib/access";
 import { useAuth } from "@/contexts/auth";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -714,7 +715,7 @@ function ShiftEditor({ userId }: { userId: number }) {
 export default function Staff() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
-  const canViewOthers = isAdmin || (user?.role as string) === "supervisor";
+  const canViewOthers = useAccess().can("shifts"); // page access: the role's bundles
   const isSupervisorViewing = !isAdmin && (user?.role as string) === "supervisor";
 
   const [members, setMembers] = useState<Member[]>([]);

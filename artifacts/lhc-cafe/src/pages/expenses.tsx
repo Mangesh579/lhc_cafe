@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { useAccess } from "@/lib/access";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -28,7 +29,8 @@ export default function Expenses() {
   const { user } = useAuth();
   const { toast } = useToast();
   const role = user?.role as string | undefined;
-  const allowed = role === "admin" || role === "accountant";
+  const { can } = useAccess();
+  const allowed = can("expenses"); // page access: the role's bundles
 
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const ym = format(month, "yyyy-MM");
@@ -178,7 +180,7 @@ export default function Expenses() {
     } catch { toast({ title: "Failed to export", variant: "destructive" }); }
   };
 
-  if (!allowed) return <div className="p-8 text-center text-muted-foreground">Only the admin and the accountant can open Expenses.</div>;
+  if (!allowed) return <div className="p-8 text-center text-muted-foreground">Your role cannot open Expenses. Ask the admin (Users &gt; Page access).</div>;
 
   const categoriesFor = (t: string) => (t === "direct" ? DIRECT_CATEGORIES : INDIRECT_CATEGORIES);
   const linked = !!editing?.inventoryItemId;
@@ -205,8 +207,9 @@ export default function Expenses() {
         <TabsList>
           <TabsTrigger value="records">Records</TabsTrigger>
           <TabsTrigger value="summary">Summary</TabsTrigger>
-          <TabsTrigger value="pnl">Profit &amp; Loss</TabsTrigger>
-          <TabsTrigger value="operating">Operating costs</TabsTrigger>
+          {/* cost and profit stay the admin's and the accountant's (a fixed rule), whoever else is given Expenses */}
+          {(role === "admin" || role === "accountant") && <TabsTrigger value="pnl">Profit &amp; Loss</TabsTrigger>}
+          {(role === "admin" || role === "accountant") && <TabsTrigger value="operating">Operating costs</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="records" className="space-y-4 mt-4">

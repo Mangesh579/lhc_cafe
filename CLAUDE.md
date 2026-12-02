@@ -270,6 +270,9 @@ Step 5 decisions (owner, 2026-11-28, docs/specs/step5-vat-tds.md section 11; VAT
   - fixed in code, never in the grid: salaries and payroll, voids and reversals, credit notes, both VAT switches, month close and reopen, the Users page, reprints, cost and profit, admin-only deletes and approvals, the hotel overrides, kitchen and drinks stock, reception and housekeeping confined;
   - every change goes to audit_log; refused attempts to the server log only; a change applies on the next request (10 s cache, cleared on save);
   - a new API route must be added to lib/access.ts (a test fails otherwise);
+  - bundles (owner, 2026-12-02; docs/research/access-bundles.md): roles get bundles of area access; a role has the highest level any bundle gives; built-in "(standard)" bundles follow the code (copy to change); versions, preview, audit, separation-of-duty warnings, at most 10 per role; suggestions come from src/lib/access-deps.json (regenerate with ACCESS_DEPS_WRITE=1 after changing a page's calls);
+  - pages check access with useAccess(); only fixed rules keep role checks;
+  - the loyalty email stays required (owner, 2026-12-02);
   - later: per-user exceptions (with a reason and an expiry), then custom roles.
 - **IRD registration pack (owner, 2026-12-02):**
   - documents in English; the signature and stamp are added by hand on every printed page;

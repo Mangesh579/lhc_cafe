@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { useAccess } from "@/lib/access";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,8 +20,9 @@ export default function Settlements() {
   const { user } = useAuth();
   const { toast } = useToast();
   const role = (user?.role as string | undefined) ?? "";
-  const canView = ["admin", "accountant", "supervisor"].includes(role);
-  const canWrite = ["admin", "accountant"].includes(role);
+  const { can } = useAccess(); // page access: the role's bundles; voiding a settlement stays the admin's (fixed)
+  const canView = can("settlements");
+  const canWrite = can("settlements", "edit");
   const isAdmin = role === "admin";
 
   const [data, setData] = useState<any | null>(null);

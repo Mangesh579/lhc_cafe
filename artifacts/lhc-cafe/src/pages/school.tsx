@@ -2,6 +2,7 @@
 // student (admin, supervisor, head barista) with one fee invoice for the whole fee and the instalments as due dates, and
 // the students with what is paid and owed. Fees are paid in Receivables > Record receipt (set against the fee invoice).
 // 6c: withdrawal, cancel, discount, void, completion and refunds from a student's detail; the school reports.
+import { useAccess } from "@/lib/access";
 import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -272,9 +273,10 @@ export default function School() {
   const { user } = useAuth();
   const role = (user?.role as string | undefined) ?? "";
   const [reload, setReload] = useState(0);
-  if (!["admin", "accountant", "supervisor", "head_barista"].includes(role)) return <p className="p-6 text-sm text-muted-foreground">The school pages are for the admin, the accountant, supervisors and the head barista.</p>;
-  const canSetup = role === "admin" || role === "head_barista";
-  const canAdmit = role === "admin" || role === "supervisor" || role === "head_barista";
+  const { can } = useAccess(); // page access: the role's bundles; withdrawals, refunds and voids stay fixed
+  if (!(can("school") || can("school_setup", "edit") || can("school_reports"))) return <p className="p-6 text-sm text-muted-foreground">Your role cannot open the school pages. Ask the admin (Users &gt; Page access).</p>;
+  const canSetup = can("school_setup", "edit");
+  const canAdmit = can("school", "edit");
   return (
     <div className="p-4 md:p-6 space-y-4">
       <div><h1 className="text-3xl font-serif font-bold">Barista School</h1>
