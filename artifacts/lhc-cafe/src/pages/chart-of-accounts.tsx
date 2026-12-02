@@ -1,5 +1,6 @@
 // Step 3a (docs/specs/step3-ledger.md): chart of accounts, expense-category map, journals, trial balance, opening balances.
 // Admin and accountant only. The ledger start date is shown at the top of every tab.
+import { useAccess } from "@/lib/access";
 import { useState, useEffect, useCallback } from "react";
 import { Link } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
@@ -27,7 +28,7 @@ export default function ChartOfAccounts() {
   const { user } = useAuth();
   const { toast } = useToast();
   const role = (user?.role as string | undefined) ?? "";
-  const allowed = role === "admin" || role === "accountant";
+  const allowed = useAccess().can("accounts"); // page access: the role's bundles (month close and reopen stay the admin's)
   const isAdmin = role === "admin";
   const [settings, setSettings] = useState<any>(null);
   const [accounts, setAccounts] = useState<any[]>([]);

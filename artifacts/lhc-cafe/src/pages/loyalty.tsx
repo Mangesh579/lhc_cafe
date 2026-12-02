@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useAccess } from "@/lib/access";
 import { useListLoyaltyCustomers, useRegisterLoyaltyCustomer, getListLoyaltyCustomersQueryKey } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -56,7 +57,7 @@ export default function Loyalty() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
   // 3f-fix: archived members (admin, supervisor) and Bring back
-  const canArchive = ["admin", "supervisor"].includes((user?.role as string | undefined) ?? "");
+  const canArchive = useAccess().can("customer_records", "edit"); // page access: the role's bundles
   const [showArchived, setShowArchived] = useState(false);
   const [archivedList, setArchivedList] = useState<any[]>([]);
   const loadArchived = async () => {

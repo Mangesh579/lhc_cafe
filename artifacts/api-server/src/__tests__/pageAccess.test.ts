@@ -1,6 +1,8 @@
-// Page access (owner, 2026-12-02): the admin's grid in Users > Page access. A page hidden from a role is refused by the API
-// (and missing from /auth/me, which builds the menu) on the user's next request; the admin row and the fixed rules cannot
-// be changed; only the admin reads or changes the grid; every change is in audit_log. PGlite + migrations + the real routes.
+// Page access with bundles (owner, 2026-12-02; research: docs/research/access-bundles.md). Roles get named bundles of area
+// permissions, like AWS managed policies; a role has the highest level any of its bundles gives. Built-in bundles follow
+// the code and cannot be edited (copy them); every edit is versioned, previewed per role, audited and applies on the next
+// request; separation-of-duty pairs need a confirmation; recommendations come from what the pages call. PGlite + every
+// migration + the real routes.
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -28,6 +30,8 @@ async function api(who: string, method: string, path: string, body?: unknown) {
   return { status: r.status, body: await r.json().catch(() => null) as any };
 }
 const q = async (s: string) => ((await ctx.client.query(s)) as any).rows as any[];
+const access = () => api("admin", "GET", "/auth/access").then(r => r.body);
+const bundleId = async (name: string) => (await access()).bundles.find((b: any) => b.name === name).id;
 
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -36,7 +40,7 @@ beforeAll(async () => {
   for (const f of MIGS) await ctx.client.exec(readFileSync(dir + f, "utf8"));
   holder.db = ctx.db;
   const { signToken } = await import("../lib/auth");
-  for (const role of ["admin", "accountant", "supervisor", "staff", "housekeeping"]) {
+  for (const role of ["admin", "accountant", "supervisor", "staff", "reception", "housekeeping"]) {
     const [u] = await ctx.db.insert(usersTable).values({ username: `pa_${role}`, passwordHash: "x", role }).returning();
     tokens[role] = signToken({ id: u.id, username: u.username, role, tokenVersion: 0 });
   }
@@ -46,72 +50,135 @@ beforeAll(async () => {
 }, 180000);
 afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); vi.useRealTimers(); });
 
-describe("a page hidden from a role", () => {
-  it("is refused by the API and gone from /auth/me on the very next request; reset brings it back", async () => {
-    expect((await api("supervisor", "GET", "/receivables/customers")).status).toBe(200);
-    expect((await api("supervisor", "GET", "/auth/me")).body.access.receivables).toEqual({ view: true, edit: true });
-    const ch = await api("admin", "PATCH", "/auth/access", { changes: [{ role: "supervisor", area: "receivables", view: false, edit: false }] });
-    expect(ch.status, JSON.stringify(ch.body)).toBe(200);
-    const r = await api("supervisor", "GET", "/receivables/customers");
-    expect(r.status).toBe(403);
-    expect(r.body.error).toMatch(/supervisor.*Receivables and receipts.*Ask the admin/);
-    expect((await api("supervisor", "POST", "/receipts", {})).status).toBe(403);
-    expect((await api("supervisor", "GET", "/auth/me")).body.access.receivables).toEqual({ view: false, edit: false });
-    // the accountant is not affected
-    expect((await api("accountant", "GET", "/receivables/customers")).status).toBe(200);
-    expect((await api("admin", "PATCH", "/auth/access", { changes: [{ role: "supervisor", area: "receivables", reset: true }] })).status).toBe(200);
-    expect((await api("supervisor", "GET", "/receivables/customers")).status).toBe(200);
-    expect(await q("SELECT * FROM role_area_access")).toEqual([]);
-  });
-
-  it("a page given to a role opens for it (staff get Expenses); view only refuses changes", async () => {
-    expect((await api("staff", "GET", "/expenses")).status).toBe(403);
-    await api("admin", "PATCH", "/auth/access", { changes: [{ role: "staff", area: "expenses", view: true, edit: false }] });
-    expect((await api("staff", "GET", "/expenses")).status).toBe(200);
-    expect((await api("staff", "POST", "/expenses", {})).status).toBe(403);
-    await api("admin", "PATCH", "/auth/access", { changes: [{ role: "staff", area: "expenses", reset: true }] });
-    expect((await api("staff", "GET", "/expenses")).status).toBe(403);
+describe("built-in bundles", () => {
+  it("migration 036 gives each role its standard bundle; the built-ins cannot be edited or deleted", async () => {
+    expect((await q("SELECT role, b.name FROM role_bundles rb JOIN access_bundles b ON b.id = rb.bundle_id ORDER BY role")).map(r => `${r.role}:${r.name}`)).toEqual([
+      "accountant:Accountant (standard)", "head_barista:Head barista (standard)", "head_chef:Head chef (standard)", "housekeeping:Housekeeping (standard)",
+      "reception:Reception (standard)", "staff:Staff (standard)", "supervisor:Supervisor (standard)"]);
+    const sup = await bundleId("Supervisor (standard)");
+    expect((await api("admin", "PATCH", `/auth/bundles/${sup}`, { areas: {} })).body.error).toMatch(/built-in/);
+    expect((await api("admin", "DELETE", `/auth/bundles/${sup}`)).status).toBe(400);
+    expect((await access()).bundles.find((b: any) => b.id === sup)).toMatchObject({ builtIn: true, roles: ["supervisor"], areas: { receivables: "edit", ledgers: "view" } });
   });
 });
 
-describe("the rules of the grid", () => {
-  it("only the admin reads or changes it", async () => {
+describe("a page taken away and given back with bundles", () => {
+  let copy = 0;
+  it("a copy of the standard bundle without Receivables: the preview names the change; the API refuses on the next request", async () => {
+    const sup = await bundleId("Supervisor (standard)");
+    const c = await api("admin", "POST", "/auth/bundles", { name: "Supervisor, no receivables", copyFrom: sup });
+    expect(c.status, JSON.stringify(c.body)).toBe(200);
+    copy = c.body.id;
+    const areas = { ...(await access()).bundles.find((b: any) => b.id === copy).areas };
+    delete areas.receivables;
+    expect((await api("admin", "PATCH", `/auth/bundles/${copy}`, { areas })).status).toBe(200); // nobody uses it yet
+    const prev = await api("admin", "PUT", "/auth/roles/supervisor/bundles", { bundleIds: [copy], preview: true });
+    expect(prev.body.lines).toEqual(["Supervisor: Receivables and receipts edit → none"]);
+    expect((await api("supervisor", "GET", "/receivables/customers")).status).toBe(200);
+    expect((await api("admin", "PUT", "/auth/roles/supervisor/bundles", { bundleIds: [copy] })).status).toBe(200);
+    const r = await api("supervisor", "GET", "/receivables/customers");
+    expect(r.status).toBe(403);
+    expect(r.body.error).toMatch(/supervisor.*Receivables and receipts.*Ask the admin/);
+    expect((await api("supervisor", "GET", "/auth/me")).body.access.receivables).toEqual({ view: false, edit: false });
+    expect((await api("accountant", "GET", "/receivables/customers")).status).toBe(200);
+  });
+  it("editing a bundle changes every role that uses it, and is versioned; restore brings an old version back as a new one", async () => {
+    const areas = { ...(await access()).bundles.find((b: any) => b.id === copy).areas, receivables: "view" };
+    const prev = await api("admin", "PATCH", `/auth/bundles/${copy}`, { areas, preview: true });
+    expect(prev.body.lines).toEqual(["Supervisor: Receivables and receipts none → view"]);
+    expect((await api("admin", "PATCH", `/auth/bundles/${copy}`, { areas })).status).toBe(200);
+    expect((await api("supervisor", "GET", "/receivables/customers")).status).toBe(200);
+    expect((await api("supervisor", "POST", "/receipts", {})).status).toBe(403); // view only
+    const vs = (await api("admin", "GET", `/auth/bundles/${copy}/versions`)).body;
+    expect(vs.map((v: any) => v.version)).toEqual([3, 2, 1]);
+    expect((await api("admin", "POST", `/auth/bundles/${copy}/restore`, { version: 2 })).status).toBe(200);
+    expect((await api("supervisor", "GET", "/receivables/customers")).status).toBe(403);
+    expect((await api("admin", "GET", `/auth/bundles/${copy}/versions`)).body[0].version).toBe(4);
+  });
+  it("a bundle in use cannot be deleted; back to the standard bundle; then it can", async () => {
+    expect((await api("admin", "DELETE", `/auth/bundles/${copy}`)).body.error).toMatch(/Still given to Supervisor/);
+    await api("admin", "PUT", "/auth/roles/supervisor/bundles", { bundleIds: [await bundleId("Supervisor (standard)")] });
+    expect((await api("supervisor", "GET", "/receivables/customers")).status).toBe(200);
+    expect((await api("admin", "DELETE", `/auth/bundles/${copy}`)).status).toBe(200);
+  });
+  it("two bundles add up: staff with their standard bundle and an Expenses (view) bundle open Expenses but cannot add one", async () => {
+    expect((await api("staff", "GET", "/expenses")).status).toBe(403);
+    const b = await api("admin", "POST", "/auth/bundles", { name: "Expenses (read)", areas: { expenses: "view" } });
+    await api("admin", "PUT", "/auth/roles/staff/bundles", { bundleIds: [await bundleId("Staff (standard)"), b.body.id] });
+    expect((await api("staff", "GET", "/expenses")).status).toBe(200);
+    expect((await api("staff", "POST", "/expenses", {})).status).toBe(403);
+    expect((await api("staff", "GET", "/inventory")).status).toBe(200); // still from the standard bundle
+    await api("admin", "PUT", "/auth/roles/staff/bundles", { bundleIds: [await bundleId("Staff (standard)")] });
+  });
+});
+
+describe("recommendations and separation of duties", () => {
+  it("a role given Expenses is told the page also reads Chart of Accounts; one click adds it to the role's extra bundle", async () => {
+    const b = await api("admin", "POST", "/auth/bundles", { name: "Expenses (full)", areas: { expenses: "edit" } });
+    await api("admin", "PUT", "/auth/roles/staff/bundles", { bundleIds: [await bundleId("Staff (standard)"), b.body.id] });
+    const recs = (await access()).roles.staff.recommendations;
+    expect(recs).toContainEqual(expect.objectContaining({ area: "accounts", level: "view", forArea: "expenses", page: "/expenses", routes: ["GET /gl/tds-types"] }));
+    expect((await api("staff", "GET", "/gl/tds-types")).status).toBe(403);
+    expect((await api("admin", "POST", "/auth/roles/staff/add-area", { area: "accounts", level: "view" })).status).toBe(200);
+    expect((await api("staff", "GET", "/gl/tds-types")).status).toBe(200);
+    expect((await access()).roles.staff.recommendations.some((r: any) => r.area === "accounts" && r.forArea === "expenses")).toBe(false);
+    expect((await access()).bundles.find((x: any) => x.name === "Staff (extra)")).toMatchObject({ roles: ["staff"], areas: { accounts: "view" } });
+  });
+  it("reception is never recommended a page its fixed confinement would block; adding one is refused", async () => {
+    expect((await access()).roles.reception.recommendations.every((r: any) => r.area.startsWith("hotel_") || ["housekeeping", "usd_rate", "sulimha_registers"].includes(r.area))).toBe(true);
+    expect((await api("admin", "POST", "/auth/roles/reception/add-area", { area: "receivables", level: "view" })).body.error).toMatch(/only on its own screens/);
+  });
+  it("a separation-of-duty pair needs a confirmation, which is written to the audit log", async () => {
+    const b = await api("admin", "POST", "/auth/bundles", { name: "Buyer", areas: { purchases: "edit", suppliers: "edit" } });
+    const ids = [await bundleId("Supervisor (standard)"), b.body.id];
+    const r = await api("admin", "PUT", "/auth/roles/supervisor/bundles", { bundleIds: ids });
+    expect(r.status).toBe(409);
+    expect(r.body.warnings[0]).toMatch(/Supervisor: Purchase bills.*Suppliers.*add a supplier and enter/);
+    expect((await api("admin", "PUT", "/auth/roles/supervisor/bundles", { bundleIds: ids, confirmWarnings: true })).status).toBe(200);
+    expect((await q("SELECT detail FROM audit_log WHERE detail LIKE 'confirmed despite separation of duties%'")).length).toBe(1);
+    await api("admin", "PUT", "/auth/roles/supervisor/bundles", { bundleIds: [ids[0]] });
+  });
+});
+
+describe("the rules", () => {
+  it("only the admin reads or changes bundles; the admin row and the fixed rules are not in them", async () => {
     expect((await api("accountant", "GET", "/auth/access")).status).toBe(403);
-    expect((await api("supervisor", "PATCH", "/auth/access", { changes: [{ role: "staff", area: "expenses", view: true }] })).status).toBe(403);
-    const g = await api("admin", "GET", "/auth/access");
-    expect(g.status).toBe(200);
-    expect(g.body.roles.admin).toBeUndefined();
-    expect(g.body.roles.supervisor.pos).toMatchObject({ view: true, edit: true, changed: false });
-    expect(g.body.fixed.join(" ")).toMatch(/Salaries/);
+    expect((await api("supervisor", "POST", "/auth/bundles", { name: "x" })).status).toBe(403);
+    expect((await api("supervisor", "PUT", "/auth/roles/staff/bundles", { bundleIds: [] })).status).toBe(403);
+    expect((await api("admin", "PUT", "/auth/roles/admin/bundles", { bundleIds: [] })).status).toBe(400);
+    expect((await api("admin", "POST", "/auth/bundles", { name: "Pay", areas: { payroll: "view" } })).body.error).toMatch(/fixed rules are not in bundles/);
+    const all = await api("admin", "POST", "/auth/bundles", { name: "Everything in the grid", areas: Object.fromEntries((await access()).areas.map((a: any) => [a.key, a.levels.includes("edit") ? "edit" : "view"])) });
+    await api("admin", "PUT", "/auth/roles/staff/bundles", { bundleIds: [all.body.id], confirmWarnings: true });
+    expect((await api("staff", "GET", "/payroll/employees")).status).toBe(403); // salaries stay the admin's and the accountant's
+    expect((await api("staff", "POST", "/gl/months/2083/9/reopen", {})).status).toBe(403); // month reopen is fixed
+    await api("admin", "PUT", "/auth/roles/staff/bundles", { bundleIds: [await bundleId("Staff (standard)")] });
   });
-  it("the admin row and the fixed rules cannot be changed", async () => {
-    expect((await api("admin", "PATCH", "/auth/access", { changes: [{ role: "admin", area: "pos", view: false }] })).status).toBe(400);
-    const pay = await api("admin", "PATCH", "/auth/access", { changes: [{ role: "staff", area: "payroll", view: true }] });
-    expect(pay.status).toBe(400);
-    expect(pay.body.error).toMatch(/fixed rules are not in the grid/);
-    await expect(ctx.client.exec("INSERT INTO role_area_access (role, area, can_view, can_edit, updated_by) VALUES ('admin', 'pos', false, false, 'x')")).rejects.toThrow();
-    // payroll stays the admin's and the accountant's, whatever the grid says about other areas
-    await api("admin", "PATCH", "/auth/access", { changes: [{ role: "supervisor", area: "accounts", view: true, edit: true }] });
-    expect((await api("supervisor", "GET", "/payroll/employees")).status).toBe(403);
-    expect((await api("supervisor", "POST", "/gl/months/2083/9/reopen", {})).status).toBe(403); // month reopen is fixed
-    await api("admin", "PATCH", "/auth/access", { changes: [{ role: "supervisor", area: "accounts", reset: true }] });
-  });
-  it("edit includes view; a view-only area cannot be given edit", async () => {
-    const r = await api("admin", "PATCH", "/auth/access", { changes: [{ role: "staff", area: "settlements", view: false, edit: true }, { role: "staff", area: "reports", view: true, edit: true }] });
-    expect(r.status).toBe(200);
-    expect(await q("SELECT role, area, can_view, can_edit FROM role_area_access ORDER BY area")).toEqual([
-      { role: "staff", area: "reports", can_view: true, can_edit: false }, { role: "staff", area: "settlements", can_view: true, can_edit: true }]);
-    await expect(ctx.client.exec("UPDATE role_area_access SET can_view = false WHERE area = 'settlements'")).rejects.toThrow();
-    await api("admin", "PATCH", "/auth/access", { changes: [{ role: "staff", area: "settlements", reset: true }, { role: "staff", area: "reports", reset: true }] });
-  });
-  it("every change is a line in audit_log", async () => {
-    const lines = (await q("SELECT username, action, detail FROM audit_log WHERE action = 'page access changed' ORDER BY id")).map(r => r.detail);
-    expect(lines[0]).toBe("supervisor: Receivables and receipts edit -> none");
-    expect(lines).toContain("staff: Expenses none -> view");
-  });
-  it("housekeeping stays on its screen even if the grid gives it more", async () => {
-    await api("admin", "PATCH", "/auth/access", { changes: [{ role: "housekeeping", area: "dashboard", view: true }] });
+  it("at most 10 bundles per role; housekeeping stays on its screen whatever its bundles say", async () => {
+    const ids: number[] = [];
+    for (let i = 0; i < 11; i++) ids.push((await api("admin", "POST", "/auth/bundles", { name: `small ${i}`, areas: { dashboard: "view" } })).body.id);
+    expect((await api("admin", "PUT", "/auth/roles/staff/bundles", { bundleIds: ids })).body.error).toMatch(/at most 10/);
+    await api("admin", "PUT", "/auth/roles/housekeeping/bundles", { bundleIds: [ids[0], await bundleId("Housekeeping (standard)")] });
     expect((await api("housekeeping", "GET", "/dashboard/stats")).status).toBe(403);
     expect((await api("housekeeping", "GET", "/hotel/housekeeping")).status).toBe(200);
+  });
+  it("every change is in the audit log", async () => {
+    const lines = (await q("SELECT detail FROM audit_log WHERE action = 'page access changed' ORDER BY id")).map(r => r.detail);
+    expect(lines).toContain('bundle "Supervisor, no receivables" created as a copy of "Supervisor (standard)"');
+    expect(lines).toContain("Supervisor: Receivables and receipts edit → none");
+    expect(lines).toContain('Staff (extra): Chart of Accounts, journals, posting view added (suggested)');
+  });
+});
+
+describe("a role adjusted in the old grid (before bundles)", () => {
+  it("gets a '<Role> (custom)' bundle with exactly its access then, on start-up", async () => {
+    const { clearAccessCache } = await import("../lib/access");
+    await ctx.client.exec("DELETE FROM role_bundles WHERE role = 'accountant'");
+    await ctx.client.exec("INSERT INTO role_area_access (role, area, can_view, can_edit, updated_by) VALUES ('accountant', 'reports', false, false, 'old grid')");
+    const mod: any = await import("../lib/access");
+    mod.__resetConversionForTests?.();
+    clearAccessCache();
+    expect((await api("accountant", "GET", "/reports/day-book?month=2083-09")).status).toBe(403);
+    expect((await api("accountant", "GET", "/expenses")).status).toBe(200);
+    expect((await q("SELECT b.name FROM role_bundles rb JOIN access_bundles b ON b.id = rb.bundle_id WHERE role = 'accountant'"))).toEqual([{ name: "Accountant (custom)" }]);
   });
 });

@@ -43,7 +43,8 @@ export async function apiJson(path: string, method = "GET", body?: unknown) {
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const data = await r.json().catch(() => null);
-  if (!r.ok) throw { status: r.status, error: data?.error ?? "Request failed" };
+  // the server's extra fields (e.g. warnings) come along with the message
+  if (!r.ok) throw { ...(data ?? {}), status: r.status, error: data?.error ?? "Request failed" };
   return data;
 }
 

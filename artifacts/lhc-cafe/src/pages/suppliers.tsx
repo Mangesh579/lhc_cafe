@@ -1,5 +1,6 @@
 // Suppliers, their ledgers, purchase bills, ingredient links and price history.
 // Amounts are shown to the admin and the accountant only; supervisors and the kitchen/drink heads see suppliers and links.
+import { useAccess } from "@/lib/access";
 import { useState, useEffect, useCallback } from "react";
 import { useLocation, useSearch } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
@@ -30,7 +31,8 @@ export default function Suppliers() {
   const [, setLocation] = useLocation();
   const search = useSearch();
   const role = (user?.role as string | undefined) ?? "";
-  const canView = ["admin", "accountant", "supervisor", "head_chef", "head_barista"].includes(role);
+  const { can } = useAccess(); // page access: the role's bundles
+  const canView = can("suppliers") || can("purchases");
   const fin = role === "admin" || role === "accountant";
 
   const [tab, setTab] = useState("suppliers");

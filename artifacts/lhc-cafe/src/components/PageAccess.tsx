@@ -1,125 +1,194 @@
-// Users > Page access (owner, 2026-12-02): per role, which areas can be viewed and edited. The admin's row is fixed (the
-// admin always has everything); the fixed rules are listed below the grid. A desktop sees every role at once; a phone picks
-// one role at a time. Saving shows the list of changes first; each change goes to the audit log and applies on the user's
-// next request.
-import { useState, useEffect, useMemo, Fragment } from "react";
+// Users > Page access (owner, 2026-12-02; research: docs/research/access-bundles.md). Roles are given bundles of page
+// permissions, like AWS managed policies: a role has the highest level any of its bundles gives. Built-in bundles follow
+// the app (copy one to change it); the admin's own bundles keep every version. Each save first shows what changes for
+// each role, and asks to confirm a separation-of-duty warning. Suggestions come from what each page's screens use.
+import { useState, useEffect, useMemo } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { apiJson } from "@/lib/expenseApi";
 
-type Cell = { view: boolean; edit: boolean; default: { view: boolean; edit: boolean }; changed: boolean };
 type Area = { key: string; label: string; group: string; levels: ("view" | "edit")[]; hint?: string };
-const ROLE_LABEL: Record<string, string> = { accountant: "Accountant", supervisor: "Supervisor", staff: "Staff", head_chef: "Head chef", head_barista: "Head barista", reception: "Reception", housekeeping: "Housekeeping" };
-const word = (c: { view: boolean; edit: boolean }) => (c.edit ? "edit" : c.view ? "view" : "none");
+type Bundle = { id: number; name: string; description: string | null; builtIn: boolean; areas: Record<string, "view" | "edit">; version: number; basedOn: string | null; basedOnChanged: boolean; roles: string[] };
+type RoleInfo = { label: string; bundleIds: number[]; access: Record<string, { view: boolean; edit: boolean }>; source: Record<string, string[]>; confined: string[] | null;
+  recommendations: { area: string; level: "view" | "edit"; forArea: string; page: string; routes: string[]; label: string; forLabel: string }[]; warnings: string[] };
+type Data = { areas: Area[]; bundles: Bundle[]; roles: Record<string, RoleInfo>; fixed: string[]; perRole: number };
+type Preview = { title: string; lines: string[]; warnings: string[]; run: (confirm: boolean) => Promise<unknown> };
+const SELECT = "h-10 w-full rounded-md border border-input bg-background px-2 text-sm";
+const levelWord = (x?: { view: boolean; edit: boolean }) => (x?.edit ? "Edit" : x?.view ? "View" : "—");
 
 export function PageAccess() {
   const { toast } = useToast();
-  const [data, setData] = useState<{ areas: Area[]; roles: Record<string, Record<string, Cell>>; fixed: string[] } | null>(null);
-  const [draft, setDraft] = useState<Record<string, Record<string, { view: boolean; edit: boolean }>>>({});
-  const [phoneRole, setPhoneRole] = useState("supervisor");
-  const [confirm, setConfirm] = useState<{ changes: any[]; lines: string[] } | null>(null);
+  const [data, setData] = useState<Data | null>(null);
+  const [view, setView] = useState<"roles" | "bundles">("roles");
+  const [role, setRole] = useState("supervisor");
+  const [draftIds, setDraftIds] = useState<number[] | null>(null); // the role's bundles being changed
+  const [addId, setAddId] = useState("");
+  const [editing, setEditing] = useState<{ id: number | null; name: string; description: string; areas: Record<string, string>; builtIn: boolean } | null>(null);
+  const [versions, setVersions] = useState<any[] | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [confirmSod, setConfirmSod] = useState(false);
   const [busy, setBusy] = useState(false);
-  const load = () => apiJson("/auth/access").then((d: any) => {
-    setData(d);
-    setDraft(Object.fromEntries(Object.entries(d.roles).map(([r, cells]: any) => [r, Object.fromEntries(Object.entries(cells).map(([a, c]: any) => [a, { view: c.view, edit: c.edit }]))])));
-  }).catch((e: any) => toast({ title: "Could not load page access", description: e?.error, variant: "destructive" }));
+  const load = () => apiJson("/auth/access").then(setData).catch((e: any) => toast({ title: "Could not load page access", description: e?.error, variant: "destructive" }));
   useEffect(() => { load(); }, []);
-  const roles = data ? Object.keys(data.roles) : [];
+  useEffect(() => { setDraftIds(null); setAddId(""); }, [role]);
   const groups = useMemo(() => data ? [...new Set(data.areas.map(a => a.group))] : [], [data]);
   if (!data) return <p className="text-sm text-muted-foreground py-6">Loading…</p>;
+  const r = data.roles[role];
+  const ids = draftIds ?? r.bundleIds;
+  const bundle = (id: number) => data.bundles.find(b => b.id === id);
+  const fail = (e: any) => toast({ title: "Not saved", description: e?.error, variant: "destructive" });
 
-  const set = (role: string, area: Area, level: "view" | "edit", on: boolean) => setDraft(d => {
-    const cur = d[role][area.key];
-    const next = level === "edit" ? { view: on ? true : cur.view, edit: on } : { view: on, edit: on ? cur.edit : false };
-    return { ...d, [role]: { ...d[role], [area.key]: next } };
-  });
-  const resetCell = (role: string, area: Area) => setDraft(d => ({ ...d, [role]: { ...d[role], [area.key]: { ...data.roles[role][area.key].default } } }));
-  const diff = () => {
-    const changes: any[] = [], lines: string[] = [];
-    for (const role of roles) for (const a of data.areas) {
-      const was = data.roles[role][a.key], now = draft[role][a.key];
-      if (was.view === now.view && was.edit === now.edit) continue;
-      const isDefault = now.view === was.default.view && now.edit === was.default.edit;
-      changes.push(isDefault ? { role, area: a.key, reset: true } : { role, area: a.key, view: now.view, edit: now.edit });
-      lines.push(`${ROLE_LABEL[role] ?? role}: ${a.label}: ${word(was)} → ${word(now)}${isDefault ? " (the default)" : ""}`);
-    }
-    return { changes, lines };
+  // runs a change: preview first (what changes for each role, separation-of-duty warnings), then save on confirm
+  const withPreview = async (title: string, path: string, method: string, body: any) => {
+    try {
+      const p = await apiJson(path, method, { ...body, preview: true });
+      setConfirmSod(false);
+      setPreview({ title, lines: p.lines ?? [], warnings: p.warnings ?? [], run: (confirm: boolean) => apiJson(path, method, { ...body, confirmWarnings: confirm }) });
+    } catch (e: any) { fail(e); }
   };
-  const save = async () => {
-    if (!confirm) return;
+  const runPreview = async () => {
+    if (!preview) return;
     setBusy(true);
-    try { const r = await apiJson("/auth/access", "PATCH", { changes: confirm.changes }); toast({ title: `Saved ${r.changed} change${r.changed === 1 ? "" : "s"}`, description: "It applies on each user's next action." }); setConfirm(null); await load(); }
-    catch (e: any) { toast({ title: "Not saved", description: e?.error, variant: "destructive" }); }
-    finally { setBusy(false); }
+    try { await preview.run(confirmSod); toast({ title: "Saved", description: "It applies on each user's next action." }); setPreview(null); setDraftIds(null); setEditing(null); setVersions(null); await load(); }
+    catch (e: any) { fail(e); } finally { setBusy(false); }
   };
-  const pending = diff();
-  const box = (role: string, a: Area, level: "view" | "edit") => {
-    if (!a.levels.includes(level)) return <span className="inline-block w-5 text-center text-muted-foreground/50" aria-hidden="true">·</span>;
-    const c = draft[role][a.key];
-    return <input type="checkbox" className="h-5 w-5 align-middle accent-[hsl(var(--primary))]" aria-label={`${ROLE_LABEL[role] ?? role}: ${a.label}, ${level}`} checked={c[level]} onChange={e => set(role, a, level, e.target.checked)} />;
+  const addRecommended = async (area: string, level: string) => {
+    try { await apiJson(`/auth/roles/${role}/add-area`, "POST", { area, level }); toast({ title: `Added to ${r.label} (extra)` }); await load(); }
+    catch (e: any) {
+      if (e?.warnings?.length && confirm(`Separation of duties:\n${e.warnings.join("\n")}\n\nAdd anyway? (It is written to the audit log.)`)) {
+        try { await apiJson(`/auth/roles/${role}/add-area`, "POST", { area, level, confirmWarnings: true }); await load(); } catch (e2) { fail(e2); }
+      } else if (!e?.warnings) fail(e);
+    }
   };
-  const marked = (role: string, a: Area) => { const c = draft[role][a.key], d = data.roles[role][a.key].default; return c.view !== d.view || c.edit !== d.edit; };
+  const openBundle = async (b: Bundle | null) => {
+    setVersions(null);
+    setEditing(b ? { id: b.id, name: b.name, description: b.description ?? "", areas: { ...b.areas }, builtIn: b.builtIn } : { id: null, name: "", description: "", areas: {}, builtIn: false });
+    if (b && !b.builtIn) apiJson(`/auth/bundles/${b.id}/versions`).then(setVersions).catch(() => setVersions([]));
+  };
+  const copyBundle = async (b: Bundle) => {
+    const name = window.prompt(`Name of the copy of "${b.name}":`, `${b.name.replace(/ \(standard\)$/, "")} (our copy)`);
+    if (!name?.trim()) return;
+    try { const c = await apiJson("/auth/bundles", "POST", { name: name.trim(), copyFrom: b.id }); await load(); toast({ title: "Copy made", description: "Change it, then give it to the roles that need it." }); const nb = (await apiJson("/auth/access")).bundles.find((x: Bundle) => x.id === c.id); if (nb) openBundle(nb); }
+    catch (e) { fail(e); }
+  };
+  const saveBundle = async () => {
+    if (!editing) return;
+    const areas = Object.fromEntries(Object.entries(editing.areas).filter(([, v]) => v === "view" || v === "edit"));
+    if (editing.id == null) {
+      try { await apiJson("/auth/bundles", "POST", { name: editing.name, description: editing.description, areas }); toast({ title: "Bundle made", description: "Give it to a role on the Roles view." }); setEditing(null); await load(); }
+      catch (e) { fail(e); }
+      return;
+    }
+    withPreview(`Save "${editing.name}"`, `/auth/bundles/${editing.id}`, "PATCH", { name: editing.name, description: editing.description, areas });
+  };
 
   return (
     <div className="space-y-4 mt-3">
-      <p className="text-sm text-muted-foreground">Tick <strong>View</strong> to let a role open a page and <strong>Edit</strong> to let it change things there (Edit includes View). The admin always has everything. A shaded cell differs from the starting access. Changes apply on each user's next action and are written to the audit log.</p>
+      <p className="text-sm text-muted-foreground">Give each role one or more <strong>bundles</strong> of pages. A role can do what any of its bundles allows (Edit includes View); the admin always has everything. Built-in bundles follow the app; make a copy to change one. Every change shows its effect first, applies on each user's next action and is written to the audit log.</p>
+      <div className="flex gap-1.5" role="tablist">{([["roles", "Roles"], ["bundles", "Bundles"]] as const).map(([v, l]) =>
+        <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)} className={`rounded-md border px-3 py-1.5 text-sm ${view === v ? "bg-primary text-primary-foreground border-primary" : "bg-background"}`}>{l}</button>)}</div>
 
-      {/* desktop: every role at once */}
-      <Card className="hidden md:block"><CardContent className="p-0 overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-muted/50 text-xs text-muted-foreground"><tr>
-            <th className="px-3 py-2 text-left sticky left-0 bg-muted">Area</th><th className="px-2 py-2 text-center">Admin</th>
-            {roles.map(r => <th key={r} className="px-2 py-2 text-center whitespace-nowrap">{ROLE_LABEL[r] ?? r}<span className="block font-normal">View · Edit</span></th>)}
-          </tr></thead>
-          <tbody>
-            {groups.map(g => <Fragment key={g}>
-              <tr className="bg-muted/30"><td colSpan={roles.length + 2} className="px-3 py-1.5 text-xs font-semibold uppercase text-muted-foreground">{g}</td></tr>
-              {data.areas.filter(a => a.group === g).map(a => <tr key={a.key} className="border-t">
-                <td className="px-3 py-1.5 sticky left-0 bg-card min-w-[14rem]">{a.label}{a.hint && <span className="block text-xs text-muted-foreground">{a.hint}</span>}</td>
-                <td className="px-2 py-1.5 text-center text-muted-foreground">✓</td>
-                {roles.map(r => <td key={r} className={`px-2 py-1.5 text-center whitespace-nowrap ${marked(r, a) ? "bg-amber-100 dark:bg-amber-900/40" : ""}`}>
-                  {box(r, a, "view")} {box(r, a, "edit")}
-                  {marked(r, a) && <button className="block mx-auto text-[11px] underline text-muted-foreground" onClick={() => resetCell(r, a)}>default</button>}
-                </td>)}
-              </tr>)}
-            </Fragment>)}
-          </tbody>
-        </table>
-      </CardContent></Card>
+      {view === "roles" && <div className="space-y-3">
+        <div className="flex flex-wrap gap-1.5" aria-label="Role">{Object.entries(data.roles).map(([k, x]) =>
+          <button key={k} onClick={() => setRole(k)} aria-pressed={role === k} className={`rounded-full border px-3 py-1.5 text-sm ${role === k ? "bg-foreground text-background" : "bg-background"}`}>{x.label}</button>)}</div>
 
-      {/* phone: one role at a time */}
-      <div className="md:hidden space-y-3">
-        <label className="block text-sm space-y-1"><span className="font-medium">Role</span>
-          <select className="h-10 w-full rounded-md border border-input bg-background px-2" value={phoneRole} onChange={e => setPhoneRole(e.target.value)}>
-            {roles.map(r => <option key={r} value={r}>{ROLE_LABEL[r] ?? r}</option>)}
-          </select></label>
-        {groups.map(g => <Card key={g}><CardContent className="p-0">
-          <p className="px-3 pt-2 pb-1 text-xs font-semibold uppercase text-muted-foreground">{g}</p>
-          <ul className="divide-y">{data.areas.filter(a => a.group === g).map(a => <li key={a.key} className={`px-3 py-2 flex items-center gap-3 ${marked(phoneRole, a) ? "bg-amber-100 dark:bg-amber-900/40" : ""}`}>
-            <span className="flex-1 text-sm">{a.label}{marked(phoneRole, a) && <button className="ml-2 text-xs underline text-muted-foreground" onClick={() => resetCell(phoneRole, a)}>default</button>}</span>
-            {a.levels.includes("view") && <label className="flex items-center gap-1 text-xs">{box(phoneRole, a, "view")}View</label>}
-            {a.levels.includes("edit") && <label className="flex items-center gap-1 text-xs">{box(phoneRole, a, "edit")}Edit</label>}
-          </li>)}</ul>
-        </CardContent></Card>)}
-      </div>
+        <Card><CardContent className="p-4 space-y-3">
+          <p className="font-semibold">{r.label}: bundles</p>
+          {r.confined && <p className="text-xs text-muted-foreground">{r.label} works only on its hotel screens (a fixed rule): other pages would not open for it even if a bundle gives them.</p>}
+          <div className="flex flex-wrap gap-2">{ids.map(id => <span key={id} className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm">{bundle(id)?.name}{bundle(id)?.builtIn && <Badge variant="secondary" className="ml-1">built-in</Badge>}
+            <button aria-label={`Take ${bundle(id)?.name} off ${r.label}`} className="ml-1 text-muted-foreground hover:text-foreground" onClick={() => setDraftIds(ids.filter(x => x !== id))}>✕</button></span>)}
+            {!ids.length && <span className="text-sm text-amber-700">No bundle: {r.label} can open nothing but Settings.</span>}</div>
+          <div className="grid grid-cols-[1fr_auto] gap-2 max-w-lg">
+            <select aria-label="Bundle to add" className={SELECT} value={addId} onChange={e => setAddId(e.target.value)}>
+              <option value="">Add a bundle…</option>{data.bundles.filter(b => !ids.includes(b.id)).map(b => <option key={b.id} value={b.id}>{b.name}{b.builtIn ? " (built-in)" : ""}</option>)}
+            </select>
+            <Button variant="outline" disabled={!addId || ids.length >= data.perRole} onClick={() => { setDraftIds([...ids, Number(addId)]); setAddId(""); }}>Add</Button>
+          </div>
+          {draftIds && <div className="flex gap-2">
+            <Button onClick={() => withPreview(`${r.label}'s bundles`, `/auth/roles/${role}/bundles`, "PUT", { bundleIds: draftIds })}>Review and save</Button>
+            <Button variant="outline" onClick={() => setDraftIds(null)}>Undo</Button></div>}
+        </CardContent></Card>
 
-      <div className="sticky bottom-0 bg-background/95 py-2 flex flex-wrap items-center gap-2 border-t">
-        <Button disabled={!pending.changes.length} onClick={() => setConfirm(pending)}>Save {pending.changes.length ? `${pending.changes.length} change${pending.changes.length === 1 ? "" : "s"}` : ""}</Button>
-        <Button variant="outline" disabled={!pending.changes.length} onClick={load}>Undo</Button>
-      </div>
+        {r.recommendations.length > 0 && <Card className="border-amber-300"><CardContent className="p-4 space-y-2">
+          <p className="font-semibold">Suggested for {r.label}</p>
+          <p className="text-xs text-muted-foreground">These pages are used by screens {r.label} already has. Without them, part of those screens will not load.</p>
+          <ul className="divide-y">{r.recommendations.map(x => <li key={`${x.area}-${x.level}-${x.forArea}`} className="py-2 flex flex-wrap items-center gap-2 text-sm">
+            <span className="flex-1 min-w-[12rem]"><strong>{x.label}</strong> ({x.level}) <span className="text-muted-foreground">— used by {x.forLabel} ({x.page})</span></span>
+            <Button size="sm" variant="outline" onClick={() => addRecommended(x.area, x.level)}>Add</Button></li>)}</ul>
+        </CardContent></Card>}
+        {r.warnings.length > 0 && <Card className="border-red-300"><CardContent className="p-4 space-y-1"><p className="font-semibold text-sm">Separation of duties</p>
+          <ul className="list-disc pl-5 text-sm">{r.warnings.map(w => <li key={w}>{w}</li>)}</ul></CardContent></Card>}
+
+        <Card><CardContent className="p-0">
+          <p className="px-4 pt-3 pb-1 font-semibold">{r.label} can (from its bundles)</p>
+          <table className="w-full text-sm"><tbody>{groups.map(g => [
+            <tr key={g} className="bg-muted/30"><td colSpan={3} className="px-4 py-1 text-xs font-semibold uppercase text-muted-foreground">{g}</td></tr>,
+            ...data.areas.filter(a => a.group === g).map(a => <tr key={a.key} className="border-t">
+              <td className="px-4 py-1.5">{a.label}</td>
+              <td className={`px-2 py-1.5 whitespace-nowrap ${r.access[a.key]?.view ? "font-medium" : "text-muted-foreground"}`}>{levelWord(r.access[a.key])}</td>
+              <td className="px-4 py-1.5 text-xs text-muted-foreground">{(r.source[a.key] ?? []).join(", ")}</td></tr>)])}</tbody></table>
+        </CardContent></Card>
+      </div>}
+
+      {view === "bundles" && <div className="space-y-3">
+        <Button onClick={() => openBundle(null)}>New bundle</Button>
+        <Card><CardContent className="p-0"><ul className="divide-y">{data.bundles.map(b => <li key={b.id} className="px-4 py-2.5 flex flex-wrap items-center gap-2">
+          <div className="flex-1 min-w-[12rem]">
+            <p className="font-medium">{b.name} {b.builtIn && <Badge variant="secondary">built-in</Badge>}</p>
+            <p className="text-xs text-muted-foreground">{Object.keys(b.areas).length} page{Object.keys(b.areas).length === 1 ? "" : "s"} · {b.roles.length ? `given to ${b.roles.map(x => data.roles[x]?.label).join(", ")}` : "not given to any role"}{b.builtIn ? "" : ` · version ${b.version}`}</p>
+            {b.basedOnChanged && <p className="text-xs text-amber-700">The built-in bundle it was copied from has changed since. Compare and update the copy if needed.</p>}
+          </div>
+          <Button size="sm" variant="outline" onClick={() => openBundle(b)}>{b.builtIn ? "View" : "Edit"}</Button>
+          <Button size="sm" variant="outline" onClick={() => copyBundle(b)}>Make a copy</Button>
+        </li>)}</ul></CardContent></Card>
+      </div>}
 
       <Card><CardContent className="p-4 space-y-1.5">
-        <p className="font-semibold text-sm">Fixed in the app (not in this grid)</p>
+        <p className="font-semibold text-sm">Fixed in the app (not in bundles)</p>
         <ul className="list-disc pl-5 text-sm text-muted-foreground space-y-0.5">{data.fixed.map(f => <li key={f}>{f}</li>)}</ul>
       </CardContent></Card>
 
-      <Dialog open={!!confirm} onOpenChange={o => !o && setConfirm(null)}>
+      <Dialog open={!!editing} onOpenChange={o => !o && setEditing(null)}>
+        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>{editing?.id == null ? "New bundle" : editing.builtIn ? editing.name : `Edit ${editing.name}`}</DialogTitle></DialogHeader>
+          {editing && <div className="space-y-3">
+            {editing.builtIn ? <p className="text-sm text-muted-foreground">Built in: it follows the app and cannot be changed. Make a copy to change it.</p> : <>
+              <div className="space-y-1"><Label>Name *</Label><Input value={editing.name} onChange={e => setEditing({ ...editing, name: e.target.value })} placeholder="e.g. Cashier, Night reception, Bookkeeping" /></div>
+              <div className="space-y-1"><Label>What it is for</Label><Input value={editing.description} onChange={e => setEditing({ ...editing, description: e.target.value })} /></div></>}
+            {groups.map(g => <div key={g} className="rounded-md border">
+              <p className="px-3 pt-2 pb-1 text-xs font-semibold uppercase text-muted-foreground">{g}</p>
+              <ul className="divide-y">{data.areas.filter(a => a.group === g).map(a => <li key={a.key} className="px-3 py-1.5 flex items-center gap-2">
+                <span className="flex-1 text-sm">{a.label}{a.hint && <span className="block text-xs text-muted-foreground">{a.hint}</span>}</span>
+                <select aria-label={`${a.label} in this bundle`} disabled={editing.builtIn} className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={editing.areas[a.key] ?? ""} onChange={e => setEditing({ ...editing, areas: { ...editing.areas, [a.key]: e.target.value } })}>
+                  <option value="">—</option>{a.levels.includes("view") && <option value="view">View</option>}{a.levels.includes("edit") && <option value="edit">Edit</option>}
+                </select></li>)}</ul></div>)}
+            {versions && versions.length > 0 && <details className="text-sm"><summary className="cursor-pointer font-medium">Versions ({versions.length})</summary>
+              <ul className="mt-1 space-y-1">{versions.map(v => <li key={v.id} className="flex flex-wrap items-center gap-2"><span>Version {v.version} · {new Date(v.savedAt).toLocaleString("en-GB")} · {v.savedBy} · {Object.keys(v.areas).length} pages</span>
+                {editing.id != null && v.version !== versions[0].version && <button className="underline text-xs" onClick={() => withPreview(`Restore version ${v.version}`, `/auth/bundles/${editing.id}/restore`, "POST", { version: v.version })}>Restore</button>}</li>)}</ul></details>}
+          </div>}
+          <DialogFooter className="flex-wrap gap-2 sm:justify-between">
+            {editing && !editing.builtIn && editing.id != null ? <Button variant="ghost" className="text-destructive" onClick={async () => { if (!confirm(`Delete "${editing.name}"?`)) return; try { await apiJson(`/auth/bundles/${editing.id}`, "DELETE"); setEditing(null); await load(); } catch (e) { fail(e); } }}>Delete</Button> : <span />}
+            <div className="flex gap-2"><Button variant="outline" onClick={() => setEditing(null)}>Close</Button>
+              {editing && !editing.builtIn && <Button disabled={!editing.name.trim()} onClick={saveBundle}>{editing.id == null ? "Make bundle" : "Review and save"}</Button>}</div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!preview} onOpenChange={o => !o && setPreview(null)}>
         <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Save these changes?</DialogTitle></DialogHeader>
-          <ul className="text-sm space-y-1 list-disc pl-5">{confirm?.lines.map(l => <li key={l}>{l}</li>)}</ul>
-          <DialogFooter><Button variant="outline" onClick={() => setConfirm(null)}>Cancel</Button><Button disabled={busy} onClick={save}>{busy ? "Saving…" : "Save"}</Button></DialogFooter>
+          <DialogHeader><DialogTitle>{preview?.title}: what changes</DialogTitle></DialogHeader>
+          {preview && <div className="space-y-3 text-sm">
+            {preview.lines.length ? <ul className="list-disc pl-5 space-y-0.5">{preview.lines.map(l => <li key={l}>{l}</li>)}</ul> : <p className="text-muted-foreground">No role's access changes.</p>}
+            {preview.warnings.length > 0 && <div className="rounded-md border border-red-300 p-3 space-y-2">
+              <p className="font-semibold">Separation of duties</p><ul className="list-disc pl-5">{preview.warnings.map(w => <li key={w}>{w}</li>)}</ul>
+              <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={confirmSod} onChange={e => setConfirmSod(e.target.checked)} /> I understand; save anyway (written to the audit log).</label></div>}
+          </div>}
+          <DialogFooter><Button variant="outline" onClick={() => setPreview(null)}>Cancel</Button><Button disabled={busy || (!!preview?.warnings.length && !confirmSod)} onClick={runPreview}>{busy ? "Saving…" : "Save"}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

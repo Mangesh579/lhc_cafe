@@ -17,7 +17,7 @@ vi.mock("@workspace/db", async (importOriginal) => {
 });
 vi.mock("resend", () => ({ Resend: class { emails = { send: async () => ({ id: "test" }) }; } }));
 
-import { usersTable, roleAreaAccessTable } from "@workspace/db";
+import { usersTable, accessBundlesTable, accessBundleAreasTable, roleBundlesTable } from "@workspace/db";
 import { freshDb } from "./pgliteDb";
 
 const dir = fileURLToPath(new URL("../../../../db/migrations/", import.meta.url));
@@ -103,23 +103,28 @@ describe("the access matrix", () => {
     expect(missing).toEqual([]);
   });
 
-  it("the grid really decides: every area opened to every role opens every area route; every area closed closes them all", async () => {
+  it("the bundles really decide: one bundle with every area opens every area route; an empty bundle closes them all", async () => {
     const { AREAS, GRID_ROLES, specOf, clearAccessCache } = await import("../lib/access");
     const CAFE = ["accountant", "supervisor", "staff", "head_chef", "head_barista"]; // reception and housekeeping stay confined to their screens
-    const set = async (on: boolean) => {
-      await ctx.client.exec("DELETE FROM role_area_access");
-      for (const role of GRID_ROLES) for (const a of AREAS)
-        await ctx.db.insert(roleAreaAccessTable).values({ role, area: a.key, canView: on, canEdit: on && a.levels.includes("edit"), updatedBy: "test" });
+    const saved = ((await ctx.client.query("SELECT role, bundle_id FROM role_bundles")) as any).rows as any[];
+    const give = async (areas: Record<string, string>) => {
+      await ctx.client.exec("DELETE FROM role_bundles");
+      const [b] = await ctx.db.insert(accessBundlesTable).values({ name: `test ${Object.keys(areas).length} ${Date.now()}`, createdBy: "test" }).returning();
+      const rows = Object.entries(areas).map(([area, level]) => ({ bundleId: b.id, area, level }));
+      if (rows.length) await ctx.db.insert(accessBundleAreasTable).values(rows);
+      for (const role of GRID_ROLES) await ctx.db.insert(roleBundlesTable).values({ role, bundleId: b.id, assignedBy: "test" });
       clearAccessCache();
     };
     const areaRoutes = (m: Record<string, string[]>) => Object.entries(m).filter(([k]) => { const s = specOf(k); return s && typeof s === "object"; });
-    await set(true);
+    await give(Object.fromEntries(AREAS.map(a => [a.key, a.levels.includes("edit") ? "edit" : "view"])));
     const open = await accessMatrix(CAFE);
     const stillRefused = areaRoutes(open).filter(([, refused]) => refused.length).map(([k, r]) => `${k} [${r.join(",")}]`);
-    await set(false);
+    await give({});
     const closed = await accessMatrix(CAFE);
     const stillOpen = areaRoutes(closed).filter(([, refused]) => refused.length < CAFE.length).map(([k, r]) => `${k} [${CAFE.filter(x => !r.includes(x)).join(",")} pass]`);
-    await ctx.client.exec("DELETE FROM role_area_access"); clearAccessCache();
+    await ctx.client.exec("DELETE FROM role_bundles");
+    for (const r of saved) await ctx.db.insert(roleBundlesTable).values({ role: r.role, bundleId: r.bundle_id, assignedBy: "test" });
+    clearAccessCache();
     expect(stillRefused).toEqual([]);
     expect(stillOpen).toEqual([]);
   }, 900000);

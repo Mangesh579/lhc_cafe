@@ -1,0 +1,479 @@
+{
+ "accounts": [
+  {
+   "page": "/chart-of-accounts",
+   "needs": [
+    "suppliers"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /suppliers"
+   ]
+  },
+  {
+   "page": "/chart-of-accounts",
+   "needs": [
+    "taxes"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /tax-payments"
+   ]
+  },
+  {
+   "page": "/chart-of-accounts",
+   "needs": [
+    "taxes"
+   ],
+   "level": "edit",
+   "routes": [
+    "POST /tax-payments"
+   ]
+  }
+ ],
+ "dashboard": [
+  {
+   "page": "/dashboard",
+   "needs": [
+    "inventory"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /inventory/requests"
+   ]
+  }
+ ],
+ "expenses": [
+  {
+   "page": "/expenses",
+   "needs": [
+    "accounts"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /gl/tds-types"
+   ]
+  }
+ ],
+ "hotel_desk": [
+  {
+   "page": "/hotel",
+   "needs": [
+    "receivables"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /receivables/invoices/:orderId"
+   ]
+  },
+  {
+   "page": "/hotel",
+   "needs": [
+    "receivables"
+   ],
+   "level": "edit",
+   "routes": [
+    "POST /receipts"
+   ]
+  }
+ ],
+ "hotel_money": [
+  {
+   "page": "/hotel",
+   "needs": [
+    "receivables"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /receivables/invoices/:orderId"
+   ]
+  },
+  {
+   "page": "/hotel",
+   "needs": [
+    "receivables"
+   ],
+   "level": "edit",
+   "routes": [
+    "POST /receipts"
+   ]
+  }
+ ],
+ "hotel_rooms": [
+  {
+   "page": "/hotel",
+   "needs": [
+    "receivables"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /receivables/invoices/:orderId"
+   ]
+  },
+  {
+   "page": "/hotel",
+   "needs": [
+    "receivables"
+   ],
+   "level": "edit",
+   "routes": [
+    "POST /receipts"
+   ]
+  }
+ ],
+ "hotel_setup": [
+  {
+   "page": "/hotel",
+   "needs": [
+    "receivables"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /receivables/invoices/:orderId"
+   ]
+  },
+  {
+   "page": "/hotel",
+   "needs": [
+    "receivables"
+   ],
+   "level": "edit",
+   "routes": [
+    "POST /receipts"
+   ]
+  }
+ ],
+ "housekeeping": [
+  {
+   "page": "/hotel",
+   "needs": [
+    "receivables"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /receivables/invoices/:orderId"
+   ]
+  },
+  {
+   "page": "/hotel",
+   "needs": [
+    "receivables"
+   ],
+   "level": "edit",
+   "routes": [
+    "POST /receipts"
+   ]
+  }
+ ],
+ "inventory": [
+  {
+   "page": "/inventory",
+   "needs": [
+    "suppliers"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /ingredient-suppliers/unmapped",
+    "GET /suppliers"
+   ]
+  }
+ ],
+ "loyalty": [
+  {
+   "page": "/loyalty",
+   "needs": [
+    "customer_records"
+   ],
+   "level": "edit",
+   "routes": [
+    "DELETE /loyalty/customers/:id",
+    "POST /loyalty/customers/:id/unarchive"
+   ]
+  }
+ ],
+ "order_log": [
+  {
+   "page": "/order-log",
+   "needs": [
+    "hotel_rooms",
+    "pos"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /stays/:id"
+   ]
+  },
+  {
+   "page": "/order-log",
+   "needs": [
+    "receivables"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /receivables/invoices/:orderId"
+   ]
+  }
+ ],
+ "owner": [
+  {
+   "page": "/owner",
+   "needs": [
+    "inventory"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /inventory"
+   ]
+  },
+  {
+   "page": "/owner",
+   "needs": [
+    "suppliers"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /suppliers"
+   ]
+  }
+ ],
+ "pos": [
+  {
+   "page": "/orders",
+   "needs": [
+    "receivables"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /receivables/invoices/:orderId"
+   ]
+  }
+ ],
+ "purchases": [
+  {
+   "page": "/purchases/new",
+   "needs": [
+    "inventory"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /inventory"
+   ]
+  },
+  {
+   "page": "/purchases/new",
+   "needs": [
+    "suppliers"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /suppliers"
+   ]
+  },
+  {
+   "page": "/suppliers",
+   "needs": [
+    "accounts"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /gl/tds-types"
+   ]
+  },
+  {
+   "page": "/suppliers",
+   "needs": [
+    "accounts"
+   ],
+   "level": "edit",
+   "routes": [
+    "POST /opening-bills"
+   ]
+  },
+  {
+   "page": "/suppliers",
+   "needs": [
+    "inventory"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /inventory"
+   ]
+  }
+ ],
+ "receivables": [
+  {
+   "page": "/receivables",
+   "needs": [
+    "accounts"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /gl/settings"
+   ]
+  },
+  {
+   "page": "/receivables",
+   "needs": [
+    "credit_control"
+   ],
+   "level": "edit",
+   "routes": [
+    "PATCH /receivables/customers/:id/pan",
+    "PATCH /receivables/customers/:id/terms",
+    "PATCH /receivables/receipts/:id/tds-reference",
+    "PATCH /receivables/settings"
+   ]
+  }
+ ],
+ "reports": [
+  {
+   "page": "/reports",
+   "needs": [
+    "accounts"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /gl/accounts",
+    "GET /gl/months"
+   ]
+  },
+  {
+   "page": "/reports",
+   "needs": [
+    "school"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /school/batches"
+   ]
+  },
+  {
+   "page": "/reports",
+   "needs": [
+    "school_reports"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /reports/advance-course-fees",
+    "GET /reports/batch-fees",
+    "GET /reports/fees-collected",
+    "GET /reports/fees-due"
+   ]
+  }
+ ],
+ "school": [
+  {
+   "page": "/school",
+   "needs": [
+    "pos",
+    "order_log"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /orders/:id/vat-preview"
+   ]
+  }
+ ],
+ "school_reports": [
+  {
+   "page": "/school",
+   "needs": [
+    "pos",
+    "order_log"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /orders/:id/vat-preview"
+   ]
+  }
+ ],
+ "school_setup": [
+  {
+   "page": "/school",
+   "needs": [
+    "pos",
+    "order_log"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /orders/:id/vat-preview"
+   ]
+  }
+ ],
+ "sulimha_registers": [
+  {
+   "page": "/hotel",
+   "needs": [
+    "receivables"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /receivables/invoices/:orderId"
+   ]
+  },
+  {
+   "page": "/hotel",
+   "needs": [
+    "receivables"
+   ],
+   "level": "edit",
+   "routes": [
+    "POST /receipts"
+   ]
+  }
+ ],
+ "suppliers": [
+  {
+   "page": "/suppliers",
+   "needs": [
+    "accounts"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /gl/tds-types"
+   ]
+  },
+  {
+   "page": "/suppliers",
+   "needs": [
+    "accounts"
+   ],
+   "level": "edit",
+   "routes": [
+    "POST /opening-bills"
+   ]
+  },
+  {
+   "page": "/suppliers",
+   "needs": [
+    "inventory"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /inventory"
+   ]
+  }
+ ],
+ "usd_rate": [
+  {
+   "page": "/hotel",
+   "needs": [
+    "receivables"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /receivables/invoices/:orderId"
+   ]
+  },
+  {
+   "page": "/hotel",
+   "needs": [
+    "receivables"
+   ],
+   "level": "edit",
+   "routes": [
+    "POST /receipts"
+   ]
+  }
+ ]
+}

@@ -1,6 +1,7 @@
 // Part 3f: the stay folio page (/stays/:id). The guest, the room, the dates and guests, notes, every order on the stay
 // (who added it and when, who settled it), the totals for LHC's money roles, the history, and Print bill (the guest's
 // extras for this stay). Reception sees the stay and its history without amounts, and may print the guest's bill.
+import { useAccess } from "@/lib/access";
 import { useState, useEffect, useCallback } from "react";
 import { useParams, Link } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
@@ -52,8 +53,9 @@ export default function StayFolio() {
   const [printing, setPrinting] = useState(false);
   const load = useCallback(() => apiJson(`/stays/${id}`).then(setF).catch((e: any) => setErr(e?.error ?? "Could not load the stay")), [id]);
   useEffect(() => { load(); }, [load]);
-  const canBill = ["admin", "accountant", "supervisor", "head_barista", "reception"].includes(role);
-  const canPay = ["admin", "accountant", "supervisor", "head_barista"].includes(role);
+  const { can } = useAccess(); // page access: the role's bundles
+  const canBill = can("hotel_desk") || can("receivables");
+  const canPay = can("receivables", "edit");
 
   const print = async () => {
     setPrinting(true);

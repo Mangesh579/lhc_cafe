@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { useAccess } from "@/lib/access";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,7 +26,7 @@ export default function CashDrawer() {
   const { user } = useAuth();
   const { toast } = useToast();
   const role = user?.role as string | undefined;
-  const allowed = ["admin", "supervisor", "head_barista", "accountant"].includes(role ?? "");
+  const allowed = useAccess().can("cash_drawer"); // page access: the role's bundles
   const [date, setDate] = useState(format(new Date(), "yyyy-MM-dd"));
   const [d, setD] = useState<any | null>(null);
   const [history, setHistory] = useState<any[]>([]);

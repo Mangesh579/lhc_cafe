@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { useAccess } from "@/lib/access";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,7 +26,7 @@ export default function Ledgers() {
   const { user } = useAuth();
   const { toast } = useToast();
   const role = user?.role as string | undefined;
-  const allowed = ["admin", "accountant", "supervisor"].includes(role ?? "");
+  const allowed = useAccess().can("ledgers"); // page access: the role's bundles
   const [from, setFrom] = useState(format(addDays(new Date(), -29), "yyyy-MM-dd"));
   const [to, setTo] = useState(format(new Date(), "yyyy-MM-dd"));
   const [mode, setMode] = useState("cash");
