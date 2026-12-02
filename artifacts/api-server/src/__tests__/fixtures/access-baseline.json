@@ -117,6 +117,7 @@
   "housekeeping"
  ],
  "DELETE /staff/comments/:id": [
+  "accountant",
   "reception",
   "housekeeping"
  ],
@@ -183,6 +184,15 @@
  ],
  "GET /alerts/low-stock-check": [
   "admin",
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /auth/access": [
   "accountant",
   "supervisor",
   "staff",
@@ -1231,6 +1241,7 @@
   "housekeeping"
  ],
  "GET /staff/comments": [
+  "accountant",
   "reception",
   "housekeeping"
  ],
@@ -1243,10 +1254,12 @@
   "housekeeping"
  ],
  "GET /staff/punches": [
+  "accountant",
   "reception",
   "housekeeping"
  ],
  "GET /staff/shifts": [
+  "accountant",
   "reception",
   "housekeeping"
  ],
@@ -1359,6 +1372,15 @@
   "housekeeping"
  ],
  "PATCH /accounts/:id": [
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /auth/access": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
   "reception",
   "housekeeping"
  ],
@@ -1530,6 +1552,7 @@
   "housekeeping"
  ],
  "PATCH /loyalty/customers/:id": [
+  "accountant",
   "reception",
   "housekeeping"
  ],
@@ -1563,26 +1586,32 @@
   "housekeeping"
  ],
  "PATCH /orders/:id/customer": [
+  "accountant",
   "reception",
   "housekeeping"
  ],
  "PATCH /orders/:id/discount": [
+  "accountant",
   "reception",
   "housekeeping"
  ],
  "PATCH /orders/:id/notes": [
+  "accountant",
   "reception",
   "housekeeping"
  ],
  "PATCH /orders/:id/payment": [
+  "accountant",
   "reception",
   "housekeeping"
  ],
  "PATCH /orders/:id/status": [
+  "accountant",
   "reception",
   "housekeeping"
  ],
  "PATCH /orders/:id/table": [
+  "accountant",
   "reception",
   "housekeeping"
  ],
@@ -1700,10 +1729,12 @@
   "housekeeping"
  ],
  "PATCH /table-requests/:id/resolve": [
+  "accountant",
   "reception",
   "housekeeping"
  ],
  "PATCH /tables/:id/occupy": [
+  "accountant",
   "reception",
   "housekeeping"
  ],
@@ -2275,6 +2306,7 @@
   "housekeeping"
  ],
  "POST /loyalty/customers": [
+  "accountant",
   "reception",
   "housekeeping"
  ],
@@ -2362,6 +2394,7 @@
   "housekeeping"
  ],
  "POST /orders": [
+  "accountant",
   "reception",
   "housekeeping"
  ],
@@ -2688,10 +2721,12 @@
   "housekeeping"
  ],
  "POST /staff/comments": [
+  "accountant",
   "reception",
   "housekeeping"
  ],
  "POST /staff/punch": [
+  "accountant",
   "reception",
   "housekeeping"
  ],

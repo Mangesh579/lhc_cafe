@@ -1,6 +1,7 @@
-// Page access (owner, 2026-12-02): who is refused (403) on every route, for every role. The baseline in
-// fixtures/access-baseline.json was recorded on the code before the access grid existed. With no grid rows (the defaults),
-// the matrix must stay identical: the grid starts exactly where the hard-coded checks were.
+// Page access (owner, 2026-12-02): who is refused (403) on every route, for every role. fixtures/access-baseline.json was
+// recorded on the code before the access grid existed (commit 7d0e44e); the grid reproduced it exactly (fea920f). It was
+// then re-recorded once for the owner's answer 1b (17 routes no longer open to the accountant: creating or changing orders,
+// table requests and occupied tables, loyalty customers, the Staff page). With no grid rows, the matrix must match it.
 // Writes are sent with an empty body, so a role that gets past the access check usually stops at validation (400).
 // ACCESS_BASELINE_WRITE=1 records the file instead of comparing (only on purpose, when the access rules change).
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";

@@ -5,8 +5,9 @@
 //   fixed     the handler decides, as before; not in the grid (salaries, voids and reversals, the VAT switches, month close
 //             and reopen, users, reprints, credit notes, cost and profit, admin-only actions, hotel overrides...)
 //   signedIn  any active login (reception and housekeeping stay confined to their screens by authenticate)
-//   legacy    open to every café role today although no screen of some roles uses it (accountant); kept exactly as before
-//             for the exact-default step, then put under its page (owner's answer 1b) — see TIGHTEN below
+// Step 3 (owner's answer 1b): the routes that were open to every café role although only some roles have their screen are
+// now under their page. Reads used by several pages list each of them; the accountant keeps every read the Order Log,
+// Receivables and Inventory use, and no longer creates or changes orders, table requests, loyalty customers or staff records.
 // The admin always passes. A route missing from the map is refused for everyone but the admin (and a test fails).
 import { db, roleAreaAccessTable } from "@workspace/db";
 
@@ -71,7 +72,7 @@ export const FIXED_RULES = [
   "Reception and housekeeping see only their hotel screens",
 ];
 
-type Spec = { areas: string[]; level: Level } | "fixed" | "signedIn" | "legacy";
+type Spec = { areas: string[]; level: Level } | "fixed" | "signedIn";
 const v = (...areas: string[]): Spec => ({ areas, level: "view" });
 const e = (...areas: string[]): Spec => ({ areas, level: "edit" });
 
@@ -86,13 +87,13 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   // today
   "GET /owner/summary": v("owner"),
   "GET /dashboard/stats": v("dashboard"), "GET /dashboard/activity": v("dashboard"), "GET /dashboard/sales-by-day": v("dashboard"), "GET /dashboard/top-items": v("dashboard"),
-  "GET /orders": "legacy", "GET /orders/:id": "legacy", "GET /orders/:id/corrections": "legacy", "GET /orders/:id/vat-preview": "legacy", "GET /orders-signal": "legacy",
-  "POST /orders": "legacy", "PATCH /orders/:id/customer": "legacy", "PATCH /orders/:id/discount": "legacy", "PATCH /orders/:id/notes": "legacy", "PATCH /orders/:id/payment": "legacy",
-  "PATCH /orders/:id/status": "legacy", "PATCH /orders/:id/table": "legacy",
+  "GET /orders": v("pos", "order_log"), "GET /orders/:id": v("pos", "order_log"), "GET /orders/:id/corrections": v("pos", "order_log"), "GET /orders/:id/vat-preview": v("pos", "order_log"), "GET /orders-signal": v("pos", "order_log"),
+  "POST /orders": e("pos"), "PATCH /orders/:id/customer": e("pos"), "PATCH /orders/:id/discount": e("pos"), "PATCH /orders/:id/notes": e("pos"), "PATCH /orders/:id/payment": e("pos"),
+  "PATCH /orders/:id/status": e("pos"), "PATCH /orders/:id/table": e("pos"),
   "PATCH /orders/:id/cancel": "fixed", "POST /orders/:id/corrections": "fixed", "POST /orders/:id/kots/:kot/cancel": "fixed", "POST /orders/:id/print-log": "fixed", "POST /orders/:id/items/:itemId/remove": "fixed",
   "GET /order-corrections": "fixed", "GET /bill-print-logs": "fixed",
-  "GET /table-requests": "legacy", "PATCH /table-requests/:id/resolve": "legacy",
-  "GET /tables": "legacy", "PATCH /tables/:id/occupy": "legacy", "POST /tables": e("tables"), "DELETE /tables/:id": e("tables"), "PATCH /tables/:id/rename": e("tables"),
+  "GET /table-requests": v("pos", "order_log"), "PATCH /table-requests/:id/resolve": e("pos"),
+  "GET /tables": v("pos", "tables", "order_log"), "PATCH /tables/:id/occupy": e("pos"), "POST /tables": e("tables"), "DELETE /tables/:id": e("tables"), "PATCH /tables/:id/rename": e("tables"),
   "GET /cash/day": v("cash_drawer"), "GET /cash/history": v("cash_drawer"), "POST /cash/open": e("cash_drawer"), "POST /cash/close": e("cash_drawer"), "POST /cash/movements": e("cash_drawer"), "POST /cash/payout": e("cash_drawer"),
   "POST /cash/movements/:id/void": "fixed", "POST /cash/reopen": "fixed",
   // hotel
@@ -116,7 +117,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "POST /hotel/reservations/:id/refund": e("hotel_refunds"), "POST /hotel/reservations/:id/forfeit": e("hotel_refunds"),
   "POST /hotel/folio-lines/:id/reverse": "fixed", "POST /hotel/invoices/:id/credit-notes": "fixed", "POST /hotel/payments/:id/void": "fixed",
   // stock and menu
-  "GET /menu-items": "legacy", "GET /menu-items/:id": "legacy", "GET /menu-items/:id/recipes": "legacy", "GET /menu-categories": "legacy", "GET /menu-changelog": "legacy", "GET /menu-gaps/no-ingredients": "legacy",
+  "GET /menu-items": v("pos", "menu", "inventory", "order_log"), "GET /menu-items/:id": v("pos", "menu", "inventory", "order_log"), "GET /menu-items/:id/recipes": v("pos", "menu", "inventory", "order_log"), "GET /menu-categories": v("pos", "menu", "inventory", "order_log"), "GET /menu-changelog": v("pos", "menu", "inventory", "order_log"), "GET /menu-gaps/no-ingredients": v("pos", "menu", "inventory", "order_log"),
   "PATCH /menu-items/:id": "fixed",
   "POST /menu-items": e("menu"), "DELETE /menu-items/:id": e("menu"), "POST /menu-items/:id/recipes": e("menu"), "PATCH /menu-items/:id/recipes/:ingredientId": e("menu"), "DELETE /menu-items/:id/recipes/:ingredientId": e("menu"),
   "POST /menu-categories": e("menu"), "PATCH /menu-categories/:id": e("menu"), "DELETE /menu-categories/:id": e("menu"),
@@ -135,8 +136,8 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /supplier-payments": v("purchases"), "GET /supplier-payments/:id": v("purchases"), "POST /supplier-payments": e("purchases"), "POST /supplier-payments/:id/allocate": e("purchases"), "POST /supplier-payments/:id/void": "fixed",
   "GET /debit-notes": v("purchases"), "GET /debit-notes/:id": v("purchases"), "POST /debit-notes": e("purchases"), "POST /debit-notes/:id/allocate": e("purchases"), "POST /debit-notes/:id/void": "fixed",
   // people and school
-  "GET /loyalty/customers": "legacy", "POST /loyalty/customers": "legacy", "PATCH /loyalty/customers/:id": "legacy", "GET /loyalty/customers/:id/orders": "legacy",
-  "GET /loyalty/customers/:id/point-logs": "legacy", "GET /loyalty/point-logs": "legacy", "GET /loyalty/redemption-logs": "legacy",
+  "GET /loyalty/customers": v("loyalty", "pos", "order_log", "receivables"), "POST /loyalty/customers": e("loyalty", "pos"), "PATCH /loyalty/customers/:id": e("loyalty", "pos"), "GET /loyalty/customers/:id/orders": v("loyalty", "pos", "order_log", "receivables"),
+  "GET /loyalty/customers/:id/point-logs": v("loyalty", "pos", "order_log", "receivables"), "GET /loyalty/point-logs": v("loyalty", "pos", "order_log", "receivables"), "GET /loyalty/redemption-logs": v("loyalty", "pos", "order_log", "receivables"),
   "POST /loyalty/customers/:id/archive": e("customer_records"), "POST /loyalty/customers/:id/unarchive": e("customer_records"), "POST /loyalty/customers/:id/promote": e("customer_records"), "DELETE /loyalty/customers/:id": e("customer_records"),
   "POST /loyalty/customers/:id/points": "fixed",
   "GET /school/courses": v("school"), "GET /school/batches": v("school"), "GET /school/enrolments": v("school"), "GET /school/enrolments/:id": v("school"), "GET /school/credit-notes": v("school"), "GET /school/refunds": v("school"),
@@ -145,9 +146,9 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /school/enrolments/:id/withdrawal": "fixed", "GET /school/refundable": "fixed", "POST /school/enrolments/:id/cancel": "fixed", "POST /school/enrolments/:id/withdraw": "fixed", "POST /school/refunds": "fixed",
   "POST /school/credit-notes/:id/void": "fixed", "POST /school/enrolments/:id/adjust": "fixed", "POST /school/fee-invoices/:id/void": "fixed", "POST /school/refunds/:id/void": "fixed",
   "GET /reports/fees-due": v("school_reports"), "GET /reports/fees-collected": v("school_reports"), "GET /reports/batch-fees": v("school_reports"), "GET /reports/advance-course-fees": v("school_reports"),
-  "GET /staff/comments": "legacy", "POST /staff/comments": "legacy", "DELETE /staff/comments/:id": "legacy", "GET /staff/punches": "legacy", "POST /staff/punch": "legacy", "GET /staff/shifts": "legacy",
+  "GET /staff/comments": v("staff"), "POST /staff/comments": e("staff"), "DELETE /staff/comments/:id": e("staff"), "GET /staff/punches": v("staff"), "POST /staff/punch": e("staff"), "GET /staff/shifts": v("staff"),
   "GET /staff/members": v("shifts"), "PUT /staff/shifts/:userId": "fixed",
-  "GET /accounts": "legacy", "PATCH /accounts/:id": "legacy", "GET /accounts/customers": "fixed",
+  "GET /accounts": "fixed", "PATCH /accounts/:id": "fixed", "GET /accounts/customers": "fixed",
   "GET /accounts/conversion-preview": "fixed", "GET /accounts/conversions": "fixed", "GET /accounts/conversion/customers/:id/preview": "fixed", "POST /accounts/conversion/customers/:id/convert": "fixed",
   // money
   "GET /expenses": v("expenses"), "GET /expenses/summary": v("expenses"), "GET /expenses/:id/attachments": v("expenses"), "GET /expenses/:id/history": v("expenses"), "GET /expenses/attachments/:aid/file": v("expenses"),
@@ -155,7 +156,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "POST /expenses/:id/void": "fixed",
   "GET /ledger/collections": v("ledgers"), "GET /ledger/mode": v("ledgers"),
   "GET /receivables/customers": v("receivables"), "GET /receivables/customers/:id": v("receivables"), "GET /receivables/invoices/:orderId": v("receivables"), "GET /receivables/open-invoices": v("receivables"),
-  "GET /receivables/overdue": v("receivables"), "GET /receivables/settings": v("receivables"), "GET /receivables/customers/:id/summary": "legacy",
+  "GET /receivables/overdue": v("receivables"), "GET /receivables/settings": v("receivables"), "GET /receivables/customers/:id/summary": v("receivables", "pos"),
   "GET /receipts": v("receivables"), "GET /receipts/:id": v("receivables"), "POST /receipts": e("receivables"), "POST /receipts/:id/allocate": e("receivables"), "GET /credit-notes": v("receivables"),
   "POST /receipts/:id/void": "fixed", "POST /credit-notes": "fixed", "POST /credit-notes/:id/void": "fixed", "POST /receivables/invoices/:orderId/cancel": "fixed", "POST /receivables/invoices/:orderId/move": "fixed",
   "PATCH /receivables/customers/:id/pan": e("credit_control"), "PATCH /receivables/customers/:id/terms": e("credit_control"), "PATCH /receivables/receipts/:id/tds-reference": e("credit_control"), "PATCH /receivables/settings": e("credit_control"),
@@ -181,7 +182,7 @@ const HOTEL_REPORTS = new Set(["GET /reports/hotel-sales-register", "GET /report
 export function specOf(key: string): Spec | undefined {
   if (ROUTE_ACCESS[key]) return ROUTE_ACCESS[key];
   const [method, path] = key.split(" ");
-  if (path === "/gl/vat-status") return "legacy";
+  if (path === "/gl/vat-status") return v("pos", "order_log", "accounts");
   if (path.startsWith("/gl/")) return GL_FIXED.has(key) ? "fixed" : method === "GET" ? v("accounts") : e("accounts");
   if (HOTEL_REPORTS.has(key)) return v("sulimha_registers");
   if (path === "/reports/export/:report") return "fixed"; // each export checks its own report's area (exportArea)
@@ -233,7 +234,7 @@ export async function decide(role: string, key: string): Promise<string | null> 
   if (role === "admin") return null;
   const spec = specOf(key);
   if (!spec) return "This action is not on the access list. Ask the admin.";
-  if (spec === "fixed" || spec === "signedIn" || spec === "legacy") return null;
+  if (spec === "fixed" || spec === "signedIn") return null;
   for (const area of spec.areas) if (await can(role, area, spec.level)) return null;
   const a = AREA.get(spec.areas[0]);
   return `Your role (${role.replace(/_/g, " ")}) cannot ${spec.level === "edit" ? "change" : "open"} ${a?.label ?? "this page"}. Ask the admin.`;
