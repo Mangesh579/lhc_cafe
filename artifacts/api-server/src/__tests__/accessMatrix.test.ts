@@ -1,0 +1,94 @@
+// Page access (owner, 2026-12-02): who is refused (403) on every route, for every role. The baseline in
+// fixtures/access-baseline.json was recorded on the code before the access grid existed. With no grid rows (the defaults),
+// the matrix must stay identical: the grid starts exactly where the hard-coded checks were.
+// Writes are sent with an empty body, so a role that gets past the access check usually stops at validation (400).
+// ACCESS_BASELINE_WRITE=1 records the file instead of comparing (only on purpose, when the access rules change).
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import type { AddressInfo } from "node:net";
+
+const holder = vi.hoisted(() => ({ db: null as any }));
+vi.mock("@workspace/db", async (importOriginal) => {
+  const actual: any = await importOriginal();
+  const db = new Proxy({}, { get: (_t, k) => { const v = holder.db[k]; return typeof v === "function" ? v.bind(holder.db) : v; } });
+  return { ...actual, db };
+});
+vi.mock("resend", () => ({ Resend: class { emails = { send: async () => ({ id: "test" }) }; } }));
+
+import { usersTable } from "@workspace/db";
+import { freshDb } from "./pgliteDb";
+
+const dir = fileURLToPath(new URL("../../../../db/migrations/", import.meta.url));
+const MIGS = readdirSync(dir).filter(f => /^\d{3}_.*\.sql$/.test(f) && f >= "013").sort();
+const BASELINE = fileURLToPath(new URL("./fixtures/access-baseline.json", import.meta.url));
+export const ROLES = ["admin", "accountant", "supervisor", "staff", "head_chef", "head_barista", "reception", "housekeeping"];
+let ctx: Awaited<ReturnType<typeof freshDb>>;
+let server: any, base = "";
+const tokens: Record<string, string> = {};
+let spareUser = 0;
+
+export function routesOf(router: any, prefix: string, publicRouter: any, out: { method: string; path: string }[] = []) {
+  for (const layer of router.stack ?? []) {
+    if (layer.route) for (const m of Object.keys(layer.route.methods)) out.push({ method: m.toUpperCase(), path: prefix + layer.route.path });
+    else if (layer.handle?.stack) routesOf(layer.handle, layer.handle === publicRouter ? `${prefix}/public` : prefix, publicRouter, out);
+  }
+  return out;
+}
+const PARAMS: Record<string, string> = { y: "2083", m: "9", kot: "1", id: "1", day: "2027-01-10", date: "2027-01-10", code: "1200", type: "order", year: "2083", month: "9", report: "trial-balance", userId: "1", customerId: "1", token: "x", machine: "qr", runId: "1", enrolmentId: "1", tableId: "1" };
+const fill = (p: string) => p.startsWith("/auth/users/:id") ? p.replace(":id", String(spareUser)) : p.replace(/:(\w+)/g, (_, k) => PARAMS[k] ?? "1");
+const QUERY = "?month=2083-09&from=2026-12-16&to=2027-01-10&at=2027-01-10&date=2027-01-10&day=2027-01-10&format=xlsx&batchId=1&customerId=1";
+// these change the session or the caller's own login: not part of the matrix
+const SKIP = (r: { method: string; path: string }) => r.path.startsWith("/public") || /logout|change-password|\/auth\/login/.test(r.path);
+
+beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2027-01-12T06:00:00Z"));
+  ctx = await freshDb();
+  for (const f of MIGS) await ctx.client.exec(readFileSync(dir + f, "utf8"));
+  holder.db = ctx.db;
+  const { signToken } = await import("../lib/auth");
+  for (const role of ROLES) {
+    const [u] = await ctx.db.insert(usersTable).values({ username: `acc_${role}`, passwordHash: "x", role }).returning();
+    tokens[role] = signToken({ id: u.id, username: u.username, role, tokenVersion: 0 });
+  }
+  [{ id: spareUser }] = await ctx.db.insert(usersTable).values({ username: "acc_spare", passwordHash: "x", role: "staff" }).returning();
+  const { default: app } = await import("../app");
+  await new Promise<void>(resolve => { server = app.listen(0, "127.0.0.1", () => resolve()); });
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
+}, 180000);
+afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); vi.useRealTimers(); });
+
+// "METHOD path" -> the roles refused with 403
+export async function accessMatrix(roles = ROLES, tok = tokens) {
+  const { default: router } = await import("../routes/index");
+  const { default: publicRouter } = await import("../routes/public");
+  const routes = routesOf(router, "", publicRouter).filter(r => !SKIP(r));
+  const m: Record<string, string[]> = {};
+  for (const role of roles) for (const r of routes) {
+    vi.setSystemTime(new Date(Date.now() + 2100)); // stay inside the rate limits
+    const url = base + fill(r.path) + (r.method === "GET" && !r.path.includes("?") ? QUERY : "");
+    const res = await fetch(url, { method: r.method, headers: { "content-type": "application/json", Authorization: `Bearer ${tok[role]}` }, body: r.method === "GET" ? undefined : "{}" });
+    await res.arrayBuffer();
+    const key = `${r.method} ${r.path}`;
+    m[key] ??= [];
+    if (res.status === 403) m[key].push(role);
+  }
+  return Object.fromEntries(Object.entries(m).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+describe("the access matrix", () => {
+  it("every route refuses exactly the roles it refused before the grid (the defaults change nothing)", async () => {
+    const now = await accessMatrix();
+    expect(Object.keys(now).length).toBeGreaterThan(350);
+    if (process.env.ACCESS_BASELINE_WRITE) { writeFileSync(BASELINE, JSON.stringify(now, null, 1) + "\n"); return; }
+    expect(existsSync(BASELINE)).toBe(true);
+    const before = JSON.parse(readFileSync(BASELINE, "utf8"));
+    const diff: string[] = [];
+    for (const k of new Set([...Object.keys(before), ...Object.keys(now)])) {
+      const a = (before[k] ?? ["(new route)"]).join(","), b = (now[k] ?? ["(gone)"]).join(",");
+      if (a !== b) diff.push(`${k}: before [${a}] now [${b}]`);
+    }
+    expect(diff).toEqual([]);
+  }, 900000);
+});
