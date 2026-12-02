@@ -10,6 +10,8 @@ import { useToast } from "@/hooks/use-toast";
 import { Plus, Edit2, Trash2, UserCheck, UserX, KeyRound } from "lucide-react";
 import { format } from "date-fns";
 import { useAuth } from "@/contexts/auth";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PageAccess } from "@/components/PageAccess";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const APIJSON = (path: string, method = "GET", body?: object) =>
@@ -111,6 +113,7 @@ function ResetPasswordDialog({ user, open, onClose }: { user: any; open: boolean
 }
 
 export default function Users() {
+  const [tab, setTab] = useState("users"); // page access (owner, 2026-12-02): the grid is a tab of Users
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [userDialog, setUserDialog] = useState<{ open: boolean; user?: any }>({ open: false });
@@ -144,9 +147,10 @@ export default function Users() {
     <div className="p-4 md:p-6 max-w-4xl mx-auto space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-serif font-bold">User Management</h1>
-        <Button onClick={() => setUserDialog({ open: true })} className="gap-2"><Plus className="w-4 h-4" /> Add User</Button>
+        {tab === "users" && <Button onClick={() => setUserDialog({ open: true })} className="gap-2"><Plus className="w-4 h-4" /> Add User</Button>}
       </div>
-
+      <Tabs value={tab} onValueChange={setTab}><TabsList><TabsTrigger value="users">Users</TabsTrigger><TabsTrigger value="access">Page access</TabsTrigger></TabsList></Tabs>
+      {tab === "access" ? <PageAccess /> : <>
       <Card>
         <CardContent className="p-0 overflow-x-auto">
           <table className="w-full text-sm text-left">
@@ -192,6 +196,7 @@ export default function Users() {
           </table>
         </CardContent>
       </Card>
+      </>}
 
       <UserDialog user={userDialog.user} open={userDialog.open} onClose={() => setUserDialog({ open: false })} onSaved={loadUsers} />
       <ResetPasswordDialog user={resetDialog.user} open={resetDialog.open} onClose={() => setResetDialog({ open: false })} />

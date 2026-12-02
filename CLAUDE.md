@@ -264,6 +264,13 @@ Step 5 decisions (owner, 2026-11-28, docs/specs/step5-vat-tds.md section 11; VAT
   - Check-out needs every night slept and charge invoiced and nothing owed (the admin may leave a balance with a reason).
   - Opening balances default 0, editable later; Sulimha's books start 1 Magh 2083. No rates are seeded.
   - For H2b: the OTA's commission is paid with a third party's card; record it as an expense paid by a third party ("due to the relative") with the commission invoice attached.
+- **Page access (owner, 2026-12-02; plan approved with the recommended answers):**
+  - the admin sets per role which areas can be viewed and edited (Users > Page access); the server enforces it on every route (lib/access.ts maps every route; authenticate checks); the menu and page guards follow /auth/me;
+  - the defaults are exactly the old access (accessMatrix.test.ts and its baseline); then the routes open to every café role went under their page (the accountant lost 17 routes no screen of theirs used);
+  - fixed in code, never in the grid: salaries and payroll, voids and reversals, credit notes, both VAT switches, month close and reopen, the Users page, reprints, cost and profit, admin-only deletes and approvals, the hotel overrides, kitchen and drinks stock, reception and housekeeping confined;
+  - every change goes to audit_log; refused attempts to the server log only; a change applies on the next request (10 s cache, cleared on save);
+  - a new API route must be added to lib/access.ts (a test fails otherwise);
+  - later: per-user exceptions (with a reason and an expiry), then custom roles.
 - **IRD registration pack (owner, 2026-12-02):**
   - documents in English; the signature and stamp are added by hand on every printed page;
   - Sulimha Durbar registers with IRD as a separate business, PAN 108826304 (also its VAT number once registered); it is a setting (Hotel > Settings), never hard-coded;

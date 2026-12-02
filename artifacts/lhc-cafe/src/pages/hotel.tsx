@@ -13,6 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
 import Stays from "@/pages/stays";
 import { STATUS, StatusBadge } from "@/lib/hotelStatus";
+import { useAccess } from "@/lib/access";
 import { FolioDialog } from "@/components/hotel/Folio";
 import { HotelRegisters } from "@/components/hotel/HotelRegisters";
 import { GuestIdFields, emptyGuestId, guestIdBody, ID_TYPES, type GuestId } from "@/components/hotel/GuestIdFields";
@@ -38,12 +39,15 @@ const RES_STATUS: Record<string, string> = { confirmed: "Confirmed", checked_in:
 export default function Hotel() {
   const { user } = useAuth();
   const role = (user?.role as string | undefined) ?? "";
-  const front = ["admin", "supervisor", "reception", "accountant"].includes(role);
+  // page access: each tab follows its area in the admin's grid (Users > Page access); pressing Start, Done and Ready stays
+  // the housekeeping roles' (a fixed rule)
+  const { can } = useAccess();
   const hk = ["admin", "supervisor", "reception", "housekeeping"].includes(role);
-  const isAdmin = role === "admin";
-  const tabs = role === "housekeeping" ? ["housekeeping"]
-    : front ? ["today", "rooms", "calendar", "reservations", ...(hk ? ["housekeeping"] : []), "history", "guests", ...(["admin", "accountant"].includes(role) ? ["registers"] : []), ...(isAdmin ? ["settings"] : []), "fx"]
-    : ["rooms", "history"];
+  const front = can("hotel_money");
+  const tabs = role === "housekeeping" ? ["housekeeping"] : [
+    ...(can("hotel_desk") ? ["today"] : []), ...(can("hotel_rooms") ? ["rooms"] : []), ...(can("hotel_desk") ? ["calendar", "reservations"] : []),
+    ...(hk && can("housekeeping") ? ["housekeeping"] : []), ...(can("hotel_rooms") ? ["history"] : []), ...(can("hotel_desk") ? ["guests"] : []),
+    ...(can("sulimha_registers") ? ["registers"] : []), ...(can("hotel_setup", "edit") ? ["settings"] : []), ...(can("usd_rate") ? ["fx"] : [])];
   const [tab, setTab] = useState(tabs[0]);
   const [openRes, setOpenRes] = useState<number | null>(null);
   const [newRes, setNewRes] = useState<{ tableId?: number; arrival?: string } | null>(null);
@@ -59,20 +63,20 @@ export default function Hotel() {
           <h1 className="text-2xl md:text-3xl font-serif font-bold">Hotel</h1>
           <p className="text-sm text-muted-foreground">Sulimha Durbar: bookings, rooms and cleaning. Check-in from 1 PM, check-out by noon.</p>
         </div>
-        {["admin", "supervisor", "reception"].includes(role) && <Button onClick={() => setNewRes({})}>New booking</Button>}
+        {can("hotel_desk", "edit") && <Button onClick={() => setNewRes({})}>New booking</Button>}
       </div>
       <Tabs value={tab} onValueChange={setTab}>
         {tabs.length > 1 && <div className="overflow-x-auto -mx-1 px-1"><TabsList className="w-max">{tabs.map(t => <TabsTrigger key={t} value={t}>{LABEL[t]}</TabsTrigger>)}</TabsList></div>}
         <TabsContent value="today">{tab === "today" && <TodayTab key={bump} role={role} onOpen={setOpenRes} onChanged={changed} />}</TabsContent>
         <TabsContent value="rooms">{tab === "rooms" && <Stays key={bump} only="rooms" />}</TabsContent>
-        <TabsContent value="calendar">{tab === "calendar" && <CalendarTab key={bump} canBook={["admin", "supervisor", "reception"].includes(role)} onOpen={setOpenRes} onNew={(tableId, arrival) => setNewRes({ tableId, arrival })} />}</TabsContent>
+        <TabsContent value="calendar">{tab === "calendar" && <CalendarTab key={bump} canBook={can("hotel_desk", "edit")} onOpen={setOpenRes} onNew={(tableId, arrival) => setNewRes({ tableId, arrival })} />}</TabsContent>
         <TabsContent value="reservations">{tab === "reservations" && <ReservationsTab key={bump} onOpen={setOpenRes} />}</TabsContent>
         <TabsContent value="housekeeping">{tab === "housekeeping" && <HousekeepingTab role={role} />}</TabsContent>
         <TabsContent value="history">{tab === "history" && <Stays only="history" />}</TabsContent>
         <TabsContent value="guests">{tab === "guests" && <Stays only="guests" />}</TabsContent>
         <TabsContent value="registers">{tab === "registers" && <HotelRegisters />}</TabsContent>
         <TabsContent value="settings">{tab === "settings" && <SettingsTab />}</TabsContent>
-        <TabsContent value="fx">{tab === "fx" && <FxTab canEdit={["admin", "accountant"].includes(role)} />}</TabsContent>
+        <TabsContent value="fx">{tab === "fx" && <FxTab canEdit={can("usd_rate", "edit")} />}</TabsContent>
       </Tabs>
       {newRes && <NewReservation preset={newRes} role={role} onClose={() => setNewRes(null)} onSaved={(id) => { setNewRes(null); changed(); setOpenRes(id); }} />}
       {openRes && <ReservationDialog id={openRes} role={role} onClose={() => setOpenRes(null)} onChanged={changed} onFolio={front ? (id) => setFolio(id) : undefined} />}
@@ -98,7 +102,7 @@ async function checkInFlow(id: number, role: string, toast: any) {
 function TodayTab({ role, onOpen, onChanged }: { role: string; onOpen: (id: number) => void; onChanged: () => void }) {
   const { toast } = useToast();
   const [d, setD] = useState<any>(null);
-  const canAct = ["admin", "supervisor", "reception"].includes(role);
+  const canAct = useAccess().can("hotel_desk", "edit");
   const load = useCallback(() => hotelApi("/hotel/today").then(setD).catch((e: any) => toast({ title: "Could not load today", description: e.error, variant: "destructive" })), []);
   useEffect(() => { load(); }, [load]);
   if (!d) return <p className="text-sm text-muted-foreground py-6">Loading…</p>;
@@ -331,7 +335,7 @@ function ReservationDialog({ id, role, onClose, onChanged, onFolio }: { id: numb
   const [mode, setMode] = useState<"" | "dates" | "move" | "edit">("");
   const [form, setForm] = useState<any>({});
   const [rooms, setRooms] = useState<any[]>([]);
-  const canAct = ["admin", "supervisor", "reception"].includes(role);
+  const canAct = useAccess().can("hotel_desk", "edit");
   const load = useCallback(() => hotelApi(`/hotel/reservations/${id}`).then(setR).catch((e: any) => toast({ title: "Could not load the booking", description: e.error, variant: "destructive" })), [id]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -468,6 +472,7 @@ function Section({ title, children, hint }: { title: string; children: ReactNode
 
 function SettingsTab() {
   const { toast } = useToast();
+  const { role: myRole } = useAccess(); // Sulimha's VAT switch stays the admin's (fixed)
   const { setup, reload } = useSetup();
   const [rate, setRate] = useState<any>({ roomTypeId: "", seasonId: "", currency: "NPR", rate: "", extraBedRate: "", includesVat: true });
   const [season, setSeason] = useState<any>({ name: "", from: "", to: "" });
@@ -565,7 +570,7 @@ function SettingsTab() {
         <Button size="sm" onClick={() => { const { sulimhaVatEnabled, sulimhaVatStartDate, sulimhaVatBy, ...rest } = hs; void sulimhaVatEnabled; void sulimhaVatStartDate; void sulimhaVatBy; call("/hotel/settings", "PATCH", { ...rest, sulimhaPan: hs.sulimhaPan || null }, "Settings saved"); }}>Save settings</Button>
       </Section>
 
-      <SulimhaVat settings={setup.settings} onSaved={reload} />
+      {myRole === "admin" && <SulimhaVat settings={setup.settings} onSaved={reload} />}
       <ChargeList />
     </div>
   );

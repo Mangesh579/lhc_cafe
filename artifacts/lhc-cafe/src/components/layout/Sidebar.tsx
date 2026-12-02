@@ -18,6 +18,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { UserRole } from "@workspace/api-client-react";
+import { allows, gateFor, type Access } from "@/lib/access";
 
 import { Wallet, Receipt, Banknote, BookOpen, HandCoins, Landmark, Truck, BedDouble, Library, ScrollText, GraduationCap, IdCard, Gauge } from "lucide-react";
 
@@ -64,6 +65,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
   if (!user) return null;
 
   const role = user.role || UserRole.staff;
+  const access = (user as any).access as Access | undefined; // page access: the menu follows the admin's grid
 
   return (
     <>
@@ -94,7 +96,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
 
         <nav aria-label="Main" className="flex-1 px-4 overflow-y-auto">
           {GROUPS.map(group => {
-            const items = navItems.filter(item => item.group === group && item.roles.includes(role));
+            const items = navItems.filter(item => item.group === group && allows(gateFor(item.href), role, access));
             if (!items.length) return null;
             return (
               <div key={group} className="pb-2">

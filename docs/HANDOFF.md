@@ -314,7 +314,7 @@
 - 033_ird_pack.sql (recorded 2026-12-02, by the owner; IRD pack): bill_print_logs.copy_no (reprints numbered, insert-only trigger), orders.tax_invoice_kind (abbreviated or full), ledger_settings.abbreviated_invoice_limit (Rs 10,000), the insert-only audit_log.
 
 # Not yet applied on the server
-- None.
+- 035_page_access.sql (page access, branch page-access): the role_area_access table (empty: every role keeps its access until the admin changes it in Users > Page access). Run it after a backup, before deploy.sh and before merging page-access to main.
 
 # Known limits
 - **Hotel H2a (step 10, docs/specs/step10-hotel.md v3):**

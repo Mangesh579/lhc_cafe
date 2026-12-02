@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
+import { useAccess } from "@/lib/access";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
@@ -54,11 +55,12 @@ export function FolioDialog({ id, role, onClose, onChanged }: { id: number; role
   const [form, setForm] = useState<any>({});
   const [credit, setCredit] = useState<any>(null); // the invoice being credited, with its lines
   const [busy, setBusy] = useState(false);
-  const money = ["admin", "supervisor", "reception", "accountant"].includes(role);
+  const { can } = useAccess(); // page access: the grid's areas; discounts, credit notes, voids and reprints stay fixed rules
+  const money = can("hotel_money", "edit");
   const adjust = ["admin", "supervisor", "accountant"].includes(role);
-  const outcome = ["admin", "supervisor"].includes(role);
+  const outcome = can("hotel_refunds", "edit");
   const canCredit = ["admin", "accountant"].includes(role);
-  const desk = ["admin", "supervisor", "reception"].includes(role);
+  const desk = can("hotel_desk", "edit");
   const load = useCallback(() => call(`/hotel/reservations/${id}/folio`).then(setF).catch((e: any) => toast({ title: "Could not load the folio", description: e.error, variant: "destructive" })), [id]);
   useEffect(() => { load(); call("/hotel/charge-items").then(setItems).catch(() => setItems([])); }, [load]);
 
