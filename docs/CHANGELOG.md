@@ -3392,3 +3392,10 @@ Branch ird-pack (on top of hotel-h1). Owner, 2026-12-02: build the four features
 ## 2026-12-02 (ab): record migrations 032 and 033 as run (no migration)
 - The owner ran 032_hotel_reservations.sql and 033_ird_pack.sql on the server (2026-12-02), after the backup and before the deploy of main (8c3c22d, Merge ird-pack: step 10 H1, QA fixes and the IRD pack).
 - CLAUDE.md: both added to the migrations run; step 10 H1 marked run. HANDOFF.md: both moved from "Not yet applied" to the applied list; nothing is waiting.
+
+## 2026-12-02 (ac): fix pack (no migration)
+- **Database pool (lib/db/src/index.ts):** the pool now has an "error" listener. A database restart or a terminated connection used to end the whole API process (PM2 restarted it); now it is logged ("database pool: idle client error") and the pool opens a new connection. Checked on the local copy: pg_terminate_backend on the API's connections, the API kept answering.
+- **Hotel extension price (lib/hotel.ts setDeparture):** nights added by moving a departure later are priced like the reservation's last night (its rate, currency and includes-VAT flag), so a typed or channel rate carries on. The rate table is used only when the reservation has no night with a rate. Covers both the Hotel page and the stay's check-out date.
+- **Audit log (lib/audit.ts):** audit() never throws (a failed write is logged); the unused transaction parameter is gone.
+- **Purchase Register:** checked: an expense's amount includes its VAT (expenseTaxFields refuses VAT larger than the amount), so taxable = amount - VAT is right. No change; a test now enters the expense through POST /expenses.
+- Tests: fixPack1202.test.ts (login with a failing audit insert; the Audit Trail with one row per source table at 18:20 UTC = 00:05 next day Nepal; the expense split) and a new hotel1.test.ts case (typed rate carries; table rate with no nights). 772 passed, 2 skipped.
