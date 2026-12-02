@@ -33,7 +33,7 @@ export default function Suppliers() {
   const role = (user?.role as string | undefined) ?? "";
   const { can } = useAccess(); // page access: the role's bundles
   const canView = can("suppliers") || can("purchases");
-  const fin = role === "admin" || role === "accountant";
+  const fin = can("purchases"); // page access: bills, payments, returns, aging follow the Purchases area
 
   const [tab, setTab] = useState("suppliers");
   const [suppliers, setSuppliers] = useState<any[]>([]);
@@ -248,7 +248,7 @@ export default function Suppliers() {
             {fin && <TabsTrigger value="payments">Payments</TabsTrigger>}
             {fin && <TabsTrigger value="returns">Returns</TabsTrigger>}
             {fin && <TabsTrigger value="aging">Aging</TabsTrigger>}
-            {fin && <TabsTrigger value="opening">Opening balances</TabsTrigger>}
+            {can("accounts", "edit") && <TabsTrigger value="opening">Opening balances</TabsTrigger>}
           </TabsList>
 
           <TabsContent value="suppliers" className="mt-4 space-y-3">

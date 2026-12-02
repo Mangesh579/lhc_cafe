@@ -62,6 +62,23 @@ describe("built-in bundles", () => {
   });
 });
 
+describe("ready-made bundles (migration 037)", () => {
+  it("six editable job bundles, given to no role, each area valid, none alone a separation-of-duty pair", async () => {
+    const { AREA, effectiveOf, sodWarnings } = await import("../lib/access");
+    const a = await access();
+    const ready = a.bundles.filter((b: any) => ["Cashier", "Kitchen and stock", "Hotel front desk", "Hotel manager", "Bookkeeping", "Owner view (read only)"].includes(b.name));
+    expect(ready.map((b: any) => b.name).sort()).toEqual(["Bookkeeping", "Cashier", "Hotel front desk", "Hotel manager", "Kitchen and stock", "Owner view (read only)"]);
+    for (const b of ready) {
+      expect([b.name, b.builtIn, b.roles]).toEqual([b.name, false, []]);
+      for (const [area, level] of Object.entries(b.areas)) expect([b.name, area, AREA.get(area)?.levels.includes(level as any)]).toEqual([b.name, area, true]);
+      expect([b.name, sodWarnings(effectiveOf([b.areas]))]).toEqual([b.name, []]);
+    }
+    // editable like any bundle
+    const cashier = ready.find((b: any) => b.name === "Cashier");
+    expect((await api("admin", "PATCH", `/auth/bundles/${cashier.id}`, { areas: { ...cashier.areas, menu: "view" } })).status).toBe(200);
+  });
+});
+
 describe("a page taken away and given back with bundles", () => {
   let copy = 0;
   it("a copy of the standard bundle without Receivables: the preview names the change; the API refuses on the next request", async () => {
@@ -113,16 +130,24 @@ describe("a page taken away and given back with bundles", () => {
 });
 
 describe("recommendations and separation of duties", () => {
-  it("a role given Expenses is told the page also reads Chart of Accounts; one click adds it to the role's extra bundle", async () => {
+  it("a page's reference lists come with it: staff given Expenses load the TDS types without Chart of Accounts", async () => {
     const b = await api("admin", "POST", "/auth/bundles", { name: "Expenses (full)", areas: { expenses: "edit" } });
     await api("admin", "PUT", "/auth/roles/staff/bundles", { bundleIds: [await bundleId("Staff (standard)"), b.body.id] });
-    const recs = (await access()).roles.staff.recommendations;
-    expect(recs).toContainEqual(expect.objectContaining({ area: "accounts", level: "view", forArea: "expenses", page: "/expenses", routes: ["GET /gl/tds-types"] }));
-    expect((await api("staff", "GET", "/gl/tds-types")).status).toBe(403);
-    expect((await api("admin", "POST", "/auth/roles/staff/add-area", { area: "accounts", level: "view" })).status).toBe(200);
     expect((await api("staff", "GET", "/gl/tds-types")).status).toBe(200);
-    expect((await access()).roles.staff.recommendations.some((r: any) => r.area === "accounts" && r.forArea === "expenses")).toBe(false);
-    expect((await access()).bundles.find((x: any) => x.name === "Staff (extra)")).toMatchObject({ roles: ["staff"], areas: { accounts: "view" } });
+    expect((await api("staff", "GET", "/gl/accounts")).status).toBe(403); // the rest of Chart of Accounts stays closed
+    expect((await access()).roles.staff.recommendations.some((r: any) => r.forArea === "expenses")).toBe(false);
+    expect((await api("staff", "GET", "/suppliers")).status).toBe(200); // Inventory shows supplier names
+    expect((await api("staff", "POST", "/suppliers", {})).status).toBe(403);
+  });
+  it("a feature of another page is suggested; one click adds it to the role's extra bundle", async () => {
+    const b = await api("admin", "POST", "/auth/bundles", { name: "Receivables (full)", areas: { receivables: "edit" } });
+    await api("admin", "PUT", "/auth/roles/staff/bundles", { bundleIds: [await bundleId("Staff (standard)"), b.body.id] });
+    const recs = (await access()).roles.staff.recommendations;
+    expect(recs).toContainEqual(expect.objectContaining({ area: "credit_control", level: "edit", forArea: "receivables", page: "/receivables" }));
+    expect((await api("staff", "PATCH", "/receivables/settings", {})).status).toBe(403);
+    expect((await api("admin", "POST", "/auth/roles/staff/add-area", { area: "credit_control", level: "edit" })).status).toBe(200);
+    expect((await api("staff", "PATCH", "/receivables/settings", {})).status).not.toBe(403);
+    expect((await access()).bundles.find((x: any) => x.name === "Staff (extra)")).toMatchObject({ roles: ["staff"], areas: { credit_control: "edit" } });
   });
   it("reception is never recommended a page its fixed confinement would block; adding one is refused", async () => {
     expect((await access()).roles.reception.recommendations.every((r: any) => r.area.startsWith("hotel_") || ["housekeeping", "usd_rate", "sulimha_registers"].includes(r.area))).toBe(true);
@@ -165,7 +190,7 @@ describe("the rules", () => {
     const lines = (await q("SELECT detail FROM audit_log WHERE action = 'page access changed' ORDER BY id")).map(r => r.detail);
     expect(lines).toContain('bundle "Supervisor, no receivables" created as a copy of "Supervisor (standard)"');
     expect(lines).toContain("Supervisor: Receivables and receipts edit → none");
-    expect(lines).toContain('Staff (extra): Chart of Accounts, journals, posting view added (suggested)');
+    expect(lines).toContain('Staff (extra): Receivables: PAN, terms and settings edit added (suggested)');
   });
 });
 

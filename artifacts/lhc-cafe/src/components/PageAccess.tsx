@@ -116,9 +116,9 @@ export function PageAccess() {
 
         {r.recommendations.length > 0 && <Card className="border-amber-300"><CardContent className="p-4 space-y-2">
           <p className="font-semibold">Suggested for {r.label}</p>
-          <p className="text-xs text-muted-foreground">These pages are used by screens {r.label} already has. Without them, part of those screens will not load.</p>
+          <p className="text-xs text-muted-foreground">Screens {r.label} already has offer more with these (e.g. taking a payment, credit terms). Each screen works without them: the extra buttons stay hidden. Add one only if {r.label} should do that job.</p>
           <ul className="divide-y">{r.recommendations.map(x => <li key={`${x.area}-${x.level}-${x.forArea}`} className="py-2 flex flex-wrap items-center gap-2 text-sm">
-            <span className="flex-1 min-w-[12rem]"><strong>{x.label}</strong> ({x.level}) <span className="text-muted-foreground">— used by {x.forLabel} ({x.page})</span></span>
+            <span className="flex-1 min-w-[12rem]"><strong>{x.label}</strong> ({x.level}) <span className="text-muted-foreground">— unlocks more on {x.forLabel} ({x.page})</span></span>
             <Button size="sm" variant="outline" onClick={() => addRecommended(x.area, x.level)}>Add</Button></li>)}</ul>
         </CardContent></Card>}
         {r.warnings.length > 0 && <Card className="border-red-300"><CardContent className="p-4 space-y-1"><p className="font-semibold text-sm">Separation of duties</p>
