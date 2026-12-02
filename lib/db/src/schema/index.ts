@@ -37,3 +37,4 @@ export { invoiceSequencesTable } from "./invoice-sequences";
 export { coursesTable, courseChargesTable, courseBatchesTable, enrolmentsTable, feeScheduleTable, feeInvoicesTable, feeInvoiceLinesTable, feeAllocationsTable, feeCreditNotesTable, feeRefundsTable } from "./school";
 export * from "./payroll";
 export * from "./hotel";
+export * from "./access";

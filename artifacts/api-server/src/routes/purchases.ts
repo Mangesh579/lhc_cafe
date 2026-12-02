@@ -52,7 +52,6 @@ function totalsOf(bills: { status: string; total: number; paid: number; balance:
 
 // ── Suppliers ──
 router.get("/suppliers", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW)) return;
   const rows = await db.select().from(suppliersTable).orderBy(suppliersTable.name);
   if (!FIN.includes(roleOf(req))) { res.json(rows.map(({ notes, ...r }) => r)); return; }
   const bills = await billsWithBalances(eq(purchaseBillsTable.status, "active"));
@@ -65,7 +64,6 @@ router.get("/suppliers", authenticate, async (req: AuthRequest, res: Response): 
 });
 
 router.post("/suppliers", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   const v = validateSupplier(req.body);
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
   if (v.defaultTdsType && !(await tdsTypeExists(v.defaultTdsType))) { res.status(400).json({ error: "Choose a TDS type from the list." }); return; }
@@ -78,7 +76,6 @@ router.post("/suppliers", authenticate, async (req: AuthRequest, res: Response):
 });
 
 router.patch("/suppliers/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   const id = idOf(req.params.id);
   const v = validateSupplier(req.body);
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
@@ -94,7 +91,6 @@ router.patch("/suppliers/:id", authenticate, async (req: AuthRequest, res: Respo
 
 // Supplier ledger: every bill (number, date, items, total, paid, balance, due, overdue) and the totals
 router.get("/suppliers/:id/ledger", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   const id = idOf(req.params.id);
   const [supplier] = await db.select().from(suppliersTable).where(eq(suppliersTable.id, id));
   if (!supplier) { res.status(404).json({ error: "Supplier not found" }); return; }
@@ -119,7 +115,6 @@ router.get("/suppliers/:id/ledger", authenticate, async (req: AuthRequest, res: 
 
 // ── Ingredient ↔ supplier links ──
 router.get("/ingredient-suppliers", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW)) return;
   const rows = await db.select({
     id: ingredientSuppliersTable.id, inventoryItemId: ingredientSuppliersTable.inventoryItemId, supplierId: ingredientSuppliersTable.supplierId,
     isPreferred: ingredientSuppliersTable.isPreferred, itemName: inventoryItemsTable.name, department: inventoryItemsTable.department, supplierName: suppliersTable.name,
@@ -132,7 +127,6 @@ router.get("/ingredient-suppliers", authenticate, async (req: AuthRequest, res: 
 
 // Ingredients bought from outside (not made from other ingredients) with no supplier linked
 router.get("/ingredient-suppliers/unmapped", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW)) return;
   const rows = await db.select({ id: inventoryItemsTable.id, name: inventoryItemsTable.name, department: inventoryItemsTable.department, category: inventoryItemsTable.category })
     .from(inventoryItemsTable)
     .where(sql`${inventoryItemsTable.id} NOT IN (SELECT inventory_item_id FROM ingredient_suppliers)
@@ -142,7 +136,6 @@ router.get("/ingredient-suppliers/unmapped", authenticate, async (req: AuthReque
 });
 
 router.post("/ingredient-suppliers", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   const inventoryItemId = Number(req.body?.inventoryItemId), supplierId = Number(req.body?.supplierId), preferred = !!req.body?.preferred;
   if (!Number.isInteger(inventoryItemId) || !Number.isInteger(supplierId)) { res.status(400).json({ error: "Choose an ingredient and a supplier." }); return; }
   const [item] = await db.select({ id: inventoryItemsTable.id }).from(inventoryItemsTable).where(eq(inventoryItemsTable.id, inventoryItemId));
@@ -158,14 +151,12 @@ router.post("/ingredient-suppliers", authenticate, async (req: AuthRequest, res:
 
 // Unlinking is a setting change (no bill or stock is affected)
 router.delete("/ingredient-suppliers/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   await db.delete(ingredientSuppliersTable).where(eq(ingredientSuppliersTable.id, idOf(req.params.id)));
   res.json({ success: true });
 });
 
 // ── Purchase bills ──
 router.get("/purchase-bills", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   const conds = [];
   if (isDay(req.query.from)) conds.push(gte(purchaseBillsTable.billDate, req.query.from));
   if (isDay(req.query.to)) conds.push(lte(purchaseBillsTable.billDate, req.query.to));
@@ -178,21 +169,18 @@ router.get("/purchase-bills", authenticate, async (req: AuthRequest, res: Respon
 
 // Asked by the form before saving: is this bill number from this PAN already entered?
 router.get("/purchase-bills/check", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   const pan = normalizePan(req.query.pan), bill = String(req.query.billNumber ?? "").trim();
   if (!pan || !bill) { res.json({ duplicate: null }); return; }
   res.json({ duplicate: await findDuplicate(db, pan, billNumberKey(bill)) });
 });
 
 router.get("/purchase-bills/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   const [bill] = await billsWithBalances(eq(purchaseBillsTable.id, idOf(req.params.id)));
   if (!bill) { res.status(404).json({ error: "Purchase bill not found" }); return; }
   res.json({ ...bill, debitNoteList: await loadDebitNotes(db, eq(debitNotesTable.billId, bill.id)) });
 });
 
 router.post("/purchase-bills", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   if (!(await lockGuard(res, req.body?.billDate, "This purchase bill"))) return;
   const now = new Date();
   const v = validateBill(req.body, { today: nepalDay(now), currentFiscalYear: safeFiscalLabel(now), fiscalYearOf: (d) => safeFiscalLabel(new Date(`${d}T06:00:00Z`)) });
@@ -218,7 +206,6 @@ router.post("/purchase-bills/:id/void", authenticate, async (req: AuthRequest, r
 
 // Price history per ingredient (and supplier)
 router.get("/price-history", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   const itemId = Number(req.query.inventoryItemId);
   if (!Number.isInteger(itemId) || itemId <= 0) { res.status(400).json({ error: "Choose an ingredient." }); return; }
   const rows = await db.select({
@@ -236,12 +223,10 @@ router.get("/price-history", authenticate, async (req: AuthRequest, res: Respons
 
 // ── Part B: opening-balance date and opening bills ──
 router.get("/payables/settings", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   res.json({ openingDate: await openingDate(db) });
 });
 
 router.patch("/payables/settings", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   const d = req.body?.openingDate;
   if (!isDay(d)) { res.status(400).json({ error: "Enter the opening-balance date." }); return; }
   if (d > nepalDay(new Date())) { res.status(400).json({ error: "The opening-balance date cannot be in the future." }); return; }
@@ -254,7 +239,6 @@ router.patch("/payables/settings", authenticate, async (req: AuthRequest, res: R
 });
 
 router.post("/opening-bills", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   if (!(await lockGuard(res, req.body?.billDate, "This opening bill"))) return;
   const v = validateOpeningBill(req.body, { today: nepalDay(new Date()), openingDate: await openingDate(db) });
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
@@ -267,7 +251,6 @@ router.post("/opening-bills", authenticate, async (req: AuthRequest, res: Respon
 
 // ── Part B: supplier payments (CV cash from the drawer, PV cheque or online) ──
 router.get("/supplier-payments", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   const conds = [];
   if (isDay(req.query.from)) conds.push(gte(supplierPaymentsTable.paymentDate, req.query.from));
   if (isDay(req.query.to)) conds.push(lte(supplierPaymentsTable.paymentDate, req.query.to));
@@ -277,7 +260,6 @@ router.get("/supplier-payments", authenticate, async (req: AuthRequest, res: Res
 });
 
 router.get("/supplier-payments/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   const [p] = await loadPayments(db, eq(supplierPaymentsTable.id, idOf(req.params.id)));
   if (!p) { res.status(404).json({ error: "Payment not found" }); return; }
   const [supplier] = await db.select().from(suppliersTable).where(eq(suppliersTable.id, p.supplierId));
@@ -285,7 +267,6 @@ router.get("/supplier-payments/:id", authenticate, async (req: AuthRequest, res:
 });
 
 router.post("/supplier-payments", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   if (!(await lockGuard(res, req.body?.paymentDate ?? nepalDay(new Date()), "This supplier payment"))) return;
   const now = new Date();
   const v = validatePayment(req.body, { today: nepalDay(now), currentFiscalYear: safeFiscalLabel(now), fiscalYearOf: (d) => safeFiscalLabel(new Date(`${d}T06:00:00Z`)) });
@@ -301,7 +282,6 @@ router.post("/supplier-payments", authenticate, async (req: AuthRequest, res: Re
 });
 
 router.post("/supplier-payments/:id/allocate", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   const id = idOf(req.params.id);
   try {
     await allocateSupplierPayment(db, id, req.body?.allocations, { user: req.user?.username ?? "user" });
@@ -324,7 +304,6 @@ router.post("/supplier-payments/:id/void", authenticate, async (req: AuthRequest
 
 // ── Part C: purchase returns (debit notes) ──
 router.get("/purchase-bills/:id/returnable", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   const id = idOf(req.params.id);
   const [bill] = await db.select().from(purchaseBillsTable).where(eq(purchaseBillsTable.id, id));
   if (!bill) { res.status(404).json({ error: "Purchase bill not found" }); return; }
@@ -332,7 +311,6 @@ router.get("/purchase-bills/:id/returnable", authenticate, async (req: AuthReque
 });
 
 router.get("/debit-notes", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   const conds = [];
   if (isDay(req.query.from)) conds.push(gte(debitNotesTable.noteDate, req.query.from));
   if (isDay(req.query.to)) conds.push(lte(debitNotesTable.noteDate, req.query.to));
@@ -342,14 +320,12 @@ router.get("/debit-notes", authenticate, async (req: AuthRequest, res: Response)
 });
 
 router.get("/debit-notes/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   const [n] = await loadDebitNotes(db, eq(debitNotesTable.id, idOf(req.params.id)));
   if (!n) { res.status(404).json({ error: "Debit note not found" }); return; }
   res.json(n);
 });
 
 router.post("/debit-notes", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   if (!(await lockGuard(res, req.body?.noteDate ?? nepalDay(new Date()), "This debit note"))) return;
   const now = new Date();
   try {
@@ -363,7 +339,6 @@ router.post("/debit-notes", authenticate, async (req: AuthRequest, res: Response
 });
 
 router.post("/debit-notes/:id/allocate", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   const id = idOf(req.params.id);
   try {
     await allocateDebitNote(db, id, req.body?.allocations, { user: req.user?.username ?? "user", openBills: openBillsOf });
@@ -386,7 +361,6 @@ router.post("/debit-notes/:id/void", authenticate, async (req: AuthRequest, res:
 
 // ── Part B: aging by supplier (Nepal day) and bills due this week ──
 router.get("/payables/aging", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FIN)) return;
   const today = nepalDay(new Date());
   const bills = await billsWithBalances(eq(purchaseBillsTable.status, "active"));
   const advances = await advancesBySupplier(db);

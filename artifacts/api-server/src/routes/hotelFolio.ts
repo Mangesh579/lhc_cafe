@@ -53,13 +53,11 @@ async function sendPdf(res: Response, fn: () => Promise<{ pdf: Buffer; name: str
 
 // ── the folio ──
 router.get("/hotel/reservations/:id/folio", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, MONEY)) return;
   await run(res, async () => ({ ...(await folioOf(db, idOf(req.params.id), { today: today() })), settings: await sulimha(db) }));
 });
 
 // A charge (from the list or typed), or a discount (a supervisor, the accountant or the admin)
 router.post("/hotel/reservations/:id/folio-lines", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, MONEY)) return;
   const b = req.body ?? {}, kind = b.kind === "discount" ? "discount" : "charge";
   if (kind === "discount" && !can(req, res, ADJUST, "Only a supervisor, the accountant or the admin can give a discount.")) return;
   await run(res, async () => db.transaction(async (tx) => {
@@ -110,7 +108,6 @@ router.post("/hotel/folio-lines/:id/reverse", authenticate, async (req: AuthRequ
 // ── money in ──
 // A deposit or a payment. OTA collect / agency credit: the platform's share, owed by that channel (no receipt number).
 router.post("/hotel/reservations/:id/payments", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, MONEY, "Only reception, a supervisor, the accountant or the admin can take a payment.")) return;
   const b = req.body ?? {};
   await run(res, async () => db.transaction(async (tx) => {
     const r = await lockRes(tx, idOf(req.params.id));
@@ -166,13 +163,11 @@ async function outflow(req: AuthRequest, res: Response, kind: "refund" | "forfei
   }), 201);
 }
 router.post("/hotel/reservations/:id/refund", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, OUTCOME, "Only a supervisor or the admin can refund.")) return;
   await outflow(req, res, "refund");
 });
 // Owner, 2026-12-02: keeping a deposit (no-show, late cancel) is a manual choice by the admin or a supervisor, with a reason.
 // It becomes income only in Sulimha's books (H2b).
 router.post("/hotel/reservations/:id/forfeit", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, OUTCOME, "Only a supervisor or the admin can keep a deposit.")) return;
   await outflow(req, res, "forfeit");
 });
 
@@ -193,7 +188,6 @@ router.post("/hotel/payments/:id/void", authenticate, async (req: AuthRequest, r
 
 // ── invoices and credit notes ──
 router.post("/hotel/reservations/:id/invoice", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, MONEY, "Only reception, a supervisor, the accountant or the admin can issue an invoice.")) return;
   await run(res, async () => {
     const id = await db.transaction(async (tx) => {
       const invId = await issueInvoice(tx, idOf(req.params.id), req.body ?? {}, userOf(req), today());
@@ -206,7 +200,6 @@ router.post("/hotel/reservations/:id/invoice", authenticate, async (req: AuthReq
 });
 
 router.get("/hotel/invoices/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, MONEY)) return;
   await run(res, () => invoiceView(db, idOf(req.params.id)));
 });
 
@@ -222,7 +215,6 @@ router.post("/hotel/invoices/:id/credit-notes", authenticate, async (req: AuthRe
 
 // ── prints: the first is the original (copy 0); a reprint is the admin's, with a reason ──
 router.post("/hotel/invoices/:id/print", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, MONEY)) return;
   await sendPdf(res, async () => {
     const id = idOf(req.params.id);
     const copyNo = await db.transaction(async (tx) => {
@@ -236,7 +228,6 @@ router.post("/hotel/invoices/:id/print", authenticate, async (req: AuthRequest, 
 });
 
 router.post("/hotel/credit-notes/:id/print", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, MONEY)) return;
   await sendPdf(res, async () => {
     const id = idOf(req.params.id);
     const copyNo = await db.transaction(async (tx) => {
@@ -254,7 +245,6 @@ router.post("/hotel/credit-notes/:id/print", authenticate, async (req: AuthReque
 });
 
 router.post("/hotel/payments/:id/print", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, MONEY)) return;
   await sendPdf(res, async () => {
     const id = idOf(req.params.id);
     const copyNo = await db.transaction(async (tx) => {
@@ -271,7 +261,6 @@ router.post("/hotel/payments/:id/print", authenticate, async (req: AuthRequest, 
 
 // The guest statement: any time, as often as needed; every print is logged
 router.post("/hotel/reservations/:id/statement", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, MONEY)) return;
   await sendPdf(res, async () => {
     const id = idOf(req.params.id);
     await db.transaction(async (tx) => { await lockRes(tx, id); await logPrint(tx, "statement", id, roleOf(req), userOf(req), null); });
@@ -282,11 +271,9 @@ router.post("/hotel/reservations/:id/statement", authenticate, async (req: AuthR
 
 // ── the charge list (admin) ──
 router.get("/hotel/charge-items", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, MONEY)) return;
   res.json((await db.select().from(hotelChargeItemsTable).orderBy(asc(hotelChargeItemsTable.sortOrder), asc(hotelChargeItemsTable.name))).map(i => ({ ...i, amount: Number(i.amount) })));
 });
 router.post("/hotel/charge-items", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, ["admin"], "Only the admin edits the charge list.")) return;
   const b = req.body ?? {};
   await run(res, async () => {
     const name = clean(b.name, 80), amount = money(b.amount);
@@ -297,7 +284,6 @@ router.post("/hotel/charge-items", authenticate, async (req: AuthRequest, res: R
   }, 201);
 });
 router.patch("/hotel/charge-items/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, ["admin"], "Only the admin edits the charge list.")) return;
   const b = req.body ?? {}, set: Record<string, unknown> = {};
   await run(res, async () => {
     if (b.name !== undefined) { const n = clean(b.name, 80); if (!n) throw new HotelError(400, "Name the charge."); set.name = n; }

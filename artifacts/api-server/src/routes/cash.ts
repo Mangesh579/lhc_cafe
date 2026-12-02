@@ -86,7 +86,6 @@ export async function computeDay(day: string) {
 }
 
 router.get("/cash/day", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!allowed(req, res)) return;
   const day = isDay(req.query.date) ? req.query.date : nepalDay(new Date());
   const data = await computeDay(day);
   const open = await db.select({ day: cashDaysTable.day }).from(cashDaysTable)
@@ -99,13 +98,11 @@ router.get("/cash/day", authenticate, async (req: AuthRequest, res: Response): P
 });
 
 router.get("/cash/history", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!allowed(req, res)) return;
   const rows = await db.select().from(cashDaysTable).orderBy(desc(cashDaysTable.day)).limit(31);
   res.json(rows);
 });
 
 router.post("/cash/open", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!allowed(req, res)) return;
   const day = req.body?.date;
   const amt = num(req.body?.openingBalance);
   if (!isDay(day)) { res.status(400).json({ error: "A valid date is required." }); return; }
@@ -127,7 +124,6 @@ async function requireOpenDay(day: unknown, res: Response): Promise<string | nul
 }
 
 router.post("/cash/movements", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!allowed(req, res)) return;
   const day = await requireOpenDay(req.body?.date, res);
   if (!day) return;
   const amt = num(req.body?.amount);
@@ -159,7 +155,6 @@ router.post("/cash/movements/:id/void", authenticate, async (req: AuthRequest, r
 
 // Petty cash: becomes an expense paid from the drawer, with its own CV number (same CV series as suppliers paid in cash)
 router.post("/cash/payout", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!allowed(req, res)) return;
   const day = await requireOpenDay(req.body?.date, res);
   if (!day) return;
   const v = validatePayout(req.body);
@@ -179,7 +174,6 @@ router.post("/cash/payout", authenticate, async (req: AuthRequest, res: Response
 });
 
 router.post("/cash/close", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!allowed(req, res)) return;
   const day = await requireOpenDay(req.body?.date, res);
   if (!day) return;
   const counted = num(req.body?.counted);

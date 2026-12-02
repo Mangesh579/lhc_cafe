@@ -70,13 +70,11 @@ async function receiptsWithAllocations(where: any) {
 
 // ── Customers with credit: balance, limit, overdue ──
 router.get("/receivables/customers", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW_ROLES)) return;
   res.json({ ...(await creditDefaults()), customers: await customerBalances() });
 });
 
 // One customer's receivable ledger: credit invoices in, receipts out, running balance
 router.get("/receivables/customers/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW_ROLES)) return;
   const id = idOf(req.params.id);
   const [customer] = await db.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, id));
   if (!customer) { res.status(404).json({ error: "Customer not found" }); return; }
@@ -129,7 +127,6 @@ router.get("/receivables/customers/:id/summary", authenticate, async (req: AuthR
 });
 
 router.patch("/receivables/customers/:id/terms", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, ADMIN_ROLES, "Only the admin or the accountant can change credit terms.")) return;
   const id = idOf(req.params.id);
   const rawLimit = req.body?.creditLimit, rawDays = req.body?.creditDays;
   const limit = rawLimit === null || rawLimit === "" || rawLimit === undefined ? null : num(rawLimit);
@@ -144,7 +141,6 @@ router.patch("/receivables/customers/:id/terms", authenticate, async (req: AuthR
 
 // 5a: a customer's PAN (a business customer such as Sulimha Durbar), printed on its tax invoices once VAT is on
 router.patch("/receivables/customers/:id/pan", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, ADMIN_ROLES, "Only the admin or the accountant can change a customer's PAN.")) return;
   const pan = String(req.body?.pan ?? "").replace(/[\s-]/g, "");
   if (pan && !/^\d{9}$/.test(pan)) { res.status(400).json({ error: "A PAN is 9 digits, or empty." }); return; }
   const [row] = await db.update(loyaltyCustomersTable).set({ pan: pan || null }).where(eq(loyaltyCustomersTable.id, idOf(req.params.id))).returning({ id: loyaltyCustomersTable.id, pan: loyaltyCustomersTable.pan });
@@ -154,12 +150,10 @@ router.patch("/receivables/customers/:id/pan", authenticate, async (req: AuthReq
 
 // ── Credit terms for everyone: default days and default limit (a customer's own terms override them) ──
 router.get("/receivables/settings", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW_ROLES)) return;
   res.json(await creditDefaults());
 });
 
 router.patch("/receivables/settings", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, ADMIN_ROLES, "Only the admin or the accountant can change the default credit terms.")) return;
   const rawLimit = req.body?.defaultCreditLimit, rawDays = req.body?.defaultCreditDays;
   const limit = rawLimit === null || rawLimit === "" || rawLimit === undefined ? null : num(rawLimit);
   const days = Number(rawDays);
@@ -172,13 +166,11 @@ router.patch("/receivables/settings", authenticate, async (req: AuthRequest, res
 
 // Credit invoices past their due date with money still owed
 router.get("/receivables/overdue", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW_ROLES)) return;
   const all = await creditInvoices();
   res.json({ ...(await creditDefaults()), invoices: all.filter(i => i.outstanding > 0 && i.daysOverdue > 0).sort((a, b) => b.daysOverdue - a.daysOverdue) });
 });
 
 router.get("/receivables/open-invoices", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW_ROLES)) return;
   const customerId = Number(req.query.customerId);
   const all = await creditInvoices(Number.isInteger(customerId) && customerId > 0 ? { customerId } : {});
   const fees = (await feeInvoices(Number.isInteger(customerId) && customerId > 0 ? { customerId } : {})).filter(f => f.outstanding > 0.004)
@@ -189,7 +181,6 @@ router.get("/receivables/open-invoices", authenticate, async (req: AuthRequest, 
 
 // ── Receipt vouchers (RV) ──
 router.get("/receipts", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW_ROLES)) return;
   const conds = [];
   if (isDay(req.query.from)) conds.push(gte(customerReceiptsTable.receiptDate, req.query.from));
   if (isDay(req.query.to)) conds.push(lte(customerReceiptsTable.receiptDate, req.query.to));
@@ -199,7 +190,6 @@ router.get("/receipts", authenticate, async (req: AuthRequest, res: Response): P
 });
 
 router.get("/receipts/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW_ROLES)) return;
   const [r] = await receiptsWithAllocations(eq(customerReceiptsTable.id, idOf(req.params.id)));
   if (!r) { res.status(404).json({ error: "Receipt not found" }); return; }
   res.json(r);
@@ -226,7 +216,6 @@ async function openInvoiceMap(tx: any, customerId: number) {
 }
 
 router.post("/receipts", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, WRITE_ROLES, "Only the admin, the accountant, a supervisor or the head barista can record receipts.")) return;
   const b = req.body ?? {};
   const customerId = Number(b.customerId);
   const amount = round2(num(b.amount));
@@ -285,7 +274,6 @@ router.post("/receipts", authenticate, async (req: AuthRequest, res: Response): 
 
 // Allocate what is left on a receipt (for example an advance) to invoices
 router.post("/receipts/:id/allocate", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, WRITE_ROLES)) return;
   const id = idOf(req.params.id);
   const user = req.user?.username ?? "user";
   try {
@@ -345,7 +333,6 @@ router.post("/receipts/:id/void", authenticate, async (req: AuthRequest, res: Re
 // 5c: the customer's TDS certificate (e-TDS) reference, entered when it arrives. It changes no posting, so a posted or
 // locked day does not stop it; the TDS amount itself is never edited (void the receipt and enter it again).
 router.patch("/receivables/receipts/:id/tds-reference", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, ADMIN_ROLES, "Only the admin or the accountant can enter a TDS certificate.")) return;
   const id = idOf(req.params.id);
   const [rc] = await db.select().from(customerReceiptsTable).where(eq(customerReceiptsTable.id, id));
   if (!rc || rc.status !== "active") { res.status(404).json({ error: "Receipt not found" }); return; }
@@ -400,7 +387,6 @@ async function invoiceForNotes(ex: any, orderId: number) {
 }
 
 router.get("/receivables/invoices/:orderId", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW_ROLES)) return;
   const orderId = idOf(req.params.orderId);
   const data = await invoiceForNotes(db, orderId);
   if (!data) { res.status(404).json({ error: "That is not a credit invoice." }); return; }
@@ -413,7 +399,6 @@ router.get("/receivables/invoices/:orderId", authenticate, async (req: AuthReque
 });
 
 router.get("/credit-notes", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW_ROLES)) return;
   const conds = [];
   if (isDay(req.query.from)) conds.push(gte(creditNotesTable.noteDate, req.query.from));
   if (isDay(req.query.to)) conds.push(lte(creditNotesTable.noteDate, req.query.to));

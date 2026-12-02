@@ -1,5 +1,6 @@
 import { Router } from "express";
-import { db, usersTable } from "@workspace/db";
+import { db, usersTable, roleAreaAccessTable } from "@workspace/db";
+import { AREAS, AREA, GRID_ROLES, FIXED_RULES, accessOf, defaultOf, clearAccessCache } from "../lib/access";
 import { eq, and, ne, sql } from "drizzle-orm";
 import { audit } from "../lib/audit";
 import { hashPassword, comparePassword, signToken } from "../lib/auth";
@@ -39,9 +40,64 @@ router.post("/auth/logout", (_req, res): void => {
   res.json({ success: true });
 });
 
-router.get("/auth/me", authenticate, (req: AuthRequest, res: Response): void => {
-  res.json({ id: req.user!.id, username: req.user!.username, role: req.user!.role });
+// Page access: the menu and the page guards are built from `access` (area -> view / edit)
+router.get("/auth/me", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  res.json({ id: req.user!.id, username: req.user!.username, role: req.user!.role, access: await accessOf(req.user!.role) });
 });
+
+// Users > Page access (the admin): the areas, each role's access (the default or the admin's change) and the fixed rules
+router.get("/auth/access", authenticate, requireAdmin, async (_req: AuthRequest, res: Response): Promise<void> => {
+  const rows = await db.select().from(roleAreaAccessTable);
+  const changed = new Set(rows.map(r => `${r.role}:${r.area}`));
+  const roles: Record<string, any> = {};
+  for (const role of GRID_ROLES) {
+    const acc = await accessOf(role);
+    roles[role] = Object.fromEntries(AREAS.map(a => [a.key, { ...acc[a.key], default: defaultOf(role, a), changed: changed.has(`${role}:${a.key}`) }]));
+  }
+  res.json({ areas: AREAS.map(({ key, label, group, levels, hint }) => ({ key, label, group, levels, hint })), roles, fixed: FIXED_RULES });
+});
+
+// Saves changes: [{ role, area, view, edit }] (edit needs view); "reset": true puts a cell back to its default.
+// Each change is one audit_log line; the cache is cleared, so it applies on the user's next request.
+router.patch("/auth/access", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+  const changes = Array.isArray(req.body?.changes) ? req.body.changes : null;
+  if (!changes?.length || changes.length > 500) { res.status(400).json({ error: "Send the changes: [{ role, area, view, edit }]." }); return; }
+  const lines: string[] = [];
+  try {
+    await db.transaction(async (tx) => {
+      for (const c of changes) {
+        const role = String(c?.role ?? ""), area = AREA.get(String(c?.area ?? ""));
+        if (role === "admin") throw new AccessError("The admin's access is fixed: the admin always has everything.");
+        if (!(GRID_ROLES as readonly string[]).includes(role)) throw new AccessError(`Unknown role: ${role}.`);
+        if (!area) throw new AccessError(`Unknown area: ${c?.area}. Salaries, users, voids, the VAT switches and the other fixed rules are not in the grid.`);
+        const before = (await tx.select().from(roleAreaAccessTable).where(and(eq(roleAreaAccessTable.role, role), eq(roleAreaAccessTable.area, area.key))))[0];
+        const old = before ? { view: before.canView, edit: before.canEdit } : defaultOf(role, area);
+        if (c.reset === true) {
+          if (before) await tx.delete(roleAreaAccessTable).where(and(eq(roleAreaAccessTable.role, role), eq(roleAreaAccessTable.area, area.key)));
+          const d = defaultOf(role, area);
+          if (d.view !== old.view || d.edit !== old.edit) lines.push(`${role}: ${area.label} back to the default (${d.edit ? "edit" : d.view ? "view" : "none"})`);
+          continue;
+        }
+        const edit = area.levels.includes("edit") && c.edit === true;
+        const view = edit || (area.levels.includes("view") && c.view === true);
+        if (view === old.view && edit === old.edit) continue;
+        const d = defaultOf(role, area);
+        if (view === d.view && edit === d.edit) await tx.delete(roleAreaAccessTable).where(and(eq(roleAreaAccessTable.role, role), eq(roleAreaAccessTable.area, area.key)));
+        else await tx.insert(roleAreaAccessTable).values({ role, area: area.key, canView: view, canEdit: edit, updatedBy: req.user!.username })
+          .onConflictDoUpdate({ target: [roleAreaAccessTable.role, roleAreaAccessTable.area], set: { canView: view, canEdit: edit, updatedBy: req.user!.username, updatedAt: new Date() } });
+        const word = (x: { view: boolean; edit: boolean }) => (x.edit ? "edit" : x.view ? "view" : "none");
+        lines.push(`${role}: ${area.label} ${word(old)} -> ${word({ view, edit })}`);
+      }
+    });
+  } catch (e) {
+    if (e instanceof AccessError) { res.status(400).json({ error: e.message }); return; }
+    throw e;
+  }
+  clearAccessCache();
+  for (const l of lines) await audit({ username: req.user!.username, action: "page access changed", detail: l, ip: req.ip ?? null });
+  res.json({ changed: lines.length, lines });
+});
+class AccessError extends Error {}
 
 router.post("/auth/change-password", authRateLimiter, authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const currentPassword = str(req.body?.currentPassword), newPassword = str(req.body?.newPassword);

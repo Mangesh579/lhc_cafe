@@ -48,7 +48,6 @@ async function salesBetween(from: string, to: string) {
 
 // ── Overview: every machine and day with sales, settled or not ──
 router.get("/settlements", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW_ROLES)) return;
   const cfg = await loadConfig();
   const today = nepalDay(new Date());
   const to = isDay(req.query.to) && req.query.to < today ? req.query.to : addDays(today, -1);
@@ -100,7 +99,6 @@ router.get("/settlements", authenticate, async (req: AuthRequest, res: Response)
 
 // Preview the charge and warning before saving (used by the Settle dialog as the user types)
 router.get("/settlements/preview", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW_ROLES)) return;
   const cfg = await loadConfig();
   const machine = String(req.query.machine ?? ""), day = req.query.day;
   const rule = cfg.rules.get(machine);
@@ -111,7 +109,6 @@ router.get("/settlements/preview", authenticate, async (req: AuthRequest, res: R
 });
 
 router.post("/settlements", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, WRITE_ROLES, "Only the admin or the accountant can record settlements.")) return;
   const cfg = await loadConfig();
   const today = nepalDay(new Date());
   if (!(await lockGuard(res, req.body?.settledOn ?? today, "This settlement"))) return;
@@ -194,7 +191,6 @@ router.post("/settlements/:id/void", authenticate, async (req: AuthRequest, res:
 
 // ── Settings: start date, rounding allowance, fee range per machine ──
 router.patch("/settlements/settings", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, WRITE_ROLES, "Only the admin or the accountant can change settlement settings.")) return;
   const b = req.body ?? {};
   const user = req.user?.username ?? "user";
   if (b.startDate !== undefined || b.toleranceAmount !== undefined) {

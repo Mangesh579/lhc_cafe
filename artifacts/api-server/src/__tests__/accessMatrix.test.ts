@@ -16,7 +16,7 @@ vi.mock("@workspace/db", async (importOriginal) => {
 });
 vi.mock("resend", () => ({ Resend: class { emails = { send: async () => ({ id: "test" }) }; } }));
 
-import { usersTable } from "@workspace/db";
+import { usersTable, roleAreaAccessTable } from "@workspace/db";
 import { freshDb } from "./pgliteDb";
 
 const dir = fileURLToPath(new URL("../../../../db/migrations/", import.meta.url));
@@ -85,10 +85,41 @@ describe("the access matrix", () => {
     expect(existsSync(BASELINE)).toBe(true);
     const before = JSON.parse(readFileSync(BASELINE, "utf8"));
     const diff: string[] = [];
-    for (const k of new Set([...Object.keys(before), ...Object.keys(now)])) {
-      const a = (before[k] ?? ["(new route)"]).join(","), b = (now[k] ?? ["(gone)"]).join(",");
+    for (const k of Object.keys(before)) {
+      const a = before[k].join(","), b = (now[k] ?? ["(gone)"]).join(",");
       if (a !== b) diff.push(`${k}: before [${a}] now [${b}]`);
     }
     expect(diff).toEqual([]);
+    // routes added after the baseline (the grid's own) are the admin's only
+    for (const k of Object.keys(now).filter(k => !before[k])) expect([k, now[k]]).toEqual([k, ROLES.filter(r => r !== "admin")]);
+  }, 900000);
+
+  it("every route is on the access list (a new route must be given its area or marked fixed)", async () => {
+    const { specOf } = await import("../lib/access");
+    const { default: router } = await import("../routes/index");
+    const { default: publicRouter } = await import("../routes/public");
+    const missing = routesOf(router, "", publicRouter).filter(r => !SKIP(r)).map(r => `${r.method} ${r.path}`).filter(k => !specOf(k));
+    expect(missing).toEqual([]);
+  });
+
+  it("the grid really decides: every area opened to every role opens every area route; every area closed closes them all", async () => {
+    const { AREAS, GRID_ROLES, specOf, clearAccessCache } = await import("../lib/access");
+    const CAFE = ["accountant", "supervisor", "staff", "head_chef", "head_barista"]; // reception and housekeeping stay confined to their screens
+    const set = async (on: boolean) => {
+      await ctx.client.exec("DELETE FROM role_area_access");
+      for (const role of GRID_ROLES) for (const a of AREAS)
+        await ctx.db.insert(roleAreaAccessTable).values({ role, area: a.key, canView: on, canEdit: on && a.levels.includes("edit"), updatedBy: "test" });
+      clearAccessCache();
+    };
+    const areaRoutes = (m: Record<string, string[]>) => Object.entries(m).filter(([k]) => { const s = specOf(k); return s && typeof s === "object"; });
+    await set(true);
+    const open = await accessMatrix(CAFE);
+    const stillRefused = areaRoutes(open).filter(([, refused]) => refused.length).map(([k, r]) => `${k} [${r.join(",")}]`);
+    await set(false);
+    const closed = await accessMatrix(CAFE);
+    const stillOpen = areaRoutes(closed).filter(([, refused]) => refused.length < CAFE.length).map(([k, r]) => `${k} [${CAFE.filter(x => !r.includes(x)).join(",")} pass]`);
+    await ctx.client.exec("DELETE FROM role_area_access"); clearAccessCache();
+    expect(stillRefused).toEqual([]);
+    expect(stillOpen).toEqual([]);
   }, 900000);
 });

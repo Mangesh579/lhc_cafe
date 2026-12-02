@@ -2,6 +2,8 @@ import type { Request, Response, NextFunction } from "express";
 import { verifyToken } from "../lib/auth";
 import { db, usersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
+import { decide } from "../lib/access";
+import { logger } from "../lib/logger";
 
 export interface AuthRequest extends Request {
   user?: { id: number; username: string; role: string };
@@ -47,6 +49,16 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
   // at once (the token's copy could be up to 8 hours old)
   if (dbUser.role === "disabled") { res.status(401).json({ error: "This login is disabled." }); return; }
   req.user = { id: dbUser.id, username: dbUser.username, role: dbUser.role };
+  // Page access (owner, 2026-12-02): the admin's grid decides each area's routes (lib/access.ts); fixed routes leave it to
+  // the handler, as before. authenticate is always route middleware, so req.route is the matched Express route.
+  if (req.route?.path) {
+    const refusal = await decide(dbUser.role, `${req.method === "HEAD" ? "GET" : req.method} ${req.route.path}`);
+    if (refusal) {
+      logger.warn({ user: dbUser.username, role: dbUser.role, method: req.method, route: req.route.path }, "page access refused");
+      res.status(403).json({ error: refusal });
+      return;
+    }
+  }
   next();
 }
 

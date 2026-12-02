@@ -24,13 +24,11 @@ const monthOf = (v: unknown) => { const m = String(v ?? "").match(/^(\d{4})-(\d{
 const idOf = (raw: string | string[]) => parseInt(Array.isArray(raw) ? raw[0] : raw, 10);
 
 router.get("/tax-payments", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   res.json(await db.select().from(taxPaymentsTable).orderBy(desc(taxPaymentsTable.id)).limit(300));
 });
 
 // The amount a new TDS deposit for a BS month starts with: withheld that month less what was already deposited
 router.get("/tax-payments/suggest", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const mm = monthOf(req.query.month);
   if (!mm) { res.status(400).json({ error: "Choose the BS month, like 2083-09." }); return; }
   res.json({ month: `${mm.y}-${String(mm.m).padStart(2, "0")}`, label: bsMonthRange(mm.y, mm.m).label, ...(await tdsToDeposit(mm.y, mm.m)) });
@@ -50,7 +48,6 @@ async function vatFilingFor(y: number, m: number) {
 }
 
 router.get("/tax-payments/vat-suggest", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const mm = monthOf(req.query.month);
   if (!mm) { res.status(400).json({ error: "Choose the BS month, like 2083-09." }); return; }
   const { r, refusals } = await vatFilingFor(mm.y, mm.m);
@@ -58,7 +55,6 @@ router.get("/tax-payments/vat-suggest", authenticate, async (req: AuthRequest, r
 });
 
 router.post("/tax-payments", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const b = req.body ?? {};
   if ((b.kind ?? "tds_deposit") === "vat_payment") { await fileVat(req, res); return; }
   if (b.kind === "ssf_deposit") { await depositSsf(req, res); return; }

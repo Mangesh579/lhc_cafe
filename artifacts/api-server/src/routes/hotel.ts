@@ -169,7 +169,6 @@ async function reservationView(id: number) {
 }
 
 router.get("/hotel/setup", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, [...VIEW, "housekeeping"])) return;
   const [types, rooms, seasons, rates, channels, map] = await Promise.all([
     db.select().from(hotelRoomTypesTable).orderBy(asc(hotelRoomTypesTable.sortOrder), asc(hotelRoomTypesTable.id)),
     db.select({ id: cafeTablesTable.id, name: cafeTablesTable.name, roomTypeId: hotelRoomsTable.roomTypeId, status: hotelRoomsTable.status })
@@ -184,7 +183,6 @@ router.get("/hotel/setup", authenticate, async (req: AuthRequest, res: Response)
 
 // Today: arrivals, overdue arrivals, departures, overstays, in house, rooms to clean, breakfasts expected
 router.get("/hotel/today", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW)) return;
   const d = today();
   const [arrivals, overdue, inHouse] = await Promise.all([
     reservationRows(and(eq(hotelReservationsTable.status, "confirmed"), eq(hotelReservationsTable.arrival, d))),
@@ -207,7 +205,6 @@ router.get("/hotel/today", authenticate, async (req: AuthRequest, res: Response)
 });
 
 router.get("/hotel/calendar", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW)) return;
   const d = today();
   const from = realDay(req.query.from) ? String(req.query.from) : d;
   const days = Math.min(62, Math.max(1, parseInt(String(req.query.days ?? "14"), 10) || 14));
@@ -230,7 +227,6 @@ router.get("/hotel/calendar", authenticate, async (req: AuthRequest, res: Respon
 
 // Which rooms are free for every night in [from, to)
 router.get("/hotel/availability", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW)) return;
   const from = String(req.query.from ?? ""), to = String(req.query.to ?? "");
   if (!realDay(from) || !realDay(to) || to <= from) { res.status(400).json({ error: "Enter the arrival and departure dates." }); return; }
   const d = today();
@@ -252,7 +248,6 @@ router.get("/hotel/availability", authenticate, async (req: AuthRequest, res: Re
 });
 
 router.get("/hotel/reservations", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW)) return;
   const d = today();
   const view = String(req.query.view ?? "upcoming");
   const conds: any[] = [];
@@ -267,12 +262,10 @@ router.get("/hotel/reservations", authenticate, async (req: AuthRequest, res: Re
 });
 
 router.get("/hotel/reservations/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW)) return;
   await run(res, () => reservationView(idOf(req.params.id)));
 });
 
 router.post("/hotel/reservations", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, EDIT, "Only reception, a supervisor or the admin can make a booking.")) return;
   await run(res, async () => {
     const id = await db.transaction(async (tx) => {
       const guest = await resolveGuest(tx, req.body);
@@ -293,7 +286,6 @@ async function lockReservation(tx: any, id: number) {
 
 // Guests, breakfast, notes, reference, commission, collect model (a checked-in guest's stay follows)
 router.patch("/hotel/reservations/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, EDIT)) return;
   const id = idOf(req.params.id), b = req.body ?? {}, user = userOf(req);
   await run(res, async () => {
     await db.transaction(async (tx) => {
@@ -338,7 +330,6 @@ router.patch("/hotel/reservations/:id", authenticate, async (req: AuthRequest, r
 
 // New dates: a confirmed booking moves all its nights; a checked-in guest changes only the departure (extend or shorten)
 router.post("/hotel/reservations/:id/dates", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, EDIT)) return;
   const id = idOf(req.params.id), b = req.body ?? {}, user = userOf(req), d = today();
   await run(res, async () => {
     await db.transaction(async (tx) => {
@@ -382,7 +373,6 @@ router.post("/hotel/reservations/:id/dates", authenticate, async (req: AuthReque
 // H2a: the rate of every night not invoiced yet (from a night on). The H1 rule stands: on a direct or walk-in booking, a rate
 // that differs from the rate table needs the admin. Every change is in the reservation's history.
 router.post("/hotel/reservations/:id/rate", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, EDIT)) return;
   const id = idOf(req.params.id), b = req.body ?? {}, user = userOf(req);
   await run(res, async () => {
     await db.transaction(async (tx) => {
@@ -411,7 +401,6 @@ router.post("/hotel/reservations/:id/rate", authenticate, async (req: AuthReques
 
 // Move to another room. A checked-in guest moves from tonight: the stay follows, the old room is Dirty, the new one must be Ready.
 router.post("/hotel/reservations/:id/move", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, EDIT)) return;
   const id = idOf(req.params.id), b = req.body ?? {}, user = userOf(req), d = today();
   const tableId = Number(b.tableId), override = clean(b.overrideReason, 300);
   await run(res, async () => {
@@ -457,7 +446,6 @@ export { readyOrOverride };
 
 // Check-in opens the existing room stay with the reservation's guest (spec 4.1)
 router.post("/hotel/reservations/:id/check-in", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, EDIT, "Only reception, a supervisor or the admin can check a guest in.")) return;
   const id = idOf(req.params.id), user = userOf(req), d = today(), override = clean(req.body?.overrideReason, 300);
   await run(res, async () => {
     const stayId = await db.transaction(async (tx) => {
@@ -495,7 +483,6 @@ router.post("/hotel/reservations/:id/check-in", authenticate, async (req: AuthRe
 });
 
 router.post("/hotel/reservations/:id/cancel", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, EDIT)) return;
   const id = idOf(req.params.id), user = userOf(req), reason = clean(req.body?.reason, 300);
   await run(res, async () => {
     if (!reason) throw new HotelError(400, "Give a reason for the cancellation.");
@@ -511,7 +498,6 @@ router.post("/hotel/reservations/:id/cancel", authenticate, async (req: AuthRequ
 });
 
 router.post("/hotel/reservations/:id/no-show", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, EDIT)) return;
   const id = idOf(req.params.id), user = userOf(req), d = today();
   await run(res, async () => {
     await db.transaction(async (tx) => {
@@ -528,7 +514,6 @@ router.post("/hotel/reservations/:id/no-show", authenticate, async (req: AuthReq
 
 // ── housekeeping ──
 router.get("/hotel/housekeeping", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, [...HK_ROLES, "accountant"])) return;
   const rooms = await db.select({ id: cafeTablesTable.id, name: cafeTablesTable.name, status: hotelRoomsTable.status, statusBy: hotelRoomsTable.statusBy, statusAt: hotelRoomsTable.statusAt, typeName: hotelRoomTypesTable.name })
     .from(cafeTablesTable).leftJoin(hotelRoomsTable, eq(hotelRoomsTable.tableId, cafeTablesTable.id)).leftJoin(hotelRoomTypesTable, eq(hotelRoomTypesTable.id, hotelRoomsTable.roomTypeId))
     .where(and(eq(cafeTablesTable.isRoom, true), eq(cafeTablesTable.isActive, true))).orderBy(sql`trim(${cafeTablesTable.name})`);
@@ -560,7 +545,6 @@ router.post("/hotel/rooms/:tableId/status", authenticate, async (req: AuthReques
 
 // ── out-of-order blocks (admin): dates no booking can take ──
 router.post("/hotel/blocks", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, ["admin"], "Only the admin can block a room's dates.")) return;
   const b = req.body ?? {}, user = userOf(req), d = today();
   await run(res, async () => {
     const tableId = Number(b.tableId), reason = clean(b.reason, 300);
@@ -581,7 +565,6 @@ router.post("/hotel/blocks", authenticate, async (req: AuthRequest, res: Respons
 });
 
 router.post("/hotel/blocks/:id/release", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, ["admin"], "Only the admin can release a block.")) return;
   const id = idOf(req.params.id), user = userOf(req), d = today();
   await run(res, async () => {
     await db.transaction(async (tx) => {
@@ -595,10 +578,8 @@ router.post("/hotel/blocks/:id/release", authenticate, async (req: AuthRequest, 
 });
 
 // ── settings (admin) ──
-const ADMIN = (req: AuthRequest, res: Response) => can(req, res, ["admin"], "Only the admin can change the hotel settings.");
 
 router.post("/hotel/room-types", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!ADMIN(req, res)) return;
   await run(res, async () => {
     const name = clean(req.body?.name, 80), pax = Number(req.body?.pax);
     if (!name) throw new HotelError(400, "Enter the room type's name.");
@@ -608,7 +589,6 @@ router.post("/hotel/room-types", authenticate, async (req: AuthRequest, res: Res
   });
 });
 router.patch("/hotel/room-types/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!ADMIN(req, res)) return;
   await run(res, async () => {
     const b = req.body ?? {}, set: Record<string, unknown> = {};
     if (b.name !== undefined) { const n = clean(b.name, 80); if (!n) throw new HotelError(400, "Enter the room type's name."); set.name = n; }
@@ -622,7 +602,6 @@ router.patch("/hotel/room-types/:id", authenticate, async (req: AuthRequest, res
   });
 });
 router.patch("/hotel/rooms/:tableId", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!ADMIN(req, res)) return;
   await run(res, async () => {
     const tableId = idOf(req.params.tableId);
     await hotelRoom(db, tableId);
@@ -639,7 +618,6 @@ async function seasonOverlap(from: string, to: string, except?: number) {
   if (o) throw new HotelError(400, `These dates overlap the season "${o.name}".`);
 }
 router.post("/hotel/seasons", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!ADMIN(req, res)) return;
   await run(res, async () => {
     const name = clean(req.body?.name, 60), from = req.body?.from, to = req.body?.to;
     if (!name || !realDay(from) || !realDay(to) || to < from) throw new HotelError(400, "Enter the season's name, first day and last day.");
@@ -649,7 +627,6 @@ router.post("/hotel/seasons", authenticate, async (req: AuthRequest, res: Respon
   });
 });
 router.patch("/hotel/seasons/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!ADMIN(req, res)) return;
   await run(res, async () => {
     const id = idOf(req.params.id);
     const [s] = await db.select().from(hotelSeasonsTable).where(eq(hotelSeasonsTable.id, id));
@@ -664,7 +641,6 @@ router.patch("/hotel/seasons/:id", authenticate, async (req: AuthRequest, res: R
 
 // One rate per room type, season (or base) and currency: saving again replaces it
 router.post("/hotel/rates", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!ADMIN(req, res)) return;
   await run(res, async () => {
     const b = req.body ?? {};
     const roomTypeId = Number(b.roomTypeId), seasonId = b.seasonId == null || b.seasonId === "" ? null : Number(b.seasonId);
@@ -681,13 +657,11 @@ router.post("/hotel/rates", authenticate, async (req: AuthRequest, res: Response
   });
 });
 router.delete("/hotel/rates/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!ADMIN(req, res)) return;
   await db.delete(hotelRatesTable).where(eq(hotelRatesTable.id, idOf(req.params.id)));
   res.json({ success: true }); // booked nights keep the rate they were booked at
 });
 
 router.post("/hotel/channels", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!ADMIN(req, res)) return;
   await run(res, async () => {
     const b = req.body ?? {};
     const name = clean(b.name, 80), kind = String(b.kind ?? "");
@@ -702,7 +676,6 @@ router.post("/hotel/channels", authenticate, async (req: AuthRequest, res: Respo
   });
 });
 router.patch("/hotel/channels/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!ADMIN(req, res)) return;
   await run(res, async () => {
     const b = req.body ?? {}, set: Record<string, unknown> = {};
     if (b.name !== undefined) { const n = clean(b.name, 80); if (!n) throw new HotelError(400, "Enter the channel's name."); set.name = n; }
@@ -716,7 +689,6 @@ router.patch("/hotel/channels/:id", authenticate, async (req: AuthRequest, res: 
   });
 });
 router.post("/hotel/channel-room-map", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!ADMIN(req, res)) return;
   await run(res, async () => {
     const channelId = Number(req.body?.channelId), roomTypeId = Number(req.body?.roomTypeId), name = clean(req.body?.platformRoomName, 80);
     if (!name) throw new HotelError(400, "Enter the platform's room name.");
@@ -729,13 +701,11 @@ router.post("/hotel/channel-room-map", authenticate, async (req: AuthRequest, re
   });
 });
 router.delete("/hotel/channel-room-map/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!ADMIN(req, res)) return;
   await db.delete(hotelChannelRoomMapTable).where(eq(hotelChannelRoomMapTable.id, idOf(req.params.id)));
   res.json({ success: true });
 });
 
 router.patch("/hotel/settings", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!ADMIN(req, res)) return;
   await run(res, async () => {
     const b = req.body ?? {}, set: Record<string, unknown> = {};
     const time = (v: unknown, label: string) => { if (typeof v !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) throw new HotelError(400, `Enter the ${label} as HH:MM (24-hour).`); return v; };
@@ -752,6 +722,8 @@ router.patch("/hotel/settings", authenticate, async (req: AuthRequest, res: Resp
     let vatAudit: string | null = null;
     const cur = await hotelSettingsFull();
     if ((b.sulimhaVatEnabled !== undefined && (b.sulimhaVatEnabled === true) !== cur.sulimhaVatEnabled) || (b.sulimhaVatStartDate !== undefined && (b.sulimhaVatStartDate || null) !== cur.sulimhaVatStartDate)) {
+      // fixed in code (page access): the VAT switch is the admin's, whoever the grid lets edit the hotel settings
+      if (roleOf(req) !== "admin") throw new HotelError(403, "Only the admin switches Sulimha's VAT.");
       const on = b.sulimhaVatEnabled === undefined ? cur.sulimhaVatEnabled : b.sulimhaVatEnabled === true;
       const start = b.sulimhaVatStartDate === undefined ? cur.sulimhaVatStartDate : b.sulimhaVatStartDate;
       const [ti] = await db.select({ id: hotelInvoicesTable.id }).from(hotelInvoicesTable).where(eq(hotelInvoicesTable.kind, "tax_invoice")).limit(1);
@@ -775,13 +747,11 @@ router.patch("/hotel/settings", authenticate, async (req: AuthRequest, res: Resp
 
 // ── USD rate (spec 4.11) ──
 router.get("/hotel/fx", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW)) return;
   const d = today();
   res.json({ today: d, inForce: await storedRate(d), rates: await recentRates(30) });
 });
 // A day NRB cannot give: the accountant (or admin) types the selling rate, with a reason. An NRB rate is never overwritten.
 router.post("/hotel/fx", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FX_EDIT, "Only the accountant or the admin can enter a rate.")) return;
   await run(res, async () => {
     const b = req.body ?? {}, reason = clean(b.reason, 300);
     const sell = Number(b.sell), buy = b.buy == null || b.buy === "" ? null : Number(b.buy);
@@ -798,7 +768,6 @@ router.post("/hotel/fx", authenticate, async (req: AuthRequest, res: Response): 
   });
 });
 router.post("/hotel/fx/fetch", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FX_EDIT, "Only the accountant or the admin can fetch the rate.")) return;
   const d = today();
   const from = realDay(req.body?.from) ? req.body.from : addDays(d, -7), to = realDay(req.body?.to) ? req.body.to : d;
   const r = await fetchNrb(from, to);
