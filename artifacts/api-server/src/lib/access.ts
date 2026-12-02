@@ -9,7 +9,8 @@
 // now under their page. Reads used by several pages list each of them; the accountant keeps every read the Order Log,
 // Receivables and Inventory use, and no longer creates or changes orders, table requests, loyalty customers or staff records.
 // The admin always passes. A route missing from the map is refused for everyone but the admin (and a test fails).
-import { db, roleAreaAccessTable } from "@workspace/db";
+import DEPS from "./access-deps.json";
+import { db, roleAreaAccessTable, accessBundlesTable, accessBundleAreasTable, accessBundleVersionsTable, roleBundlesTable } from "@workspace/db";
 
 export type Level = "view" | "edit";
 export type AreaDef = { key: string; label: string; group: string; levels: Level[]; view: string[]; edit: string[]; hint?: string };
@@ -81,7 +82,8 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   // auth and system
   "GET /auth/me": "signedIn", "GET /healthz": "signedIn", "GET /speed/ping": "signedIn",
   "GET /auth/users": "fixed", "POST /auth/users": "fixed", "PATCH /auth/users/:id": "fixed", "DELETE /auth/users/:id": "fixed", "POST /auth/users/:id/reset-password": "fixed",
-  "GET /auth/access": "fixed", "PATCH /auth/access": "fixed",
+  "GET /auth/access": "fixed", "POST /auth/bundles": "fixed", "PATCH /auth/bundles/:id": "fixed", "DELETE /auth/bundles/:id": "fixed",
+  "GET /auth/bundles/:id/versions": "fixed", "POST /auth/bundles/:id/restore": "fixed", "PUT /auth/roles/:role/bundles": "fixed", "POST /auth/roles/:role/add-area": "fixed",
   "GET /speed/server": "fixed", "GET /system/health": "fixed", "GET /system/server-stats": "fixed",
   "GET /alerts/daily-summary": "fixed", "GET /alerts/low-stock-check": "fixed",
   // today
@@ -197,36 +199,131 @@ export function exportArea(report: string): string {
   return "reports";
 }
 
-// ── the grid: rows only where the admin changed a default; cached, cleared on every change ──
-type Grid = Map<string, { view: boolean; edit: boolean }>; // "role:area"
-let cache: { at: number; grid: Grid } | null = null;
-const TTL = 10_000;
-export function clearAccessCache() { cache = null; }
-async function grid(): Promise<Grid> {
-  if (cache && Date.now() - cache.at < TTL) return cache.grid;
-  const rows = await db.select().from(roleAreaAccessTable);
-  const g: Grid = new Map(rows.map(r => [`${r.role}:${r.area}`, { view: r.canView, edit: r.canEdit }]));
-  cache = { at: Date.now(), grid: g };
-  return g;
+// ── bundles (owner, 2026-12-02; research: docs/research/access-bundles.md) ──
+// A role's access = the highest level any of its bundles gives each area (no "deny": the fixed rules stay in code, like
+// an AWS permissions boundary). Built-in bundles "std:<role>" take their areas from the defaults above and follow the
+// code; the admin's own bundles are rows in access_bundle_areas. A role with no bundle at all (only before migration 036
+// ran) keeps the defaults with its old role_area_access adjustments.
+export type Levels = Record<string, Level>; // area -> view | edit
+export type Effective = Record<string, { view: boolean; edit: boolean }>;
+export const BUNDLES_PER_ROLE = 10;
+
+export function builtinAreas(key: string): Levels {
+  const role = key.slice(4);
+  const out: Levels = {};
+  for (const a of AREAS) { const d = defaultOf(role, a); if (d.edit) out[a.key] = "edit"; else if (d.view) out[a.key] = "view"; }
+  return out;
 }
+export const levelsHash = (l: Levels) => Object.keys(l).sort().map(k => `${k}:${l[k]}`).join(",");
 export function defaultOf(role: string, area: AreaDef) {
   const edit = area.levels.includes("edit") && area.edit.includes(role);
   return { view: edit || (area.levels.includes("view") && area.view.includes(role)), edit };
 }
-// What a role may do in each area (the admin: everything)
-export async function accessOf(role: string): Promise<Record<string, { view: boolean; edit: boolean }>> {
-  const g = role === "admin" ? null : await grid();
-  const out: Record<string, { view: boolean; edit: boolean }> = {};
-  for (const a of AREAS) out[a.key] = role === "admin" ? { view: true, edit: a.levels.includes("edit") } : (g!.get(`${role}:${a.key}`) ?? defaultOf(role, a));
+export function effectiveOf(bundles: Levels[]): Effective {
+  const out: Effective = {};
+  for (const a of AREAS) {
+    const edit = a.levels.includes("edit") && bundles.some(b => b[a.key] === "edit");
+    out[a.key] = { view: edit || (a.levels.includes("view") && bundles.some(b => b[a.key] === "view" || b[a.key] === "edit")), edit };
+  }
   return out;
+}
+
+type State = { bundles: Map<number, { id: number; builtinKey: string | null; name: string; areas: Levels }>; roles: Map<string, number[]>; legacy: Map<string, { view: boolean; edit: boolean }> };
+let cache: { at: number; state: State } | null = null;
+const TTL = 10_000;
+export function clearAccessCache() { cache = null; }
+let converted = false;
+export const __resetConversionForTests = () => { converted = false; };
+
+export async function loadState(ex: any = db): Promise<State> {
+  if (ex === db && cache && Date.now() - cache.at < TTL) return cache.state;
+  if (!converted && ex === db) { converted = true; await convertAdjustedRoles().catch(() => { converted = false; }); }
+  const [bs, areas, rb, legacy] = await Promise.all([ex.select().from(accessBundlesTable), ex.select().from(accessBundleAreasTable), ex.select().from(roleBundlesTable), ex.select().from(roleAreaAccessTable)]);
+  const bundles: State["bundles"] = new Map(bs.map((b: any) => [b.id, { id: b.id, builtinKey: b.builtinKey, name: b.name, areas: b.builtinKey ? builtinAreas(b.builtinKey) : {} }]));
+  for (const r of areas) { const b = bundles.get(r.bundleId); if (b && !b.builtinKey) b.areas[r.area] = r.level as Level; }
+  const roles = new Map<string, number[]>();
+  for (const r of rb) roles.set(r.role, [...(roles.get(r.role) ?? []), r.bundleId]);
+  const state = { bundles, roles, legacy: new Map<string, { view: boolean; edit: boolean }>(legacy.map((r: any) => [`${r.role}:${r.area}`, { view: r.canView, edit: r.canEdit }])) };
+  if (ex === db) cache = { at: Date.now(), state };
+  return state;
+}
+export function effectiveFrom(state: State, role: string, override?: number[]): Effective {
+  if (role === "admin") return Object.fromEntries(AREAS.map(a => [a.key, { view: true, edit: a.levels.includes("edit") }]));
+  const ids = override ?? state.roles.get(role);
+  if (!ids) return Object.fromEntries(AREAS.map(a => [a.key, state.legacy.get(`${role}:${a.key}`) ?? defaultOf(role, a)]));
+  return effectiveOf(ids.map(id => state.bundles.get(id)?.areas ?? {}));
+}
+
+// Once, on start-up after migration 036: a role the admin had adjusted in the old grid gets "<Role> (custom)" holding
+// exactly its access then, so nothing changes for it
+async function convertAdjustedRoles() {
+  const [rows, assigned] = await Promise.all([db.select().from(roleAreaAccessTable), db.select().from(roleBundlesTable)]);
+  const adjusted = [...new Set(rows.map(r => r.role))].filter(r => !assigned.some(a => a.role === r));
+  if (!adjusted.length) return;
+  const bundlesExist = (await db.select({ id: accessBundlesTable.id }).from(accessBundlesTable).limit(1)).length > 0;
+  if (!bundlesExist) return; // migration 036 not run yet
+  const legacy = new Map(rows.map(r => [`${r.role}:${r.area}`, { view: r.canView, edit: r.canEdit }]));
+  for (const role of adjusted) {
+    const areas: Levels = {};
+    for (const a of AREAS) { const x = legacy.get(`${role}:${a.key}`) ?? defaultOf(role, a); if (x.edit) areas[a.key] = "edit"; else if (x.view) areas[a.key] = "view"; }
+    const name = `${ROLE_NAME[role] ?? role} (custom)`;
+    await db.transaction(async (tx) => {
+      const [b] = await tx.insert(accessBundlesTable).values({ name, description: "Made from the access the admin had set for this role in Page access.", basedOn: `std:${role}`, basedOnHash: levelsHash(builtinAreas(`std:${role}`)), createdBy: "bundles start-up" }).onConflictDoNothing().returning();
+      if (!b) return;
+      const rowsIn = Object.entries(areas).map(([area, level]) => ({ bundleId: b.id, area, level }));
+      if (rowsIn.length) await tx.insert(accessBundleAreasTable).values(rowsIn);
+      await tx.insert(accessBundleVersionsTable).values({ bundleId: b.id, version: 1, name, description: b.description, areas, savedBy: "bundles start-up" });
+      await tx.insert(roleBundlesTable).values({ role, bundleId: b.id, assignedBy: "bundles start-up" });
+    });
+  }
+}
+export const ROLE_NAME: Record<string, string> = { accountant: "Accountant", supervisor: "Supervisor", staff: "Staff", head_chef: "Head chef", head_barista: "Head barista", reception: "Reception", housekeeping: "Housekeeping" };
+
+// What a role may do in each area (the admin: everything)
+export async function accessOf(role: string): Promise<Effective> {
+  return effectiveFrom(role === "admin" ? ({} as State) : await loadState(), role);
 }
 export async function can(role: string, area: string, level: Level): Promise<boolean> {
   if (role === "admin") return true;
-  const a = AREA.get(area);
-  if (!a) return false;
-  const g = await grid();
-  const x = g.get(`${role}:${area}`) ?? defaultOf(role, a);
-  return level === "edit" ? x.edit : x.view;
+  const x = (await accessOf(role))[area];
+  return !!x && (level === "edit" ? x.edit : x.view);
+}
+
+// Reception and housekeeping are confined to their screens (a fixed rule in authenticate): only these areas work for them
+export const CONFINED: Record<string, string[]> = {
+  reception: ["hotel_rooms", "hotel_desk", "housekeeping", "hotel_money", "hotel_refunds", "hotel_setup", "usd_rate", "sulimha_registers"],
+  housekeeping: ["housekeeping"],
+};
+
+// Separation of duties (NIST static SoD, pairs): warned before saving, the admin may go ahead (logged)
+export const SOD_PAIRS: { a: string; b: string; why: string }[] = [
+  { a: "purchases", b: "suppliers", why: "the same person could add a supplier and enter (and pay) its bills" },
+  { a: "hotel_money", b: "hotel_refunds", why: "the same person could take a guest's money and refund it" },
+  { a: "receivables", b: "credit_control", why: "the same person could take receipts and change customers' credit terms" },
+  { a: "expenses", b: "accounts", why: "the same person could enter expenses and post or correct the books" },
+  { a: "cash_drawer", b: "settlements", why: "the same person could count the drawer and settle the card and QR money" },
+];
+export function sodWarnings(e: Effective): string[] {
+  return SOD_PAIRS.filter(p => e[p.a]?.edit && e[p.b]?.edit).map(p => `${AREA.get(p.a)!.label} and ${AREA.get(p.b)!.label}: ${p.why}.`);
+}
+
+// Recommendations: the areas a role's pages call but its access does not cover (src/lib/access-deps.json, generated from
+// the pages' code and checked by accessDeps.test.ts)
+export type Recommendation = { area: string; level: Level; forArea: string; page: string; routes: string[] };
+export function recommendationsFor(role: string, e: Effective): Recommendation[] {
+  const out: Recommendation[] = [];
+  const usable = (a: string) => !CONFINED[role] || CONFINED[role].includes(a);
+  for (const [forArea, deps] of Object.entries(DEPS as Record<string, { page: string; needs: string[]; level: Level; routes: string[] }[]>)) {
+    if (!e[forArea]?.view) continue;
+    for (const d of deps) {
+      if (d.level === "edit" && !e[forArea]?.edit) continue; // a page's changes matter only to a role that edits it
+      if (d.needs.some(n => (d.level === "edit" ? e[n]?.edit : e[n]?.view))) continue;
+      const area = d.needs.find(usable);
+      if (!area || out.some(r => r.area === area && r.level === d.level && r.forArea === forArea)) continue;
+      out.push({ area, level: d.level, forArea, page: d.page, routes: d.routes });
+    }
+  }
+  return out;
 }
 
 // The decision for a request: null = allowed (or the handler decides), otherwise the refusal message

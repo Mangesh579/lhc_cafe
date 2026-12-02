@@ -1,7 +1,7 @@
 import { Router } from "express";
-import { db, usersTable, roleAreaAccessTable } from "@workspace/db";
-import { AREAS, AREA, GRID_ROLES, FIXED_RULES, accessOf, defaultOf, clearAccessCache } from "../lib/access";
-import { eq, and, ne, sql } from "drizzle-orm";
+import { db, usersTable, accessBundlesTable, accessBundleAreasTable, accessBundleVersionsTable, roleBundlesTable } from "@workspace/db";
+import { AREAS, AREA, GRID_ROLES, FIXED_RULES, BUNDLES_PER_ROLE, CONFINED, ROLE_NAME, accessOf, clearAccessCache, loadState, effectiveFrom, builtinAreas, levelsHash, sodWarnings, recommendationsFor, type Levels } from "../lib/access";
+import { eq, and, ne, sql, desc } from "drizzle-orm";
 import { audit } from "../lib/audit";
 import { hashPassword, comparePassword, signToken } from "../lib/auth";
 import { authenticate, requireAdmin, type AuthRequest } from "../middlewares/auth";
@@ -45,59 +45,223 @@ router.get("/auth/me", authenticate, async (req: AuthRequest, res: Response): Pr
   res.json({ id: req.user!.id, username: req.user!.username, role: req.user!.role, access: await accessOf(req.user!.role) });
 });
 
-// Users > Page access (the admin): the areas, each role's access (the default or the admin's change) and the fixed rules
+// ── Users > Page access (the admin): bundles of area permissions given to roles (owner, 2026-12-02) ──
+// Research: docs/research/access-bundles.md. Built-in bundles follow the code (read-only, copy to change); the admin's own
+// bundles are versioned. Every change shows its effect on each role first (preview: true), then is saved, written to
+// audit_log and applies on the next request. Separation-of-duty pairs are warned about; the admin may go ahead.
+class AccessError extends Error { constructor(message: string, public status = 400, public extra: Record<string, unknown> = {}) { super(message); } }
+const word = (x: { view: boolean; edit: boolean }) => (x.edit ? "edit" : x.view ? "view" : "none");
+
+function readLevels(raw: unknown): Levels {
+  if (!raw || typeof raw !== "object") throw new AccessError("Send the areas: { area: \"view\" | \"edit\" }.");
+  const out: Levels = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const a = AREA.get(k);
+    if (!a) throw new AccessError(`Unknown area: ${k}. Salaries, users, voids, the VAT switches and the other fixed rules are not in bundles.`);
+    if (v === null || v === "" || v === "none") continue;
+    if (v !== "view" && v !== "edit") throw new AccessError(`${a.label}: choose view or edit.`);
+    out[k] = v === "edit" && a.levels.includes("edit") ? "edit" : a.levels.includes("view") ? "view" : "edit";
+  }
+  return out;
+}
+// Each role's access before and after a change, the lines that differ, and the separation-of-duty warnings it adds
+function impact(state: Awaited<ReturnType<typeof loadState>>, change: { bundleId?: number; areas?: Levels; role?: string; bundleIds?: number[] }) {
+  const after = { ...state, bundles: new Map(state.bundles) };
+  if (change.bundleId != null && change.areas) after.bundles.set(change.bundleId, { ...state.bundles.get(change.bundleId)!, areas: change.areas });
+  const lines: string[] = [], warnings: string[] = [];
+  for (const role of GRID_ROLES) {
+    const was = effectiveFrom(state, role);
+    const now = effectiveFrom(after, role, change.role === role ? change.bundleIds : undefined);
+    for (const a of AREAS) if (word(was[a.key]) !== word(now[a.key])) lines.push(`${ROLE_NAME[role]}: ${a.label} ${word(was[a.key])} → ${word(now[a.key])}`);
+    const before = new Set(sodWarnings(was));
+    for (const w of sodWarnings(now)) if (!before.has(w)) warnings.push(`${ROLE_NAME[role]}: ${w}`);
+  }
+  return { lines, warnings };
+}
+async function runAccess(res: Response, fn: () => Promise<unknown>) {
+  try { res.json(await fn()); }
+  catch (e) { if (e instanceof AccessError) { res.status(e.status).json({ error: e.message, ...e.extra }); return; } throw e; }
+}
+async function saveVersion(tx: any, id: number, user: string) {
+  const [b] = await tx.select().from(accessBundlesTable).where(eq(accessBundlesTable.id, id));
+  const rows = await tx.select().from(accessBundleAreasTable).where(eq(accessBundleAreasTable.bundleId, id));
+  await tx.insert(accessBundleVersionsTable).values({ bundleId: id, version: b.version, name: b.name, description: b.description, areas: Object.fromEntries(rows.map((r: any) => [r.area, r.level])), savedBy: user });
+}
+async function writeAreas(tx: any, id: number, areas: Levels) {
+  await tx.delete(accessBundleAreasTable).where(eq(accessBundleAreasTable.bundleId, id));
+  const rows = Object.entries(areas).map(([area, level]) => ({ bundleId: id, area, level }));
+  if (rows.length) await tx.insert(accessBundleAreasTable).values(rows);
+}
+async function logAll(user: string, ip: string | null, lines: string[]) { for (const l of lines) await audit({ username: user, action: "page access changed", detail: l, ip }); }
+
+// Everything the screen needs: areas, bundles (with who uses them), each role's bundles, access, sources and suggestions
 router.get("/auth/access", authenticate, requireAdmin, async (_req: AuthRequest, res: Response): Promise<void> => {
-  const rows = await db.select().from(roleAreaAccessTable);
-  const changed = new Set(rows.map(r => `${r.role}:${r.area}`));
+  const state = await loadState();
+  const meta = new Map((await db.select().from(accessBundlesTable)).map(b => [b.id, b]));
+  const bundles = [...state.bundles.values()].map(b => {
+    const m = meta.get(b.id)!;
+    const baseNow = m.basedOn ? levelsHash(builtinAreas(m.basedOn)) : null;
+    return { id: b.id, name: b.name, description: m.description, builtIn: !!b.builtinKey, areas: b.areas, version: m.version, basedOn: m.basedOn,
+      basedOnChanged: !!(m.basedOn && m.basedOnHash && baseNow !== m.basedOnHash), roles: GRID_ROLES.filter(r => state.roles.get(r)?.includes(b.id)), updatedBy: m.updatedBy ?? m.createdBy, updatedAt: m.updatedAt ?? m.createdAt };
+  }).sort((a, b) => Number(b.builtIn) - Number(a.builtIn) || a.name.localeCompare(b.name));
   const roles: Record<string, any> = {};
   for (const role of GRID_ROLES) {
-    const acc = await accessOf(role);
-    roles[role] = Object.fromEntries(AREAS.map(a => [a.key, { ...acc[a.key], default: defaultOf(role, a), changed: changed.has(`${role}:${a.key}`) }]));
+    const ids = state.roles.get(role) ?? [];
+    const e = effectiveFrom(state, role);
+    const source = Object.fromEntries(AREAS.map(a => [a.key, ids.filter(id => state.bundles.get(id)?.areas[a.key]).map(id => `${state.bundles.get(id)!.name} (${state.bundles.get(id)!.areas[a.key]})`)]));
+    roles[role] = { label: ROLE_NAME[role], bundleIds: ids, access: e, source, confined: CONFINED[role] ?? null,
+      recommendations: recommendationsFor(role, e).map(r => ({ ...r, label: AREA.get(r.area)!.label, forLabel: AREA.get(r.forArea)!.label })), warnings: sodWarnings(e) };
   }
-  res.json({ areas: AREAS.map(({ key, label, group, levels, hint }) => ({ key, label, group, levels, hint })), roles, fixed: FIXED_RULES });
+  res.json({ areas: AREAS.map(({ key, label, group, levels, hint }) => ({ key, label, group, levels, hint })), bundles, roles, fixed: FIXED_RULES, perRole: BUNDLES_PER_ROLE });
 });
 
-// Saves changes: [{ role, area, view, edit }] (edit needs view); "reset": true puts a cell back to its default.
-// Each change is one audit_log line; the cache is cleared, so it applies on the user's next request.
-router.patch("/auth/access", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
-  const changes = Array.isArray(req.body?.changes) ? req.body.changes : null;
-  if (!changes?.length || changes.length > 500) { res.status(400).json({ error: "Send the changes: [{ role, area, view, edit }]." }); return; }
-  const lines: string[] = [];
-  try {
-    await db.transaction(async (tx) => {
-      for (const c of changes) {
-        const role = String(c?.role ?? ""), area = AREA.get(String(c?.area ?? ""));
-        if (role === "admin") throw new AccessError("The admin's access is fixed: the admin always has everything.");
-        if (!(GRID_ROLES as readonly string[]).includes(role)) throw new AccessError(`Unknown role: ${role}.`);
-        if (!area) throw new AccessError(`Unknown area: ${c?.area}. Salaries, users, voids, the VAT switches and the other fixed rules are not in the grid.`);
-        const before = (await tx.select().from(roleAreaAccessTable).where(and(eq(roleAreaAccessTable.role, role), eq(roleAreaAccessTable.area, area.key))))[0];
-        const old = before ? { view: before.canView, edit: before.canEdit } : defaultOf(role, area);
-        if (c.reset === true) {
-          if (before) await tx.delete(roleAreaAccessTable).where(and(eq(roleAreaAccessTable.role, role), eq(roleAreaAccessTable.area, area.key)));
-          const d = defaultOf(role, area);
-          if (d.view !== old.view || d.edit !== old.edit) lines.push(`${role}: ${area.label} back to the default (${d.edit ? "edit" : d.view ? "view" : "none"})`);
-          continue;
-        }
-        const edit = area.levels.includes("edit") && c.edit === true;
-        const view = edit || (area.levels.includes("view") && c.view === true);
-        if (view === old.view && edit === old.edit) continue;
-        const d = defaultOf(role, area);
-        if (view === d.view && edit === d.edit) await tx.delete(roleAreaAccessTable).where(and(eq(roleAreaAccessTable.role, role), eq(roleAreaAccessTable.area, area.key)));
-        else await tx.insert(roleAreaAccessTable).values({ role, area: area.key, canView: view, canEdit: edit, updatedBy: req.user!.username })
-          .onConflictDoUpdate({ target: [roleAreaAccessTable.role, roleAreaAccessTable.area], set: { canView: view, canEdit: edit, updatedBy: req.user!.username, updatedAt: new Date() } });
-        const word = (x: { view: boolean; edit: boolean }) => (x.edit ? "edit" : x.view ? "view" : "none");
-        lines.push(`${role}: ${area.label} ${word(old)} -> ${word({ view, edit })}`);
-      }
+// A new bundle (empty, or a copy of another with copyFrom)
+router.post("/auth/bundles", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+  await runAccess(res, async () => {
+    const b = req.body ?? {};
+    const name = String(b.name ?? "").trim().slice(0, 80);
+    if (!name) throw new AccessError("Name the bundle.");
+    const state = await loadState();
+    let areas = b.areas !== undefined ? readLevels(b.areas) : {};
+    let basedOn: string | null = null, basedOnHash: string | null = null;
+    if (b.copyFrom != null) {
+      const src = state.bundles.get(Number(b.copyFrom));
+      if (!src) throw new AccessError("The bundle to copy was not found.", 404);
+      areas = { ...src.areas };
+      basedOn = src.builtinKey ?? null; basedOnHash = src.builtinKey ? levelsHash(src.areas) : null;
+    }
+    const id = await db.transaction(async (tx) => {
+      const [row] = await tx.insert(accessBundlesTable).values({ name, description: String(b.description ?? "").trim().slice(0, 300) || null, basedOn, basedOnHash, createdBy: req.user!.username }).onConflictDoNothing().returning();
+      if (!row) throw new AccessError(`A bundle called "${name}" exists already.`, 409);
+      await writeAreas(tx, row.id, areas);
+      await saveVersion(tx, row.id, req.user!.username);
+      return row.id;
     });
-  } catch (e) {
-    if (e instanceof AccessError) { res.status(400).json({ error: e.message }); return; }
-    throw e;
-  }
-  clearAccessCache();
-  for (const l of lines) await audit({ username: req.user!.username, action: "page access changed", detail: l, ip: req.ip ?? null });
-  res.json({ changed: lines.length, lines });
+    clearAccessCache();
+    await logAll(req.user!.username, req.ip ?? null, [`bundle "${name}" created${b.copyFrom != null ? ` as a copy of "${state.bundles.get(Number(b.copyFrom))?.name}"` : ""}`]);
+    return { id };
+  });
 });
-class AccessError extends Error {}
+
+// Edit a bundle (name, description, areas). preview: true answers what changes for each role, without saving.
+router.patch("/auth/bundles/:id", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+  await runAccess(res, async () => {
+    const id = Number(req.params.id), b = req.body ?? {};
+    const state = await loadState();
+    const cur = state.bundles.get(id);
+    if (!cur) throw new AccessError("Bundle not found.", 404);
+    if (cur.builtinKey) throw new AccessError("A built-in bundle follows the app and cannot be changed. Make a copy and change the copy.");
+    const areas = b.areas !== undefined ? readLevels(b.areas) : cur.areas;
+    const name = b.name !== undefined ? String(b.name).trim().slice(0, 80) : cur.name;
+    if (!name) throw new AccessError("Name the bundle.");
+    const effect = impact(state, { bundleId: id, areas });
+    if (b.preview === true) return effect;
+    if (effect.warnings.length && b.confirmWarnings !== true) throw new AccessError("Separation of duties: confirm to go ahead.", 409, { warnings: effect.warnings, lines: effect.lines });
+    await db.transaction(async (tx) => {
+      const [m] = await tx.select().from(accessBundlesTable).where(eq(accessBundlesTable.id, id)).for("update");
+      await tx.update(accessBundlesTable).set({ name, description: b.description !== undefined ? (String(b.description).trim().slice(0, 300) || null) : m.description, version: m.version + 1, updatedBy: req.user!.username, updatedAt: new Date() }).where(eq(accessBundlesTable.id, id));
+      await writeAreas(tx, id, areas);
+      await saveVersion(tx, id, req.user!.username);
+    }).catch(e => { if (String(e?.cause?.code ?? e?.code) === "23505") throw new AccessError(`A bundle called "${name}" exists already.`, 409); throw e; });
+    clearAccessCache();
+    await logAll(req.user!.username, req.ip ?? null, [`bundle "${name}" saved`, ...effect.lines, ...effect.warnings.map(w => `confirmed despite separation of duties: ${w}`)]);
+    return { saved: true, ...effect };
+  });
+});
+
+router.delete("/auth/bundles/:id", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+  await runAccess(res, async () => {
+    const id = Number(req.params.id);
+    const state = await loadState();
+    const cur = state.bundles.get(id);
+    if (!cur) throw new AccessError("Bundle not found.", 404);
+    if (cur.builtinKey) throw new AccessError("A built-in bundle cannot be deleted.");
+    const users = GRID_ROLES.filter(r => state.roles.get(r)?.includes(id));
+    if (users.length) throw new AccessError(`Still given to ${users.map(r => ROLE_NAME[r]).join(", ")}. Take it off those roles first.`);
+    await db.delete(accessBundlesTable).where(eq(accessBundlesTable.id, id));
+    clearAccessCache();
+    await logAll(req.user!.username, req.ip ?? null, [`bundle "${cur.name}" deleted`]);
+    return { deleted: true };
+  });
+});
+
+router.get("/auth/bundles/:id/versions", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+  res.json(await db.select().from(accessBundleVersionsTable).where(eq(accessBundleVersionsTable.bundleId, Number(req.params.id))).orderBy(desc(accessBundleVersionsTable.version)));
+});
+// Restore an old version: saved as a new version (nothing is lost)
+router.post("/auth/bundles/:id/restore", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+  await runAccess(res, async () => {
+    const id = Number(req.params.id);
+    const [v] = await db.select().from(accessBundleVersionsTable).where(and(eq(accessBundleVersionsTable.bundleId, id), eq(accessBundleVersionsTable.version, Number(req.body?.version))));
+    if (!v) throw new AccessError("That version was not found.", 404);
+    const state = await loadState();
+    const effect = impact(state, { bundleId: id, areas: v.areas as Levels });
+    if (req.body?.preview === true) return effect;
+    if (effect.warnings.length && req.body?.confirmWarnings !== true) throw new AccessError("Separation of duties: confirm to go ahead.", 409, { warnings: effect.warnings, lines: effect.lines });
+    await db.transaction(async (tx) => {
+      const [m] = await tx.select().from(accessBundlesTable).where(eq(accessBundlesTable.id, id)).for("update");
+      await tx.update(accessBundlesTable).set({ version: m.version + 1, updatedBy: req.user!.username, updatedAt: new Date() }).where(eq(accessBundlesTable.id, id));
+      await writeAreas(tx, id, v.areas as Levels);
+      await saveVersion(tx, id, req.user!.username);
+    });
+    clearAccessCache();
+    await logAll(req.user!.username, req.ip ?? null, [`bundle "${state.bundles.get(id)?.name}" restored to version ${v.version}`, ...effect.lines]);
+    return { saved: true, ...effect };
+  });
+});
+
+// The bundles a role has (the whole list). preview: true answers the effect without saving.
+router.put("/auth/roles/:role/bundles", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+  await runAccess(res, async () => {
+    const role = String(req.params.role);
+    if (role === "admin") throw new AccessError("The admin's access is fixed: the admin always has everything.");
+    if (!(GRID_ROLES as readonly string[]).includes(role)) throw new AccessError(`Unknown role: ${role}.`);
+    const ids = [...new Set((Array.isArray(req.body?.bundleIds) ? req.body.bundleIds : []).map(Number))] as number[];
+    const state = await loadState();
+    if (ids.some(id => !state.bundles.has(id))) throw new AccessError("A bundle was not found.", 404);
+    if (ids.length > BUNDLES_PER_ROLE) throw new AccessError(`A role can have at most ${BUNDLES_PER_ROLE} bundles. Combine some into one.`);
+    const effect = impact(state, { role, bundleIds: ids });
+    if (req.body?.preview === true) return effect;
+    if (effect.warnings.length && req.body?.confirmWarnings !== true) throw new AccessError("Separation of duties: confirm to go ahead.", 409, { warnings: effect.warnings, lines: effect.lines });
+    await db.transaction(async (tx) => {
+      await tx.delete(roleBundlesTable).where(eq(roleBundlesTable.role, role));
+      if (ids.length) await tx.insert(roleBundlesTable).values(ids.map(bundleId => ({ role, bundleId, assignedBy: req.user!.username })));
+    });
+    clearAccessCache();
+    await logAll(req.user!.username, req.ip ?? null, [`${ROLE_NAME[role]} given: ${ids.map(id => state.bundles.get(id)!.name).join(", ") || "no bundle"}`, ...effect.lines, ...effect.warnings.map(w => `confirmed despite separation of duties: ${w}`)]);
+    return { saved: true, ...effect };
+  });
+});
+
+// One click on a recommendation: the area goes into the role's own "<Role> (extra)" bundle (made and given on first use)
+router.post("/auth/roles/:role/add-area", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+  await runAccess(res, async () => {
+    const role = String(req.params.role), area = AREA.get(String(req.body?.area ?? "")), level = req.body?.level === "edit" ? "edit" : "view";
+    if (!(GRID_ROLES as readonly string[]).includes(role)) throw new AccessError(`Unknown role: ${role}.`);
+    if (!area) throw new AccessError("Unknown area.");
+    if (CONFINED[role] && !CONFINED[role].includes(area.key)) throw new AccessError(`${ROLE_NAME[role]} works only on its own screens (a fixed rule): ${area.label} would not open for it.`);
+    const name = `${ROLE_NAME[role]} (extra)`;
+    const state = await loadState();
+    let bundle = [...state.bundles.values()].find(b => b.name === name && !b.builtinKey);
+    const areas: Levels = { ...(bundle?.areas ?? {}), [area.key]: level === "edit" && area.levels.includes("edit") ? "edit" : "view" };
+    const ids = [...new Set([...(state.roles.get(role) ?? []), ...(bundle ? [bundle.id] : [])])];
+    if (!bundle && ids.length >= BUNDLES_PER_ROLE) throw new AccessError(`${ROLE_NAME[role]} has ${BUNDLES_PER_ROLE} bundles already.`);
+    const effect = impact(state, bundle ? { bundleId: bundle.id, areas } : { role, bundleIds: ids });
+    if (effect.warnings.length && req.body?.confirmWarnings !== true) throw new AccessError("Separation of duties: confirm to go ahead.", 409, { warnings: effect.warnings });
+    await db.transaction(async (tx) => {
+      let id = bundle?.id;
+      if (!id) [{ id }] = await tx.insert(accessBundlesTable).values({ name, description: `Pages added to ${ROLE_NAME[role]} from the suggestions.`, createdBy: req.user!.username }).returning();
+      else await tx.update(accessBundlesTable).set({ version: sql`${accessBundlesTable.version} + 1`, updatedBy: req.user!.username, updatedAt: new Date() }).where(eq(accessBundlesTable.id, id));
+      await writeAreas(tx, id!, areas);
+      await saveVersion(tx, id!, req.user!.username);
+      await tx.insert(roleBundlesTable).values({ role, bundleId: id!, assignedBy: req.user!.username }).onConflictDoNothing();
+    });
+    clearAccessCache();
+    await logAll(req.user!.username, req.ip ?? null, [`${name}: ${area.label} ${level} added (suggested)`, ...effect.warnings.map(w => `confirmed despite separation of duties: ${w}`)]);
+    return { saved: true };
+  });
+});
+
 
 router.post("/auth/change-password", authRateLimiter, authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const currentPassword = str(req.body?.currentPassword), newPassword = str(req.body?.newPassword);

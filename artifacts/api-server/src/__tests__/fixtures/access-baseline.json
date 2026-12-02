@@ -1,4 +1,13 @@
 {
+ "DELETE /auth/bundles/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "DELETE /auth/users/:id": [
   "accountant",
   "supervisor",
@@ -193,6 +202,15 @@
   "housekeeping"
  ],
  "GET /auth/access": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /auth/bundles/:id/versions": [
   "accountant",
   "supervisor",
   "staff",
@@ -1375,7 +1393,7 @@
   "reception",
   "housekeeping"
  ],
- "PATCH /auth/access": [
+ "PATCH /auth/bundles/:id": [
   "accountant",
   "supervisor",
   "staff",
@@ -1747,6 +1765,33 @@
   "housekeeping"
  ],
  "POST /accounts/conversion/customers/:id/convert": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /auth/bundles": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /auth/bundles/:id/restore": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /auth/roles/:role/add-area": [
   "accountant",
   "supervisor",
   "staff",
@@ -2820,6 +2865,15 @@
   "housekeeping"
  ],
  "POST /waste": [
+  "reception",
+  "housekeeping"
+ ],
+ "PUT /auth/roles/:role/bundles": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
   "reception",
   "housekeeping"
  ],
