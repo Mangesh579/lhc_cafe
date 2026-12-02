@@ -241,12 +241,12 @@ Step 5 decisions (owner, 2026-11-28, docs/specs/step5-vat-tds.md section 11; VAT
   - removals and KOT cancels of the day show per person on the admin's Owner page (not in the email).
 - **Hotel (step 10, owner and accountant 2026-12-01, docs/specs/step10-hotel.md v2):**
   - **Rooms:** Heritage Twin 103, 105, 106 (2); Heritage Queen Deluxe 104 (2); Heritage Family Room 201, 203, 303 (3); Heritage Deluxe Room (king) 202, 302 (2); Durbar Suite 301, 401 (2); Legendary Suite 402 (2). Names are editable. Guests are capped by the type's pax; the admin may allow one extra bed.
-  - **Sulimha Durbar:** Sulimha-16, Pimbahal, Patan. The PAN is a setting, filled in later; VAT registration is expected soon.
+  - **Sulimha Durbar:** Sulimha-16, Pimbahal, Patan. PAN 108826304 (a setting, set by migration 034); VAT registration is expected soon.
   - **Rates and VAT:** no service charge. Rates are the final price, each with "includes VAT". After registration the rate stays and its VAT = amount × 13 / 113 (A8, confirmed).
   - **Housekeeping (reception):** Start, Done, Ready, with who and when logged. Check-out makes a room Dirty, and it never becomes Ready by itself. Clean before check-in is on (a supervisor or the admin overrides with a reason). The housekeeping role exists but is not used.
   - **Times and bookings:**
     - check-in 1 PM and check-out noon (settings); no-shows are marked by hand;
-    - the deposit outcome is chosen at the cancellation by the admin or the accountant, with a reason;
+    - a cancelled booking's or a no-show's deposit is kept or refunded by the admin or a supervisor, with a reason (v3; income only in H2b);
     - the collect model is stored per booking, with the channel's default;
     - inspection is off, and there is no paid channel manager.
   - **OTAs and agencies** are channel rows, never LHC customers.
@@ -254,6 +254,16 @@ Step 5 decisions (owner, 2026-11-28, docs/specs/step5-vat-tds.md section 11; VAT
   - **USD (A6):** foreign guests are quoted in USD at the NRB **selling** rate of the **invoice date**. NRB's free API is fetched daily, and the accountant enters a day by hand with a reason. A missing day uses the latest earlier rate, flagged "carried from <date>". Invoices always show NPR, with USD and the rate frozen as information.
   - **Café extras on the room bill (A7):** the payment step will offer Add to room bill or Pay now (visitors pay now). Until the guest pays at the hotel desk, the bill is an open room charge: stock is used at order time, but it is not a sale. When the guest pays, LHC's tax invoice names Sulimha as the buyer, with VAT and the TI number frozen then. A guest who leaves without paying is invoiced to Sulimha. Sulimha settles with LHC on the accountant's schedule (default monthly). Open points A7a to A7e.
   - **Sulimha's books:** kept in this app with the book approach and a separate Sulimha Accounts page. They include expenses, suppliers, fixed assets and payroll (payroll built last). They start on **1 Magh 2083 (2027-01-14)**, with opening balances as at 2027-01-13. The date is stored and not enforced until H2b; earlier hotel documents are kept but never posted.
+- **Hotel H2a (owner, 2026-12-02, docs/specs/step10-hotel.md v3):**
+  - Sulimha's series: SD-2083/84-00001 (invoice, before its VAT date), SD-TI- (tax invoice, from it), SD-CN- (credit note), SD-RC- (receipt); gap-free in voucher_sequences.
+  - VAT comes out of the final rate (amount x 13/113, to the paisa, per line); a rate without VAT gets 13% on top; none before Sulimha's VAT date. Sulimha's VAT switch is the admin's, like the café's.
+  - Payment modes: cash, Sulimha Nabil POS, Sulimha HBL POS, Sulimha Nabil QR, Sulimha HBL QR, bank transfer (the receiving bank, Nabil or HBL, per payment), OTA collect, agency credit. An OTA-collected booking's invoice names the guest; the platform's share is a payment against the channel (a receivable; accountant to confirm).
+  - Café extras: unchanged (credit bills on the guest, paid at LHC); the folio shows them only. "Add to room bill" is deferred.
+  - Guest ID optional on a booking; nationality and an ID (passport default, citizenship, driving licence, voter ID, other) required at check-in for every foreigner.
+  - A4 PDFs for the invoice, credit note, receipt and statement; reprints by the admin only, "COPY OF ORIGINAL - n". Part credit notes by line.
+  - Check-out needs every night slept and charge invoiced and nothing owed (the admin may leave a balance with a reason).
+  - Opening balances default 0, editable later; Sulimha's books start 1 Magh 2083. No rates are seeded.
+  - For H2b: the OTA's commission is paid with a third party's card; record it as an expense paid by a third party ("due to the relative") with the commission invoice attached.
 - **IRD registration pack (owner, 2026-12-02):**
   - documents in English; the signature and stamp are added by hand on every printed page;
   - Sulimha Durbar registers with IRD as a separate business, PAN 108826304 (also its VAT number once registered); it is a setting (Hotel > Settings), never hard-coded;
@@ -302,7 +312,7 @@ Done so far: cash drawer and payment-mode ledgers; payment modes, split payment,
 9. CBMS-ready fields and outbox.
 10. Sulimha Durbar hotel. Plan: docs/specs/step10-hotel.md (version 2, 2026-12-01). Phases:
     - **H1:** reservations, calendar, housekeeping, walk-ins and the USD rate. Built 2026-12-01 (branch hotel-h1, merged to main 2026-12-02); migration 032 run (recorded 2026-12-02).
-    - **H2a:** folio, deposits, Sulimha invoices, credit notes and extras on the room bill; no ledger.
+    - **H2a:** folio, deposits and payments, Sulimha invoices, credit notes, prints and registers; no ledger. Approved 2026-12-02 (spec v3) and built 2026-12-02 (branch hotel-h2a); migration 034 NOT run yet. Extras on the room bill deferred.
     - **H2b:** the books engine, only after LHC's ledger is live and one month is closed.
     - **H2c:** the Sulimha Accounts page.
     - **H3:** reports and commissions.

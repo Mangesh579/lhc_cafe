@@ -1,6 +1,7 @@
 // Hotel room stays (docs/specs/room-stays.md). Sulimha Durbar's reception opens and closes stays here and sees only whether
 // the guest's extras are paid. LHC's cashiers take the check-out payment from the folio; costs show to the admin and accountant only.
 import { useState, useEffect, useCallback } from "react";
+import { GuestIdFields, emptyGuestId, guestIdBody } from "@/components/hotel/GuestIdFields";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,7 +21,7 @@ import { StatusBadge } from "@/lib/hotelStatus";
 
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
 const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
-const EMPTY = { tableId: 0, guestName: "", phone: "", email: "", adults: "2", children: "0", breakfastIncluded: true, checkIn: "", checkOut: "", notes: "" };
+const EMPTY = { tableId: 0, guestName: "", phone: "", email: "", adults: "2", children: "0", breakfastIncluded: true, checkIn: "", checkOut: "", notes: "", gid: emptyGuestId() };
 
 // Step 10 H1: shown inside the Hotel page, one view at a time (only = rooms | history | guests), without its own heading
 export default function Stays({ only }: { only?: "rooms" | "history" | "guests" } = {}) {
@@ -53,7 +54,8 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
   };
 
   const saveForm = () => act(async () => {
-    const body = { ...form, adults: Number(form.adults), children: Number(form.children) };
+    const { gid, ...plain } = form;
+    const body = { ...plain, ...(gid ? guestIdBody(gid) : {}), adults: Number(form.adults), children: Number(form.children) };
     if (form.id) await apiJson(`/stays/${form.id}`, "PATCH", { guestName: body.guestName, adults: body.adults, children: body.children, breakfastIncluded: body.breakfastIncluded, checkOut: body.checkOut, notes: body.notes });
     else {
       // Stays-fix: the same phone on another open room is asked about once, then sent again with confirmShared.
@@ -81,7 +83,14 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
       reason = window.prompt(`The guest owes ${rs(s.extrasOwed)} for extras. Closing moves it to Sulimha Durbar's account.\n\nReason (e.g. guest left early):`);
       if (!reason?.trim()) return;
     } else if (!confirm(`Close the stay of ${s.guestName} in room ${s.room}?`)) return;
-    const r = await act(() => apiJson(`/stays/${s.id}/close`, "POST", { reason }), "Stay closed");
+    const r = await act(async () => {
+      try { return await apiJson(`/stays/${s.id}/close`, "POST", { reason }); }
+      catch (e: any) {
+        // step 10 H2a: the guest still owes on Sulimha's invoice; only the admin closes anyway, with a reason
+        if (isAdmin && !reason && /Give a reason/.test(e?.error ?? "")) { const why = window.prompt(`${e.error}\n\nReason:`); if (why?.trim()) return apiJson(`/stays/${s.id}/close`, "POST", { reason: why.trim() }); }
+        throw e;
+      }
+    }, "Stay closed");
     if (r?.movedToSulimha?.length) toast({ title: "Moved to Sulimha Durbar", description: `Invoices ${r.movedToSulimha.join(", ")}` });
   };
 
@@ -190,6 +199,7 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
                   <div className="space-y-1"><Label>Email (optional)</Label><Input value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div>
                 </div>
                 <p className="text-xs text-muted-foreground">Only the name is needed. A phone that belongs to a loyalty member puts the stay on their record; with no phone the guest is added as a new hotel guest.</p>
+                <GuestIdFields idPrefix="wi" value={form.gid ?? emptyGuestId()} onChange={gid => setForm({ ...form, gid })} />
               </>}
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1"><Label>Adults *</Label><Input type="number" min="1" value={form.adults} onChange={e => setForm({ ...form, adults: e.target.value })} /></div>

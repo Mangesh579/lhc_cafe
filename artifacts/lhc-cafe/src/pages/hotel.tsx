@@ -13,6 +13,9 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
 import Stays from "@/pages/stays";
 import { STATUS, StatusBadge } from "@/lib/hotelStatus";
+import { FolioDialog } from "@/components/hotel/Folio";
+import { HotelRegisters } from "@/components/hotel/HotelRegisters";
+import { GuestIdFields, emptyGuestId, guestIdBody, ID_TYPES, type GuestId } from "@/components/hotel/GuestIdFields";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
@@ -39,14 +42,15 @@ export default function Hotel() {
   const hk = ["admin", "supervisor", "reception", "housekeeping"].includes(role);
   const isAdmin = role === "admin";
   const tabs = role === "housekeeping" ? ["housekeeping"]
-    : front ? ["today", "rooms", "calendar", "reservations", ...(hk ? ["housekeeping"] : []), "history", "guests", ...(isAdmin ? ["settings"] : []), "fx"]
+    : front ? ["today", "rooms", "calendar", "reservations", ...(hk ? ["housekeeping"] : []), "history", "guests", ...(["admin", "accountant"].includes(role) ? ["registers"] : []), ...(isAdmin ? ["settings"] : []), "fx"]
     : ["rooms", "history"];
   const [tab, setTab] = useState(tabs[0]);
   const [openRes, setOpenRes] = useState<number | null>(null);
   const [newRes, setNewRes] = useState<{ tableId?: number; arrival?: string } | null>(null);
+  const [folio, setFolio] = useState<number | null>(null);
   const [bump, setBump] = useState(0); // reload the open tab after a change
   const changed = () => setBump(b => b + 1);
-  const LABEL: Record<string, string> = { today: "Today", rooms: "Rooms", calendar: "Calendar", reservations: "Reservations", housekeeping: "Housekeeping", history: "History", guests: "Guests", settings: "Settings", fx: "USD rate" };
+  const LABEL: Record<string, string> = { today: "Today", rooms: "Rooms", calendar: "Calendar", reservations: "Reservations", housekeeping: "Housekeeping", history: "History", guests: "Guests", registers: "Sulimha registers", settings: "Settings", fx: "USD rate" };
 
   return (
     <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-4">
@@ -66,11 +70,13 @@ export default function Hotel() {
         <TabsContent value="housekeeping">{tab === "housekeeping" && <HousekeepingTab role={role} />}</TabsContent>
         <TabsContent value="history">{tab === "history" && <Stays only="history" />}</TabsContent>
         <TabsContent value="guests">{tab === "guests" && <Stays only="guests" />}</TabsContent>
+        <TabsContent value="registers">{tab === "registers" && <HotelRegisters />}</TabsContent>
         <TabsContent value="settings">{tab === "settings" && <SettingsTab />}</TabsContent>
         <TabsContent value="fx">{tab === "fx" && <FxTab canEdit={["admin", "accountant"].includes(role)} />}</TabsContent>
       </Tabs>
       {newRes && <NewReservation preset={newRes} role={role} onClose={() => setNewRes(null)} onSaved={(id) => { setNewRes(null); changed(); setOpenRes(id); }} />}
-      {openRes && <ReservationDialog id={openRes} role={role} onClose={() => setOpenRes(null)} onChanged={changed} />}
+      {openRes && <ReservationDialog id={openRes} role={role} onClose={() => setOpenRes(null)} onChanged={changed} onFolio={front ? (id) => setFolio(id) : undefined} />}
+      {folio && <FolioDialog id={folio} role={role} onClose={() => setFolio(null)} onChanged={changed} />}
     </div>
   );
 }
@@ -83,7 +89,7 @@ async function checkInFlow(id: number, role: string, toast: any) {
     catch (e: any) {
       if (e.needsConfirm && confirm(e.error)) { body = { ...body, confirmShared: true }; continue; }
       if (e.needsOverride && ["admin", "supervisor"].includes(role)) { const why = window.prompt(`${e.error}\n\nReason:`); if (why?.trim()) { body = { ...body, overrideReason: why.trim() }; continue; } return false; }
-      toast({ title: "Not checked in", description: e.error, variant: "destructive" }); return false;
+      toast({ title: "Not checked in", description: e.needsId ? `${e.error} Open the booking, press Edit and fill in the ID.` : e.error, variant: "destructive" }); return false;
     }
   }
   return false;
@@ -244,6 +250,7 @@ function NewReservation({ preset, role, onClose, onSaved }: { preset: { tableId?
   const [f, setF] = useState<any>({ guestName: "", phone: "", email: "", arrival: arrival0, departure: addDays(arrival0, 1), adults: "2", children: "0", channelId: "", bookingRef: "", platformRoomName: "", tableId: preset.tableId ? String(preset.tableId) : "", currency: "NPR", rate: "", breakfastIncluded: true, extraBed: false, notes: "" });
   const [avail, setAvail] = useState<any[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [gid, setGid] = useState<GuestId>(emptyGuestId());
   const set = (k: string, v: any) => setF((x: any) => ({ ...x, [k]: v }));
   useEffect(() => {
     if (!(f.departure > f.arrival)) { setAvail(null); return; }
@@ -258,7 +265,7 @@ function NewReservation({ preset, role, onClose, onSaved }: { preset: { tableId?
   const save = async () => {
     setBusy(true);
     try {
-      const d = await hotelApi("/hotel/reservations", "POST", { ...f, tableId: Number(f.tableId), adults: Number(f.adults), children: Number(f.children), channelId: f.channelId ? Number(f.channelId) : undefined, rate: f.rate === "" ? null : Number(f.rate) });
+      const d = await hotelApi("/hotel/reservations", "POST", { ...f, ...guestIdBody(gid), tableId: Number(f.tableId), adults: Number(f.adults), children: Number(f.children), channelId: f.channelId ? Number(f.channelId) : undefined, rate: f.rate === "" ? null : Number(f.rate) });
       toast({ title: `Booking #${d.id} saved`, description: d.nightsWithoutRate ? `${d.nightsWithoutRate} night(s) have no rate yet.` : undefined });
       onSaved(d.id);
     } catch (e: any) { toast({ title: "Not booked", description: e.error, variant: "destructive" }); }
@@ -300,6 +307,7 @@ function NewReservation({ preset, role, onClose, onSaved }: { preset: { tableId?
             <div className="space-y-1"><Label htmlFor="nr-em">Email</Label><Input id="nr-em" value={f.email} onChange={e => set("email", e.target.value)} /></div>
           </div>
           <p className="text-xs text-muted-foreground">A phone that belongs to a customer puts the booking on their record; otherwise the guest is added as a new hotel guest.</p>
+          <GuestIdFields idPrefix="nr" value={gid} onChange={setGid} />
           <div className="grid grid-cols-3 gap-2">
             <div className="space-y-1"><Label htmlFor="nr-cur">Currency</Label><select id="nr-cur" className={SELECT} value={f.currency} onChange={e => set("currency", e.target.value)}><option value="NPR">NPR</option><option value="USD">USD</option></select></div>
             <div className="space-y-1 col-span-2"><Label htmlFor="nr-rate">Rate per night (optional)</Label><Input id="nr-rate" type="number" min="0" step="0.01" value={f.rate} onChange={e => set("rate", e.target.value)} placeholder="from the rate table" /></div>
@@ -317,7 +325,7 @@ function NewReservation({ preset, role, onClose, onSaved }: { preset: { tableId?
   );
 }
 
-function ReservationDialog({ id, role, onClose, onChanged }: { id: number; role: string; onClose: () => void; onChanged: () => void }) {
+function ReservationDialog({ id, role, onClose, onChanged, onFolio }: { id: number; role: string; onClose: () => void; onChanged: () => void; onFolio?: (id: number) => void }) {
   const { toast } = useToast();
   const [r, setR] = useState<any>(null);
   const [mode, setMode] = useState<"" | "dates" | "move" | "edit">("");
@@ -349,6 +357,7 @@ function ReservationDialog({ id, role, onClose, onChanged }: { id: number; role:
           <div className="grid grid-cols-2 gap-x-4 gap-y-1">
             <span className="text-muted-foreground">Guests</span><span>{r.adults} adult{r.adults === 1 ? "" : "s"}{r.children ? `, ${r.children} child${r.children === 1 ? "" : "ren"}` : ""}{r.extraBed ? " + extra bed" : ""}</span>
             <span className="text-muted-foreground">Phone</span><span>{r.guestPhone ?? "—"}</span>
+            <span className="text-muted-foreground">Nationality, ID</span><span>{r.nationality ?? "not asked yet"}{r.idNo ? ` · ${ID_TYPES.find(([v]) => v === r.idType)?.[1] ?? r.idType} ${r.idNo}` : ""}</span>
             <span className="text-muted-foreground">Channel</span><span>{r.channelName}{r.bookingRef ? ` · ${r.bookingRef}` : ""}{r.platformRoomName ? ` · "${r.platformRoomName}"` : ""}</span>
             <span className="text-muted-foreground">Who collects</span><span>{r.collectModel === "ota_collects" ? "The OTA collects" : "The hotel collects"}{r.commissionPct != null ? ` · commission ${Number(r.commissionPct)}%` : ""}</span>
             <span className="text-muted-foreground">Breakfast</span><span>{r.breakfastIncluded ? "Included" : "Not included"}</span>
@@ -385,7 +394,8 @@ function ReservationDialog({ id, role, onClose, onChanged }: { id: number; role:
             </div>
             <label className="flex items-center gap-2"><input type="checkbox" checked={form.breakfastIncluded} onChange={e => setForm({ ...form, breakfastIncluded: e.target.checked })} /> Breakfast included</label>
             <div className="space-y-1"><Label htmlFor="rd-notes">Notes</Label><Input id="rd-notes" value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} /></div>
-            <Button size="sm" onClick={() => act("", { ...form, adults: Number(form.adults), children: Number(form.children) }, "Booking updated")}>Save</Button>
+            <GuestIdFields idPrefix="rd" value={form.gid} onChange={gid => setForm({ ...form, gid })} />
+            <Button size="sm" onClick={() => { const { gid, ...rest } = form; act("", { ...rest, ...guestIdBody(gid), adults: Number(form.adults), children: Number(form.children) }, "Booking updated"); }}>Save</Button>
           </div>}
 
           <details>
@@ -398,11 +408,14 @@ function ReservationDialog({ id, role, onClose, onChanged }: { id: number; role:
             {r.status === "confirmed" && r.arrival <= today && <Button size="sm" onClick={async () => { if (await checkInFlow(id, role, toast)) { await load(); onChanged(); } }}>Check in</Button>}
             <Button size="sm" variant="outline" onClick={() => { setForm({ arrival: r.arrival, departure: r.departure }); setMode(mode === "dates" ? "" : "dates"); }}>Change dates</Button>
             <Button size="sm" variant="outline" onClick={() => { setForm({}); setMode(mode === "move" ? "" : "move"); }}>Move</Button>
-            <Button size="sm" variant="outline" onClick={() => { setForm({ adults: String(r.adults), children: String(r.children), bookingRef: r.bookingRef ?? "", collectModel: r.collectModel, commissionPct: r.commissionPct ?? "", breakfastIncluded: r.breakfastIncluded, notes: r.notes ?? "" }); setMode(mode === "edit" ? "" : "edit"); }}>Edit</Button>
+            <Button size="sm" variant="outline" onClick={() => { setForm({ adults: String(r.adults), children: String(r.children), bookingRef: r.bookingRef ?? "", collectModel: r.collectModel, commissionPct: r.commissionPct ?? "", breakfastIncluded: r.breakfastIncluded, notes: r.notes ?? "", gid: { nationality: r.nationality ?? "", idType: r.idType ?? "passport", idNo: r.idNo ?? "" } }); setMode(mode === "edit" ? "" : "edit"); }}>Edit</Button>
             {r.status === "confirmed" && r.arrival < today && <Button size="sm" variant="outline" onClick={() => confirm("Mark as a no-show? The nights are released.") && act("/no-show", {}, "Marked as no-show")}>No-show</Button>}
             {r.status === "confirmed" && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => { const why = window.prompt("Cancel this booking. Reason:"); if (why?.trim()) act("/cancel", { reason: why.trim() }, "Booking cancelled"); }}>Cancel booking</Button>}
           </div> : <span />}
-          <Button variant="outline" onClick={onClose}>Close</Button>
+          <div className="flex gap-1.5">
+            {onFolio && <Button size="sm" variant="secondary" onClick={() => { onFolio(id); onClose(); }}>Folio and invoice</Button>}
+            <Button variant="outline" onClick={onClose}>Close</Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -536,7 +549,7 @@ function SettingsTab() {
         </div>
       </Section>
 
-      <Section title="Hotel settings" hint="Sulimha's details print on its invoices from the next phase. The books' start date is stored now and used when Sulimha's books are built.">
+      <Section title="Hotel settings" hint="Sulimha's name, address and PAN print on its invoices, credit notes and receipts. The books' start date is stored now and used when Sulimha's books are built (H2b).">
         <div className="grid grid-cols-2 gap-2">
           <div className="space-y-1"><Label htmlFor="hs-in">Check-in time</Label><Input id="hs-in" type="time" value={hs.checkInTime} onChange={e => setHs({ ...hs, checkInTime: e.target.value })} /></div>
           <div className="space-y-1"><Label htmlFor="hs-out">Check-out time</Label><Input id="hs-out" type="time" value={hs.checkOutTime} onChange={e => setHs({ ...hs, checkOutTime: e.target.value })} /></div>
@@ -549,9 +562,67 @@ function SettingsTab() {
           <div className="space-y-1"><Label htmlFor="hs-start">Books start</Label><Input id="hs-start" type="date" value={hs.sulimhaBooksStart} onChange={e => setHs({ ...hs, sulimhaBooksStart: e.target.value })} /></div>
         </div>
         <div className="space-y-1"><Label htmlFor="hs-warn">Warn about café charges on a room bill after (days)</Label><Input id="hs-warn" type="number" min="1" max="90" value={hs.roomChargeWarnDays} onChange={e => setHs({ ...hs, roomChargeWarnDays: Number(e.target.value) })} /></div>
-        <Button size="sm" onClick={() => call("/hotel/settings", "PATCH", { ...hs, sulimhaPan: hs.sulimhaPan || null }, "Settings saved")}>Save settings</Button>
+        <Button size="sm" onClick={() => { const { sulimhaVatEnabled, sulimhaVatStartDate, sulimhaVatBy, ...rest } = hs; void sulimhaVatEnabled; void sulimhaVatStartDate; void sulimhaVatBy; call("/hotel/settings", "PATCH", { ...rest, sulimhaPan: hs.sulimhaPan || null }, "Settings saved"); }}>Save settings</Button>
       </Section>
+
+      <SulimhaVat settings={setup.settings} onSaved={reload} />
+      <ChargeList />
     </div>
+  );
+}
+
+// H2a: Sulimha's own VAT switch (its VAT number is its PAN), like the café's: the admin types SWITCH ON VAT and a start date
+// today or later. Invoices before the date are plain (SD-); from it they are tax invoices (SD-TI-). Fixed once a tax invoice exists.
+function SulimhaVat({ settings, onSaved }: { settings: any; onSaved: () => void }) {
+  const { toast } = useToast();
+  const [start, setStart] = useState(settings.sulimhaVatStartDate ?? nepalToday());
+  const [typed, setTyped] = useState("");
+  const save = async (on: boolean) => {
+    try { await hotelApi("/hotel/settings", "PATCH", on ? { sulimhaVatEnabled: true, sulimhaVatStartDate: start, confirm: typed } : { sulimhaVatEnabled: false }); toast({ title: on ? "Sulimha's VAT is switched on" : "Sulimha's VAT is off" }); setTyped(""); onSaved(); }
+    catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); }
+  };
+  return (
+    <Section title="Sulimha's VAT" hint={`PAN / VAT number ${settings.sulimhaPan ?? "(not set)"}. Rates stay the final price; from the VAT date the VAT inside is amount × 13 / 113 and invoices become tax invoices (SD-TI-).`}>
+      {settings.sulimhaVatEnabled
+        ? <><p className="text-sm">On from <strong>{settings.sulimhaVatStartDate}</strong>{settings.sulimhaVatBy ? ` (by ${settings.sulimhaVatBy})` : ""}.</p>
+          <Button size="sm" variant="outline" onClick={() => confirm("Switch Sulimha's VAT off? Only possible before the first tax invoice.") && save(false)}>Switch off</Button></>
+        : <><p className="text-sm">Off: Sulimha's invoices carry no VAT (SD- series).</p>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1"><Label htmlFor="sv-start">VAT from (today or later)</Label><Input id="sv-start" type="date" min={nepalToday()} value={start} onChange={e => setStart(e.target.value)} /></div>
+            <div className="space-y-1"><Label htmlFor="sv-typed">Type SWITCH ON VAT</Label><Input id="sv-typed" value={typed} onChange={e => setTyped(e.target.value)} autoComplete="off" /></div>
+          </div>
+          <Button size="sm" disabled={typed !== "SWITCH ON VAT" || !start} onClick={() => save(true)}>Switch on Sulimha's VAT</Button></>}
+    </Section>
+  );
+}
+
+// H2a: the admin's list of extra charges (pickup, laundry, extra bed, late check-out...), final prices in NPR
+function ChargeList() {
+  const { toast } = useToast();
+  const [items, setItems] = useState<any[]>([]);
+  const [n, setN] = useState({ name: "", amount: "", includesVat: true });
+  const load = useCallback(() => hotelApi("/hotel/charge-items").then(setItems).catch(() => setItems([])), []);
+  useEffect(() => { load(); }, [load]);
+  const call = async (path: string, method: string, body: any, ok: string) => {
+    try { await hotelApi(path, method, body); toast({ title: ok }); await load(); return true; }
+    catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); return false; }
+  };
+  return (
+    <Section title="Extra charges" hint="Reception picks these on a folio (the amount can be changed there). Final prices: VAT is inside once Sulimha charges VAT. None are set up for you.">
+      <table className="w-full text-sm"><tbody className="divide-y">{items.map(i => (
+        <tr key={i.id} className={i.active ? "" : "text-muted-foreground"}><td className="py-1">{i.name}</td>
+          <td><Input aria-label={`${i.name}: amount`} className="h-8 w-28" type="number" min="0" step="0.01" defaultValue={i.amount} onBlur={e => Number(e.target.value) !== i.amount && call(`/hotel/charge-items/${i.id}`, "PATCH", { amount: Number(e.target.value) }, `${i.name} updated`)} /></td>
+          <td className="text-xs text-muted-foreground pl-2">{i.includesVat ? "incl. VAT" : "+ VAT"}</td>
+          <td className="text-right"><Button size="sm" variant="ghost" className="h-7" onClick={() => call(`/hotel/charge-items/${i.id}`, "PATCH", { active: !i.active }, i.active ? "Hidden from the list" : "Back on the list")}>{i.active ? "Hide" : "Show"}</Button></td></tr>))}
+        {!items.length && <tr><td className="py-1 text-muted-foreground">No charges yet.</td></tr>}
+      </tbody></table>
+      <div className="grid grid-cols-3 gap-2 items-center">
+        <Input aria-label="Charge name" placeholder="e.g. Airport pickup" value={n.name} onChange={e => setN({ ...n, name: e.target.value })} />
+        <Input aria-label="Usual amount" type="number" min="0" step="0.01" placeholder="Amount (Rs.)" value={n.amount} onChange={e => setN({ ...n, amount: e.target.value })} />
+        <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={n.includesVat} onChange={e => setN({ ...n, includesVat: e.target.checked })} /> Includes VAT</label>
+      </div>
+      <Button size="sm" variant="outline" disabled={!n.name.trim() || n.amount === ""} onClick={async () => { if (await call("/hotel/charge-items", "POST", { ...n, amount: Number(n.amount) }, "Charge added")) setN({ name: "", amount: "", includesVat: true }); }}>Add charge</Button>
+    </Section>
   );
 }
 

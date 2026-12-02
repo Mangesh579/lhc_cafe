@@ -18,6 +18,7 @@ import { promoteGuest } from "./loyalty";
 import { hotelReservationsTable, hotelRoomsTable, hotelRoomTypesTable } from "@workspace/db";
 import { HotelError, uniqueViolation, addDays, setRoomStatus, roomRow, channelByCode, releaseNights, setDeparture, resEvent } from "../lib/hotel";
 import { saveReservation, readyOrOverride } from "./hotel";
+import { readGuestId, idProblem, checkoutProblem, folioOf } from "../lib/hotelFolio";
 
 const router = Router();
 const STAY_ROLES = ["admin", "supervisor", "reception"];                                          // open, close, cancel
@@ -203,6 +204,10 @@ router.post("/stays", authenticate, async (req: AuthRequest, res: Response): Pro
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
   const user = req.user?.username ?? "user";
   try {
+    // H2a (owner, 2026-12-02): nationality and ID; every foreign guest needs an ID type and number at check-in
+    const gid = readGuestId(req.body ?? {});
+    const idErr = idProblem(gid);
+    if (idErr) throw new StayError(400, idErr, { needsId: true });
     const id = await db.transaction(async (tx) => {
       const [room] = await tx.select().from(cafeTablesTable).where(eq(cafeTablesTable.id, v.tableId));
       if (!room?.isRoom) throw new StayError(400, "That table is not a hotel room.");
@@ -235,7 +240,7 @@ router.post("/stays", authenticate, async (req: AuthRequest, res: Response): Pro
       const resv = await saveReservation(tx, {
         tableId: v.tableId, customerId: guest.id, channelId: walkIn.id, bookingRef: null, platformRoomName: null, collectModel: "hotel_collects", commissionPct: null,
         arrival: v.checkIn, departure: v.checkOut > v.checkIn ? v.checkOut : addDays(v.checkIn, 1), adults: v.adults, children: v.children, extraBed: req.body?.extraBed === true && roleOf(req) === "admin",
-        breakfastIncluded: v.breakfastIncluded, currency: "NPR", rate: null, includesVat: null, notes: v.notes,
+        breakfastIncluded: v.breakfastIncluded, currency: "NPR", rate: null, includesVat: null, notes: v.notes, ...gid,
       }, { user, role: roleOf(req), today, status: "checked_in", stayId: row.id, skipOpenStay: true });
       await tx.update(roomStaysTable).set({ reservationId: resv.id }).where(eq(roomStaysTable.id, row.id));
       await setRoomStatus(tx, v.tableId, "occupied", user, `walk-in check-in, stay #${row.id}${override ? ` (override: ${override})` : ""}`, true);
@@ -342,6 +347,13 @@ router.post("/stays/:id/close", authenticate, async (req: AuthRequest, res: Resp
     const moved = await db.transaction(async (tx) => {
       const locked = await tx.execute(sql`SELECT status FROM room_stays WHERE id = ${id} FOR UPDATE`);
       if (((locked as any).rows ?? locked)[0]?.status !== "open") throw new StayError(400, "That stay is not open.");
+      // step 10 H2a: every night slept and every charge is on a Sulimha invoice, and the guest owes nothing on it
+      let folioUnpaid = 0;
+      if (stay.reservationId) {
+        const fp = await checkoutProblem(tx, stay.reservationId, nepalDay(new Date()), roleOf(req), reason);
+        if (fp.error) throw new StayError(400, fp.error);
+        folioUnpaid = fp.unpaid;
+      }
       const extras = await tx.select({ id: ordersTable.id }).from(ordersTable)
         .where(and(eq(ordersTable.roomStayId, id), eq(ordersTable.stayCharge, "extra"), eq(ordersTable.loyaltyCustomerId, stay.customerId), eq(ordersTable.paymentStatus, "paid")));
       const unpaid = (await creditInvoices({ orderIds: extras.map(e => e.id) }, tx)).filter(i => i.outstanding > 0);
@@ -359,7 +371,7 @@ router.post("/stays/:id/close", authenticate, async (req: AuthRequest, res: Resp
         }
       }
       await tx.update(roomStaysTable).set({ status: "checked_out", closedAt: new Date(), closedBy: user, closeReason: reason }).where(eq(roomStaysTable.id, id));
-      await stayEvent(tx, id, "closed", { reason, movedToSulimha: out }, user);
+      await stayEvent(tx, id, "closed", { reason, movedToSulimha: out, ...(folioUnpaid ? { folioUnpaid } : {}) }, user);
       // step 10 H1: the reservation is checked out, tonight onwards is free again, and the room is Dirty (never Ready by itself)
       const today = nepalDay(new Date());
       if (stay.reservationId) {
@@ -391,6 +403,10 @@ router.post("/stays/:id/cancel", authenticate, async (req: AuthRequest, res: Res
   if (!s || s.status !== "open") { res.status(400).json({ error: "Only an open stay can be cancelled." }); return; }
   const [bill] = await db.select({ id: ordersTable.id }).from(ordersTable).where(eq(ordersTable.roomStayId, id)).limit(1);
   if (bill) { res.status(400).json({ error: "Bills are charged to this stay. Close it instead." }); return; }
+  if (s.reservationId) {
+    const f = await folioOf(db, s.reservationId);
+    if (f.invoices.length || f.payments.some((p: any) => p.status === "active") || f.lines.length) { res.status(400).json({ error: "Money, charges or an invoice are on this stay's folio. Check the guest out instead (or credit and refund first)." }); return; }
+  }
   const user = req.user?.username ?? "user";
   await db.transaction(async (tx) => {
     await tx.update(roomStaysTable).set({ status: "cancelled", closedAt: new Date(), closedBy: user, closeReason: reason }).where(eq(roomStaysTable.id, id));

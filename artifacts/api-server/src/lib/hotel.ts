@@ -148,8 +148,24 @@ export async function channelByCode(tx: any, code: string) {
   return again;
 }
 
-// Frees the nights of a reservation from a day on (all of them without a day)
-export async function releaseNights(tx: any, reservationId: number, fromDay?: string) {
+// H2a: the nights of a reservation still on an invoice (a line with an amount left after credit notes), from a day on
+export async function invoicedNightsFrom(tx: any, reservationId: number, fromDay?: string): Promise<string[]> {
+  const r = await tx.execute(sql`SELECT DISTINCT l.night::text AS night FROM hotel_invoice_lines l JOIN hotel_invoices i ON i.id = l.invoice_id
+    WHERE i.reservation_id = ${reservationId} AND l.kind = 'night' ${fromDay ? sql`AND l.night >= ${fromDay}` : sql``}
+      AND l.amount - COALESCE((SELECT SUM(c.amount) FROM hotel_credit_note_lines c WHERE c.invoice_line_id = l.id), 0) > 0.005 ORDER BY 1`);
+  return ((r as any).rows ?? r).map((x: any) => String(x.night));
+}
+export function invoicedNightsError(nights: string[], what: string) {
+  return new HotelError(409, `${what}: the night${nights.length === 1 ? "" : "s"} ${nights.join(", ")} ${nights.length === 1 ? "is" : "are"} already invoiced. Ask the accountant or the admin for a credit note for ${nights.length === 1 ? "it" : "them"} first.`, { invoicedNights: nights });
+}
+
+// Frees the nights of a reservation from a day on (all of them without a day). An invoiced night is never dropped (H2a):
+// it needs a credit note first. A room move keeps the same nights in another room (keepInvoiced).
+export async function releaseNights(tx: any, reservationId: number, fromDay?: string, opts: { keepInvoiced?: boolean } = {}) {
+  if (!opts.keepInvoiced) {
+    const hit = await invoicedNightsFrom(tx, reservationId, fromDay);
+    if (hit.length) throw invoicedNightsError(hit, "These nights cannot be released");
+  }
   await tx.delete(hotelRoomNightsTable).where(and(eq(hotelRoomNightsTable.reservationId, reservationId), fromDay ? gte(hotelRoomNightsTable.night, fromDay) : sql`true`));
 }
 

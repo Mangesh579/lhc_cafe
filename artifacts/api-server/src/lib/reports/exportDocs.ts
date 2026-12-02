@@ -20,6 +20,7 @@ export type ReportDoc = {
   orientation: "portrait" | "landscape"; zero: "dash" | "zero";
   // the table rows the PDF would draw (headings, lines, subtotals and totals): checked against PDF_LIMIT before it is built
   pdfRows: number; sections: Section[]; signature?: boolean;
+  business?: string[]; // the header's two business lines; LHC's when not given (Sulimha's registers give Sulimha's)
 };
 export class ExportError extends Error { constructor(public status: number, message: string) { super(message); } }
 
@@ -515,7 +516,49 @@ async function auditTrailDoc(q: Record<string, any>): Promise<ReportDoc> {
       { key: "user", label: "User", type: "text", width: 14 }, { key: "action", label: "Action", type: "text", width: 28 }, { key: "document", label: "Document", type: "text", width: 24 }, { key: "detail", label: "Detail", type: "text", width: 44 }] }] };
 }
 
+// ── Step 10 H2a: Sulimha Durbar's registers, under Sulimha's own name and PAN ──
+async function sulimhaHeader() {
+  const { sulimha } = await import("../hotelFolio");
+  const s = await sulimha(db);
+  return [s.name, `${s.address} · PAN ${s.pan ?? "(not set)"}`];
+}
+async function hotelSalesRegisterDoc(q: Record<string, any>): Promise<ReportDoc> {
+  const { hotelSalesRegister } = await import("./hotelRegisters");
+  const range = irdRange(q);
+  const r = await hotelSalesRegister(range.from, range.to);
+  const rows = regRows(r, "customer");
+  return { ...irdBase("Sulimha Durbar: Sales Register", "SulimhaSalesRegister", r, rows.length), business: await sulimhaHeader(),
+    extraLines: ["Every Sulimha invoice (SD-), tax invoice (SD-TI-) and credit note (SD-CN-) in date order. A credit note is a negative line on its own date.", "Invoices before Sulimha's VAT date carry no VAT: their amount is non-taxable."],
+    sections: [{ title: "Sales", rows, columns: regCols("Buyer") }] };
+}
+async function hotelPaymentsDoc(q: Record<string, any>): Promise<ReportDoc> {
+  const { hotelPayments } = await import("./hotelRegisters");
+  const range = irdRange(q);
+  const r = await hotelPayments(range.from, range.to);
+  const rows: XRow[] = [...r.lines.map(l => ({ cells: { date: l.dayBs, ad: l.day, receipt: l.receiptNo ?? "", kind: l.kind, mode: l.mode, guest: nameCell(l.guest, "customer", null), booking: `#${l.reservationId}`, amount: l.amount, status: l.status, note: l.note } })),
+    ...r.byMode.map(m => ({ style: "subtotal" as const, cells: { date: "By mode", mode: m.mode, amount: m.amount } })), { style: "total" as const, cells: { date: "Total", amount: r.total } }];
+  return { ...irdBase("Sulimha Durbar: Payments by mode", "SulimhaPayments", r, rows.length), business: await sulimhaHeader(),
+    extraLines: ["Deposits and payments received (SD-RC- receipts), the platforms' shares (OTA collect, agency credit), refunds (negative) and kept deposits (not in the totals). A void line is shown and not counted."],
+    sections: [{ title: "Payments", rows, columns: [{ key: "date", label: "Date (BS)", type: "text", width: 11 }, { key: "ad", label: "Date (AD)", type: "date", width: 11 }, { key: "receipt", label: "Receipt", type: "text", width: 18 },
+      { key: "kind", label: "Kind", type: "text", width: 9 }, { key: "mode", label: "Mode", type: "text", width: 26 }, { key: "guest", label: "Guest", type: "text", width: 20 }, { key: "booking", label: "Booking", type: "text", width: 8 },
+      { key: "amount", label: "Amount", type: "money" }, { key: "status", label: "State", type: "text", width: 14 }, { key: "note", label: "Reason / reference", type: "text", width: 22 }] }] };
+}
+async function hotelDepositsDoc(_q: Record<string, any>): Promise<ReportDoc> {
+  const { hotelDepositsHeld } = await import("./hotelRegisters");
+  const { nepalDay } = await import("../ledgerData");
+  const day = nepalDay(new Date());
+  const r = await hotelDepositsHeld();
+  const rows: XRow[] = [...r.lines.map(l => ({ cells: { booking: `#${l.reservationId}`, guest: nameCell(l.guest, "customer", null), room: l.room ?? "", arrival: l.arrival, status: l.status.replace(/_/g, " "), paid: l.paid, invoiced: l.invoiced, held: l.held } })),
+    { style: "total" as const, cells: { booking: "Total", held: r.total } }];
+  return { title: "Sulimha Durbar: Deposits held", fileReport: "SulimhaDepositsHeld", filePeriod: bsCompact(day), periodText: `As at ${bsWithAd(day)}`, postedText: "From the payments and invoices as recorded (no ledger)", warning: null,
+    orientation: "landscape", zero: "dash", pdfRows: rows.length, signature: true, business: await sulimhaHeader(),
+    extraLines: ["Money received for a booking beyond what its invoices still ask for: deposits before check-in, and cancelled bookings' deposits not yet refunded or kept."],
+    sections: [{ title: "Deposits held", rows, columns: [{ key: "booking", label: "Booking", type: "text", width: 9 }, { key: "guest", label: "Guest", type: "text", width: 24 }, { key: "room", label: "Room", type: "text", width: 8 },
+      { key: "arrival", label: "Arrival", type: "date", width: 11 }, { key: "status", label: "State", type: "text", width: 12 }, { key: "paid", label: "Received", type: "money" }, { key: "invoiced", label: "Invoiced", type: "money" }, { key: "held", label: "Held", type: "money" }] }] };
+}
+
 export const EXPORTS: Record<string, (q: Record<string, any>) => Promise<ReportDoc>> = {
+  "hotel-sales-register": hotelSalesRegisterDoc, "hotel-payments": hotelPaymentsDoc, "hotel-deposits": hotelDepositsDoc,
   "sales-register": salesRegisterDoc, "purchase-register": purchaseRegisterDoc, "audit-trail": auditTrailDoc,
   "payroll-register": payrollRegisterDoc, "salary-tds": salaryTdsDoc, ssf: ssfDoc,
   "fees-due": feesDueDoc, "fees-collected": feesCollectedDoc, "batch-fees": batchFeesDoc,
