@@ -77,7 +77,10 @@ type Spec = { areas: string[]; level: Level } | "fixed" | "signedIn";
 const v = (...areas: string[]): Spec => ({ areas, level: "view" });
 const e = (...areas: string[]): Spec => ({ areas, level: "edit" });
 
-// Every API route ("METHOD /express/path") and its rule
+// Every API route ("METHOD /express/path") and its rule. A read that another page's screens need just to show themselves
+// (a supplier list on Inventory, the TDS types on Expenses) lists that page's area too (owner, 2026-12-03, least
+// privilege: the list, not the whole page); a feature of another page (taking a payment, credit terms) does not, and is
+// suggested in Users > Page access instead.
 export const ROUTE_ACCESS: Record<string, Spec> = {
   // auth and system
   "GET /auth/me": "signedIn", "GET /healthz": "signedIn", "GET /speed/ping": "signedIn",
@@ -89,7 +92,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   // today
   "GET /owner/summary": v("owner"),
   "GET /dashboard/stats": v("dashboard"), "GET /dashboard/activity": v("dashboard"), "GET /dashboard/sales-by-day": v("dashboard"), "GET /dashboard/top-items": v("dashboard"),
-  "GET /orders": v("pos", "order_log"), "GET /orders/:id": v("pos", "order_log"), "GET /orders/:id/corrections": v("pos", "order_log"), "GET /orders/:id/vat-preview": v("pos", "order_log"), "GET /orders-signal": v("pos", "order_log"),
+  "GET /orders": v("pos", "order_log"), "GET /orders/:id": v("pos", "order_log"), "GET /orders/:id/corrections": v("pos", "order_log"), "GET /orders/:id/vat-preview": v("pos", "order_log", "school"), "GET /orders-signal": v("pos", "order_log"),
   "POST /orders": e("pos"), "PATCH /orders/:id/customer": e("pos"), "PATCH /orders/:id/discount": e("pos"), "PATCH /orders/:id/notes": e("pos"), "PATCH /orders/:id/payment": e("pos"),
   "PATCH /orders/:id/status": e("pos"), "PATCH /orders/:id/table": e("pos"),
   "PATCH /orders/:id/cancel": "fixed", "POST /orders/:id/corrections": "fixed", "POST /orders/:id/kots/:kot/cancel": "fixed", "POST /orders/:id/print-log": "fixed", "POST /orders/:id/items/:itemId/remove": "fixed",
@@ -124,13 +127,13 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "POST /menu-items": e("menu"), "DELETE /menu-items/:id": e("menu"), "POST /menu-items/:id/recipes": e("menu"), "PATCH /menu-items/:id/recipes/:ingredientId": e("menu"), "DELETE /menu-items/:id/recipes/:ingredientId": e("menu"),
   "POST /menu-categories": e("menu"), "PATCH /menu-categories/:id": e("menu"), "DELETE /menu-categories/:id": e("menu"),
   "GET /menu-items/:id/costing": "fixed", "POST /menu-items/:id/retire": "fixed", "POST /menu-items/:id/restore": "fixed",
-  "GET /inventory": v("inventory"), "GET /inventory/components": v("inventory"), "GET /inventory/export-data": v("inventory"), "GET /inventory/logs": v("inventory"), "GET /inventory/requests": v("inventory"),
+  "GET /inventory": v("inventory", "owner", "suppliers", "purchases"), "GET /inventory/components": v("inventory"), "GET /inventory/export-data": v("inventory"), "GET /inventory/logs": v("inventory"), "GET /inventory/requests": v("inventory", "dashboard"),
   "GET /inventory/unlinked": v("inventory"), "GET /inventory/usage-map": v("inventory"), "GET /inventory/usage-report": v("inventory"),
   "POST /inventory": e("inventory"), "PATCH /inventory/:id": e("inventory"), "POST /inventory/:id/adjust": e("inventory"), "POST /inventory/requests/:id/cancel": e("inventory"), "PUT /inventory/:id/components": e("inventory"),
   "DELETE /inventory/:id": "fixed", "POST /inventory/requests/:id/approve": "fixed", "POST /inventory/requests/:id/reject": "fixed", "POST /inventory/:id/purchase": e("purchases"),
   "GET /waste": v("inventory"), "GET /waste/monthly-report": v("inventory"), "POST /waste": e("inventory"), "DELETE /waste/:id": "fixed",
   "GET /equipment": v("inventory"), "GET /equipment/logs": v("inventory"), "POST /equipment": e("inventory"), "PATCH /equipment/:id": e("inventory"), "POST /equipment/:id/log": e("inventory"), "DELETE /equipment/:id": "fixed",
-  "GET /suppliers": v("suppliers"), "GET /ingredient-suppliers": v("suppliers"), "GET /ingredient-suppliers/unmapped": v("suppliers"),
+  "GET /suppliers": v("suppliers", "inventory", "owner", "purchases", "accounts"), "GET /ingredient-suppliers": v("suppliers"), "GET /ingredient-suppliers/unmapped": v("suppliers", "inventory"),
   "POST /suppliers": e("suppliers"), "PATCH /suppliers/:id": e("suppliers"), "POST /ingredient-suppliers": e("suppliers"), "DELETE /ingredient-suppliers/:id": e("suppliers"),
   "GET /suppliers/:id/ledger": v("purchases"), "GET /price-history": v("purchases"), "GET /payables/aging": v("purchases"), "GET /payables/settings": v("purchases"), "PATCH /payables/settings": e("purchases"),
   "GET /purchase-bills": v("purchases"), "GET /purchase-bills/:id": v("purchases"), "GET /purchase-bills/:id/returnable": v("purchases"), "GET /purchase-bills/check": v("purchases"), "POST /purchase-bills": e("purchases"),
@@ -185,6 +188,10 @@ export function specOf(key: string): Spec | undefined {
   if (ROUTE_ACCESS[key]) return ROUTE_ACCESS[key];
   const [method, path] = key.split(" ");
   if (path === "/gl/vat-status") return v("pos", "order_log", "accounts");
+  // reference lists other pages' screens need to show (least privilege: the list, not the whole Chart of Accounts)
+  if (key === "GET /gl/tds-types") return v("accounts", "expenses", "suppliers", "purchases");
+  if (key === "GET /gl/months") return v("accounts", "reports", "taxes");
+  if (key === "GET /gl/accounts") return v("accounts", "reports");
   if (path.startsWith("/gl/")) return GL_FIXED.has(key) ? "fixed" : method === "GET" ? v("accounts") : e("accounts");
   if (HOTEL_REPORTS.has(key)) return v("sulimha_registers");
   if (path === "/reports/export/:report") return "fixed"; // each export checks its own report's area (exportArea)

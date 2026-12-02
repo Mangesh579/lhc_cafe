@@ -228,6 +228,9 @@ describe("roles", () => {
     const list = (await api("super", "GET", "/suppliers")).body;
     expect(list[0]).not.toHaveProperty("advance");
     expect(list[0]).not.toHaveProperty("balance");
-    expect((await api("staff", "GET", "/suppliers")).status).toBe(403);
+    // owner, 2026-12-03: Inventory shows the supplier names, so staff read the list (never the amounts)
+    const staffList = await api("staff", "GET", "/suppliers");
+    expect(staffList.status).toBe(200);
+    expect(staffList.body[0]).not.toHaveProperty("balance");
   });
 });

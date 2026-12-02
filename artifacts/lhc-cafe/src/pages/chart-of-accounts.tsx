@@ -28,7 +28,8 @@ export default function ChartOfAccounts() {
   const { user } = useAuth();
   const { toast } = useToast();
   const role = (user?.role as string | undefined) ?? "";
-  const allowed = useAccess().can("accounts"); // page access: the role's bundles (month close and reopen stay the admin's)
+  const acc = useAccess();
+  const allowed = acc.can("accounts"); // page access: the role's bundles (month close and reopen stay the admin's)
   const isAdmin = role === "admin";
   const [settings, setSettings] = useState<any>(null);
   const [accounts, setAccounts] = useState<any[]>([]);
@@ -80,7 +81,7 @@ export default function ChartOfAccounts() {
           <TabsTrigger value="opening">Opening balances</TabsTrigger>
           <TabsTrigger value="categories">Menu categories</TabsTrigger>
           <TabsTrigger value="taxes">Taxes</TabsTrigger>
-          <TabsTrigger value="taxpay">Tax payments</TabsTrigger>
+          {acc.can("taxes") && <TabsTrigger value="taxpay">Tax payments</TabsTrigger>}
         </TabsList>
         <TabsContent value="post"><PostDayTab /></TabsContent>
         <TabsContent value="month"><MonthCloseTab /></TabsContent>

@@ -513,10 +513,7 @@
   "housekeeping"
  ],
  "GET /gl/tds-types": [
-  "supervisor",
   "staff",
-  "head_chef",
-  "head_barista",
   "reception",
   "housekeeping"
  ],
@@ -603,7 +600,6 @@
   "housekeeping"
  ],
  "GET /ingredient-suppliers/unmapped": [
-  "staff",
   "reception",
   "housekeeping"
  ],
@@ -1319,7 +1315,6 @@
   "housekeeping"
  ],
  "GET /suppliers": [
-  "staff",
   "reception",
   "housekeeping"
  ],

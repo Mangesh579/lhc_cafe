@@ -3,16 +3,6 @@
   {
    "page": "/chart-of-accounts",
    "needs": [
-    "suppliers"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /suppliers"
-   ]
-  },
-  {
-   "page": "/chart-of-accounts",
-   "needs": [
     "taxes"
    ],
    "level": "view",
@@ -28,30 +18,6 @@
    "level": "edit",
    "routes": [
     "POST /tax-payments"
-   ]
-  }
- ],
- "dashboard": [
-  {
-   "page": "/dashboard",
-   "needs": [
-    "inventory"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /inventory/requests"
-   ]
-  }
- ],
- "expenses": [
-  {
-   "page": "/expenses",
-   "needs": [
-    "accounts"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /gl/tds-types"
    ]
   }
  ],
@@ -165,19 +131,6 @@
    ]
   }
  ],
- "inventory": [
-  {
-   "page": "/inventory",
-   "needs": [
-    "suppliers"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /ingredient-suppliers/unmapped",
-    "GET /suppliers"
-   ]
-  }
- ],
  "loyalty": [
   {
    "page": "/loyalty",
@@ -214,28 +167,6 @@
    ]
   }
  ],
- "owner": [
-  {
-   "page": "/owner",
-   "needs": [
-    "inventory"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /inventory"
-   ]
-  },
-  {
-   "page": "/owner",
-   "needs": [
-    "suppliers"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /suppliers"
-   ]
-  }
- ],
  "pos": [
   {
    "page": "/orders",
@@ -250,36 +181,6 @@
  ],
  "purchases": [
   {
-   "page": "/purchases/new",
-   "needs": [
-    "inventory"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /inventory"
-   ]
-  },
-  {
-   "page": "/purchases/new",
-   "needs": [
-    "suppliers"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /suppliers"
-   ]
-  },
-  {
-   "page": "/suppliers",
-   "needs": [
-    "accounts"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /gl/tds-types"
-   ]
-  },
-  {
    "page": "/suppliers",
    "needs": [
     "accounts"
@@ -287,16 +188,6 @@
    "level": "edit",
    "routes": [
     "POST /opening-bills"
-   ]
-  },
-  {
-   "page": "/suppliers",
-   "needs": [
-    "inventory"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /inventory"
    ]
   }
  ],
@@ -329,17 +220,6 @@
   {
    "page": "/reports",
    "needs": [
-    "accounts"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /gl/accounts",
-    "GET /gl/months"
-   ]
-  },
-  {
-   "page": "/reports",
-   "needs": [
     "school"
    ],
    "level": "view",
@@ -358,45 +238,6 @@
     "GET /reports/batch-fees",
     "GET /reports/fees-collected",
     "GET /reports/fees-due"
-   ]
-  }
- ],
- "school": [
-  {
-   "page": "/school",
-   "needs": [
-    "pos",
-    "order_log"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /orders/:id/vat-preview"
-   ]
-  }
- ],
- "school_reports": [
-  {
-   "page": "/school",
-   "needs": [
-    "pos",
-    "order_log"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /orders/:id/vat-preview"
-   ]
-  }
- ],
- "school_setup": [
-  {
-   "page": "/school",
-   "needs": [
-    "pos",
-    "order_log"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /orders/:id/vat-preview"
    ]
   }
  ],
@@ -428,29 +269,9 @@
    "needs": [
     "accounts"
    ],
-   "level": "view",
-   "routes": [
-    "GET /gl/tds-types"
-   ]
-  },
-  {
-   "page": "/suppliers",
-   "needs": [
-    "accounts"
-   ],
    "level": "edit",
    "routes": [
     "POST /opening-bills"
-   ]
-  },
-  {
-   "page": "/suppliers",
-   "needs": [
-    "inventory"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /inventory"
    ]
   }
  ],

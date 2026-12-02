@@ -1,5 +1,6 @@
 // Step 4a/4b: Reports from the ledger (docs/specs/step4-reports.md): Day Book, General Ledger, Cash and Bank Books, Trial
 // Balance, Profit and Loss, Balance Sheet, Statements and Compare. Admin and accountant only; everything is read from the journal and nothing here writes.
+import { useAccess } from "@/lib/access";
 import { useState, useEffect, useCallback } from "react";
 import { useSearch } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
@@ -20,6 +21,7 @@ import { ProfitLossTab, BalanceSheetTab, StatementsTab, CompareTab, asAtOf } fro
 export default function Reports() {
   const { user } = useAuth();
   const role = (user?.role as string | undefined) ?? "";
+  const fees = useAccess().can("school_reports"); // the course-fee tabs follow the school's fee reports area
   const search = useSearch();
   const [meta, setMeta] = useState<Meta | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -66,10 +68,10 @@ export default function Reports() {
           <TabsTrigger value="salesreg">Sales register</TabsTrigger>
           <TabsTrigger value="purchreg">Purchase register</TabsTrigger>
           <TabsTrigger value="audit">Audit trail</TabsTrigger>
-          <TabsTrigger value="advance">Advance course fees</TabsTrigger>
-          <TabsTrigger value="feesdue">Course fees due</TabsTrigger>
-          <TabsTrigger value="feescollected">Course fees collected</TabsTrigger>
-          <TabsTrigger value="batchfees">Fees by batch</TabsTrigger>
+          {fees && <TabsTrigger value="advance">Advance course fees</TabsTrigger>}
+          {fees && <TabsTrigger value="feesdue">Course fees due</TabsTrigger>}
+          {fees && <TabsTrigger value="feescollected">Course fees collected</TabsTrigger>}
+          {fees && <TabsTrigger value="batchfees">Fees by batch</TabsTrigger>}
         </TabsList>
         <TabsContent value="daybook"><DayBook q={q} meta={meta} parties={parties} accounts={accounts} onEntry={open} /></TabsContent>
         <TabsContent value="ledger"><Ledger q={q} parties={parties} accounts={accounts} onEntry={open} /></TabsContent>
