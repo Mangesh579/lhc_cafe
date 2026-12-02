@@ -14,7 +14,7 @@ export const BUSINESS = ["Legendary House Cafe & Barista Coffee School", "Sulimh
 const GOOD = "FFDCFCE7", BAD = "FFFEE2E2";
 
 export function headerLines(doc: ReportDoc, by: { user: string; at: Date }) {
-  return [...BUSINESS, doc.title, doc.periodText, doc.postedText, ...(doc.warning ? [doc.warning] : []), ...(doc.extraLines ?? []).filter(Boolean), `Generated ${nepalStamp(by.at)} (Nepal time) by ${by.user}`];
+  return [...(doc.business ?? BUSINESS), doc.title, doc.periodText, doc.postedText, ...(doc.warning ? [doc.warning] : []), ...(doc.extraLines ?? []).filter(Boolean), `Generated ${nepalStamp(by.at)} (Nepal time) by ${by.user}`];
 }
 async function* rowsOf(s: Section): AsyncGenerator<XRow> {
   if (Array.isArray(s.rows)) { yield* s.rows; return; }
@@ -73,14 +73,14 @@ export async function toXlsx(doc: ReportDoc, out: Writable, by: { user: string; 
 }
 
 // ── PDF ──
-const FONTS = { Helvetica: { normal: "Helvetica", bold: "Helvetica-Bold", italics: "Helvetica-Oblique", bolditalics: "Helvetica-BoldOblique" } };
+export const FONTS = { Helvetica: { normal: "Helvetica", bold: "Helvetica-Bold", italics: "Helvetica-Oblique", bolditalics: "Helvetica-BoldOblique" } };
 // the standard font draws Latin text only; anything else was given a PDF stand-in by the adapter, the rest becomes "?"
 const pdfText = (s: string) => (pdfDrawable(s) ? s : s.replace(/[^\x00-\xFF]+/g, "?"));
 
 export async function toPdf(doc: ReportDoc, by: { user: string; at: Date }, opts: { compress?: boolean } = {}): Promise<Buffer> {
   const head = headerLines(doc, by);
   const content: any[] = [
-    { text: BUSINESS[0], style: "biz" }, { text: BUSINESS[1], style: "sub" },
+    { text: (doc.business ?? BUSINESS)[0], style: "biz" }, { text: (doc.business ?? BUSINESS)[1], style: "sub" },
     { text: doc.title, style: "title" },
     ...head.slice(3).map(t => ({ text: pdfText(t), style: t === doc.warning ? "warn" : "sub" })),
   ];
@@ -119,7 +119,7 @@ export async function toPdf(doc: ReportDoc, by: { user: string; at: Date }, opts
   if (doc.signature) content.push({ columns: [{ text: "Prepared by ____________________" }, { text: "Checked by ____________________" }], margin: [0, 28, 0, 0], fontSize: 9 });
   const def: any = {
     pageSize: "A4", pageOrientation: doc.orientation, pageMargins: [28, 28, 28, 36], compress: opts.compress ?? true,
-    info: { title: `${BUSINESS[0]}: ${doc.title}`, author: "Cafe Nexus" },
+    info: { title: `${(doc.business ?? BUSINESS)[0]}: ${doc.title}`, author: "Cafe Nexus" },
     defaultStyle: { font: "Helvetica", fontSize: 9 },
     footer: (page: number, pages: number) => ({ text: `${pdfText(doc.title)} · Page ${page} of ${pages}`, alignment: "right", fontSize: 7.5, margin: [28, 10, 28, 0], color: "#475569" }),
     styles: { biz: { fontSize: 13, bold: true }, title: { fontSize: 11, bold: true, margin: [0, 4, 0, 2] }, sub: { fontSize: 8.5, color: "#334155" }, warn: { fontSize: 8.5, color: "#92400e", bold: true },

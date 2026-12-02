@@ -245,6 +245,10 @@ const irdRoute = (make: (r: { from: string; to: string }, req: AuthRequest) => P
 };
 router.get("/reports/sales-register", authenticate, only, irdRoute(r => salesRegister(r.from, r.to)));
 router.get("/reports/purchase-register", authenticate, only, irdRoute(r => purchaseRegister(r.from, r.to)));
+// step 10 H2a: Sulimha Durbar's own registers (its own PAN), never mixed into LHC's
+router.get("/reports/hotel-sales-register", authenticate, only, irdRoute(async r => (await import("../lib/reports/hotelRegisters")).hotelSalesRegister(r.from, r.to)));
+router.get("/reports/hotel-payments", authenticate, only, irdRoute(async r => (await import("../lib/reports/hotelRegisters")).hotelPayments(r.from, r.to)));
+router.get("/reports/hotel-deposits", authenticate, only, async (_req: AuthRequest, res: Response): Promise<void> => { res.json(await (await import("../lib/reports/hotelRegisters")).hotelDepositsHeld()); });
 router.get("/reports/audit-trail", authenticate, only, irdRoute((r, req) => auditTrail(r.from, r.to, { user: req.query.user ? String(req.query.user).slice(0, 40) : undefined })));
 
 export default router;

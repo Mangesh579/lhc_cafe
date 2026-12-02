@@ -5,13 +5,15 @@ import { Router } from "express";
 import type { Response } from "express";
 import { db, cafeTablesTable, loyaltyCustomersTable, roomStaysTable, hotelSettingsTable, hotelRoomTypesTable, hotelRoomsTable, hotelRoomStatusLogTable,
   hotelSeasonsTable, hotelRatesTable, hotelChannelsTable, hotelChannelRoomMapTable, hotelReservationsTable, hotelReservationEventsTable,
-  hotelRoomBlocksTable, hotelRoomNightsTable, fxRatesTable } from "@workspace/db";
+  hotelRoomBlocksTable, hotelRoomNightsTable, fxRatesTable, hotelInvoicesTable } from "@workspace/db";
 import { and, eq, ne, gte, lt, lte, inArray, asc, desc, sql, or, ilike } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { nepalDay } from "../lib/ledgerData";
 import { stayEvent } from "../lib/stayEvents";
 import { HotelError, addDays, nightsOf, realDay, paxProblem, statusChange, HK_ROLES, STATUS_LABEL, uniqueViolation, resEvent, roomRow, setRoomStatus,
-  hotelRoom, openStayConflict, claimNights, tableRates, channelByCode, releaseNights, setDeparture, type RoomStatus } from "../lib/hotel";
+  hotelRoom, openStayConflict, claimNights, tableRates, channelByCode, releaseNights, setDeparture, invoicedNightsFrom, invoicedNightsError, type RoomStatus } from "../lib/hotel";
+import { readGuestId, idProblem } from "../lib/hotelFolio";
+import { audit } from "../lib/audit";
 import { storedRate, fetchNrb, recentRates, usdToNpr } from "../lib/fx";
 
 const router = Router();
@@ -46,6 +48,7 @@ export async function hotelSettingsFull(ex: any = db) {
     checkInTime: s?.checkInTime ?? "13:00", checkOutTime: s?.checkOutTime ?? "12:00", cleanBeforeCheckIn: s?.cleanBeforeCheckIn ?? true,
     sulimhaName: s?.sulimhaName ?? "Sulimha Durbar", sulimhaAddress: s?.sulimhaAddress ?? "Sulimha-16, Pimbahal, Patan, Nepal", sulimhaPan: s?.sulimhaPan ?? null,
     sulimhaBooksStart: s?.sulimhaBooksStart ?? "2027-01-14", roomChargeWarnDays: s?.roomChargeWarnDays ?? 7,
+    sulimhaVatEnabled: !!s?.sulimhaVatEnabled, sulimhaVatStartDate: s?.sulimhaVatStartDate ?? null, sulimhaVatBy: s?.sulimhaVatBy ?? null,
   };
 }
 
@@ -70,6 +73,7 @@ async function resolveGuest(tx: any, b: any) {
 export type NewReservation = {
   tableId: number; customerId: number; channelId: number; bookingRef: string | null; platformRoomName: string | null; collectModel: string; commissionPct: string | null;
   arrival: string; departure: string; adults: number; children: number; extraBed: boolean; breakfastIncluded: boolean; currency: string; rate: number | null; includesVat: boolean | null; notes: string | null;
+  nationality?: string | null; idType?: string | null; idNo?: string | null; // H2a
 };
 
 // Validates a booking's fields (not the guest). The walk-in (POST /stays) builds its own from the check-in form.
@@ -96,7 +100,8 @@ async function readBooking(tx: any, b: any, role: string, forToday: string, gues
   const rate = b?.rate === undefined || b?.rate === null || b?.rate === "" ? null : Number(b.rate);
   if (rate != null && !(rate >= 0 && rate <= 10000000)) throw new HotelError(400, "Enter the rate per night (0 or more).");
   return { tableId, customerId: guestId, channelId: channel.id, bookingRef, platformRoomName: clean(b?.platformRoomName, 80), collectModel, commissionPct: pct == null ? null : String(pct),
-    arrival: b.arrival, departure: b.departure, adults, children, extraBed, breakfastIncluded: b?.breakfastIncluded !== false, currency, rate, includesVat: typeof b?.includesVat === "boolean" ? b.includesVat : null, notes: clean(b?.notes, 300) };
+    arrival: b.arrival, departure: b.departure, adults, children, extraBed, breakfastIncluded: b?.breakfastIncluded !== false, currency, rate, includesVat: typeof b?.includesVat === "boolean" ? b.includesVat : null, notes: clean(b?.notes, 300),
+    ...readGuestId(b) };
 }
 
 // Saves a reservation and claims its nights in the caller's transaction (also used by the walk-in in routes/stays.ts)
@@ -126,7 +131,7 @@ export async function saveReservation(tx: any, r: NewReservation, opts: { user: 
   const [row] = await tx.insert(hotelReservationsTable).values({
     tableId: r.tableId, customerId: r.customerId, channelId: r.channelId, bookingRef: r.bookingRef, platformRoomName: r.platformRoomName, collectModel: r.collectModel, commissionPct: r.commissionPct,
     arrival: r.arrival, departure: r.departure, adults: r.adults, children: r.children, extraBed: r.extraBed, breakfastIncluded: r.breakfastIncluded, currency: r.currency,
-    status: opts.status, stayId: opts.stayId ?? null, notes: r.notes, createdBy: opts.user,
+    status: opts.status, stayId: opts.stayId ?? null, notes: r.notes, createdBy: opts.user, nationality: r.nationality ?? null, idType: r.idType ?? null, idNo: r.idNo ?? null,
   }).returning();
   await claimNights(tx, { tableId: r.tableId, from: r.arrival, to: r.departure, today: opts.today, kind: "reservation", reservationId: row.id, rates, currency: r.currency, roomName: room.name });
   const missing = [...rates.values()].filter(x => !x).length;
@@ -304,6 +309,7 @@ router.patch("/hotel/reservations/:id", authenticate, async (req: AuthRequest, r
       if (b.platformRoomName !== undefined) set.platformRoomName = clean(b.platformRoomName, 80);
       if (b.collectModel !== undefined) { if (!["ota_collects", "hotel_collects"].includes(b.collectModel)) throw new HotelError(400, "Choose who collects the money."); set.collectModel = b.collectModel; }
       if (b.commissionPct !== undefined) { const p = b.commissionPct === null || b.commissionPct === "" ? null : Number(b.commissionPct); if (p != null && !(p >= 0 && p <= 100)) throw new HotelError(400, "The commission is a % from 0 to 100."); set.commissionPct = p == null ? null : String(p); }
+      Object.assign(set, readGuestId(b)); // H2a: nationality and ID (optional on the folio; checked at check-in)
       const next = { ...r, ...set } as any;
       const pax = paxProblem(next.adults, next.children, (await roomRow(tx, r.tableId)).pax, next.extraBed);
       if (pax) throw new HotelError(400, pax);
@@ -362,10 +368,42 @@ router.post("/hotel/reservations/:id/dates", authenticate, async (req: AuthReque
       const old = await tx.select().from(hotelRoomNightsTable).where(eq(hotelRoomNightsTable.reservationId, id)).orderBy(asc(hotelRoomNightsTable.night));
       const kept = old.find((n: any) => n.rate != null);
       const rates = kept ? new Map(nightsOf(arrival, departure).map(n => [n, { rate: parseFloat(String(kept.rate)), includesVat: kept.includesVat ?? true }])) : await tableRates(tx, (await roomRow(tx, r.tableId)).roomTypeId, r.currency, arrival, departure);
-      await releaseNights(tx, id);
+      const lost = (await invoicedNightsFrom(tx, id)).filter(n => n < arrival || n >= departure);
+      if (lost.length) throw invoicedNightsError(lost, "The new dates leave out invoiced nights");
+      await releaseNights(tx, id, undefined, { keepInvoiced: true });
       await claimNights(tx, { tableId: r.tableId, from: arrival, to: departure, today: d, kind: "reservation", reservationId: id, rates, currency: r.currency, roomName: room.name });
       await tx.update(hotelReservationsTable).set({ arrival, departure, updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, id));
       await resEvent(tx, id, "dates_changed", { oldArrival: r.arrival, oldDeparture: r.departure, arrival, departure }, user);
+    });
+    return reservationView(id);
+  });
+});
+
+// H2a: the rate of every night not invoiced yet (from a night on). The H1 rule stands: on a direct or walk-in booking, a rate
+// that differs from the rate table needs the admin. Every change is in the reservation's history.
+router.post("/hotel/reservations/:id/rate", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, EDIT)) return;
+  const id = idOf(req.params.id), b = req.body ?? {}, user = userOf(req);
+  await run(res, async () => {
+    await db.transaction(async (tx) => {
+      const r = await lockReservation(tx, id);
+      if (!["confirmed", "checked_in", "checked_out"].includes(r.status)) throw new HotelError(400, "Only a confirmed, in-house or checked-out booking has nights to price.");
+      const rate = Number(b.rate);
+      if (!(rate > 0 && rate <= 10000000)) throw new HotelError(400, "Enter the rate per night (more than 0).");
+      const from = b.fromNight === undefined || b.fromNight === null || b.fromNight === "" ? null : b.fromNight;
+      if (from != null && !realDay(from)) throw new HotelError(400, "Enter the first night to change, or leave it empty for every night.");
+      const invoiced = new Set(await invoicedNightsFrom(tx, id));
+      const nights = (await tx.select().from(hotelRoomNightsTable).where(eq(hotelRoomNightsTable.reservationId, id)).orderBy(asc(hotelRoomNightsTable.night)))
+        .filter((n: any) => !invoiced.has(n.night) && (!from || n.night >= from));
+      if (!nights.length) throw new HotelError(400, "Every night is invoiced already: nothing to price.");
+      const [ch] = await tx.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, r.channelId));
+      if ((ch?.kind === "direct" || ch?.kind === "walk_in") && roleOf(req) !== "admin") {
+        const table = await tableRates(tx, (await roomRow(tx, r.tableId)).roomTypeId, r.currency, nights[0].night, addDays(nights[nights.length - 1].night, 1));
+        if ([...table.values()].some(t => t && t.rate !== rate)) throw new HotelError(403, "This rate differs from the rate table. Only the admin can change the rate of a direct or walk-in booking.");
+      }
+      const includesVat = typeof b.includesVat === "boolean" ? b.includesVat : null;
+      for (const n of nights) await tx.update(hotelRoomNightsTable).set({ rate: String(rate), currency: r.currency, includesVat: includesVat ?? n.includesVat ?? true }).where(eq(hotelRoomNightsTable.id, n.id));
+      await resEvent(tx, id, "rate_set", { rate, currency: r.currency, nights: nights.length, from: nights[0].night, ...(includesVat != null ? { includesVat } : {}) }, user);
     });
     return reservationView(id);
   });
@@ -391,7 +429,7 @@ router.post("/hotel/reservations/:id/move", authenticate, async (req: AuthReques
       if (r.status === "checked_in") await readyOrOverride(tx, tableId, room.name, roleOf(req), override, info.status);
       const moving = await tx.select().from(hotelRoomNightsTable).where(and(eq(hotelRoomNightsTable.reservationId, id), gte(hotelRoomNightsTable.night, from)));
       const rates = new Map(nightsOf(from, r.departure).map(n => { const m = moving.find((x: any) => x.night === n); return [n, m?.rate != null ? { rate: parseFloat(String(m.rate)), includesVat: m.includesVat ?? true } : null]; }));
-      await releaseNights(tx, id, from);
+      await releaseNights(tx, id, from, { keepInvoiced: true });
       await claimNights(tx, { tableId, from, to: r.departure, today: d, kind: "reservation", reservationId: id, rates, currency: r.currency, roomName: room.name });
       await tx.update(hotelReservationsTable).set({ tableId, updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, id));
       await resEvent(tx, id, "moved", { from: oldRoom.name, to: room.name, fromNight: from, ...(override ? { override } : {}) }, user);
@@ -427,6 +465,12 @@ router.post("/hotel/reservations/:id/check-in", authenticate, async (req: AuthRe
       if (r.status !== "confirmed") throw new HotelError(400, "Only a confirmed reservation can be checked in.");
       if (r.arrival > d) throw new HotelError(400, `This booking arrives on ${r.arrival}. To check in early, change the dates first.`);
       if (r.departure <= d) throw new HotelError(400, "This booking's departure has passed. Change the dates first.");
+      // H2a (owner, 2026-12-02): passport or other ID and nationality are required at check-in for every foreigner
+      const gid = readGuestId(req.body ?? {});
+      const who = { nationality: gid.nationality !== undefined ? gid.nationality : r.nationality, idType: gid.idType !== undefined ? gid.idType : r.idType, idNo: gid.idNo !== undefined ? gid.idNo : r.idNo };
+      const idErr = idProblem(who);
+      if (idErr) throw new HotelError(400, idErr, { needsId: true });
+      if (Object.keys(gid).length) await tx.update(hotelReservationsTable).set(gid).where(eq(hotelReservationsTable.id, id));
       const room = await hotelRoom(tx, r.tableId);
       const [busy] = await tx.select({ id: roomStaysTable.id }).from(roomStaysTable).where(and(eq(roomStaysTable.tableId, r.tableId), eq(roomStaysTable.status, "open")));
       if (busy) throw new HotelError(409, `Room ${room.name} still has an open stay. Check that guest out first, or move this booking.`);
@@ -703,9 +747,28 @@ router.patch("/hotel/settings", authenticate, async (req: AuthRequest, res: Resp
     if (b.sulimhaPan !== undefined) { const p = clean(b.sulimhaPan, 20); if (p && !/^\d{9}$/.test(p)) throw new HotelError(400, "A PAN has 9 digits."); set.sulimhaPan = p; }
     if (b.sulimhaBooksStart !== undefined) { if (!realDay(b.sulimhaBooksStart)) throw new HotelError(400, "Enter the books' start date."); set.sulimhaBooksStart = b.sulimhaBooksStart; } // not enforced until H2b
     if (b.roomChargeWarnDays !== undefined) { const n = Number(b.roomChargeWarnDays); if (!Number.isInteger(n) || n < 1 || n > 90) throw new HotelError(400, "Enter the warning days (1 to 90)."); set.roomChargeWarnDays = n; }
+    // H2a: Sulimha's VAT switch, like the café's: a start date today or later, the PAN set, "SWITCH ON VAT" typed. Fixed once
+    // a Sulimha tax invoice exists.
+    let vatAudit: string | null = null;
+    const cur = await hotelSettingsFull();
+    if ((b.sulimhaVatEnabled !== undefined && (b.sulimhaVatEnabled === true) !== cur.sulimhaVatEnabled) || (b.sulimhaVatStartDate !== undefined && (b.sulimhaVatStartDate || null) !== cur.sulimhaVatStartDate)) {
+      const on = b.sulimhaVatEnabled === undefined ? cur.sulimhaVatEnabled : b.sulimhaVatEnabled === true;
+      const start = b.sulimhaVatStartDate === undefined ? cur.sulimhaVatStartDate : b.sulimhaVatStartDate;
+      const [ti] = await db.select({ id: hotelInvoicesTable.id }).from(hotelInvoicesTable).where(eq(hotelInvoicesTable.kind, "tax_invoice")).limit(1);
+      if (ti) throw new HotelError(400, "Sulimha has issued tax invoices: its VAT switch and start date can no longer change.");
+      if (on) {
+        if (b.confirm !== "SWITCH ON VAT") throw new HotelError(400, 'Type SWITCH ON VAT to confirm.');
+        if (!realDay(start) || start < today()) throw new HotelError(400, "The VAT start date must be today or later.");
+        const pan = (set.sulimhaPan as string | null | undefined) ?? cur.sulimhaPan;
+        if (!pan || !/^\d{9}$/.test(pan)) throw new HotelError(400, "Enter Sulimha's PAN (its VAT number) first.");
+      }
+      set.sulimhaVatEnabled = on; set.sulimhaVatStartDate = on ? start : null; set.sulimhaVatBy = userOf(req); set.sulimhaVatAt = new Date();
+      vatAudit = on ? `Sulimha VAT on from ${start}` : "Sulimha VAT off";
+    }
     if (!Object.keys(set).length) throw new HotelError(400, "Nothing to change.");
     const full = { ...set, updatedBy: userOf(req), updatedAt: new Date() };
     await db.insert(hotelSettingsTable).values({ id: 1, ...full } as any).onConflictDoUpdate({ target: hotelSettingsTable.id, set: full });
+    if (vatAudit) await audit({ username: userOf(req), action: "Sulimha VAT switch", detail: vatAudit, ip: req.ip ?? null });
     return hotelSettingsFull();
   });
 });

@@ -313,11 +313,17 @@
 - 033_ird_pack.sql (recorded 2026-12-02, by the owner; IRD pack): bill_print_logs.copy_no (reprints numbered, insert-only trigger), orders.tax_invoice_kind (abbreviated or full), ledger_settings.abbreviated_invoice_limit (Rs 10,000), the insert-only audit_log.
 
 # Not yet applied on the server
-- None.
+- 034_hotel_folio.sql (step 10 H2a, branch hotel-h2a): Sulimha's VAT switch columns and PAN 108826304 on hotel_settings; nationality, id_type, id_no on hotel_reservations; hotel_charge_items, hotel_folio_lines, hotel_payments, hotel_invoices and lines, hotel_credit_notes and lines, hotel_print_log; the insert-only and void-only triggers. Run it after a backup, before deploy.sh and before merging hotel-h2a to main.
 
 # Known limits
+- **Hotel H2a (step 10, docs/specs/step10-hotel.md v3):**
+  - Nothing posts to a ledger (H2b). Kept deposits are recorded, not income yet.
+  - A night with no rate cannot be invoiced; no rates are seeded (the owner enters them). A stay whose folio is empty (no priced night, charge or money) still checks out without an invoice.
+  - Café extras are shown on the folio only; "Add to room bill" (section 7) is deferred.
+  - The LHC Audit Trail does not list Sulimha's documents; Sulimha's prints are in hotel_print_log and its documents in the Sulimha registers.
+  - A Sulimha credit note cannot be voided (issue the right one; the accountant decides).
 - **Hotel H1 (step 10, docs/specs/step10-hotel.md v2):**
-  - No money yet: no folio, deposits, Sulimha invoice or posting (H2a and H2b). Rates are stored on each night for H2a, and USD shows an NPR estimate only.
+  - USD shows an NPR estimate until invoiced (H2a freezes the rate on the invoice).
   - **Housekeeping:** it tracks rooms with a hotel_rooms row. All 12 get one from 032; a room table added later joins when the admin sets its type.
   - **Calendar:** no drag-and-drop (Move and Change dates buttons instead). No iCal (H4).
   - **The NRB rate:** fetched by the API process (refill of 7 days at start-up, hourly until today's is stored). If the PC has no internet, the accountant enters the rate by hand.

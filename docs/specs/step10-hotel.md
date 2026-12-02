@@ -1,6 +1,6 @@
-# Step 10: Sulimha Durbar hotel reservations and management (plan, version 2)
+# Step 10: Sulimha Durbar hotel reservations and management (plan, version 3)
 
-For the owner and the accountant. Version 1 was written on 2026-12-01. Version 2 (2026-12-01) applies the owner's and the accountant's answers of 2026-12-01. **H1 is approved for building. H2a to H4 wait for their own go-ahead.**
+For the owner and the accountant. Version 1 was written on 2026-12-01. Version 2 (2026-12-01) applies the owner's and the accountant's answers of 2026-12-01. Version 3 (2026-12-02) applies the owner's H2a decisions and answers of 2026-12-02. **H1 is built and run (migration 032). H2a is approved and built (migration 034, not run yet). H2b to H4 wait for their own go-ahead.**
 
 **Sources read:**
 - the owner's brief and answers of 2026-12-01;
@@ -10,6 +10,25 @@ For the owner and the accountant. Version 1 was written on 2026-12-01. Version 2
 - the ledger: schema ledger.ts, lib/glPosting.ts (including the posting checks and consumptionFor) and lib/periodLock.ts;
 - VAT (lib/salesVat.ts, lib/taxes.ts) and invoice numbering (lib/fiscal.ts);
 - the customer list's readers: routes/loyalty.ts, routes/accounts.ts, lib/receivables.ts, the statements and routes/public.ts.
+
+---
+
+## 0a. What changed in version 3 (owner, 2026-12-02)
+
+| Topic | Version 2 | Version 3 |
+|---|---|---|
+| Invoice profiles | An `invoice_profiles` table with LHC and Sulimha rows | **No profile table.** Sulimha is the only business issuing hotel invoices, so its details stay in `hotel_settings`: name, address, **PAN 108826304** (set by migration 034), and a new VAT switch and VAT start date. LHC's invoices are untouched |
+| Series | `profile_invoice_sequences`, e.g. SD-2083/84-00001 | The existing gap-free `voucher_sequences` counter: invoice **SD-2083/84-00001** (before Sulimha's VAT date), tax invoice **SD-TI-2083/84-00001** (from it), credit note **SD-CN-…**, receipt **SD-RC-…** |
+| Payers | `hotel_reservation_payers` by channel | **Payment rows.** The invoice always names the guest. When the platform collects, its share is an **OTA collect** (or **agency credit**) payment against that channel: what the platform owes Sulimha (accountant to confirm) |
+| Payment modes | Sulimha's cash box, four devices, bank transfer | Cash, Sulimha Nabil POS, Sulimha HBL POS, Sulimha Nabil QR, Sulimha HBL QR, **bank transfer (the receiving bank, Nabil or HBL, chosen per payment)**, OTA collect, agency credit |
+| Deposit outcome | The admin or the accountant, at the cancellation | **The admin or a supervisor**, with a reason, on a cancelled booking or a no-show (keep, or refund in part or in full). Income only in H2b |
+| Café extras on the room bill | Section 7: "Add to room bill", open room charges, an LHC invoice to Sulimha | **Deferred.** Café extras stay as today (credit bills on the guest, paid at LHC, check-out blocked while unpaid). The folio only **shows** them. No tax treatment now |
+| Guest ID | Not covered | Nationality (a short list, or Other typed) and an ID (passport by default, citizenship, driving licence, voter ID or other) with its number. Optional on a booking; **required at check-in for every foreigner** (any nationality but Nepal) |
+| Prints | Invoice PDF, "COPY" on reprint | **A4 PDFs** for the invoice, credit note, receipt and guest statement. The first print is the original; a reprint is **the admin's only**, with a reason, and says **COPY OF ORIGINAL - n** (like LHC's bills) |
+| Credit notes | A cancellation | **Part credits by line** (any amount up to what is left on a line), or everything left |
+| Opening balances | As at 2027-01-13 | Default 0, editable later (H2b). Sulimha's books start 1 Magh 2083 |
+| Rates | Filled by the admin | Entered by the owner on the Rates screen; none seeded |
+| Migration numbers | H2a 033, H2b 034, H2c 035, H3 036, H4 037 | 033 went to the IRD pack: **H2a is 034**; the later phases take the next free number when they are built |
 
 ---
 
@@ -36,7 +55,7 @@ A **reservation** holds the dates, the room, the guest, the channel (and through
 
 A walk-in is a reservation made and checked in at once. The database refuses double bookings. Everything lives on the new **Hotel** page.
 
-From H2a, room nights, hotel charges and deposits go on a **Sulimha folio** and a **Sulimha invoice**, with Sulimha's own PAN, VAT switch and series. From H2b they post to **Sulimha's own book**, never to LHC's.
+From H2a, room nights, hotel charges, deposits and payments go on a **Sulimha folio** and a **Sulimha invoice**, with Sulimha's own PAN, VAT switch and series. From H2b they post to **Sulimha's own book**, never to LHC's.
 
 ---
 
@@ -73,7 +92,7 @@ That is all 12 room tables of migration 012. Migration 032 seeds the types and m
 
 ### 3.2 The business
 - **Name and address:** Sulimha Durbar, Sulimha-16, Pimbahal, Patan, Nepal. These are settings, used on Sulimha's invoices from H2a.
-- **PAN:** a setting, filled in later. Sulimha's invoices are refused until it is filled in (H2a).
+- **PAN:** **108826304** (owner, 2026-12-02), also its VAT number once registered. A setting (Hotel > Settings), set by migration 034; Sulimha's invoices are refused while it is empty.
 - **VAT:** registration is expected soon. There is no service charge.
 - **Rates are the final price, inclusive.** Each rate row carries **includes VAT** (default yes). Before VAT registration nothing is taken out. After it, the rate stays the same and the VAT inside it is **amount × 13 / 113**, rounded to the paisa (A8, confirmed by the accountant). The flag is frozen on each night when it is booked.
 - **No rates are invented.** The admin fills the rate table per type and season. A booking may leave the rate empty ("to be set"). H2a will refuse to invoice a night with no rate.
@@ -81,7 +100,7 @@ That is all 12 room tables of migration 012. Migration 032 seeds the types and m
 ### 3.3 Times and rules (owner, 2026-12-01)
 - **Times:** check-in 1 PM and check-out noon (settings, shown on screens and printed later). Breakfast is included by default, from 7 to 10 AM.
 - **Cleaning and no-shows:** clean before check-in is ON from the start. A no-show is marked by hand.
-- **Deposits:** at a cancellation the admin or the accountant chooses what happens to the deposit, with a reason (H2a).
+- **Deposits (v3):** on a cancelled booking or a no-show, the admin or a supervisor keeps the deposit or refunds it (part or all), with a reason. Kept deposits become income only in Sulimha's books (H2b).
 - **Collect model:** each channel has a default (OTA collects, or hotel collects). It is stored on each reservation and can be changed there.
 - **Other:** inspection is off, and there is no paid channel manager.
 
@@ -309,30 +328,31 @@ Sulimha's expenses, suppliers, fixed assets and staff payroll are all in scope (
 | S7050 | Cash short/over |
 | S7200 | Exchange difference (gain or loss) |
 
-### 6.2 Invoice profiles (H2a)
-- **`invoice_profiles`:** legal name, address, PAN, VAT registered, VAT number, `vat_enabled`, `vat_start_date`, `prices_include_vat`, invoice prefix, and the book it posts to (from H2b).
-- **Rows:** two to start. **LHC** has its current details, with its current series and switch untouched. **Sulimha Durbar** has the address above, an empty PAN and VAT off.
-- **`profile_invoice_sequences`:** (profile, fiscal year, kind) → last number. The series is gap-free, taken inside the invoice transaction like `nextTaxInvoiceNumber`, e.g. `SD-2083/84-00001`, separate from LHC's.
-- **The VAT switch:** it works like the café's (admin, VAT number, start date today or later, the rate confirmed, "SWITCH ON VAT" typed). The decision is frozen on each invoice.
-  - Sulimha's prices include VAT (A8), so a taxable line's VAT = amount × 13 / 113 and its net = amount − VAT.
-  - A night booked with **includes VAT = no** gets 13% added on top instead (for an exceptional contract).
+### 6.2 Sulimha's details, VAT switch and series (H2a, v3)
+- **No profile table.** Sulimha's name, address and PAN stay in `hotel_settings`; migration 034 adds `sulimha_vat_enabled`, `sulimha_vat_start_date` and who switched it. LHC's own series, switch and invoices are untouched.
+- **The VAT switch** works like the café's: the admin only, "SWITCH ON VAT" typed, a start date today or later, the PAN set. It is written to the audit log. Once a Sulimha tax invoice exists, the switch and the date are fixed.
+- **The series** use the existing gap-free `voucher_sequences` counter (types SD, SDTI, SDCN, SDRC per fiscal year), taken inside the document's transaction after every check has passed, so a refused document never uses a number:
+  - **SD-2083/84-00001:** an invoice dated before Sulimha's VAT date (no VAT; the amount is non-taxable);
+  - **SD-TI-2083/84-00001:** a tax invoice dated on or after it;
+  - **SD-CN-…:** a credit note; **SD-RC-…:** a receipt for a deposit or payment Sulimha receives.
+- **VAT on a line (A8):** a rate that includes VAT keeps its amount, and VAT = amount × 13 / 113, net = amount − VAT, to the paisa, line by line. A night or charge booked as "VAT not included" gets 13% on top. Before the VAT date there is no VAT at all. The decision is frozen on the invoice.
 
-### 6.3 The folio, payments and invoices (H2a)
-- **`hotel_folio_lines`:** reservation, date, kind (room night | charge | café charges (LHC) | discount), description, quantity, amount, currency, taxable, and created by.
-  - Room-night lines come from the nights; reception adds the rest from a charge list the admin edits.
-  - A correction before invoicing is a negative line with a reason.
-- **`hotel_payments`:** reservation, kind (deposit | payment | refund), payer (the guest, or the channel), mode, reference, amount, currency, the frozen rate, who and when.
-  - **Modes:** Sulimha's cash box, Sulimha Nabil POS, Sulimha HBL POS, Sulimha Nabil QR, Sulimha HBL QR, and bank transfer to Sulimha Nabil or HBL.
-  - LHC's drawer is never touched.
-- **Deposit on cancellation:** the admin or the accountant chooses **keep**, **refund in part** or **refund in full**, with a reason, at the cancellation.
-- **`hotel_invoices` + `hotel_invoice_lines`:** issued at check-out (or earlier when the guest asks), with:
-  - the profile, the number and the frozen VAT;
-  - the payer split;
-  - NPR amounts, plus USD and the rate for information.
-  - **Status:** active | cancelled. A cancellation is a **hotel credit note** (its own series), never an edit.
-- **Guest statement and reprint log:** a guest can be given a statement of the folio at any time. Each print of an invoice or statement is logged (who, when). Reprints say **COPY**.
-- **Registers and exports:** an invoice register, a credit note register, deposits held and payments by mode, each with Excel and PDF.
-- **Collect model:** stored per reservation. For **OTA collects**, the OTA's share goes to the channel; for **hotel collects**, the guest pays the hotel and the OTA bills its commission later.
+### 6.3 The folio, payments and invoices (H2a, built)
+- **The folio** of a booking (Hotel > booking > **Folio and invoice**) shows:
+  - **nights:** read from `hotel_room_nights` (rate, currency, includes VAT); a night with no rate cannot be invoiced, and **Set rate** prices every night not invoiced yet (on a direct or walk-in booking, a rate that differs from the rate table needs the admin);
+  - **charges:** `hotel_folio_lines` (charge | discount | correction), from the admin's charge list (`hotel_charge_items`) or typed; insert-only: a mistake before invoicing is **reversed** by a new line with a reason (a supervisor, the accountant or the admin); a **discount** needs one of them too;
+  - **café bills on the room:** shown only, with what is still unpaid at the café; never in Sulimha's balance;
+  - **deposits and payments**, **invoices** and **credit notes**, and the totals: invoiced (open), not invoiced yet, paid, balance; the platform's share; the deposit held.
+- **`hotel_payments`:** kind deposit | payment | refund | forfeit; the mode; the bank for a transfer; the channel for OTA collect and agency credit; the amount in NPR (US dollars received may be noted); a reference; the receipt number (none for the platform's share). LHC's drawer is never touched. A payment above what the guest owes is refused (take it as a deposit). Only the admin **voids** a payment, with a reason; nothing else about it ever changes (a trigger).
+- **Refunds and kept deposits:** the admin or a supervisor, with a reason, up to the money held. Keeping a deposit is only for a cancelled booking or a no-show.
+- **`hotel_invoices` + `hotel_invoice_lines`:** reception, a supervisor, the accountant or the admin issues the invoice (at check-out, or earlier when the guest asks). It takes every night and charge not invoiced yet, dated today, and freezes the buyer (the guest by default; a company name, PAN and address can be typed), Sulimha's details, the booking's channel and reference, the lines with their VAT, and the USD rate. Insert-only: never edited; a mistake is a credit note.
+  - **USD (A6):** a USD night is converted at NRB's selling rate of the invoice date; a day not stored is fetched once, and a day with no rate uses the latest earlier one ("carried from"). With no rate at all a USD invoice is refused. Every invoice shows USD for information when a rate is stored.
+- **`hotel_credit_notes` + lines (SD-CN-):** the accountant or the admin, with a reason, any amount up to what is left on each line, or everything left. A credited part takes VAT × 13 / 113; the rest of a line takes exactly the VAT it had left. A fully credited night or charge goes back on the folio, to be invoiced again at the right rate or released by changing the dates.
+- **Invoiced nights are kept:** shortening, a date change, a cancellation, a no-show or checking out early cannot drop a night that is on an invoice; the message asks for a credit note first. A room move keeps the same nights in the new room.
+- **Check-out** (the Rooms tab or the folio's Check out): refused until every night slept and every charge is invoiced and the guest owes nothing on the invoices; a guest who paid more is refunded first. **The admin** may check out with a balance unpaid, with a reason (logged on the stay). A booking with nothing on its folio (no priced night, charge, payment or invoice) checks out as before. Unpaid café extras keep blocking as today.
+- **Prints (A4 PDF, `hotel_print_log`, insert-only):** the first print of an invoice, credit note or receipt is the original (copy 0, anyone at the desk); a reprint is the admin's, with a reason, and says **COPY OF ORIGINAL - n**, numbered per document even when two are printed at the same moment. The **guest statement** (not a tax invoice) can be printed any time; every print is logged.
+- **Registers** (Hotel > **Sulimha registers**, the admin and the accountant; Excel and PDF under Sulimha's own header): the **sales register** (every SD-, SD-TI- and SD-CN- document; credit notes negative on their own date; invoices before the VAT date as non-taxable), **payments by mode**, and **deposits held**. They are separate from LHC's Reports.
+- **Collect model:** stored per reservation. For **OTA collects**, the OTA's share is an OTA collect payment; for **hotel collects**, the guest pays the hotel and the OTA bills its commission later (H2b, below).
 
 ### 6.4 Posting (H2b; the café's style: one entry per document, reverse-and-repost by revision, period lock per book)
 | Event | Entry in Sulimha's book |
@@ -358,7 +378,9 @@ Sulimha's expenses, suppliers, fixed assets and staff payroll are all in scope (
 
 ---
 
-## 7. Café extras on the room bill (H2a design; A7 answered by the accountant)
+## 7. Café extras on the room bill (design kept for later; **deferred by the owner, 2026-12-02**)
+
+**v3:** not built in H2a. Café extras stay as today: credit bills on the guest, paid at LHC, and check-out is refused while they are unpaid (the admin's close moves them to Sulimha). The Sulimha folio shows them for information only, with no tax treatment. The design below waits for the accountant's A7a to A7e and the owner's go-ahead.
 
 ### 7.1 The flow
 1. **At the café:** an in-house guest's café bill reaches the payment step. Today it can only become a credit invoice on the guest, to be paid at LHC before check-out. From H2a the step offers:
@@ -466,9 +488,13 @@ Each report is a screen plus Excel and PDF, built from the same function, under 
 | Out of order, blocks | ✔ | – | – | – | – | – |
 | Room types, rates, seasons, channels, mapping, hotel settings | ✔ | – | – | view | – | – |
 | USD rates: fetch now, manual entry | ✔ | – | – | ✔ | – | view |
-| Desk payments and deposits (H2a) | ✔ | ✔ | ✔ | ✔ | – | – |
-| Deposit outcome at a cancellation, refunds, credit notes, payouts (H2a, H3) | ✔ | – | – | ✔ | – | – |
-| Invoice profiles, the Sulimha VAT switch (H2a) | ✔ (switch) | – | – | ✔ (details) | – | – |
+| Folio, charges, deposits and payments, issue an invoice, first print, guest statement (H2a) | ✔ | ✔ | ✔ | ✔ | – | – |
+| Discounts, reversing a charge (H2a) | ✔ | ✔ | – | ✔ | – | – |
+| Keep a deposit, refunds (H2a, v3) | ✔ | ✔ | – | – | – | – |
+| Credit notes (H2a) | ✔ | – | – | ✔ | – | – |
+| Void a payment, reprint a document, the charge list, the Sulimha VAT switch (H2a) | ✔ | – | – | – | – | – |
+| Sulimha registers (H2a) | ✔ | – | – | ✔ | – | – |
+| OTA payouts (H3) | ✔ | – | – | ✔ | – | – |
 | Sulimha Accounts (H2c) | ✔ | – | – | ✔ | – | – |
 
 LHC's own screens are unchanged. Reception still sees no LHC amounts other than the guest's extras bill.
@@ -506,29 +532,29 @@ LHC's own screens are unchanged. Reception still sees no LHC amounts other than 
   - the calendar on a phone (a horizontal scroll with a sticky room column).
 - **Hand checks:** at the end of the build report.
 
-### H2a: folio, deposits, payments, invoices, credit notes, registers (no ledger change)
-- **Migration 033_hotel_folio.sql:**
-  - `invoice_profiles`, `profile_invoice_sequences`;
-  - `hotel_folio_lines`, `hotel_payments`, `hotel_reservation_payers` (by channel), `hotel_invoices`, `hotel_invoice_lines`, `hotel_credit_notes`, `hotel_print_log`;
-  - `orders.room_charge_status` (open | invoiced) and its date.
-- **Routes and screens:**
-  - folio lines, deposits and the outcome at cancellation, payments, refunds;
-  - invoice and credit note with PDF (COPY on reprint), the guest statement;
-  - registers and exports, invoice profiles and the Sulimha VAT switch;
-  - Add to room bill and Pay now at the payment step (section 7);
-  - the kitchen breakfast count, one-tap breakfast billing, the Owner view and email lines (section 8);
-  - the check-out modal.
-- **Tests:**
-  - the series is gap-free and separate per profile under concurrency;
-  - VAT inside the rate (× 13 / 113) and the frozen USD rate;
-  - an open room charge is no sale until paid, then an LHC invoice to Sulimha with the VAT and TI of the payment day;
-  - the guest leaves without paying;
-  - check-out refused with an unpaid guest share;
-  - an invoice never edits;
-  - documents before the books start are kept and flagged "not posted".
+### H2a: folio, deposits, payments, invoices, credit notes, registers (no ledger change; built 2026-12-02)
+- **Migration 034_hotel_folio.sql** (idempotent, only adds; NOT run yet):
+  - `hotel_settings`: `sulimha_vat_enabled` (off), `sulimha_vat_start_date`, who and when; `sulimha_pan` = 108826304 where empty;
+  - `hotel_reservations`: `nationality`, `id_type`, `id_no`;
+  - tables: `hotel_charge_items`, `hotel_folio_lines`, `hotel_payments`, `hotel_invoices`, `hotel_invoice_lines`, `hotel_credit_notes`, `hotel_credit_note_lines`, `hotel_print_log`;
+  - triggers: the documents, their lines, the folio lines and the print log are insert-only; a payment can only be voided.
+  - **Not touched:** LHC's invoices, series, VAT and ledger; `orders` (no room-charge column: section 7 is deferred).
+- **Routes:**
+  - `GET /hotel/reservations/:id/folio`; `POST …/folio-lines`; `POST /hotel/folio-lines/:id/reverse`; `POST …/rate`;
+  - `POST …/payments` (deposit or payment); `POST …/refund`; `POST …/forfeit`; `POST /hotel/payments/:id/void`;
+  - `POST …/invoice`; `GET /hotel/invoices/:id`; `POST /hotel/invoices/:id/credit-notes`;
+  - prints: `POST /hotel/invoices/:id/print`, `/hotel/credit-notes/:id/print`, `/hotel/payments/:id/print`, `/hotel/reservations/:id/statement` (each logs the print and returns the PDF);
+  - `GET`/`POST`/`PATCH /hotel/charge-items`; `PATCH /hotel/settings` (the VAT switch);
+  - `GET /reports/hotel-sales-register`, `/reports/hotel-payments`, `/reports/hotel-deposits`, and their Excel and PDF exports;
+  - changed: check-in and the walk-in (`POST /stays`) check the guest's ID; `POST /stays/:id/close` runs the folio check; `POST /stays/:id/cancel` refuses a stay with money on its folio; dates, cancel and no-show keep invoiced nights.
+- **Screens:** the booking's **Folio and invoice** dialog (with Check out); nationality and ID on the booking, Edit and the walk-in form; Hotel > **Sulimha registers**; Hotel > Settings > **Sulimha's VAT** and **Extra charges**.
+- **Tests** (hotel2a.test.ts, 24): the VAT split to the paisa; the gap-free series under two invoices at once, separate from LHC's; a refusal takes no number; before and after the VAT date (SD- then SD-TI-), 13% on top of a rate without VAT; USD at the invoice date's rate, carried, frozen, refused without a rate; the insert-only and void-only triggers; part credits by line, never more than is left, the VAT of the rest; the reprint rule and numbering at the same moment; receipts, statement and credit note PDFs; deposits and their outcome by role; OTA collect; check-out refused until invoiced and paid, the admin's close with a reason, a stay with an empty folio; invoiced nights kept; the foreign guest's ID; café extras shown only; the roles; the sales register apart from LHC's; migration 034 twice.
+- **Not in H2a:** section 7 (Add to room bill), the kitchen breakfast count, one-tap breakfast billing, the Owner page and email lines (section 8), and any posting.
 
 ### H2b: the books engine (only after LHC's ledger is live and one LHC month is closed)
-- **Migration 034_books.sql:** `books`; `book` on accounts, journal_entries, posting_days and period_closes; ledger settings per book; Sulimha's chart (inactive until the accountant confirms).
+- **Owner's note (2026-12-02), for H2b:** the OTA's commission is paid with a third party's card. Record it as an expense **paid by a third party** ("due to the relative"), with the OTA's commission invoice attached.
+- **Opening balances** default to 0 and are editable later; Sulimha's books start 1 Magh 2083.
+- **Migration (next free number) books:** `books`; `book` on accounts, journal_entries, posting_days and period_closes; ledger settings per book; Sulimha's chart (inactive until the accountant confirms).
 - **Work:** the posting of section 6.4, the intercompany mirrors (5.2), and the start date rule (5.4).
 - **Tests:**
   - **LHC's books are identical before and after** (accountsMonth.test.ts extended);
@@ -537,16 +563,16 @@ LHC's own screens are unchanged. Reception still sees no LHC amounts other than 
   - documents before the start date never post.
 
 ### H2c: the Sulimha Accounts page
-- **Migration 035_sulimha_accounts.sql:** voucher series per type, chart editing fields, bank reconciliation lines, fixed asset register, `book` on expenses, suppliers, purchase bills and payroll.
+- **Migration (next free number) sulimha_accounts:** voucher series per type, chart editing fields, bank reconciliation lines, fixed asset register, `book` on expenses, suppliers, purchase bills and payroll.
 - **Screens:** section 5.3. Payroll for Sulimha comes last.
 
 ### H3: reports and commissions
-- **Migration 036_hotel_payouts.sql:** `hotel_payouts`, `hotel_payout_allocations`.
+- **Migration (next free number) hotel_payouts:** `hotel_payouts`, `hotel_payout_allocations`.
 - **Work:** section 9.
 - **Tests:** occupancy, ADR and RevPAR on a hand-worked month; a payout over three bookings with a commission and an exchange difference; the aging; each export matches its screen.
 
 ### H4: iCal
-- **Migration 037_hotel_ical.sql:** feeds and imports.
+- **Migration (next free number) hotel_ical:** feeds and imports.
 - **Work:** section 10.
 - **Tests:** the export has no guest data; imports make and release holds; a hold blocks a booking; a broken feed never deletes reservations.
 
@@ -558,11 +584,12 @@ LHC's own screens are unchanged. Reception still sees no LHC amounts other than 
 - **Owner:** O1 the rooms; O2 the times; O3 no-show by hand; O4 the deposit outcome is chosen at the cancellation; O5 the collect model per reservation with the channel's default; O7 inspection off; O8 and O9 Sulimha's banks, devices, cash box and the 1280 mirror; O10 no channel manager; O11 USD; O12 extras on the room bill.
 - **Accountant:** A6 the selling rate of the invoice date; A7 Sulimha as the buyer, invoiced when the guest pays; A8 VAT taken out of the rate.
 
+**Answered on 2026-12-02 (owner, H2a):** O14 Sulimha's PAN 108826304; the series SD-, SD-TI-, SD-CN-, SD-RC-; the collect modes when Sulimha collects (cash, Sulimha Nabil POS, Sulimha HBL POS), with OTA collect and agency credit as payments against the platform; the receiving bank per transfer (Nabil or HBL); café extras unchanged and shown only; the ID types and nationality list, an ID required for every foreigner; A4 PDFs; a deposit taken before Sulimha's VAT date for a stay invoiced after it gets VAT on the invoice date; part credits by line; reprints by the admin only; opening balances 0, editable later.
+
 **Still open for the owner:**
 - **O6** The platform room names for each platform, and our type for each (Settings → Channels).
 - **O13** The commission % per channel (Settings → Channels).
-- **O14** Sulimha's PAN (Settings), needed before the first Sulimha invoice (H2a).
-- **O15** Rates per room type and season, NPR and USD (Settings → Rates).
+- **O15** Rates per room type and season, NPR and USD (Settings → Rates); none are seeded.
 
 **Still open for the accountant:**
 - **A1** Approve the book approach (5.1) and the starting chart (6.1).
@@ -570,7 +597,9 @@ LHC's own screens are unchanged. Reception still sees no LHC amounts other than 
 - **A3** Is any hotel charge VAT-exempt? TDS on OTA commission? Does the OTA charge VAT on its commission?
 - **A4** Who keeps Sulimha's books in this app (5.3).
 - **A5** Bank charges on OTA payouts in USD (S7000 or S7200).
-- **A7a to A7e** (7.5).
+- **A7a to A7e** (7.5), now for the deferred section 7.
+- **A9 (v3):** the OTA-collected booking: the invoice names the guest and the platform's share is a receivable from the platform. Confirm.
+- **A10 (v3):** a kept (forfeited) deposit: income without an invoice, or does it need one once Sulimha charges VAT?
 
 ---
 
