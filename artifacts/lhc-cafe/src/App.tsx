@@ -47,7 +47,7 @@ function AppLayout({ children }: { children: React.ReactNode }) {
   if (!user) return null; // Will redirect to login
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-dvh bg-background">
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top bar with hamburger trigger — shown on every screen size */}

@@ -425,18 +425,18 @@ export default function Loyalty() {
           </DialogHeader>
           <form onSubmit={handleRegister} className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label>Name</Label>
+              <Label>Name *</Label>
               <Input required value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} />
             </div>
             <div className="space-y-2">
-              <Label>Phone</Label>
+              <Label>Phone *</Label>
               <div className="flex gap-2">
                 <CountryCodeSelect value={formData.countryCode} onChange={v => setFormData({...formData, countryCode: v})} />
                 <Input required value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} placeholder="9812345678" className="flex-1" />
               </div>
             </div>
             <div className="space-y-2">
-              <Label>Email</Label>
+              <Label>Email *</Label>
               <Input required type="email" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} />
             </div>
             <DialogFooter className="pt-4">
@@ -454,18 +454,18 @@ export default function Loyalty() {
           </DialogHeader>
           <form onSubmit={handleEdit} className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label>Name</Label>
+              <Label>Name *</Label>
               <Input required value={editData.name} onChange={e => setEditData({...editData, name: e.target.value})} />
             </div>
             <div className="space-y-2">
-              <Label>Phone</Label>
+              <Label>Phone *</Label>
               <div className="flex gap-2">
                 <CountryCodeSelect value={editData.countryCode} onChange={v => setEditData({...editData, countryCode: v})} />
                 <Input required value={editData.phone} onChange={e => setEditData({...editData, phone: e.target.value})} placeholder="9812345678" className="flex-1" />
               </div>
             </div>
             <div className="space-y-2">
-              <Label>Email</Label>
+              <Label>Email *</Label>
               <Input required type="email" value={editData.email} onChange={e => setEditData({...editData, email: e.target.value})} />
             </div>
             <DialogFooter className="pt-4">

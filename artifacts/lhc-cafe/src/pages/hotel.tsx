@@ -173,7 +173,7 @@ function CalendarTab({ canBook, onOpen, onNew }: { canBook: boolean; onOpen: (id
           <tbody>
             {d.rooms.map((rm: any) => (
               <tr key={rm.id}>
-                <td className="sticky left-0 z-10 bg-card px-2 py-1 border-b whitespace-nowrap"><span className="font-semibold">{rm.name}</span> <span className="text-muted-foreground">{rm.typeName ?? "no type"}</span></td>
+                <td className="sticky left-0 z-10 bg-card px-2 py-1 border-b whitespace-nowrap"><span className="font-semibold">{rm.name}</span> <span className="text-muted-foreground hidden sm:inline">{rm.typeName ?? "no type"}</span></td>
                 {days.map((n, i) => {
                   const c = cell.get(`${rm.id}:${n}`);
                   const over = !c && d.overstays.find((o: any) => o.tableId === rm.id && n === d.today);

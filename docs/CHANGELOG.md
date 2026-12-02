@@ -3416,3 +3416,19 @@ Branch hotel-h2a. Owner, 2026-12-02: H2a approved as planned (docs/specs/step10-
 - Checked on the local copy of production: 034 runs twice cleanly (PAN set, VAT off, 9 hotel triggers). Live through the API: a booking with a charge, a deposit by bank transfer (SD-RC-00001), the invoice SD-2083/84-00001, the payment, the reprint "COPY OF ORIGINAL - 1", the statement, an Indian guest refused at check-in without an ID, the invoiced booking's cancel refused. The folio, registers and settings screens seen at desktop and phone size (no page overflow, no errors).
 - Owner's note for H2b (not built): the OTA's commission is paid with a third party's card; record it as an expense paid by a third party ("due to the relative") with the OTA's commission invoice attached.
 - Open: the accountant's A9 (OTA collect as a receivable from the platform) and A10 (does a kept deposit need an invoice once VAT is on); section 7 (Add to room bill) deferred.
+
+## 2026-12-02 (ae): migration 034 recorded; phone layout and QA pass (no migration)
+- **034 recorded:** the owner ran 034_hotel_folio.sql on the server (2026-12-02) and merged hotel-h2a to main. CLAUDE.md and HANDOFF.md updated; nothing is waiting.
+- **Checked:** every page and tab at phone width (390 px, 107 views) and desktop (1280 px, 113 views) as the admin on the local copy, every harmless dialog opened at phone width (63), and the everyday jobs through the screens on a phone: take an order, pay it (tax invoice), Order Log, add an expense, adjust stock, register a loyalty customer, open the cash day, Receivables, a hotel booking with a deposit and its folio, a report's Excel.
+- **Fixed:**
+  - **POS on a phone:** the Total and Place Order sat at the bottom of a small scrolling box below the screen; they are now always on screen. The cart's minus, plus and delete buttons are 40 px on a phone (28 before). The page fills the screen instead of 100vh.
+  - **The app shell** uses the phone's visible height (h-dvh), so nothing hides behind the browser's address bar.
+  - **iPhone zoom:** every field is 16 px on a phone (42 views had smaller fields, which makes iOS zoom in on each tap).
+  - **Tables on a phone** scroll sideways inside their box instead of squeezing their columns, and a cell of buttons no longer stacks them (Loyalty's rows were 175 px tall for one name).
+  - **Inventory:** the header stacks on a phone; the ingredient name stays in view while the table scrolls to its buttons; rows align to the top.
+  - **Hotel calendar:** on a phone the room column shows the room number only, so more nights fit.
+  - **Expenses:** "…" and "—" were garbled ("Ncellâ€¦", "Savingâ€¦", "â€”") since migration 011's change; repaired.
+  - **Labels:** about 150 labels were not linked to their fields (tapping a label did nothing; a screen reader could not name the field). A label without htmlFor now links itself to the next field in its box.
+  - **Loyalty:** the required fields are marked with *.
+- Open (owner): the loyalty form requires an email although the API does not; keep it required?
+

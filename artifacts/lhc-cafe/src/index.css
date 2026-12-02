@@ -196,3 +196,12 @@
     color: black !important;
   }
 } */
+
+/* Phones (QA 2026-12-02): a form field under 16px makes iOS Safari zoom in on every tap. Unlayered, so it wins over the
+   text-sm / text-xs utilities on fields; desktop keeps the smaller text. */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select, textarea { font-size: 16px; }
+  /* a table scrolls sideways inside its box instead of squeezing its columns, and a cell of buttons never stacks them */
+  :where(div, section):has(> table) { overflow-x: auto; }
+  td:has(> button), td:has(> a) { white-space: nowrap; }
+}
