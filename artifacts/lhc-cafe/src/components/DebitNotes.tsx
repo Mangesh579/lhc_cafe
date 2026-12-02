@@ -28,7 +28,7 @@ export function printDebitNote(n: any) {
         <p style="font-size:11px;font-weight:bold;margin-top:4px;display:inline-block;border:2px solid #1a1a1a;padding:2px 8px;">DEBIT NOTE (PURCHASE RETURN)</p>
       </div>
       <p style="margin:2px 0;font-weight:bold;">Debit note No: ${esc(n.noteNo)}</p>
-      <p style="margin:2px 0;">Date: ${esc(n.noteDate)}</p>
+      <p style="margin:2px 0;">Date: ${n.noteDateBs ? `${esc(n.noteDateBs)} (${esc(n.noteDate)})` : esc(n.noteDate)}</p>
       <p style="margin:2px 0;">Supplier: ${esc(n.supplierName)}${n.supplierPan ? ` (PAN ${esc(n.supplierPan)})` : ""}</p>
       <p style="margin:2px 0;">Against bill: ${esc(n.billNumber)} (${esc(n.pjNumber)})</p>
       <p style="margin:2px 0;">Reason: ${esc(n.reason)}</p>

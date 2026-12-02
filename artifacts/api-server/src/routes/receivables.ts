@@ -9,7 +9,7 @@ import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { isDay, nepalDay, isDrawerClosed } from "../lib/ledgerData";
 import { creditInvoices, customerBalances, creditDefaults, syncLoyaltyForOrder } from "../lib/receivables";
 import { validateAllocations, buildCreditNote, fullCreditNote, RECEIPT_MODES, RECEIPT_MODE_LABEL, receiptTdsError } from "../lib/receivableRules";
-import { bsYearMonthOf, bsMonthRange } from "../lib/fiscal";
+import { bsYearMonthOf, bsMonthRange, bsLabel } from "../lib/fiscal";
 import { nextTaxInvoiceNumber } from "../lib/salesVat";
 import { nextVoucherNumber, nextInvoiceNumber } from "../lib/fiscal";
 import { moveStockForSold, recipesFor, restoreSaleStock, reverseNoteStock } from "../lib/stockMoves";
@@ -362,6 +362,7 @@ async function notesWithItems(where: any) {
   const rows = await db.select({
     id: creditNotesTable.id, noteNo: creditNotesTable.noteNo, orderId: creditNotesTable.orderId,
     invoiceNumber: ordersTable.invoiceNumber, customerId: creditNotesTable.customerId, customerName: loyaltyCustomersTable.name,
+    taxInvoiceNo: ordersTable.taxInvoiceNo, customerPan: sql<string | null>`COALESCE(${ordersTable.otherPartyPan}, ${loyaltyCustomersTable.pan})`, // IRD: on the print
     noteDate: creditNotesTable.noteDate, reason: creditNotesTable.reason, subtotal: creditNotesTable.subtotal, vatAmount: creditNotesTable.vatAmount,
     total: creditNotesTable.total, status: creditNotesTable.status, voidReason: creditNotesTable.voidReason, createdBy: creditNotesTable.createdBy, createdAt: creditNotesTable.createdAt,
     kind: creditNotesTable.kind, stockRestored: creditNotesTable.stockRestored, reissuedOrderId: creditNotesTable.reissuedOrderId,
@@ -372,7 +373,7 @@ async function notesWithItems(where: any) {
   const ids = rows.map(r => r.id);
   const items = ids.length ? await db.select().from(creditNoteItemsTable).where(inArray(creditNoteItemsTable.noteId, ids)).orderBy(creditNoteItemsTable.id) : [];
   return rows.map(r => ({
-    ...r, subtotal: round2(num(r.subtotal)), vatAmount: round2(num(r.vatAmount)), total: round2(num(r.total)),
+    ...r, subtotal: round2(num(r.subtotal)), vatAmount: round2(num(r.vatAmount)), total: round2(num(r.total)), noteDateBs: bsLabel(String(r.noteDate)), // IRD: BS date on the print
     items: items.filter(i => i.noteId === r.id).map(i => ({ ...i, unitPrice: round2(num(i.unitPrice)), amount: round2(num(i.amount)) })),
   }));
 }
@@ -609,7 +610,7 @@ export async function reissueInvoice(tx: any, orderId: number, toId: number, rea
       const invoiceNumber = await nextInvoiceNumber(tx, visitAt);
       const [n] = await tx.insert(ordersTable).values({
         tableId: o.tableId, totalAmount: o.totalAmount, discountAmount: o.discountAmount, vatAmount: o.vatAmount, billType: o.billType,
-        vatRate: o.vatRate, taxableAmount: o.taxableAmount, ...(o.taxInvoiceNo ? { taxInvoiceNo: await nextTaxInvoiceNumber(tx, new Date()), taxInvoiceAt: new Date() } : {}),
+        vatRate: o.vatRate, taxableAmount: o.taxableAmount, ...(o.taxInvoiceNo ? { taxInvoiceNo: await nextTaxInvoiceNumber(tx, new Date()), taxInvoiceAt: new Date(), taxInvoiceKind: "full" } : {}), // IRD: a named customer: full
         otherPartyName: o.otherPartyName, otherPartyPan: o.otherPartyPan, nonTaxableAmount: o.nonTaxableAmount,
         paymentMethod: "credit", paymentStatus: "paid", orderStatus: "completed", loyaltyCustomerId: toId,
         loyaltyPointsEarned: 0, loyaltyPaidBasis: "0", // points come when the customer pays

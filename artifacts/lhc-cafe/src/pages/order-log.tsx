@@ -1,5 +1,5 @@
 import { useState, useEffect, Fragment } from "react";
-import { buildTaxInvoiceHtml } from "@/lib/taxInvoice";
+import { buildTaxInvoiceHtml, copyLabel, cancelledLine } from "@/lib/taxInvoice";
 import { paymentSummary, orderHasMode, rs } from "@/lib/payments";
 import { useListOrders, useListMenuCategories, useListMenuItems } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -511,7 +511,10 @@ export default function OrderLog() {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` },
         body: JSON.stringify({ billType: printBillType, reason: printReason }),
       });
-      if (!r.ok) throw new Error();
+      const logged = await r.json().catch(() => ({}));
+      if (!r.ok) { toast({ title: "Could not reprint", description: logged?.error, variant: "destructive" }); return; }
+      const copy = copyLabel(logged.copyNo); // IRD: "COPY OF ORIGINAL - n"
+      const cancelNote = ((printOrder as any).creditNoteList ?? []).find((n: any) => n.kind === "cancel" || n.kind === "reissue") ?? null;
 
       // Build and print a simple receipt using the same data pattern as POS
       const order = printOrder;
@@ -525,18 +528,20 @@ export default function OrderLog() {
       const isNcOrder = (order as any).isNc;
 
       // 5e: a bill paid while VAT was in force reprints as its tax invoice, from the frozen figures
-      const receiptHtml = (order as any).taxInvoiceNo && !isNcOrder ? buildTaxInvoiceHtml(order, { reprint: true }) : isNcOrder ? `
+      const receiptHtml = (order as any).taxInvoiceNo && !isNcOrder ? buildTaxInvoiceHtml(order, { reprint: true, copyNo: logged.copyNo, cancelledBy: cancelNote }) : isNcOrder ? `
         <div style="font-family:monospace;font-size:12px;padding:20px;color:black;background:white;">
           <div style="text-align:center;margin-bottom:12px;border-bottom:2px solid #1a1a1a;padding-bottom:12px;">
             <h2 style="font-size:16px;font-weight:bold;margin:0;">Legendary House Cafe & Barista Coffee School</h2>
             <p style="font-size:11px;">Sulimha Durbar, Pimbahal, Nepal</p>
             <p style="font-size:11px;">PAN/VAT No: 194139113</p>
-            <p style="font-size:11px;font-weight:bold;margin-top:4px;display:inline-block;border:2px solid #1a1a1a;padding:2px 8px;">NOT CHARGEABLE — REPRINT</p>
+            <p style="font-size:11px;font-weight:bold;margin-top:4px;display:inline-block;border:2px solid #1a1a1a;padding:2px 8px;">NOT CHARGEABLE</p>
+            <p style="font-size:12px;font-weight:bold;margin-top:4px;">${copy}</p>
+            ${cancelledLine(cancelNote)}
           </div>
           <p style="text-align:center;margin:6px 0;"><span style="display:inline-block;border:2px solid #000;padding:2px 12px;font-weight:bold;font-size:15px;">${(order as any).accountBill ? "ACCOUNT: " + ((order as any).loyaltyCustomerName ?? "") : order.tableNumber ? (order.tableName || `Table ${order.tableNumber}`) : "TAKEAWAY"}</span></p>
           <p>Order #${order.id}</p>
           ${(order as any).invoiceNumber ? `<p style="font-weight:bold;">Invoice No: ${(order as any).invoiceNumber}</p>` : ""}
-          <p>${new Date().toLocaleString()} (reprinted)</p>
+          <p>Printed ${new Date().toLocaleString()} (${copy.toLowerCase()})</p>
           <p style="font-weight:bold;">Issued To: ${(order as any).ncPersonName}</p>
           ${(order as any).ncReason ? `<p>Reason: ${(order as any).ncReason}</p>` : ""}
           <div style="border-top:1px dashed #999;border-bottom:1px dashed #999;padding:8px 0;margin:8px 0;">
@@ -554,12 +559,14 @@ export default function OrderLog() {
             <h2 style="font-size:16px;font-weight:bold;margin:0;">Legendary House Cafe & Barista Coffee School</h2>
             <p style="font-size:11px;">Sulimha Durbar, Pimbahal, Nepal</p>
             <p style="font-size:11px;">PAN/VAT No: 194139113</p>
-            ${billTypeToUse === "vat" ? '<p style="font-size:11px;font-weight:bold;">TAX INVOICE (VAT) — REPRINT</p>' : '<p style="font-size:11px;">REPRINT</p>'}
+            ${billTypeToUse === "vat" ? '<p style="font-size:11px;font-weight:bold;">TAX INVOICE (VAT)</p>' : '<p style="font-size:11px;font-weight:bold;">INVOICE</p>'}
+            <p style="font-size:12px;font-weight:bold;margin-top:4px;">${copy}</p>
+            ${cancelledLine(cancelNote)}
           </div>
           <p style="text-align:center;margin:6px 0;"><span style="display:inline-block;border:2px solid #000;padding:2px 12px;font-weight:bold;font-size:15px;">${(order as any).accountBill ? "ACCOUNT: " + ((order as any).loyaltyCustomerName ?? "") : order.tableNumber ? (order.tableName || `Table ${order.tableNumber}`) : "TAKEAWAY"}</span></p>
           <p>Order #${order.id}</p>
           ${(order as any).invoiceNumber ? `<p style="font-weight:bold;">Invoice No: ${(order as any).invoiceNumber}</p>` : ""}
-          <p>${new Date().toLocaleString()} (reprinted)</p>
+          <p>Printed ${new Date().toLocaleString()} (${copy.toLowerCase()})</p>
           ${(order as any).otherPartyName ? `<p>Billed To: ${(order as any).otherPartyName}</p>` : ""}
           ${stayBillLines(order)}
           ${(order as any).otherPartyPan ? `<p>PAN: ${(order as any).otherPartyPan}</p>` : ""}
@@ -860,18 +867,20 @@ export default function OrderLog() {
                   <th className="px-4 py-3">Time</th>
                   <th className="px-4 py-3">Order</th>
                   <th className="px-4 py-3">Bill Type</th>
+                  <th className="px-4 py-3">Copy</th>
                   <th className="px-4 py-3">Reason</th>
                   <th className="px-4 py-3">Printed By</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {printLogs.length === 0 ? (
-                  <tr><td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">No bills printed yet.</td></tr>
+                  <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">No bills reprinted yet.</td></tr>
                 ) : printLogs.map((log: any) => (
                   <tr key={log.id} className="hover:bg-muted/20">
                     <td className="px-4 py-3 text-xs text-muted-foreground">{format(new Date(log.createdAt), 'MMM d, h:mm a')}</td>
                     <td className="px-4 py-3">#{log.orderId} · Rs. {parseFloat(log.orderTotal ?? "0").toFixed(0)}</td>
                     <td className="px-4 py-3 uppercase text-xs">{log.billType}</td>
+                    <td className="px-4 py-3 text-xs whitespace-nowrap">{log.copyNo ? `Copy of original - ${log.copyNo}` : "—"}</td>
                     <td className="px-4 py-3 text-muted-foreground">{log.reason}</td>
                     <td className="px-4 py-3 text-muted-foreground">{log.printedBy}</td>
                   </tr>

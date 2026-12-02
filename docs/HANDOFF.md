@@ -312,6 +312,7 @@
 
 # Not yet applied on the server
 - 032_hotel_reservations.sql (step 10 H1, branch hotel-h1): the hotel tables (room types and rooms, status log, seasons, rates, channels and room-name map, reservations and their history, blocks, room nights, fx_rates), room_stays.reservation_id, the new hotel_settings columns, the seeds and the open-stay backfill. Run it after a backup, before deploy.sh and before pushing to main.
+- 033_ird_pack.sql (IRD pack, branch ird-pack, after 032): bill_print_logs.copy_no (reprints numbered, insert-only trigger), orders.tax_invoice_kind (abbreviated or full), ledger_settings.abbreviated_invoice_limit (Rs 10,000), the insert-only audit_log. Run it after a backup, after 032, before deploy.sh and before pushing to main.
 
 # Known limits
 - **Hotel H1 (step 10, docs/specs/step10-hotel.md v2):**

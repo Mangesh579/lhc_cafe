@@ -467,7 +467,56 @@ async function ssfDoc(q: Record<string, any>): Promise<ReportDoc> {
       { key: "base", label: "Base (basic)", type: "money" }, { key: "employee", label: "Employee share", type: "money" }, { key: "employer", label: "Employer share", type: "money" }, { key: "total", label: "Total", type: "money" }] }] };
 }
 
+// ── IRD pack (2026-12-02): Sales Register, Purchase Register, Audit Trail, for a range of Nepal days (?from=&to=) ──
+export function irdRange(q: Record<string, any>): { from: string; to: string } {
+  const from = String(q.from ?? ""), to = String(q.to ?? "");
+  if (!isDay(from) || !isDay(to)) throw new ExportError(400, "Choose the dates: from and to, like 2026-12-01.");
+  if (from > to) throw new ExportError(400, "The start date is after the end date.");
+  if ((Date.parse(to) - Date.parse(from)) / 86400000 > 400) throw new ExportError(400, "Choose at most one year (400 days).");
+  return { from, to };
+}
+const irdBase = (title: string, fileReport: string, r: { from: string; to: string }, pdfRows: number) => ({ title, fileReport, filePeriod: `${bsCompact(r.from)}_to_${bsCompact(r.to)}`,
+  periodText: `${bsWithAd(r.from)} to ${bsWithAd(r.to)}`, postedText: "Every document as issued (figures frozen on the document; not the ledger)", warning: null,
+  orientation: "landscape" as const, zero: "dash" as const, pdfRows, signature: true });
+const regCols = (party: string): Col[] => [{ key: "date", label: "Date (BS)", type: "text", width: 11 }, { key: "ad", label: "Date (AD)", type: "date", width: 11 },
+  { key: "billNo", label: "Bill number", type: "text", width: 18 }, { key: "ref", label: "Reference", type: "text", width: 16 }, { key: "party", label: party, type: "text", width: 24 },
+  { key: "pan", label: "PAN", type: "text", width: 11 }, { key: "total", label: "Total", type: "money" }, { key: "nonTaxable", label: "Non-taxable", type: "money" },
+  { key: "taxable", label: "Taxable", type: "money" }, { key: "vat", label: "VAT", type: "money" }, { key: "status", label: "Type / state", type: "text", width: 22 }];
+const regRows = (r: any, kind: string): XRow[] => [...r.lines.map((l: any) => ({ cells: { date: l.dayBs, ad: l.day, billNo: l.billNo, ref: l.ref ?? "", party: nameCell(l.party, kind, null), pan: l.pan ?? "",
+  total: l.total, nonTaxable: l.nonTaxable, taxable: l.taxable, vat: l.vat, status: l.status } })),
+  { style: "total" as const, cells: { date: "Total", total: r.totals.total, nonTaxable: r.totals.nonTaxable, taxable: r.totals.taxable, vat: r.totals.vat } }];
+async function salesRegisterDoc(q: Record<string, any>): Promise<ReportDoc> {
+  const { salesRegister } = await import("./irdRegisters");
+  const range = irdRange(q);
+  const r = await salesRegister(range.from, range.to);
+  const rows = regRows(r, "customer");
+  return { ...irdBase("Sales Register (Sales Book)", "SalesRegister", r, rows.length),
+    extraLines: ["Every invoice, tax invoice, abbreviated tax invoice, course fee invoice and credit note in date order. A credit note is a negative line on its own date; a cancelled document stays with no amount.", "No exports: sales without VAT are shown as non-taxable."],
+    sections: [{ title: "Sales", rows, columns: regCols("Buyer") }] };
+}
+async function purchaseRegisterDoc(q: Record<string, any>): Promise<ReportDoc> {
+  const { purchaseRegister } = await import("./irdRegisters");
+  const range = irdRange(q);
+  const r = await purchaseRegister(range.from, range.to);
+  const rows = regRows(r, "supplier");
+  return { ...irdBase("Purchase Register (Purchase Book)", "PurchaseRegister", r, rows.length),
+    extraLines: ["Purchase bills, debit notes (purchase returns, negative) and expenses with a supplier's bill, by bill date. No imports.", "A PAN bill's amount is non-taxable; a VAT bill shows its taxable amount and VAT."],
+    sections: [{ title: "Purchases", rows, columns: regCols("Supplier") }] };
+}
+async function auditTrailDoc(q: Record<string, any>): Promise<ReportDoc> {
+  const { auditTrail } = await import("./irdRegisters");
+  const range = irdRange(q);
+  const user = q.user ? String(q.user).slice(0, 40) : undefined;
+  const r = await auditTrail(range.from, range.to, { user });
+  const rows: XRow[] = r.lines.map(l => ({ cells: { date: l.dayBs, ad: l.day, time: l.time, user: l.user ?? "", action: l.action, document: l.document ?? "", detail: nameCell(l.detail, "detail", null) } }));
+  return { ...irdBase("Audit Trail", "AuditTrail", r, rows.length),
+    extraLines: [`Newest first, Nepal time.${user ? ` User: ${user}.` : ""}${r.truncated ? ` Only the newest ${r.limit} lines: narrow the dates.` : ""}`, "From the insert-only logs and the documents' own who/when fields; nothing in this list can be edited."],
+    sections: [{ title: "Events", rows, columns: [{ key: "date", label: "Date (BS)", type: "text", width: 11 }, { key: "ad", label: "Date (AD)", type: "date", width: 11 }, { key: "time", label: "Time", type: "text", width: 9 },
+      { key: "user", label: "User", type: "text", width: 14 }, { key: "action", label: "Action", type: "text", width: 28 }, { key: "document", label: "Document", type: "text", width: 24 }, { key: "detail", label: "Detail", type: "text", width: 44 }] }] };
+}
+
 export const EXPORTS: Record<string, (q: Record<string, any>) => Promise<ReportDoc>> = {
+  "sales-register": salesRegisterDoc, "purchase-register": purchaseRegisterDoc, "audit-trail": auditTrailDoc,
   "payroll-register": payrollRegisterDoc, "salary-tds": salaryTdsDoc, ssf: ssfDoc,
   "fees-due": feesDueDoc, "fees-collected": feesCollectedDoc, "batch-fees": batchFeesDoc,
   "tds-payable": tdsPayableDoc,

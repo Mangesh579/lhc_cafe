@@ -103,6 +103,7 @@ function SettingsCard({ settings, isAdmin, onSaved }: { settings: any; isAdmin: 
   const [lock, setLock] = useState(String(settings.lockAfterDays));
   const [vatDate, setVatDate] = useState(settings.vatStartDate ?? "");
   const [vatNo, setVatNo] = useState(settings.vatNumber ?? "");
+  const [abbr, setAbbr] = useState(String(Number(settings.abbreviatedInvoiceLimit ?? 10000))); // IRD (migration 033)
   // 5e: switching VAT on (admin, every check passing, the warning words typed) or off
   const [vatWords, setVatWords] = useState("");
   const switchVat = async (on: boolean) => {
@@ -114,7 +115,8 @@ function SettingsCard({ settings, isAdmin, onSaved }: { settings: any; isAdmin: 
   };
   const save = async () => {
     try {
-      const vat = isAdmin ? { ...(vatDate !== (settings.vatStartDate ?? "") ? { vatStartDate: vatDate || null } : {}), ...(vatNo !== (settings.vatNumber ?? "") ? { vatNumber: vatNo } : {}) } : {};
+      const vat = isAdmin ? { ...(vatDate !== (settings.vatStartDate ?? "") ? { vatStartDate: vatDate || null } : {}), ...(vatNo !== (settings.vatNumber ?? "") ? { vatNumber: vatNo } : {}),
+        ...(Number(abbr) !== Number(settings.abbreviatedInvoiceLimit ?? 10000) ? { abbreviatedInvoiceLimit: abbr } : {}) } : {};
       await apiJson("/gl/settings", "PATCH", { lockAfterDays: Number(lock), ...(isAdmin && start !== settings.startDate ? { startDate: start } : {}), ...vat });
       toast({ title: "Ledger settings saved" }); setEdit(false); onSaved();
     } catch (e: any) { toast({ title: "Not saved", description: e?.error, variant: "destructive" }); }
@@ -126,7 +128,7 @@ function SettingsCard({ settings, isAdmin, onSaved }: { settings: any; isAdmin: 
       <p className="text-xs text-muted-foreground">Nothing before it is posted. A posted day locks after {settings.lockAfterDays} days. Today: {settings.todayBs}.</p>
       <p className="text-xs">VAT: {settings.vatEnabled ? <strong className="text-green-700">on</strong> : <strong>off (VAT bills are refused until LHC is VAT registered)</strong>}
         {settings.vatStartDate && <span className="text-muted-foreground"> · registered from {settings.vatStartDate}</span>}{settings.vatNumber && <span className="text-muted-foreground"> · VAT no. {settings.vatNumber}</span>}
-        <span className="block text-muted-foreground">Rates: Taxes tab.</span></p>
+        <span className="block text-muted-foreground">Rates: Taxes tab. Abbreviated tax invoice (no buyer named) up to Rs {Number(settings.abbreviatedInvoiceLimit ?? 10000).toLocaleString("en-IN")}; above it, or with a buyer named, a full tax invoice.</span></p>
       {isAdmin && <div className="rounded-md border p-2 space-y-1 text-xs">
         {!settings.vatEnabled ? <>
           <p className="font-semibold">Switch VAT on</p>
@@ -149,6 +151,7 @@ function SettingsCard({ settings, isAdmin, onSaved }: { settings: any; isAdmin: 
           {isAdmin && <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1"><Label className="text-xs">VAT registered from</Label><Input type="date" className="h-8" value={vatDate} min={settings.today} onChange={e => setVatDate(e.target.value)} /></div>
             <div className="space-y-1"><Label className="text-xs">VAT number (the PAN)</Label><Input className="h-8" value={vatNo} placeholder="194139113" onChange={e => setVatNo(e.target.value)} /></div>
+            <div className="space-y-1 col-span-2"><Label htmlFor="abbr-limit" className="text-xs">Abbreviated tax invoice up to (Rs, VAT included)</Label><Input id="abbr-limit" className="h-8" inputMode="decimal" value={abbr} onChange={e => setAbbr(e.target.value)} /></div>
           </div>}
           <div className="space-y-1"><Label className="text-xs">Lock a posted day after</Label>
             <select className={SELECT} value={lock} onChange={e => setLock(e.target.value)}><option value="3">3 days</option><option value="2">2 days</option></select></div>

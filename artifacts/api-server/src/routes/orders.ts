@@ -21,7 +21,7 @@ import { ledgerSettings } from "../lib/ledger";
 import { lockGuard, orderDay, PAID_ORDER_ALT } from "../lib/periodLock";
 import { creditNotesBetween, creditNoteEffect, reissuedOrderIds, nepalDay, dayRangeUtc, isDay } from "../lib/ledgerData";
 import { hotelSettings } from "./stays";
-import { saleVat, saleVatOn, nextTaxInvoiceNumber, SaleVatError } from "../lib/salesVat";
+import { saleVat, saleVatOn, nextTaxInvoiceNumber, SaleVatError, taxInvoiceKind } from "../lib/salesVat";
 import { bsLabel } from "../lib/fiscal";
 
 const router = Router();
@@ -108,7 +108,7 @@ async function getOrderWithItems(orderId: number) {
       otherPartyPan: ordersTable.otherPartyPan,
       nonTaxableAmount: ordersTable.nonTaxableAmount,
       invoiceNumber: ordersTable.invoiceNumber,
-      vatRate: ordersTable.vatRate, taxableAmount: ordersTable.taxableAmount, taxInvoiceNo: ordersTable.taxInvoiceNo, taxInvoiceAt: ordersTable.taxInvoiceAt, // 5e
+      vatRate: ordersTable.vatRate, taxableAmount: ordersTable.taxableAmount, taxInvoiceNo: ordersTable.taxInvoiceNo, taxInvoiceAt: ordersTable.taxInvoiceAt, taxInvoiceKind: ordersTable.taxInvoiceKind, // 5e, IRD
       loyaltyCustomerPan: loyaltyCustomersTable.pan,
       isNc: ordersTable.isNc,
       accountBill: ordersTable.accountBill,
@@ -200,7 +200,7 @@ router.get("/orders", authenticate, async (req, res): Promise<void> => {
       otherPartyPan: ordersTable.otherPartyPan,
       nonTaxableAmount: ordersTable.nonTaxableAmount,
       invoiceNumber: ordersTable.invoiceNumber,
-      vatRate: ordersTable.vatRate, taxableAmount: ordersTable.taxableAmount, taxInvoiceNo: ordersTable.taxInvoiceNo, taxInvoiceAt: ordersTable.taxInvoiceAt, // 5e
+      vatRate: ordersTable.vatRate, taxableAmount: ordersTable.taxableAmount, taxInvoiceNo: ordersTable.taxInvoiceNo, taxInvoiceAt: ordersTable.taxInvoiceAt, taxInvoiceKind: ordersTable.taxInvoiceKind, // 5e, IRD
       loyaltyCustomerPan: loyaltyCustomersTable.pan,
       isNc: ordersTable.isNc,
       accountBill: ordersTable.accountBill,
@@ -585,7 +585,11 @@ router.patch("/orders/:id/payment", authenticate, async (req, res): Promise<void
     // Only assign an invoice number once — reprints/edits must never get a new one
     if (!order.invoiceNumber) set.invoiceNumber = await getNextInvoiceNumber(tx);
     // 5e: the tax invoice number (its own series), only once, in this transaction so the series has no gaps
-    if (vatNow.active && !nc && !order.taxInvoiceNo) { set.taxInvoiceNo = await nextTaxInvoiceNumber(tx, paidAt); set.taxInvoiceAt = paidAt; }
+    if (vatNow.active && !nc && !order.taxInvoiceNo) {
+      set.taxInvoiceNo = await nextTaxInvoiceNumber(tx, paidAt); set.taxInvoiceAt = paidAt;
+      const limit = Number((await ledgerSettings(tx) as any).abbreviatedInvoiceLimit ?? 10000);
+      set.taxInvoiceKind = taxInvoiceKind(billTotal, limit, { customerId, name: (updateData.otherPartyName ?? order.otherPartyName) as string | null, pan: (updateData.otherPartyPan ?? order.otherPartyPan) as string | null });
+    }
 
     // Loyalty: the visit counts now; points and total spent follow the money paid (none on a credit part
     // until the customer pays it). See syncLoyaltyForOrder below.
@@ -1109,16 +1113,18 @@ router.get("/order-corrections", authenticate, requireAdmin, async (_req, res): 
 
 router.post("/orders/:id/print-log", authenticate, requireAdmin, async (req: any, res): Promise<void> => {
   const id = parseId(req.params.id);
-  const { billType, reason } = req.body;
+  const billType = String(req.body?.billType ?? "").trim().slice(0, 20), reason = String(req.body?.reason ?? "").trim().slice(0, 300);
   if (!billType || !reason) { res.status(400).json({ error: "billType and reason are required" }); return; }
-
-  const [log] = await db.insert(billPrintLogsTable).values({
-    orderId: id,
-    billType,
-    reason,
-    printedBy: req.user?.username ?? "admin",
-  }).returning();
-
+  // IRD (migration 033): every reprint is numbered per bill ("COPY OF ORIGINAL - n"); the bill row is locked so two
+  // reprints at once never get the same number
+  const log = await db.transaction(async (tx) => {
+    const locked = await tx.execute(sql`SELECT id FROM orders WHERE id = ${id} AND payment_status = 'paid' FOR UPDATE`);
+    if (!((locked as any).rows ?? locked)[0]) return null;
+    const [{ n }] = await tx.select({ n: sql<number>`COALESCE(MAX(${billPrintLogsTable.copyNo}), 0)` }).from(billPrintLogsTable).where(eq(billPrintLogsTable.orderId, id));
+    const [row] = await tx.insert(billPrintLogsTable).values({ orderId: id, billType, reason, printedBy: req.user?.username ?? "admin", copyNo: Number(n) + 1 }).returning();
+    return row;
+  });
+  if (!log) { res.status(400).json({ error: "Only a paid bill can be reprinted." }); return; }
   res.status(201).json(log);
 });
 
@@ -1130,6 +1136,7 @@ router.get("/bill-print-logs", authenticate, requireAdmin, async (_req, res): Pr
       billType: billPrintLogsTable.billType,
       reason: billPrintLogsTable.reason,
       printedBy: billPrintLogsTable.printedBy,
+      copyNo: billPrintLogsTable.copyNo,
       createdAt: billPrintLogsTable.createdAt,
       orderTotal: ordersTable.totalAmount,
     })

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { db, usersTable } from "@workspace/db";
 import { eq, and, ne, sql } from "drizzle-orm";
+import { audit } from "../lib/audit";
 import { hashPassword, comparePassword, signToken } from "../lib/auth";
 import { authenticate, requireAdmin, type AuthRequest } from "../middlewares/auth";
 import { authRateLimiter } from "../middlewares/rateLimit";
@@ -22,10 +23,12 @@ router.post("/auth/login", authRateLimiter, async (req: AuthRequest, res: Respon
   }
   const [user] = await db.select().from(usersTable).where(eq(usersTable.username, username));
   if (!user || user.role === "disabled" || !comparePassword(password, user.passwordHash)) {
+    await audit({ username: username.slice(0, 40), action: "login_failed", ip: req.ip });
     res.status(401).json({ error: "Invalid credentials" });
     return;
   }
   const token = signToken({ id: user.id, username: user.username, role: user.role, tokenVersion: user.tokenVersion });
+  await audit({ username: user.username, action: "login", detail: `role ${user.role}`, ip: req.ip });
   res.json({
     user: { id: user.id, username: user.username, role: user.role, createdAt: user.createdAt },
     token,
@@ -57,6 +60,7 @@ router.post("/auth/change-password", authRateLimiter, authenticate, async (req: 
 
   const [updated] = await db.select().from(usersTable).where(eq(usersTable.id, req.user!.id));
   const newToken = signToken({ id: updated.id, username: updated.username, role: updated.role, tokenVersion: updated.tokenVersion });
+  await audit({ username: user.username, action: "password_changed", ip: req.ip });
   res.json({ success: true, token: newToken });
 });
 
@@ -80,6 +84,7 @@ router.post("/auth/users", authenticate, requireAdmin, async (req, res): Promise
     return;
   }
   const [user] = await db.insert(usersTable).values({ username, passwordHash: hashPassword(password), role }).returning();
+  await audit({ username: (req as any).user?.username, action: "user_created", ref: user.username, detail: `role ${role}`, ip: req.ip });
   res.status(201).json({ id: user.id, username: user.username, role: user.role, createdAt: user.createdAt });
 });
 
@@ -93,6 +98,7 @@ router.patch("/auth/users/:id", authenticate, requireAdmin, async (req, res): Pr
   if (before.role === "admin" && role && role !== "admin" && (await adminsBesides(id)) === 0) { res.status(400).json({ error: "This is the last admin: make someone else admin first." }); return; }
   // a role change logs the person out (their next login carries the new role)
   const [user] = await db.update(usersTable).set({ ...(username && { username }), ...(role && { role }), ...(role && role !== before.role ? { tokenVersion: before.tokenVersion + 1 } : {}) }).where(eq(usersTable.id, id)).returning();
+  await audit({ username: (req as any).user?.username, action: "user_changed", ref: before.username, detail: [username && username !== before.username ? `username to ${username}` : "", role && role !== before.role ? `role ${before.role} to ${role}` : ""].filter(Boolean).join("; ") || "no change", ip: req.ip });
   res.json({ id: user.id, username: user.username, role: user.role, createdAt: user.createdAt });
 });
 
@@ -106,10 +112,12 @@ router.delete("/auth/users/:id", authenticate, requireAdmin, async (req: AuthReq
   const [h] = ((await db.execute(sql`SELECT (SELECT count(*) FROM attendance_punches WHERE user_id = ${id}) + (SELECT count(*) FROM attendance_comments WHERE user_id = ${id}) AS n`)) as any).rows;
   if (Number(h?.n) > 0) {
     await db.update(usersTable).set({ role: "disabled", tokenVersion: u.tokenVersion + 1, passwordHash: hashPassword(randomUUID()) }).where(eq(usersTable.id, id));
+    await audit({ username: req.user?.username, action: "user_disabled", ref: u.username, ip: req.ip });
     res.json({ success: true, disabled: true, message: "This login has attendance history, so it is disabled (kept) instead of deleted." });
     return;
   }
   await db.delete(usersTable).where(eq(usersTable.id, id));
+  await audit({ username: req.user?.username, action: "user_deleted", ref: u.username, detail: `role ${u.role}`, ip: req.ip });
   res.sendStatus(204);
 });
 
@@ -127,6 +135,7 @@ router.post("/auth/users/:id/reset-password", authRateLimiter, authenticate, req
     passwordHash: hashPassword(newPassword),
     tokenVersion: existing.tokenVersion + 1,
   }).where(eq(usersTable.id, id)).returning();
+  await audit({ username: req.user?.username, action: "password_reset", ref: user.username, ip: req.ip });
   res.json({ success: true });
 });
 

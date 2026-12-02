@@ -11,6 +11,7 @@ import { amt, side, drcr, select, PeriodPicker, PeriodLine, Pager, DownloadButto
 import { TdsPayableTab } from "@/components/reports/TdsPayable";
 import { TdsReceivableTab } from "@/components/reports/TdsReceivable";
 import { TaxInvoicesTab } from "@/components/reports/TaxInvoices";
+import { SalesRegisterTab, PurchaseRegisterTab, AuditTrailTab } from "@/components/reports/IrdRegisters";
 import { VatReturnTab } from "@/components/reports/VatReturn";
 import { AdvanceFeesTab } from "@/components/reports/AdvanceFees";
 import { FeesDueTab, FeesCollectedTab, BatchFeesTab } from "@/components/school/SchoolReports";
@@ -62,6 +63,9 @@ export default function Reports() {
           <TabsTrigger value="tdsr">TDS receivable</TabsTrigger>
           <TabsTrigger value="taxinv">Tax invoices</TabsTrigger>
           <TabsTrigger value="vat">VAT return</TabsTrigger>
+          <TabsTrigger value="salesreg">Sales register</TabsTrigger>
+          <TabsTrigger value="purchreg">Purchase register</TabsTrigger>
+          <TabsTrigger value="audit">Audit trail</TabsTrigger>
           <TabsTrigger value="advance">Advance course fees</TabsTrigger>
           <TabsTrigger value="feesdue">Course fees due</TabsTrigger>
           <TabsTrigger value="feescollected">Course fees collected</TabsTrigger>
@@ -78,6 +82,9 @@ export default function Reports() {
         <TabsContent value="tds"><TdsPayableTab /></TabsContent>
         <TabsContent value="tdsr"><TdsReceivableTab /></TabsContent>
         <TabsContent value="taxinv"><TaxInvoicesTab /></TabsContent>
+        <TabsContent value="salesreg"><SalesRegisterTab /></TabsContent>
+        <TabsContent value="purchreg"><PurchaseRegisterTab /></TabsContent>
+        <TabsContent value="audit"><AuditTrailTab /></TabsContent>
         <TabsContent value="vat"><VatReturnTab /></TabsContent>
         <TabsContent value="advance"><AdvanceFeesTab initialAt={new URLSearchParams(search).get("at") ?? undefined} /></TabsContent>
         <TabsContent value="feesdue"><FeesDueTab /></TabsContent>

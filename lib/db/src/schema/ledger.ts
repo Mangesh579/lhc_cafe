@@ -87,6 +87,7 @@ export const ledgerSettingsTable = pgTable("ledger_settings", {
   tdsReceivableRate: numeric("tds_receivable_rate", { precision: 5, scale: 2 }).notNull().default("15.00"),
   tdsReceivableRateConfirmedBy: text("tds_receivable_rate_confirmed_by"),
   tdsReceivableRateConfirmedAt: timestamp("tds_receivable_rate_confirmed_at"),
+  abbreviatedInvoiceLimit: numeric("abbreviated_invoice_limit", { precision: 12, scale: 2 }).notNull().default("10000"), // IRD (migration 033)
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at"),
 });

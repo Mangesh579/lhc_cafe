@@ -7,7 +7,7 @@ import {
 import { and, eq, inArray, sql, desc } from "drizzle-orm";
 import { buildReturnLines, splitAgainstOwnBill, validateNoteHeader, type ReturnableLine } from "./debitNoteRules";
 import { validateAllocations } from "./payableRules";
-import { nextVoucherNumber } from "./fiscal";
+import { nextVoucherNumber, bsLabel } from "./fiscal";
 import { round2 } from "./payments";
 import { PurchaseError, expenseCategoryFor } from "./purchasePosting";
 
@@ -56,7 +56,7 @@ export async function loadDebitNotes(ex: Db, where: any) {
     const allocated = round2(mine.reduce((s: number, x: any) => s + x.amount, 0));
     return {
       ...r.n, supplierName: r.supplierName, supplierPan: r.supplierPan, billNumber: r.billNumber, pjNumber: r.pjNumber,
-      subtotal: round2(num(r.n.subtotal)), vatAmount: round2(num(r.n.vatAmount)), total,
+      subtotal: round2(num(r.n.subtotal)), vatAmount: round2(num(r.n.vatAmount)), total, noteDateBs: bsLabel(String(r.n.noteDate)), // IRD: BS date on the print
       items: items.filter((i: any) => i.debitNoteId === r.n.id).map((i: any) => ({ ...i, quantity: num(i.quantity), amount: num(i.amount), vatAmount: num(i.vatAmount), lineTotal: num(i.lineTotal) })),
       allocations: mine, allocated, unallocated: r.n.status === "active" ? round2(total - allocated) : 0,
     };

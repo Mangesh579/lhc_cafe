@@ -7,6 +7,7 @@ export const billPrintLogsTable = pgTable("bill_print_logs", {
   billType: text("bill_type").notNull(),
   reason: text("reason").notNull(),
   printedBy: text("printed_by").notNull(),
+  copyNo: integer("copy_no"), // IRD (migration 033): "COPY OF ORIGINAL - n", numbered per bill
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

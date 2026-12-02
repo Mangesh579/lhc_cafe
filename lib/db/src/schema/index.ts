@@ -32,6 +32,7 @@ export { tableRequestsTable } from "./table-requests";
 export { loyaltyPointLogsTable } from "./loyalty-point-logs";
 export { orderCorrectionsTable } from "./order-corrections";
 export { billPrintLogsTable } from "./bill-print-logs";
+export { auditLogTable } from "./audit-log";
 export { invoiceSequencesTable } from "./invoice-sequences";
 export { coursesTable, courseChargesTable, courseBatchesTable, enrolmentsTable, feeScheduleTable, feeInvoicesTable, feeInvoiceLinesTable, feeAllocationsTable, feeCreditNotesTable, feeRefundsTable } from "./school";
 export * from "./payroll";

@@ -23,9 +23,10 @@ export function printNote(n: any) {
         <p style="font-size:11px;font-weight:bold;margin-top:4px;display:inline-block;border:2px solid #1a1a1a;padding:2px 8px;">CREDIT NOTE</p>
       </div>
       <p style="margin:2px 0;font-weight:bold;">No: ${esc(n.noteNo)}</p>
-      <p style="margin:2px 0;">Date: ${esc(n.noteDate)}</p>
-      <p style="margin:2px 0;">Against invoice: ${esc(n.invoiceNumber ?? `Order #${n.orderId}`)}</p>
+      <p style="margin:2px 0;">Date: ${n.noteDateBs ? `${esc(n.noteDateBs)} (${esc(n.noteDate)})` : esc(n.noteDate)}</p>
+      <p style="margin:2px 0;">Against invoice: ${esc(n.taxInvoiceNo ?? n.invoiceNumber ?? `Order #${n.orderId}`)}</p>
       <p style="margin:2px 0;">Customer: ${esc(n.customerName)}</p>
+      ${n.customerPan ? `<p style="margin:2px 0;">Customer's PAN: ${esc(n.customerPan)}</p>` : ""}
       <p style="margin:2px 0;">Reason: ${esc(n.reason)}</p>
       ${n.status === "void" ? `<p style="margin:4px 0;font-weight:bold;">VOID: ${esc(n.voidReason)}</p>` : ""}
       <div style="border-top:1px dashed #999;border-bottom:1px dashed #999;padding:6px 0;margin:8px 0;">${lines}</div>

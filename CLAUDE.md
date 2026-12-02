@@ -254,6 +254,12 @@ Step 5 decisions (owner, 2026-11-28, docs/specs/step5-vat-tds.md section 11; VAT
   - **USD (A6):** foreign guests are quoted in USD at the NRB **selling** rate of the **invoice date**. NRB's free API is fetched daily, and the accountant enters a day by hand with a reason. A missing day uses the latest earlier rate, flagged "carried from <date>". Invoices always show NPR, with USD and the rate frozen as information.
   - **Café extras on the room bill (A7):** the payment step will offer Add to room bill or Pay now (visitors pay now). Until the guest pays at the hotel desk, the bill is an open room charge: stock is used at order time, but it is not a sale. When the guest pays, LHC's tax invoice names Sulimha as the buyer, with VAT and the TI number frozen then. A guest who leaves without paying is invoiced to Sulimha. Sulimha settles with LHC on the accountant's schedule (default monthly). Open points A7a to A7e.
   - **Sulimha's books:** kept in this app with the book approach and a separate Sulimha Accounts page. They include expenses, suppliers, fixed assets and payroll (payroll built last). They start on **1 Magh 2083 (2027-01-14)**, with opening balances as at 2027-01-13. The date is stored and not enforced until H2b; earlier hotel documents are kept but never posted.
+- **IRD registration pack (owner, 2026-12-02):**
+  - documents in English; the signature and stamp are added by hand on every printed page;
+  - Sulimha Durbar registers with IRD as a separate business, PAN 108826304 (also its VAT number once registered); it is a setting (Hotel > Settings), never hard-coded;
+  - when VAT is on, a bill up to Rs 10,000 (a setting, UNVERIFIED until the accountant confirms) with no buyer named is an abbreviated tax invoice; a named buyer or a larger bill gets a full tax invoice; frozen at payment;
+  - every reprint is numbered per bill and prints "COPY OF ORIGINAL - n"; the reprint log and the audit log are insert-only (database triggers);
+  - Reports has a Sales register, a Purchase register and an Audit trail for any range of days.
 - **Owner live view (step 8, owner 2026-11-29, docs/specs/step8-owner-live-view.md, approved as recommended):**
   - the Owner page is the admin's start page and refreshes every 60 s;
   - one API summary per role:
