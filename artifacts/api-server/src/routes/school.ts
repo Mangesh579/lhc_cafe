@@ -30,14 +30,12 @@ class SchoolError extends Error { constructor(public status: number, message: st
 
 // ── Courses ──
 router.get("/school/courses", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, SCHOOL_VIEW)) return;
   const courses = await db.select().from(coursesTable).orderBy(asc(coursesTable.name));
   const charges = await db.select().from(courseChargesTable).where(eq(courseChargesTable.active, true));
   res.json(courses.map(c => ({ ...c, fee: num(c.fee), charges: charges.filter(x => x.courseId === c.id).map(x => ({ ...x, amount: num(x.amount) })) })));
 });
 
 router.post("/school/courses", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, SCHOOL_SETUP, "Only the admin or the head barista can set up courses.")) return;
   const v = validateCourse(req.body);
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
   const [dup] = await db.select({ id: coursesTable.id }).from(coursesTable).where(eq(coursesTable.code, v.code!));
@@ -52,7 +50,6 @@ router.post("/school/courses", authenticate, async (req: AuthRequest, res: Respo
 
 // A change applies to admissions made after it: every fee invoice already made keeps its own figures
 router.patch("/school/courses/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, SCHOOL_SETUP, "Only the admin or the head barista can change courses.")) return;
   const id = idOf(req.params.id);
   const v = validateCourse(req.body, true);
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
@@ -75,7 +72,6 @@ router.patch("/school/courses/:id", authenticate, async (req: AuthRequest, res: 
 
 // ── Batches ──
 router.get("/school/batches", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, SCHOOL_VIEW)) return;
   const rows = await db.select({ b: courseBatchesTable, course: coursesTable.name, code: coursesTable.code, fee: coursesTable.fee }).from(courseBatchesTable)
     .leftJoin(coursesTable, eq(coursesTable.id, courseBatchesTable.courseId)).orderBy(desc(courseBatchesTable.startDate), desc(courseBatchesTable.id)).limit(300);
   const counts = await db.select({ batchId: enrolmentsTable.batchId, n: sql<number>`count(*)::int` }).from(enrolmentsTable)
@@ -85,7 +81,6 @@ router.get("/school/batches", authenticate, async (req: AuthRequest, res: Respon
 });
 
 router.post("/school/batches", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, SCHOOL_SETUP, "Only the admin or the head barista can open batches.")) return;
   const [c] = await db.select().from(coursesTable).where(eq(coursesTable.id, idOrZero(req.body?.courseId)));
   if (!c || !c.active) { res.status(400).json({ error: "Choose an active course." }); return; }
   const v = validateBatch(req.body, c.lengthDays);
@@ -96,7 +91,6 @@ router.post("/school/batches", authenticate, async (req: AuthRequest, res: Respo
 
 // The dates are fixed once the batch has started (the earning follows them): after that only the admin, with a reason
 router.patch("/school/batches/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, SCHOOL_SETUP, "Only the admin or the head barista can change batches.")) return;
   const id = idOf(req.params.id);
   const [b] = await db.select().from(courseBatchesTable).where(eq(courseBatchesTable.id, id));
   if (!b) { res.status(404).json({ error: "Batch not found" }); return; }
@@ -144,7 +138,6 @@ async function enrolmentRows(where: any) {
 }
 
 router.get("/school/enrolments", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, SCHOOL_VIEW)) return;
   const conds = [];
   const batchId = Number(req.query.batchId), customerId = Number(req.query.customerId);
   if (Number.isInteger(batchId) && batchId > 0) conds.push(eq(enrolmentsTable.batchId, batchId));
@@ -153,7 +146,6 @@ router.get("/school/enrolments", authenticate, async (req: AuthRequest, res: Res
 });
 
 router.get("/school/enrolments/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, SCHOOL_VIEW)) return;
   const id = idOf(req.params.id);
   const [e] = await enrolmentRows(eq(enrolmentsTable.id, id));
   if (!e) { res.status(404).json({ error: "Enrolment not found" }); return; }
@@ -173,7 +165,6 @@ router.get("/school/enrolments/:id", authenticate, async (req: AuthRequest, res:
 });
 
 router.post("/school/enrolments", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, SCHOOL_ADMIT, "Only the admin, a supervisor or the head barista can admit a student.")) return;
   const b = req.body ?? {};
   const today = nepalDay(new Date());
   if (!(await lockGuard(res, today, "This admission"))) return;
@@ -277,7 +268,6 @@ router.post("/school/enrolments/:id/adjust", authenticate, async (req: AuthReque
   await corrected(res, () => db.transaction(tx => adjustFee(tx, idOf(req.params.id), req.body?.fee, req.body?.reason, today, userOf(req))));
 });
 router.post("/school/enrolments/:id/complete", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, FEE_COMPLETE, "Only the admin or the head barista can mark an admission completed.")) return;
   await corrected(res, async () => { await db.transaction(tx => completeAdmission(tx, idOf(req.params.id), req.body ?? {}, nepalDay(new Date()), userOf(req))); return { success: true }; });
 });
 router.post("/school/fee-invoices/:id/void", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -294,7 +284,6 @@ router.post("/school/credit-notes/:id/void", authenticate, async (req: AuthReque
 });
 
 router.get("/school/credit-notes", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, SCHOOL_VIEW)) return;
   const enrolmentId = Number(req.query.enrolmentId);
   const rows = await db.select({ n: feeCreditNotesTable, invoiceNo: feeInvoicesTable.invoiceNo, taxInvoiceNo: feeInvoicesTable.taxInvoiceNo, billed: loyaltyCustomersTable.name, billedPan: loyaltyCustomersTable.pan })
     .from(feeCreditNotesTable).innerJoin(feeInvoicesTable, eq(feeInvoicesTable.id, feeCreditNotesTable.invoiceId)).leftJoin(loyaltyCustomersTable, eq(loyaltyCustomersTable.id, feeCreditNotesTable.customerId))
@@ -313,7 +302,6 @@ router.get("/school/refundable", authenticate, async (req: AuthRequest, res: Res
   res.json(out);
 });
 router.get("/school/refunds", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, SCHOOL_VIEW)) return;
   const customerId = Number(req.query.customerId);
   const rows = await db.select({ f: feeRefundsTable, receiptNo: customerReceiptsTable.voucherNo, customer: loyaltyCustomersTable.name }).from(feeRefundsTable)
     .leftJoin(customerReceiptsTable, eq(customerReceiptsTable.id, feeRefundsTable.receiptId)).leftJoin(loyaltyCustomersTable, eq(loyaltyCustomersTable.id, feeRefundsTable.customerId))

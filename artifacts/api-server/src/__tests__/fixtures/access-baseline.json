@@ -1,0 +1,2855 @@
+{
+ "DELETE /auth/users/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "DELETE /costing/profiles/:id": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "DELETE /costing/resources/:id": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "DELETE /equipment/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "DELETE /expenses/attachments/:aid": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "DELETE /gl/opening/lines/:id": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "DELETE /hotel/channel-room-map/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "DELETE /hotel/rates/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "DELETE /ingredient-suppliers/:id": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "DELETE /inventory/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "DELETE /loyalty/customers/:id": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "DELETE /menu-categories/:id": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "DELETE /menu-items/:id": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "DELETE /menu-items/:id/recipes/:ingredientId": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "DELETE /staff/comments/:id": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "DELETE /tables/:id": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "DELETE /waste/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /accounts": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /accounts/conversion-preview": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /accounts/conversion/customers/:id/preview": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /accounts/conversions": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /accounts/customers": [
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /alerts/daily-summary": [
+  "admin",
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /alerts/low-stock-check": [
+  "admin",
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /auth/access": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /auth/me": [],
+ "GET /auth/users": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /bill-print-logs": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /cash/day": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /cash/history": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /costing/break-even": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /costing/config": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /costing/menu-summary": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /costing/month-summary": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /costing/pnl": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /costing/pnl-year": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /costing/rates": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /credit-notes": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /dashboard/activity": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /dashboard/sales-by-day": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /dashboard/stats": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /dashboard/top-items": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /debit-notes": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /debit-notes/:id": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /equipment": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /equipment/logs": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /expenses": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /expenses/:id/attachments": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /expenses/:id/history": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /expenses/attachments/:aid/file": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /expenses/summary": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /gl/accounts": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /gl/accounts/:code/ledger": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /gl/day-reopens": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /gl/days": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /gl/days/:day": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /gl/expense-map": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /gl/journals": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /gl/journals/:id": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /gl/menu-categories": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /gl/months": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /gl/months/:y/:m": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /gl/opening": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /gl/preview/:day": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /gl/settings": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /gl/tax-rates": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /gl/tds-types": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /gl/trial-balance": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /gl/vat-status": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /healthz": [],
+ "GET /hotel/availability": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "GET /hotel/calendar": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "GET /hotel/charge-items": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "GET /hotel/fx": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "GET /hotel/housekeeping": [
+  "staff",
+  "head_chef",
+  "head_barista"
+ ],
+ "GET /hotel/invoices/:id": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "GET /hotel/reservations": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "GET /hotel/reservations/:id": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "GET /hotel/reservations/:id/folio": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "GET /hotel/setup": [
+  "staff",
+  "head_chef",
+  "head_barista"
+ ],
+ "GET /hotel/today": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "GET /ingredient-suppliers": [
+  "staff",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /ingredient-suppliers/unmapped": [
+  "staff",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /inventory": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /inventory/components": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /inventory/export-data": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /inventory/logs": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /inventory/requests": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /inventory/unlinked": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /inventory/usage-map": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /inventory/usage-report": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /ledger/collections": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /ledger/mode": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /loyalty/customers": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /loyalty/customers/:id/orders": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /loyalty/customers/:id/point-logs": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /loyalty/point-logs": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /loyalty/redemption-logs": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /menu-categories": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /menu-changelog": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /menu-gaps/no-ingredients": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /menu-items": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /menu-items/:id": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /menu-items/:id/costing": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /menu-items/:id/recipes": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /order-corrections": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /orders": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /orders-signal": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /orders/:id": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /orders/:id/corrections": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /orders/:id/vat-preview": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /owner/summary": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /payables/aging": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /payables/settings": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /payroll/advances": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /payroll/employees": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /payroll/employees/:id": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /payroll/payments": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /payroll/register": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /payroll/reports/salary-tds": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /payroll/reports/ssf": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /payroll/rules": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /payroll/runs": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /price-history": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /profit/daily": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /profit/net-daily": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /purchase-bills": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /purchase-bills/:id": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /purchase-bills/:id/returnable": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /purchase-bills/check": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /receipts": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /receipts/:id": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /receivables/customers": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /receivables/customers/:id": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /receivables/customers/:id/summary": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /receivables/invoices/:orderId": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /receivables/open-invoices": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /receivables/overdue": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /receivables/settings": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/advance-course-fees": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/audit-trail": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/balance-sheet": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/batch-fees": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/book/:code": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/compare": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/consumption/:day": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/customers": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/customers/:id/statement": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/day-book": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/entries/:id": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/export/:report": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/fees-collected": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/fees-due": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/hotel-deposits": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/hotel-payments": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/hotel-sales-register": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/ledger/:code": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/meta": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/parties": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/profit-loss": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/purchase-register": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/sales-register": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/source/:type/:id": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/suppliers": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/suppliers/:id/statement": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/tax-invoices": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/tds-payable": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/tds-receivable": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/trial-balance": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/vat-return": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /school/batches": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /school/courses": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /school/credit-notes": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /school/enrolments": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /school/enrolments/:id": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /school/enrolments/:id/withdrawal": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /school/refundable": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /school/refunds": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /settlements": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /settlements/preview": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /speed/ping": [],
+ "GET /speed/server": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /staff/comments": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /staff/members": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /staff/punches": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /staff/shifts": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /stays": [
+  "housekeeping"
+ ],
+ "GET /stays/:id": [
+  "housekeeping"
+ ],
+ "GET /stays/:id/history": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "GET /stays/guests": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "GET /stays/rooms": [
+  "housekeeping"
+ ],
+ "GET /supplier-payments": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /supplier-payments/:id": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /suppliers": [
+  "staff",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /suppliers/:id/ledger": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /system/health": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /system/server-stats": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /table-requests": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /tables": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /tax-payments": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /tax-payments/suggest": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /tax-payments/vat-suggest": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /waste": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /waste/monthly-report": [
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /accounts/:id": [
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /auth/access": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /auth/users/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /costing/profiles/:id": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /costing/resources/:id": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /equipment/:id": [
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /expenses/:id": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /gl/accounts/:code": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /gl/expense-map": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /gl/menu-categories/:id": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /gl/opening/lines/:id": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /gl/report-settings": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /gl/settings": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /gl/tax-rates/:id": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /gl/tds-types/:id": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /hotel/channels/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /hotel/charge-items/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /hotel/reservations/:id": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "PATCH /hotel/room-types/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /hotel/rooms/:tableId": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /hotel/seasons/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /hotel/settings": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /inventory/:id": [
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /loyalty/customers/:id": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /menu-categories/:id": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /menu-items/:id": [
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /menu-items/:id/recipes/:ingredientId": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /orders/:id/cancel": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /orders/:id/customer": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /orders/:id/discount": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /orders/:id/notes": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /orders/:id/payment": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /orders/:id/status": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /orders/:id/table": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /payables/settings": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /payroll/employees/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /payroll/payslips/:id": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /payroll/rules/:code": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /receivables/customers/:id/pan": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /receivables/customers/:id/terms": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /receivables/receipts/:id/tds-reference": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /receivables/settings": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /school/batches/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /school/courses/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /settlements/settings": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /stays-settings": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /stays/:id": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "PATCH /suppliers/:id": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /table-requests/:id/resolve": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /tables/:id/occupy": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /tables/:id/rename": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /accounts/conversion/customers/:id/convert": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /auth/users": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /auth/users/:id/reset-password": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /cash/close": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /cash/movements": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /cash/movements/:id/void": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /cash/open": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /cash/payout": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /cash/reopen": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /costing/profiles": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /costing/resources": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /costing/seed-defaults": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /credit-notes": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /credit-notes/:id/void": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /debit-notes": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /debit-notes/:id/allocate": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /debit-notes/:id/void": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /equipment": [
+  "reception",
+  "housekeeping"
+ ],
+ "POST /equipment/:id/log": [
+  "reception",
+  "housekeeping"
+ ],
+ "POST /expenses": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /expenses/:id/attachments": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /expenses/:id/void": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /expenses/copy-recurring": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /gl/accounts": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /gl/days/:day/post": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /gl/days/:day/reopen": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /gl/journals": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /gl/journals/:id/reverse": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /gl/months/:y/:m/close": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /gl/months/:y/:m/reopen": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /gl/opening/confirm": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /gl/opening/fill": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /gl/opening/lines": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /gl/settings/tds-receivable-rate/confirm": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /gl/tax-rates": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /gl/tax-rates/:id/confirm": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /gl/tds-types": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /gl/tds-types/:id/confirm": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/blocks": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/blocks/:id/release": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/channel-room-map": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/channels": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/charge-items": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/credit-notes/:id/print": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/folio-lines/:id/reverse": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/fx": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/fx/fetch": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/invoices/:id/credit-notes": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/invoices/:id/print": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/payments/:id/print": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/payments/:id/void": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/rates": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/reservations": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/reservations/:id/cancel": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/reservations/:id/check-in": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/reservations/:id/dates": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/reservations/:id/folio-lines": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/reservations/:id/forfeit": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/reservations/:id/invoice": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/reservations/:id/move": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/reservations/:id/no-show": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/reservations/:id/payments": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/reservations/:id/rate": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/reservations/:id/refund": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/reservations/:id/statement": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/room-types": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/rooms/:tableId/status": [],
+ "POST /hotel/seasons": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /ingredient-suppliers": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /inventory": [
+  "reception",
+  "housekeeping"
+ ],
+ "POST /inventory/:id/adjust": [
+  "reception",
+  "housekeeping"
+ ],
+ "POST /inventory/:id/purchase": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /inventory/requests/:id/approve": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /inventory/requests/:id/cancel": [
+  "reception",
+  "housekeeping"
+ ],
+ "POST /inventory/requests/:id/reject": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /loyalty/customers": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /loyalty/customers/:id/archive": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /loyalty/customers/:id/points": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /loyalty/customers/:id/promote": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /loyalty/customers/:id/unarchive": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /menu-categories": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /menu-items": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /menu-items/:id/recipes": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /menu-items/:id/restore": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /menu-items/:id/retire": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /opening-bills": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /orders": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /orders/:id/corrections": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /orders/:id/items/:itemId/remove": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /orders/:id/kots/:kot/cancel": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /orders/:id/print-log": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /payroll/advances": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /payroll/advances/:id/void": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /payroll/employees": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /payroll/employees/:id/structures": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /payroll/no-payroll": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /payroll/payments": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /payroll/payments/:id/void": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /payroll/rules/:code/confirm": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /payroll/runs": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /payroll/runs/:id/approve": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /payroll/runs/:id/refresh": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /payroll/runs/:id/reopen": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /payroll/slabs": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /payroll/slabs/:id/confirm": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /profit/recalculate": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /purchase-bills": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /purchase-bills/:id/void": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /receipts": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /receipts/:id/allocate": [
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /receipts/:id/void": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /receivables/invoices/:orderId/cancel": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /receivables/invoices/:orderId/move": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /school/batches": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /school/courses": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /school/credit-notes/:id/void": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /school/enrolments": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /school/enrolments/:id/adjust": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /school/enrolments/:id/cancel": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /school/enrolments/:id/complete": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /school/enrolments/:id/withdraw": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /school/fee-invoices/:id/void": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /school/refunds": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /school/refunds/:id/void": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /settlements": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /settlements/:id/void": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /staff/comments": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /staff/punch": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /stays": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /stays/:id/bill": [
+  "staff",
+  "head_chef",
+  "housekeeping"
+ ],
+ "POST /stays/:id/cancel": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /stays/:id/close": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /stays/guests/:customerId/promote": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /supplier-payments": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /supplier-payments/:id/allocate": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /supplier-payments/:id/void": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /suppliers": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /tables": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /tax-payments": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /tax-payments/:id/void": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /waste": [
+  "reception",
+  "housekeeping"
+ ],
+ "PUT /costing/assign-profile": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PUT /costing/settings": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PUT /inventory/:id/components": [
+  "reception",
+  "housekeeping"
+ ],
+ "PUT /staff/shifts/:userId": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ]
+}

@@ -58,7 +58,7 @@ async function logChange(expenseId: number, action: string, details: string, by:
 }
 
 // ── List ──
-router.get("/expenses", authenticate, requireAdminOrAccountant, async (req, res): Promise<void> => {
+router.get("/expenses", authenticate, async (req, res): Promise<void> => {
   const { from, to, type, category, status } = req.query as Record<string, string | undefined>;
   const conds: any[] = [];
   if (isDate(from)) conds.push(gte(expensesTable.expenseDate, from));
@@ -81,7 +81,7 @@ router.get("/expenses", authenticate, requireAdminOrAccountant, async (req, res)
 });
 
 // ── Summary (month + year) ──
-router.get("/expenses/summary", authenticate, requireAdminOrAccountant, async (req, res): Promise<void> => {
+router.get("/expenses/summary", authenticate, async (req, res): Promise<void> => {
   const year = parseInt(String(req.query.year ?? ""), 10) || new Date().getFullYear();
   const month = parseInt(String(req.query.month ?? ""), 10) || null;
   const rows = await db.select().from(expensesTable).where(and(
@@ -127,7 +127,7 @@ router.get("/expenses/summary", authenticate, requireAdminOrAccountant, async (r
 });
 
 // ── Copy last month's recurring expenses ──
-router.post("/expenses/copy-recurring", authenticate, requireAdminOrAccountant, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/expenses/copy-recurring", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const { fromMonth, toMonth } = req.body ?? {};
   if (!isYm(fromMonth) || !isYm(toMonth) || fromMonth === toMonth) { res.status(400).json({ error: "Valid fromMonth and toMonth (YYYY-MM) are required." }); return; }
   const user = req.user?.username ?? "user";
@@ -166,7 +166,7 @@ router.post("/expenses/copy-recurring", authenticate, requireAdminOrAccountant, 
 });
 
 // ── Create ──
-router.post("/expenses", authenticate, requireAdminOrAccountant, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/expenses", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const b = req.body ?? {};
   const amount = num(b.amount);
   if (!TYPES.includes(b.type)) { res.status(400).json({ error: "Choose Direct or Indirect." }); return; }
@@ -211,7 +211,7 @@ router.post("/expenses", authenticate, requireAdminOrAccountant, async (req: Aut
 });
 
 // ── Edit (purchase-linked expenses only allow note, vendor, payment method and date changes) ──
-router.patch("/expenses/:id", authenticate, requireAdminOrAccountant, async (req: AuthRequest, res: Response): Promise<void> => {
+router.patch("/expenses/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = idOf(req.params.id);
   const [ex] = await db.select().from(expensesTable).where(eq(expensesTable.id, id));
   if (!ex) { res.status(404).json({ error: "Expense not found" }); return; }
@@ -334,18 +334,18 @@ router.post("/expenses/:id/void", authenticate, requireAdminOrAccountant, async 
   res.json({ success: true });
 });
 
-router.get("/expenses/:id/history", authenticate, requireAdminOrAccountant, async (req, res): Promise<void> => {
+router.get("/expenses/:id/history", authenticate, async (req, res): Promise<void> => {
   const rows = await db.select().from(expenseChangesTable).where(eq(expenseChangesTable.expenseId, idOf(req.params.id))).orderBy(desc(expenseChangesTable.changedAt));
   res.json(rows);
 });
 
 // ── Receipts ──
-router.get("/expenses/:id/attachments", authenticate, requireAdminOrAccountant, async (req, res): Promise<void> => {
+router.get("/expenses/:id/attachments", authenticate, async (req, res): Promise<void> => {
   const rows = await db.select().from(expenseAttachmentsTable).where(eq(expenseAttachmentsTable.expenseId, idOf(req.params.id))).orderBy(expenseAttachmentsTable.uploadedAt);
   res.json(rows);
 });
 
-router.post("/expenses/:id/attachments", authenticate, requireAdminOrAccountant, express.raw({ type: () => true, limit: "10mb" }), async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/expenses/:id/attachments", authenticate, express.raw({ type: () => true, limit: "10mb" }), async (req: AuthRequest, res: Response): Promise<void> => {
   const id = idOf(req.params.id);
   const [ex] = await db.select().from(expensesTable).where(eq(expensesTable.id, id));
   if (!ex) { res.status(404).json({ error: "Expense not found" }); return; }
@@ -365,7 +365,7 @@ router.post("/expenses/:id/attachments", authenticate, requireAdminOrAccountant,
   res.status(201).json(row);
 });
 
-router.get("/expenses/attachments/:aid/file", authenticate, requireAdminOrAccountant, async (req, res): Promise<void> => {
+router.get("/expenses/attachments/:aid/file", authenticate, async (req, res): Promise<void> => {
   const [row] = await db.select().from(expenseAttachmentsTable).where(eq(expenseAttachmentsTable.id, idOf(req.params.aid)));
   if (!row) { res.status(404).json({ error: "File not found" }); return; }
   const file = path.join(UPLOAD_DIR, row.storedName);
@@ -375,7 +375,7 @@ router.get("/expenses/attachments/:aid/file", authenticate, requireAdminOrAccoun
   res.sendFile(file);
 });
 
-router.delete("/expenses/attachments/:aid", authenticate, requireAdminOrAccountant, async (req: AuthRequest, res: Response): Promise<void> => {
+router.delete("/expenses/attachments/:aid", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const [row] = await db.select().from(expenseAttachmentsTable).where(eq(expenseAttachmentsTable.id, idOf(req.params.aid)));
   if (!row) { res.status(404).json({ error: "File not found" }); return; }
   const [ex] = await db.select().from(expensesTable).where(eq(expensesTable.id, row.expenseId));
@@ -388,7 +388,7 @@ router.delete("/expenses/attachments/:aid", authenticate, requireAdminOrAccounta
 
 // ── The one-ingredient "Record purchase" path is closed (2026-11-24): every purchase needs a supplier PAN and a
 // bill number, so purchases are entered as purchase bills (routes/purchases.ts). Past purchases stay as they are. ──
-router.post("/inventory/:id/purchase", authenticate, requireAdminOrAccountant, async (_req: AuthRequest, res: Response): Promise<void> => {
+router.post("/inventory/:id/purchase", authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
   res.status(410).json({ error: "Purchases are now entered as purchase bills (Suppliers > New purchase bill), with the supplier's PAN and bill number." });
 });
 

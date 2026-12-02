@@ -232,7 +232,7 @@ export default function Expenses() {
                 {(typeFilter === "all" ? [...DIRECT_CATEGORIES, ...INDIRECT_CATEGORIES] : categoriesFor(typeFilter)).map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
               </SelectContent>
             </Select>
-            <Input placeholder="Search description, vendorâ€¦" value={search} onChange={e => setSearch(e.target.value)} className="h-9 w-56" />
+            <Input placeholder="Search description, vendor…" value={search} onChange={e => setSearch(e.target.value)} className="h-9 w-56" />
             <label className="flex items-center gap-2 text-sm cursor-pointer"><input type="checkbox" checked={showVoid} onChange={e => setShowVoid(e.target.checked)} /> Show voided</label>
             <span className="text-sm text-muted-foreground ml-auto">Shown total: <strong className="text-foreground">{money(shownTotal)}</strong></span>
           </div>
@@ -253,7 +253,7 @@ export default function Expenses() {
                   </thead>
                   <tbody className="divide-y divide-border">
                     {loading ? (
-                      <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">Loadingâ€¦</td></tr>
+                      <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">Loading…</td></tr>
                     ) : visible.length === 0 ? (
                       <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">No expenses for this period.</td></tr>
                     ) : visible.map(r => (
@@ -268,7 +268,7 @@ export default function Expenses() {
                           {r.subcategory && <div className="text-xs text-muted-foreground">{r.subcategory}</div>}
                         </td>
                         <td className="px-4 py-3 max-w-64">
-                          <div className="text-xs">{r.description ?? "â€”"}</div>
+                          <div className="text-xs">{r.description ?? "—"}</div>
                           {r.vendor && <div className="text-xs text-muted-foreground">Paid to: {r.vendor}</div>}
                           {r.voucherNo && <div className="text-xs text-muted-foreground">{r.voucherNo} <button type="button" className="underline text-primary" onClick={() => printPettyCashVoucher({ voucherNo: r.voucherNo, date: r.expenseDate, category: r.category, vendor: r.vendor, description: r.description, billNumber: r.billNumber, amount: parseFloat(r.amount), createdBy: r.createdBy })}>Print CV</button></div>}
                           {r.billNumber ? <div className="text-xs text-muted-foreground">Bill no.: {r.billNumber}</div> : r.voucherNo ? <div className="text-xs text-muted-foreground">No bill</div> : null}
@@ -371,7 +371,7 @@ export default function Expenses() {
             </div>
             <div className="space-y-1">
               <Label>Subcategory (optional)</Label>
-              <Input value={form.subcategory} onChange={e => setForm({ ...form, subcategory: e.target.value })} placeholder="e.g. Chicken, Head chef salary, Ncellâ€¦" disabled={linked} />
+              <Input value={form.subcategory} onChange={e => setForm({ ...form, subcategory: e.target.value })} placeholder="e.g. Chicken, Head chef salary, Ncell…" disabled={linked} />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1"><Label>Date *</Label><Input type="date" value={form.expenseDate} onChange={e => setForm({ ...form, expenseDate: e.target.value })} /></div>
@@ -451,7 +451,7 @@ export default function Expenses() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setFormOpen(false)}>Cancel</Button>
-            <Button onClick={save} disabled={saving}>{saving ? "Savingâ€¦" : editing ? "Update" : "Add"}</Button>
+            <Button onClick={save} disabled={saving}>{saving ? "Saving…" : editing ? "Update" : "Add"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

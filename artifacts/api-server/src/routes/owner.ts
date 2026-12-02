@@ -12,8 +12,8 @@ const router = Router();
 
 router.get("/owner/summary", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const role = (req.user?.role as string | undefined) ?? "";
-  if (!(OWNER_ROLES as string[]).includes(role)) { res.status(403).json({ error: "The owner view is for the admin, the accountant, supervisors and the head barista." }); return; }
-  const body = await ownerSummary(role as OwnerRole);
+  // page access: the grid decides who opens the page; the sections stay fixed per role (another role gets the supervisor's)
+  const body = await ownerSummary(((OWNER_ROLES as string[]).includes(role) ? role : "supervisor") as OwnerRole);
   const tag = `"${createHash("sha1").update(JSON.stringify({ ...body, asOf: undefined })).digest("base64url").slice(0, 20)}"`;
   res.set("Cache-Control", "no-store");
   res.set("ETag", tag);

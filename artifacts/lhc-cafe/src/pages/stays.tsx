@@ -2,6 +2,7 @@
 // the guest's extras are paid. LHC's cashiers take the check-out payment from the folio; costs show to the admin and accountant only.
 import { useState, useEffect, useCallback } from "react";
 import { GuestIdFields, emptyGuestId, guestIdBody } from "@/components/hotel/GuestIdFields";
+import { useAccess } from "@/lib/access";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,7 +29,7 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
   const { user } = useAuth();
   const { toast } = useToast();
   const role = (user?.role as string | undefined) ?? "";
-  const canStay = ["admin", "supervisor", "reception"].includes(role);
+  const canStay = useAccess().can("hotel_desk", "edit"); // page access: the grid's Hotel desk area
   const canMoney = ["admin", "accountant", "supervisor", "head_barista"].includes(role);
   const isAdmin = role === "admin";
   const canFolio = canStay || canMoney || role === "accountant"; // 3f: the folio page (reception sees it without amounts)

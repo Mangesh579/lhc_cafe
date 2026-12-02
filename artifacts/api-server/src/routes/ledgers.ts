@@ -8,17 +8,12 @@ import { MODE_LABEL } from "../lib/payments";
 import { supplierPaymentsBetween, bankPaidBillsBetween } from "../lib/supplierPaymentsRead";
 
 const router = Router();
-const LEDGER_ROLES = ["admin", "accountant", "supervisor"];
 const LEDGER_MODES = ["cash", "qr", "card", "bank", "credit", "other"];
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const num = (v: unknown) => parseFloat(String(v));
 const IN_KINDS = ["other_in"];
 const KIND_LABEL: Record<string, string> = { deposit: "Deposit to bank", owner_draw: "Owner withdrawal", other_in: "Other cash in", other_out: "Other cash out" };
 
-function allowed(req: AuthRequest, res: Response): boolean {
-  if (!LEDGER_ROLES.includes((req.user?.role as string | undefined) ?? "")) { res.status(403).json({ error: "Not allowed" }); return false; }
-  return true;
-}
 function range(req: AuthRequest) {
   const to = isDay(req.query.to) ? req.query.to : nepalDay(new Date());
   const from = isDay(req.query.from) ? req.query.from : addDays(to, -29);
@@ -28,7 +23,6 @@ const saleRef = (o: { id: number; invoiceNumber?: string | null }) => `Sale #${o
 
 // Per day: bills by payment mode (from order_payments, falling back to payment_method), customer receipts, money received
 router.get("/ledger/collections", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!allowed(req, res)) return;
   const { from, to } = range(req);
   if (from > to) { res.status(400).json({ error: "The start date is after the end date." }); return; }
   const orders = await paidOrdersBetween(dayRangeUtc(from).from, dayRangeUtc(to).to);
@@ -165,7 +159,6 @@ async function modeLedger(mode: string, from: string, to: string) {
 }
 
 router.get("/ledger/mode", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!allowed(req, res)) return;
   const { from, to } = range(req);
   const mode = String(req.query.mode ?? "cash");
   if (!LEDGER_MODES.includes(mode)) { res.status(400).json({ error: "Unknown payment mode." }); return; }

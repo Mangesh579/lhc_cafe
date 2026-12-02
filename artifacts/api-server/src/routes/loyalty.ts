@@ -214,15 +214,12 @@ const ARCHIVE_ROLES = ["admin", "supervisor"];
 const PROMOTE_ROLES = ["admin", "supervisor", "reception"];
 const roleOk = (req: AuthRequest, res: Response, roles: string[], msg: string) => { if (roles.includes((req.user?.role as string | undefined) ?? "")) return true; res.status(403).json({ error: msg }); return false; };
 router.delete("/loyalty/customers/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!roleOk(req, res, ARCHIVE_ROLES, "Only the admin or a supervisor can archive a customer.")) return;
   await archiveCustomer(req, res);
 });
 router.post("/loyalty/customers/:id/archive", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!roleOk(req, res, ARCHIVE_ROLES, "Only the admin or a supervisor can archive a customer.")) return;
   await archiveCustomer(req, res);
 });
 router.post("/loyalty/customers/:id/unarchive", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!roleOk(req, res, ARCHIVE_ROLES, "Only the admin or a supervisor can bring back an archived customer.")) return;
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const [row] = await db.update(loyaltyCustomersTable).set({ archived: false, archivedBy: null, archivedAt: null }).where(eq(loyaltyCustomersTable.id, id)).returning();
   if (!row) { res.status(404).json({ error: "Customer not found" }); return; }
@@ -247,7 +244,6 @@ export async function promoteGuest(ex: any, id: number, phone: string | null, em
   return { customer: row };
 }
 router.post("/loyalty/customers/:id/promote", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!roleOk(req, res, PROMOTE_ROLES, "Only the admin, a supervisor or reception can make a guest a loyalty member.")) return;
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const r = await promoteGuest(db, id, req.body?.phone ?? null, req.body?.email ?? null, null, req.user?.username ?? "user");
   if ("error" in r) { res.status(r.status).json({ error: r.error }); return; }

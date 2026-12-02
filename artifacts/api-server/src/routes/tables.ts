@@ -25,7 +25,6 @@ router.get("/tables", authenticate, async (_req, res): Promise<void> => {
 // audit 2026-11-29: setting up tables is for the admin and supervisors (the Tables page); any login could before
 const tableAdmin = (req: any, res: any) => { if (["admin", "supervisor"].includes(req.user?.role ?? "")) return true; res.status(403).json({ error: "Only the admin or a supervisor can set up tables." }); return false; };
 router.post("/tables", authenticate, async (req, res): Promise<void> => {
-  if (!tableAdmin(req, res)) return;
   const tableNumber = Number(req.body?.tableNumber);
   if (!Number.isInteger(tableNumber) || tableNumber < 1 || tableNumber > 100000) { res.status(400).json({ error: "tableNumber required" }); return; }
   const token = tableToken(tableNumber);
@@ -41,7 +40,6 @@ router.post("/tables", authenticate, async (req, res): Promise<void> => {
 });
 
 router.delete("/tables/:id", authenticate, async (req, res): Promise<void> => {
-  if (!tableAdmin(req, res)) return;
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   // a table with orders or room stays keeps its history: it is set inactive instead
   const hist = ((await db.execute(sql`SELECT (SELECT count(*) FROM orders WHERE table_id = ${id}) + (SELECT count(*) FROM room_stays WHERE table_id = ${id}) AS n`)) as any).rows[0];
@@ -51,7 +49,6 @@ router.delete("/tables/:id", authenticate, async (req, res): Promise<void> => {
 });
 
 router.patch("/tables/:id/rename", authenticate, async (req, res): Promise<void> => {
-  if (!tableAdmin(req, res)) return;
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const name = typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 60) : req.body?.name == null ? "" : null;
   if (name === null) { res.status(400).json({ error: "The name is text." }); return; }

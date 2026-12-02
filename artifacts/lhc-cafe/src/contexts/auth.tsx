@@ -47,6 +47,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       queryKey: ["auth", "me"],
       enabled: !!token,
       retry: false,
+      // page access: the menu follows the admin's grid within a minute (the API applies a change at once)
+      refetchInterval: 60_000,
+      refetchOnWindowFocus: true,
     },
   });
 

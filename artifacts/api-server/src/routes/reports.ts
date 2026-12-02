@@ -1,5 +1,6 @@
 // Step 4a: the books from the ledger (docs/specs/step4-reports.md). GET only; admin and accountant only. Every report
 // carries its period (in BS and AD) and the "Posted up to" line with the unposted-days warning.
+import { exportArea, can as canAccess, AREA } from "../lib/access";
 import { Router } from "express";
 import type { Response, NextFunction } from "express";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
@@ -38,11 +39,11 @@ async function period(req: AuthRequest, res: Response) {
   return { period: p, posted: await postedInfo(p.from, p.to) };
 }
 
-router.get("/reports/meta", authenticate, only, async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get("/reports/meta", authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
   res.json({ ...(await reportMeta()), voucherTypes: VOUCHER_TYPES, kinds: KINDS, books: BOOKS, highlight: await reportSettings() });
 });
 
-router.get("/reports/day-book", authenticate, only, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/reports/day-book", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const p = await period(req, res); if (!p) return;
   const q = req.query;
   const types = csv(q.types).filter(t => VOUCHER_TYPES[t]), kinds = csv(q.kinds).filter(k => (KINDS as readonly string[]).includes(k));
@@ -50,14 +51,14 @@ router.get("/reports/day-book", authenticate, only, async (req: AuthRequest, res
     customerId: int(q.customerId), supplierId: int(q.supplierId), q: q.q ? String(q.q).slice(0, 100) : undefined, page: int(q.page) })) });
 });
 
-router.get("/reports/ledger/:code", authenticate, only, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/reports/ledger/:code", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const p = await period(req, res); if (!p) return;
   const gl = await generalLedger(String(req.params.code), p.period.from, p.period.to, { customerId: int(req.query.customerId), supplierId: int(req.query.supplierId), page: int(req.query.page) });
   if (!gl) { res.status(404).json({ error: "No such account." }); return; }
   res.json({ ...p, ...gl });
 });
 
-router.get("/reports/book/:code", authenticate, only, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/reports/book/:code", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const code = String(req.params.code);
   if (!BOOKS[code]) { res.status(400).json({ error: "The books are 1100 (cash), 1200 (Nabil) and 1210 (HBL)." }); return; }
   const p = await period(req, res); if (!p) return;
@@ -65,7 +66,7 @@ router.get("/reports/book/:code", authenticate, only, async (req: AuthRequest, r
 });
 
 // as at a date (?to=), or for a period (?from&to, ?month, ?fy, ?day): six columns
-router.get("/reports/trial-balance", authenticate, only, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/reports/trial-balance", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const hideZero = req.query.hideZero !== "false";
   const q = req.query;
   if (q.from === undefined && q.month === undefined && q.fy === undefined && q.day === undefined) {
@@ -81,17 +82,17 @@ router.get("/reports/trial-balance", authenticate, only, async (req: AuthRequest
 
 // ── Step 4b: the statements ──
 const compareOf = (v: unknown) => v !== "none";
-router.get("/reports/profit-loss", authenticate, only, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/reports/profit-loss", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const p = await period(req, res); if (!p) return;
   res.json({ ...p, ...(await profitLoss(p.period, compareOf(req.query.compare))) });
 });
-router.get("/reports/balance-sheet", authenticate, only, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/reports/balance-sheet", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const at = req.query.at === undefined ? asAt({}) : isDay(req.query.at) ? String(req.query.at) : { error: "A valid date is required." };
   if (typeof at !== "string") { res.status(400).json(at); return; }
   res.json({ posted: await postedInfo(at, at), ...(await balanceSheet(at, compareOf(req.query.compare))) });
 });
 // period=month&at=2083/09 (or 2083-09), or period=fy&at=2083/84
-router.get("/reports/compare", authenticate, only, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/reports/compare", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const kind = String(req.query.period ?? "month"), at = String(req.query.at ?? "");
   let q: Record<string, string> | null = null;
   const m = at.match(/^(\d{4})[/-](\d{1,2})$/);
@@ -102,21 +103,21 @@ router.get("/reports/compare", authenticate, only, async (req: AuthRequest, res:
   if ("error" in p) { res.status(400).json(p); return; }
   res.json({ period: p, posted: await postedInfo(p.from, p.to), ...(await compareView(p)) });
 });
-router.get("/reports/customers", authenticate, only, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/reports/customers", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const p = await period(req, res); if (!p) return;
   res.json({ ...p, ...(await partySummary("1300", p.period.from, p.period.to)) });
 });
-router.get("/reports/suppliers", authenticate, only, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/reports/suppliers", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const p = await period(req, res); if (!p) return;
   res.json({ ...p, ...(await partySummary("2100", p.period.from, p.period.to)) });
 });
-router.get("/reports/customers/:id/statement", authenticate, only, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/reports/customers/:id/statement", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const p = await period(req, res); if (!p) return;
   const st = await customerStatement(int(req.params.id) ?? 0, p.period.from, p.period.to, int(req.query.page) ?? 1);
   if (!st) { res.status(404).json({ error: "No such customer." }); return; }
   res.json({ ...p, ...st });
 });
-router.get("/reports/suppliers/:id/statement", authenticate, only, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/reports/suppliers/:id/statement", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const p = await period(req, res); if (!p) return;
   const st = await supplierStatement(int(req.params.id) ?? 0, p.period.from, p.period.to, int(req.query.page) ?? 1);
   if (!st) { res.status(404).json({ error: "No such supplier." }); return; }
@@ -126,7 +127,10 @@ void bsMonthRange; void fyRange;
 
 // ── Step 4c: Excel and PDF of every report, from the same functions as the screen. GET only; nothing is written. ──
 const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-router.get("/reports/export/:report", authenticate, only, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/reports/export/:report", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  // page access: each export needs View on its own report's area (Reports, Sulimha registers or the school's fee reports)
+  const area = exportArea(String(req.params.report));
+  if (!(await canAccess(req.user?.role ?? "", area, "view"))) { res.status(403).json({ error: `Your role cannot open ${AREA.get(area)?.label ?? "this report"}. Ask the admin.` }); return; }
   const format = String(req.query.format ?? "");
   if (format !== "xlsx" && format !== "pdf") { res.status(400).json({ error: "Choose the format: xlsx or pdf." }); return; }
   const make = EXPORTS[String(req.params.report)];
@@ -157,81 +161,72 @@ router.get("/reports/export/:report", authenticate, only, async (req: AuthReques
 // 5b: the TDS payable report for one BS month (?month=2083-09)
 // 6b: Advance course fees (2350) as at a day; the head barista may view it too (?at=2027-01-14, default today)
 router.get("/reports/advance-course-fees", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (![...REPORT_ROLES, "head_barista"].includes((req.user?.role as string | undefined) ?? "")) { res.status(403).json({ error: "This report is for the admin, the accountant and the head barista." }); return; }
   const at = isDay(req.query.at) ? String(req.query.at) : new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
   res.json(await advanceCourseFees(at));
 });
 
 // 6c: the school's reports (the head barista may view them too)
-const SCHOOL_REPORT_ROLES = [...REPORT_ROLES, "head_barista"];
-const schoolOnly = (req: AuthRequest, res: Response) => {
-  if (SCHOOL_REPORT_ROLES.includes((req.user?.role as string | undefined) ?? "")) return true;
-  res.status(403).json({ error: "The school reports are for the admin, the accountant and the head barista." }); return false;
-};
 const todayNp = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
 router.get("/reports/fees-due", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!schoolOnly(req, res)) return;
   res.json(await feesDue(isDay(req.query.at) ? String(req.query.at) : todayNp()));
 });
 router.get("/reports/fees-collected", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!schoolOnly(req, res)) return;
   if (!isDay(req.query.from) || !isDay(req.query.to) || String(req.query.from) > String(req.query.to)) { res.status(400).json({ error: "Choose the period (?from=YYYY-MM-DD&to=YYYY-MM-DD)." }); return; }
   res.json(await feesCollected(String(req.query.from), String(req.query.to)));
 });
 router.get("/reports/batch-fees", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!schoolOnly(req, res)) return;
   const r = await batchFees(int(req.query.batchId) ?? 0, todayNp());
   if (!r) { res.status(404).json({ error: "Batch not found" }); return; }
   res.json(r);
 });
 
 // 5f: the VAT return for one BS month (?month=2083-09)
-router.get("/reports/vat-return", authenticate, only, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/reports/vat-return", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const m = String(req.query.month ?? "").match(/^(\d{4})-(\d{1,2})$/);
   if (!m || +m[2] < 1 || +m[2] > 12) { res.status(400).json({ error: "Choose the BS month, like 2083-09." }); return; }
   res.json(await vatReturn(+m[1], +m[2]));
 });
 
 // 5e: the tax invoice list for one BS month, with the gap check (?month=2083-09)
-router.get("/reports/tax-invoices", authenticate, only, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/reports/tax-invoices", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const m = String(req.query.month ?? "").match(/^(\d{4})-(\d{1,2})$/);
   if (!m || +m[2] < 1 || +m[2] > 12) { res.status(400).json({ error: "Choose the BS month, like 2083-09." }); return; }
   res.json(await taxInvoiceList(+m[1], +m[2]));
 });
 
 // 5c: the TDS receivable register for one BS month (?month=2083-09)
-router.get("/reports/tds-receivable", authenticate, only, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/reports/tds-receivable", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const m = String(req.query.month ?? "").match(/^(\d{4})-(\d{1,2})$/);
   if (!m || +m[2] < 1 || +m[2] > 12) { res.status(400).json({ error: "Choose the BS month, like 2083-09." }); return; }
   res.json(await tdsReceivableReport(+m[1], +m[2]));
 });
 
-router.get("/reports/tds-payable", authenticate, only, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/reports/tds-payable", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const m = String(req.query.month ?? "").match(/^(\d{4})-(\d{1,2})$/);
   if (!m || +m[2] < 1 || +m[2] > 12) { res.status(400).json({ error: "Choose the BS month, like 2083-09." }); return; }
   res.json(await tdsPayableReport(+m[1], +m[2]));
 });
 
 // The customers and suppliers that appear in the journal (for the party pickers)
-router.get("/reports/parties", authenticate, only, async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get("/reports/parties", authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
   res.json(await journalParties());
 });
 
 // ── drill-down ──
-router.get("/reports/entries/:id", authenticate, only, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/reports/entries/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = int(req.params.id);
   const d = id ? await entryDetail(id) : null;
   if (!d) { res.status(404).json({ error: "No such journal entry." }); return; }
   res.json(d);
 });
-router.get("/reports/source/:type/:id", authenticate, only, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/reports/source/:type/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const type = String(req.params.type), id = int(req.params.id);
   if (!SOURCE_LINKS[type] || !id) { res.status(400).json({ error: "Unknown source document." }); return; }
   const doc = await sourceDocument(type, id);
   if (!doc) { res.status(404).json({ error: "That document no longer exists." }); return; }
   res.json(doc);
 });
-router.get("/reports/consumption/:day", authenticate, only, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/reports/consumption/:day", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const day = String(req.params.day);
   if (!isDay(day)) { res.status(400).json({ error: "A valid day is required." }); return; }
   res.json(await consumptionView(day));
@@ -243,12 +238,12 @@ const irdRoute = (make: (r: { from: string; to: string }, req: AuthRequest) => P
   try { r = irdRange(req.query as Record<string, any>); } catch (e) { if (e instanceof ExportError) { res.status(e.status).json({ error: e.message }); return; } throw e; }
   res.json(await make(r, req));
 };
-router.get("/reports/sales-register", authenticate, only, irdRoute(r => salesRegister(r.from, r.to)));
-router.get("/reports/purchase-register", authenticate, only, irdRoute(r => purchaseRegister(r.from, r.to)));
+router.get("/reports/sales-register", authenticate, irdRoute(r => salesRegister(r.from, r.to)));
+router.get("/reports/purchase-register", authenticate, irdRoute(r => purchaseRegister(r.from, r.to)));
 // step 10 H2a: Sulimha Durbar's own registers (its own PAN), never mixed into LHC's
-router.get("/reports/hotel-sales-register", authenticate, only, irdRoute(async r => (await import("../lib/reports/hotelRegisters")).hotelSalesRegister(r.from, r.to)));
-router.get("/reports/hotel-payments", authenticate, only, irdRoute(async r => (await import("../lib/reports/hotelRegisters")).hotelPayments(r.from, r.to)));
-router.get("/reports/hotel-deposits", authenticate, only, async (_req: AuthRequest, res: Response): Promise<void> => { res.json(await (await import("../lib/reports/hotelRegisters")).hotelDepositsHeld()); });
-router.get("/reports/audit-trail", authenticate, only, irdRoute((r, req) => auditTrail(r.from, r.to, { user: req.query.user ? String(req.query.user).slice(0, 40) : undefined })));
+router.get("/reports/hotel-sales-register", authenticate, irdRoute(async r => (await import("../lib/reports/hotelRegisters")).hotelSalesRegister(r.from, r.to)));
+router.get("/reports/hotel-payments", authenticate, irdRoute(async r => (await import("../lib/reports/hotelRegisters")).hotelPayments(r.from, r.to)));
+router.get("/reports/hotel-deposits", authenticate, async (_req: AuthRequest, res: Response): Promise<void> => { res.json(await (await import("../lib/reports/hotelRegisters")).hotelDepositsHeld()); });
+router.get("/reports/audit-trail", authenticate, irdRoute((r, req) => auditTrail(r.from, r.to, { user: req.query.user ? String(req.query.user).slice(0, 40) : undefined })));
 
 export default router;

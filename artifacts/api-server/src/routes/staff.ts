@@ -163,7 +163,7 @@ router.get("/staff/comments", authenticate, async (req: AuthRequest, res: Respon
 });
 
 // GET /api/staff/members — admin only, list of all staff for the filter dropdown
-router.get("/staff/members", authenticate, requireAdminOrSupervisor, async (_req, res): Promise<void> => {
+router.get("/staff/members", authenticate, async (_req, res): Promise<void> => {
   const members = await db.select({ id: usersTable.id, username: usersTable.username, role: usersTable.role }).from(usersTable);
   res.json(members);
 });

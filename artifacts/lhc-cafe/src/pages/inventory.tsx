@@ -832,8 +832,8 @@ export default function Inventory() {
     dept === "kitchen" ? "Only the head chef, a supervisor or an admin can make changes here" : "Only the head barista, a supervisor or an admin can make changes here";
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-5">
-      <div className="flex items-center justify-between">
+    <div className="p-4 md:p-6 max-w-6xl mx-auto space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <h1 className="text-3xl font-serif font-bold">Inventory</h1>
         <div className="flex gap-2 flex-wrap">
           <Button variant="outline" onClick={exportAllIngredients} disabled={ingExporting}>{ingExporting ? "Exporting…" : "Export All Ingredients"}</Button>
@@ -920,10 +920,11 @@ export default function Inventory() {
           <Card>
             <CardContent className="p-0">
               <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
+              {/* QA 2026-12-02: on a phone the name stays in view while the table scrolls to the buttons */}
+              <table className="w-full text-sm text-left [&_td]:align-top">
                 <thead className="bg-muted/50 text-muted-foreground uppercase tracking-wider text-xs">
                   <tr>
-                    <th className="px-5 py-3">Name</th>
+                    <th className="px-5 py-3 sticky left-0 z-10 bg-muted md:static md:bg-transparent">Name</th>
                     <th className="px-5 py-3">Current Stock</th>
                     <th className="px-5 py-3">Min Level</th>
                     <th className="px-5 py-3">Used In</th>
@@ -938,7 +939,7 @@ export default function Inventory() {
                     const isLow = item.minStockLevel && parseFloat(String(item.currentStock)) < parseFloat(String(item.minStockLevel));
                     return (
                       <tr key={item.id} className={`hover:bg-muted/20 ${isLow ? "bg-red-50/50" : ""}`}>
-                        <td className="px-5 py-3">
+                        <td className={`px-4 md:px-5 py-3 sticky left-0 z-10 max-w-[9rem] md:max-w-none md:static ${isLow ? "bg-red-50 md:bg-transparent" : "bg-card md:bg-transparent"}`}>
                           <div className="font-medium">{item.name}</div>
                           {item.category && <span className="inline-block text-[10px] px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground mt-0.5">{item.category}</span>}
                           {unlinkedIds.has(item.id) && <div className="text-[10px] text-amber-700">Not used in any dish</div>}

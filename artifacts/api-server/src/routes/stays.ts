@@ -71,7 +71,6 @@ async function staysWithTotals(where: any) {
 }
 
 router.get("/stays/rooms", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW_ROLES)) return;
   const rooms = await db.select({ id: cafeTablesTable.id, name: cafeTablesTable.name, tableNumber: cafeTablesTable.tableNumber })
     .from(cafeTablesTable).where(and(eq(cafeTablesTable.isRoom, true), eq(cafeTablesTable.isActive, true))).orderBy(sql`trim(${cafeTablesTable.name})`);
   const open = await staysWithTotals(eq(roomStaysTable.status, "open"));
@@ -81,14 +80,12 @@ router.get("/stays/rooms", authenticate, async (req: AuthRequest, res: Response)
 });
 
 router.get("/stays", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW_ROLES)) return;
   const status = ["open", "checked_out", "cancelled"].includes(String(req.query.status)) ? String(req.query.status) : null;
   res.json(await staysWithTotals(status ? eq(roomStaysTable.status, status) : sql`true`));
 });
 
 // 3f: the Guests view: one row per stay, searchable by name, phone or room; archived guests only when asked
 router.get("/stays/guests", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, HISTORY_ROLES, "The guest list is for the admin, the accountant, reception and supervisors.")) return;
   const q = String(req.query.q ?? "").trim().slice(0, 60);
   const like = `%${q.replace(/[%_\\]/g, m => `\\${m}`)}%`;
   const conds: any[] = [];
@@ -109,7 +106,6 @@ router.get("/stays/guests", authenticate, async (req: AuthRequest, res: Response
 // 3f: promote a hotel guest to a loyalty member from the Stays page (admin, supervisor, reception). Reception's login is
 // limited to /stays, so it promotes here; the same rule as POST /loyalty/customers/:id/promote.
 router.post("/stays/guests/:customerId/promote", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, ["admin", "supervisor", "reception"], "Only the admin, a supervisor or reception can make a guest a loyalty member.")) return;
   const r = await promoteGuest(db, idOf(req.params.customerId), req.body?.phone ?? null, req.body?.email ?? null, null, req.user?.username ?? "user");
   if ("error" in r) { res.status(r.status).json({ error: r.error }); return; }
   res.json(r.customer);
@@ -117,7 +113,6 @@ router.post("/stays/guests/:customerId/promote", authenticate, async (req: AuthR
 
 // The folio: every bill on the stay. Amounts for LHC's money roles; reception sees only what the guest owes.
 router.get("/stays/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, VIEW_ROLES)) return;
   const [stay] = await staysWithTotals(eq(roomStaysTable.id, idOf(req.params.id)));
   if (!stay) { res.status(404).json({ error: "Stay not found" }); return; }
   const history = HISTORY_ROLES.includes(roleOf(req)) ? await stayHistory(stay.id) : null;
@@ -162,7 +157,6 @@ async function stayHistory(stayId: number) {
 
 // 3f: the stay's history (read only)
 router.get("/stays/:id/history", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, HISTORY_ROLES, "The stay history is for the admin, the accountant, reception and supervisors.")) return;
   const id = idOf(req.params.id);
   const [s] = await db.select({ id: roomStaysTable.id }).from(roomStaysTable).where(eq(roomStaysTable.id, id));
   if (!s) { res.status(404).json({ error: "Stay not found" }); return; }
@@ -172,7 +166,6 @@ router.get("/stays/:id/history", authenticate, async (req: AuthRequest, res: Res
 // 3f: the guest's extras bill for this stay only (the invoices charged to the guest; never the breakfast billed to
 // Sulimha). Reception may print it with its amounts (owner, 2026-11-28: any stay). POST because the print is recorded.
 router.post("/stays/:id/bill", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, BILL_ROLES, "Only reception, LHC's cashiers, the accountant or the admin can print the guest's bill.")) return;
   const [stay] = await staysWithTotals(eq(roomStaysTable.id, idOf(req.params.id)));
   if (!stay) { res.status(404).json({ error: "Stay not found" }); return; }
   const movedAway = new Set((await db.select({ id: creditNotesTable.orderId }).from(creditNotesTable).where(and(eq(creditNotesTable.status, "active"), eq(creditNotesTable.kind, "reissue")))).map(r => r.id));
@@ -199,7 +192,6 @@ router.post("/stays/:id/bill", authenticate, async (req: AuthRequest, res: Respo
 
 // Check-in (Sulimha's reception). The guest goes on the customer list (found by phone, or added; email optional).
 router.post("/stays", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, STAY_ROLES, "Only reception, a supervisor or the admin can open a stay.")) return;
   const v = validateCheckIn(req.body, nepalDay(new Date()));
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
   const user = req.user?.username ?? "user";
@@ -257,7 +249,6 @@ router.post("/stays", authenticate, async (req: AuthRequest, res: Response): Pro
 
 // Edit an open stay: guests, breakfast, expected check-out, notes
 router.patch("/stays/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, STAY_ROLES)) return;
   const [s] = await db.select().from(roomStaysTable).where(eq(roomStaysTable.id, idOf(req.params.id)));
   if (!s || s.status !== "open") { res.status(400).json({ error: "Only an open stay can be changed." }); return; }
   const b = req.body ?? {};
@@ -337,7 +328,6 @@ router.patch("/stays/:id", authenticate, async (req: AuthRequest, res: Response)
 // Check-out. Refused while the guest's extras are unpaid. Owner, 2026-11-26 (answer a): if the guest has already gone,
 // the admin closes with a reason and the unpaid extras move to Sulimha Durbar's account (Sulimha recovers them from the guest).
 router.post("/stays/:id/close", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, STAY_ROLES)) return;
   const id = idOf(req.params.id);
   const reason = clean(req.body?.reason, 300);
   const user = req.user?.username ?? "user";
@@ -395,7 +385,6 @@ router.post("/stays/:id/close", authenticate, async (req: AuthRequest, res: Resp
 
 // A stay opened by mistake: cancelled with a reason, only if no bill was charged to it
 router.post("/stays/:id/cancel", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, STAY_ROLES)) return;
   const id = idOf(req.params.id);
   const reason = clean(req.body?.reason, 300);
   if (!reason) { res.status(400).json({ error: "A reason is required." }); return; }
@@ -435,7 +424,6 @@ router.post("/stays/:id/cancel", authenticate, async (req: AuthRequest, res: Res
 
 // Settings (admin): the included breakfast price and which customer is Sulimha Durbar
 router.patch("/stays-settings", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, ["admin"], "Only the admin can change the hotel settings.")) return;
   const b = req.body ?? {};
   const set: Record<string, unknown> = { updatedBy: req.user?.username ?? "admin", updatedAt: new Date() };
   if (b.breakfastPrice !== undefined) {

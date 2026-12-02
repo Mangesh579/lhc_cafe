@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { allows, gateFor, type Access } from "@/lib/access";
 import { Switch, Route, Router as WouterRouter, useLocation, Redirect } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { UpdateNotice } from "@/components/UpdateNotice";
@@ -47,7 +48,7 @@ function AppLayout({ children }: { children: React.ReactNode }) {
   if (!user) return null; // Will redirect to login
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-dvh bg-background">
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top bar with hamburger trigger — shown on every screen size */}
@@ -104,6 +105,11 @@ function Router() {
   const r = user?.role as string | undefined;
   if (r === "reception" || r === "housekeeping") {
     return <AppLayout><Switch>{r === "reception" && <Route path="/stays/:id" component={StayFolio} />}<Route path="/hotel" component={Hotel} /><Route><Redirect to="/hotel" /></Route></Switch></AppLayout>;
+  }
+
+  // Page access: a page the admin's grid does not open for this role says so instead of rendering (the API refuses it too)
+  if (user && !allows(gateFor(location), user.role as string, (user as any).access as Access | undefined)) {
+    return <AppLayout><NoAccess /></AppLayout>;
   }
 
   // Protected routes
@@ -165,3 +171,13 @@ function App() {
 }
 
 export default App;
+
+function NoAccess() {
+  return (
+    <div className="p-6 max-w-lg mx-auto mt-10 text-center space-y-3">
+      <h1 className="text-2xl font-serif font-bold">No access to this page</h1>
+      <p className="text-sm text-muted-foreground">Your role cannot open this page. If you need it, ask the admin (Users &gt; Page access).</p>
+      <a href="/dashboard" className="inline-block text-sm underline">Go to the start page</a>
+    </div>
+  );
+}

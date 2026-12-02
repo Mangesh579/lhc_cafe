@@ -336,17 +336,17 @@ export default function POS() {
                 </div>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1 bg-background border rounded-md">
-                    <Button aria-label="Remove one" variant="ghost" size="icon" className="h-7 w-7" onClick={() => updateQuantity(item.id, -1)}><Minus className="h-3 w-3" /></Button>
-                    <span className="w-5 text-center text-sm font-medium">{item.cartQuantity}</span>
-                    <Button aria-label="Add" variant="ghost" size="icon" className="h-7 w-7" onClick={() => updateQuantity(item.id, 1)}><Plus className="h-3 w-3" /></Button>
+                    <Button aria-label="Remove one" variant="ghost" size="icon" className="h-10 w-10 lg:h-7 lg:w-7" onClick={() => updateQuantity(item.id, -1)}><Minus className="h-3 w-3" /></Button>
+                    <span className="w-6 text-center text-sm font-medium">{item.cartQuantity}</span>
+                    <Button aria-label="Add" variant="ghost" size="icon" className="h-10 w-10 lg:h-7 lg:w-7" onClick={() => updateQuantity(item.id, 1)}><Plus className="h-3 w-3" /></Button>
                   </div>
-                  <Button aria-label="Delete" variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => removeFromCart(item.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                  <Button aria-label="Delete" variant="ghost" size="icon" className="h-10 w-10 lg:h-7 lg:w-7 text-destructive" onClick={() => removeFromCart(item.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
                 </div>
                 <Input
                   placeholder="Item notes..."
                   value={item.cartNotes ?? ""}
                   onChange={e => updateCartNotes(item.id, e.target.value)}
-                  className="h-7 text-xs"
+                  className="h-9 lg:h-7 text-xs"
                   onClick={e => e.stopPropagation()}
                 />
               </div>
@@ -355,7 +355,7 @@ export default function POS() {
         )}
       </ScrollArea>
 
-      <div className="p-4 border-t space-y-2 bg-muted/10 overflow-y-auto max-h-72 shrink-0">
+      <div className="p-4 border-t space-y-2 bg-muted/10 overflow-y-auto max-h-[38dvh] lg:max-h-72 shrink-0">
         <div className="grid grid-cols-2 gap-2">
           <div>
             <Label className="text-xs font-semibold text-muted-foreground uppercase">Table (opt.)</Label>
@@ -451,8 +451,10 @@ export default function POS() {
           </div>
         )}
 
-        <div className="pt-2 border-t">
-          <div className="flex justify-between items-center mb-3">
+      </div>
+      {/* QA 2026-12-02: always on screen, also on a phone (it was at the bottom of the scrolling box above) */}
+      <div className="px-4 pb-3 pt-2 border-t bg-card shrink-0">
+          <div className="flex justify-between items-center mb-2">
             <span className="font-bold text-lg">{isNc ? "Value (NC — Free)" : "Total"}</span>
             <span className={`font-bold text-2xl ${isNc ? "text-muted-foreground line-through" : "text-primary"}`}>Rs. {finalTotal.toFixed(0)}</span>
           </div>
@@ -460,13 +462,12 @@ export default function POS() {
           <Button className="w-full h-12 text-base font-bold" disabled={cart.length === 0 || createOrder.isPending || placing || (isNc && !ncPersonName.trim())} onClick={handlePlaceOrder}>
             {(createOrder.isPending || placing) ? "Placing order…" : isNc ? "Place NC Order" : "Place Order"}
           </Button>
-        </div>
       </div>
     </div>
   );
 
   return (
-    <div className="flex flex-col lg:flex-row h-[calc(100vh-2rem)] p-2 lg:p-4 gap-3 lg:gap-4">
+    <div className="flex flex-col lg:flex-row h-full p-2 lg:p-4 gap-3 lg:gap-4">
       {/* Log missed order button — mobile only */}
       <div className="lg:hidden flex justify-end shrink-0 px-0">
         <Button

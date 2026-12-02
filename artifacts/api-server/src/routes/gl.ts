@@ -54,7 +54,6 @@ async function run(res: Response, fn: () => Promise<any>, status = 200) {
 
 // ── Settings: the start date (shown in BS and AD) and the lock ──
 router.get("/gl/settings", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const s = await ledgerSettings(db);
   const [{ n }] = await db.select({ n: sql<number>`COUNT(*)` }).from(journalEntriesTable);
   res.json({ ...s, startDateBs: bsLabel(s.startDate), today: nepalDay(new Date()), todayBs: bsLabel(nepalDay(new Date())), entries: Number(n),
@@ -145,7 +144,6 @@ router.patch("/gl/settings", authenticate, async (req: AuthRequest, res: Respons
 
 // ── Chart of accounts ──
 router.get("/gl/accounts", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const accounts = await db.select().from(accountsTable).orderBy(asc(accountsTable.sortOrder), asc(accountsTable.code));
   const used = await db.select({ code: journalLinesTable.accountCode, n: sql<number>`COUNT(*)` }).from(journalLinesTable).groupBy(journalLinesTable.accountCode);
   const usedBy = new Map(used.map(u => [u.code, Number(u.n)]));
@@ -153,7 +151,6 @@ router.get("/gl/accounts", authenticate, async (req: AuthRequest, res: Response)
 });
 
 router.post("/gl/accounts", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const b = req.body ?? {};
   const code = String(b.code ?? "").trim(), name = clean(b.name, 120), type = String(b.type ?? "");
   if (!/^\d{4}$/.test(code)) { res.status(400).json({ error: "The account code is 4 digits, e.g. 6450." }); return; }
@@ -169,7 +166,6 @@ router.post("/gl/accounts", authenticate, async (req: AuthRequest, res: Response
 
 // Name and active only: an account is never deleted, and its type does not change once created
 router.patch("/gl/accounts/:code", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const code = String(req.params.code);
   const [a] = await db.select().from(accountsTable).where(eq(accountsTable.code, code));
   if (!a) { res.status(404).json({ error: "Account not found." }); return; }
@@ -189,7 +185,6 @@ router.patch("/gl/accounts/:code", authenticate, async (req: AuthRequest, res: R
 });
 
 router.get("/gl/accounts/:code/ledger", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const today = nepalDay(new Date());
   const from = isDay(req.query.from) ? req.query.from : (await ledgerSettings(db)).startDate;
   const to = isDay(req.query.to) ? req.query.to : today;
@@ -218,14 +213,12 @@ export async function expenseMapProblems(ex: any = db) {
 }
 
 router.get("/gl/expense-map", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const rows = await db.select({ m: expenseAccountMapTable, accountName: accountsTable.name }).from(expenseAccountMapTable)
     .leftJoin(accountsTable, eq(accountsTable.code, expenseAccountMapTable.accountCode)).orderBy(asc(expenseAccountMapTable.category));
   res.json({ map: rows.map(r => ({ ...r.m, accountName: r.accountName })), ...(await expenseMapProblems()) });
 });
 
 router.patch("/gl/expense-map", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const category = clean(req.body?.category, 120);
   const accountCode = String(req.body?.accountCode ?? "");
   if (!category) { res.status(400).json({ error: "Choose the expense category." }); return; }
@@ -239,7 +232,6 @@ router.patch("/gl/expense-map", authenticate, async (req: AuthRequest, res: Resp
 
 // ── Journals: list, one entry, the accountant's JV (with a reason), reversal ──
 router.get("/gl/journals", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const conds = [...(isDay(req.query.from) ? [gte(journalEntriesTable.entryDate, req.query.from)] : []), ...(isDay(req.query.to) ? [lte(journalEntriesTable.entryDate, req.query.to)] : [])];
   const entries = await db.select().from(journalEntriesTable).where(conds.length ? and(...conds) : undefined).orderBy(desc(journalEntriesTable.entryDate), desc(journalEntriesTable.id)).limit(500);
   const ids = entries.map(e => e.id);
@@ -250,7 +242,6 @@ router.get("/gl/journals", authenticate, async (req: AuthRequest, res: Response)
 });
 
 router.get("/gl/journals/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const e = await entryWithLines(db, idOf(req.params.id));
   if (!e) { res.status(404).json({ error: "Entry not found." }); return; }
   const cids = e.lines.map((l: any) => l.customerId).filter(Boolean), sids = e.lines.map((l: any) => l.supplierId).filter(Boolean);
@@ -261,39 +252,33 @@ router.get("/gl/journals/:id", authenticate, async (req: AuthRequest, res: Respo
 });
 
 router.post("/gl/journals", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const b = req.body ?? {};
   if (!(await lockGuard(res, b.entryDate, "This journal voucher"))) return;
   await run(res, () => db.transaction(tx => postEntry(tx, { entryDate: b.entryDate, voucherType: "JV", narration: b.narration, kind: "manual", lines: b.lines, user: userOf(req) })), 201);
 });
 
 router.post("/gl/journals/:id/reverse", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const date = isDay(req.body?.date) ? req.body.date : nepalDay(new Date());
   if (!(await lockGuard(res, date, "This reversal"))) return;
   await run(res, () => db.transaction(tx => reverseEntry(tx, idOf(req.params.id), date, req.body?.reason, userOf(req))), 201);
 });
 
 router.get("/gl/trial-balance", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const to = isDay(req.query.to) ? req.query.to : nepalDay(new Date());
   res.json({ to, ...(await trialBalance(db, to)) });
 });
 
 // ── Step 5a: the VAT rate and the TDS types (editable by the admin and accountant; researched values to start) ──
 router.get("/gl/tax-rates", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   res.json(await db.select().from(taxRatesTable).orderBy(asc(taxRatesTable.id)));
 });
 router.post("/gl/tax-rates", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const v = validateTaxRate(req.body);
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
   const [row] = await db.insert(taxRatesTable).values({ tax: "vat", rate: String(v.rate), effectiveFrom: v.effectiveFrom, effectiveTo: v.effectiveTo, note: v.note, setBy: userOf(req) }).returning();
   res.status(201).json(row);
 });
 router.patch("/gl/tax-rates/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const v = validateTaxRate(req.body);
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
   const [old] = await db.select().from(taxRatesTable).where(eq(taxRatesTable.id, idOf(req.params.id)));
@@ -305,11 +290,9 @@ router.patch("/gl/tax-rates/:id", authenticate, async (req: AuthRequest, res: Re
   res.json(row);
 });
 router.get("/gl/tds-types", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   res.json(await db.select().from(tdsTypesTable).orderBy(asc(tdsTypesTable.id)));
 });
 router.post("/gl/tds-types", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const v: any = validateTdsType(req.body, true);
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
   const [dup] = await db.select({ id: tdsTypesTable.id }).from(tdsTypesTable).where(eq(tdsTypesTable.code, v.code));
@@ -318,7 +301,6 @@ router.post("/gl/tds-types", authenticate, async (req: AuthRequest, res: Respons
   res.status(201).json(row);
 });
 router.patch("/gl/tds-types/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const v: any = validateTdsType(req.body, false);
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
   const set: Record<string, unknown> = { ...v, setBy: userOf(req), updatedAt: new Date() };
@@ -335,20 +317,17 @@ router.patch("/gl/tds-types/:id", authenticate, async (req: AuthRequest, res: Re
 
 // The accountant (or the admin) confirms the default TDS rate customers withhold
 router.post("/gl/settings/tds-receivable-rate/confirm", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   await db.update(ledgerSettingsTable).set({ tdsReceivableRateConfirmedBy: userOf(req), tdsReceivableRateConfirmedAt: new Date() }).where(eq(ledgerSettingsTable.id, 1));
   res.json(await ledgerSettings(db));
 });
 
 // 5b: the accountant (or the admin) confirms a researched rate against IRD
 router.post("/gl/tds-types/:id/confirm", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const [row] = await db.update(tdsTypesTable).set({ confirmedBy: userOf(req), confirmedAt: new Date() }).where(eq(tdsTypesTable.id, idOf(req.params.id))).returning();
   if (!row) { res.status(404).json({ error: "TDS type not found" }); return; }
   res.json(row);
 });
 router.post("/gl/tax-rates/:id/confirm", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const [row] = await db.update(taxRatesTable).set({ confirmedBy: userOf(req), confirmedAt: new Date() }).where(eq(taxRatesTable.id, idOf(req.params.id))).returning();
   if (!row) { res.status(404).json({ error: "Rate not found" }); return; }
   res.json(row);
@@ -356,23 +335,18 @@ router.post("/gl/tax-rates/:id/confirm", authenticate, async (req: AuthRequest, 
 
 // ── Opening balances (draft until the owner confirms) ──
 router.get("/gl/opening", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   res.json(await openingDraft(db));
 });
 router.post("/gl/opening/fill", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   await run(res, async () => { const n = await fillFromSystem(db, userOf(req)); return { filled: n, ...(await openingDraft(db)) }; });
 });
 router.post("/gl/opening/lines", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   await run(res, async () => { await saveLine(db, null, req.body, userOf(req)); return openingDraft(db); }, 201);
 });
 router.patch("/gl/opening/lines/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   await run(res, async () => { await saveLine(db, idOf(req.params.id), req.body, userOf(req)); return openingDraft(db); });
 });
 router.delete("/gl/opening/lines/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   await run(res, async () => { await removeLine(db, idOf(req.params.id), userOf(req)); return openingDraft(db); });
 });
 router.post("/gl/opening/confirm", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -387,11 +361,9 @@ router.get("/gl/vat-status", authenticate, async (_req: AuthRequest, res: Respon
 
 // ── Menu categories: Food or Beverage (sales to 4000 / 4010, consumption to 5000 / 5010) ──
 router.get("/gl/menu-categories", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   res.json(await db.select().from(menuCategoriesTable).orderBy(asc(menuCategoriesTable.displayOrder), asc(menuCategoriesTable.name)));
 });
 router.patch("/gl/menu-categories/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const kind = req.body?.revenueKind;
   if (kind !== "food" && kind !== "beverage") { res.status(400).json({ error: "Choose Food or Beverage." }); return; }
   const [row] = await db.update(menuCategoriesTable).set({ revenueKind: kind }).where(eq(menuCategoriesTable.id, idOf(req.params.id))).returning();
@@ -401,11 +373,9 @@ router.patch("/gl/menu-categories/:id", authenticate, async (req: AuthRequest, r
 
 // ── Next-day posting: the days, a day's review, posting it ──
 router.get("/gl/days", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   res.json(await listDays());
 });
 router.get("/gl/days/:day", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const day = String(req.params.day);
   if (!isDay(day)) { res.status(400).json({ error: "A valid day is required." }); return; }
   const r: any = await reviewDay(day);
@@ -413,7 +383,6 @@ router.get("/gl/days/:day", authenticate, async (req: AuthRequest, res: Response
 });
 // Read-only rehearsal on real data: any past day, even before the ledger start date. Never writes anything.
 router.get("/gl/preview/:day", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const day = String(req.params.day);
   if (!isDay(day)) { res.status(400).json({ error: "A valid day is required." }); return; }
   if (day >= nepalDay(new Date())) { res.status(400).json({ error: "Preview a day that has ended." }); return; }
@@ -422,7 +391,6 @@ router.get("/gl/preview/:day", authenticate, async (req: AuthRequest, res: Respo
 });
 
 router.post("/gl/days/:day/post", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const day = String(req.params.day);
   if (!isDay(day)) { res.status(400).json({ error: "A valid day is required." }); return; }
   await run(res, () => postDay(day, req.body?.note ?? null, userOf(req)), 201);
@@ -449,15 +417,12 @@ router.post("/gl/days/:day/reopen", authenticate, async (req: AuthRequest, res: 
   await run(res, () => reopenDay(day, req.body?.reason, userOf(req)));
 });
 router.get("/gl/day-reopens", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   res.json(await dayReopens(isDay(req.query.day) ? String(req.query.day) : undefined));
 });
 router.get("/gl/months", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   res.json(await listMonths());
 });
 router.get("/gl/months/:y/:m", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const y = idOf(req.params.y), m = idOf(req.params.m);
   // audit 2026-11-29: an impossible month crashed the BS date conversion (500); the converter covers 2000 to 2090 BS
   if (!(y >= 2070 && y <= 2090 && m >= 1 && m <= 12)) { res.status(400).json({ error: "Choose a BS month, like 2083/9." }); return; }
