@@ -3463,3 +3463,7 @@ Branch access-gaps. Owner, 2026-12-03: 036 has run; add ready-made bundles that 
 - **Features of another page** stay suggestions (now worded as optional) and their buttons or tabs are hidden without access: the course-fee tabs on Reports (school fee reports), Tax payments on Chart of Accounts (taxes), the Suppliers page's bills, payments, returns and aging (purchases) and opening balances (Chart of Accounts edit).
 - Checked live on the local copy: 037 runs twice (six bundles, versions saved once); every screen and tab of staff, supervisor, head chef and accountant loads with no refused call.
 - Tests: pageAccess.test.ts (14: + ready-made bundles valid and SoD-free, reference lists with their page, a feature suggestion added in one click), supplierPayments.test.ts (staff read the supplier list without amounts). 814 passed, 2 skipped.
+
+## 2026-12-03 (ai): record migration 037 as run (no migration)
+- The owner ran 037_ready_bundles.sql on the server (2026-12-03) and merged access-gaps to main (562ff13).
+- CLAUDE.md: 037 added to the migrations run. HANDOFF.md: moved from "Not yet applied" to the applied list; nothing is waiting.

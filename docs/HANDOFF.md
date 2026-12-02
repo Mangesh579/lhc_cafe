@@ -310,13 +310,14 @@
 - 030_stock_precision.sql (2026-11-30, by the owner; recorded 2026-12-01): stock to 4 decimals (inventory_items.current_stock and min_stock_level, inventory_logs change_amount, stock_before, stock_after: numeric(12,4)).
 - 031_menu_retire_item_removal.sql (recorded 2026-12-01, by the owner): menu_items retired_at, retired_by, retire_reason, replaced_by_id; order_kot_cancellations kind, order_item_id, quantity, was_made.
 - 032_hotel_reservations.sql (recorded 2026-12-02, by the owner; step 10 H1): the hotel tables (room types and rooms, status log, seasons, rates, channels and room-name map, reservations and their history, blocks, room nights, fx_rates), room_stays.reservation_id, the new hotel_settings columns, the seeds and the open-stay backfill.
+- 037_ready_bundles.sql (recorded 2026-12-03, by the owner): six ready-made, editable job bundles (Cashier, Kitchen and stock, Hotel front desk, Hotel manager, Bookkeeping, Owner view (read only)), given to no role.
 - 036_access_bundles.sql (recorded 2026-12-03, by the owner; access bundles): access_bundles, access_bundle_areas, access_bundle_versions, role_bundles, the 7 built-in "(standard)" bundles.
 - 035_page_access.sql (recorded 2026-12-02, by the owner; page access): role_area_access (empty: the defaults).
 - 034_hotel_folio.sql (recorded 2026-12-02, by the owner; step 10 H2a): Sulimha's VAT switch columns and PAN 108826304 on hotel_settings; nationality, id_type, id_no on hotel_reservations; hotel_charge_items, hotel_folio_lines, hotel_payments, hotel_invoices and lines, hotel_credit_notes and lines, hotel_print_log; the insert-only and void-only triggers.
 - 033_ird_pack.sql (recorded 2026-12-02, by the owner; IRD pack): bill_print_logs.copy_no (reprints numbered, insert-only trigger), orders.tax_invoice_kind (abbreviated or full), ledger_settings.abbreviated_invoice_limit (Rs 10,000), the insert-only audit_log.
 
 # Not yet applied on the server
-- 037_ready_bundles.sql (branch access-gaps): six ready-made, editable job bundles (Cashier, Kitchen and stock, Hotel front desk, Hotel manager, Bookkeeping, Owner view (read only)), given to no role. Run it after a backup, before deploy.sh and before merging access-gaps to main.
+- None.
 
 # Known limits
 - **Hotel H2a (step 10, docs/specs/step10-hotel.md v3):**
