@@ -23,7 +23,7 @@ export function vatSplit(amount: number, includesVat: boolean, vatOn: boolean) {
   return { amount: r2(amount + vat), net: r2(amount), vat };
 }
 
-export const isForeign = (nationality: string | null | undefined) => !!nationality?.trim() && !["nepal", "nepali"].includes(nationality.trim().toLowerCase());
+export const isForeign = (nationality: string | null | undefined) => !!nationality?.trim() && !["nepal", "nepali", "nepalese", "np"].includes(nationality.trim().toLowerCase());
 export const ID_TYPES = ["passport", "citizenship", "driving_licence", "voter_id", "other"] as const;
 export const ID_LABEL: Record<string, string> = { passport: "Passport", citizenship: "Citizenship", driving_licence: "Driving licence", voter_id: "Voter ID", other: "Other ID" };
 export const MODE_LABEL: Record<string, string> = { cash: "Cash (Sulimha's cash box)", nabil_pos: "Sulimha Nabil POS", hbl_pos: "Sulimha HBL POS", nabil_qr: "Sulimha Nabil QR", hbl_qr: "Sulimha HBL QR",
@@ -86,6 +86,14 @@ export async function invoiceRate(ex: any, day: string, fetchIfMissing: boolean)
     fx = await storedRate(day, "USD", ex);
   }
   return fx;
+}
+
+// Before an invoice's transaction opens: a USD stay's rate for the day is fetched from NRB (a network call must never
+// hold the reservation's row lock); the invoice then reads the stored rate
+export async function prefetchInvoiceRate(ex: any, reservationId: number, today: string) {
+  const usd = await ex.select({ n: hotelRoomNightsTable.night }).from(hotelRoomNightsTable)
+    .where(and(eq(hotelRoomNightsTable.reservationId, reservationId), eq(hotelRoomNightsTable.currency, "USD"))).limit(1);
+  if (usd.length) await invoiceRate(ex, today, true);
 }
 
 // ── the folio ──
@@ -198,9 +206,14 @@ export async function folioOf(ex: any, reservationId: number, opts: { nightsBefo
     nights, lines, pendingLines, invoices: invList, creditNotes: notes.map((n: any) => ({ id: n.id, noteNo: n.noteNo, invoiceId: n.invoiceId, noteDate: n.noteDate, kind: n.kind, reason: n.reason, total: num(n.total), vat: num(n.vat), prints: prints("credit_note", n.id) })),
     payments, cafeExtras,
     unpriced, pendingCount: pendingNights.length + pendingLines.length, pending, usdEstimate: fx ? { sell: fx.sell, day: fx.carriedFrom ?? fx.day } : null,
-    invoiced: invoicedOpen, received, platformOwes, refunded, forfeited, paid, due, balance: r2(due + pending), held: r2(Math.max(0, paid - invoicedOpen)), billable,
+    invoiced: invoicedOpen, received, platformOwes, refunded, forfeited, paid, due, balance: r2(due + pending), held: heldOf(received - refunded - forfeited, platformOwes, invoicedOpen), billable,
   };
 }
+
+// Money Sulimha holds for a booking (fix pack 2026-12-03): what it actually received (cash, POS, QR, bank) less refunds and
+// kept deposits, less the part of the open invoices the platform's share (OTA collect, agency credit) does not cover. A
+// platform's share is owed to Sulimha, never money in hand, so it can never be refunded or kept.
+export const heldOf = (receivedNet: number, platform: number, invoicedOpen: number) => r2(Math.max(0, receivedNet - Math.max(0, invoicedOpen - platform)));
 
 // ── check-out (spec 6.3): every night slept and every charge is invoiced, and the guest owes nothing ──
 export async function checkoutProblem(tx: any, reservationId: number, today: string, role: string, reason: string | null): Promise<{ error: string | null; unpaid: number }> {
@@ -237,7 +250,7 @@ export async function issueInvoice(tx: any, reservationId: number, b: any, user:
 
   const vatOn = vatOnDay(s, today);
   const needUsd = nights.some((n: any) => n.currency === "USD");
-  const fx = await invoiceRate(tx, today, needUsd);
+  const fx = await invoiceRate(tx, today, false); // stored by prefetchInvoiceRate before the transaction opened
   if (needUsd && !fx) throw new HotelError(400, `No USD rate is stored for ${today} or earlier, and NRB could not be reached. Enter the rate on the USD rate tab, then issue the invoice.`);
   const lines = [
     ...nights.map((n: any) => {
@@ -319,6 +332,11 @@ export async function logPrint(tx: any, docType: "invoice" | "credit_note" | "re
     if (role !== "admin") throw new HotelError(403, "This document was printed already. Only the admin can reprint it (as COPY OF ORIGINAL).");
     if (!reason) throw new HotelError(400, "Give the reason for the reprint.");
   }
-  await tx.insert(hotelPrintLogTable).values({ docType, docId, copyNo, reason, printedBy: user });
+  try {
+    await tx.insert(hotelPrintLogTable).values({ docType, docId, copyNo, reason, printedBy: user });
+  } catch (e: any) {
+    if (e?.code === "23505" || e?.cause?.code === "23505") throw new HotelError(409, "Someone printed this at the same moment. Try again.");
+    throw e;
+  }
   return copyNo;
 }

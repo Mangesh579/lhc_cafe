@@ -3467,3 +3467,13 @@ Branch access-gaps. Owner, 2026-12-03: 036 has run; add ready-made bundles that 
 ## 2026-12-03 (ai): record migration 037 as run (no migration)
 - The owner ran 037_ready_bundles.sql on the server (2026-12-03) and merged access-gaps to main (562ff13).
 - CLAUDE.md: 037 added to the migrations run. HANDOFF.md: moved from "Not yet applied" to the applied list; nothing is waiting.
+
+## 2026-12-03 (aj): fix pack, hotel money and prints (no migration)
+- **Money held** (lib/hotelFolio.ts heldOf, folioOf, reports/hotelRegisters.ts hotelDepositsHeld): only money Sulimha actually received (cash, POS, QR, bank) less refunds and kept deposits, less the part of the open invoices the platform's share does not cover. A platform's share (OTA collect, agency credit) is owed to Sulimha and is never refundable or kept. Refunds and kept deposits check it. Deposits held shows "Platform owes" (screen, Excel, PDF).
+- **Payments by mode**: two totals, "Received by Sulimha" (receipts less refunds) and "Owed by platforms"; the by-mode lines say which group they are in; kept deposits listed and in neither total. Screen, Excel and PDF.
+- **Bug (owner): Hotel > Sulimha registers > Payments by mode blanked the whole page.** Right after switching tabs, the screen drew the sales register's data with the payments table, found no by-mode list and crashed ("Cannot read properties of undefined (reading 'map')"). The data is now kept with the address it came from; a tab never draws another tab's data (Deposits held had the same race).
+- **Prints**: each PDF is built inside the transaction that logs it, so a PDF that fails leaves no print log row (the copy number is not used up). Two prints at the same moment: the unique index's refusal becomes a 409 "Someone printed this at the same moment. Try again."
+- **Invoices**: a USD stay's rate is fetched from NRB before the invoice's transaction opens; the invoice reads the stored rate (no network call while the reservation is locked).
+- **Nationality**: "Nepalese" and "NP" count as Nepali.
+- Tests: fixPack1203.test.ts (9). 823 passed, 2 skipped. Checked on the local copy: the tab loads at desktop and phone size with both totals.
+
