@@ -1,6 +1,7 @@
 import { Router, Response } from "express";
-import { db, loyaltyCustomersTable, ordersTable, orderItemsTable, menuItemsTable, loyaltyPointLogsTable, loyaltyRedemptionsTable } from "@workspace/db";
-import { eq, ilike, and, desc, ne } from "drizzle-orm";
+import { db, loyaltyCustomersTable, ordersTable, orderItemsTable, menuItemsTable, loyaltyPointLogsTable, loyaltyRedemptionsTable, loyaltyRewardsTable } from "@workspace/db";
+import { eq, ilike, and, desc, ne, asc } from "drizzle-orm";
+import { audit } from "../lib/audit";
 import { billedCounts, isBilled, sulimhaId } from "../lib/stayEvents";
 import { authenticate, AuthRequest, requireAdmin } from "../middlewares/auth";
 
@@ -99,6 +100,72 @@ router.post("/loyalty/customers/:id/points", authenticate, requireAdmin, async (
   });
 
   res.json(updated);
+});
+
+// ── Rewards (migration 041; owner, 2026-12-03): the levels are rows. Everyone with Loyalty sees them; only the admin adds or
+// edits (no delete: a level is made inactive). Every change is in the audit log with what it was and what it became.
+// The ladder stays sane: points go up with the level among active levels, and at most one active level ends the cycle (the
+// highest). Staff redeem from the POS as today (a reward item on the bill); guests on the QR page.
+const rewardView = (r: typeof loyaltyRewardsTable.$inferSelect) => ({ id: r.id, level: r.level, name: r.name, pointsRequired: r.pointsRequired, reward: r.reward, repeatReward: r.repeatReward,
+  resetsCycle: r.resetsCycle, active: r.active, updatedBy: r.updatedBy ?? r.createdBy, updatedAt: r.updatedAt ?? r.createdAt });
+export async function loyaltyRewards(activeOnly = false) {
+  const rows = await db.select().from(loyaltyRewardsTable).orderBy(asc(loyaltyRewardsTable.level));
+  return (activeOnly ? rows.filter(r => r.active) : rows).map(rewardView);
+}
+function readReward(b: any, cur?: typeof loyaltyRewardsTable.$inferSelect) {
+  const out: Record<string, unknown> = {};
+  const txt = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
+  if (b.name !== undefined || !cur) { const v = txt(b.name, 60); if (!v) throw new Error("Name the reward."); out.name = v; }
+  if (b.pointsRequired !== undefined || !cur) { const n = Number(b.pointsRequired); if (!Number.isInteger(n) || n < 1 || n > 1000000) throw new Error("Points needed is a whole number, 1 or more."); out.pointsRequired = n; }
+  if (b.reward !== undefined || !cur) { const v = txt(b.reward, 300); if (!v) throw new Error("Describe the reward."); out.reward = v; }
+  if (b.repeatReward !== undefined) out.repeatReward = txt(b.repeatReward, 300) || null;
+  if (b.resetsCycle !== undefined) out.resetsCycle = b.resetsCycle === true;
+  if (b.active !== undefined) out.active = b.active !== false;
+  return out;
+}
+function ladderProblem(rows: { level: number; pointsRequired: number; resetsCycle: boolean; active: boolean }[]): string | null {
+  const act = rows.filter(r => r.active).sort((a, b) => a.level - b.level);
+  for (let i = 1; i < act.length; i++) if (act[i].pointsRequired <= act[i - 1].pointsRequired) return `Level ${act[i].level} needs more points than level ${act[i - 1].level} (${act[i - 1].pointsRequired}).`;
+  const resets = act.filter(r => r.resetsCycle);
+  if (resets.length > 1) return "Only one active level can end the cycle.";
+  if (resets.length && resets[0].level !== act[act.length - 1].level) return "The level that ends the cycle must be the highest active level.";
+  return null;
+}
+router.get("/loyalty/rewards", authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
+  res.json(await loyaltyRewards());
+});
+router.post("/loyalty/rewards", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+  const user = req.user?.username ?? "admin";
+  try {
+    const set = readReward(req.body ?? {});
+    const rows = await db.select().from(loyaltyRewardsTable);
+    const level = req.body?.level != null ? Number(req.body.level) : Math.max(0, ...rows.map(r => r.level)) + 1;
+    if (!Number.isInteger(level) || level < 1 || level > 50) throw new Error("The level is a number from 1 to 50.");
+    if (rows.some(r => r.level === level)) { res.status(409).json({ error: `Level ${level} exists already. Edit it instead.` }); return; }
+    const next = { level, pointsRequired: set.pointsRequired as number, resetsCycle: set.resetsCycle === true, active: set.active !== false };
+    const bad = ladderProblem([...rows, next]);
+    if (bad) throw new Error(bad);
+    const [row] = await db.insert(loyaltyRewardsTable).values({ ...(set as any), level, createdBy: user }).returning();
+    await audit({ username: user, action: "loyalty reward added", ref: `loyalty_rewards#${row.id}`, detail: JSON.stringify(rewardView(row)), ip: req.ip ?? null });
+    res.status(201).json(rewardView(row));
+  } catch (e: any) { res.status(400).json({ error: e.message }); }
+});
+router.patch("/loyalty/rewards/:id", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+  const user = req.user?.username ?? "admin", id = Number(req.params.id);
+  try {
+    const rows = await db.select().from(loyaltyRewardsTable);
+    const cur = rows.find(r => r.id === id);
+    if (!cur) { res.status(404).json({ error: "Reward not found." }); return; }
+    const set = readReward(req.body ?? {}, cur);
+    const after = { ...cur, ...set } as typeof cur;
+    const bad = ladderProblem(rows.map(r => (r.id === id ? after : r)));
+    if (bad) throw new Error(bad);
+    const changed = Object.fromEntries(Object.entries(set).filter(([k, v]) => (cur as any)[k] !== v).map(([k, v]) => [k, { was: (cur as any)[k], now: v }]));
+    if (!Object.keys(changed).length) { res.json(rewardView(cur)); return; }
+    const [row] = await db.update(loyaltyRewardsTable).set({ ...set, updatedBy: user, updatedAt: new Date() }).where(eq(loyaltyRewardsTable.id, id)).returning();
+    await audit({ username: user, action: "loyalty reward changed", ref: `loyalty_rewards#${id}`, detail: JSON.stringify({ level: cur.level, ...changed }), ip: req.ip ?? null });
+    res.json(rewardView(row));
+  } catch (e: any) { res.status(400).json({ error: e.message }); }
 });
 
 // GET /api/loyalty/customers/:id/point-logs

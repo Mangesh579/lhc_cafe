@@ -38,9 +38,27 @@ export const loyaltyRedemptionsTable = pgTable("loyalty_redemptions", {
   loopNumber: integer("loop_number").notNull(),
   orderId: integer("order_id"),
   redeemedAt: timestamp("redeemed_at").defaultNow().notNull(),
+  pointsDeducted: integer("points_deducted"), // migration 041: what a cycle-ending redemption took off
 }, (table) => ({
   uniqLevelPerCycle: unique().on(table.loyaltyCustomerId, table.level, table.loopNumber),
 }));
+
+// Migration 041: the reward levels, edited by the admin (were fixed in the code). resets_cycle: redeeming it takes off its
+// points and starts a new cycle (was "level 5 takes off 1000"); repeat_reward: its reward from the second cycle on.
+export const loyaltyRewardsTable = pgTable("loyalty_rewards", {
+  id: serial("id").primaryKey(),
+  level: integer("level").notNull(),
+  name: text("name").notNull(),
+  pointsRequired: integer("points_required").notNull(),
+  reward: text("reward").notNull(),
+  repeatReward: text("repeat_reward"),
+  resetsCycle: boolean("resets_cycle").notNull().default(false),
+  active: boolean("active").notNull().default(true),
+  createdBy: text("created_by").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedBy: text("updated_by"),
+  updatedAt: timestamp("updated_at"),
+}, (t) => ({ byLevel: uniqueIndex("loyalty_rewards_level_idx").on(t.level) }));
 
 export const insertLoyaltyCustomerSchema = createInsertSchema(loyaltyCustomersTable).omit({ id: true, createdAt: true, totalPoints: true, totalOrders: true, totalSpent: true, loopNumber: true });
 export type InsertLoyaltyCustomer = z.infer<typeof insertLoyaltyCustomerSchema>;

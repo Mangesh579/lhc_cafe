@@ -3,6 +3,8 @@
 // session check says whether the table is still open ("idle") or ended, and redeeming needs the member's own sign-in.
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import type { AddressInfo } from "node:net";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const holder = vi.hoisted(() => ({ db: null as any }));
 vi.mock("@workspace/db", async (importOriginal) => {
@@ -13,7 +15,7 @@ vi.mock("@workspace/db", async (importOriginal) => {
 vi.mock("resend", () => ({ Resend: class { emails = { send: async () => ({ id: "test" }) }; } }));
 
 import { eq } from "drizzle-orm";
-import { cafeTablesTable, loyaltyCustomersTable, loyaltyEmailVerificationsTable, tableSessionsTable } from "@workspace/db";
+import { cafeTablesTable, loyaltyCustomersTable, loyaltyEmailVerificationsTable, tableSessionsTable, ordersTable, usersTable, loyaltyRedemptionsTable } from "@workspace/db";
 import { freshDb } from "./pgliteDb";
 
 let ctx: Awaited<ReturnType<typeof freshDb>>;
@@ -42,6 +44,7 @@ beforeAll(async () => {
   vi.setSystemTime(new Date(clock));
   ctx = await freshDb();
   holder.db = ctx.db;
+  await ctx.client.exec(readFileSync(fileURLToPath(new URL("../../../../db/migrations/041_loyalty_rewards.sql", import.meta.url)), "utf8")); // the five levels
   [{ id: tableId }] = await ctx.db.insert(cafeTablesTable).values({ tableNumber: 5, name: "T5", token: "qr-t5", isOccupied: true, openedAt: "2026-11-28T05:55:00Z" } as any).returning();
   [{ id: asha }] = await ctx.db.insert(loyaltyCustomersTable).values({ name: "Asha", phone: PHONE, email: EMAIL }).returning();
   [{ id: bina }] = await ctx.db.insert(loyaltyCustomersTable).values({ name: "Bina", phone: "+9779800000002", email: "bina@example.com", totalPoints: 500 } as any).returning();
@@ -156,5 +159,31 @@ describe("an inactive table", () => {
     expect(await ctx.db.select().from(tableSessionsTable).where(eq(tableSessionsTable.tableId, t.id))).toEqual([]);
     await ctx.db.update(cafeTablesTable).set({ isActive: true }).where(eq(cafeTablesTable.id, t.id));
     expect((await call("POST", "/public/session/start", { tableToken: "qr-t9" })).status).toBe(200);
+  });
+});
+
+// migration 041: the level that ends the cycle is a flag, with its points from the row; cancelling the order gives back exactly
+// what was taken off (was a fixed 1000 for level 5)
+describe("the cycle-ending level (migration 041)", () => {
+  it("an edited level 5 takes off its own points and starts cycle 2; a cancelled order gives them back", async () => {
+    const { signToken } = await import("../lib/auth");
+    const [u] = await ctx.db.insert(usersTable).values({ username: "boss", passwordHash: "x", role: "admin" }).returning();
+    const admin = { Authorization: `Bearer ${signToken({ id: u.id, username: "boss", role: "admin", tokenVersion: 0 })}` };
+    const rewards = (await call("GET", "/loyalty/rewards", undefined, admin)).body;
+    const l5 = rewards.find((r: any) => r.level === 5);
+    expect(l5).toMatchObject({ pointsRequired: 1000, resetsCycle: true });
+    expect((await call("PATCH", `/loyalty/rewards/${l5.id}`, { pointsRequired: 900 }, admin)).status).toBe(200);
+    expect((await call("GET", "/public/loyalty/rewards")).body.find((r: any) => r.level === 5)).toMatchObject({ pointsRequired: 900, resetsCycle: true });
+    await ctx.db.update(loyaltyCustomersTable).set({ totalPoints: 950 }).where(eq(loyaltyCustomersTable.id, asha));
+    later(61 * 60_000);
+    const s = (await call("POST", "/public/session/start", { tableToken: "qr-t5" })).body.sessionToken;
+    const v = await signIn(s);
+    const [order] = await ctx.db.insert(ordersTable).values({ tableId, totalAmount: "0", paymentStatus: "pending", orderStatus: "pending" } as any).returning();
+    const r = await call("POST", "/public/loyalty/redeem", { sessionToken: s, loyaltyCustomerId: asha, level: 5, loyaltyToken: v.loyaltyToken });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body).toMatchObject({ remainingPoints: 50, loopNumber: 2, cycleComplete: true, orderId: order.id });
+    expect((await ctx.db.select().from(loyaltyRedemptionsTable).where(eq(loyaltyRedemptionsTable.orderId, order.id)))[0]).toMatchObject({ level: 5, pointsDeducted: 900 });
+    expect((await call("PATCH", `/orders/${order.id}/cancel`, {}, admin)).status).toBe(200);
+    expect((await ctx.db.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, asha)))[0]).toMatchObject({ totalPoints: 950, loopNumber: 1 });
   });
 });

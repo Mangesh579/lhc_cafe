@@ -14,6 +14,7 @@ import { format } from "date-fns";
 import { allCountries } from "country-telephone-data";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useAuth } from "@/contexts/auth";
+import { LoyaltyRewards } from "@/components/LoyaltyRewards";
 
 const COUNTRY_CODES_ADMIN = [
   { dialCode: "977", name: "Nepal", iso2: "np" },
@@ -254,6 +255,7 @@ export default function Loyalty() {
       <Tabs defaultValue="customers" onValueChange={v => v === "log" && loadGlobalLogs()}>
         <TabsList>
           <TabsTrigger value="customers">Customers</TabsTrigger>
+          <TabsTrigger value="rewards">Rewards</TabsTrigger>
           <TabsTrigger value="log">Points & Rewards Log</TabsTrigger>
         </TabsList>
 
@@ -347,6 +349,8 @@ export default function Loyalty() {
         </CardContent>
       </Card>
         </TabsContent>
+
+        <TabsContent value="rewards" className="mt-4"><LoyaltyRewards isAdmin={isAdmin} /></TabsContent>
 
         <TabsContent value="log" className="space-y-4 mt-4">
           <div className="flex gap-2">

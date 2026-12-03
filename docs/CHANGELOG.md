@@ -3468,6 +3468,16 @@ Branch access-gaps. Owner, 2026-12-03: 036 has run; add ready-made bundles that 
 - The owner ran 037_ready_bundles.sql on the server (2026-12-03) and merged access-gaps to main (562ff13).
 - CLAUDE.md: 037 added to the migrations run. HANDOFF.md: moved from "Not yet applied" to the applied list; nothing is waiting.
 
+## 2026-12-03 (aq): loyalty rewards as editable rows (migration 041, not run)
+Owner's decision, 2026-12-03.
+- **Rewards:** the five reward levels were fixed in the code (twice: the API and the QR page). They are now rows (loyalty_rewards): level, name, points needed, reward text, active. Migration 041 seeds them exactly as they were.
+- **The cycle:** "Level 5 takes off 1000 points and starts a new cycle" is now a flag on a level (ends the cycle), with an optional reward text from the second cycle on. The points taken off are those of the level and are stored on the redemption (points_deducted). A cancelled order gives back exactly that (was a fixed 1000). Old level 5 redemptions are set to 1000.
+- **Who edits:** only the admin adds or edits a level (Loyalty > Rewards); none is deleted, a level is made inactive. Each change is in the audit log with what it was and what it became.
+- **Rules:** more points with each active level, at most one level ends the cycle, and it is the highest active level.
+- **Who sees:** everyone with Loyalty or POS sees the list. Staff redeem at the POS as today; the QR page reads the active levels from /api/public/loyalty/rewards.
+- Files: db/migrations/041_loyalty_rewards.sql; schema loyalty.ts; routes/loyalty.ts, routes/public.ts, routes/orders.ts (cancel), lib/access.ts (3 routes; baseline re-recorded, additions only); web components/LoyaltyRewards.tsx, pages/loyalty.tsx, pages/public-order.tsx.
+- Tests: loyaltyRewards.test.ts (5), qrSession.test.ts +1 (an edited level 5 takes off its own points; the cancelled order gives them back). Checked on the local copy: 041 run twice; the Rewards tab as admin (desktop) and supervisor (phone).
+
 ## 2026-12-03 (ap): import reservations from the sheet (migration 040, not run)
 Owner's approval of the plan and answers, 2026-12-03. Admin only (Hotel > Settings).
 - **Reading:** the .xlsx's Confirmed tab, header on row 3, data from row 167 (both can be changed). Columns are found by their header text; the dry run shows which header it used for each field.

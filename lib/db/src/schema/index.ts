@@ -27,7 +27,7 @@ export { tableSessionsTable } from "./tables";
 export { bestsellerCacheTable } from "./bestseller-cache";
 export { staffShiftsTable, attendancePunchesTable, attendanceCommentsTable } from "./staff";
 export { loyaltyEmailVerificationsTable } from "./loyalty-verification";
-export { loyaltyCustomersTable, loyaltyRedemptionsTable } from "./loyalty";
+export { loyaltyCustomersTable, loyaltyRedemptionsTable, loyaltyRewardsTable } from "./loyalty";
 export { tableRequestsTable } from "./table-requests";
 export { loyaltyPointLogsTable } from "./loyalty-point-logs";
 export { orderCorrectionsTable } from "./order-corrections";

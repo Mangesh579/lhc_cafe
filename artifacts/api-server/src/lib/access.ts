@@ -157,6 +157,8 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /loyalty/customers/:id/point-logs": v("loyalty", "pos", "order_log", "receivables"), "GET /loyalty/point-logs": v("loyalty", "pos", "order_log", "receivables"), "GET /loyalty/redemption-logs": v("loyalty", "pos", "order_log", "receivables"),
   "POST /loyalty/customers/:id/archive": e("customer_records"), "POST /loyalty/customers/:id/unarchive": e("customer_records"), "POST /loyalty/customers/:id/promote": e("customer_records"), "DELETE /loyalty/customers/:id": e("customer_records"),
   "POST /loyalty/customers/:id/points": "fixed",
+  // migration 041: the reward levels; seen with Loyalty or POS (redeeming at the till), edited by the admin only
+  "GET /loyalty/rewards": v("loyalty", "pos"), "POST /loyalty/rewards": "fixed", "PATCH /loyalty/rewards/:id": "fixed",
   "GET /school/courses": v("school"), "GET /school/batches": v("school"), "GET /school/enrolments": v("school"), "GET /school/enrolments/:id": v("school"), "GET /school/credit-notes": v("school"), "GET /school/refunds": v("school"),
   "POST /school/enrolments": e("school"),
   "POST /school/courses": e("school_setup"), "PATCH /school/courses/:id": e("school_setup"), "POST /school/batches": e("school_setup"), "PATCH /school/batches/:id": e("school_setup"), "POST /school/enrolments/:id/complete": e("school_setup"),

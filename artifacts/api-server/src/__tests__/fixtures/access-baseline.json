@@ -711,6 +711,11 @@
   "reception",
   "housekeeping"
  ],
+ "GET /loyalty/rewards": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
  "GET /menu-categories": [
   "reception",
   "housekeeping"
@@ -1642,6 +1647,15 @@
  ],
  "PATCH /loyalty/customers/:id": [
   "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /loyalty/rewards/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
   "reception",
   "housekeeping"
  ],
@@ -2579,6 +2593,15 @@
  ],
  "POST /loyalty/customers/:id/unarchive": [
   "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /loyalty/rewards": [
+  "accountant",
+  "supervisor",
   "staff",
   "head_chef",
   "head_barista",

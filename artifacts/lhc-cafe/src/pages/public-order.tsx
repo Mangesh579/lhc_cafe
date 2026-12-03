@@ -523,13 +523,12 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
     return null;
   };
 
-  const LOYALTY_TIERS = [
-    { level: 1, pointsRequired: 100,  reward: "Free Classic Coffee or Bakery Item" },
-    { level: 2, pointsRequired: 250,  reward: "Free Premium Drink + Extra Topping" },
-    { level: 3, pointsRequired: 450,  reward: "Café Break Combo (drink + pastry/cake)" },
-    { level: 4, pointsRequired: 700,  reward: "Free Heavy Main Item (coming soon with food menu)" },
-    { level: 5, pointsRequired: 1000, reward: "VIP Platter + LHC Café Mug to take home" },
-  ];
+  // migration 041: the reward levels come from the admin's list (Loyalty > Rewards), active ones only
+  type Tier = { level: number; name: string; pointsRequired: number; reward: string; repeatReward: string | null; resetsCycle: boolean };
+  const [LOYALTY_TIERS, setTiers] = useState<Tier[]>([]);
+  useEffect(() => {
+    fetch(`${API_BASE}/api/public/loyalty/rewards`, { cache: "no-store" }).then(r => (r.ok ? r.json() : [])).then(setTiers).catch(() => setTiers([]));
+  }, []);
 
   const [redeemedLevels, setRedeemedLevels] = useState<number[]>([]);
   // Monthly accounts were retired on 2026-11-24: no "my monthly account" panel and no "charge to my account".
@@ -1023,7 +1022,7 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
               <div>
                 <div style={{ display:"flex", justifyContent:"space-between", marginBottom:8 }}>
                   <span style={{ fontFamily:SANS, fontSize:11, color:"rgba(245,238,225,0.4)" }}>Loop {loyaltyVerifiedCustomer.loopNumber ?? 1}</span>
-                  {nextTier && <span style={{ fontFamily:SANS, fontSize:11, color:WARN }}>{nextTier.pointsRequired - pts} pts to Level {nextTier.level}</span>}
+                  {nextTier && <span style={{ fontFamily:SANS, fontSize:11, color:WARN }}>{nextTier.pointsRequired - pts} pts to {nextTier.name}</span>}
                 </div>
                 <div style={{ height:6, background:SURFACE_2, borderRadius:10, overflow:"hidden" }}>
                   <div style={{ height:"100%", width:`${pct}%`, background:WARN, transition:`width ${DUR}` }} />
@@ -1037,18 +1036,18 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
             {LOYALTY_TIERS.map(tier => {
               const unlocked = loyaltyVerifiedCustomer.totalPoints >= tier.pointsRequired;
               const redeemed = redeemedLevels.includes(tier.level);
-              const isLoop2Plus = (loyaltyVerifiedCustomer.loopNumber ?? 1) >= 2 && tier.level === 5;
+              const isLoop2Plus = (loyaltyVerifiedCustomer.loopNumber ?? 1) >= 2 && tier.resetsCycle && !!tier.repeatReward;
               return (
                 <div key={tier.level} style={{ padding:"14px 16px", background: SURFACE, border:`1px solid ${redeemed ? "#8FAE6E" : unlocked ? WARN : BORDER}`, borderRadius:12, display:"flex", alignItems:"flex-start", justifyContent:"space-between", gap:12 }}>
                   <div style={{ flex:1, minWidth:0 }}>
                     <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:6 }}>
                       <span style={{ fontFamily:SANS, fontSize:10, fontWeight:700, color: redeemed ? "#8FAE6E" : unlocked ? WARN : "rgba(245,238,225,0.3)", background:SURFACE_2, padding:"3px 8px", borderRadius:10 }}>
-                        LV {tier.level} · {tier.pointsRequired} pts
+                        {tier.name} · {tier.pointsRequired} pts
                       </span>
                       {redeemed && <span style={{ fontSize:12 }}>✓</span>}
                     </div>
                     <p style={{ fontFamily:SERIF, fontSize:15, color: redeemed ? "rgba(143,174,110,0.8)" : unlocked ? TEXT : "rgba(245,238,225,0.3)", lineHeight:1.4 }}>
-                      {isLoop2Plus ? "Free Coffee for a Month (1/day) or Secret Tasting Session for 2" : tier.reward}
+                      {isLoop2Plus ? tier.repeatReward : tier.reward}
                     </p>
                   </div>
                   {unlocked && !redeemed && (

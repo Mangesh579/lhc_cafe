@@ -10,7 +10,7 @@ import { applyPrepWaste } from "../lib/prepWaste";
 import { claimOrderRequest, completeOrderRequest } from "../lib/idempotency";
 import { itemCostFields } from "../lib/costing";
 import { loyaltyCustomersTable as qrCustomersTable } from "@workspace/db";
-import { promoteGuest } from "./loyalty";
+import { promoteGuest, loyaltyRewards } from "./loyalty";
 import { expandRecipeLines } from "../lib/ingredientUsage";
 import { Resend } from "resend";
 import { signQrLoyalty, verifyQrLoyalty } from "../lib/auth";
@@ -27,13 +27,7 @@ const router = Router();
 // Step 10 H4: a room's busy dates for one platform, by secret link (no names, phones or prices)
 router.get("/ical/:token/:file", icalExportRateLimiter, (req, res, next) => { icalExport(req, res).catch(next); });
 
-const LOYALTY_TIERS = [
-  { level: 1, pointsRequired: 100,  reward: "Free Classic Coffee (Espresso/Americano) or Bakery Item (Cookie/Croissant)" },
-  { level: 2, pointsRequired: 250,  reward: "Free Premium Drink (Latte, Frappé, or Mocktail) + Free Extra Syrup/Topping" },
-  { level: 3, pointsRequired: 450,  reward: "Café Break Combo — Any standard beverage + any pastry or slice of cake" },
-  { level: 4, pointsRequired: 700,  reward: "Free Heavy Main Item — Sandwich, Burger, or Pasta (available when food menu launches)" },
-  { level: 5, pointsRequired: 1000, reward: "VIP Platter + Customized LHC Café Mug to take home (Loop 2+: Free Coffee for a Month or Secret Tasting Session)" },
-] as const;
+// Migration 041: the reward levels are rows the admin edits (loyalty_rewards, read with loyaltyRewards); they were fixed here
 
 // Only requests originating from the cafe's own Wi-Fi (static IP) may
 // start, validate, or use a table session. This is the actual physical
@@ -738,6 +732,11 @@ router.post("/loyalty/register", requireCafeWifi, publicOrderRateLimiter, async 
   }
 });
 
+// GET /api/public/loyalty/rewards: the active reward levels for the QR page (no customer data)
+router.get("/loyalty/rewards", requireCafeWifi, publicOrderRateLimiter, async (_req, res): Promise<void> => {
+  res.json((await loyaltyRewards(true)).map(r => ({ level: r.level, name: r.name, pointsRequired: r.pointsRequired, reward: r.reward, repeatReward: r.repeatReward, resetsCycle: r.resetsCycle })));
+});
+
 // POST /api/public/loyalty/redeem
 router.post("/loyalty/redeem", requireCafeWifi, publicOrderRateLimiter, async (req, res): Promise<void> => {
   try {
@@ -753,7 +752,7 @@ router.post("/loyalty/redeem", requireCafeWifi, publicOrderRateLimiter, async (r
       return;
     }
 
-    const tier = LOYALTY_TIERS.find(t => t.level === level);
+    const tier = (await loyaltyRewards(true)).find(t => t.level === Number(level));
     if (!tier) { res.status(400).json({ error: "Invalid reward level" }); return; }
 
     // the points belong to the member who verified the email code on this phone (not any customer id sent in)
@@ -802,10 +801,10 @@ router.post("/loyalty/redeem", requireCafeWifi, publicOrderRateLimiter, async (r
     }
 
     // Build the reward note
-    const isLoop2Plus = customer.loopNumber >= 2 && level === 5;
+    const isLoop2Plus = customer.loopNumber >= 2 && tier.resetsCycle && !!tier.repeatReward;
     const rewardNote = isLoop2Plus
-      ? `🏆 LEGACY REWARD (Loop ${customer.loopNumber}): Free Coffee for a Month (1/day) OR Secret Off-Menu Tasting Session for 2 — ask your server to apply`
-      : `🎁 Loyalty Reward Level ${level}: ${tier.reward} — please ask your server`;
+      ? `🏆 LEGACY REWARD (Loop ${customer.loopNumber}): ${tier.repeatReward} — ask your server to apply`
+      : `🎁 Loyalty Reward ${tier.name}: ${tier.reward} — please ask your server`;
 
     // Append to order notes
     const updatedNotes = [order.notes, rewardNote].filter(Boolean).join(" | ");
@@ -822,12 +821,13 @@ router.post("/loyalty/redeem", requireCafeWifi, publicOrderRateLimiter, async (r
       level,
       loopNumber: customer.loopNumber,
       orderId: order.id,
+      pointsDeducted: tier.resetsCycle ? tier.pointsRequired : null,
     }).returning();
 
-    // If Level 5: deduct 1000 points and increment loop
+    // The level that ends the cycle (was level 5, 1000 points): takes off its points and starts a new cycle
     let updatedCustomer = customer;
-    if (level === 5) {
-      const newPoints = Math.max(0, customer.totalPoints - 1000);
+    if (tier.resetsCycle) {
+      const newPoints = Math.max(0, customer.totalPoints - tier.pointsRequired);
       const [updated] = await db.update(loyaltyCustomersTable)
         .set({
           totalPoints: newPoints,
@@ -845,7 +845,7 @@ router.post("/loyalty/redeem", requireCafeWifi, publicOrderRateLimiter, async (r
       reward: rewardNote,
       remainingPoints: updatedCustomer.totalPoints,
       loopNumber: updatedCustomer.loopNumber,
-      cycleComplete: level === 5,
+      cycleComplete: tier.resetsCycle,
     });
   } catch (err) {
     console.error(err);
