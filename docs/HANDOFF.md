@@ -329,7 +329,7 @@
 - **Hotel H1 (step 10, docs/specs/step10-hotel.md v2):**
   - USD shows an NPR estimate until invoiced (H2a freezes the rate on the invoice).
   - **Housekeeping:** it tracks rooms with a hotel_rooms row. All 12 get one from 032; a room table added later joins when the admin sets its type.
-  - **Calendar:** no drag-and-drop (Move and Change dates buttons instead). iCal sync is H4 (built 2026-12-03, migration 038 not run yet; spec v4 section 10a).
+  - **Calendar:** no drag-and-drop (Move and Change dates buttons instead). iCal sync is H4 (built 2026-12-03, migration 038 run by the owner 2026-12-03; spec v4 section 10a).
   - **The NRB rate:** fetched by the API process (refill of 7 days at start-up, hourly until today's is stored). If the PC has no internet, the accountant enters the rate by hand.
   - **The calendar on a phone** scrolls sideways with the room column fixed. Not checked in a browser yet.
 - **Removing items (031):** refused on a bill that already has a discount or loyalty reward (the discount was worked out on the old items); remove items before giving the discount, or the admin cancels the KOT. A made item's waste uses the ingredient cost per unit on the posting day.
