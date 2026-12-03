@@ -17,7 +17,9 @@ type Bundle = { id: number; name: string; description: string | null; builtIn: b
 type RoleInfo = { label: string; bundleIds: number[]; access: Record<string, { view: boolean; edit: boolean }>; source: Record<string, string[]>; confined: string[] | null;
   recommendations: { area: string; level: "view" | "edit"; forArea: string; page: string; routes: string[]; label: string; forLabel: string }[]; warnings: string[] };
 type Data = { areas: Area[]; bundles: Bundle[]; roles: Record<string, RoleInfo>; fixed: string[]; perRole: number };
-type Preview = { title: string; lines: string[]; warnings: string[]; run: (confirm: boolean) => Promise<unknown> };
+type RoleAccess = { role: string; label: string; areas: { area: string; label: string; before: string; after: string }[] };
+type Preview = { title: string; lines: string[]; warnings: string[]; reason: string | null; roleAccess?: RoleAccess; run: (confirm: boolean) => Promise<unknown> };
+const LEVEL: Record<string, string> = { edit: "Edit", view: "View", none: "—" };
 const SELECT = "h-10 w-full rounded-md border border-input bg-background px-2 text-sm";
 const levelWord = (x?: { view: boolean; edit: boolean }) => (x?.edit ? "Edit" : x?.view ? "View" : "—");
 
@@ -48,7 +50,7 @@ export function PageAccess() {
     try {
       const p = await apiJson(path, method, { ...body, preview: true });
       setConfirmSod(false);
-      setPreview({ title, lines: p.lines ?? [], warnings: p.warnings ?? [], run: (confirm: boolean) => apiJson(path, method, { ...body, confirmWarnings: confirm }) });
+      setPreview({ title, lines: p.lines ?? [], warnings: p.warnings ?? [], reason: p.reason ?? null, roleAccess: p.roleAccess, run: (confirm: boolean) => apiJson(path, method, { ...body, confirmWarnings: confirm }) });
     } catch (e: any) { fail(e); }
   };
   const runPreview = async () => {
@@ -57,14 +59,9 @@ export function PageAccess() {
     try { await preview.run(confirmSod); toast({ title: "Saved", description: "It applies on each user's next action." }); setPreview(null); setDraftIds(null); setEditing(null); setVersions(null); await load(); }
     catch (e: any) { fail(e); } finally { setBusy(false); }
   };
-  const addRecommended = async (area: string, level: string) => {
-    try { await apiJson(`/auth/roles/${role}/add-area`, "POST", { area, level }); toast({ title: `Added to ${r.label} (extra)` }); await load(); }
-    catch (e: any) {
-      if (e?.warnings?.length && confirm(`Separation of duties:\n${e.warnings.join("\n")}\n\nAdd anyway? (It is written to the audit log.)`)) {
-        try { await apiJson(`/auth/roles/${role}/add-area`, "POST", { area, level, confirmWarnings: true }); await load(); } catch (e2) { fail(e2); }
-      } else if (!e?.warnings) fail(e);
-    }
-  };
+  // a suggestion goes into the role's "(extra)" bundle: the same preview as any other change
+  const addRecommended = (area: string, level: string, label: string) =>
+    withPreview(`Add ${label} (${level}) to ${r.label}`, `/auth/roles/${role}/add-area`, "POST", { area, level });
   const openBundle = async (b: Bundle | null) => {
     setVersions(null);
     setEditing(b ? { id: b.id, name: b.name, description: b.description ?? "", areas: { ...b.areas }, builtIn: b.builtIn } : { id: null, name: "", description: "", areas: {}, builtIn: false });
@@ -119,7 +116,7 @@ export function PageAccess() {
           <p className="text-xs text-muted-foreground">Screens {r.label} already has offer more with these (e.g. taking a payment, credit terms). Each screen works without them: the extra buttons stay hidden. Add one only if {r.label} should do that job.</p>
           <ul className="divide-y">{r.recommendations.map(x => <li key={`${x.area}-${x.level}-${x.forArea}`} className="py-2 flex flex-wrap items-center gap-2 text-sm">
             <span className="flex-1 min-w-[12rem]"><strong>{x.label}</strong> ({x.level}) <span className="text-muted-foreground">— unlocks more on {x.forLabel} ({x.page})</span></span>
-            <Button size="sm" variant="outline" onClick={() => addRecommended(x.area, x.level)}>Add</Button></li>)}</ul>
+            <Button size="sm" variant="outline" onClick={() => addRecommended(x.area, x.level, x.label)}>Add</Button></li>)}</ul>
         </CardContent></Card>}
         {r.warnings.length > 0 && <Card className="border-red-300"><CardContent className="p-4 space-y-1"><p className="font-semibold text-sm">Separation of duties</p>
           <ul className="list-disc pl-5 text-sm">{r.warnings.map(w => <li key={w}>{w}</li>)}</ul></CardContent></Card>}
@@ -183,7 +180,13 @@ export function PageAccess() {
         <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
           <DialogHeader><DialogTitle>{preview?.title}: what changes</DialogTitle></DialogHeader>
           {preview && <div className="space-y-3 text-sm">
-            {preview.lines.length ? <ul className="list-disc pl-5 space-y-0.5">{preview.lines.map(l => <li key={l}>{l}</li>)}</ul> : <p className="text-muted-foreground">No role's access changes.</p>}
+            {preview.lines.length ? <ul className="list-disc pl-5 space-y-0.5">{preview.lines.map(l => <li key={l}>{l}</li>)}</ul> : <p className="text-muted-foreground">No role's access changes.{preview.reason ? ` ${preview.reason}` : ""}</p>}
+            {preview.roleAccess && <div className="rounded-md border">
+              <p className="px-3 pt-2 pb-1 font-semibold">{preview.roleAccess.label}: all access, before and after</p>
+              <table className="w-full text-sm"><thead><tr className="text-xs text-muted-foreground text-left"><th className="px-3 py-1 font-medium">Area</th><th className="px-2 py-1 font-medium">Before</th><th className="px-3 py-1 font-medium">After</th></tr></thead>
+                <tbody>{preview.roleAccess.areas.map(x => <tr key={x.area} className={`border-t ${x.before !== x.after ? "bg-amber-50 dark:bg-amber-950/30 font-medium" : ""}`}>
+                  <td className="px-3 py-1">{x.label}</td><td className="px-2 py-1">{LEVEL[x.before]}</td><td className="px-3 py-1">{LEVEL[x.after]}{x.before !== x.after && <span className="sr-only"> (changed)</span>}</td></tr>)}
+                  {!preview.roleAccess.areas.length && <tr><td colSpan={3} className="px-3 py-2 text-muted-foreground">No access before or after.</td></tr>}</tbody></table></div>}
             {preview.warnings.length > 0 && <div className="rounded-md border border-red-300 p-3 space-y-2">
               <p className="font-semibold">Separation of duties</p><ul className="list-disc pl-5">{preview.warnings.map(w => <li key={w}>{w}</li>)}</ul>
               <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={confirmSod} onChange={e => setConfirmSod(e.target.checked)} /> I understand; save anyway (written to the audit log).</label></div>}
