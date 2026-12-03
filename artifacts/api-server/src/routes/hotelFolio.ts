@@ -10,7 +10,7 @@ import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { nepalDay } from "../lib/ledgerData";
 import { nextVoucherNumber } from "../lib/fiscal";
 import { HotelError, uniqueViolation, resEvent } from "../lib/hotel";
-import { folioOf, issueInvoice, invoiceView, createCreditNote, logPrint, lockRes, sulimha, r2, fmt, PLATFORM_MODES } from "../lib/hotelFolio";
+import { folioOf, issueInvoice, invoiceView, prefetchInvoiceRate, createCreditNote, logPrint, lockRes, sulimha, r2, fmt, PLATFORM_MODES } from "../lib/hotelFolio";
 import { invoicePdf, creditNotePdf, receiptPdf, statementPdf } from "../lib/hotelDocs";
 
 const router = Router();
@@ -189,6 +189,7 @@ router.post("/hotel/payments/:id/void", authenticate, async (req: AuthRequest, r
 // ── invoices and credit notes ──
 router.post("/hotel/reservations/:id/invoice", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => {
+    await prefetchInvoiceRate(db, idOf(req.params.id), today()); // any network call before the row lock (fix pack 2026-12-03)
     const id = await db.transaction(async (tx) => {
       const invId = await issueInvoice(tx, idOf(req.params.id), req.body ?? {}, userOf(req), today());
       const [inv] = await tx.select().from(hotelInvoicesTable).where(eq(hotelInvoicesTable.id, invId));
@@ -214,48 +215,49 @@ router.post("/hotel/invoices/:id/credit-notes", authenticate, async (req: AuthRe
 });
 
 // ── prints: the first is the original (copy 0); a reprint is the admin's, with a reason ──
+// fix pack 2026-12-03: each print builds its PDF inside the transaction that logs it, so a PDF that fails to build rolls
+// the print log back (the copy number is not used up)
 router.post("/hotel/invoices/:id/print", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await sendPdf(res, async () => {
     const id = idOf(req.params.id);
-    const copyNo = await db.transaction(async (tx) => {
+    return db.transaction(async (tx) => {
       const [inv] = await tx.select({ id: hotelInvoicesTable.id }).from(hotelInvoicesTable).where(eq(hotelInvoicesTable.id, id)).for("update");
       if (!inv) throw new HotelError(404, "Invoice not found.");
-      return logPrint(tx, "invoice", id, roleOf(req), userOf(req), clean(req.body?.reason, 300));
+      const copyNo = await logPrint(tx, "invoice", id, roleOf(req), userOf(req), clean(req.body?.reason, 300));
+      const view = await invoiceView(tx, id);
+      return { pdf: await invoicePdf(view, copyNo, userOf(req)), name: view.invoiceNo };
     });
-    const inv = await invoiceView(db, id);
-    return { pdf: await invoicePdf(inv, copyNo, userOf(req)), name: inv.invoiceNo };
   });
 });
 
 router.post("/hotel/credit-notes/:id/print", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await sendPdf(res, async () => {
     const id = idOf(req.params.id);
-    const copyNo = await db.transaction(async (tx) => {
+    return db.transaction(async (tx) => {
       const [n] = await tx.select({ id: hotelCreditNotesTable.id }).from(hotelCreditNotesTable).where(eq(hotelCreditNotesTable.id, id)).for("update");
       if (!n) throw new HotelError(404, "Credit note not found.");
-      return logPrint(tx, "credit_note", id, roleOf(req), userOf(req), clean(req.body?.reason, 300));
+      const copyNo = await logPrint(tx, "credit_note", id, roleOf(req), userOf(req), clean(req.body?.reason, 300));
+      const [note] = await tx.select().from(hotelCreditNotesTable).where(eq(hotelCreditNotesTable.id, id));
+      const inv = await invoiceView(tx, note.invoiceId);
+      const lines = (await tx.select({ c: hotelCreditNoteLinesTable, description: hotelInvoiceLinesTable.description, invoiced: hotelInvoiceLinesTable.amount }).from(hotelCreditNoteLinesTable)
+        .innerJoin(hotelInvoiceLinesTable, eq(hotelInvoiceLinesTable.id, hotelCreditNoteLinesTable.invoiceLineId)).where(eq(hotelCreditNoteLinesTable.noteId, id)).orderBy(asc(hotelCreditNoteLinesTable.id)))
+        .map(x => ({ description: x.description, invoiced: Number(x.invoiced), amount: Number(x.c.amount) }));
+      return { pdf: await creditNotePdf(note, inv, lines, copyNo, userOf(req)), name: note.noteNo };
     });
-    const [note] = await db.select().from(hotelCreditNotesTable).where(eq(hotelCreditNotesTable.id, id));
-    const inv = await invoiceView(db, note.invoiceId);
-    const lines = (await db.select({ c: hotelCreditNoteLinesTable, description: hotelInvoiceLinesTable.description, invoiced: hotelInvoiceLinesTable.amount }).from(hotelCreditNoteLinesTable)
-      .innerJoin(hotelInvoiceLinesTable, eq(hotelInvoiceLinesTable.id, hotelCreditNoteLinesTable.invoiceLineId)).where(eq(hotelCreditNoteLinesTable.noteId, id)).orderBy(asc(hotelCreditNoteLinesTable.id)))
-      .map(x => ({ description: x.description, invoiced: Number(x.invoiced), amount: Number(x.c.amount) }));
-    return { pdf: await creditNotePdf(note, inv, lines, copyNo, userOf(req)), name: note.noteNo };
   });
 });
 
 router.post("/hotel/payments/:id/print", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await sendPdf(res, async () => {
     const id = idOf(req.params.id);
-    const copyNo = await db.transaction(async (tx) => {
-      const [p] = await tx.select({ id: hotelPaymentsTable.id, receiptNo: hotelPaymentsTable.receiptNo }).from(hotelPaymentsTable).where(eq(hotelPaymentsTable.id, id)).for("update");
+    return db.transaction(async (tx) => {
+      const [p] = await tx.select().from(hotelPaymentsTable).where(eq(hotelPaymentsTable.id, id)).for("update");
       if (!p) throw new HotelError(404, "Payment not found.");
       if (!p.receiptNo) throw new HotelError(400, "Only a deposit or a payment received by Sulimha has a receipt.");
-      return logPrint(tx, "receipt", id, roleOf(req), userOf(req), clean(req.body?.reason, 300));
+      const copyNo = await logPrint(tx, "receipt", id, roleOf(req), userOf(req), clean(req.body?.reason, 300));
+      const f = await folioOf(tx, p.reservationId);
+      return { pdf: await receiptPdf(p, await sulimha(tx), f.guestName ?? "Guest", f.room, copyNo, userOf(req)), name: p.receiptNo! };
     });
-    const [p] = await db.select().from(hotelPaymentsTable).where(eq(hotelPaymentsTable.id, id));
-    const f = await folioOf(db, p.reservationId);
-    return { pdf: await receiptPdf(p, await sulimha(db), f.guestName ?? "Guest", f.room, copyNo, userOf(req)), name: p.receiptNo! };
   });
 });
 
@@ -263,9 +265,12 @@ router.post("/hotel/payments/:id/print", authenticate, async (req: AuthRequest, 
 router.post("/hotel/reservations/:id/statement", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await sendPdf(res, async () => {
     const id = idOf(req.params.id);
-    await db.transaction(async (tx) => { await lockRes(tx, id); await logPrint(tx, "statement", id, roleOf(req), userOf(req), null); });
-    const f = await folioOf(db, id, { today: today() });
-    return { pdf: await statementPdf(f, await sulimha(db), 0, userOf(req)), name: `Statement-${id}` };
+    return db.transaction(async (tx) => {
+      await lockRes(tx, id);
+      await logPrint(tx, "statement", id, roleOf(req), userOf(req), null);
+      const f = await folioOf(tx, id, { today: today() });
+      return { pdf: await statementPdf(f, await sulimha(tx), 0, userOf(req)), name: `Statement-${id}` };
+    });
   });
 });
 

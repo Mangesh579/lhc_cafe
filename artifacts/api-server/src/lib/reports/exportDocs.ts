@@ -536,9 +536,11 @@ async function hotelPaymentsDoc(q: Record<string, any>): Promise<ReportDoc> {
   const range = irdRange(q);
   const r = await hotelPayments(range.from, range.to);
   const rows: XRow[] = [...r.lines.map(l => ({ cells: { date: l.dayBs, ad: l.day, receipt: l.receiptNo ?? "", kind: l.kind, mode: l.mode, guest: nameCell(l.guest, "customer", null), booking: `#${l.reservationId}`, amount: l.amount, status: l.status, note: l.note } })),
-    ...r.byMode.map(m => ({ style: "subtotal" as const, cells: { date: "By mode", mode: m.mode, amount: m.amount } })), { style: "total" as const, cells: { date: "Total", amount: r.total } }];
+    ...r.byMode.map(m => ({ style: "subtotal" as const, cells: { date: m.platform ? "Owed by platform" : "Received, by mode", mode: m.mode, amount: m.amount } })),
+    { style: "total" as const, cells: { date: "Received by Sulimha", amount: r.receivedTotal } }, { style: "total" as const, cells: { date: "Owed by platforms", amount: r.platformTotal } },
+    ...(r.keptTotal ? [{ style: "subtotal" as const, cells: { date: "Deposits kept (not in the totals)", amount: r.keptTotal } }] : [])];
   return { ...irdBase("Sulimha Durbar: Payments by mode", "SulimhaPayments", r, rows.length), business: await sulimhaHeader(),
-    extraLines: ["Deposits and payments received (SD-RC- receipts), the platforms' shares (OTA collect, agency credit), refunds (negative) and kept deposits (not in the totals). A void line is shown and not counted."],
+    extraLines: ["Received by Sulimha: deposits and payments it took (SD-RC- receipts) less refunds. Owed by platforms: the OTA collect and agency credit shares, money the platforms still owe Sulimha, never money in hand. Kept deposits are listed and in neither total. A void line is shown and not counted."],
     sections: [{ title: "Payments", rows, columns: [{ key: "date", label: "Date (BS)", type: "text", width: 11 }, { key: "ad", label: "Date (AD)", type: "date", width: 11 }, { key: "receipt", label: "Receipt", type: "text", width: 18 },
       { key: "kind", label: "Kind", type: "text", width: 9 }, { key: "mode", label: "Mode", type: "text", width: 26 }, { key: "guest", label: "Guest", type: "text", width: 20 }, { key: "booking", label: "Booking", type: "text", width: 8 },
       { key: "amount", label: "Amount", type: "money" }, { key: "status", label: "State", type: "text", width: 14 }, { key: "note", label: "Reason / reference", type: "text", width: 22 }] }] };
@@ -548,13 +550,13 @@ async function hotelDepositsDoc(_q: Record<string, any>): Promise<ReportDoc> {
   const { nepalDay } = await import("../ledgerData");
   const day = nepalDay(new Date());
   const r = await hotelDepositsHeld();
-  const rows: XRow[] = [...r.lines.map(l => ({ cells: { booking: `#${l.reservationId}`, guest: nameCell(l.guest, "customer", null), room: l.room ?? "", arrival: l.arrival, status: l.status.replace(/_/g, " "), paid: l.paid, invoiced: l.invoiced, held: l.held } })),
+  const rows: XRow[] = [...r.lines.map(l => ({ cells: { booking: `#${l.reservationId}`, guest: nameCell(l.guest, "customer", null), room: l.room ?? "", arrival: l.arrival, status: l.status.replace(/_/g, " "), paid: l.paid, platform: l.platform, invoiced: l.invoiced, held: l.held } })),
     { style: "total" as const, cells: { booking: "Total", held: r.total } }];
   return { title: "Sulimha Durbar: Deposits held", fileReport: "SulimhaDepositsHeld", filePeriod: bsCompact(day), periodText: `As at ${bsWithAd(day)}`, postedText: "From the payments and invoices as recorded (no ledger)", warning: null,
     orientation: "landscape", zero: "dash", pdfRows: rows.length, signature: true, business: await sulimhaHeader(),
     extraLines: ["Money received for a booking beyond what its invoices still ask for: deposits before check-in, and cancelled bookings' deposits not yet refunded or kept."],
     sections: [{ title: "Deposits held", rows, columns: [{ key: "booking", label: "Booking", type: "text", width: 9 }, { key: "guest", label: "Guest", type: "text", width: 24 }, { key: "room", label: "Room", type: "text", width: 8 },
-      { key: "arrival", label: "Arrival", type: "date", width: 11 }, { key: "status", label: "State", type: "text", width: 12 }, { key: "paid", label: "Received", type: "money" }, { key: "invoiced", label: "Invoiced", type: "money" }, { key: "held", label: "Held", type: "money" }] }] };
+      { key: "arrival", label: "Arrival", type: "date", width: 11 }, { key: "status", label: "State", type: "text", width: 12 }, { key: "paid", label: "Received", type: "money" }, { key: "platform", label: "Platform owes", type: "money" }, { key: "invoiced", label: "Invoiced", type: "money" }, { key: "held", label: "Held", type: "money" }] }] };
 }
 
 export const EXPORTS: Record<string, (q: Record<string, any>) => Promise<ReportDoc>> = {

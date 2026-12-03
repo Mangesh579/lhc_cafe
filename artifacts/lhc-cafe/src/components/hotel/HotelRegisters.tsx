@@ -9,16 +9,17 @@ import { amt, DownloadButtons } from "@/components/reports/common";
 const th = "px-3 py-1.5 text-left", thr = "px-3 py-1.5 text-right", td = "px-3 py-1.5", tdr = "px-3 py-1.5 text-right tabular-nums";
 const today = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
 
+// The data is kept with the address it came from: right after switching tabs, the old tab's data is never drawn with the
+// new tab's table (fix 2026-12-03: "Payments by mode" drew the sales register's data, found no byMode list and blanked the page)
 function useLoad(path: string | null) {
-  const [r, setR] = useState<any>(null);
-  const [err, setErr] = useState("");
+  const [got, setGot] = useState<{ path: string; data: any } | null>(null);
+  const [err, setErr] = useState<{ path: string; text: string } | null>(null);
   useEffect(() => {
     if (!path) return;
-    setR(null); setErr("");
-    const t = setTimeout(() => apiJson(path).then(setR).catch((e: any) => setErr(e?.error ?? "Could not load the register")), 250);
+    const t = setTimeout(() => apiJson(path).then(data => setGot({ path, data })).catch((e: any) => setErr({ path, text: e?.error ?? "Could not load the register" })), 250);
     return () => clearTimeout(t);
   }, [path]);
-  return { r, err };
+  return { r: got && got.path === path ? got.data : null, err: err && err.path === path ? err.text : "" };
 }
 
 export function HotelRegisters() {
@@ -60,17 +61,19 @@ export function HotelRegisters() {
             {r.lines.length === 0 && <tr><td colSpan={7} className="px-3 py-3 text-xs text-muted-foreground">No payment in these dates.</td></tr>}
             {r.lines.map((l: any, i: number) => <tr key={i} className={l.status ? "opacity-60" : ""}><td className={td}>{l.dayBs}<span className="block text-xs text-muted-foreground">{l.day}</span></td><td className={td}>{l.receiptNo ?? "—"}</td>
               <td className={td}>{l.kind}</td><td className={`${td} text-xs`}>{l.mode}</td><td className={td}>{l.guest} <span className="text-xs text-muted-foreground">#{l.reservationId}</span></td><td className={tdr}>{amt(l.amount)}</td><td className={`${td} text-xs`}>{l.status || l.note}</td></tr>)}
-            {r.byMode.map((m: any) => <tr key={m.mode} className="bg-muted/30"><td className={td} colSpan={3}>By mode</td><td className={`${td} text-xs`} colSpan={2}>{m.mode}</td><td className={tdr}>{amt(m.amount)}</td><td /></tr>)}
-            <tr className="font-semibold border-t-2"><td className={td} colSpan={5}>Total (without void lines and kept deposits)</td><td className={tdr}>{amt(r.total)}</td><td /></tr>
+            {(r.byMode ?? []).map((m: any) => <tr key={m.mode} className="bg-muted/30"><td className={td} colSpan={3}>{m.platform ? "Owed by platform" : "Received, by mode"}</td><td className={`${td} text-xs`} colSpan={2}>{m.mode}</td><td className={tdr}>{amt(m.amount)}</td><td /></tr>)}
+            <tr className="font-semibold border-t-2"><td className={td} colSpan={5}>Received by Sulimha <span className="font-normal text-xs text-muted-foreground">(receipts less refunds)</span></td><td className={tdr}>{amt(r.receivedTotal)}</td><td /></tr>
+            <tr className="font-semibold"><td className={td} colSpan={5}>Owed by platforms <span className="font-normal text-xs text-muted-foreground">(OTA collect, agency credit: not money in hand)</span></td><td className={tdr}>{amt(r.platformTotal)}</td><td /></tr>
+            {r.keptTotal ? <tr><td className={`${td} text-xs text-muted-foreground`} colSpan={5}>Deposits kept (listed above, in neither total)</td><td className={tdr}>{amt(r.keptTotal)}</td><td /></tr> : null}
           </tbody></table></CardContent></Card>}
       {r && view === "deposits" && <Card><CardContent className="p-0 overflow-x-auto">
         <table className="w-full text-sm min-w-[640px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr>
-          <th className={th}>Booking</th><th className={th}>Guest</th><th className={th}>Room</th><th className={th}>Arrival</th><th className={th}>State</th><th className={thr}>Received</th><th className={thr}>Invoiced</th><th className={thr}>Held</th></tr></thead>
+          <th className={th}>Booking</th><th className={th}>Guest</th><th className={th}>Room</th><th className={th}>Arrival</th><th className={th}>State</th><th className={thr}>Received</th><th className={thr}>Platform owes</th><th className={thr}>Invoiced</th><th className={thr}>Held</th></tr></thead>
           <tbody className="divide-y">
-            {r.lines.length === 0 && <tr><td colSpan={8} className="px-3 py-3 text-xs text-muted-foreground">No deposit held.</td></tr>}
+            {r.lines.length === 0 && <tr><td colSpan={9} className="px-3 py-3 text-xs text-muted-foreground">No deposit held.</td></tr>}
             {r.lines.map((l: any) => <tr key={l.reservationId}><td className={td}>#{l.reservationId}</td><td className={td}>{l.guest}</td><td className={td}>{l.room}</td><td className={td}>{l.arrival}</td><td className={`${td} text-xs`}>{l.status.replace(/_/g, " ")}</td>
-              <td className={tdr}>{amt(l.paid)}</td><td className={tdr}>{amt(l.invoiced)}</td><td className={tdr}>{amt(l.held)}</td></tr>)}
-            <tr className="font-semibold border-t-2"><td className={td} colSpan={7}>Total held</td><td className={tdr}>{amt(r.total)}</td></tr>
+              <td className={tdr}>{amt(l.paid)}</td><td className={tdr}>{amt(l.platform)}</td><td className={tdr}>{amt(l.invoiced)}</td><td className={tdr}>{amt(l.held)}</td></tr>)}
+            <tr className="font-semibold border-t-2"><td className={td} colSpan={8}>Total held</td><td className={tdr}>{amt(r.total)}</td></tr>
           </tbody></table></CardContent></Card>}
       <p className="text-xs text-muted-foreground">Sulimha Durbar's own documents and money (its PAN), kept apart from LHC's registers. Nothing here is posted to a ledger yet: Sulimha's books start with H2b.</p>
     </div>
