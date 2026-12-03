@@ -78,7 +78,7 @@ export function SheetImport() {
         </div>}
         <div className="flex gap-1.5" role="tablist">{(["review", "all"] as const).map(v => <button key={v} role="tab" aria-selected={show === v} onClick={() => setShow(v)} className={`rounded-md border px-3 py-1.5 ${show === v ? "bg-primary text-primary-foreground border-primary" : "bg-background"}`}>{v === "review" ? "To review" : "Every row"}</button>)}</div>
         <div className="overflow-x-auto rounded-md border"><table className="w-full text-xs">
-          <thead className="bg-muted/40 text-left"><tr><th className="px-2 py-1.5">Row</th><th className="px-2 py-1.5">State</th><th className="px-2 py-1.5">Guest</th><th className="px-2 py-1.5">Dates</th><th className="px-2 py-1.5">Rooms</th><th className="px-2 py-1.5">Channel · terms</th><th className="px-2 py-1.5">USD</th><th className="px-2 py-1.5">What to do</th></tr></thead>
+          <thead className="bg-muted/40 text-left"><tr><th className="px-2 py-1.5">Row</th><th className="px-2 py-1.5">State</th><th className="px-2 py-1.5">Guest</th><th className="px-2 py-1.5">Dates</th><th className="px-2 py-1.5">Rooms</th><th className="px-2 py-1.5">Channel · terms</th><th className="px-2 py-1.5">USD</th><th className="px-2 py-1.5">Guests, requests, transfer</th><th className="px-2 py-1.5">What to do</th></tr></thead>
           <tbody>{rows.map((r: any) => <tr key={r.row} className="border-t align-top">
             <td className="px-2 py-1.5">{r.row}</td>
             <td className="px-2 py-1.5"><span className={`rounded px-1.5 py-0.5 whitespace-nowrap ${STATUS[r.status][1]}`}>{STATUS[r.status][0]}</span></td>
@@ -87,6 +87,13 @@ export function SheetImport() {
             <td className="px-2 py-1.5">{r.reservations.map((x: any) => x.room).join(", ") || <span className="text-muted-foreground">{r.roomText}</span>}{r.breakfast ? " · BB" : ""}</td>
             <td className="px-2 py-1.5">{r.channel ?? r.platformText}{r.terms ? ` · ${r.terms}` : ""}</td>
             <td className="px-2 py-1.5">{r.amountUsd ?? ""}</td>
+            <td className="px-2 py-1.5 min-w-[16rem] max-w-[28rem] space-y-0.5">
+              {(r.occupancy || r.reservations.length > 0) && <p>Occupancy {r.occupancy ?? "?"}{r.reservations.length > 0 ? `: ${r.reservations.map((x: any) => `${x.room} × ${x.adults ?? 1}`).join(", ")} adult(s)` : ""}</p>}
+              {r.nationality && <p>Country: {r.nationality} <span className="text-muted-foreground">(saved as the guest's nationality)</span></p>}
+              {r.specialRequests && <p className="whitespace-pre-line"><span className="text-muted-foreground">Requests: </span>{r.specialRequests}</p>}
+              {r.transfer && <p>{r.transfer}</p>}
+              {r.notes && <details><summary className="cursor-pointer text-muted-foreground">Notes saved on the booking</summary><p className="whitespace-pre-line">{r.notes}</p></details>}
+            </td>
             <td className="px-2 py-1.5 min-w-[14rem]">
               {r.reasons.length > 0 && <ul className="list-disc pl-4">{r.reasons.map((x: string) => <li key={x}>{x}</li>)}</ul>}
               {rep.status === "draft" && r.status === "review" && <div className="flex flex-wrap gap-1 mt-1">
@@ -97,7 +104,7 @@ export function SheetImport() {
               {rep.status === "draft" && r.status === "skipped" && <Button size="sm" variant="ghost" className="h-7" onClick={() => fixRow(r.row, {})}>Undo skip</Button>}
             </td>
           </tr>)}
-          {!rows.length && <tr><td colSpan={8} className="px-2 py-3 text-muted-foreground">{show === "review" ? "Nothing to review." : "No rows."}</td></tr>}</tbody>
+          {!rows.length && <tr><td colSpan={9} className="px-2 py-3 text-muted-foreground">{show === "review" ? "Nothing to review." : "No rows."}</td></tr>}</tbody>
         </table></div>
         {rep.status === "draft" && <div className="flex flex-wrap items-center gap-2">
           <Button disabled={busy || !(rep.counts.ready + rep.counts.cancelled)} onClick={confirmImport}>Import {rep.counts.reservations} booking{rep.counts.reservations === 1 ? "" : "s"}</Button>

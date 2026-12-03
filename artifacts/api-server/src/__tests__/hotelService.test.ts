@@ -146,3 +146,43 @@ describe("room note, roles and audit", () => {
     expect(au).toContain("hotel service cancelled"); expect(au).toContain("hotel room note");
   });
 });
+
+// Check-out guard (owner, 2026-12-03): a hotel charge or room service still "requested" stops the check-out; the message names
+// it; the admin may check out anyway with a reason, which is audited. An open amenity does not stop it.
+describe("check-out with open requests", () => {
+  it("refused for reception (named), the admin needs a reason, the override is audited; amenities do not count", async () => {
+    const b = await api("admin", "POST", "/hotel/reservations", { tableId: room["105"], guestName: "Guest 105", arrival: "2026-12-05", departure: "2026-12-06", adults: 1 });
+    expect(b.status, JSON.stringify(b.body)).toBe(201);
+    await ctx.client.exec(`UPDATE hotel_rooms SET status = 'ready' WHERE table_id = ${room["105"]}`);
+    const ci = await api("rec", "POST", `/hotel/reservations/${b.body.id}/check-in`, {});
+    expect(ci.status, JSON.stringify(ci.body)).toBe(200);
+    const rs = await api("rec", "POST", `/hotel/reservations/${b.body.id}/requests`, { kind: "room_service", item: "Club sandwich", quantity: 2, requestedBy: "Guest 105" });
+    await api("rec", "POST", `/hotel/reservations/${b.body.id}/requests`, { kind: "amenity", item: "Extra pillow", requestedBy: "Guest 105" });
+    const r1 = await api("rec", "POST", `/stays/${ci.body.stayId}/close`, {});
+    expect(r1.status).toBe(400);
+    expect(r1.body.error).toBe(`Still open: request #${rs.body.id} "2 × Club sandwich" (room service, asked by Guest 105). Mark it Delivered or Cancelled on the booking first, or ask the admin.`);
+    expect(r1.body.error).not.toMatch(/pillow/);
+    const r2 = await api("admin", "POST", `/stays/${ci.body.stayId}/close`, {});
+    expect(r2.body.error).toMatch(/Give a reason to check out with it still open/);
+    const ok = await api("admin", "POST", `/stays/${ci.body.stayId}/close`, { reason: "Guest left; the café bills the sandwiches to the room" });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    const [a] = await q(`SELECT action, ref, detail FROM audit_log WHERE action = 'hotel check-out with open requests'`);
+    expect(a.ref).toBe(`room_stays#${ci.body.stayId}`);
+    expect(JSON.parse(a.detail)).toEqual({ requests: `request #${rs.body.id} "2 × Club sandwich" (room service, asked by Guest 105)`, reason: "Guest left; the café bills the sandwiches to the room" });
+    expect((await q(`SELECT event FROM hotel_reservation_events WHERE reservation_id = ${b.body.id} AND event = 'checkout_with_open_requests'`))).toHaveLength(1);
+  });
+  it("once the request is delivered or cancelled, reception checks out as before", async () => {
+    const b = await api("admin", "POST", "/hotel/reservations", { tableId: room["105"], guestName: "Guest 105b", arrival: "2026-12-06", departure: "2026-12-07", adults: 1 });
+    vi.setSystemTime(new Date("2026-12-06T03:00:00Z"));
+    const { signToken } = await import("../lib/auth");
+    for (const [username, role] of USERS) { const [u] = await q(`SELECT id FROM users WHERE username = '${username}'`); tokens[username] = signToken({ id: u.id, username, role, tokenVersion: 0 }); }
+    await ctx.client.exec(`UPDATE hotel_rooms SET status = 'ready' WHERE table_id = ${room["105"]}`);
+    const ci = await api("rec", "POST", `/hotel/reservations/${b.body.id}/check-in`, {});
+    expect(ci.status, JSON.stringify(ci.body)).toBe(200);
+    const item = (await q(`SELECT id FROM hotel_charge_items WHERE name = 'Laundry'`))[0].id;
+    const ch = await api("rec", "POST", `/hotel/reservations/${b.body.id}/requests`, { kind: "charge", chargeItemId: item, requestedBy: "Guest 105b" });
+    expect((await api("rec", "POST", `/stays/${ci.body.stayId}/close`, {})).body.error).toMatch(/Still open: request #\d+ "Laundry" \(hotel charge/);
+    expect((await api("rec", "POST", `/hotel/requests/${ch.body.id}/cancel`, { reason: "guest changed their mind" })).status).toBe(200);
+    expect((await api("rec", "POST", `/stays/${ci.body.stayId}/close`, {})).status).toBe(200);
+  });
+});

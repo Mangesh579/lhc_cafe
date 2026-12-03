@@ -3468,6 +3468,25 @@ Branch access-gaps. Owner, 2026-12-03: 036 has run; add ready-made bundles that 
 - The owner ran 037_ready_bundles.sql on the server (2026-12-03) and merged access-gaps to main (562ff13).
 - CLAUDE.md: 037 added to the migrations run. HANDOFF.md: moved from "Not yet applied" to the applied list; nothing is waiting.
 
+## 2026-12-03 (at): sheet import fitted to the real header row; check-out guard for open requests (no migration)
+Owner, 2026-12-03.
+- **Headers:** the real row 3 (S | Booking.com | … | Occupancy | Special Requests | Payment | Amount | Payment Nabil/HBL | Airport Pickup | Arrival Time | Shuttel Price | Flight Details) is read as follows:
+  - "Occupancy" is the adults; "Special Requests" are the notes;
+  - new fields: Country, Airport Pickup, Arrival Time, Shuttel Price, Flight Details;
+  - "Booking.com" is the platform column;
+  - "Arrival Time" is never taken for the check-in, "Shuttel Price" never for the amount, and "Payment Nabil/HBL" never for the payment terms;
+  - a time-only cell is read as HH:MM.
+- **What is saved:**
+  - **Occupancy:** the first number is the adults, split as evenly as possible over the row's rooms (extra ones in the first rooms). A room given more adults than it takes goes to review.
+  - **Special Requests:** in full at the top of the notes (the old 300-character cut is gone for imports).
+  - **Country:** the booking's nationality (the field check-in uses; the guest record has none).
+  - **Transfer:** one line, "Airport pickup: Yes · arrives 14:30 · shuttle 15 · flight QR 652".
+  - **Notes, in order:** the requests, the transfer, the occupancy text when it says more than a number, the payment terms, the sheet amount, the sheet row.
+- **Dry run:** each row shows the occupancy per room, Country, the requests and the transfer, and the exact notes that will be saved.
+- **Check-out guard:** check-out (Rooms > Check out, POST /stays/:id/close) is refused while a hotel charge or a room-service request is still "requested". The message names each request (number, item, kind, who asked). Amenities do not stop it. The admin may check out with a reason: a "checkout_with_open_requests" booking event and an audit line "hotel check-out with open requests".
+- Files: lib/sheetImport.ts, routes/hotelImport.ts, lib/hotelService.ts, routes/stays.ts; web components/hotel/SheetImport.tsx.
+- Tests: hotelImport.test.ts +3 (the real header row, occupancy and transfer, dry run and confirm with rows in the sheet's style); hotelService.test.ts +2 (the guard and the override; delivered or cancelled lets check-out go). 889 passed, 2 skipped. Checked on the local copy: a dry run with the real header at desktop and phone width.
+
 ## 2026-12-03 (as): migrations 039, 040 and 041 recorded as run
 - The owner ran 039_hotel_service_requests.sql, 040_hotel_sheet_import.sql and 041_loyalty_rewards.sql on the server (2026-12-03), after merging features-039-041 to main (726ab58). No code change.
 

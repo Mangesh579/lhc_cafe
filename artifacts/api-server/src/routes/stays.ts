@@ -19,6 +19,8 @@ import { hotelReservationsTable, hotelRoomsTable, hotelRoomTypesTable } from "@w
 import { HotelError, uniqueViolation, addDays, setRoomStatus, roomRow, channelByCode, releaseNights, setDeparture, resEvent } from "../lib/hotel";
 import { saveReservation, readyOrOverride } from "./hotel";
 import { readGuestId, idProblem, checkoutProblem, folioOf } from "../lib/hotelFolio";
+import { openBillableRequests, openRequestsProblem } from "../lib/hotelService";
+import { audit } from "../lib/audit";
 
 const router = Router();
 const STAY_ROLES = ["admin", "supervisor", "reception"];                                          // open, close, cancel
@@ -333,6 +335,7 @@ router.post("/stays/:id/close", authenticate, async (req: AuthRequest, res: Resp
   const user = req.user?.username ?? "user";
   const [stay] = await staysWithTotals(eq(roomStaysTable.id, id));
   if (!stay || stay.status !== "open") { res.status(400).json({ error: "That stay is not open." }); return; }
+  let overrideNote: { requests: string; reason: string } | null = null;
   try {
     const moved = await db.transaction(async (tx) => {
       const locked = await tx.execute(sql`SELECT status FROM room_stays WHERE id = ${id} FOR UPDATE`);
@@ -340,6 +343,14 @@ router.post("/stays/:id/close", authenticate, async (req: AuthRequest, res: Resp
       // step 10 H2a: every night slept and every charge is on a Sulimha invoice, and the guest owes nothing on it
       let folioUnpaid = 0;
       if (stay.reservationId) {
+        // a hotel charge or room service still "requested" stops the check-out; the admin may override with a reason (audited)
+        const open = await openBillableRequests(tx, stay.reservationId);
+        const why = openRequestsProblem(open, roleOf(req), reason);
+        if (why) throw new StayError(400, why);
+        if (open.rows.length) {
+          await resEvent(tx, stay.reservationId, "checkout_with_open_requests", { requests: open.rows.map((r: any) => r.id), reason }, user);
+          overrideNote = { requests: open.text, reason: reason! };
+        }
         const fp = await checkoutProblem(tx, stay.reservationId, nepalDay(new Date()), roleOf(req), reason);
         if (fp.error) throw new StayError(400, fp.error);
         folioUnpaid = fp.unpaid;
@@ -376,6 +387,7 @@ router.post("/stays/:id/close", authenticate, async (req: AuthRequest, res: Resp
       await setRoomStatus(tx, stay.tableId, "dirty", user, `check-out, stay #${id}`);
       return out;
     });
+    if (overrideNote) await audit({ username: user, action: "hotel check-out with open requests", ref: `room_stays#${id}`, detail: JSON.stringify(overrideNote), ip: req.ip ?? null });
     res.json({ success: true, movedToSulimha: moved });
   } catch (e: any) {
     if (e instanceof StayError || (e?.status && e?.message)) { res.status(e.status).json({ error: e.message }); return; }
