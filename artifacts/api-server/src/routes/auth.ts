@@ -64,19 +64,35 @@ function readLevels(raw: unknown): Levels {
   }
   return out;
 }
-// Each role's access before and after a change, the lines that differ, and the separation-of-duty warnings it adds
-function impact(state: Awaited<ReturnType<typeof loadState>>, change: { bundleId?: number; areas?: Levels; role?: string; bundleIds?: number[] }) {
+// Each role's access before and after a change, the lines that differ, and the separation-of-duty warnings it adds.
+// newBundle: a bundle not made yet (the role's "(extra)" bundle on first use), counted as given to change.role.
+// For a change to one role, roleAccess lists that role's whole access before and after; reason says why nothing changes.
+const NEW_ID = -1;
+function impact(state: Awaited<ReturnType<typeof loadState>>, change: { bundleId?: number; areas?: Levels; role?: string; bundleIds?: number[]; newBundle?: Levels }) {
   const after = { ...state, bundles: new Map(state.bundles) };
   if (change.bundleId != null && change.areas) after.bundles.set(change.bundleId, { ...state.bundles.get(change.bundleId)!, areas: change.areas });
+  let ids = change.bundleIds;
+  if (change.newBundle && change.role) {
+    after.bundles.set(NEW_ID, { id: NEW_ID, builtinKey: null, name: "new", areas: change.newBundle } as any);
+    ids = [...(ids ?? state.roles.get(change.role) ?? []), NEW_ID];
+  }
   const lines: string[] = [], warnings: string[] = [];
+  let roleAccess: { role: string; label: string; areas: { area: string; label: string; before: string; after: string }[] } | undefined;
   for (const role of GRID_ROLES) {
     const was = effectiveFrom(state, role);
-    const now = effectiveFrom(after, role, change.role === role ? change.bundleIds : undefined);
+    const now = effectiveFrom(after, role, change.role === role ? ids : undefined);
     for (const a of AREAS) if (word(was[a.key]) !== word(now[a.key])) lines.push(`${ROLE_NAME[role]}: ${a.label} ${word(was[a.key])} → ${word(now[a.key])}`);
     const before = new Set(sodWarnings(was));
     for (const w of sodWarnings(now)) if (!before.has(w)) warnings.push(`${ROLE_NAME[role]}: ${w}`);
+    if (change.role === role) roleAccess = { role, label: ROLE_NAME[role], areas: AREAS.map(a => ({ area: a.key, label: a.label, before: word(was[a.key]), after: word(now[a.key]) })).filter(x => x.before !== "none" || x.after !== "none") };
   }
-  return { lines, warnings };
+  let reason: string | null = null;
+  if (!lines.length) {
+    if (change.bundleId != null && !change.role && !GRID_ROLES.some(r => state.roles.get(r)?.includes(change.bundleId!))) reason = "This bundle is not given to any role, so no one's access changes. It applies once a role is given it.";
+    else if (change.role) reason = `${ROLE_NAME[change.role]} already has this access (from its other bundles), so nothing changes for it.`;
+    else reason = "The roles that have this bundle already have this access from their other bundles, so nothing changes.";
+  }
+  return { lines, warnings, reason, ...(roleAccess ? { roleAccess } : {}) };
 }
 async function runAccess(res: Response, fn: () => Promise<unknown>) {
   try { res.json(await fn()); }
@@ -246,8 +262,12 @@ router.post("/auth/roles/:role/add-area", authenticate, requireAdmin, async (req
     const areas: Levels = { ...(bundle?.areas ?? {}), [area.key]: level === "edit" && area.levels.includes("edit") ? "edit" : "view" };
     const ids = [...new Set([...(state.roles.get(role) ?? []), ...(bundle ? [bundle.id] : [])])];
     if (!bundle && ids.length >= BUNDLES_PER_ROLE) throw new AccessError(`${ROLE_NAME[role]} has ${BUNDLES_PER_ROLE} bundles already.`);
-    const effect = impact(state, bundle ? { bundleId: bundle.id, areas } : { role, bundleIds: ids });
-    if (effect.warnings.length && req.body?.confirmWarnings !== true) throw new AccessError("Separation of duties: confirm to go ahead.", 409, { warnings: effect.warnings });
+    // the bundle exists: its new areas, and given to the role if it was not; no bundle yet: counted as a new one given to the role
+    const effect = bundle
+      ? impact(state, { bundleId: bundle.id, areas, role, bundleIds: ids })
+      : impact(state, { role, bundleIds: ids, newBundle: areas });
+    if (req.body?.preview === true) return effect;
+    if (effect.warnings.length && req.body?.confirmWarnings !== true) throw new AccessError("Separation of duties: confirm to go ahead.", 409, { warnings: effect.warnings, lines: effect.lines });
     await db.transaction(async (tx) => {
       let id = bundle?.id;
       if (!id) [{ id }] = await tx.insert(accessBundlesTable).values({ name, description: `Pages added to ${ROLE_NAME[role]} from the suggestions.`, createdBy: req.user!.username }).returning();
@@ -257,8 +277,8 @@ router.post("/auth/roles/:role/add-area", authenticate, requireAdmin, async (req
       await tx.insert(roleBundlesTable).values({ role, bundleId: id!, assignedBy: req.user!.username }).onConflictDoNothing();
     });
     clearAccessCache();
-    await logAll(req.user!.username, req.ip ?? null, [`${name}: ${area.label} ${level} added (suggested)`, ...effect.warnings.map(w => `confirmed despite separation of duties: ${w}`)]);
-    return { saved: true };
+    await logAll(req.user!.username, req.ip ?? null, [`${name}: ${area.label} ${level} added (suggested)`, ...effect.lines, ...effect.warnings.map(w => `confirmed despite separation of duties: ${w}`)]);
+    return { saved: true, ...effect };
   });
 });
 

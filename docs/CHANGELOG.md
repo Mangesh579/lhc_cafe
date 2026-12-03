@@ -3468,6 +3468,13 @@ Branch access-gaps. Owner, 2026-12-03: 036 has run; add ready-made bundles that 
 - The owner ran 037_ready_bundles.sql on the server (2026-12-03) and merged access-gaps to main (562ff13).
 - CLAUDE.md: 037 added to the migrations run. HANDOFF.md: moved from "Not yet applied" to the applied list; nothing is waiting.
 
+## 2026-12-03 (an): Users > Page access preview fixed (no migration)
+- **Add a suggested area** (POST /auth/roles/:role/add-area) takes preview: true. When the role has no "<Role> (extra)" bundle yet, the new bundle is counted as given to the role, so the lines and the separation-of-duty warnings include the new area. Before, the impact was worked out without it: the preview was empty and a separation-of-duty pair (e.g. Receivables and credit terms) was saved without a warning.
+- **The screen:** "Add" on a suggestion opens the same preview dialog as every other change (no browser confirm box).
+- **An empty preview says why:** "this bundle is not given to any role", or "the role already has this access".
+- **A role change** (its bundles, or an added area) always shows that role's whole access before and after, with the changed areas marked.
+- Tests: pageAccess.test.ts +4 (bundle edit, role bundle change, add-area with and without a change); one old case now expects the separation-of-duty confirmation it should always have asked for. 862 passed, 2 skipped.
+
 ## 2026-12-03 (am): fix pack, H4 calendar sync (no migration)
 - **Echo rule** (lib/icalSync.ts heldByOthers): an unrecognised event is an echo when every night it covers is already held by a reservation of another channel or by a block that did not come from this feed's own events (replaces the exact-range match: platforms merge back-to-back bookings). A "closed" event with exactly the dates of a booking typed by hand on the same platform is linked to that booking.
 - **Re-issued UIDs:** a new event with the same start and end as an event of the same feed that is absent from this fetch (active or missing) is adopted as that event (its uid is updated), so its hold or booking stays and is never released.

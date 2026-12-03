@@ -145,7 +145,11 @@ describe("recommendations and separation of duties", () => {
     const recs = (await access()).roles.staff.recommendations;
     expect(recs).toContainEqual(expect.objectContaining({ area: "credit_control", level: "edit", forArea: "receivables", page: "/receivables" }));
     expect((await api("staff", "PATCH", "/receivables/settings", {})).status).toBe(403);
-    expect((await api("admin", "POST", "/auth/roles/staff/add-area", { area: "credit_control", level: "edit" })).status).toBe(200);
+    // receipts and credit terms together are a separation-of-duty pair: counted even though "Staff (extra)" is new
+    const first = await api("admin", "POST", "/auth/roles/staff/add-area", { area: "credit_control", level: "edit" });
+    expect(first.status).toBe(409);
+    expect(first.body.warnings[0]).toMatch(/Staff: Receivables and receipts and Receivables: PAN, terms and settings/);
+    expect((await api("admin", "POST", "/auth/roles/staff/add-area", { area: "credit_control", level: "edit", confirmWarnings: true })).status).toBe(200);
     expect((await api("staff", "PATCH", "/receivables/settings", {})).status).not.toBe(403);
     expect((await access()).bundles.find((x: any) => x.name === "Staff (extra)")).toMatchObject({ roles: ["staff"], areas: { credit_control: "edit" } });
   });
@@ -160,7 +164,7 @@ describe("recommendations and separation of duties", () => {
     expect(r.status).toBe(409);
     expect(r.body.warnings[0]).toMatch(/Supervisor: Purchase bills.*Suppliers.*add a supplier and enter/);
     expect((await api("admin", "PUT", "/auth/roles/supervisor/bundles", { bundleIds: ids, confirmWarnings: true })).status).toBe(200);
-    expect((await q("SELECT detail FROM audit_log WHERE detail LIKE 'confirmed despite separation of duties%'")).length).toBe(1);
+    expect((await q("SELECT detail FROM audit_log WHERE detail LIKE 'confirmed despite separation of duties: Supervisor%'")).length).toBe(1);
     await api("admin", "PUT", "/auth/roles/supervisor/bundles", { bundleIds: [ids[0]] });
   });
 });
@@ -191,6 +195,53 @@ describe("the rules", () => {
     expect(lines).toContain('bundle "Supervisor, no receivables" created as a copy of "Supervisor (standard)"');
     expect(lines).toContain("Supervisor: Receivables and receipts edit → none");
     expect(lines).toContain('Staff (extra): Receivables: PAN, terms and settings edit added (suggested)');
+  });
+});
+
+describe("previews say what changes, or why nothing does (fix 2026-12-03)", () => {
+  it("bundle edit: a bundle given to no role says so; one whose roles have the access already says that", async () => {
+    const b = (await api("admin", "POST", "/auth/bundles", { name: "Loose bundle", areas: { dashboard: "view" } })).body.id;
+    const p1 = (await api("admin", "PATCH", `/auth/bundles/${b}`, { areas: { dashboard: "view", expenses: "view" }, preview: true })).body;
+    expect(p1.lines).toEqual([]);
+    expect(p1.reason).toMatch(/not given to any role/);
+    await api("admin", "PUT", "/auth/roles/supervisor/bundles", { bundleIds: [await bundleId("Supervisor (standard)"), b] });
+    const p2 = (await api("admin", "PATCH", `/auth/bundles/${b}`, { areas: { dashboard: "view", ledgers: "view" }, preview: true })).body;
+    expect(p2.lines).toEqual([]); // the supervisor has both from the standard bundle
+    expect(p2.reason).toMatch(/already have this access/);
+    const p3 = (await api("admin", "PATCH", `/auth/bundles/${b}`, { areas: { dashboard: "view", expenses: "view" }, preview: true })).body;
+    expect(p3.lines).toEqual(["Supervisor: Expenses none → view"]);
+    expect(p3.reason).toBeNull();
+    await api("admin", "PUT", "/auth/roles/supervisor/bundles", { bundleIds: [await bundleId("Supervisor (standard)")] });
+  });
+  it("role bundle change: the role's whole access before and after, changed and unchanged areas", async () => {
+    const b = (await api("admin", "POST", "/auth/bundles", { name: "Expenses (look)", areas: { expenses: "view" } })).body.id;
+    const p = (await api("admin", "PUT", "/auth/roles/head_chef/bundles", { bundleIds: [await bundleId("Head chef (standard)"), b], preview: true })).body;
+    expect(p.lines).toEqual(["Head chef: Expenses none → view"]);
+    expect(p.roleAccess.label).toBe("Head chef");
+    expect(p.roleAccess.areas).toContainEqual({ area: "expenses", label: "Expenses", before: "none", after: "view" });
+    expect(p.roleAccess.areas).toContainEqual(expect.objectContaining({ area: "pos", before: "edit", after: "edit" }));
+    expect(p.roleAccess.areas.some((x: any) => x.area === "accounts")).toBe(false); // none before and after: left out
+    const same = (await api("admin", "PUT", "/auth/roles/head_chef/bundles", { bundleIds: [await bundleId("Head chef (standard)")], preview: true })).body;
+    expect(same.lines).toEqual([]);
+    expect(same.reason).toMatch(/Head chef already has this access/);
+    expect(same.roleAccess.areas.length).toBeGreaterThan(0);
+  });
+  it("add-area with no '(extra)' bundle yet: the preview counts the new bundle, its lines and warnings; nothing is saved", async () => {
+    const p = await api("admin", "POST", "/auth/roles/head_barista/add-area", { area: "settlements", level: "edit", preview: true });
+    expect(p.status, JSON.stringify(p.body)).toBe(200);
+    expect(p.body.lines).toEqual(["Head barista: Settlements none → edit"]);
+    expect(p.body.warnings[0]).toMatch(/Head barista: Cash Drawer and Settlements/);
+    expect(p.body.roleAccess.areas).toContainEqual({ area: "settlements", label: "Settlements", before: "none", after: "edit" });
+    expect((await access()).bundles.find((x: any) => x.name === "Head barista (extra)")).toBeUndefined();
+    expect((await api("admin", "POST", "/auth/roles/head_barista/add-area", { area: "settlements", level: "edit" })).status).toBe(409);
+    const ok = await api("admin", "POST", "/auth/roles/head_barista/add-area", { area: "settlements", level: "edit", confirmWarnings: true });
+    expect(ok.body).toMatchObject({ saved: true, lines: ["Head barista: Settlements none → edit"] });
+    expect((await access()).bundles.find((x: any) => x.name === "Head barista (extra)")).toMatchObject({ roles: ["head_barista"], areas: { settlements: "edit" } });
+  });
+  it("add-area for access the role has already: nothing changes, and the preview says why", async () => {
+    const p = (await api("admin", "POST", "/auth/roles/head_barista/add-area", { area: "receivables", level: "view", preview: true })).body;
+    expect(p.lines).toEqual([]);
+    expect(p.reason).toMatch(/Head barista already has this access/);
   });
 });
 
