@@ -10,15 +10,21 @@ import { nightsOf } from "./hotel";
 
 export type Cell = string | number | { date: string } | null;
 export type SheetRow = { row: number; red: boolean; cells: Record<string, Cell> };
-export const FIELDS = ["guest", "checkIn", "checkOut", "nights", "roomType", "platform", "payment", "amount", "pax", "ref", "notes"] as const;
+export const FIELDS = ["guest", "checkIn", "checkOut", "nights", "roomType", "platform", "payment", "amount", "pax", "ref", "notes", "nationality", "pickup", "arrivalTime", "shuttlePrice", "flight"] as const;
 export type Field = typeof FIELDS[number];
 const REQUIRED: Field[] = ["guest", "checkIn", "checkOut", "roomType"];
 // Which header text means which field (checked in this order; the first unused column that matches wins)
+// The owner's real header row (2026-12-03): S | Booking.com | … | Occupancy | Special Requests | Payment | Amount |
+// Payment Nabil/HBL | Airport Pickup | Arrival Time | Shuttel Price | Flight Details. The specific ones come first, so "Arrival
+// Time" is never taken for the check-in, "Shuttel Price" never for the amount, and "Payment Nabil/HBL" never for the payment
+// terms ("Payment" is to its left and wins).
 const HEADERS: [Field, RegExp][] = [
+  ["arrivalTime", /arrival\s*time|\beta\b|time\s+of\s+arrival/i], ["pickup", /airport|pick\s*-?\s*up/i], ["shuttlePrice", /shutt?e?le?\s*(price|cost|fare|rate)?|transfer\s*(price|cost)/i],
+  ["flight", /flight/i], ["nationality", /country|nationality/i],
   ["checkIn", /check\s*-?\s*in|arrival|^from\b|date\s+in/i], ["checkOut", /check\s*-?\s*out|departure|^to\b|date\s+out/i], ["nights", /night/i],
-  ["guest", /guest\s*name|^name|client|^guest$/i], ["roomType", /room/i], ["platform", /platform|source|channel|booked|via|\bota\b|agent/i],
-  ["payment", /payment|pay\b|paid/i], ["amount", /amount|price|total|usd|rate|\$/i], ["pax", /pax|adults|persons|people|no\.?\s*of\s*guests|guests$/i],
-  ["ref", /ref|confirmation|booking\s*(no|id|#|number)/i], ["notes", /remark|note|comment/i],
+  ["guest", /guest\s*name|^name|client|^guest$/i], ["roomType", /room/i], ["platform", /platform|source|channel|booked|via|\bota\b|agent|^booking\.com$/i],
+  ["payment", /payment|pay\b|paid/i], ["amount", /amount|price|total|usd|rate|\$/i], ["pax", /occupancy|pax|adults|persons|people|no\.?\s*of\s*guests|guests$/i],
+  ["ref", /ref|confirmation|booking\s*(no|id|#|number)/i], ["notes", /special\s*requests?|remark|note|comment/i],
 ];
 export const RED = "FFFF0000";
 export class ImportError extends Error { constructor(message: string, public status = 400) { super(message); } }
@@ -30,7 +36,7 @@ const realIso = (y: number, m: number, d: number) => { const t = new Date(Date.U
 // ── reading the workbook ──
 function cellValue(v: any): Cell {
   if (v == null) return null;
-  if (v instanceof Date) return { date: v.toISOString().slice(0, 10) };
+  if (v instanceof Date) return v.getUTCFullYear() < 1900 ? v.toISOString().slice(11, 16) : { date: v.toISOString().slice(0, 10) }; // a time-only cell: "HH:MM"
   if (typeof v === "object") {
     if ("result" in v) return cellValue(v.result);            // a formula: its last value
     if ("richText" in v) return v.richText.map((t: any) => t.text).join("");
@@ -146,13 +152,45 @@ export function nameProblem(c: Cell): string | null {
 }
 export const guestKey = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 
+// Occupancy: the first number is the adults ("2", "2 Adults", "3 adults 1 child"); the text stays in the notes when it says more
+export function parseOccupancy(c: Cell): { adults: number | null; text: string | null } {
+  const s = text(c);
+  if (!s) return { adults: null, text: null };
+  const n = /\d+/.exec(s);
+  return { adults: n ? Math.max(1, Number(n[0])) : null, text: /^\d+$/.test(s) ? null : s };
+}
+// The adults split across the rooms of a row: as even as possible, the extra ones in the first rooms, at least 1 each
+export function splitAdults(adults: number, rooms: number): number[] {
+  if (rooms <= 0) return [];
+  const base = Math.floor(adults / rooms), extra = adults % rooms;
+  return Array.from({ length: rooms }, (_, i) => Math.max(1, base + (i < extra ? 1 : 0)));
+}
+const timeOf = (c: Cell) => { if (typeof c === "number" && c > 0 && c < 1) { const m = Math.round(c * 1440); return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; } return text(c); };
+// One short line for the transfer: "Airport pickup: Yes · arrives 14:30 · shuttle 15 · flight QR 652"; null when the row says nothing
+export function transferLine(cells: Record<string, Cell>): string | null {
+  const pick = text(cells.pickup), at = timeOf(cells.arrivalTime), price = text(cells.shuttlePrice), flight = text(cells.flight);
+  if (!pick && !at && !price && !flight) return null;
+  return [`Airport pickup: ${pick || "-"}`, at && `arrives ${at}`, price && `shuttle ${price}`, flight && `flight ${flight}`].filter(Boolean).join(" · ");
+}
+
+// What goes into the booking's notes, in this order: Special Requests in full, the transfer line, the occupancy text when it says
+// more than a number, the payment terms, the sheet's amount, and where it came from. Country goes into the booking's own
+// nationality field (the guest record has none), so it is not repeated here.
+export function importNotes(p: PlanRow, occupancyText: string | null): string {
+  return [p.specialRequests, p.transfer, occupancyText ? `Occupancy: ${occupancyText}` : null, p.terms, p.amountUsd != null ? `Sheet amount USD ${p.amountUsd}` : null, `Imported from the sheet, row ${p.row}`]
+    .filter(Boolean).join("\n").slice(0, 4000);
+}
+
 // ── the plan: what each row would become, against the database now ──
 export type Override = { guestName?: string; amountUsd?: number; skip?: boolean };
-export type PlannedRes = { tableId: number; room: string; arrival: string; departure: string; ratePerNightUsd: number | null };
+export type PlannedRes = { tableId: number; room: string; arrival: string; departure: string; ratePerNightUsd: number | null; adults?: number };
 export type PlanRow = {
   row: number; status: "ready" | "review" | "duplicate" | "past" | "cancelled" | "skipped"; reasons: string[];
   guest: string; arrival?: string; departure?: string; channelId?: number; channel?: string; collectModel?: string; terms?: string | null; breakfast?: boolean; adults?: number;
-  ref?: string | null; amountUsd?: number | null; roomText: string; platformText: string; reservations: PlannedRes[]; notes?: string | null;
+  ref?: string | null; amountUsd?: number | null; roomText: string; platformText: string; reservations: PlannedRes[];
+  // shown in the dry run and saved: Occupancy (split over the rooms), Special Requests in full, Country, the transfer line, and
+  // notes = exactly what goes into the booking's notes
+  occupancy?: string | null; specialRequests?: string | null; nationality?: string | null; transfer?: string | null; notes?: string | null;
 };
 
 export async function buildPlan(ex: any, batch: { id: number; rows: SheetRow[]; overrides: Record<string, Override> }, today: string) {
@@ -190,7 +228,8 @@ export async function buildPlan(ex: any, batch: { id: number; rows: SheetRow[]; 
     const reasons: string[] = [];
     const guest = (o.guestName ?? text(r.cells.guest)).trim();
     const roomText = text(r.cells.roomType), platformText = text(r.cells.platform);
-    const p: PlanRow = { row: r.row, status: "ready", reasons, guest, arrival: d.arrival, departure: d.departure, roomText, platformText, reservations: [], ref: text(r.cells.ref) || null, notes: text(r.cells.notes) || null };
+    const p: PlanRow = { row: r.row, status: "ready", reasons, guest, arrival: d.arrival, departure: d.departure, roomText, platformText, reservations: [], ref: text(r.cells.ref) || null,
+      occupancy: text(r.cells.pax) || null, specialRequests: text(r.cells.notes) || null, nationality: text(r.cells.nationality).slice(0, 60) || null, transfer: transferLine(r.cells) };
     out.push(p);
     if (o.skip) { p.status = "skipped"; reasons.push("Skipped by the admin."); continue; }
     if (d.departure && d.departure < today) { p.status = "past"; continue; }
@@ -235,9 +274,15 @@ export async function buildPlan(ex: any, batch: { id: number; rows: SheetRow[]; 
     if (am.problem) reasons.push(am.problem);
     p.amountUsd = am.usd;
     const perNight = am.usd != null && nights.length && picks.length ? Math.round((am.usd / nights.length / picks.length) * 100) / 100 : null;
-    const pax = Number(text(r.cells.pax));
-    p.adults = Number.isInteger(pax) && pax >= 1 ? Math.max(1, Math.ceil(pax / Math.max(1, picks.length))) : 1;
-    p.reservations = picks.map(x => ({ tableId: x.id, room: String(x.name), arrival: d.arrival, departure: d.departure, ratePerNightUsd: perNight }));
+    const occ = parseOccupancy(r.cells.pax);
+    const split = splitAdults(occ.adults ?? picks.length, picks.length);
+    p.adults = split[0] ?? 1;
+    p.reservations = picks.map((x, k) => ({ tableId: x.id, room: String(x.name), arrival: d.arrival, departure: d.departure, ratePerNightUsd: perNight, adults: split[k] ?? 1 }));
+    if (!r.red) for (const x of p.reservations) {
+      const cap = types.find((t: any) => t.id === rooms.find((rm: any) => rm.id === x.tableId)?.roomTypeId)?.pax;
+      if (cap && (x.adults ?? 1) > cap) reasons.push(`Occupancy ${occ.adults}: room ${x.room} takes ${cap} (no extra bed on an import). Put the guests in more rooms, or skip the row and book it by hand.`);
+    }
+    p.notes = importNotes(p, occ.text);
     if (d.arrival && d.departure) mark(seen, gk, [...p.reservations.map(x => `t${x.tableId}`), ...(type ? [`y${type.id}`] : []), ...picks.map((x: any) => `y${x.roomTypeId}`)]);
     // clashes with what is held
     if (r.red) { // cancelled history: no nights are held, so any room of the type will do
