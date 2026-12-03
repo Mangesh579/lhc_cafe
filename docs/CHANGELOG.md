@@ -3468,6 +3468,16 @@ Branch access-gaps. Owner, 2026-12-03: 036 has run; add ready-made bundles that 
 - The owner ran 037_ready_bundles.sql on the server (2026-12-03) and merged access-gaps to main (562ff13).
 - CLAUDE.md: 037 added to the migrations run. HANDOFF.md: moved from "Not yet applied" to the applied list; nothing is waiting.
 
+## 2026-12-03 (au): sheet import checked against the real sheet (no migration)
+Owner, 2026-12-03.
+- **Platform column:** the platform is "Reservation platform". The "Booking.com" header (column B) is one of the TRUE/FALSE tick boxes B to H and no longer matches the platform.
+- **Fixes found by running the owner's real reservation sheet.xlsx through the dry run:**
+  - "Total nights" holds text ("2 nights", "1 night"), so it is now compared by its number; this had sent every row to review.
+  - A payment typed as a hyperlink whose text is rich text ("Already paid to " + a linked "Expedia.com") read as "[object Object]"; it now reads as its text.
+  - A month is read by its first three letters, so typos such as "2nd Janurary 2027" (row 178) still read.
+- **Real sheet, dry run:** 57 rows from row 167: 34 ready (35 bookings), 21 to review, 2 cancelled (rows 191 and 221). All on the local copy; nothing confirmed.
+- **Tests:** the owner's exact 24-column row 3 with TRUE/FALSE ticks; rows shaped like the real data ("Royal Mountain Travel", "expedia.com", "Website", "Pay from Royal Mountain", "$65*3 = $195", the red row 191, "2 nights", a hyperlinked payment). After a confirm, the saved bookings are read back: the full Special Requests (over 300 characters; saveReservation does not cut imported notes), the nationality, the adults and the transfer line. 891 passed, 2 skipped.
+
 ## 2026-12-03 (at): sheet import fitted to the real header row; check-out guard for open requests (no migration)
 Owner, 2026-12-03.
 - **Headers:** the real row 3 (S | Booking.com | … | Occupancy | Special Requests | Payment | Amount | Payment Nabil/HBL | Airport Pickup | Arrival Time | Shuttel Price | Flight Details) is read as follows:
