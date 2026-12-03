@@ -3475,6 +3475,18 @@ Branch access-gaps. Owner, 2026-12-03: 036 has run; add ready-made bundles that 
 - **A role change** (its bundles, or an added area) always shows that role's whole access before and after, with the changed areas marked.
 - Tests: pageAccess.test.ts +4 (bundle edit, role bundle change, add-area with and without a change); one old case now expects the separation-of-duty confirmation it should always have asked for. 862 passed, 2 skipped.
 
+## 2026-12-03 (ao): room service and amenities (migration 039, not run)
+Owner's approval of the plan, 2026-12-03.
+- **Requests** for a guest in house (hotel_service_requests): item, quantity, who asked, time, status requested / delivered / cancelled (a cancel needs a reason).
+  - **Room service** from the café menu stays an LHC order charged to the room (POS, as today). The request can be linked to that order when delivered; on the folio it stays information only (café extras).
+  - **A Sulimha charge item** posts its folio line when delivered (the deliverer needs Hotel: folio, payments and invoices, edit).
+  - **An amenity** (towels, extra bed, cleaning) makes the room Dirty at once and shows on the housekeeping list. Cleaned with the guest still in, Ready puts the room back to Occupied.
+- **Room note** on the booking (free text), shown on Today and Housekeeping.
+- Every step is in the booking's history and the audit log. Access: hotel_desk (view to read, edit to add, deliver, cancel and write the note).
+- Screens: the booking's "Room note and guest requests" panel; "Guest requests" and "Room notes" on Today; the same on Housekeeping.
+- Files: db/migrations/039_hotel_service_requests.sql; schema hotel.ts; routes/hotelService.ts, lib/hotelService.ts, routes/hotel.ts (Today, Housekeeping, Ready → Occupied in house), lib/access.ts (6 routes; baseline re-recorded, additions only); web components/hotel/RoomService.tsx, pages/hotel.tsx.
+- Tests: hotelService.test.ts (8). Checked on the local copy: 039 run twice; reception adds an amenity and a note; Today, the booking and Housekeeping at desktop and phone width.
+
 ## 2026-12-03 (am): fix pack, H4 calendar sync (no migration)
 - **Echo rule** (lib/icalSync.ts heldByOthers): an unrecognised event is an echo when every night it covers is already held by a reservation of another channel or by a block that did not come from this feed's own events (replaces the exact-range match: platforms merge back-to-back bookings). A "closed" event with exactly the dates of a booking typed by hand on the same platform is linked to that booking.
 - **Re-issued UIDs:** a new event with the same start and end as an event of the same feed that is absent from this fetch (active or missing) is adopted as that event (its uid is updated), so its hold or booking stays and is never released.
