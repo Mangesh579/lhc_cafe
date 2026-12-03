@@ -1,6 +1,6 @@
 # Step 10: Sulimha Durbar hotel reservations and management (plan, version 4)
 
-For the owner and the accountant. Version 1 was written on 2026-12-01. Version 2 (2026-12-01) applies the owner's and the accountant's answers of 2026-12-01. Version 3 (2026-12-02) applies the owner's H2a decisions and answers of 2026-12-02. Version 4 (2026-12-03) adds the approved H4 calendar sync (section 10a). **H1 and H2a are built and run (migrations 032 and 034). H4 is approved and built (migration 038, not run yet). H2b, H2c and H3 wait for their own go-ahead.**
+For the owner and the accountant. Version 1 was written on 2026-12-01. Version 2 (2026-12-01) applies the owner's and the accountant's answers of 2026-12-01. Version 3 (2026-12-02) applies the owner's H2a decisions and answers of 2026-12-02. Version 4 (2026-12-03) adds the approved H4 calendar sync (section 10a). **H1 and H2a are built and run (migrations 032 and 034). H4 is approved and built (migration 038, run by the owner 2026-12-03). H2b, H2c and H3 wait for their own go-ahead.**
 
 **Sources read:**
 - the owner's brief and answers of 2026-12-01;
@@ -647,7 +647,7 @@ LHC's own screens are unchanged. Reception still sees no LHC amounts other than 
 - **Tests:** occupancy, ADR and RevPAR on a hand-worked month; a payout over three bookings with a commission and an exchange difference; the aging; each export matches its screen.
 
 ### H4: iCal (approved 2026-12-03, built; section 10a)
-- **Migration 038_hotel_ical.sql:** exports, feeds, events, conflicts (not run yet).
+- **Migration 038_hotel_ical.sql:** exports, feeds, events, conflicts (run by the owner 2026-12-03).
 - **Work:** section 10a.
 - **Tests:** the export has no guest data; imports make and release holds; a hold blocks a booking; a broken feed never deletes reservations.
 
