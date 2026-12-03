@@ -14,15 +14,17 @@ export const FIELDS = ["guest", "checkIn", "checkOut", "nights", "roomType", "pl
 export type Field = typeof FIELDS[number];
 const REQUIRED: Field[] = ["guest", "checkIn", "checkOut", "roomType"];
 // Which header text means which field (checked in this order; the first unused column that matches wins)
-// The owner's real header row (2026-12-03): S | Booking.com | … | Occupancy | Special Requests | Payment | Amount |
-// Payment Nabil/HBL | Airport Pickup | Arrival Time | Shuttel Price | Flight Details. The specific ones come first, so "Arrival
+// The owner's real row 3 (24 columns, 2026-12-03): S | Booking.com | Agoda | Expedia | cTRIP | Airbnb | NEW SYS | System |
+// Check-in | Check-out | Guest Name | Room Type | Reservation platform | Country | Total nights | Occupancy | Special Requests |
+// Payment | Amount | Payment Nabil/HBL | Airport Pickup | Arrival Time | Shuttel Price | Flight Details. Columns B to H are
+// TRUE/FALSE tick boxes and match nothing; the platform is "Reservation platform". The specific ones come first, so "Arrival
 // Time" is never taken for the check-in, "Shuttel Price" never for the amount, and "Payment Nabil/HBL" never for the payment
 // terms ("Payment" is to its left and wins).
 const HEADERS: [Field, RegExp][] = [
   ["arrivalTime", /arrival\s*time|\beta\b|time\s+of\s+arrival/i], ["pickup", /airport|pick\s*-?\s*up/i], ["shuttlePrice", /shutt?e?le?\s*(price|cost|fare|rate)?|transfer\s*(price|cost)/i],
   ["flight", /flight/i], ["nationality", /country|nationality/i],
   ["checkIn", /check\s*-?\s*in|arrival|^from\b|date\s+in/i], ["checkOut", /check\s*-?\s*out|departure|^to\b|date\s+out/i], ["nights", /night/i],
-  ["guest", /guest\s*name|^name|client|^guest$/i], ["roomType", /room/i], ["platform", /platform|source|channel|booked|via|\bota\b|agent|^booking\.com$/i],
+  ["guest", /guest\s*name|^name|client|^guest$/i], ["roomType", /room/i], ["platform", /platform|source|channel|booked|via|\bota\b|agent/i],
   ["payment", /payment|pay\b|paid/i], ["amount", /amount|price|total|usd|rate|\$/i], ["pax", /occupancy|pax|adults|persons|people|no\.?\s*of\s*guests|guests$/i],
   ["ref", /ref|confirmation|booking\s*(no|id|#|number)/i], ["notes", /special\s*requests?|remark|note|comment/i],
 ];
@@ -40,7 +42,7 @@ function cellValue(v: any): Cell {
   if (typeof v === "object") {
     if ("result" in v) return cellValue(v.result);            // a formula: its last value
     if ("richText" in v) return v.richText.map((t: any) => t.text).join("");
-    if ("text" in v) return String(v.text);
+    if ("text" in v) return cellValue(v.text); // a hyperlink; its text can itself be rich text ("Already paid to " + a linked "Expedia.com")
     return null;
   }
   return typeof v === "number" ? v : String(v);
@@ -77,7 +79,8 @@ export async function readSheet(buf: Buffer, opts: { sheet?: string; headerRow?:
 
 // ── dates ──
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-const monthOf = (w: string) => { const x = w.toLowerCase(); if (x === "sept") return 9; return x.length >= 3 ? MONTHS.findIndex(n => n.startsWith(x)) + 1 : 0; };
+// a month by its first three letters, so the sheet's typos still read ("Janurary", "Febuary"); "7th Decembre" too
+const monthOf = (w: string) => { const x = w.toLowerCase(); return x.length >= 3 ? MONTHS.findIndex(n => n.startsWith(x.slice(0, 3))) + 1 : 0; };
 // "7th December", "20th Dec", "22nd Dec.", "11th March 2027", "December 7", a real date cell; null when not a date
 export function sheetDay(c: Cell): { day: number; month: number; year: number | null } | null {
   if (c && typeof c === "object") { const [y, m, d] = c.date.split("-").map(Number); return { day: d, month: m, year: y }; }
@@ -105,8 +108,9 @@ export function datesFor(rows: SheetRow[], startYear = 2026) {
     const departure = iso(outYear, b.month, b.day);
     if (departure <= arrival) return { row: r.row, arrival, departure, problem: "Check-out is not after check-in." };
     const n = nightsOf(arrival, departure).length;
-    const typed = text(r.cells.nights);
-    if (typed && Number(typed) !== n) return { row: r.row, arrival, departure, problem: `Nights say ${typed}, but ${arrival} to ${departure} is ${n} night${n === 1 ? "" : "s"}.` };
+    // "Total nights" is a number or text ("2 nights", "1 night" in the real sheet): its first number is compared
+    const typed = text(r.cells.nights), typedN = /\d+/.exec(typed)?.[0];
+    if (typed && Number(typedN) !== n) return { row: r.row, arrival, departure, problem: `Nights say ${typed}, but ${arrival} to ${departure} is ${n} night${n === 1 ? "" : "s"}.` };
     return { row: r.row, arrival, departure, problem: null as string | null };
   });
 }

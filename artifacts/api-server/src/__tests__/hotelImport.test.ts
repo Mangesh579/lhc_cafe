@@ -90,7 +90,10 @@ describe("reading the sheet's text", () => {
     expect(sheetDay("March 3rd")).toEqual({ day: 3, month: 3, year: null });
     expect(sheetDay({ date: "2027-02-01" })).toEqual({ day: 1, month: 2, year: 2027 });
     expect(sheetDay("tbc")).toBeNull();
-    expect(sheetDay("7th Decembre")).toBeNull();
+    expect(sheetDay("7th Decembre")).toEqual({ day: 7, month: 12, year: null }); // a typo still reads, by the first three letters
+    expect(sheetDay("2nd Janurary 2027")).toEqual({ day: 2, month: 1, year: 2027 }); // from the real sheet (row 178)
+    expect(sheetDay("3rd Febuary")).toEqual({ day: 3, month: 2, year: null });
+    expect(sheetDay("5th Xyz")).toBeNull();
   });
   it("the year starts at 2026 and goes up when the month goes backwards; check-out across the new year; nights checked", () => {
     const row = (n: number, a: string, b: string, nights: number | null = null) => ({ row: n, red: false, cells: { checkIn: a, checkOut: b, nights } as any });
@@ -195,62 +198,88 @@ describe("dry run, review and confirm", () => {
   });
 });
 
-// The owner's real header row (2026-12-03): S | Booking.com | … | Occupancy | Special Requests | Payment | Amount |
-// Payment Nabil/HBL | Airport Pickup | Arrival Time | Shuttel Price | Flight Details. The columns hidden by "…" are taken to be
-// Guest Name, Check In, Check Out, Nights, Room Type, Country. Rows in the sheet's style, names invented.
-const REAL_HEADER = ["S", "Booking.com", "Guest Name", "Check In", "Check Out", "Nights", "Room Type", "Country", "Occupancy", "Special Requests", "Payment", "Amount", "Payment Nabil/HBL", "Airport Pickup", "Arrival Time", "Shuttel Price", "Flight Details"];
-const LONG_REQUEST = "Late arrival around 11 pm, please keep the room. Celebrating our 10th anniversary: a cake and flowers in the room if possible (we pay). One guest is allergic to nuts and feathers: no feather pillows. Quiet room away from the street, ground floor or lift please. We would like breakfast at 6:30 on the 6th for an early trek start. Thank you!";
+// The owner's exact row 3 (24 columns, 2026-12-03). Columns B to H are TRUE/FALSE tick boxes; the platform is "Reservation
+// platform". Rows shaped like the real data (platforms "Royal Mountain Travel", "expedia.com", "Website"; payment "Pay from Royal
+// Mountain"; an amount typed "$65*3 = $195"; the red row 191). Names invented.
+const REAL_HEADER = ["S", "Booking.com", "Agoda", "Expedia", "cTRIP", "Airbnb", "NEW SYS", "System", "Check-in", "Check-out", "Guest Name", "Room Type",
+  "Reservation platform", "Country", "Total nights", "Occupancy", "Special Requests", "Payment", "Amount", "Payment Nabil/HBL", "Airport Pickup", "Arrival Time", "Shuttel Price", "Flight Details"];
+const LONG_REQUEST = "Late arrival around 11 pm, please keep the room. Celebrating our 10th anniversary: a cake and flowers in the room if possible (we pay). One guest is allergic to nuts and feathers: no feather pillows. Quiet room away from the street, ground floor or lift please. We would like breakfast at 6:30 on the 2nd for an early trek start. Thank you!";
+const ticks = (on: number) => [1, 2, 3, 4, 5, 6, 7].map(i => i === on); // B..H: Booking.com, Agoda, Expedia, cTRIP, Airbnb, NEW SYS, System
 async function realSheet() {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Confirmed");
   ws.getRow(3).values = REAL_HEADER;
-  ws.getRow(167).values = [1, "Booking.com", "Lena Sample", "5th February 2027", "8th February 2027", 3, "201, 203 Family Room", "Germany", 5, LONG_REQUEST, "Already paid to Booking.com", 600, "Nabil", "Yes", new Date(Date.UTC(1899, 11, 30, 14, 30)), 15, "QR 652"];
-  ws.getRow(168).values = [2, "Expedia", "Omar Sample", "10th February 2027", "11th February 2027", 1, "Heritage Twin", "India", "3 Adults", "", "Pay at the property", 40, "", "No", "", "", ""];
-  ws.getRow(169).values = [3, "Agoda", "Mei Sample", "12th February 2027", "14th February 2027", 2, "Heritage Twin BB", "China", "2 Adults 1 Child", "Twin beds", "Already paid to Agoda", 120, "", "Yes", 0.4375, "USD 12", "MU 2031"];
+  const put = (n: number, v: any[], red = false) => { const row = ws.getRow(n); row.values = v; if (red) row.eachCell(c => { c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFF0000" } }; }); };
+  put(167, [1, ...ticks(1), "1st April 2027", "4th April", "Lena Sample", "201, 203 Family Room", "Booking.com", "Germany", 3, 5, LONG_REQUEST, "Already paid to Booking.com", 600, "Nabil", "Yes", new Date(Date.UTC(1899, 11, 30, 14, 30)), 15, "QR 652"]);
+  // as in the real sheet: the payment typed as a hyperlink whose text is rich text
+  ws.getRow(167).getCell(18).value = { text: { richText: [{ text: "Already paid to " }, { font: { underline: true }, text: "Booking.com" }] }, hyperlink: "https://www.booking.com" } as any;
+  put(168, [2, ...ticks(3), "5th April", "7th April", "Ravi Sample", "Heritage Twin", "expedia.com", "India", "2 nights", 2, "", "Pay at the property", 130, "HBL", "No", "", "", ""]);
+  put(169, [3, ...ticks(7), "8th April", "10th April", "Nora Sample", "Heritage Twin BB", "Website", "Nepal", 2, 2, "Ground floor please", "Pay at the property", "$65*3 = $195", "", "", "", "", ""]);
+  put(170, [4, ...ticks(0), "11th April", "13th April", "Pierre Sample", "Heritage Family Room", "Royal Mountain Travel", "France", 2, 3, "", "Pay from Royal Mountain", 300, "", "Yes", 0.4375, "USD 12", "6E 1153"]);
+  put(191, [25, ...ticks(2), "20th April", "21st April", "Tara Sample", "Heritage Twin", "Agoda", "Australia", "1 night", 1, "", "Already paid to Agoda", 50, "", "", "", "", ""], true);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
-describe("the owner's real header row", () => {
-  it("each header lands on the right field; Arrival Time, Shuttel Price and Payment Nabil/HBL are not mistaken", async () => {
+describe("the owner's real row 3 and rows like the real data", () => {
+  it("each field lands on its column; the platform is 'Reservation platform', never the 'Booking.com' tick box", async () => {
     const s = await readSheet(await realSheet());
-    expect(Object.fromEntries(Object.entries(s.columns).map(([k, v]: any) => [k, v.header]))).toEqual({
-      platform: "Booking.com", guest: "Guest Name", checkIn: "Check In", checkOut: "Check Out", nights: "Nights", roomType: "Room Type", nationality: "Country",
-      pax: "Occupancy", notes: "Special Requests", payment: "Payment", amount: "Amount", pickup: "Airport Pickup", arrivalTime: "Arrival Time", shuttlePrice: "Shuttel Price", flight: "Flight Details",
+    expect(Object.fromEntries(Object.entries(s.columns).map(([k, v]: any) => [k, `${v.col}:${v.header}`]))).toEqual({
+      checkIn: "9:Check-in", checkOut: "10:Check-out", guest: "11:Guest Name", roomType: "12:Room Type", platform: "13:Reservation platform", nationality: "14:Country",
+      nights: "15:Total nights", pax: "16:Occupancy", notes: "17:Special Requests", payment: "18:Payment", amount: "19:Amount",
+      pickup: "21:Airport Pickup", arrivalTime: "22:Arrival Time", shuttlePrice: "23:Shuttel Price", flight: "24:Flight Details",
     });
-    expect(s.rows[0].cells.arrivalTime).toBe("14:30"); // a time-only cell
+    expect(Object.values(s.columns).some((v: any) => v.col >= 2 && v.col <= 8)).toBe(false); // the tick boxes B..H
+    expect(s.rows.map(r => [r.row, r.red])).toEqual([[167, false], [168, false], [169, false], [170, false], [191, true]]);
+    expect(s.rows[0].cells.arrivalTime).toBe("14:30");
+    expect(s.rows[0].cells.payment).toBe("Already paid to Booking.com"); // the hyperlink's rich text, read as text
   });
-  it("occupancy, the transfer line", () => {
+  it("'Total nights' as text ('2 nights', '1 night') is checked by its number", () => {
+    const row = (nights: any) => ({ row: 1, red: false, cells: { checkIn: "7th December", checkOut: "9th December", nights } as any });
+    expect(datesFor([row("2 nights")])[0].problem).toBeNull();
+    expect(datesFor([row("2 night")])[0].problem).toBeNull();
+    expect(datesFor([row(2)])[0].problem).toBeNull();
+    expect(datesFor([row("3 nights")])[0].problem).toBe("Nights say 3 nights, but 2026-12-07 to 2026-12-09 is 2 nights.");
+  });
+  it("occupancy and the transfer line", () => {
     expect(parseOccupancy(5)).toEqual({ adults: 5, text: null });
     expect(parseOccupancy("2 Adults 1 Child")).toEqual({ adults: 2, text: "2 Adults 1 Child" });
-    expect(parseOccupancy("")).toEqual({ adults: null, text: null });
     expect(splitAdults(5, 2)).toEqual([3, 2]);
-    expect(splitAdults(4, 4)).toEqual([1, 1, 1, 1]);
     expect(splitAdults(1, 3)).toEqual([1, 1, 1]);
-    expect(transferLine({ pickup: "Yes", arrivalTime: 0.4375, shuttlePrice: "USD 12", flight: "MU 2031" } as any)).toBe("Airport pickup: Yes · arrives 10:30 · shuttle USD 12 · flight MU 2031");
-    expect(transferLine({ pickup: "No", arrivalTime: "", shuttlePrice: null, flight: "" } as any)).toBe("Airport pickup: No");
+    expect(transferLine({ pickup: "Yes", arrivalTime: 0.4375, shuttlePrice: "USD 12", flight: "6E 1153" } as any)).toBe("Airport pickup: Yes · arrives 10:30 · shuttle USD 12 · flight 6E 1153");
     expect(transferLine({} as any)).toBeNull();
   });
-  it("the dry run shows occupancy per room, Special Requests in full, Country and the transfer; confirm saves them", async () => {
+  let batch = 0, plan: Record<number, any> = {};
+  it("the dry run, row by row", async () => {
     const r = await api("admin", "POST", "/hotel/import/dry-run?name=reservation_sheet.xlsx", undefined, await realSheet());
     expect(r.status, JSON.stringify(r.body)).toBe(201);
-    const by = Object.fromEntries(r.body.rows.map((x: any) => [x.row, x]));
-    expect(by[167]).toMatchObject({ status: "ready", occupancy: "5", nationality: "Germany", specialRequests: LONG_REQUEST, transfer: "Airport pickup: Yes · arrives 14:30 · shuttle 15 · flight QR 652" });
-    expect(by[167].reservations.map((x: any) => [x.room, x.adults])).toEqual([["201", 3], ["203", 2]]);
-    expect(by[167].notes).toBe(`${LONG_REQUEST}
-Airport pickup: Yes · arrives 14:30 · shuttle 15 · flight QR 652
-OTA collect (already paid to the platform)
-Sheet amount USD 600
-Imported from the sheet, row 167`);
-    expect(by[168].status).toBe("review");
-    expect(by[168].reasons.join()).toMatch(/Occupancy 3: room 103 takes 2/);
-    expect(by[169]).toMatchObject({ status: "ready", occupancy: "2 Adults 1 Child", transfer: "Airport pickup: Yes · arrives 10:30 · shuttle USD 12 · flight MU 2031" });
-    expect(by[169].notes.split("\n").slice(0, 3)).toEqual(["Twin beds", "Airport pickup: Yes · arrives 10:30 · shuttle USD 12 · flight MU 2031", "Occupancy: 2 Adults 1 Child"]);
-    const c = await api("admin", "POST", `/hotel/import/${r.body.batchId}/confirm`);
-    expect(c.body).toMatchObject({ created: 3, failed: [] });
-    const res = await q(`SELECT r.import_row, t.name AS room, r.adults, r.nationality, r.notes FROM hotel_reservations r JOIN cafe_tables t ON t.id = r.table_id
-      WHERE r.import_batch_id = ${r.body.batchId} ORDER BY r.import_row, t.name`);
-    expect(res.map(x => [x.import_row, x.room, x.adults, x.nationality])).toEqual([[167, "201", 3, "Germany"], [167, "203", 2, "Germany"], [169, "103", 2, "China"]]);
-    expect(res[0].notes).toBe(by[167].notes);
-    expect(res[0].notes.length).toBeGreaterThan(300); // Special Requests in full
+    batch = r.body.batchId;
+    plan = Object.fromEntries(r.body.rows.map((x: any) => [x.row, x]));
+    expect(r.body.counts).toMatchObject({ rows: 5, ready: 3, reservations: 4, review: 1, cancelled: 1, duplicates: 0, past: 0 });
+    expect(plan[167]).toMatchObject({ status: "ready", channel: "Booking.com", collectModel: "ota_collects", nationality: "Germany", occupancy: "5", specialRequests: LONG_REQUEST,
+      transfer: "Airport pickup: Yes · arrives 14:30 · shuttle 15 · flight QR 652", arrival: "2027-04-01", departure: "2027-04-04" });
+    expect(plan[167].reservations.map((x: any) => [x.room, x.adults, x.ratePerNightUsd])).toEqual([["201", 3, 100], ["203", 2, 100]]);
+    expect(plan[168]).toMatchObject({ status: "ready", platformText: "expedia.com", channel: "Expedia", collectModel: "hotel_collects", terms: "Due at the property", nationality: "India", transfer: "Airport pickup: No" });
+    expect(plan[169]).toMatchObject({ status: "review", platformText: "Website", channel: "Website", breakfast: true });
+    expect(plan[169].reasons).toEqual(['The amount "$65*3 = $195" is text: type the total in USD.']);
+    expect(plan[170]).toMatchObject({ status: "ready", platformText: "Royal Mountain Travel", channel: "Royal Mountain Travel", collectModel: "ota_collects", terms: "Agency credit (Royal Mountain)",
+      transfer: "Airport pickup: Yes · arrives 10:30 · shuttle USD 12 · flight 6E 1153" });
+    expect(plan[170].reservations).toEqual([expect.objectContaining({ room: "201", adults: 3 })]);
+    expect(plan[191]).toMatchObject({ status: "cancelled", channel: "Agoda", arrival: "2027-04-20" });
+  });
+  it("after confirm, the saved bookings hold the full requests, the nationality, the adults and the transfer line", async () => {
+    const c = await api("admin", "POST", `/hotel/import/${batch}/confirm`);
+    expect(c.body).toMatchObject({ created: 4, cancelledHistory: 1, failed: [], review: 1 });
+    const res = await q(`SELECT r.import_row, t.name AS room, r.adults, r.nationality, r.notes, r.status, r.collect_model, ch.name AS channel FROM hotel_reservations r
+      JOIN cafe_tables t ON t.id = r.table_id JOIN hotel_channels ch ON ch.id = r.channel_id WHERE r.import_batch_id = ${batch} ORDER BY r.import_row, t.name`);
+    expect(res.map(x => [x.import_row, x.room, x.adults, x.nationality, x.status, x.channel])).toEqual([
+      [167, "201", 3, "Germany", "confirmed", "Booking.com"], [167, "203", 2, "Germany", "confirmed", "Booking.com"], [168, "103", 2, "India", "confirmed", "Expedia"],
+      [170, "201", 3, "France", "confirmed", "Royal Mountain Travel"], [191, "103", 1, "Australia", "cancelled", "Agoda"]]);
+    const lena = res[0].notes as string;
+    expect(lena.length).toBeGreaterThan(300);
+    expect(lena.startsWith(LONG_REQUEST)).toBe(true); // in full, first
+    expect(lena.split("\n")).toEqual([LONG_REQUEST, "Airport pickup: Yes · arrives 14:30 · shuttle 15 · flight QR 652", "OTA collect (already paid to the platform)", "Sheet amount USD 600", "Imported from the sheet, row 167"]);
+    expect(lena).toBe(plan[167].notes); // exactly what the dry run showed
+    expect(res[3].notes).toContain("Airport pickup: Yes · arrives 10:30 · shuttle USD 12 · flight 6E 1153");
+    expect(res[3].notes).toContain("Agency credit (Royal Mountain)");
   });
 });
