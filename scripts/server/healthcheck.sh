@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Server-side health check (owner, 2026-12-03), every 5 minutes by cron, beside the free external uptime checker:
-#   */5 * * * * bash /mnt/e/lhc_cafe/scripts/server/healthcheck.sh >> /mnt/e/lhc_cafe_backups/health.log 2>&1
+#   */5 * * * * bash /mnt/e/lhc_cafe/scripts/server/healthcheck.sh >> /home/lhc_cafe/health.log 2>&1
 # Two failures in a row: restart the API once and write it to the log. It never touches the database.
 set -uo pipefail
 FLAG=/tmp/cafe-health-failed

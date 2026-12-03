@@ -3468,6 +3468,23 @@ Branch access-gaps. Owner, 2026-12-03: 036 has run; add ready-made bundles that 
 - The owner ran 037_ready_bundles.sql on the server (2026-12-03) and merged access-gaps to main (562ff13).
 - CLAUDE.md: 037 added to the migrations run. HANDOFF.md: moved from "Not yet applied" to the applied list; nothing is waiting.
 
+## 2026-12-03 (ar): go-live and IRD documents brought up to date (no migration)
+Owner's answers, 2026-12-03.
+- **Staff:** Usha and Anupama are head baristas, Sangam and Kumar head chefs (GO-LIVE part 4).
+- **Backups:** scripts/server/backups.sh replaces the server's /home/lhc_cafe/backups.sh on Dec 9:
+  - pg_dump -Fc, named cafenexus_YYYYMMDD_HHMM in Nepal time;
+  - checked: not empty, readable;
+  - rclone copy to gdrive:CafeNexusBackups, checked by size;
+  - FAILED and an email alert on any failure;
+  - the last 28 kept locally, everything kept on Drive;
+  - an optional rclone crypt remote;
+  - the stamp written only on success.
+
+  Two cron lines, 15 8 and 15 16 (UTC) = 14:00 and 22:00 Nepal time; the old 10:00 line and the broken cafeadmin line are deleted; no third job. Tested in WSL with stand-ins: a good run, and an upload failure (FAILED, one alert, no stamp). The earlier scripts/server/backup.sh is removed.
+- **Rehearsal:** rehearsal.sh restore-drive downloads the latest Drive backup (or one named) and restores it into the spare database, timed (step 10).
+- **Training:** the accountant's sheet says a hotel guest's café room service is LHC's sale, owed by Sulimha to LHC and settled between the two; the reception sheet covers requests and the room note.
+- **IRD:** LHC only for now. The hotel samples are moved to docs/ird/samples/hotel-after-vat/. The letter's version is the final commit on main after the Dec 8 merge (migrations to 041). Section 4 is rewritten from the real backup set-up.
+
 ## 2026-12-03 (aq): loyalty rewards as editable rows (migration 041, not run)
 Owner's decision, 2026-12-03.
 - **Rewards:** the five reward levels were fixed in the code (twice: the API and the QR page). They are now rows (loyalty_rewards): level, name, points needed, reward text, active. Migration 041 seeds them exactly as they were.
@@ -3495,13 +3512,6 @@ Owner's approval of the plan and answers, 2026-12-03. Admin only (Hotel > Settin
 - Files: lib/sheetImport.ts, routes/hotelImport.ts, lib/access.ts (6 routes, admin only; baseline re-recorded, additions only); web components/hotel/SheetImport.tsx, pages/hotel.tsx.
 - Tests: hotelImport.test.ts (8; the workbook is generated with invented names). Checked on the local copy: 040 run twice; a dry run of an invented sheet at desktop and phone width.
 
-## 2026-12-03 (an): Users > Page access preview fixed (no migration)
-- **Add a suggested area** (POST /auth/roles/:role/add-area) takes preview: true. When the role has no "<Role> (extra)" bundle yet, the new bundle is counted as given to the role, so the lines and the separation-of-duty warnings include the new area. Before, the impact was worked out without it: the preview was empty and a separation-of-duty pair (e.g. Receivables and credit terms) was saved without a warning.
-- **The screen:** "Add" on a suggestion opens the same preview dialog as every other change (no browser confirm box).
-- **An empty preview says why:** "this bundle is not given to any role", or "the role already has this access".
-- **A role change** (its bundles, or an added area) always shows that role's whole access before and after, with the changed areas marked.
-- Tests: pageAccess.test.ts +4 (bundle edit, role bundle change, add-area with and without a change); one old case now expects the separation-of-duty confirmation it should always have asked for. 862 passed, 2 skipped.
-
 ## 2026-12-03 (ao): room service and amenities (migration 039, not run)
 Owner's approval of the plan, 2026-12-03.
 - **Requests** for a guest in house (hotel_service_requests): item, quantity, who asked, time, status requested / delivered / cancelled (a cancel needs a reason).
@@ -3513,6 +3523,13 @@ Owner's approval of the plan, 2026-12-03.
 - Screens: the booking's "Room note and guest requests" panel; "Guest requests" and "Room notes" on Today; the same on Housekeeping.
 - Files: db/migrations/039_hotel_service_requests.sql; schema hotel.ts; routes/hotelService.ts, lib/hotelService.ts, routes/hotel.ts (Today, Housekeeping, Ready → Occupied in house), lib/access.ts (6 routes; baseline re-recorded, additions only); web components/hotel/RoomService.tsx, pages/hotel.tsx.
 - Tests: hotelService.test.ts (8). Checked on the local copy: 039 run twice; reception adds an amenity and a note; Today, the booking and Housekeeping at desktop and phone width.
+
+## 2026-12-03 (an): Users > Page access preview fixed (no migration)
+- **Add a suggested area** (POST /auth/roles/:role/add-area) takes preview: true. When the role has no "<Role> (extra)" bundle yet, the new bundle is counted as given to the role, so the lines and the separation-of-duty warnings include the new area. Before, the impact was worked out without it: the preview was empty and a separation-of-duty pair (e.g. Receivables and credit terms) was saved without a warning.
+- **The screen:** "Add" on a suggestion opens the same preview dialog as every other change (no browser confirm box).
+- **An empty preview says why:** "this bundle is not given to any role", or "the role already has this access".
+- **A role change** (its bundles, or an added area) always shows that role's whole access before and after, with the changed areas marked.
+- Tests: pageAccess.test.ts +4 (bundle edit, role bundle change, add-area with and without a change); one old case now expects the separation-of-duty confirmation it should always have asked for. 862 passed, 2 skipped.
 
 ## 2026-12-03 (am): fix pack, H4 calendar sync (no migration)
 - **Echo rule** (lib/icalSync.ts heldByOthers): an unrecognised event is an echo when every night it covers is already held by a reservation of another channel or by a block that did not come from this feed's own events (replaces the exact-range match: platforms merge back-to-back bookings). A "closed" event with exactly the dates of a booking typed by hand on the same platform is linked to that booking.

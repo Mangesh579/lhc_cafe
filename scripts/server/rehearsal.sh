@@ -8,8 +8,11 @@
 #   bash scripts/server/rehearsal.sh api            a second API on port 3001 against the copy (no emails, no calendar sync)
 #   bash scripts/server/rehearsal.sh check          read-only: trial balance, control accounts against sub-ledgers, VAT off
 #   bash scripts/server/rehearsal.sh restore-drill  timed backup of cafenexus (read-only), restore into cafenexus_restore_test, row counts
+#   bash scripts/server/rehearsal.sh restore-drive [file]  the latest dump on Google Drive (or the one named), downloaded and
+#                                                   restored into cafenexus_restore_test, timed, with the same row counts
 #   bash scripts/server/rehearsal.sh cleanup        stop the 3001 API, drop both copies
 set -euo pipefail
+REMOTE="${REMOTE:-gdrive:CafeNexusBackups}"     # or the crypt remote, if backups.sh uses CRYPT_REMOTE
 
 COPY=cafenexus_rehearsal
 DRILL=cafenexus_restore_test
@@ -83,11 +86,29 @@ restore-drill)
     say "$t: live $a, restored $b $([ "$a" = "$b" ] && echo OK || echo 'DIFFERENT (new rows since the dump are normal on a busy day)')"
   done
   ;;
+restore-drive)
+  NAME="${2:-$(rclone lsf "$REMOTE" --files-only | grep -E '^cafenexus.*\.(dump|sql)$' | sort | tail -1)}"
+  [ -n "$NAME" ] || { echo "No backup found on $REMOTE"; exit 1; }
+  say "Restore from Drive: $REMOTE/$NAME into $DRILL"
+  t0=$(date +%s)
+  rclone copy "$REMOTE/$NAME" "$DUMPS/from-drive/"
+  say "download took $(( $(date +%s) - t0 )) s, size $(du -h "$DUMPS/from-drive/$NAME" | cut -f1)"
+  sudo -u postgres dropdb --if-exists "$DRILL"; sudo -u postgres createdb "$DRILL"
+  t0=$(date +%s)
+  case "$NAME" in
+    *.dump) sudo -u postgres pg_restore -d "$DRILL" --no-owner "$DUMPS/from-drive/$NAME";;
+    *.sql)  sudo -u postgres psql "$DRILL" -v ON_ERROR_STOP=1 -q < "$DUMPS/from-drive/$NAME";;  # an old plain backup
+  esac
+  say "restore took $(( $(date +%s) - t0 )) s (target: under 30 minutes, with the download)"
+  for t in orders journal_entries journal_lines audit_log bill_print_logs hotel_reservations; do
+    say "$t: restored $(sudo -u postgres psql "$DRILL" -XAtc "SELECT count(*) FROM $t" 2>/dev/null || echo -) (live now $(sudo -u postgres psql "$LIVE" -XAtc "SELECT count(*) FROM $t" 2>/dev/null || echo -); the backup is older)"
+  done
+  ;;
 cleanup)
   [ -f "$DUMPS/api-3001.pid" ] && kill "$(cat "$DUMPS/api-3001.pid")" 2>/dev/null || true
   rm -f "$DUMPS/api-3001.pid"
   sudo -u postgres dropdb --if-exists "$COPY"; sudo -u postgres dropdb --if-exists "$DRILL"
   say "Copies dropped, 3001 API stopped. The dumps stay in $DUMPS until you delete them."
   ;;
-*) sed -n 2,12p "$0"; exit 1;;
+*) sed -n 2,14p "$0"; exit 1;;
 esac
