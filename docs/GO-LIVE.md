@@ -1,113 +1,262 @@
-# Cafe Nexus go-live checklist (LHC)
+# Cafe Nexus go-live plan (LHC), version 2
 
-For the owner (admin) and the accountant. Work top to bottom. Tick each box. Written 2026-11-29; the ledger starts on **Poush 1, 2083 (2026-12-16)**.
+For the owner (admin), the accountant and the supervisors. Version 2, written 2026-12-03 from the owner's answers of the same day; it replaces version 1 (2026-11-29).
+
+The ledger starts on **Poush 1, 2083 (2026-12-16)**. The opening balances are **as at the close of 2026-12-15**.
+
+Tick each box ☐ → ☑ as it is done, and write the date beside it.
+
+**Companion files:**
+- [golive/opening-balances.md](golive/opening-balances.md): the sheet the accountant fills in;
+- [golive/training-cafe.md](golive/training-cafe.md), [golive/training-reception.md](golive/training-reception.md) and [golive/training-accountant.md](golive/training-accountant.md): one page each;
+- the server scripts [rehearsal.sh](../scripts/server/rehearsal.sh), [backup.sh](../scripts/server/backup.sh) and [healthcheck.sh](../scripts/server/healthcheck.sh).
 
 "CoA" means the Chart of Accounts page.
 
-## 1. Before the ledger start (by 2026-12-16)
+## 1. Timeline
 
-| ☐ | What | Where in the app | Who | If skipped |
+| Date | What | Owner | ☐ |
+|---|---|---|---|
+| Thu Dec 3 | This plan. Send the opening-balance sheet to the accountant | Owner | ☐ |
+| Mon Dec 7 | **Rehearsal 1** on a copy of production (part 3) | Owner runs it; accountant does steps 4 to 9 | ☐ |
+| Tue Dec 8 | Fix what rehearsal 1 found: code only for blockers | Developer | ☐ |
+| Wed Dec 9 | Logins and role bundles on production (part 4) | Owner | ☐ |
+| Wed Dec 9 | Server: midday backup, health check, uptime checker, daily email (part 6) | Owner | ☐ |
+| **Thu Dec 10** | **Freeze.** Last deploy, tagged `golive-freeze` (part 7) | Owner, developer | ☐ |
+| Fri Dec 11, 10:00 | **Rehearsal 2** on the frozen build, with the accountant's draft opening figures and the timed restore drill | Owner, accountant | ☐ |
+| Fri Dec 11, 15:00–16:00 | Training: café staff and supervisors | Supervisor | ☐ |
+| Sun Dec 13, 11:00–12:30 | Training: reception | Reception lead | ☐ |
+| Mon Dec 14, 10:00–12:00 | Training: accountant. Then the accountant confirms the 21 expense mappings and every rate in part 5 | Accountant | ☐ |
+| **Tue Dec 15** | The café **closes early**. Drawer counted and signed by two people. Physical stock count. Bank statements at close. An extra backup after closing | Supervisor, head chef, head barista; owner | ☐ |
+| **Wed Dec 16** | The ledger starts. Opening balances typed (as at Dec 15) | Owner types; accountant checks | ☐ |
+| Thu Dec 17 | Opening balances **confirmed**; Dec 16 posted | Accountant | ☐ |
+| Dec 16–23 | First-week monitoring (part 8) | Owner daily; developer on call | ☐ |
+| Sat Dec 19 | Dec 16 locks: check the lock and that no day is waiting to be posted | Accountant | ☐ |
+| about Jan 18 | First month close (Poush ends 2027-01-14) | Accountant | ☐ |
+
+## 2. Before the start: settings checklist
+
+| ☐ | What | Where | Who | By |
 |---|---|---|---|---|
-| ☐ | **Opening balances:** type banks, equipment and equity; check receivables, payables, inventory and cash (filled from the system); then confirm | CoA > Opening balances | Owner types; accountant confirms | No day can be posted (a "fix" problem). Owner view A12 stays red. |
-| ☐ | **Opening supplier bills** still owed | Suppliers > Opening bill | Accountant | Payables and 2100 start too low. |
-| ☐ | **Opening staff advances** | Payroll > Advances > "Opening advance" | Accountant | Advances are never recovered on payslips. |
-| ☐ | **Menu categories:** each one is Food or Beverage | CoA > Menu categories | Accountant | A sale in an unmarked category blocks posting that day. |
-| ☐ | **Expense categories:** check each account and confirm | CoA > Expense categories | Accountant | An unmapped category blocks posting. An unconfirmed one shows a warning. |
-| ☐ | **VAT rate** 13% (UNVERIFIED): confirm. Keep VAT **off** until registered | CoA > Taxes | Accountant | VAT cannot be switched on later until the rate is confirmed. |
-| ☐ | **TDS types** (UNVERIFIED): service with VAT bill 1.5%, PAN bill 15%, contract 1.5% above Rs 50,000, salary 1%. Rent stays inactive (TDS or local rent tax?). Confirm or correct each | CoA > Taxes | Accountant | Every TDS line shows "rate not confirmed". Owner view A11 stays on. |
-| ☐ | **TDS base:** before VAT on a VAT bill (default) or the whole amount | CoA > Taxes (TDS base) | Accountant | The default "excluding VAT" is used. |
-| ☐ | **Receipt TDS default rate:** 15% before VAT registration, 1.5% after (UNVERIFIED). Confirm | CoA > Taxes (TDS receivable rate) | Accountant | It is only a pre-fill. The warning (TDS above the default) uses it. |
-| ☐ | **Payroll rules:** gratuity 8.33%, festival allowance, SSF 11% + 20%, deduction caps, minimum wage (UNVERIFIED). Confirm | Payroll > Rules | Accountant | The first payroll cannot be approved. |
-| ☐ | **Tax slabs 2083/84:** only the first slab is in (1% up to Rs 10 lakh). Add the higher slabs from the Finance Act, check the couple slab, confirm | Payroll > Rules > Income tax slabs | Accountant | Approval is refused for anyone above Rs 10 lakh a year, and unconfirmed slabs block approval. |
-| ☐ | **Fines and other pay deductions:** they go to 4200 Other income. Keep that, or ask for a change to the salary expense | (decision; a change is a code change) | Accountant | They stay in 4200. |
-| ☐ | **Each course's VAT treatment:** taxable 13% by default, exempt only if confirmed | School > Courses | Accountant | Fees carry VAT once VAT is switched on. |
-| ☐ | **Default credit limit** for customers | Receivables > Change defaults | Owner | No credit-limit warning at all. |
-| ☐ | **Sulimha Durbar:** choose its customer record; enter its PAN; breakfast price Rs 800 | Room Stays > Settings; Receivables > Sulimha > PAN | Owner | Breakfasts cannot be billed. Tax invoices print without its PAN. |
-| ☐ | **Sulimha's TDS:** the rate it withholds (and whether TDS applies to breakfast, which may count as goods), and when its certificates come | (agree with Sulimha; record on each receipt) | Accountant | Receipts show "waiting for certificate" (A4). The TDS receivable register is incomplete. |
-| ☐ | **Card fees:** Nabil 2.75%, HBL 3%; the settlement start date | Settlements > Settings | Accountant | Fee warnings are wrong. Settlements start from the wrong day. |
-| ☐ | **Users and roles:** one login per person; reception logins; remove leavers; check that each person's role is right | Users | Owner | Wrong people see money or salaries. |
-| ☐ | **Employees and salaries** before the Poush payroll (Poush ends 2027-01-14) | Payroll > Employees | Owner | 14 Jan cannot be posted until the payroll is approved or marked "no payroll". |
-| ☐ | **First payroll month** is Poush 2083: from then, no salary as an Expense | (rule) | Accountant | Salary expenses are refused from the first payroll month. |
-| ☐ | **Backup stamp:** BACKUP_STAMP_PATH in the server .env, plus `date -Is > /mnt/e/lhc_cafe/last_backup.txt` at the end of the nightly backup | Server | Owner | Owner view shows only a reminder, never a missed backup. |
-| ☐ | **Daily email:** a cron call at 16:15 UTC to `/api/alerts/daily-summary?secret=<CRON_SECRET>`; ADMIN_ALERT_EMAIL set | Cron service; server .env | Owner | No 10 pm summary email. |
-| ☐ | **Migrations** 001 to 029 recorded as run | HANDOFF.md "Applied on the server" | Owner | The app fails where a table is missing. |
+| ☐ | Opening balances typed, checked, confirmed (sheet: [golive/opening-balances.md](golive/opening-balances.md)) | CoA > Opening balances | Owner types; accountant confirms | Dec 17 |
+| ☐ | Opening supplier bills still owed, one by one | Suppliers > Opening bill | Accountant | Dec 16 |
+| ☐ | Opening staff advances | Payroll > Advances > Opening advance | Accountant | Dec 16 |
+| ☐ | Menu categories: each one Food or Beverage | CoA > Menu categories | Accountant | Dec 14 |
+| ☐ | The 21 expense mappings (part 5a) | CoA > Expense categories | Accountant | Dec 14 |
+| ☐ | Every unverified rate (part 5b) | CoA > Taxes; Payroll > Rules | Accountant | Dec 14 |
+| ☐ | VAT stays **off** (not registered) | CoA > Taxes | Owner | always |
+| ☐ | Default credit limit | Receivables > Change defaults | Owner | Dec 14 |
+| ☐ | Sulimha Durbar: customer record, PAN, breakfast price Rs 800 | Hotel > Settings; Receivables | Owner | Dec 14 |
+| ☐ | Card fees: Nabil 2.75%, HBL 3%; settlement start date Dec 16 | Settlements > Settings | Accountant | Dec 14 |
+| ☐ | Employees and salaries before the Poush payroll | Payroll > Employees | Owner | Dec 31 |
+| ☐ | Migrations 001 to 038 recorded as run (HANDOFF.md). No new migration before go-live | — | Owner | done |
 
-## 2. Rehearsal on a copy of the database
-- **Set up (server):**
-  - restore last night's dump into **cafenexus_rehearsal** (see 3);
-  - run a second API on port 3001 against it: `DATABASE_URL=postgres://…/cafenexus_rehearsal PORT=3001 node artifacts/api-server/dist/index.mjs`;
-  - point a local frontend at it (VITE_API_BASE).
-- **The start date:** on the copy only, set the ledger start to 7 days ago so the days can be posted:
-  ```sql
-  UPDATE ledger_settings SET start_date = current_date - 7;
-  ```
-  Never run this on cafenexus.
-- **Posting:** after each step, post the day (CoA > Post a day) and check the entry.
+## 3. Dress rehearsal (Dec 7, again on Dec 11)
 
-| # | Do | Expect |
+**Where:** on the server, in a copy database called `cafenexus_rehearsal`.
+
+**What it never touches:** production. The script's SQL refuses to run on any other database, and it has no option to name one.
+
+**Setup (as root, in /mnt/e/lhc_cafe):**
+```bash
+git pull
+bash scripts/server/rehearsal.sh setup        # dump of cafenexus (read-only) → cafenexus_rehearsal; times are logged
+bash scripts/server/rehearsal.sh start-date   # on the copy only: ledger start 2026-11-17 (Mangsir 1), opening = draft
+bash scripts/server/rehearsal.sh api          # second API on port 3001, no emails, no calendar sync
+```
+- **The frontend on a laptop:** `VITE_API_BASE=http://<server>:3001/api pnpm --filter @workspace/lhc-cafe dev`.
+- **Log:** the times and results go to `/mnt/e/lhc_cafe_rehearsal/rehearsal-log.txt`.
+
+| # | Do | Expect | Who | ☐ |
+|---|---|---|---|---|
+| 1 | Type the accountant's draft opening balances as at 2026-11-16, then confirm | Balanced; the 3050 figure explained | Owner, accountant | ☐ |
+| 2 | Post every real day from Mangsir 1 (Nov 17) to yesterday, one by one. Write down the time per day and each problem | Every problem fixed or decided | Accountant | ☐ |
+| 3 | One scripted day on the copy:<br>- a cash sale;<br>- a split QR + card bill;<br>- a credit sale;<br>- an NC bill;<br>- a loyalty reward;<br>- the breakfast invoice to Sulimha;<br>- a receipt with TDS;<br>- a purchase bill;<br>- an expense with TDS;<br>- petty cash;<br>- a card settlement;<br>- drawer close with a Rs 50 difference | Each posts. The entries match part 3 of [golive/training-accountant.md](golive/training-accountant.md) | Supervisor, accountant | ☐ |
+| 4 | **Day-post check:** `bash scripts/server/rehearsal.sh check` | Trial balance 0.00. No unbalanced entry. No 1300/2100 line without a party. Each control account equals its screen: 1300 Receivables, 2100 Suppliers, 2250 TDS payable, 1460 TDS receivable, 2350 Advance fees, 1100 drawer count | Accountant | ☐ |
+| 5 | **VAT off** | `vat_enabled` false; 2200 is 0; no bill numbered TI- | Accountant | ☐ |
+| 6 | **Month lock:** try to change a sale on a locked day; then the admin reopens the day with a reason, changes it, and it locks again | Refused while locked; the reopen is in the audit log and Day reopens; the day re-posts | Owner, accountant | ☐ |
+| 7 | **Reversal:** void a receipt and make a credit note for a sale on a posted day | The reversal and the corrected entry land on today; the posted day's entries are unchanged | Accountant | ☐ |
+| 8 | **Month close** of Mangsir (after its days lock) | No blockers; trial balance, P&L and Balance Sheet balance | Accountant | ☐ |
+| 9 | Download every report as Excel and PDF | Same totals as the screen | Accountant | ☐ |
+| 10 | **Backup and restore drill, timed:** `bash scripts/server/rehearsal.sh restore-drill`. Then restore one file from Google Drive the same way | Restore under **30 minutes**; row counts match. Write both times here: ____ min, ____ min | Owner | ☐ |
+| 11 | `bash scripts/server/rehearsal.sh cleanup` | Both copies dropped; port 3001 free | Owner | ☐ |
+
+**After each rehearsal:** send the developer the log file and the list of problems. Each problem must be **fixed**, or **decided**, before Dec 10.
+
+## 4. People, logins and role bundles (Dec 9)
+
+One login per person; no shared logins. Remove anyone who has left. Each role gets the bundles below in Users > Page access.
+
+| Person | Job | Role | Bundles | ☐ |
+|---|---|---|---|---|
+| Owner | Admin | admin | (everything, fixed) | ☐ |
+| Usha | Head chef (to confirm, question 1) | head_chef | Head chef (standard) + Kitchen and stock | ☐ |
+| Anupama | Head chef (to confirm, question 1) | head_chef | Head chef (standard) + Kitchen and stock | ☐ |
+| Sangam | Head chef (to confirm, question 1) | head_chef | Head chef (standard) + Kitchen and stock | ☐ |
+| Kumar | Head chef (to confirm, question 1) | head_chef | Head chef (standard) + Kitchen and stock | ☐ |
+| (accountant) | Accountant | accountant | Accountant (standard) + Bookkeeping | ☐ |
+| (supervisors) | Supervisor | supervisor | Supervisor (standard) | ☐ |
+| (head barista) | Head barista | head_barista | Head barista (standard) | ☐ |
+| (café staff) | Staff | staff | Staff (standard) | ☐ |
+| (receptionists) | Reception | reception | Reception (standard) + Hotel front desk | ☐ |
+| (housekeeping) | Housekeeping | housekeeping | Housekeeping (standard) | ☐ |
+
+**Check each person's access before Dec 10:**
+- log in as them and open their pages;
+- no café staff login shows costs, salaries or the ledger;
+- reception sees only the hotel screens;
+- the separation-of-duty box on each role in Page access is empty, or each warning is accepted in writing.
+
+## 5. Rates and mappings the accountant confirms (by Dec 14)
+
+### 5a. The 21 expense mappings (CoA > Expense categories, "Confirm" on each)
+Check query, read-only: `SELECT count(*), count(confirmed_by) FROM expense_account_map;`. It must give **21, 21**.
+
+| ☐ | Category | Account | ☐ | Category | Account |
+|---|---|---|---|---|---|
+| ☐ | Food ingredients | 1400 Inventory - Kitchen | ☐ | Electricity | 6200 Electricity and water |
+| ☐ | Coffee beans and tea | 1410 Inventory - Drinks | ☐ | Water | 6200 Electricity and water |
+| ☐ | Milk and dairy | 1400 Inventory - Kitchen | ☐ | Salaries | 6000 Salaries (refused from Poush: payroll only) |
+| ☐ | Beverages and drink ingredients | 1410 Inventory - Drinks | ☐ | Rent | 6100 Rent |
+| ☐ | Bakery and confectionery | 1400 Inventory - Kitchen | ☐ | Internet and telephone | 6300 Telephone and internet |
+| ☐ | Sauces and spices | 1400 Inventory - Kitchen | ☐ | Equipment repairs | 6700 Repairs and maintenance |
+| ☐ | Packaging | 5300 Operating consumables | ☐ | Laundry | 7100 Other expenses |
+| ☐ | Other kitchen consumables | 5300 Operating consumables | ☐ | Pest control | 7100 Other expenses |
+| ☐ | Cooking gas | 5300 Operating consumables | ☐ | Other administrative | 7100 Other expenses |
+| ☐ | Cooking oil | 5300 Operating consumables | ☐ | Bank and card charges | 7000 |
+| ☐ | Cleaning supplies | 5300 Operating consumables | | | |
+
+### 5b. Unverified rates (each says "not confirmed" until the accountant confirms it)
+| ☐ | Rate | Set now | Source to check | Where |
+|---|---|---|---|---|
+| ☐ | VAT | 13% | VAT Act 2052 | CoA > Taxes |
+| ☐ | TDS: service, VAT bill | 1.5% | Income Tax Act 2058, s.88 and the Finance Act 2083 | CoA > Taxes |
+| ☐ | TDS: service, PAN bill | 15% | same | CoA > Taxes |
+| ☐ | TDS: contract above Rs 50,000 | 1.5% | same, s.89 | CoA > Taxes |
+| ☐ | TDS: salary (first slab) | 1% | Finance Act 2083 | CoA > Taxes |
+| ☐ | TDS: rent | inactive (TDS or local rent tax?) | Income Tax Act; ward office | CoA > Taxes |
+| ☐ | TDS base | before VAT | accountant's practice | CoA > Taxes |
+| ☐ | Receipt TDS default | 15% now; 1.5% after VAT registration | same | CoA > Taxes |
+| ☐ | SSF employee / employer | 11% / 20% | Social Security Act 2074 and its rules | Payroll > Rules |
+| ☐ | Gratuity | 8.33% | Labour Act 2074 | Payroll > Rules |
+| ☐ | Festival allowance | 1 month | Labour Act 2074 | Payroll > Rules |
+| ☐ | Retirement deduction cap | Rs 5,00,000 or one third | Income Tax Act | Payroll > Rules |
+| ☐ | Social security tax waived for SSF members | yes | Finance Act 2083 | Payroll > Rules |
+| ☐ | Minimum wage | (empty) | the latest Minimum Wage Notice | Payroll > Rules |
+| ☐ | Tax slabs 2083/84, single and couple | only the first slab is entered | Finance Act 2083: add every higher slab | Payroll > Rules > Income tax slabs |
+| ☐ | Abbreviated invoice limit | Rs 10,000 | VAT Rules 2053, rule 17; IRD | CoA > Taxes |
+| ☐ | Course VAT (each course) | taxable 13% | VAT Act schedule 1 (education) | School > Courses |
+| ☐ | Fines and pay deductions go to 4200 Other income | (decision) | accountant | — |
+
+## 6. Server: backups, health, email (Dec 9)
+
+First check what runs today. All of these are read-only:
+```bash
+crontab -l
+pm2 status
+pm2 startup     # prints a command if pm2 would not come back after a reboot; run what it prints, then: pm2 save
+date            # the server's time zone decides the cron times below
+grep -E 'BACKUP_STAMP_PATH|ADMIN_ALERT_EMAIL|CRON_SECRET|RESEND' .env | sed 's/=.*/=…/'
+```
+
+**Backups (the owner's choice: a restore within 30 minutes, at most one day of data lost, plus a midday copy):**
+- The existing nightly backup stays as it is. If it doesn't write the stamp, add `date -Is > /mnt/e/lhc_cafe/last_backup.txt` at its end. Or replace it with `scripts/server/backup.sh nightly`.
+- Add the midday copy to `crontab -e`, at 13:00 Nepal time:
+  - if `date` shows +0545: `0 13 * * * bash /mnt/e/lhc_cafe/scripts/server/backup.sh midday >> /mnt/e/lhc_cafe_backups/backup.log 2>&1`;
+  - if it shows UTC: `15 7 * * * …` (the same command).
+- Run it once by hand, then check:
+  - `ls -lh /mnt/e/lhc_cafe_backups/midday`;
+  - `cat /mnt/e/lhc_cafe/last_backup.txt`;
+  - the Owner page shows the backup as fresh.
+
+**Health:**
+- Free external uptime checker: watch `https://api.sulimhadurbar.com/api/healthz` only, every 5 minutes, alerts to the owner's email. It sees nothing else.
+- Server cron: `*/5 * * * * bash /mnt/e/lhc_cafe/scripts/server/healthcheck.sh >> /mnt/e/lhc_cafe_backups/health.log 2>&1`. After two failures in a row it restarts the API once and logs it.
+
+**Daily email (to the owner, at the same time as the stock email):**
+- In the external cron service, the low-stock job calls `/api/alerts/low-stock-check?secret=…`.
+- Add a second job at **the same time**, calling `https://api.sulimhadurbar.com/api/alerts/daily-summary?secret=<CRON_SECRET>`.
+- ADMIN_ALERT_EMAIL is the owner's address.
+- Check: run the job once from the cron service and the email arrives.
+
+## 7. Freeze from Thu Dec 10
+
+**Frozen:** no deploy touches these, except a fix for a blocker that the owner approves, with the full test suite green:
+- posting, the ledger, VAT, TDS, payroll;
+- the cash drawer, orders and POS;
+- invoice and voucher series, reports, the access defaults.
+
+No new migration and no dependency update before Dec 23.
+
+**Allowed:** settings, users and bundles, calendar-sync links and documentation.
+
+**The hotel must not touch** LHC's:
+- journal, posting days, ledger settings, accounts, expense map or period lock;
+- invoice and voucher series, orders, drawer or settlements;
+- VAT switch or rates.
+
+Reception keeps using the hotel folio and payments, and **Sulimha's money stays outside LHC's books**. The breakfast invoice to Sulimha is the only hotel item that posts to LHC.
+
+**Deploy (blockers only, during the freeze):**
+1. Local:
+   - tests green;
+   - merge from the terminal;
+   - push main.
+2. Server:
+   - backup: `sudo -u postgres pg_dump -Fc cafenexus > /mnt/e/lhc_cafe_backup_before_<what>_$(date +%Y%m%d_%H%M).dump`;
+   - `bash deploy.sh`;
+   - `curl -s https://api.sulimhadurbar.com/api/healthz`.
+
+**Rollback:**
+- **Code:**
+  - locally, `git revert -m 1 <merge commit>` and push main;
+  - on the server, `bash deploy.sh`;
+  - Vercel follows main by itself.
+- **Database:**
+  - migrations only add, and are never undone;
+  - restore from the backup taken before the deploy only if data is damaged, and only on the owner's decision. It takes about the time measured in rehearsal step 10.
+
+## 8. First week (Dec 16–23)
+
+| When | What | Who |
 |---|---|---|
-| 1 | Cash sale Rs 1,000 (food) | Dr 1100 1,000 / Cr 4000 1,000. The drawer expects +1,000. |
-| 2 | Hotel breakfast: 2 guests to Sulimha | Dr 1300 (Sulimha) 1,600 / Cr 4020 1,600 |
-| 3 | Receipt from Sulimha by bank: Rs 1,360 + TDS 240 (15%) on that invoice | Dr 1200 1,360, Dr 1460 240 / Cr 1300 1,600. The TDS receivable register shows it "waiting for certificate". |
-| 4 | Purchase bill on credit: milk Rs 5,000 | Dr 1400 5,000 / Cr 2100 5,000 |
-| 5 | Expense Rs 10,000, PAN bill, TDS 15%, paid by bank (Nabil) | Dr expense 10,000 / Cr 1200 8,500, Cr 2250 1,500. The TDS payable report lists 1,500. |
-| 6 | Course Rs 30,000 (20 days); admit; receipt Rs 15,000 | Dr 1300 30,000 / Cr 2350 30,000, then the receipt |
-| 7 | Withdraw after 5 days taught, then refund the money released | Earned 7,500. FC 22,500 (Dr 2350 / Cr 1300). Rs 7,500 released. RF 7,500 (Dr 1300 / Cr bank). |
-| 8 | Payroll: one employee, basic 20,000, approved (in Poush) | Dr 6000 20,000, Dr 6060 1,666 / Cr 2300 19,800, Cr 2250 200, Cr 2330 1,666 |
-| 9 | Month close of the rehearsal month (after its days lock) | No blockers. TB balanced. P&L check ok. BS balanced. |
-| 10 | On the copy, switch VAT on from tomorrow; next day sell Rs 1,000 | Total 1,130. A TI- number. Next month's VAT return shows output 130. Filing: Dr 2200 / Cr bank. |
-| 11 | Download every report as Excel and PDF | Opens. Same totals as the screen. Lakh commas. |
+| 9 am daily | Owner page: backup age, posting lines (A1, A2, A12, A13), hotel lines | Owner |
+| Daily | Post yesterday; clear its problems the same day | Accountant |
+| Daily | `pm2 logs cafe-nexus-api --err --lines 100` and `tail /mnt/e/lhc_cafe_backups/health.log` | Owner |
+| Every 5 min | Uptime checker plus the server health check (emails on failure) | automatic |
+| Daily, stock email time | Daily summary email arrives | Owner checks |
+| Daily | Errors and screenshots sent to the developer the same day; blockers only | Owner, developer |
 
-- **Compare:**
-  - Receivables total = 1300;
-  - Suppliers total = 2100;
-  - TDS payable report = 2250, and the TDS receivable register = 1460;
-  - the Advance course fees report = 2350;
-  - the payroll register net less paid = 2300;
-  - the drawer count = 1100.
-- **Clean up:** drop cafenexus_rehearsal afterwards.
+## 9. When the server stops
+Work on the server, in this order:
+1. `pm2 status`, then `pm2 logs cafe-nexus-api --lines 50`, then `pm2 restart cafe-nexus-api`.
+2. `sudo service postgresql status`.
+3. `sudo systemctl status cloudflared`. The tunnel is what serves https://api.sulimhadurbar.com.
+4. Check power and internet.
 
-## 3. Backup, restore, and when the server stops
-- **Drill (monthly):**
-  - `sudo -u postgres pg_dump cafenexus > ~/backups/drill.sql`
-  - `sudo -u postgres createdb cafenexus_restore_test`
-  - `sudo -u postgres psql cafenexus_restore_test -f ~/backups/drill.sql`
-  - compare `SELECT count(*) FROM orders;` and `SELECT count(*) FROM journal_lines;` in both databases;
-  - then `sudo -u postgres dropdb cafenexus_restore_test`.
-- **Google Drive:** once a month, download one backup from Drive and restore it the same way.
-- **If the app stops** (on the server, in order):
-  1. `pm2 status`, then `pm2 logs cafe-nexus-api --lines 50`, then `pm2 restart cafe-nexus-api`.
-  2. `sudo service postgresql status`.
-  3. `sudo systemctl status cloudflared`. The tunnel is what serves https://api.sulimhadurbar.com.
-  4. Check power and internet.
-- **Who to call:**
-  - developer: ____________
-  - internet provider: ____________
-  - electrician / UPS: ____________
-  - accountant: ____________
-- **Meanwhile:** keep handwritten bills and enter them later. Backdated orders use the paid date.
+Meanwhile, write paper bills and enter them later; a backdated order uses the paid date.
 
-## 4. Questions for IRD before registering for VAT
-1. Which turnover threshold applies to a café and barista school (mixed goods and services), and from which date must we register?
-2. Are barista course fees taxable or exempt (education)?
-3. Are Sulimha Durbar's breakfasts a supply of goods or a service, and must Sulimha withhold TDS on them? At what rate?
-4. Is an abbreviated tax invoice allowed for walk-in sales? What must every invoice show?
-5. Monthly or quarterly VAT returns for us? Is the deadline the 25th?
-6. **CBMS:** must LHC connect its billing to CBMS (real-time invoice sync)? From what turnover or date? How do we get test credentials and approval of the billing software?
-7. Must the billing software be registered or certified with IRD before we issue VAT invoices?
-8. How long must records be kept, and in what form (paper or electronic)?
+**Who to call:**
+- developer: ____________
+- internet provider: ____________
+- electrician / UPS: ____________
+- accountant: ____________
 
-**If CBMS applies, step 9 builds:**
-- an outbox of every tax invoice and credit note, sent to CBMS in real time with retries;
-- a sync status on each invoice ("sent", "failed", "pending"), shown on reprints;
-- a daily "not synced" check in the owner view;
-- the IRD field set (PAN, fiscal year, bill numbers, amounts, buyer PAN);
-- IRD's test mode first, then live with the issued credentials.
-
-## 5. Routine
+## 10. Routine after go-live
 
 | | Supervisor | Accountant | Admin (owner) |
 |---|---|---|---|
-| **Daily** | Open the drawer with the opening cash. Bills and payments by the right mode. Close and count the drawer at night, with a note for any difference. | Post yesterday (CoA > Post a day) and fix problems. Record receipts and supplier payments. Record card and QR settlements. | Read the Owner page and "needs attention". Read the 10 pm email. |
-| **Weekly** | Low stock and orders. A stock count of key items. | Overdue receivables and payables. TDS certificates still missing. Sulimha transfers. Course fees overdue. | Check the backup stamp is fresh. Review margins (Reports > P&L). |
-| **Monthly** | Drawer differences reviewed. | Before the month end: the payroll draft (Payroll). After the last day locks: Month close (CoA > Month close). TDS deposit by the 25th. VAT return by the 25th (when VAT is on). SSF by the 15th (when registered). | Approve the payroll before the month ends. Read the P&L and Balance Sheet. Do the restore drill. Check UNVERIFIED rates with the accountant. |
+| **Daily** | Open the drawer with the opening cash. Bills and payments by the right mode. Close and count the drawer at night, with a note for any difference. | Post yesterday and fix problems. Receipts and supplier payments. Card and QR settlements. | Owner page and "needs attention". Daily email. |
+| **Weekly** | Low stock and orders. Count key items. | Overdue receivables and payables. Missing TDS certificates. Sulimha transfers. Overdue course fees. | Backup stamp fresh. Margins (Reports > P&L). |
+| **Monthly** | Drawer differences reviewed. | Payroll draft before month end. Month close after the last day locks. TDS deposit by the 25th. VAT return by the 25th (once VAT is on). SSF by the 15th (once registered). | Approve the payroll. P&L and Balance Sheet. Restore drill (`rehearsal.sh restore-drill`, then cleanup). |
+
+## 11. Questions for IRD before VAT registration
+These are unchanged from version 1.
+1. Turnover threshold for a café and barista school, and from when.
+2. Are course fees taxable or exempt?
+3. Breakfasts to Sulimha: goods or service? Does Sulimha withhold TDS on them, and at what rate?
+4. Abbreviated invoices for walk-in sales: allowed? What must every invoice show?
+5. VAT returns monthly or quarterly? Is the deadline the 25th?
+6. CBMS: must LHC connect? From when? Test credentials?
+7. Must the billing software be approved before VAT invoices are issued? The pack in [ird/](ird/) prepares this.
+8. Record retention: how many years, and in what form?
