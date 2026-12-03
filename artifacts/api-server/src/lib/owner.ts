@@ -243,6 +243,19 @@ async function attention(role: OwnerRole, today: string, failed: string[]): Prom
     if (!b.at) out.push({ code: "A15", level: "info", text: "Check that last night's backup reached Google Drive (no backup stamp is set up yet)", link: "" });
     else if (Date.now() - b.at.getTime() > 26 * 3600000) out.push({ code: "A15", level: "red", text: `The last backup was ${Math.round((Date.now() - b.at.getTime()) / 3600000)} hours ago`, link: "" });
   }
+  if (role === "admin" || role === "supervisor") await item("hotel calendar sync", async () => { // H1-H5 (step 10 H4, owner 2026-12-03)
+    const { icalAttention } = await import("./icalSync");
+    const sy = await icalAttention(db, today);
+    const rooms = (xs: { room: string | null }[]) => [...new Set(xs.map(x => x.room))].map(r => `room ${r}`).join(", ");
+    if (sy.conflicts.length) out.push({ code: "H1", level: "red", text: `Double booking: ${sy.conflicts.length} night(s) sold twice (${rooms(sy.conflicts)})`, link: "/hotel" });
+    const dead = sy.failingFeeds.filter((f: any) => f.dead);
+    if (dead.length) out.push({ code: "H2", level: "red", text: `Calendar sync not working for 3 hours or more: ${dead.map((f: any) => `${f.platform}, room ${f.room}`).join("; ")}`, link: "/hotel?tab=settings" });
+    if (sy.arrivalsToComplete.length) out.push({ code: "H3", level: "red", text: `${sy.arrivalsToComplete.length} platform arrival(s) today still to complete (${rooms(sy.arrivalsToComplete)})`, link: "/hotel" });
+    const later = sy.toComplete.length - sy.arrivalsToComplete.length;
+    if (later > 0) out.push({ code: "H4", level: "amber", text: `${later} platform booking(s) to complete`, link: "/hotel" });
+    if (sy.holds.length) out.push({ code: "H5", level: "amber", text: `${sy.holds.length} platform hold(s) to check (booking or not?)`, link: "/hotel" });
+    if (sy.platformAlerts.length) out.push({ code: "H6", level: "amber", text: `${sy.platformAlerts.length} booking(s) the platform may have cancelled or changed`, link: "/hotel" });
+  });
   const rank = { red: 0, amber: 1, info: 2 };
   return out.sort((a, b) => rank[a.level] - rank[b.level]);
 }

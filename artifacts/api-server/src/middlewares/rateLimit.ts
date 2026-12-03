@@ -58,6 +58,15 @@ const sessionOf = (req: Request) => {
   const v = (typeof h === "string" && h) || (req.body && typeof req.body.sessionToken === "string" && req.body.sessionToken) || (typeof req.query.sessionToken === "string" && req.query.sessionToken) || "";
   return v ? `s:${hash(v)}` : `ip:${ip(req)}`;
 };
+// Step 10 H4: the public calendar export (platforms read it every few minutes to hours): per IP
+export const icalExportRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req: Request) => `ical:${ip(req)}`,
+  message: "Too many requests.",
+});
 export const publicOrderRateLimiter = rateLimit({
   windowMs: 60 * 1000,
   limit: 60,

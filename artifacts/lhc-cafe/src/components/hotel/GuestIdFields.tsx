@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 export const NATIONALITIES = ["Nepal", "India", "China", "Bangladesh", "Sri Lanka", "Bhutan", "United States", "United Kingdom", "Canada", "Australia", "Germany", "France",
   "Netherlands", "Spain", "Italy", "Japan", "South Korea", "Thailand", "Malaysia", "Israel"];
 export const ID_TYPES: [string, string][] = [["passport", "Passport"], ["citizenship", "Citizenship"], ["driving_licence", "Driving licence"], ["voter_id", "Voter ID"], ["other", "Other ID"]];
-export const isForeign = (n: string | null | undefined) => !!n?.trim() && !["nepal", "nepali"].includes(n.trim().toLowerCase());
+export const isForeign = (n: string | null | undefined) => !!n?.trim() && !["nepal", "nepali", "nepalese", "np"].includes(n.trim().toLowerCase());
 export type GuestId = { nationality: string; idType: string; idNo: string };
 export const emptyGuestId = (): GuestId => ({ nationality: "", idType: "passport", idNo: "" });
 // what the server stores: an ID type only with a number

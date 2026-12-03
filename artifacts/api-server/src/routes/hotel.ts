@@ -15,6 +15,7 @@ import { HotelError, addDays, nightsOf, realDay, paxProblem, statusChange, HK_RO
 import { readGuestId, idProblem } from "../lib/hotelFolio";
 import { audit } from "../lib/audit";
 import { storedRate, fetchNrb, recentRates, usdToNpr } from "../lib/fx";
+import { icalAttention } from "../lib/icalSync";
 
 const router = Router();
 const VIEW = ["admin", "supervisor", "reception", "accountant"];
@@ -53,7 +54,7 @@ export async function hotelSettingsFull(ex: any = db) {
 }
 
 // ── the guest: an existing customer, a phone match (3f rules), or a new hotel guest ──
-async function resolveGuest(tx: any, b: any) {
+export async function resolveGuest(tx: any, b: any) {
   if (b?.customerId) {
     const [c] = await tx.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, Number(b.customerId)));
     if (!c) throw new HotelError(400, "That guest was not found.");
@@ -151,7 +152,7 @@ async function reservationRows(where: any, limit = 300) {
 }
 const flat = (x: any) => ({ ...x.r, room: x.room, guestName: x.guest, guestPhone: x.phone, channelName: x.channel, channelKind: x.channelKind });
 
-async function reservationView(id: number) {
+export async function reservationView(id: number) {
   if (!Number.isInteger(id)) throw new HotelError(404, "Reservation not found.");
   const [x] = await reservationRows(eq(hotelReservationsTable.id, id), 1);
   if (!x) throw new HotelError(404, "Reservation not found.");
@@ -201,6 +202,7 @@ router.get("/hotel/today", authenticate, async (req: AuthRequest, res: Response)
     departures: ih.filter(r => r.departure === d), overstays: ih.filter(r => r.departure < d), inHouse: ih,
     roomsToClean: rooms.filter(r => r.status !== "out_of_order"), outOfOrder: rooms.filter(r => r.status === "out_of_order"),
     breakfast: { thisMorning: await count(addDays(d, -1)), tomorrow: await count(d) },
+    sync: await icalAttention(db, d), // H4: double bookings, failing feeds, bookings to complete, holds to check, platform alerts
   });
 });
 
@@ -277,7 +279,7 @@ router.post("/hotel/reservations", authenticate, async (req: AuthRequest, res: R
   });
 });
 
-async function lockReservation(tx: any, id: number) {
+export async function lockReservation(tx: any, id: number) {
   if (!Number.isInteger(id)) throw new HotelError(404, "Reservation not found.");
   const rows = await tx.select().from(hotelReservationsTable).where(eq(hotelReservationsTable.id, id)).for("update");
   if (!rows[0]) throw new HotelError(404, "Reservation not found.");
@@ -453,6 +455,8 @@ router.post("/hotel/reservations/:id/check-in", authenticate, async (req: AuthRe
       if (r.status !== "confirmed") throw new HotelError(400, "Only a confirmed reservation can be checked in.");
       if (r.arrival > d) throw new HotelError(400, `This booking arrives on ${r.arrival}. To check in early, change the dates first.`);
       if (r.departure <= d) throw new HotelError(400, "This booking's departure has passed. Change the dates first.");
+      // H4 (owner, 2026-12-03): a booking imported from a platform's calendar is completed first (the guest's name)
+      if (r.toComplete) throw new HotelError(400, "Complete this booking first: it came from the platform's calendar without the guest's details.", { needsComplete: true });
       // H2a (owner, 2026-12-02): passport or other ID and nationality are required at check-in for every foreigner
       const gid = readGuestId(req.body ?? {});
       const who = { nationality: gid.nationality !== undefined ? gid.nationality : r.nationality, idType: gid.idType !== undefined ? gid.idType : r.idType, idNo: gid.idNo !== undefined ? gid.idNo : r.idNo };
@@ -486,16 +490,18 @@ router.post("/hotel/reservations/:id/cancel", authenticate, async (req: AuthRequ
   const id = idOf(req.params.id), user = userOf(req), reason = clean(req.body?.reason, 300);
   await run(res, async () => {
     if (!reason) throw new HotelError(400, "Give a reason for the cancellation.");
-    await db.transaction(async (tx) => {
-      const r = await lockReservation(tx, id);
-      if (r.status !== "confirmed") throw new HotelError(400, r.status === "checked_in" ? "The guest is in: check them out, or cancel the stay on the Rooms tab if it was opened by mistake." : "Only a confirmed reservation can be cancelled.");
-      await releaseNights(tx, id);
-      await tx.update(hotelReservationsTable).set({ status: "cancelled", cancelReason: reason, updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, id));
-      await resEvent(tx, id, "cancelled", { reason }, user);
-    });
+    await db.transaction(tx => cancelReservation(tx, id, reason, user));
     return reservationView(id);
   });
 });
+
+export async function cancelReservation(tx: any, id: number, reason: string, user: string) {
+  const r = await lockReservation(tx, id);
+  if (r.status !== "confirmed") throw new HotelError(400, r.status === "checked_in" ? "The guest is in: check them out, or cancel the stay on the Rooms tab if it was opened by mistake." : "Only a confirmed reservation can be cancelled.");
+  await releaseNights(tx, id);
+  await tx.update(hotelReservationsTable).set({ status: "cancelled", cancelReason: reason, platformAlert: null, updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, id));
+  await resEvent(tx, id, "cancelled", { reason }, user);
+}
 
 router.post("/hotel/reservations/:id/no-show", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = idOf(req.params.id), user = userOf(req), d = today();
