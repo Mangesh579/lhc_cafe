@@ -3468,6 +3468,9 @@ Branch access-gaps. Owner, 2026-12-03: 036 has run; add ready-made bundles that 
 - The owner ran 037_ready_bundles.sql on the server (2026-12-03) and merged access-gaps to main (562ff13).
 - CLAUDE.md: 037 added to the migrations run. HANDOFF.md: moved from "Not yet applied" to the applied list; nothing is waiting.
 
+## 2026-12-03 (as): migrations 039, 040 and 041 recorded as run
+- The owner ran 039_hotel_service_requests.sql, 040_hotel_sheet_import.sql and 041_loyalty_rewards.sql on the server (2026-12-03), after merging features-039-041 to main (726ab58). No code change.
+
 ## 2026-12-03 (ar): go-live and IRD documents brought up to date (no migration)
 Owner's answers, 2026-12-03.
 - **Staff:** Usha and Anupama are head baristas, Sangam and Kumar head chefs (GO-LIVE part 4).
@@ -3485,7 +3488,7 @@ Owner's answers, 2026-12-03.
 - **Training:** the accountant's sheet says a hotel guest's café room service is LHC's sale, owed by Sulimha to LHC and settled between the two; the reception sheet covers requests and the room note.
 - **IRD:** LHC only for now. The hotel samples are moved to docs/ird/samples/hotel-after-vat/. The letter's version is the final commit on main after the Dec 8 merge (migrations to 041). Section 4 is rewritten from the real backup set-up.
 
-## 2026-12-03 (aq): loyalty rewards as editable rows (migration 041, not run)
+## 2026-12-03 (aq): loyalty rewards as editable rows (migration 041, run by the owner 2026-12-03)
 Owner's decision, 2026-12-03.
 - **Rewards:** the five reward levels were fixed in the code (twice: the API and the QR page). They are now rows (loyalty_rewards): level, name, points needed, reward text, active. Migration 041 seeds them exactly as they were.
 - **The cycle:** "Level 5 takes off 1000 points and starts a new cycle" is now a flag on a level (ends the cycle), with an optional reward text from the second cycle on. The points taken off are those of the level and are stored on the redemption (points_deducted). A cancelled order gives back exactly that (was a fixed 1000). Old level 5 redemptions are set to 1000.
@@ -3495,7 +3498,7 @@ Owner's decision, 2026-12-03.
 - Files: db/migrations/041_loyalty_rewards.sql; schema loyalty.ts; routes/loyalty.ts, routes/public.ts, routes/orders.ts (cancel), lib/access.ts (3 routes; baseline re-recorded, additions only); web components/LoyaltyRewards.tsx, pages/loyalty.tsx, pages/public-order.tsx.
 - Tests: loyaltyRewards.test.ts (5), qrSession.test.ts +1 (an edited level 5 takes off its own points; the cancelled order gives them back). Checked on the local copy: 041 run twice; the Rewards tab as admin (desktop) and supervisor (phone).
 
-## 2026-12-03 (ap): import reservations from the sheet (migration 040, not run)
+## 2026-12-03 (ap): import reservations from the sheet (migration 040, run by the owner 2026-12-03)
 Owner's approval of the plan and answers, 2026-12-03. Admin only (Hotel > Settings).
 - **Reading:** the .xlsx's Confirmed tab, header on row 3, data from row 167 (both can be changed). Columns are found by their header text; the dry run shows which header it used for each field.
 - **Dates:** text dates ("7th December", "20th Dec", "22nd Dec", "11th March 2027", "March 3rd") or real date cells. The year starts at 2026 and goes up by one when the check-in month goes backwards down the sheet; a written year resets it. Nights must equal check-out minus check-in, or the row goes to review.
@@ -3512,7 +3515,7 @@ Owner's approval of the plan and answers, 2026-12-03. Admin only (Hotel > Settin
 - Files: lib/sheetImport.ts, routes/hotelImport.ts, lib/access.ts (6 routes, admin only; baseline re-recorded, additions only); web components/hotel/SheetImport.tsx, pages/hotel.tsx.
 - Tests: hotelImport.test.ts (8; the workbook is generated with invented names). Checked on the local copy: 040 run twice; a dry run of an invented sheet at desktop and phone width.
 
-## 2026-12-03 (ao): room service and amenities (migration 039, not run)
+## 2026-12-03 (ao): room service and amenities (migration 039, run by the owner 2026-12-03)
 Owner's approval of the plan, 2026-12-03.
 - **Requests** for a guest in house (hotel_service_requests): item, quantity, who asked, time, status requested / delivered / cancelled (a cancel needs a reason).
   - **Room service** from the café menu stays an LHC order charged to the room (POS, as today). The request can be linked to that order when delivered; on the folio it stays information only (café extras).
