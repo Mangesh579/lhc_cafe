@@ -18,6 +18,8 @@ import { FolioDialog } from "@/components/hotel/Folio";
 import { HotelRegisters } from "@/components/hotel/HotelRegisters";
 import { GuestIdFields, emptyGuestId, guestIdBody, ID_TYPES, type GuestId } from "@/components/hotel/GuestIdFields";
 import { SyncToday, PlatformPanel, CalendarSyncSettings } from "@/components/hotel/CalendarSync";
+import { ServiceToday, ServiceHousekeeping, RequestsPanel } from "@/components/hotel/RoomService";
+import { SheetImport } from "@/components/hotel/SheetImport";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
@@ -129,6 +131,7 @@ function TodayTab({ role, onOpen, onChanged }: { role: string; onOpen: (id: numb
   );
   return (<>
     <SyncToday sync={d.sync} canAct={canAct} onOpen={onOpen} onChanged={onChanged} />
+    <ServiceToday service={d.service} canAct={canAct} onOpen={onOpen} onChanged={load} />
     <div className="grid gap-3 md:grid-cols-2 mt-3">
       <Box title="Arriving today" n={d.arrivals.length}>{d.arrivals.map((r: any) => <Row key={r.id} r={r} action={canAct && <Button size="sm" onClick={async () => { if (await checkInFlow(r.id, role, toast)) onChanged(); }}>Check in</Button>} />)}</Box>
       <Box title="Leaving today" n={d.departures.length}>{d.departures.map((r: any) => <Row key={r.id} r={r} />)}<p className="text-xs text-muted-foreground mt-1">Check out from the Rooms tab (the guest's extras must be paid at LHC first).</p></Box>
@@ -361,6 +364,7 @@ function ReservationDialog({ id, role, onClose, onChanged, onFolio }: { id: numb
         <div className="space-y-3 text-sm">
           <div className="flex flex-wrap gap-2 items-center"><Badge variant={r.status === "checked_in" ? "default" : "secondary"}>{RES_STATUS[r.status]}</Badge><span>Room <strong>{r.room}</strong></span><span>{shortDay(r.arrival)} → {shortDay(r.departure)} ({r.nights.length} night{r.nights.length === 1 ? "" : "s"})</span></div>
           <PlatformPanel r={r} canAct={canAct} onChanged={async () => { await load(); onChanged(); }} />
+          <RequestsPanel r={r} canAct={canAct} onChanged={onChanged} />
           <div className="grid grid-cols-2 gap-x-4 gap-y-1">
             <span className="text-muted-foreground">Guests</span><span>{r.adults} adult{r.adults === 1 ? "" : "s"}{r.children ? `, ${r.children} child${r.children === 1 ? "" : "ren"}` : ""}{r.extraBed ? " + extra bed" : ""}</span>
             <span className="text-muted-foreground">Phone</span><span>{r.guestPhone ?? "—"}</span>
@@ -445,6 +449,7 @@ function HousekeepingTab({ role }: { role: string }) {
   const next: Record<string, [string, string][]> = { dirty: [["cleaning", "Start"]], cleaning: [["cleaned", "Done"], ["dirty", "Report dirty"]], cleaned: [["ready", "Ready"], ["dirty", "Report dirty"]], ready: [["dirty", "Report dirty"]] };
   return (
     <div className="space-y-4 mt-3">
+      <ServiceHousekeeping amenities={d.amenities ?? []} roomNotes={d.roomNotes ?? []} />
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
         {d.rooms.map((r: any) => (
           <Card key={r.id} className={r.status === "dirty" ? "border-red-300" : ""}><CardContent className="p-3 space-y-2">
@@ -455,7 +460,7 @@ function HousekeepingTab({ role }: { role: string }) {
               {role === "admin" && r.status !== "occupied" && (r.status === "out_of_order"
                 ? <Button className="h-9" variant="outline" onClick={() => move(r, "dirty", "back in use (Dirty)")}>Back in use</Button>
                 : <Button className="h-9" variant="ghost" onClick={() => move(r, "out_of_order", "out of order")}>Out of order</Button>)}
-              {r.status === "occupied" && <p className="text-xs text-muted-foreground">A guest is in. Check-out makes the room Dirty.</p>}
+              {r.status === "occupied" && <p className="text-xs text-muted-foreground">A guest is in. Check-out makes the room Dirty; an amenity request does too, and after cleaning it goes back to Occupied.</p>}
             </div>
           </CardContent></Card>
         ))}
@@ -578,6 +583,9 @@ function SettingsTab() {
       <Section title="Calendar sync (iCal)" hint="Per room and platform: an export link the platform reads (busy dates only, no names or prices) and the platform's link we read every 15 minutes. Free; no channel manager.">
         <CalendarSyncSettings />
       </Section>
+      {myRole === "admin" && <div className="lg:col-span-2"><Section title="Import reservations from the sheet" hint="Admin only. A dry run first: nothing is written until you confirm. No payment, deposit or invoice is ever made. Imported bookings are marked as imported.">
+        <SheetImport />
+      </Section></div>}
     </div>
   );
 }

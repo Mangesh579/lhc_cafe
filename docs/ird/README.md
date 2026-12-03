@@ -2,6 +2,8 @@
 
 Material for the Claude Doc **"Cafe Nexus: IRD Software Submission Pack"**, produced on 2026-12-03 (17 Mangsir 2083).
 
+**Scope (owner, 2026-12-03): LHC only for now.** The hotel set is added after Sulimha Durbar's VAT registration; its draft samples are kept apart in [samples/hotel-after-vat/](samples/hotel-after-vat/) and are not part of this submission.
+
 **Where it was produced:**
 - on the local **test copy** of the database (prodcopy, PostgreSQL on port 5544), using the test users (`qa_admin`, `qa_accountant`, `qa_supervisor`, `qa_staff`, `qa_head_chef`, `qa_reception`, `qa_housekeeping`);
 - nothing was run against the server, and no posted data was changed (no day is posted in the copy; the ledger starts 2026-12-16).
@@ -23,7 +25,7 @@ Material for the Claude Doc **"Cafe Nexus: IRD Software Submission Pack"**, prod
 ### Versions
 | Item | Value | Source |
 |---|---|---|
-| App version | main at commit `3584b93` (2026-12-03); last migration **038_hotel_ical.sql** | git; db/migrations |
+| App version | **The final commit on main after the Dec 8 merge** (read it with `git log -1 --format="%h %cs" main`), with migrations to **041_loyalty_rewards.sql**. The draft used `3584b93`; the letter carries the final one | git; db/migrations |
 | Package versions | 0.0.0 in every package.json (not used); the release is named by date and last migration | package.json |
 | Node.js | v22.22.3 on the build PC. **Server: fill in** from `node -v` | — |
 | PostgreSQL | 18.4 on the test copy. **Server: fill in** from `sudo -u postgres psql -XAtc 'select version()'` | — |
@@ -98,37 +100,41 @@ Each sample is in [samples/](samples/), numbered as in the doc's Part 4 table. T
 | 8 | 8-purchase-register.pdf | Reports > Purchase register, 2–3 Dec 2026 |
 | 9 | 9-audit-trail.pdf | Reports > Audit trail, 2–3 Dec 2026. It shows the two reprints (samples 3 and 4) at the top; the cancellation is on 2 Dec |
 | 10 | 10-sample-invoices-sales-register.xlsx | Sales register in Excel: **21 tax invoices** (full and abbreviated, one cancelled) and **2 credit notes**. That is 21 rather than 20 invoices; delete one row if exactly 20 are wanted |
-| 11 | 11a–11d | Hotel:<br>- invoice SD-2083/84-00002 (original);<br>- credit note SD-CN-2083/84-00001;<br>- reprint of SD-2083/84-00001 ("copy 2");<br>- Sulimha sales register (PDF and Excel) |
+| 11 | (later) | **Not in this submission** (LHC only). Drafts kept in [samples/hotel-after-vat/](samples/hotel-after-vat/): SD- invoice, SD-CN- credit note, a reprint, the Sulimha sales register. Remake them after Sulimha's VAT registration, when SD-TI- tax invoices exist |
 
-**Not producible now:**
-- A hotel **SD-TI-** tax invoice: Sulimha's VAT is off, and switching it on in the copy would misstate the samples.
-- A hotel **abbreviated** invoice: none exists in the app.
+**For the hotel set, later:** SD-TI- tax invoices exist only once Sulimha's VAT is on, and the hotel has no abbreviated invoice in the app.
 
 **Seen while checking:**
 - the café bill PDFs have empty space below the bill: the page height was set generously (print size only);
 - the Audit trail PDF wraps its BS and AD date columns onto several lines, which makes it long (10 pages for 2 days). The figures are right; widening those two columns is a small layout fix, if wanted.
 
-## 4. Backup and recovery: what the code and repo show, and what is not known
-| Item | State |
+## 4. Backup and recovery (for the doc's 2.4)
+From the owner (2026-12-03) and the new script [scripts/server/backups.sh](../../scripts/server/backups.sh), which goes in on Dec 9 (GO-LIVE part 6).
+
+| Item | Setting |
 |---|---|
-| Nightly backup on the server | **Not in the repo.** GO-LIVE v1 says a nightly dump goes to Google Drive. The script, time, location and retention are on the server only. **Owner: run `crontab -l` and `ls -l` on the backup folder, and fill in the doc's 2.4** |
-| Backup stamp the Owner page reads | Built: `BACKUP_STAMP_PATH`. Whether the server sets it: **not known** (see GO-LIVE v2 part 6) |
-| Midday backup | **Not set up yet.** Script ready: [scripts/server/backup.sh](../../scripts/server/backup.sh) (`pg_dump -Fc`; checks the file; keeps 14 nightly and 7 midday copies; writes the stamp; copies the nightly one to Drive) |
-| Restore drill script | Ready: [scripts/server/rehearsal.sh](../../scripts/server/rehearsal.sh) `restore-drill` |
-| **Restore test done today** | On the test copy (PG 18.4, this PC), into a spare database `restore_drill`:<br>- `pg_dump -Fc` 0.3 s for 444 KB;<br>- `pg_restore` 1.7 s;<br>- row counts equal in 12 key tables (orders 414, order_items 599, audit_log 105, bill_print_logs 16 …);<br>- all 17 triggers restored, the insert-only ones included;<br>- the spare database was dropped afterwards. |
-| Restore on the server | **Not done yet.** Planned in go-live rehearsal step 10 (Dec 7 and 11). Write the time measured there in the doc's 2.4 |
+| What is backed up | The whole PostgreSQL database `cafenexus` |
+| When | Twice a day, **14:00 and 22:00 Nepal time** (cron 15 8 and 15 16, UTC). Before 2026-12-09: once a day at 10:00 UTC |
+| How | `pg_dump -Fc` (compressed). Each file is named `cafenexus_YYYYMMDD_HHMM` in Nepal time, so no run overwrites another. Checked after each run: not empty, readable by `pg_restore`, and on Drive with the same size |
+| Where | On the server: the backup folder. Off the premises: **Google Drive**, `gdrive:CafeNexusBackups`, by `rclone copy`; an rclone crypt (encrypted) remote can be switched on |
+| How long kept | Server: the last **28** files (14 days). Google Drive: **every file, never deleted** |
+| If a backup fails | `FAILED` in the log, an email to the owner at once, and the Owner page shows the backup as old (the stamp is written only on success) |
+| Restore drill | [scripts/server/rehearsal.sh](../../scripts/server/rehearsal.sh): `restore-drill` (a fresh dump restored into a spare database, timed, row counts) and `restore-drive` (the latest Drive file downloaded and restored, timed) |
+| Restore test done 2026-12-03 | On the test copy (PostgreSQL 18.4, this PC), into a spare database `restore_drill`:<br>- `pg_dump -Fc` 0.3 s for 444 KB;<br>- `pg_restore` 1.7 s;<br>- row counts equal in 12 key tables (orders 414, order_items 599, audit_log 105, bill_print_logs 16 …);<br>- all 17 triggers restored, the insert-only ones included;<br>- the spare database was dropped afterwards. |
+| Restore on the server | **Planned:** rehearsal step 10 on Dec 7 and Dec 11, local and from Drive. Write both times in the doc's 2.4 |
+| Recovery target | Back in service within 30 minutes; at most the time since the last backup lost (8 to 16 hours) |
+| Not yet in place | Until Dec 9: one plain .sql a day, no check, no alert. The old cron line `0 3 * * * pg_dump -U cafeadmin …` never ran and is deleted on Dec 9 |
 
 ## 5. Still missing: needs the owner
 1. **Part 1 letter:**
    - signer's full name and designation;
    - date (BS and AD);
-   - software version (suggest "release of 2026-12-03, migration 038");
+   - software version: the **final commit on main after the Dec 8 merge** and its date (`git log -1 --format="%h %cs" main`), "migrations to 041";
    - **record retention years** (ask the accountant or IRD; the VAT Act usually means at least 6 years);
    - signature and stamp.
-2. **Part 2.4 backups:**
-   - backup time, place and retention from the server;
+2. **Part 2.4 backups:** the table in section 4 above gives the wording; still to fill in:
    - who checks the backups;
-   - the server restore time from the rehearsal.
+   - the server restore times from rehearsal step 10 (local and from Drive).
 3. **Part 2.5 server and devices:**
    - make, model, RAM and disk;
    - Windows, Ubuntu (WSL), Node.js and PostgreSQL versions on the server;
@@ -138,8 +144,6 @@ Each sample is in [samples/](samples/), numbered as in the doc's Part 4 table. T
    - receipt printer model;
    - **administrator name and phone.**
 4. **The Rs 10,000 abbreviated-invoice limit:** confirm with the accountant or IRD before printing sample 2.
-5. **Which business the submission covers:**
-   - LHC only, or LHC and Sulimha;
-   - if Sulimha too, ask IRD how to show the SD-TI- tax invoice while VAT registration is pending.
+5. **Scope:** LHC only (decided 2026-12-03). In the Claude Doc, mark Part 3.6 and sample 11 as "hotel: after Sulimha's VAT registration", or leave them out of the print.
 6. **Edit the doc's Part 3** with the differences listed in section 2 above.
 7. **Print, sign and stamp** every manual page.

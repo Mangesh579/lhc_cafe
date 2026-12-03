@@ -126,6 +126,12 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "POST /hotel/ical/feeds": e("hotel_setup"), "PATCH /hotel/ical/feeds/:id": e("hotel_setup"), "POST /hotel/ical/feeds/:id/fetch": e("hotel_setup"),
   "POST /hotel/ical/conflicts/:id/resolve": e("hotel_desk"), "POST /hotel/ical/events/:id/ignore": e("hotel_desk"), "POST /hotel/ical/events/:id/booking": e("hotel_desk"),
   "POST /hotel/reservations/:id/complete": e("hotel_desk"), "POST /hotel/reservations/:id/platform-alert": e("hotel_desk"), "POST /hotel/reservations/:id/manual-close": e("hotel_desk"),
+  // migration 039: room service and amenities (a charge item's folio line also needs hotel_money edit, checked in the route)
+  "GET /hotel/reservations/:id/requests": v("hotel_desk"), "POST /hotel/reservations/:id/requests": e("hotel_desk"), "POST /hotel/requests/:id/deliver": e("hotel_desk"),
+  "POST /hotel/requests/:id/cancel": e("hotel_desk"), "PATCH /hotel/reservations/:id/room-note": e("hotel_desk"), "GET /hotel/requests/open": v("hotel_desk"),
+  // migration 040: the sheet import, admin only (requireAdmin in the routes)
+  "GET /hotel/import": "fixed", "POST /hotel/import/dry-run": "fixed", "GET /hotel/import/:id": "fixed", "PATCH /hotel/import/:id/rows/:row": "fixed",
+  "PUT /hotel/import/mappings": "fixed", "POST /hotel/import/:id/confirm": "fixed",
   "POST /hotel/folio-lines/:id/reverse": "fixed", "POST /hotel/invoices/:id/credit-notes": "fixed", "POST /hotel/payments/:id/void": "fixed",
   // stock and menu
   "GET /menu-items": v("pos", "menu", "inventory", "order_log"), "GET /menu-items/:id": v("pos", "menu", "inventory", "order_log"), "GET /menu-items/:id/recipes": v("pos", "menu", "inventory", "order_log"), "GET /menu-categories": v("pos", "menu", "inventory", "order_log"), "GET /menu-changelog": v("pos", "menu", "inventory", "order_log"), "GET /menu-gaps/no-ingredients": v("pos", "menu", "inventory", "order_log"),
@@ -151,6 +157,8 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /loyalty/customers/:id/point-logs": v("loyalty", "pos", "order_log", "receivables"), "GET /loyalty/point-logs": v("loyalty", "pos", "order_log", "receivables"), "GET /loyalty/redemption-logs": v("loyalty", "pos", "order_log", "receivables"),
   "POST /loyalty/customers/:id/archive": e("customer_records"), "POST /loyalty/customers/:id/unarchive": e("customer_records"), "POST /loyalty/customers/:id/promote": e("customer_records"), "DELETE /loyalty/customers/:id": e("customer_records"),
   "POST /loyalty/customers/:id/points": "fixed",
+  // migration 041: the reward levels; seen with Loyalty or POS (redeeming at the till), edited by the admin only
+  "GET /loyalty/rewards": v("loyalty", "pos"), "POST /loyalty/rewards": "fixed", "PATCH /loyalty/rewards/:id": "fixed",
   "GET /school/courses": v("school"), "GET /school/batches": v("school"), "GET /school/enrolments": v("school"), "GET /school/enrolments/:id": v("school"), "GET /school/credit-notes": v("school"), "GET /school/refunds": v("school"),
   "POST /school/enrolments": e("school"),
   "POST /school/courses": e("school_setup"), "PATCH /school/courses/:id": e("school_setup"), "POST /school/batches": e("school_setup"), "PATCH /school/batches/:id": e("school_setup"), "POST /school/enrolments/:id/complete": e("school_setup"),

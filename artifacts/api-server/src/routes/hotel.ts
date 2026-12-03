@@ -15,6 +15,7 @@ import { HotelError, addDays, nightsOf, realDay, paxProblem, statusChange, HK_RO
 import { readGuestId, idProblem } from "../lib/hotelFolio";
 import { audit } from "../lib/audit";
 import { storedRate, fetchNrb, recentRates, usdToNpr } from "../lib/fx";
+import { serviceView } from "../lib/hotelService";
 import { icalAttention } from "../lib/icalSync";
 
 const router = Router();
@@ -202,6 +203,7 @@ router.get("/hotel/today", authenticate, async (req: AuthRequest, res: Response)
     departures: ih.filter(r => r.departure === d), overstays: ih.filter(r => r.departure < d), inHouse: ih,
     roomsToClean: rooms.filter(r => r.status !== "out_of_order"), outOfOrder: rooms.filter(r => r.status === "out_of_order"),
     breakfast: { thisMorning: await count(addDays(d, -1)), tomorrow: await count(d) },
+    service: await serviceView(db), // migration 039: open room-service and amenity requests, room notes
     sync: await icalAttention(db, d), // H4: double bookings, failing feeds, bookings to complete, holds to check, platform alerts
   });
 });
@@ -525,7 +527,8 @@ router.get("/hotel/housekeeping", authenticate, async (req: AuthRequest, res: Re
     .where(and(eq(cafeTablesTable.isRoom, true), eq(cafeTablesTable.isActive, true))).orderBy(sql`trim(${cafeTablesTable.name})`);
   const log = await db.select({ l: hotelRoomStatusLogTable, room: cafeTablesTable.name }).from(hotelRoomStatusLogTable)
     .leftJoin(cafeTablesTable, eq(cafeTablesTable.id, hotelRoomStatusLogTable.tableId)).orderBy(desc(hotelRoomStatusLogTable.id)).limit(60);
-  res.json({ rooms: rooms.map(r => ({ ...r, status: r.status ?? "ready" })), log: log.map(x => ({ ...x.l, room: x.room })) });
+  const sv = await serviceView(db); // migration 039: amenity requests and room notes for the housekeeping list
+  res.json({ rooms: rooms.map(r => ({ ...r, status: r.status ?? "ready" })), log: log.map(x => ({ ...x.l, room: x.room })), amenities: sv.requests.filter((x: any) => x.kind === "amenity"), roomNotes: sv.roomNotes });
 });
 
 router.post("/hotel/rooms/:tableId/status", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -542,7 +545,9 @@ router.post("/hotel/rooms/:tableId/status", authenticate, async (req: AuthReques
         const [open] = await tx.select({ id: roomStaysTable.id }).from(roomStaysTable).where(and(eq(roomStaysTable.tableId, tableId), eq(roomStaysTable.status, "open")));
         if (open) throw new HotelError(400, `Room ${room.name} has a guest in.`);
       }
-      await setRoomStatus(tx, tableId, to, user, reason, false, false);
+      // migration 039: a room cleaned after an amenity request while the guest is still in goes back to Occupied, not Ready
+      const [inHouse] = to === "ready" ? await tx.select({ id: hotelReservationsTable.id }).from(hotelReservationsTable).where(and(eq(hotelReservationsTable.tableId, tableId), eq(hotelReservationsTable.status, "checked_in"))) : [];
+      await setRoomStatus(tx, tableId, inHouse ? "occupied" : to, user, inHouse ? `${reason ? reason + "; " : ""}cleaned with the guest in house (reservation #${inHouse.id})` : reason, false, false);
     });
     const r = await roomRow(db, tableId);
     return { tableId, status: r.status };

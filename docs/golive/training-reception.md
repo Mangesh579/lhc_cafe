@@ -24,6 +24,16 @@ Sulimha's money stays in the hotel folio. It never goes in LHC's cash drawer.
 - **Folio:** room nights post themselves. Add charges (laundry, minibar, extra bed) from the folio.
 - Café food for the room goes on the café bill. Ask the café what to charge to the room.
 
+## Guest requests and the room note
+- Open the booking → **Room note and guest requests**.
+- **New request:**
+  - **Amenity** (towels, extra bed, cleaning): the room becomes Dirty for housekeeping. After cleaning it goes back to Occupied.
+  - **Hotel charge:** from Sulimha's list. It goes on the folio when you press **Delivered**.
+  - **Room service** from the café menu: the café makes the order in POS, charged to the room. Press **Delivered** and type the café order number.
+- **Cancel** needs a reason.
+- **Room note** (allergies, late arrival): shown on Today and Housekeeping.
+*(अनुरोध र कोठाको नोट Today र Housekeeping मा देखिन्छ।)*
+
 ## Check-out
 - **Folio** → check every line → take the payment → **Invoice** → **Check out**.
 - The room becomes **Dirty** for housekeeping.

@@ -106,6 +106,14 @@ export const hotelReservationsTable = pgTable("hotel_reservations", {
   icalEventId: integer("ical_event_id"),
   platformAlert: text("platform_alert"), // "Cancelled on the platform?" or the platform's new dates, until Keep or Cancel
   platformAlertAt: timestamp("platform_alert_at"),
+  // migration 039: a free-text note on the room, shown on Today and Housekeeping
+  roomNote: text("room_note"),
+  roomNoteBy: text("room_note_by"),
+  roomNoteAt: timestamp("room_note_at"),
+  // migration 040: a booking imported from the owner's sheet (source 'import')
+  importBatchId: integer("import_batch_id"),
+  importRow: integer("import_row"),
+  groupRef: text("group_ref"),
 }, (t) => ({
   ref: uniqueIndex("hotel_reservations_ref_idx").on(t.channelId, t.bookingRef).where(sql`booking_ref IS NOT NULL`),
   byDates: index("hotel_reservations_dates_idx").on(t.arrival, t.departure),
@@ -382,3 +390,54 @@ export const hotelIcalConflictsTable = pgTable("hotel_ical_conflicts", {
   resolvedAt: timestamp("resolved_at"),
   note: text("note"),
 }, (t) => ({ one: uniqueIndex("hotel_ical_conflicts_one_idx").on(t.eventId, t.night), open: index("hotel_ical_conflicts_open_idx").on(t.foundAt).where(sql`resolved_at IS NULL`) }));
+
+// Migration 039: room service and amenities for an in-house stay. kind: room_service (café menu: an LHC order charged to the
+// room, information only on the folio) | charge (a Sulimha charge item: a folio line when delivered) | amenity (the room goes
+// Dirty; the note is on the housekeeping list). status: requested | delivered | cancelled
+export const hotelServiceRequestsTable = pgTable("hotel_service_requests", {
+  id: serial("id").primaryKey(),
+  reservationId: integer("reservation_id").notNull(),
+  tableId: integer("table_id").notNull(),
+  kind: text("kind").notNull(),
+  item: text("item").notNull(),
+  quantity: numeric("quantity", { precision: 10, scale: 2 }).notNull().default("1"),
+  chargeItemId: integer("charge_item_id"),
+  note: text("note"),
+  requestedBy: text("requested_by").notNull(),
+  status: text("status").notNull().default("requested"),
+  orderId: integer("order_id"),
+  folioLineId: integer("folio_line_id"),
+  createdBy: text("created_by").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  doneBy: text("done_by"),
+  doneAt: timestamp("done_at"),
+  cancelReason: text("cancel_reason"),
+}, (t) => ({ byRes: index("hotel_service_requests_res_idx").on(t.reservationId, t.id), open: index("hotel_service_requests_open_idx").on(t.createdAt).where(sql`status = 'requested'`) }));
+
+// Migration 040: the reservation sheet import (admin). A batch keeps the parsed rows as a draft until confirmed.
+export const hotelImportBatchesTable = pgTable("hotel_import_batches", {
+  id: serial("id").primaryKey(),
+  fileName: text("file_name").notNull(),
+  fileSha256: text("file_sha256").notNull(),
+  sheet: text("sheet").notNull(),
+  startRow: integer("start_row").notNull(),
+  columns: jsonb("columns").notNull(),
+  rows: jsonb("rows").notNull(),
+  overrides: jsonb("overrides").notNull().default({}),
+  status: text("status").notNull().default("draft"), // draft | confirmed
+  result: jsonb("result"),
+  createdBy: text("created_by").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  confirmedBy: text("confirmed_by"),
+  confirmedAt: timestamp("confirmed_at"),
+});
+export const hotelImportMappingsTable = pgTable("hotel_import_mappings", {
+  id: serial("id").primaryKey(),
+  kind: text("kind").notNull(), // room | platform
+  sourceText: text("source_text").notNull(),
+  target: jsonb("target").notNull(),
+  createdBy: text("created_by").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedBy: text("updated_by"),
+  updatedAt: timestamp("updated_at"),
+}, (t) => ({ one: uniqueIndex("hotel_import_mappings_one_idx").on(t.kind, t.sourceText) }));

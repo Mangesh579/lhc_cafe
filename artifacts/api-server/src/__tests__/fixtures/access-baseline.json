@@ -571,7 +571,31 @@
   "head_barista",
   "housekeeping"
  ],
+ "GET /hotel/import": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /hotel/import/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "GET /hotel/invoices/:id": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "GET /hotel/requests/open": [
   "staff",
   "head_chef",
   "head_barista",
@@ -590,6 +614,12 @@
   "housekeeping"
  ],
  "GET /hotel/reservations/:id/folio": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "GET /hotel/reservations/:id/requests": [
   "staff",
   "head_chef",
   "head_barista",
@@ -678,6 +708,11 @@
   "housekeeping"
  ],
  "GET /loyalty/redemption-logs": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /loyalty/rewards": [
+  "accountant",
   "reception",
   "housekeeping"
  ],
@@ -1547,7 +1582,23 @@
   "reception",
   "housekeeping"
  ],
+ "PATCH /hotel/import/:id/rows/:row": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "PATCH /hotel/reservations/:id": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "PATCH /hotel/reservations/:id/room-note": [
   "accountant",
   "staff",
   "head_chef",
@@ -1596,6 +1647,15 @@
  ],
  "PATCH /loyalty/customers/:id": [
   "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /loyalty/rewards/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
   "reception",
   "housekeeping"
  ],
@@ -2249,6 +2309,24 @@
   "reception",
   "housekeeping"
  ],
+ "POST /hotel/import/:id/confirm": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/import/dry-run": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "POST /hotel/invoices/:id/credit-notes": [
   "supervisor",
   "staff",
@@ -2285,6 +2363,20 @@
   "head_chef",
   "head_barista",
   "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/requests/:id/cancel": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/requests/:id/deliver": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
   "housekeeping"
  ],
  "POST /hotel/reservations": [
@@ -2391,6 +2483,13 @@
   "reception",
   "housekeeping"
  ],
+ "POST /hotel/reservations/:id/requests": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
  "POST /hotel/reservations/:id/statement": [
   "staff",
   "head_chef",
@@ -2494,6 +2593,15 @@
  ],
  "POST /loyalty/customers/:id/unarchive": [
   "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /loyalty/rewards": [
+  "accountant",
+  "supervisor",
   "staff",
   "head_chef",
   "head_barista",
@@ -2998,6 +3106,15 @@
   "housekeeping"
  ],
  "PUT /costing/settings": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PUT /hotel/import/mappings": [
+  "accountant",
   "supervisor",
   "staff",
   "head_chef",

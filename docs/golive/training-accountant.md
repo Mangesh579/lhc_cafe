@@ -18,6 +18,12 @@
 - **TDS deposit** by the 25th (Chart of Accounts → Tax payments).
 - **VAT return** by the 25th, only once VAT is on (it is **off**; never switch it on).
 
+## Room service for hotel guests
+- A hotel guest's room-service order from the café menu is **LHC's sale**: the café makes it in POS, charged to the room.
+- On Sulimha's folio it shows **for information only**; it is not Sulimha's income.
+- The amount is **owed by Sulimha to LHC** and is **settled between the two** (as the café extras are today). Check it in Receivables against Sulimha's transfers.
+- Sulimha's own charge items (laundry, extra bed and so on) are Sulimha's: they go on the folio and never into LHC's books.
+
 ## Corrections: never edit the past
 - **Wrong receipt:** void it. The reversal lands **today**; the old day stays as it was.
 - **Wrong sale:** a **credit note**, dated today.

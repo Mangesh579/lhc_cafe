@@ -717,31 +717,13 @@ router.patch("/orders/:id/cancel", authenticate, requireAdmin, async (req: any, 
   // The Stock Log keeps the full trail of the deduction and the restoration.
   await db.delete(wasteLogsTable).where(eq(wasteLogsTable.orderId, id));
 
-  // If this order had loyalty redemptions, delete them so levels can be redeemed again
-  // Also reverse Level 5 point deduction if it was applied on this order
-  const level5Redemption = await db
-    .select()
-    .from(loyaltyRedemptionsTable)
-    .where(and(
-      eq(loyaltyRedemptionsTable.orderId, id),
-      eq(loyaltyRedemptionsTable.level, 5)
-    ))
-    .limit(1);
-
-  if (level5Redemption.length > 0) {
-    const r = level5Redemption[0];
-    // Get the order to find the customer
-    const [cancelledOrder] = await db.select().from(ordersTable).where(eq(ordersTable.id, id));
-    if (cancelledOrder?.loyaltyCustomerId) {
-      const [cust] = await db.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, cancelledOrder.loyaltyCustomerId));
-      if (cust) {
-        // Reverse the loop increment and restore 1000 points
-        await db.update(loyaltyCustomersTable).set({
-          totalPoints: cust.totalPoints + 1000,
-          loopNumber: Math.max(1, cust.loopNumber - 1),
-        }).where(eq(loyaltyCustomersTable.id, cust.id));
-      }
-    }
+  // If this order had loyalty redemptions, delete them so levels can be redeemed again. A cycle-ending redemption gives back
+  // exactly the points it took off (migration 041: points_deducted; was a fixed 1000 for level 5) and the cycle goes back one.
+  const [cycleEnd] = await db.select().from(loyaltyRedemptionsTable)
+    .where(and(eq(loyaltyRedemptionsTable.orderId, id), sql`${loyaltyRedemptionsTable.pointsDeducted} > 0`)).limit(1);
+  if (cycleEnd) {
+    const [cust] = await db.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, cycleEnd.loyaltyCustomerId));
+    if (cust) await db.update(loyaltyCustomersTable).set({ totalPoints: cust.totalPoints + (cycleEnd.pointsDeducted ?? 0), loopNumber: Math.max(1, cust.loopNumber - 1) }).where(eq(loyaltyCustomersTable.id, cust.id));
   }
 
   // Delete all redemptions tied to this order

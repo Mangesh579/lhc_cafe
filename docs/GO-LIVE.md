@@ -9,7 +9,7 @@ Tick each box ☐ → ☑ as it is done, and write the date beside it.
 **Companion files:**
 - [golive/opening-balances.md](golive/opening-balances.md): the sheet the accountant fills in;
 - [golive/training-cafe.md](golive/training-cafe.md), [golive/training-reception.md](golive/training-reception.md) and [golive/training-accountant.md](golive/training-accountant.md): one page each;
-- the server scripts [rehearsal.sh](../scripts/server/rehearsal.sh), [backup.sh](../scripts/server/backup.sh) and [healthcheck.sh](../scripts/server/healthcheck.sh).
+- the server scripts [rehearsal.sh](../scripts/server/rehearsal.sh), [backups.sh](../scripts/server/backups.sh) and [healthcheck.sh](../scripts/server/healthcheck.sh).
 
 "CoA" means the Chart of Accounts page.
 
@@ -21,7 +21,7 @@ Tick each box ☐ → ☑ as it is done, and write the date beside it.
 | Mon Dec 7 | **Rehearsal 1** on a copy of production (part 3) | Owner runs it; accountant does steps 4 to 9 | ☐ |
 | Tue Dec 8 | Fix what rehearsal 1 found: code only for blockers | Developer | ☐ |
 | Wed Dec 9 | Logins and role bundles on production (part 4) | Owner | ☐ |
-| Wed Dec 9 | Server: midday backup, health check, uptime checker, daily email (part 6) | Owner | ☐ |
+| Wed Dec 9 | Server: the new backups.sh and its two cron lines, the old broken cron line deleted, health check, uptime checker, daily email (part 6) | Owner | ☐ |
 | **Thu Dec 10** | **Freeze.** Last deploy, tagged `golive-freeze` (part 7) | Owner, developer | ☐ |
 | Fri Dec 11, 10:00 | **Rehearsal 2** on the frozen build, with the accountant's draft opening figures and the timed restore drill | Owner, accountant | ☐ |
 | Fri Dec 11, 15:00–16:00 | Training: café staff and supervisors | Supervisor | ☐ |
@@ -78,7 +78,7 @@ bash scripts/server/rehearsal.sh api          # second API on port 3001, no emai
 | 7 | **Reversal:** void a receipt and make a credit note for a sale on a posted day | The reversal and the corrected entry land on today; the posted day's entries are unchanged | Accountant | ☐ |
 | 8 | **Month close** of Mangsir (after its days lock) | No blockers; trial balance, P&L and Balance Sheet balance | Accountant | ☐ |
 | 9 | Download every report as Excel and PDF | Same totals as the screen | Accountant | ☐ |
-| 10 | **Backup and restore drill, timed:** `bash scripts/server/rehearsal.sh restore-drill`. Then restore one file from Google Drive the same way | Restore under **30 minutes**; row counts match. Write both times here: ____ min, ____ min | Owner | ☐ |
+| 10 | **Backup and restore drill, timed:** `bash scripts/server/rehearsal.sh restore-drill` (a fresh dump restored), then `bash scripts/server/rehearsal.sh restore-drive` (the latest file on Google Drive downloaded and restored) | Each under **30 minutes**; row counts match. Write both times here: local ____ min, from Drive ____ min | Owner | ☐ |
 | 11 | `bash scripts/server/rehearsal.sh cleanup` | Both copies dropped; port 3001 free | Owner | ☐ |
 
 **After each rehearsal:** send the developer the log file and the list of problems. Each problem must be **fixed**, or **decided**, before Dec 10.
@@ -90,13 +90,12 @@ One login per person; no shared logins. Remove anyone who has left. Each role ge
 | Person | Job | Role | Bundles | ☐ |
 |---|---|---|---|---|
 | Owner | Admin | admin | (everything, fixed) | ☐ |
-| Usha | Head chef (to confirm, question 1) | head_chef | Head chef (standard) + Kitchen and stock | ☐ |
-| Anupama | Head chef (to confirm, question 1) | head_chef | Head chef (standard) + Kitchen and stock | ☐ |
-| Sangam | Head chef (to confirm, question 1) | head_chef | Head chef (standard) + Kitchen and stock | ☐ |
-| Kumar | Head chef (to confirm, question 1) | head_chef | Head chef (standard) + Kitchen and stock | ☐ |
+| Usha | Head barista | head_barista | Head barista (standard) | ☐ |
+| Anupama | Head barista | head_barista | Head barista (standard) | ☐ |
+| Sangam | Head chef | head_chef | Head chef (standard) + Kitchen and stock | ☐ |
+| Kumar | Head chef | head_chef | Head chef (standard) + Kitchen and stock | ☐ |
 | (accountant) | Accountant | accountant | Accountant (standard) + Bookkeeping | ☐ |
 | (supervisors) | Supervisor | supervisor | Supervisor (standard) | ☐ |
-| (head barista) | Head barista | head_barista | Head barista (standard) | ☐ |
 | (café staff) | Staff | staff | Staff (standard) | ☐ |
 | (receptionists) | Reception | reception | Reception (standard) + Hotel front desk | ☐ |
 | (housekeeping) | Housekeeping | housekeeping | Housekeeping (standard) | ☐ |
@@ -149,29 +148,55 @@ Check query, read-only: `SELECT count(*), count(confirmed_by) FROM expense_accou
 | ☐ | Fines and pay deductions go to 4200 Other income | (decision) | accountant | — |
 
 ## 6. Server: backups, health, email (Dec 9)
+Claude Code cannot change the server's crontab. The owner does these steps on Dec 9, as root.
 
-First check what runs today. All of these are read-only:
+**What runs today (owner, 2026-12-03):**
+- `/home/lhc_cafe/backups.sh` at 10:00 UTC daily: `sudo -u postgres pg_dump` to a plain .sql, `rclone copy` to `gdrive:CafeNexusBackups`, 14 days kept locally.
+- A second line, `0 3 * * * pg_dump -U cafeadmin …`, writes to a folder that does not exist and has never run. **It is deleted, and no third job is added.**
+
+**The new backups.sh** ([scripts/server/backups.sh](../scripts/server/backups.sh)) replaces the old one in the same place. Each run:
+1. Makes a compressed dump (`pg_dump -Fc`) named `cafenexus_YYYYMMDD_HHMM.dump` in Nepal time, so the two daily runs never overwrite each other.
+2. Checks the dump is not empty and that `pg_restore` can read it.
+3. Copies it to Drive with `rclone copy` and checks the file is there with the same size. Drive keeps everything: it copies, never syncs.
+4. Keeps the last **28** dumps locally. The old plain .sql files keep the 14-day rule until they are gone.
+5. Writes the backup stamp the Owner page reads, only when all of the above worked.
+6. On any failure, writes `FAILED` to the log and emails the owner (the app's Resend key and ADMIN_ALERT_EMAIL).
+7. **Optional rclone crypt:** set `CRYPT_REMOTE=` in `/home/lhc_cafe/backups.env` (a crypt remote made with `rclone config`) and the copy goes there encrypted. Without it, the copy goes to gdrive:CafeNexusBackups as now.
+
+**Steps (Dec 9):**
 ```bash
-crontab -l
-pm2 status
+cd /mnt/e/lhc_cafe && git pull                                   # the script arrives with the code
+crontab -l > /home/lhc_cafe/crontab.before-2026-12-09            # keep a copy of the current crontab
+grep -nE 'pg_dump|rclone|/home|/mnt|DIR=|BACKUP' /home/lhc_cafe/backups.sh   # read-only: the folder the old script writes to
+nano scripts/server/backups.sh                                   # only if that folder is not /home/lhc_cafe/backups: set BACKUP_DIR (or put BACKUP_DIR=… in /home/lhc_cafe/backups.env)
+cp /home/lhc_cafe/backups.sh /home/lhc_cafe/backups.sh.old       # the old script, kept
+cp scripts/server/backups.sh /home/lhc_cafe/backups.sh
+bash /home/lhc_cafe/backups.sh                                   # one run by hand: it must end with "OK cafenexus_…"
+ls -lh /home/lhc_cafe/backups | tail -3
+rclone lsl gdrive:CafeNexusBackups | tail -3
+cat /mnt/e/lhc_cafe/last_backup.txt                              # the stamp; the Owner page shows the backup as fresh
+crontab -e
+```
+In `crontab -e`:
+- **delete** the old 10:00 UTC line (`0 10 * * * … backups.sh`);
+- **delete** the broken `0 3 * * * pg_dump -U cafeadmin …` line;
+- **add exactly these two lines** (UTC: 14:00 and 22:00 Nepal time):
+```
+15 8 * * *  bash /home/lhc_cafe/backups.sh >> /home/lhc_cafe/backups.log 2>&1
+15 16 * * * bash /home/lhc_cafe/backups.sh >> /home/lhc_cafe/backups.log 2>&1
+```
+Then check the next morning: `grep -E 'OK|FAILED' /home/lhc_cafe/backups.log | tail -4`.
+
+**Also on Dec 9:**
+```bash
 pm2 startup     # prints a command if pm2 would not come back after a reboot; run what it prints, then: pm2 save
-date            # the server's time zone decides the cron times below
 grep -E 'BACKUP_STAMP_PATH|ADMIN_ALERT_EMAIL|CRON_SECRET|RESEND' .env | sed 's/=.*/=…/'
 ```
-
-**Backups (the owner's choice: a restore within 30 minutes, at most one day of data lost, plus a midday copy):**
-- The existing nightly backup stays as it is. If it doesn't write the stamp, add `date -Is > /mnt/e/lhc_cafe/last_backup.txt` at its end. Or replace it with `scripts/server/backup.sh nightly`.
-- Add the midday copy to `crontab -e`, at 13:00 Nepal time:
-  - if `date` shows +0545: `0 13 * * * bash /mnt/e/lhc_cafe/scripts/server/backup.sh midday >> /mnt/e/lhc_cafe_backups/backup.log 2>&1`;
-  - if it shows UTC: `15 7 * * * …` (the same command).
-- Run it once by hand, then check:
-  - `ls -lh /mnt/e/lhc_cafe_backups/midday`;
-  - `cat /mnt/e/lhc_cafe/last_backup.txt`;
-  - the Owner page shows the backup as fresh.
+- BACKUP_STAMP_PATH in `.env` must be `/mnt/e/lhc_cafe/last_backup.txt`, the path backups.sh writes.
 
 **Health:**
 - Free external uptime checker: watch `https://api.sulimhadurbar.com/api/healthz` only, every 5 minutes, alerts to the owner's email. It sees nothing else.
-- Server cron: `*/5 * * * * bash /mnt/e/lhc_cafe/scripts/server/healthcheck.sh >> /mnt/e/lhc_cafe_backups/health.log 2>&1`. After two failures in a row it restarts the API once and logs it.
+- Server cron, in the same `crontab -e`: `*/5 * * * * bash /mnt/e/lhc_cafe/scripts/server/healthcheck.sh >> /home/lhc_cafe/health.log 2>&1`. After two failures in a row it restarts the API once and logs it. This is a health check, not a backup job.
 
 **Daily email (to the owner, at the same time as the stock email):**
 - In the external cron service, the low-stock job calls `/api/alerts/low-stock-check?secret=…`.
@@ -222,7 +247,7 @@ Reception keeps using the hotel folio and payments, and **Sulimha's money stays 
 |---|---|---|
 | 9 am daily | Owner page: backup age, posting lines (A1, A2, A12, A13), hotel lines | Owner |
 | Daily | Post yesterday; clear its problems the same day | Accountant |
-| Daily | `pm2 logs cafe-nexus-api --err --lines 100` and `tail /mnt/e/lhc_cafe_backups/health.log` | Owner |
+| Daily | `pm2 logs cafe-nexus-api --err --lines 100` and `tail /home/lhc_cafe/health.log` and `grep -E 'OK\|FAILED' /home/lhc_cafe/backups.log \| tail -2` | Owner |
 | Every 5 min | Uptime checker plus the server health check (emails on failure) | automatic |
 | Daily, stock email time | Daily summary email arrives | Owner checks |
 | Daily | Errors and screenshots sent to the developer the same day; blockers only | Owner, developer |
@@ -248,7 +273,7 @@ Meanwhile, write paper bills and enter them later; a backdated order uses the pa
 |---|---|---|---|
 | **Daily** | Open the drawer with the opening cash. Bills and payments by the right mode. Close and count the drawer at night, with a note for any difference. | Post yesterday and fix problems. Receipts and supplier payments. Card and QR settlements. | Owner page and "needs attention". Daily email. |
 | **Weekly** | Low stock and orders. Count key items. | Overdue receivables and payables. Missing TDS certificates. Sulimha transfers. Overdue course fees. | Backup stamp fresh. Margins (Reports > P&L). |
-| **Monthly** | Drawer differences reviewed. | Payroll draft before month end. Month close after the last day locks. TDS deposit by the 25th. VAT return by the 25th (once VAT is on). SSF by the 15th (once registered). | Approve the payroll. P&L and Balance Sheet. Restore drill (`rehearsal.sh restore-drill`, then cleanup). |
+| **Monthly** | Drawer differences reviewed. | Payroll draft before month end. Month close after the last day locks. TDS deposit by the 25th. VAT return by the 25th (once VAT is on). SSF by the 15th (once registered). | Approve the payroll. P&L and Balance Sheet. Restore drill (`rehearsal.sh restore-drill` and `restore-drive`, then `cleanup`). |
 
 ## 11. Questions for IRD before VAT registration
 These are unchanged from version 1.
