@@ -1,0 +1,91 @@
+"""Builds docs/ird/schema-overview.md from the live schema (IRD pack, Part 2.2).
+
+Input: a JSON dump of information_schema and pg_constraint, made read-only with psql (see docs/ird/README.md).
+Usage: python scripts/ird/schema_overview.py <schema.json> <triggers.txt> <out.md> <migration> <pg version>
+"""
+import json, sys
+from collections import defaultdict
+
+PURPOSE = {
+ # accounts and ledger
+ "accounts": "Chart of accounts: code, name, type and normal side", "journal_entries": "Journal entry headers (insert-only): number, date, voucher type, source document",
+ "journal_lines": "Journal entry lines (insert-only): account, debit, credit, customer, supplier or employee", "ledger_settings": "Ledger start date, lock days, opening status, VAT switch and VAT number, TDS base, abbreviated-invoice limit",
+ "opening_balance_lines": "Opening balances per account and party, before confirmation", "opening_balance_log": "History of opening-balance changes and the confirmation",
+ "posting_days": "Each posted day: status (posted or locked), totals, acknowledged problems", "day_reopens": "Every admin reopen of a locked day: who, when, why",
+ "period_closes": "Month closes and reopens", "expense_account_map": "Expense category to ledger account, with the accountant's confirmation",
+ "tax_rates": "VAT rate(s) with their confirmation", "tds_types": "TDS types and rates with their confirmation", "tax_payments": "VAT and TDS deposits made to the IRD",
+ "report_settings": "Report header settings (business name, PAN, signature line)", "voucher_sequences": "Gap-free number series for vouchers (RV, CV, PV, JV, CN, DN, FI ...)",
+ "invoice_sequences": "Gap-free invoice number series per fiscal year", "account_conversions": "Monthly-bill customers converted to invoices (step 5)", "account_conversion_invoices": "The invoices made by each conversion",
+ "costing_settings": "Cost and margin settings for reports", "operating_profiles": "Operating cost profiles (gas, electricity per item)", "operating_resources": "Operating cost resources and unit costs", "operating_profile_usage": "Resource use per operating profile",
+ # sales
+ "orders": "Bills: table, status, totals, discount, VAT, invoice and tax-invoice numbers, paid date", "order_items": "Items on a bill with price and quantity", "order_payments": "Payment parts of a bill by mode (cash, QR, card machine, credit)",
+ "order_corrections": "Item removals and corrections on bills, with reason and user", "order_kot_cancellations": "Kitchen ticket cancellations, with reason and user", "order_requests": "Orders placed by guests from the table QR page, before staff accept",
+ "bill_print_logs": "Every bill print and reprint (insert-only): copy number, reason, user", "cafe_tables": "Café tables and hotel rooms kept as tables, with QR codes", "table_sessions": "QR table sessions (a guest's phone at a table)",
+ "table_requests": "Guest requests from a table (call waiter, bill)", "qr_session_customers": "Loyalty members signed in on a QR session", "cash_days": "Cash drawer days: opening, expected and counted cash",
+ "cash_movements": "Cash in and out of the drawer (petty cash, deposits) with voucher numbers", "settlements": "Card and QR money reaching the bank, with the fee", "settlement_machines": "Card machines and QR accounts settled", "settlement_settings": "Card fee rates and settlement start date",
+ "credit_notes": "Credit notes against sales invoices (gap-free CN numbers)", "credit_note_items": "Items and amounts on each credit note", "bestseller_cache": "Cached best-seller figures for the dashboard",
+ # receivables and purchases
+ "customer_receipts": "Receipts from customers (RV), with TDS withheld and certificate number", "receipt_allocations": "How each receipt is set against invoices", "credit_settings": "Default credit days and limit",
+ "suppliers": "Suppliers with PAN and credit days", "purchase_bills": "Supplier bills: number, date, PAN or VAT bill, taxable, VAT, TDS", "purchase_bill_items": "Items on a purchase bill",
+ "supplier_payments": "Payments to suppliers (CV or PV)", "supplier_payment_allocations": "How each payment is set against bills", "debit_notes": "Debit notes (goods returned to a supplier)", "debit_note_items": "Items on a debit note", "debit_note_allocations": "Debit notes set against bills",
+ "payables_settings": "Payables settings (default supplier credit days)", "expenses": "Expenses other than stock: category, bill, PAN or VAT bill, payment, TDS", "expense_changes": "History of every expense edit and void", "expense_attachments": "Receipt pictures attached to expenses",
+ # stock and menu
+ "inventory_items": "Ingredients: unit, stock, cost, minimum level, department", "inventory_logs": "Every stock movement (sale, purchase, waste, count, return)", "inventory_adjustment_requests": "Stock changes waiting for approval",
+ "ingredient_suppliers": "Which supplier supplies each ingredient", "ingredient_price_history": "Ingredient cost changes over time", "ingredient_components": "Ingredients made from other ingredients (prepared items)",
+ "recipes": "Ingredients and amounts per menu item", "menu_items": "Menu items: price, category, availability, retired", "menu_categories": "Menu categories, each Food or Beverage", "menu_changelogs": "History of menu changes",
+ "waste_logs": "Waste entries with reason", "equipment_items": "Equipment register", "equipment_logs": "Equipment maintenance and status log",
+ # loyalty
+ "loyalty_customers": "Customers: members, hotel guests, credit customers, PAN, credit terms", "loyalty_point_logs": "Every change to a member's points", "loyalty_redemptions": "Rewards redeemed per level and cycle", "loyalty_email_verifications": "Email codes for loyalty sign-in",
+ # people
+ "users": "Logins: username, password hash, role, token version", "audit_log": "Who did what and when (insert-only): logins, prints, voids, settings, access changes",
+ "access_bundles": "Named bundles of page permissions", "access_bundle_areas": "The areas and levels in each bundle", "access_bundle_versions": "Every saved version of a bundle", "role_bundles": "Which bundles each role has", "role_area_access": "Older per-role page access (before bundles)",
+ "staff_shifts": "Staff members and shifts", "attendance_punches": "Attendance punches in and out", "attendance_comments": "Comments on attendance",
+ "employees": "Employees for payroll", "salary_structures": "Salary structure per employee", "payroll_rules": "Payroll rules (SSF, gratuity, festival, caps) with confirmation", "income_tax_slabs": "Salary tax slabs per year",
+ "payroll_runs": "Monthly payroll runs: draft, approved, posted", "payslips": "Payslips per employee and month", "salary_payments": "Salary payments", "staff_advances": "Staff advances and their recovery",
+ # school
+ "courses": "Barista courses with VAT treatment", "course_batches": "Course batches and dates", "course_charges": "Extra course charges", "enrolments": "Students enrolled in batches",
+ "fee_invoices": "Course fee invoices (FI)", "fee_invoice_lines": "Lines on fee invoices", "fee_schedule": "Instalment due dates", "fee_allocations": "Receipts set against fee invoices", "fee_credit_notes": "Fee credit notes on withdrawal (FC)", "fee_refunds": "Fee refunds (RF)",
+ # hotel
+ "hotel_settings": "Sulimha Durbar's name, PAN, address, times, VAT switch, calendar alert emails", "hotel_rooms": "Hotel rooms", "hotel_room_types": "Room types", "hotel_rates": "Room rates per type, season and channel", "hotel_seasons": "Rate seasons",
+ "hotel_channels": "Booking channels (direct, walk-in, platforms, agencies)", "hotel_channel_room_map": "Channel room codes", "hotel_charge_items": "Extra charge items (laundry, extra bed)",
+ "hotel_reservations": "Bookings: guest, room, dates, channel, status, source", "hotel_room_nights": "One row per booked room night (no double booking)", "hotel_reservation_events": "History of each booking (insert-only)",
+ "hotel_room_blocks": "Rooms blocked (maintenance, platform holds)", "hotel_room_status_log": "Housekeeping status changes (insert-only)", "hotel_folio_lines": "Charges on a guest's folio (insert-only)",
+ "hotel_payments": "Hotel deposits and payments (only a void flag may change)", "hotel_invoices": "Sulimha tax and abbreviated invoices (insert-only, SD- series)", "hotel_invoice_lines": "Invoice lines (insert-only)",
+ "hotel_credit_notes": "Hotel credit notes (insert-only, SD-CN- series)", "hotel_credit_note_lines": "Credit note lines (insert-only)", "hotel_print_log": "Every hotel document print and reprint (insert-only)",
+ "hotel_ical_exports": "Secret calendar export links (token hash only)", "hotel_ical_feeds": "Calendar import links per room and platform", "hotel_ical_events": "Events read from platform calendars", "hotel_ical_conflicts": "Double bookings found by calendar sync",
+ "fx_rates": "USD rates from Nepal Rastra Bank or entered with a reason", "room_stays": "Room stays charged from the café (older stay model)", "stay_events": "History of each stay (insert-only)",
+}
+
+def main():
+    data = json.load(open(sys.argv[1], encoding="utf-8"))
+    insert_only = defaultdict(list)
+    for line in open(sys.argv[2], encoding="utf-8"):
+        p = line.strip().split("|")
+        if len(p) >= 5 and p[3] == "t" and p[4] == "t": insert_only[p[0]].append(p[2])
+    cols = defaultdict(list)
+    for c in data["cols"]: cols[c["t"]].append(c)
+    pk, fk, uq = defaultdict(list), defaultdict(list), defaultdict(list)
+    for c in data["cons"] or []:
+        {"p": pk, "f": fk, "u": uq}[c["type"]][c["t"]].append(c["def"])
+    for i in data["idx"] or []: uq[i["t"]].append(i["def"].split(" USING ")[1] if " USING " in i["def"] else i["def"])
+    out = [f"# Cafe Nexus database: table list", "",
+           f"Generated from the live schema (all migrations to {sys.argv[4]}), PostgreSQL {sys.argv[5]}. {len(cols)} tables.",
+           "Insert-only tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does.", "",
+           "| Table | Purpose | Insert-only |", "|---|---|---|"]
+    for t in sorted(cols):
+        mark = ('void flag only' if any('void_only' in f for f in insert_only[t]) else 'yes') if t in insert_only else ''
+        out.append(f"| [{t}](#{t}) | {PURPOSE.get(t, '(no description)')} | {mark} |")
+    for t in sorted(cols):
+        out += ["", f"## {t}", "", PURPOSE.get(t, "(no description)") + ("  **" + ("Only the void flag may change" if any('void_only' in f for f in insert_only[t]) else "Insert-only") + "** (trigger " + ", ".join(sorted(set(insert_only[t]))) + ")." if t in insert_only else ""), ""]
+        if pk[t]: out.append("Primary key: " + "; ".join(x.replace("PRIMARY KEY ", "") for x in pk[t]))
+        if fk[t]: out.append("Foreign keys: " + "; ".join(x.replace("FOREIGN KEY ", "") for x in fk[t]))
+        if uq[t]: out.append("Unique: " + "; ".join(x.replace("UNIQUE ", "") for x in uq[t]))
+        out += ["", "| Column | Type | Null | Default |", "|---|---|---|---|"]
+        for c in cols[t]:
+            d = (c["def"] or "").replace("|", "/")
+            out.append(f"| {c['c']} | {c['type']} | {'yes' if c['null'] == 'YES' else 'no'} | {d[:60]} |")
+    missing = [t for t in cols if t not in PURPOSE]
+    open(sys.argv[3], "w", encoding="utf-8").write("\n".join(out) + "\n")
+    print(f"{len(cols)} tables, {sum(len(v) for v in cols.values())} columns, insert-only: {sorted(insert_only)}; no purpose: {missing}")
+
+main()

@@ -1,0 +1,18 @@
+hotel invoice on reservation 3: 200 SD-2083/84-00002
+saved 11a-hotel-invoice-SD-2083-84-00002.pdf 3640 bytes
+hotel credit note: 201 SD-CN-2083/84-00001
+saved 11b-hotel-credit-note-SD-CN-2083-84-00001.pdf 3380 bytes
+saved 11c-hotel-invoice-reprint-SD-2083-84-00001.pdf 3797 bytes
+saved 11d-hotel-sales-register.pdf 4634 bytes
+saved 11d-hotel-sales-register.xlsx 7310 bytes
+saved 1-tax-invoice-TI-2083-84-00004.pdf 49535 bytes
+saved 2-abbreviated-tax-invoice-TI-2083-84-00006.pdf 49439 bytes
+reprint logged: 201 {"id":15,"orderId":396,"billType":"vat","reason":"IRD sample: guest asked for a copy (test data)","printedBy":"qa_admin","copyNo":1,"createdAt":"2026-12-03T07:43:36.348Z"}
+saved 3-reprint-TI-2083-84-00004-copy-1.pdf 50008 bytes
+saved 4-cancelled-bill-TI-2083-84-00019.pdf 50839 bytes
+saved 5-credit-note-CN-2083-84-00002.pdf 47955 bytes
+saved 6-debit-note-DN-2083-84-00001.pdf 48353 bytes
+saved 7-sales-register.pdf 9993 bytes
+saved 8-purchase-register.pdf 4508 bytes
+saved 9-audit-trail.pdf 34500 bytes
+saved 10-sample-invoices-sales-register.xlsx 8759 bytes

@@ -1,0 +1,97 @@
+{
+ "menus": {
+  "qa_admin": [
+   "Owner",
+   "Dashboard",
+   "POS",
+   "Active Orders",
+   "Order Log",
+   "Cash Drawer",
+   "Hotel",
+   "Menu",
+   "Inventory",
+   "Tables",
+   "Suppliers",
+   "Expenses",
+   "Ledgers",
+   "Receivables",
+   "Chart of Accounts",
+   "Reports",
+   "Settlements",
+   "Loyalty",
+   "School",
+   "Payroll",
+   "Staff",
+   "Users",
+   "Settings"
+  ],
+  "qa_staff": [
+   "Dashboard",
+   "POS",
+   "Active Orders",
+   "Order Log",
+   "Hotel",
+   "Inventory",
+   "Loyalty",
+   "Staff",
+   "Settings"
+  ],
+  "qa_supervisor": [
+   "Owner",
+   "Dashboard",
+   "POS",
+   "Active Orders",
+   "Order Log",
+   "Cash Drawer",
+   "Hotel",
+   "Menu",
+   "Inventory",
+   "Tables",
+   "Suppliers",
+   "Ledgers",
+   "Receivables",
+   "Settlements",
+   "Loyalty",
+   "School",
+   "Staff",
+   "Settings"
+  ],
+  "qa_head_chef": [
+   "Dashboard",
+   "POS",
+   "Active Orders",
+   "Order Log",
+   "Hotel",
+   "Inventory",
+   "Suppliers",
+   "Loyalty",
+   "Staff",
+   "Settings"
+  ],
+  "qa_accountant": [
+   "Owner",
+   "Dashboard",
+   "Order Log",
+   "Cash Drawer",
+   "Hotel",
+   "Inventory",
+   "Suppliers",
+   "Expenses",
+   "Ledgers",
+   "Receivables",
+   "Chart of Accounts",
+   "Reports",
+   "Settlements",
+   "School",
+   "Payroll",
+   "Settings"
+  ],
+  "qa_reception": [
+   "Hotel"
+  ],
+  "qa_housekeeping": [
+   "Hotel"
+  ]
+ },
+ "notes": []
+}
