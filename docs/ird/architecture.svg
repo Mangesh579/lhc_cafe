@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="640" viewBox="0 0 1100 640" font-family="Segoe UI, Arial, sans-serif">
+  <title>Cafe Nexus system architecture</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3b3b3b"/></marker>
+  </defs>
+  <rect width="1100" height="640" fill="#ffffff"/>
+  <text x="550" y="34" text-anchor="middle" font-size="22" font-weight="600" fill="#1a1a1a">Cafe Nexus: system architecture</text>
+  <text x="550" y="58" text-anchor="middle" font-size="13" fill="#555">LHC (PAN 194139113) and Sulimha Durbar (PAN 108826304) · one server · one PostgreSQL database</text>
+
+  <!-- users -->
+  <g font-size="13" fill="#1a1a1a">
+    <rect x="30" y="100" width="230" height="200" rx="10" fill="#f3f6fb" stroke="#7a8fb3"/>
+    <text x="145" y="124" text-anchor="middle" font-weight="600">Staff devices (browser)</text>
+    <text x="50" y="150">Café counter PC / tablet: POS,</text><text x="50" y="168">Active Orders, Cash Drawer</text>
+    <text x="50" y="192">Accountant: ledger, reports</text>
+    <text x="50" y="216">Reception: Hotel page</text>
+    <text x="50" y="240">Owner (admin): everything</text>
+    <text x="50" y="270" fill="#555">Each person: own login and role</text>
+    <rect x="30" y="330" width="230" height="90" rx="10" fill="#f3f6fb" stroke="#7a8fb3"/>
+    <text x="145" y="354" text-anchor="middle" font-weight="600">Guests' phones</text>
+    <text x="50" y="378">Table QR menu and orders,</text><text x="50" y="396">loyalty (café Wi-Fi only)</text>
+  </g>
+
+  <!-- web host -->
+  <rect x="330" y="100" width="200" height="90" rx="10" fill="#f7f3ea" stroke="#b39a6a"/>
+  <text x="430" y="126" text-anchor="middle" font-size="14" font-weight="600">Vercel</text>
+  <text x="430" y="148" text-anchor="middle" font-size="12">Web app (React, TypeScript)</text>
+  <text x="430" y="166" text-anchor="middle" font-size="12">static files only, no data</text>
+
+  <rect x="330" y="260" width="200" height="90" rx="10" fill="#f7f3ea" stroke="#b39a6a"/>
+  <text x="430" y="286" text-anchor="middle" font-size="14" font-weight="600">Cloudflare tunnel</text>
+  <text x="430" y="308" text-anchor="middle" font-size="12">api.sulimhadurbar.com</text>
+  <text x="430" y="326" text-anchor="middle" font-size="12">https only</text>
+
+  <!-- server -->
+  <rect x="600" y="90" width="470" height="420" rx="12" fill="#eef7ef" stroke="#5e9a68" stroke-width="1.5"/>
+  <text x="835" y="116" text-anchor="middle" font-size="15" font-weight="600">Owner's server (Windows + WSL Linux)</text>
+  <rect x="625" y="135" width="420" height="150" rx="8" fill="#fff" stroke="#5e9a68"/>
+  <text x="835" y="158" text-anchor="middle" font-size="14" font-weight="600">API: Node.js + Express (TypeScript), run by pm2</text>
+  <g font-size="12" fill="#1a1a1a">
+    <text x="645" y="182">• login token checked on every request; role and page access per route</text>
+    <text x="645" y="202">• billing, invoice and voucher series (gap-free), prints and reprint log</text>
+    <text x="645" y="222">• posting a day to the journal; day lock after 3 days; month close</text>
+    <text x="645" y="242">• reports to Excel and PDF; audit trail</text>
+    <text x="645" y="262">• hotel calendar sync every 15 min (outgoing https)</text>
+  </g>
+  <rect x="625" y="310" width="420" height="120" rx="8" fill="#fff" stroke="#5e9a68"/>
+  <text x="835" y="333" text-anchor="middle" font-size="14" font-weight="600">PostgreSQL database "cafenexus" (128 tables)</text>
+  <g font-size="12">
+    <text x="645" y="357">Insert-only by database trigger: journal_entries, journal_lines,</text>
+    <text x="645" y="375">audit_log, bill_print_logs, hotel invoices, credit notes, folio lines,</text>
+    <text x="645" y="393">print log, reservation and room-status history, stay_events.</text>
+    <text x="645" y="415" fill="#555">Schema changes: numbered SQL migrations 001 to 038</text>
+  </g>
+  <rect x="625" y="448" width="420" height="46" rx="8" fill="#fff" stroke="#5e9a68" stroke-dasharray="5 3"/>
+  <text x="835" y="476" text-anchor="middle" font-size="12">Backups: pg_dump nightly + midday → E: disk → Google Drive copy</text>
+
+  <!-- outside services -->
+  <rect x="330" y="420" width="200" height="70" rx="10" fill="#f7f3ea" stroke="#b39a6a"/>
+  <text x="430" y="446" text-anchor="middle" font-size="14" font-weight="600">Resend</text>
+  <text x="430" y="468" text-anchor="middle" font-size="12">daily summary and alert emails</text>
+  <rect x="330" y="530" width="200" height="80" rx="10" fill="#f7f3ea" stroke="#b39a6a"/>
+  <text x="430" y="556" text-anchor="middle" font-size="14" font-weight="600">Outside data (read)</text>
+  <text x="430" y="578" text-anchor="middle" font-size="12">NRB USD rate; booking</text>
+  <text x="430" y="594" text-anchor="middle" font-size="12">platforms' iCal calendars</text>
+
+  <!-- arrows -->
+  <g stroke="#3b3b3b" stroke-width="1.6" fill="none" marker-end="url(#a)">
+    <path d="M260 150 L328 145"/>
+    <path d="M260 250 C300 260 300 290 328 300"/>
+    <path d="M260 375 C300 370 300 330 328 320"/>
+    <path d="M530 305 L623 220"/>
+    <path d="M835 285 L835 308"/>
+    <path d="M835 430 L835 446"/>
+    <path d="M623 260 C580 380 560 440 532 455"/>
+    <path d="M623 270 C590 460 570 560 532 570"/>
+  </g>
+  <g font-size="11" fill="#555">
+    <text x="268" y="138">loads the app</text>
+    <text x="268" y="236">API calls (https, token)</text>
+    <text x="545" y="250">tunnel</text>
+  </g>
+  <text x="30" y="625" font-size="11" fill="#777">docs/ird/architecture.svg · generated 2026-12-03 from the code (artifacts/api-server, artifacts/lhc-cafe, db/migrations)</text>
+</svg>
