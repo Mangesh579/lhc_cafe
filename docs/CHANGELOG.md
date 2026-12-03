@@ -3468,6 +3468,14 @@ Branch access-gaps. Owner, 2026-12-03: 036 has run; add ready-made bundles that 
 - The owner ran 037_ready_bundles.sql on the server (2026-12-03) and merged access-gaps to main (562ff13).
 - CLAUDE.md: 037 added to the migrations run. HANDOFF.md: moved from "Not yet applied" to the applied list; nothing is waiting.
 
+## 2026-12-03 (am): fix pack, H4 calendar sync (no migration)
+- **Echo rule** (lib/icalSync.ts heldByOthers): an unrecognised event is an echo when every night it covers is already held by a reservation of another channel or by a block that did not come from this feed's own events (replaces the exact-range match: platforms merge back-to-back bookings). A "closed" event with exactly the dates of a booking typed by hand on the same platform is linked to that booking.
+- **Re-issued UIDs:** a new event with the same start and end as an event of the same feed that is absent from this fetch (active or missing) is adopted as that event (its uid is updated), so its hold or booking stays and is never released.
+- **Fetch** (lib/ical.ts): every looked-up address is checked; they are tried in order, IPv4 first, and the fetch fails only when all fail. A host with any private address is still refused as a whole.
+- **IPv6:** allowed only in 2000::/3, less 2001:db8::/32, 2002::/16 (6to4) and 2001::/32 (Teredo); IPv4-mapped addresses in dotted and hex form are judged as IPv4.
+- **Expedia / Trip.com by hand:** the Today page lists every booking made elsewhere with "Close by hand on Expedia / Trip.com" until reception ticks Done (POST /hotel/reservations/:id/manual-close, a manual_close_done reservation event, no migration). The tick counts only for the room and dates it was given for. Only active Expedia / Trip.com channels are named.
+- Tests: hotelIcal.test.ts +6 (35). 858 passed, 2 skipped. Access baseline: one route added.
+
 ## 2026-12-03 (al): migration 038 recorded as run
 - The owner ran 038_hotel_ical.sql on the server (2026-12-03). H4 is merged to main (009378b). No code change.
 

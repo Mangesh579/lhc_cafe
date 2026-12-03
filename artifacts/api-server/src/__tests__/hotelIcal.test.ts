@@ -325,7 +325,8 @@ describe("double bookings are loud, never dropped", () => {
     expect(JSON.stringify(o.body.attention)).toMatch(/Double booking/);
   });
   it("two platforms selling the same night is a conflict too", async () => {
-    feeds[V104] = { status: 200, body: cal(vrboBlocked("vb1", "2026-12-18", "2026-12-19")) };
+    // vb1 covers the 18th (held by Booking.com's hold) and the 19th (free): not an echo (fix pack H4), so a hold and a conflict
+    feeds[V104] = { status: 200, body: cal(vrboBlocked("vb1", "2026-12-18", "2026-12-20")) };
     expect((await api("admin", "POST", "/hotel/ical/feeds", { tableId: room["104"], channelId: ch.vrbo, url: V104 })).status).toBe(201);
     expect((await q(`SELECT night::text AS night FROM hotel_ical_conflicts WHERE resolved_at IS NULL ORDER BY night`)).map(r => r.night)).toEqual(["2026-12-16", "2026-12-18"]);
   });
@@ -412,6 +413,81 @@ describe("the export feed", () => {
     expect((await pub(r.body.url)).status).toBe(404);
   });
 });
+// ─────────────────────────────── fix pack H4 (owner, 2026-12-03) ───────────────────────────────
+describe("fix pack H4", () => {
+  const V201 = "https://www.vrbo.com/icalendar/v201.ics", A201 = "https://www.airbnb.com/calendar/ical/201.ics?s=y";
+  let direct201 = 0;
+  it("1. an unrecognised event over nights all held by other channels is an echo: two back-to-back bookings come back merged, no hold, no conflict, no email", async () => {
+    direct201 = (await api("rec", "POST", "/hotel/reservations", { tableId: room["201"], guestName: "Direct Echo", arrival: "2026-12-21", departure: "2026-12-23" })).body.id;
+    expect((await api("rec", "POST", "/hotel/reservations", { tableId: room["201"], guestName: "Booking Echo", arrival: "2026-12-23", departure: "2026-12-25", channelId: ch.booking_com, bookingRef: "BK-ECHO-1" })).status).toBe(201);
+    mails.length = 0;
+    feeds[V201] = { status: 200, body: cal(vrboBlocked("m1", "2026-12-21", "2026-12-25")) };
+    const f = await api("admin", "POST", "/hotel/ical/feeds", { tableId: room["201"], channelId: ch.vrbo, url: V201 });
+    expect(f.status).toBe(201);
+    expect(await q(`SELECT uid, kind FROM hotel_ical_events WHERE feed_id = ${f.body.id}`)).toEqual([{ uid: "m1", kind: "echo" }]);
+    expect((await nightsOf(room["201"])).filter(n => n.block_id)).toEqual([]);
+    expect(await q(`SELECT 1 FROM hotel_ical_conflicts WHERE table_id = ${room["201"]}`)).toEqual([]);
+    expect(mails).toEqual([]);
+  });
+  it("2. a re-issued UID with the same dates is adopted: the hold stays and is never released", async () => {
+    feeds[A201] = { status: 200, body: cal(ev("u1", "2027-01-10", "2027-01-12", "Not available")) };
+    const f = (await api("admin", "POST", "/hotel/ical/feeds", { tableId: room["201"], channelId: ch.airbnb, url: A201 })).body.id;
+    const held = async () => (await nightsOf(room["201"])).filter(n => n.block_id).map(n => n.n);
+    expect(await held()).toEqual(["2027-01-10", "2027-01-11"]);
+    feeds[A201] = { status: 200, body: cal(ev("u2", "2027-01-10", "2027-01-12", "Not available"), ev("far", "2027-03-01", "2027-03-02", "Not available")) };
+    for (let i = 0; i < 3; i++) expect((await syncFeed(f)).ok).toBe(true);
+    expect(await held()).toEqual(["2027-01-10", "2027-01-11", "2027-03-01"]);
+    expect(await q(`SELECT uid, status, missed FROM hotel_ical_events WHERE feed_id = ${f} AND start_date = '2027-01-10'`)).toEqual([{ uid: "u2", status: "active", missed: 0 }]);
+  });
+  it("2b. a feed's own hold never makes its other events echoes", async () => {
+    const [f] = await q(`SELECT id FROM hotel_ical_feeds WHERE url = '${A201}'`);
+    feeds[A201] = { status: 200, body: cal(ev("u2", "2027-01-10", "2027-01-12", "Not available"), ev("far", "2027-03-01", "2027-03-02", "Not available"), ev("inside", "2027-01-11", "2027-01-12", "Not available")) };
+    await syncFeed(f.id);
+    expect((await q(`SELECT kind FROM hotel_ical_events WHERE feed_id = ${f.id} AND uid = 'inside'`))[0].kind).toBe("block");
+  });
+  it("3. each looked-up address is tried in order, IPv4 first; the fetch fails only when all fail", async () => {
+    const saved = { lookup: icalDeps.lookup, request: icalDeps.request };
+    const calls: string[] = [];
+    const ok = { status: 200, headers: {}, body: (async function* () { yield Buffer.from(cal()); })(), cancel: () => {} };
+    let answer: { address: string; family: number }[] = [];
+    icalDeps.lookup = async () => answer;
+    icalDeps.request = async (o: any) => { calls.push(o.address); if (o.address.startsWith("2a03:dead")) throw Object.assign(new Error("connect ENETUNREACH"), { code: "ENETUNREACH" }); return { ...ok, body: (async function* () { yield Buffer.from(cal()); })() }; };
+    try {
+      answer = [{ address: "2a03:dead::1", family: 6 }, { address: "52.4.1.20", family: 4 }];
+      expect((await fetchFeed("https://two.example/a.ics", {})).status).toBe(200);
+      expect(calls).toEqual(["52.4.1.20"]);
+      calls.length = 0;
+      answer = [{ address: "2a03:dead::1", family: 6 }, { address: "2a03:2880::1", family: 6 }];
+      expect((await fetchFeed("https://two.example/a.ics", {})).status).toBe(200);
+      expect(calls).toEqual(["2a03:dead::1", "2a03:2880::1"]);
+      answer = [{ address: "2a03:dead::1", family: 6 }, { address: "2a03:dead::2", family: 6 }];
+      await expect(fetchFeed("https://two.example/a.ics", {})).rejects.toThrow(/could not be reached/);
+      answer = [{ address: "52.4.1.20", family: 4 }, { address: "10.0.0.1", family: 4 }];
+      await expect(fetchFeed("https://two.example/a.ics", {})).rejects.toThrow(/private or local/);
+    } finally { icalDeps.lookup = saved.lookup; icalDeps.request = saved.request; }
+  });
+  it("4. IPv6: only 2000::/3, less 2001:db8::/32, 6to4 and Teredo; IPv4-mapped in dotted and hex forms", () => {
+    for (const ip of ["::ffff:7f00:1", "::ffff:a00:1", "::ffff:127.0.0.1", "2002:7f00:1::", "2001:0:4136:e378:8000:63bf:3fff:fdd2", "2001::1", "2001:db8::1", "64:ff9b::7f00:1", "100::1", "4000::1", "fe80::1"])
+      expect([ip, addressAllowed(ip)]).toEqual([ip, false]);
+    for (const ip of ["2a03:2880:f12f:83:face:b00c:0:25de", "2606:4700::6810:84e5", "2001:4860:4860::8888", "::ffff:8.8.8.8", "::ffff:808:808"])
+      expect([ip, addressAllowed(ip)]).toEqual([ip, true]);
+  });
+  it("5. a booking made elsewhere asks to be closed on Expedia / Trip.com by hand until ticked; new dates ask again", async () => {
+    const list = async () => (await api("rec", "GET", "/hotel/today")).body.sync.manualClose;
+    const first = await list();
+    expect(first.platforms).toEqual(["Expedia", "Trip.com"]);
+    expect(first.bookings.map((b: any) => b.id)).toContain(direct201);
+    const exp = (await api("rec", "POST", "/hotel/reservations", { tableId: room["202"], guestName: "Expedia Guest", arrival: "2027-02-01", departure: "2027-02-02",
+      channelId: (await q(`SELECT id FROM hotel_channels WHERE code = 'expedia'`))[0].id, bookingRef: "EXP-1" })).body.id;
+    expect((await list()).bookings.map((b: any) => b.id)).not.toContain(exp);
+    expect((await api("acct", "POST", `/hotel/reservations/${direct201}/manual-close`, {})).status).toBe(403);
+    expect((await api("rec", "POST", `/hotel/reservations/${direct201}/manual-close`, {})).status).toBe(200);
+    expect((await list()).bookings.map((b: any) => b.id)).not.toContain(direct201);
+    expect((await api("rec", "POST", `/hotel/reservations/${direct201}/dates`, { arrival: "2026-12-28", departure: "2026-12-30" })).status).toBe(200);
+    expect((await list()).bookings.map((b: any) => b.id)).toContain(direct201);
+  });
+});
+
 describe("the poller", () => {
   it("backs off 15, 30, 60 minutes, then hourly", () => {
     expect([1, 2, 3, 4, 9].map(backoffMinutes)).toEqual([15, 30, 60, 60, 60]);

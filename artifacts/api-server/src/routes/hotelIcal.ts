@@ -12,7 +12,7 @@ import { nepalDay } from "../lib/ledgerData";
 import { HotelError, uniqueViolation, resEvent } from "../lib/hotel";
 import { readGuestId } from "../lib/hotelFolio";
 import { linkProblem } from "../lib/ical";
-import { syncFeed, exportBody, icalAttention, alertRecipients, releaseHold, holdToBooking } from "../lib/icalSync";
+import { syncFeed, exportBody, icalAttention, alertRecipients, releaseHold, holdToBooking, manualCloseList } from "../lib/icalSync";
 import { reservationView, resolveGuest, lockReservation, cancelReservation } from "./hotel";
 import { audit } from "../lib/audit";
 
@@ -244,6 +244,20 @@ router.post("/hotel/reservations/:id/complete", authenticate, async (req: AuthRe
       await resEvent(tx, id, "completed", { guest: guest.name, customerId: guest.id, ...(ref !== r.bookingRef ? { bookingRef: ref } : {}) }, user);
     });
     return reservationView(id);
+  });
+});
+
+// Fix pack H4: reception ticks "closed on Expedia / Trip.com by hand" for the booking's current room and dates
+router.post("/hotel/reservations/:id/manual-close", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const id = idOf(req.params.id), user = userOf(req);
+  await run(res, async () => {
+    await db.transaction(async (tx) => {
+      const r = await lockReservation(tx, id);
+      if (!["confirmed", "checked_in"].includes(r.status)) throw new HotelError(400, "Only a confirmed or checked-in booking needs closing on the other platforms.");
+      const { platforms } = await manualCloseList(tx);
+      await resEvent(tx, id, "manual_close_done", { tableId: r.tableId, arrival: r.arrival, departure: r.departure, platforms }, user);
+    });
+    return { success: true };
   });
 });
 
