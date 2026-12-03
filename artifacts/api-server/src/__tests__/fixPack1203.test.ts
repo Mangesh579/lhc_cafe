@@ -19,10 +19,9 @@ vi.mock("../lib/hotelDocs", async (importOriginal) => {
 
 import { usersTable, cafeTablesTable, hotelChannelsTable } from "@workspace/db";
 import { freshDb } from "./pgliteDb";
-import { isForeign, heldOf, logPrint, HotelError as _unused } from "../lib/hotelFolio";
+import { isForeign, heldOf, logPrint } from "../lib/hotelFolio";
 import { HotelError } from "../lib/hotel";
 import { fxDeps } from "../lib/fx";
-void _unused;
 
 const mig = (f: string) => readFileSync(fileURLToPath(new URL(`../../../../db/migrations/${f}`, import.meta.url)), "utf8");
 let ctx: Awaited<ReturnType<typeof freshDb>>;

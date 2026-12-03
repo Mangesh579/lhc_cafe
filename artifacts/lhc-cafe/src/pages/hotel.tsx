@@ -17,6 +17,7 @@ import { useAccess } from "@/lib/access";
 import { FolioDialog } from "@/components/hotel/Folio";
 import { HotelRegisters } from "@/components/hotel/HotelRegisters";
 import { GuestIdFields, emptyGuestId, guestIdBody, ID_TYPES, type GuestId } from "@/components/hotel/GuestIdFields";
+import { SyncToday, PlatformPanel, CalendarSyncSettings } from "@/components/hotel/CalendarSync";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
@@ -126,7 +127,8 @@ function TodayTab({ role, onOpen, onChanged }: { role: string; onOpen: (id: numb
       {n === 0 ? <p className="text-sm text-muted-foreground">None.</p> : children}
     </CardContent></Card>
   );
-  return (
+  return (<>
+    <SyncToday sync={d.sync} canAct={canAct} onOpen={onOpen} onChanged={onChanged} />
     <div className="grid gap-3 md:grid-cols-2 mt-3">
       <Box title="Arriving today" n={d.arrivals.length}>{d.arrivals.map((r: any) => <Row key={r.id} r={r} action={canAct && <Button size="sm" onClick={async () => { if (await checkInFlow(r.id, role, toast)) onChanged(); }}>Check in</Button>} />)}</Box>
       <Box title="Leaving today" n={d.departures.length}>{d.departures.map((r: any) => <Row key={r.id} r={r} />)}<p className="text-xs text-muted-foreground mt-1">Check out from the Rooms tab (the guest's extras must be paid at LHC first).</p></Box>
@@ -140,7 +142,7 @@ function TodayTab({ role, onOpen, onChanged }: { role: string; onOpen: (id: numb
         {d.outOfOrder.length > 0 && <p className="text-xs">Out of order: {d.outOfOrder.map((r: any) => r.name).join(", ")}</p>}
       </CardContent></Card>
     </div>
-  );
+  </>);
 }
 
 function CalendarTab({ canBook, onOpen, onNew }: { canBook: boolean; onOpen: (id: number) => void; onNew: (tableId: number, arrival: string) => void }) {
@@ -358,6 +360,7 @@ function ReservationDialog({ id, role, onClose, onChanged, onFolio }: { id: numb
         <DialogHeader><DialogTitle>Booking #{r.id} · {r.guestName}</DialogTitle></DialogHeader>
         <div className="space-y-3 text-sm">
           <div className="flex flex-wrap gap-2 items-center"><Badge variant={r.status === "checked_in" ? "default" : "secondary"}>{RES_STATUS[r.status]}</Badge><span>Room <strong>{r.room}</strong></span><span>{shortDay(r.arrival)} → {shortDay(r.departure)} ({r.nights.length} night{r.nights.length === 1 ? "" : "s"})</span></div>
+          <PlatformPanel r={r} canAct={canAct} onChanged={async () => { await load(); onChanged(); }} />
           <div className="grid grid-cols-2 gap-x-4 gap-y-1">
             <span className="text-muted-foreground">Guests</span><span>{r.adults} adult{r.adults === 1 ? "" : "s"}{r.children ? `, ${r.children} child${r.children === 1 ? "" : "ren"}` : ""}{r.extraBed ? " + extra bed" : ""}</span>
             <span className="text-muted-foreground">Phone</span><span>{r.guestPhone ?? "—"}</span>
@@ -409,7 +412,7 @@ function ReservationDialog({ id, role, onClose, onChanged, onFolio }: { id: numb
         </div>
         <DialogFooter className="flex-wrap gap-2 sm:justify-between">
           {canAct && ["confirmed", "checked_in"].includes(r.status) ? <div className="flex flex-wrap gap-1.5">
-            {r.status === "confirmed" && r.arrival <= today && <Button size="sm" onClick={async () => { if (await checkInFlow(id, role, toast)) { await load(); onChanged(); } }}>Check in</Button>}
+            {r.status === "confirmed" && r.arrival <= today && !r.toComplete && <Button size="sm" onClick={async () => { if (await checkInFlow(id, role, toast)) { await load(); onChanged(); } }}>Check in</Button>}
             <Button size="sm" variant="outline" onClick={() => { setForm({ arrival: r.arrival, departure: r.departure }); setMode(mode === "dates" ? "" : "dates"); }}>Change dates</Button>
             <Button size="sm" variant="outline" onClick={() => { setForm({}); setMode(mode === "move" ? "" : "move"); }}>Move</Button>
             <Button size="sm" variant="outline" onClick={() => { setForm({ adults: String(r.adults), children: String(r.children), bookingRef: r.bookingRef ?? "", collectModel: r.collectModel, commissionPct: r.commissionPct ?? "", breakfastIncluded: r.breakfastIncluded, notes: r.notes ?? "", gid: { nationality: r.nationality ?? "", idType: r.idType ?? "passport", idNo: r.idNo ?? "" } }); setMode(mode === "edit" ? "" : "edit"); }}>Edit</Button>
@@ -572,6 +575,9 @@ function SettingsTab() {
 
       {myRole === "admin" && <SulimhaVat settings={setup.settings} onSaved={reload} />}
       <ChargeList />
+      <Section title="Calendar sync (iCal)" hint="Per room and platform: an export link the platform reads (busy dates only, no names or prices) and the platform's link we read every 15 minutes. Free; no channel manager.">
+        <CalendarSyncSettings />
+      </Section>
     </div>
   );
 }

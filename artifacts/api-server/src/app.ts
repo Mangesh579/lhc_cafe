@@ -8,6 +8,7 @@ import router from "./routes";
 import { sanitizeBody } from "./middlewares/sanitize";
 import { generalRateLimiter } from "./middlewares/rateLimit";
 import { logger } from "./lib/logger";
+import { redactIcalUrl } from "./lib/ical";
 
 
 const app: Express = express();
@@ -41,7 +42,7 @@ app.use(
         return {
           id: req.id,
           method: req.method,
-          url: req.url?.split("?")[0],
+          url: redactIcalUrl(req.url?.split("?")[0] ?? ""), // H4: an export token never reaches the log
         };
       },
       res(res) {

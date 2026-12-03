@@ -1,6 +1,6 @@
-# Step 10: Sulimha Durbar hotel reservations and management (plan, version 3)
+# Step 10: Sulimha Durbar hotel reservations and management (plan, version 4)
 
-For the owner and the accountant. Version 1 was written on 2026-12-01. Version 2 (2026-12-01) applies the owner's and the accountant's answers of 2026-12-01. Version 3 (2026-12-02) applies the owner's H2a decisions and answers of 2026-12-02. **H1 is built and run (migration 032). H2a is approved and built (migration 034, not run yet). H2b to H4 wait for their own go-ahead.**
+For the owner and the accountant. Version 1 was written on 2026-12-01. Version 2 (2026-12-01) applies the owner's and the accountant's answers of 2026-12-01. Version 3 (2026-12-02) applies the owner's H2a decisions and answers of 2026-12-02. Version 4 (2026-12-03) adds the approved H4 calendar sync (section 10a). **H1 and H2a are built and run (migrations 032 and 034). H4 is approved and built (migration 038, not run yet). H2b, H2c and H3 wait for their own go-ahead.**
 
 **Sources read:**
 - the owner's brief and answers of 2026-12-01;
@@ -473,6 +473,81 @@ Each report is a screen plus Excel and PDF, built from the same function, under 
 
 **Not planned:** any paid service. A channel manager is the only route to live two-way sync, and the owner decided against it (2026-12-01).
 
+## 10a. H4: free iCal calendar sync (version 4, approved by the owner 2026-12-03)
+
+Research: docs/research/ical-sync.md (primary sources only). No paid service, no scraping, no new dependency.
+
+### 10a.1 The owner's answers and changes (2026-12-03)
+1. **Listings are not restructured.** Only the platforms whose rules fit are synced (Airbnb, Vrbo; Booking.com and Agoda only where a room type already has one unit); the rest stay manual. The owner checks each extranet and says which.
+2. **Which platforms:** the owner checks each extranet; a feed is added per room and platform in Settings → Calendar sync.
+3. **Cancellations:** an event is released after **2 missed successful fetches**, and **only for future events** (change B).
+4. **Alerts:** the owner and the supervisor by email for double bookings and dead feeds (the addresses are a setting, plus ADMIN_ALERT_EMAIL); reception sees the banner.
+5. **Platform blocks (change A):** see 10a.3.
+6. **Export links:** one per room per platform (a leaked link is revoked alone).
+7. **Check-in is refused** until an imported booking is completed (the guest's name; the ID for a foreigner, as at every check-in).
+- **A. Unrecognised events:** a per-feed setting. **Hold** (default): the nights are held as a platform hold, flagged for reception, with a one-tap "Not a booking, ignore" (and "It is a booking", which makes it a booking to complete). **Log only:** nothing is held. Recognised platform rule blocks (Airbnb's "Airbnb (Not available)", preparation time, minimum stay) are logged only. Our own echoes are always ignored.
+- **B.** An imported booking whose start date is today or earlier is never cancelled or released automatically, nor is an event beyond the feed's visible window (the latest date the feed still shows). Only future events can go missing.
+- **C. SSRF guard:** every feed fetch and every redirect is refused when the host resolves to localhost, a private, link-local, CGNAT, multicast or reserved address, or a cloud metadata address; the connection then goes to the checked address only (no second DNS answer). Tested.
+- **D.** The Today page and the daily email list "bookings to complete" and "arrivals today still to complete". The manual quick-add of a platform booking stays the one short New booking form; the booking reference stays unique per platform.
+
+### 10a.2 Tables (migration 038_hotel_ical.sql, only adds)
+- **hotel_ical_exports:** one secret link per room and platform. The token (32 random bytes, base64url) is shown once; only its SHA-256 and last 4 characters are kept. Revoked at/by, last read, read count. One live link per (room, platform).
+- **hotel_ical_feeds:** one import link per room and platform: the URL (a secret: never logged, the screen shows the host), the unrecognised-events setting (hold | log), active, ETag and Last-Modified, last fetch, last success, last error, failures in a row, failing since, alerted at, next fetch, event count, the visible window.
+- **hotel_ical_events:** one row per (feed, UID): raw summary and description, start and end dates, kind (booking | block | rule | echo), the platform reference, status (active | missing | gone | ignored), missed fetches, its reservation or hold, first and last seen.
+- **hotel_ical_conflicts:** room, night, the imported event, what already held the night, found at, emailed at, resolved by/at with a note. One row per (event, night).
+- **hotel_reservations (+):** source (app | ical), to_complete, ical_event_id, platform_alert and platform_alert_at ("Cancelled on the platform?" or "the platform shows other dates").
+- **hotel_room_blocks (+):** ical_event_id (a platform hold).
+- **hotel_settings (+):** ical_alert_emails; ical_guest_id (the shared placeholder guest "Platform guest (to complete)", archived, never billed).
+
+### 10a.3 The poller (in the API process, like the NRB job)
+- Every minute it claims the due feeds with `FOR UPDATE SKIP LOCKED` (one process per feed per turn), fetches each, and sets the next fetch 15 minutes later plus up to 60 seconds of spread. It never runs in tests.
+- **Fetch:** https only, port 443, no user name in the URL, at most 3 redirects (each checked again), 15-second timeout, 2 MB cap, `If-None-Match` and `If-Modified-Since` (304 = success), User-Agent "SulimhaDurbar-PMS/1.0". The SSRF guard of change C on every hop.
+- **Failures:** back-off 15, 30, 60 minutes, then hourly. After 3 hours failing, one email (owner and supervisor) and a red line on the Today page and the daily email. A failed fetch changes nothing.
+- **Parser** (ours, no dependency): line unfolding, escaped text, CRLF or LF, all-day DATE and DATE-TIME (UTC "Z", TZID or floating, all read as the Nepal date), a missing DTEND (one night), DURATION, multi-night events, STATUS:CANCELLED treated as absent, RRULE events ignored and logged.
+- **Classify** (by SUMMARY, best effort; the platforms do not document it):
+  - **echo:** UID ending "@sulimhadurbar.com" (ours coming back), or an unrecognised event whose dates exactly match a booking or block we export to that platform: ignored;
+  - **booking:** "Reserved", "Booked", a reservation URL or code in the description: a reservation **to complete** on the feed's room and platform, with the dates, nights without a rate, the platform reference when the description has one, and the placeholder guest. A reservation already entered by hand with the same reference, or the same room, platform and dates, is linked instead;
+  - **rule:** "Airbnb (Not available)", preparation time, minimum stay: logged only;
+  - **block** (everything else, such as Booking.com's "CLOSED - Not available"): the feed's setting (hold, the default, or log).
+- **Changed dates:** a booking still to complete (arriving after today) moves; a completed one is flagged for reception; a hold moves.
+- **Missing events:** an event absent from 2 successful fetches in a row, starting after today and inside the feed's visible window: a booking still to complete with no money and no invoice is cancelled and its nights released (reception sees it in the history); a completed, paid or invoiced one is flagged "Cancelled on the platform?" (Keep or Cancel); a hold is released. **Empty-feed guard:** a feed that had 3 or more future events and comes back with none releases nothing and counts as a failure.
+- **Double booking:** a night already held is never taken from anyone. The imported booking is still created (the nights it could not take are listed), a conflict row is written, and it shows red on the Today page, on the Owner page and in the daily email, with an immediate email to the owner and supervisor, until someone resolves it with a note. Two platforms selling the same night is a conflict too.
+
+### 10a.4 The export feed
+`GET /api/public/ical/<token>/room-<name>.ics` (a public route, rate-limited per IP, the token redacted from the request log). A wrong or revoked token gets 404. One all-day event per booking or block: check-in is the start, check-out the end (not blocked); SUMMARY "Not available" only (no name, phone, price or channel). Stable UID `res-<id>@sulimhadurbar.com` / `blk-<id>@sulimhadurbar.com`, SEQUENCE rising with each change, ETag and 304, `Cache-Control: private`, NAME and REFRESH-INTERVAL. Nights of that platform's own bookings (typed or imported) and of holds from that platform's feed are left out, so nothing loops. Each read updates "last read".
+
+### 10a.5 Routes
+| Route | Area |
+|---|---|
+| GET /hotel/ical (links, feeds, status, open conflicts) | hotel_desk view or hotel_setup |
+| POST /hotel/ical/exports, /:id/rotate, /:id/revoke | hotel_setup |
+| POST /hotel/ical/feeds, PATCH /hotel/ical/feeds/:id, POST /hotel/ical/feeds/:id/fetch, PATCH /hotel/ical/settings | hotel_setup |
+| GET /hotel/ical/feeds/:id/events | hotel_desk view or hotel_setup |
+| POST /hotel/ical/conflicts/:id/resolve, POST /hotel/ical/events/:id/ignore, POST /hotel/ical/events/:id/booking | hotel_desk edit |
+| POST /hotel/reservations/:id/complete, POST /hotel/reservations/:id/platform-alert | hotel_desk edit |
+| GET /hotel/today (+ the calendar-sync lists) | hotel_desk view |
+
+### 10a.6 Screens
+- **Hotel → Settings → Calendar sync** (admin): one row per room; per platform the export link (Create, Copy once, Rotate, Revoke, last read) and the import link (paste, unrecognised events Hold or Log, Fetch now, status "OK 10:15 · 3 events" or the error and "failing since"); the alert emails.
+- **Hotel → Today:** a red double-booking banner (Resolve with a note); "Arrivals today still to complete"; "Bookings to complete" (Complete); "Platform holds to check" (Not a booking, ignore / It is a booking); "Cancelled on the platform?"; "Sync problem" for failing feeds.
+- **Reservation dialog:** "From <platform> (calendar sync), to complete", the platform's raw text, the Complete form (name, phone, email, nationality, ID), and Keep or Cancel for a platform alert. Check-in is refused until it is completed.
+- **Owner page and daily email:** conflicts and dead feeds (red), arrivals today to complete (red), bookings to complete, holds to check, platform alerts.
+
+### 10a.7 Roles
+| | Admin | Supervisor | Reception | Accountant |
+|---|:-:|:-:|:-:|:-:|
+| Links: create, rotate, revoke; feeds; fetch now; alert emails | ✔ | grid | grid | – |
+| Sync status and conflicts | ✔ | ✔ | ✔ | ✔ (view) |
+| Complete an imported booking, resolve a conflict, ignore a hold, Keep or Cancel a platform alert | ✔ | ✔ | ✔ | – |
+| The export feed | anyone with the secret link (busy dates only) | | | |
+
+### 10a.8 Limits accepted
+- Sync is slow (Airbnb up to 3 hours, Vrbo 30 minutes, Booking.com unstated, plus our 15 minutes): double bookings remain possible in that window; they are shown loudly, never prevented.
+- Booking.com and Agoda offer iCal only for room types with one unit; Expedia hotels and Trip.com have no feed and stay manual.
+- Feeds carry dates only: reception completes the guest and the rate.
+- A cancellation is seen only when the event disappears (about 30 minutes after the platform drops it).
+- Bookings and blocks are told apart by undocumented text; Booking.com, Agoda and Vrbo bookings arrive as unrecognised blocks and are held for reception ("It is a booking"). Booking.com's export should be set to "bookings only".
+
 ---
 
 ## 11. Who does what
@@ -571,9 +646,9 @@ LHC's own screens are unchanged. Reception still sees no LHC amounts other than 
 - **Work:** section 9.
 - **Tests:** occupancy, ADR and RevPAR on a hand-worked month; a payout over three bookings with a commission and an exchange difference; the aging; each export matches its screen.
 
-### H4: iCal
-- **Migration (next free number) hotel_ical:** feeds and imports.
-- **Work:** section 10.
+### H4: iCal (approved 2026-12-03, built; section 10a)
+- **Migration 038_hotel_ical.sql:** exports, feeds, events, conflicts (not run yet).
+- **Work:** section 10a.
 - **Tests:** the export has no guest data; imports make and release holds; a hold blocks a booking; a broken feed never deletes reservations.
 
 ---

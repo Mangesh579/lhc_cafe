@@ -100,6 +100,12 @@ export const hotelReservationsTable = pgTable("hotel_reservations", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at"),
+  // step 10 H4 (migration 038): a booking imported from a platform's calendar is "to complete" until reception gives the guest
+  source: text("source").notNull().default("app"), // app | ical
+  toComplete: boolean("to_complete").notNull().default(false),
+  icalEventId: integer("ical_event_id"),
+  platformAlert: text("platform_alert"), // "Cancelled on the platform?" or the platform's new dates, until Keep or Cancel
+  platformAlertAt: timestamp("platform_alert_at"),
 }, (t) => ({
   ref: uniqueIndex("hotel_reservations_ref_idx").on(t.channelId, t.bookingRef).where(sql`booking_ref IS NOT NULL`),
   byDates: index("hotel_reservations_dates_idx").on(t.arrival, t.departure),
@@ -126,6 +132,7 @@ export const hotelRoomBlocksTable = pgTable("hotel_room_blocks", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
   releasedBy: text("released_by"),
   releasedAt: timestamp("released_at"),
+  icalEventId: integer("ical_event_id"), // H4: a platform hold (an unrecognised calendar event)
 });
 
 // One row per room per night: the unique index refuses a double booking (spec 4.2)
@@ -294,3 +301,84 @@ export const hotelPrintLogTable = pgTable("hotel_print_log", {
   printedBy: text("printed_by").notNull(),
   printedAt: timestamp("printed_at").notNull().defaultNow(),
 }, (t) => ({ one: uniqueIndex("hotel_print_log_copy_idx").on(t.docType, t.docId, t.copyNo) }));
+
+// ── Step 10 H4 (spec v4 section 10a, migration 038): iCal calendar sync per room and platform ──
+// One secret export link per room and platform: only the token's SHA-256 and its last 4 characters are kept
+export const hotelIcalExportsTable = pgTable("hotel_ical_exports", {
+  id: serial("id").primaryKey(),
+  tableId: integer("table_id").notNull(),
+  channelId: integer("channel_id").notNull(),
+  tokenHash: text("token_hash").notNull(),
+  tokenHint: text("token_hint").notNull(),
+  createdBy: text("created_by").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  revokedBy: text("revoked_by"),
+  revokedAt: timestamp("revoked_at"),
+  lastReadAt: timestamp("last_read_at"),
+  readCount: integer("read_count").notNull().default(0),
+}, (t) => ({ token: uniqueIndex("hotel_ical_exports_token_idx").on(t.tokenHash), live: uniqueIndex("hotel_ical_exports_live_idx").on(t.tableId, t.channelId).where(sql`revoked_at IS NULL`) }));
+
+// One import link per room and platform. The URL is a secret (never logged; the screen shows the host).
+// unrecognised: hold (default: the nights are held for reception to check) | log
+export const hotelIcalFeedsTable = pgTable("hotel_ical_feeds", {
+  id: serial("id").primaryKey(),
+  tableId: integer("table_id").notNull(),
+  channelId: integer("channel_id").notNull(),
+  url: text("url").notNull(),
+  urlHost: text("url_host").notNull(),
+  unrecognised: text("unrecognised").notNull().default("hold"),
+  active: boolean("active").notNull().default(true),
+  etag: text("etag"),
+  lastModified: text("last_modified"),
+  lastFetchAt: timestamp("last_fetch_at"),
+  lastOkAt: timestamp("last_ok_at"),
+  lastError: text("last_error"),
+  failures: integer("failures").notNull().default(0),
+  failingSince: timestamp("failing_since"),
+  alertedAt: timestamp("alerted_at"),
+  nextFetchAt: timestamp("next_fetch_at").notNull().defaultNow(),
+  eventCount: integer("event_count"),
+  windowTo: date("window_to"),
+  createdBy: text("created_by").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedBy: text("updated_by"),
+  updatedAt: timestamp("updated_at"),
+}, (t) => ({ one: uniqueIndex("hotel_ical_feeds_one_idx").on(t.tableId, t.channelId), due: index("hotel_ical_feeds_due_idx").on(t.nextFetchAt).where(sql`active`) }));
+
+// kind: booking | block | rule | echo. status: active | missing | gone | ignored
+export const hotelIcalEventsTable = pgTable("hotel_ical_events", {
+  id: serial("id").primaryKey(),
+  feedId: integer("feed_id").notNull(),
+  uid: text("uid").notNull(),
+  summary: text("summary"),
+  description: text("description"),
+  startDate: date("start_date").notNull(),
+  endDate: date("end_date").notNull(), // the first free night (exclusive), as in iCal
+  kind: text("kind").notNull(),
+  platformRef: text("platform_ref"),
+  status: text("status").notNull().default("active"),
+  missed: integer("missed").notNull().default(0),
+  reservationId: integer("reservation_id"),
+  blockId: integer("block_id"),
+  firstSeenAt: timestamp("first_seen_at").notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at").notNull().defaultNow(),
+  goneAt: timestamp("gone_at"),
+  ignoredBy: text("ignored_by"),
+  ignoredAt: timestamp("ignored_at"),
+}, (t) => ({ uid: uniqueIndex("hotel_ical_events_uid_idx").on(t.feedId, t.uid) }));
+
+// A night a platform sold that something else already held (a double booking): never dropped, until resolved with a note
+export const hotelIcalConflictsTable = pgTable("hotel_ical_conflicts", {
+  id: serial("id").primaryKey(),
+  tableId: integer("table_id").notNull(),
+  night: date("night").notNull(),
+  eventId: integer("event_id").notNull(),
+  heldBy: text("held_by").notNull(),
+  heldReservationId: integer("held_reservation_id"),
+  heldBlockId: integer("held_block_id"),
+  foundAt: timestamp("found_at").notNull().defaultNow(),
+  emailedAt: timestamp("emailed_at"),
+  resolvedBy: text("resolved_by"),
+  resolvedAt: timestamp("resolved_at"),
+  note: text("note"),
+}, (t) => ({ one: uniqueIndex("hotel_ical_conflicts_one_idx").on(t.eventId, t.night), open: index("hotel_ical_conflicts_open_idx").on(t.foundAt).where(sql`resolved_at IS NULL`) }));

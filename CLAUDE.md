@@ -264,6 +264,14 @@ Step 5 decisions (owner, 2026-11-28, docs/specs/step5-vat-tds.md section 11; VAT
   - Check-out needs every night slept and charge invoiced and nothing owed (the admin may leave a balance with a reason).
   - Opening balances default 0, editable later; Sulimha's books start 1 Magh 2083. No rates are seeded.
   - For H2b: the OTA's commission is paid with a third party's card; record it as an expense paid by a third party ("due to the relative") with the commission invoice attached.
+- **Hotel H4 calendar sync (owner, 2026-12-03, docs/specs/step10-hotel.md v4 section 10a):**
+  - free iCal only (no channel manager, no scraping); listings are not restructured: only the platforms that fit are synced, the rest stay manual;
+  - one export link per room per platform (secret, rotate or revoke); one import link per room per platform, read every 15 minutes;
+  - an event is released after 2 missed fetches, only when it starts after today and inside the feed's visible window; a completed, paid or invoiced booking is only flagged "Cancelled on the platform?";
+  - unrecognised events: per feed, held for reception (default, one-tap "Not a booking") or logged only; Airbnb's rule blocks are logged; our own echoes are ignored;
+  - double bookings and dead feeds (3 hours) email the owner and the supervisor (ADMIN_ALERT_EMAIL plus Hotel → Settings → Calendar sync); reception sees the banner;
+  - check-in is refused until an imported booking is completed (name; ID for a foreigner);
+  - every feed fetch and redirect passes the SSRF guard (public addresses only, checked after DNS).
 - **Page access (owner, 2026-12-02; plan approved with the recommended answers):**
   - the admin sets per role which areas can be viewed and edited (Users > Page access); the server enforces it on every route (lib/access.ts maps every route; authenticate checks); the menu and page guards follow /auth/me;
   - the defaults are exactly the old access (accessMatrix.test.ts and its baseline); then the routes open to every café role went under their page (the accountant lost 17 routes no screen of theirs used);
@@ -328,4 +336,4 @@ Done so far: cash drawer and payment-mode ledgers; payment modes, split payment,
     - **H2b:** the books engine, only after LHC's ledger is live and one month is closed.
     - **H2c:** the Sulimha Accounts page.
     - **H3:** reports and commissions.
-    - **H4:** iCal.
+    - **H4:** iCal calendar sync. Approved 2026-12-03 (spec v4, section 10a) and built (branch hotel-h4-ical); migration 038 not run yet.

@@ -44,6 +44,10 @@ export const hotelSettingsTable = pgTable("hotel_settings", {
   sulimhaVatStartDate: date("sulimha_vat_start_date"),
   sulimhaVatBy: text("sulimha_vat_by"),
   sulimhaVatAt: timestamp("sulimha_vat_at"),
+  // step 10 H4 (migration 038): who is emailed about double bookings and dead feeds (with ADMIN_ALERT_EMAIL); the shared
+  // placeholder guest of an imported booking until reception completes it
+  icalAlertEmails: text("ical_alert_emails"),
+  icalGuestId: integer("ical_guest_id"),
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at"),
 });

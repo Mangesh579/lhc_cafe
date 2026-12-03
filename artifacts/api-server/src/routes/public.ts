@@ -4,7 +4,8 @@ import { Router } from "express";
 import { db, menuItemsTable, menuCategoriesTable, ordersTable, orderItemsTable, cafeTablesTable, tableSessionsTable, recipesTable, inventoryItemsTable, inventoryLogsTable, bestsellerCacheTable, loyaltyEmailVerificationsTable, loyaltyCustomersTable, loyaltyRedemptionsTable, tableRequestsTable, orderKotCancellationsTable } from "@workspace/db";
 import { eq, and, gte, desc, sql } from "drizzle-orm";
 import { randomBytes, randomInt } from "crypto";
-import { publicOrderRateLimiter } from "../middlewares/rateLimit";
+import { publicOrderRateLimiter, icalExportRateLimiter } from "../middlewares/rateLimit";
+import { icalExport } from "./hotelIcal";
 import { applyPrepWaste } from "../lib/prepWaste";
 import { claimOrderRequest, completeOrderRequest } from "../lib/idempotency";
 import { itemCostFields } from "../lib/costing";
@@ -22,6 +23,9 @@ const mail = () => new Resend(process.env.RESEND_API_KEY);
 const FROM_EMAIL = process.env.RESEND_FROM_EMAIL ?? "noreply@example.com";
 
 const router = Router();
+
+// Step 10 H4: a room's busy dates for one platform, by secret link (no names, phones or prices)
+router.get("/ical/:token/:file", icalExportRateLimiter, (req, res, next) => { icalExport(req, res).catch(next); });
 
 const LOYALTY_TIERS = [
   { level: 1, pointsRequired: 100,  reward: "Free Classic Coffee (Espresso/Americano) or Bakery Item (Cookie/Croissant)" },

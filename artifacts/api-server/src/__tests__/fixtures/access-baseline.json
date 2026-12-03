@@ -559,6 +559,18 @@
   "head_chef",
   "head_barista"
  ],
+ "GET /hotel/ical": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "GET /hotel/ical/feeds/:id/events": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
  "GET /hotel/invoices/:id": [
   "staff",
   "head_chef",
@@ -1517,6 +1529,24 @@
   "reception",
   "housekeeping"
  ],
+ "PATCH /hotel/ical/feeds/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PATCH /hotel/ical/settings": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "PATCH /hotel/reservations/:id": [
   "accountant",
   "staff",
@@ -2153,6 +2183,72 @@
   "reception",
   "housekeeping"
  ],
+ "POST /hotel/ical/conflicts/:id/resolve": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/ical/events/:id/booking": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/ical/events/:id/ignore": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/ical/exports": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/ical/exports/:id/revoke": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/ical/exports/:id/rotate": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/ical/feeds": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/ical/feeds/:id/fetch": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "POST /hotel/invoices/:id/credit-notes": [
   "supervisor",
   "staff",
@@ -2212,6 +2308,13 @@
   "head_barista",
   "housekeeping"
  ],
+ "POST /hotel/reservations/:id/complete": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
  "POST /hotel/reservations/:id/dates": [
   "accountant",
   "staff",
@@ -2254,6 +2357,13 @@
   "housekeeping"
  ],
  "POST /hotel/reservations/:id/payments": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/reservations/:id/platform-alert": [
+  "accountant",
   "staff",
   "head_chef",
   "head_barista",
