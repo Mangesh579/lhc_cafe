@@ -2342,6 +2342,13 @@
   "head_barista",
   "housekeeping"
  ],
+ "POST /hotel/reservations/:id/manual-close": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
  "POST /hotel/reservations/:id/move": [
   "accountant",
   "staff",

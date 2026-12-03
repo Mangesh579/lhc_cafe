@@ -124,16 +124,37 @@ function v4Allowed(ip: string): boolean {
   if (a === 198 && (b === 18 || b === 19)) return false;                     // benchmarking
   return true;
 }
+// The 8 groups of an IPv6 address ("::" expanded, a trailing dotted IPv4 read as two groups); null if it is not one
+function v6Groups(ip: string): number[] | null {
+  let v = ip.toLowerCase().split("%")[0];
+  const dotted = /(\d+\.\d+\.\d+\.\d+)$/.exec(v);
+  if (dotted) {
+    if (isIP(dotted[1]) !== 4) return null;
+    const [a, b, c, d] = dotted[1].split(".").map(Number);
+    v = v.slice(0, -dotted[1].length) + `${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const halves = v.split("::");
+  if (halves.length > 2) return null;
+  const part = (x: string) => (x ? x.split(":") : []);
+  const head = part(halves[0]), tail = halves.length === 2 ? part(halves[1]) : [];
+  const fill = 8 - head.length - tail.length;
+  if (halves.length === 2 ? fill < 1 : fill !== 0) return null;
+  const groups = [...head, ...Array(halves.length === 2 ? fill : 0).fill("0"), ...tail].map(g => (/^[0-9a-f]{1,4}$/.test(g) ? parseInt(g, 16) : NaN));
+  return groups.some(Number.isNaN) ? null : groups;
+}
+// Fix pack H4 (owner, 2026-12-03): IPv6 is allowed only in global unicast 2000::/3, less documentation 2001:db8::/32,
+// 6to4 2002::/16 and Teredo 2001::/32 (both can carry a private IPv4 inside); an IPv4-mapped address (::ffff:a.b.c.d or
+// ::ffff:7f00:1) is judged as its IPv4
 export function addressAllowed(ip: string): boolean {
   const kind = isIP(ip);
   if (kind === 4) return v4Allowed(ip);
   if (kind !== 6) return false;
-  const v = ip.toLowerCase();
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(v);
-  if (mapped) return v4Allowed(mapped[1]);
-  if (v === "::" || v === "::1") return false;
-  if (/^(fe[89ab]|fc|fd|ff)/.test(v)) return false;                          // link-local, unique local (incl. fd00:ec2::254), multicast
-  if (v.startsWith("64:ff9b:") || v.startsWith("2001:db8:") || v.startsWith("100::")) return false;
+  const g = v6Groups(ip);
+  if (!g) return false;
+  if (g.slice(0, 5).every(x => x === 0) && g[5] === 0xffff) return v4Allowed(`${g[6] >> 8}.${g[6] & 255}.${g[7] >> 8}.${g[7] & 255}`);
+  if ((g[0] & 0xe000) !== 0x2000) return false;                              // not 2000::/3
+  if (g[0] === 0x2002) return false;                                         // 6to4
+  if (g[0] === 0x2001 && (g[1] === 0 || g[1] === 0x0db8)) return false;      // Teredo, documentation
   return true;
 }
 const BAD_HOST = /^(localhost|.*\.localhost|.*\.local|.*\.internal|.*\.home\.arpa)$/i;
@@ -190,13 +211,19 @@ export async function fetchFeed(raw: string, cond: { etag?: string | null; lastM
     let addrs: { address: string; family: number }[];
     try { addrs = await icalDeps.lookup(url.hostname); } catch { throw new IcalFetchError(`The platform's address (${url.hostname}) could not be found.`); }
     if (!addrs.length || addrs.some(a => !addressAllowed(a.address))) throw new IcalFetchError(`${url.hostname} points to a private or local network address; it is refused.`);
+    // fix pack H4: every address checked above; tried in order, IPv4 first; the fetch fails only when all of them fail
+    const order = [...addrs].sort((a, b) => (a.family === 4 ? 0 : 1) - (b.family === 4 ? 0 : 1));
     const headers: Record<string, string> = { "user-agent": "SulimhaDurbar-PMS/1.0", accept: "text/calendar, */*;q=0.5", "accept-encoding": "identity" };
     if (cond.etag) headers["if-none-match"] = cond.etag;
     if (cond.lastModified) headers["if-modified-since"] = cond.lastModified;
-    let r: Reply;
-    try { r = await icalDeps.request({ url, address: addrs[0].address, family: addrs[0].family, headers, timeoutMs: Math.max(1000, deadline - Date.now()) }); }
-    catch (e: any) { throw e instanceof IcalFetchError ? e : new IcalFetchError(`${url.hostname} could not be reached (${String(e?.code ?? e?.message ?? "network error").slice(0, 60)}).`); }
-    const h = (k: string) => { const v = r.headers[k]; return Array.isArray(v) ? v[0] : v ?? null; };
+    let r: Reply | null = null, last: any = null;
+    for (const a of order) {
+      if (Date.now() > deadline) break;
+      try { r = await icalDeps.request({ url, address: a.address, family: a.family, headers, timeoutMs: Math.max(1000, deadline - Date.now()) }); break; }
+      catch (e: any) { last = e; }
+    }
+    if (!r) throw last instanceof IcalFetchError ? last : new IcalFetchError(`${url.hostname} could not be reached (${String(last?.code ?? last?.message ?? "network error").slice(0, 60)}).`);
+    const h = (k: string) => { const v = r!.headers[k]; return Array.isArray(v) ? v[0] : v ?? null; };
     if ([301, 302, 303, 307, 308].includes(r.status)) {
       r.cancel();
       const loc = h("location");

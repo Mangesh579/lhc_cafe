@@ -7,7 +7,7 @@
 //   - a night already held is never taken: the double booking is recorded and shown loudly until resolved with a note.
 import { db, cafeTablesTable, hotelChannelsTable, hotelReservationsTable, hotelRoomBlocksTable, hotelRoomNightsTable, hotelSettingsTable, loyaltyCustomersTable,
   hotelIcalFeedsTable, hotelIcalEventsTable, hotelIcalConflictsTable, hotelIcalExportsTable, hotelPaymentsTable, hotelInvoicesTable, hotelReservationEventsTable } from "@workspace/db";
-import { and, eq, gte, lt, lte, inArray, isNull, asc, sql, ne, count } from "drizzle-orm";
+import { and, eq, gte, lt, lte, inArray, isNull, asc, sql, count } from "drizzle-orm";
 import { nightsOf, addDays, resEvent, releaseNights } from "./hotel";
 import { parseIcs, classify, buildIcs, icalDeps, IcalFetchError, OUR_UID, type IcsEvent, type ExportEvent } from "./ical";
 import { nepalDay } from "./ledgerData";
@@ -141,13 +141,24 @@ async function datesChanged(tx: any, c: Ctx, row: typeof hotelIcalEventsTable.$i
   }
 }
 
-// Ranges our export sends to this platform for this room (an exact copy coming back is an echo, not a booking)
-async function exportedRanges(tx: any, feed: Feed) {
-  const res = await tx.select({ from: hotelReservationsTable.arrival, to: hotelReservationsTable.departure }).from(hotelReservationsTable)
-    .where(and(eq(hotelReservationsTable.tableId, feed.tableId), ne(hotelReservationsTable.channelId, feed.channelId), inArray(hotelReservationsTable.status, ["confirmed", "checked_in"])));
-  const blocks = await tx.select({ from: hotelRoomBlocksTable.fromDate, to: hotelRoomBlocksTable.toDate, eventId: hotelRoomBlocksTable.icalEventId }).from(hotelRoomBlocksTable)
-    .where(and(eq(hotelRoomBlocksTable.tableId, feed.tableId), isNull(hotelRoomBlocksTable.releasedAt)));
-  return new Set([...res, ...blocks].map((r: any) => `${r.from}|${r.to}`));
+// Fix pack H4 (owner, 2026-12-03), the echo rule: an unrecognised event is our own export coming back when every night it
+// covers is already held by something that is not this platform's: a reservation of another channel, or a block that did
+// not come from this feed's own events. (A platform merges back-to-back bookings into one "closed" range, so the dates of
+// one booking cannot be matched exactly.)
+async function heldByOthers(tx: any, feed: Feed, start: string, end: string) {
+  const want = nightsOf(start, end);
+  const rows = await tx.select({ kind: hotelRoomNightsTable.kind, resChannel: hotelReservationsTable.channelId, eventFeed: hotelIcalEventsTable.feedId })
+    .from(hotelRoomNightsTable).leftJoin(hotelReservationsTable, eq(hotelReservationsTable.id, hotelRoomNightsTable.reservationId))
+    .leftJoin(hotelRoomBlocksTable, eq(hotelRoomBlocksTable.id, hotelRoomNightsTable.blockId)).leftJoin(hotelIcalEventsTable, eq(hotelIcalEventsTable.id, hotelRoomBlocksTable.icalEventId))
+    .where(and(eq(hotelRoomNightsTable.tableId, feed.tableId), inArray(hotelRoomNightsTable.night, want)));
+  const others = rows.filter((r: any) => (r.kind === "reservation" ? r.resChannel != null && r.resChannel !== feed.channelId : r.eventFeed !== feed.id));
+  return others.length === want.length;
+}
+// A booking typed by hand on this platform with exactly these dates: the "closed" event is that booking (linked, not held)
+async function ownBookingSameDates(tx: any, feed: Feed, start: string, end: string) {
+  const [r] = await tx.select({ id: hotelReservationsTable.id }).from(hotelReservationsTable).where(and(eq(hotelReservationsTable.tableId, feed.tableId), eq(hotelReservationsTable.channelId, feed.channelId),
+    eq(hotelReservationsTable.arrival, start), eq(hotelReservationsTable.departure, end), inArray(hotelReservationsTable.status, ["confirmed", "checked_in"]), isNull(hotelReservationsTable.icalEventId)));
+  return !!r;
 }
 
 // Applies one successful fetch of a feed. reply null = 304 Not Modified (only the missing events move on).
@@ -165,10 +176,23 @@ async function applyFeed(tx: any, feed: Feed, events: IcsEvent[] | null, today: 
     const tracked = stored.filter((r: any) => ["active", "missing"].includes(r.status) && r.startDate > today && (r.reservationId || r.blockId)).length;
     if (!live.length && tracked >= 3) throw new IcalFetchError(`The calendar came back empty although it showed ${tracked} future bookings or holds. Nothing was released; if this continues, check the link on ${channel.name}.`);
     windowTo = live.reduce<string | null>((m, e) => (!m || e.end > m ? e.end : m), null);
-    const ours = await exportedRanges(tx, feed);
+    const liveUids = new Set(live.map(e => e.uid)), adopted = new Set<number>();
     for (const e of live) {
       seen.add(e.uid);
-      const row: any = byUid.get(e.uid);
+      let row: any = byUid.get(e.uid);
+      if (!row) {
+        // fix pack H4: a platform that re-issues an event's UID keeps the same dates: the new UID is adopted by the event
+        // it replaces (absent from this fetch), so its hold or booking stays and is never released as "missing"
+        const twin: any = stored.find((r: any) => !liveUids.has(r.uid) && !adopted.has(r.id) && ["active", "missing"].includes(r.status) && r.startDate === e.start && r.endDate === e.end);
+        if (twin) {
+          adopted.add(twin.id);
+          await tx.update(hotelIcalEventsTable).set({ uid: e.uid }).where(eq(hotelIcalEventsTable.id, twin.id));
+          byUid.delete(twin.uid);
+          twin.uid = e.uid;
+          byUid.set(e.uid, twin);
+          row = twin;
+        }
+      }
       if (row) {
         const back = row.status === "missing";
         await tx.update(hotelIcalEventsTable).set({ lastSeenAt: new Date(), missed: 0, summary: e.summary, description: e.description, ...(back ? { status: "active" } : {}) }).where(eq(hotelIcalEventsTable.id, row.id));
@@ -180,7 +204,10 @@ async function applyFeed(tx: any, feed: Feed, events: IcsEvent[] | null, today: 
       }
       if (e.end <= today) continue; // the past is not imported
       let { kind, ref } = classify(e);
-      if (kind === "block" && ours.has(`${e.start}|${e.end}`)) kind = "echo";
+      if (kind === "block") {
+        if (await ownBookingSameDates(tx, feed, e.start, e.end)) kind = "booking";
+        else if (await heldByOthers(tx, feed, e.start, e.end)) kind = "echo";
+      }
       if (kind !== "rule" && kind !== "echo" && nightsOf(e.start, e.end).length > MAX_NIGHTS) kind = "rule";
       const [ins] = await tx.insert(hotelIcalEventsTable).values({ feedId: feed.id, uid: e.uid, summary: e.summary, description: e.description, startDate: e.start, endDate: e.end, kind, platformRef: ref })
         .onConflictDoNothing().returning({ id: hotelIcalEventsTable.id });
@@ -334,7 +361,27 @@ export async function icalAttention(ex: any = db, today = nepalDay(new Date())) 
     .leftJoin(cafeTablesTable, eq(cafeTablesTable.id, hotelIcalFeedsTable.tableId)).leftJoin(hotelChannelsTable, eq(hotelChannelsTable.id, hotelIcalFeedsTable.channelId))
     .where(and(isNull(hotelRoomBlocksTable.releasedAt), gte(hotelIcalEventsTable.endDate, addDays(today, 1)))).orderBy(asc(hotelIcalEventsTable.startDate)).limit(200))
     .map((x: any) => ({ eventId: x.e.id, room: x.room, platform: x.channel, start: x.e.startDate, end: x.e.endDate, summary: x.e.summary, missing: x.e.status === "missing" }));
-  return { conflicts, failingFeeds, toComplete, arrivalsToComplete: toComplete.filter((r: any) => r.arrival <= today), holds, platformAlerts };
+  return { conflicts, failingFeeds, toComplete, arrivalsToComplete: toComplete.filter((r: any) => r.arrival <= today), holds, platformAlerts, manualClose: await manualCloseList(ex, today) };
+}
+
+// Fix pack H4 (owner, 2026-12-03): Expedia (hotels) and Trip.com have no calendar link, so every booking made elsewhere must
+// be closed there by hand. Listed until reception ticks it done; the tick (a "manual_close_done" reservation event, no
+// migration) counts only for the room and dates it was given for, so a move or new dates asks again.
+export const MANUAL_CLOSE_CODES = ["expedia", "trip"];
+export async function manualCloseList(ex: any = db, today = nepalDay(new Date())) {
+  const platforms = (await ex.select({ name: hotelChannelsTable.name }).from(hotelChannelsTable)
+    .where(and(inArray(hotelChannelsTable.code, MANUAL_CLOSE_CODES), eq(hotelChannelsTable.active, true))).orderBy(asc(hotelChannelsTable.id))).map((c: any) => c.name);
+  if (!platforms.length) return { platforms, bookings: [] };
+  const r = await ex.execute(sql`SELECT r.id, r.table_id, t.name AS room, c.name AS platform, r.arrival::text AS arrival, r.departure::text AS departure, r.booking_ref,
+      (SELECT e.detail FROM hotel_reservation_events e WHERE e.reservation_id = r.id AND e.event = 'manual_close_done' ORDER BY e.id DESC LIMIT 1) AS done
+    FROM hotel_reservations r JOIN hotel_channels c ON c.id = r.channel_id LEFT JOIN cafe_tables t ON t.id = r.table_id
+    WHERE r.status IN ('confirmed', 'checked_in') AND r.departure > ${today} AND c.code NOT IN ('expedia', 'trip')
+    ORDER BY r.arrival, r.id LIMIT 300`);
+  const bookings = ((r as any).rows ?? r).filter((x: any) => {
+    const d = typeof x.done === "string" ? JSON.parse(x.done) : x.done;
+    return !d || d.tableId !== x.table_id || d.arrival !== x.arrival || d.departure !== x.departure;
+  }).map((x: any) => ({ id: x.id, room: x.room, platform: x.platform, arrival: x.arrival, departure: x.departure, bookingRef: x.booking_ref }));
+  return { platforms, bookings };
 }
 
 // ── the export feed's content: every held night of the room except that platform's own ──

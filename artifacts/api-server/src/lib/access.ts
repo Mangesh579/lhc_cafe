@@ -125,7 +125,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "POST /hotel/ical/exports": e("hotel_setup"), "POST /hotel/ical/exports/:id/rotate": e("hotel_setup"), "POST /hotel/ical/exports/:id/revoke": e("hotel_setup"),
   "POST /hotel/ical/feeds": e("hotel_setup"), "PATCH /hotel/ical/feeds/:id": e("hotel_setup"), "POST /hotel/ical/feeds/:id/fetch": e("hotel_setup"),
   "POST /hotel/ical/conflicts/:id/resolve": e("hotel_desk"), "POST /hotel/ical/events/:id/ignore": e("hotel_desk"), "POST /hotel/ical/events/:id/booking": e("hotel_desk"),
-  "POST /hotel/reservations/:id/complete": e("hotel_desk"), "POST /hotel/reservations/:id/platform-alert": e("hotel_desk"),
+  "POST /hotel/reservations/:id/complete": e("hotel_desk"), "POST /hotel/reservations/:id/platform-alert": e("hotel_desk"), "POST /hotel/reservations/:id/manual-close": e("hotel_desk"),
   "POST /hotel/folio-lines/:id/reverse": "fixed", "POST /hotel/invoices/:id/credit-notes": "fixed", "POST /hotel/payments/:id/void": "fixed",
   // stock and menu
   "GET /menu-items": v("pos", "menu", "inventory", "order_log"), "GET /menu-items/:id": v("pos", "menu", "inventory", "order_log"), "GET /menu-items/:id/recipes": v("pos", "menu", "inventory", "order_log"), "GET /menu-categories": v("pos", "menu", "inventory", "order_log"), "GET /menu-changelog": v("pos", "menu", "inventory", "order_log"), "GET /menu-gaps/no-ingredients": v("pos", "menu", "inventory", "order_log"),
