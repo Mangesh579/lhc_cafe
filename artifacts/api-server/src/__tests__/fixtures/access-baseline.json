@@ -571,6 +571,24 @@
   "head_barista",
   "housekeeping"
  ],
+ "GET /hotel/import": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /hotel/import/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "GET /hotel/invoices/:id": [
   "staff",
   "head_chef",
@@ -1559,6 +1577,15 @@
   "reception",
   "housekeeping"
  ],
+ "PATCH /hotel/import/:id/rows/:row": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "PATCH /hotel/reservations/:id": [
   "accountant",
   "staff",
@@ -2260,6 +2287,24 @@
   "housekeeping"
  ],
  "POST /hotel/ical/feeds/:id/fetch": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/import/:id/confirm": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/import/dry-run": [
   "accountant",
   "supervisor",
   "staff",
@@ -3038,6 +3083,15 @@
   "housekeeping"
  ],
  "PUT /costing/settings": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PUT /hotel/import/mappings": [
+  "accountant",
   "supervisor",
   "staff",
   "head_chef",

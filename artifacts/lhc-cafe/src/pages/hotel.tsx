@@ -19,6 +19,7 @@ import { HotelRegisters } from "@/components/hotel/HotelRegisters";
 import { GuestIdFields, emptyGuestId, guestIdBody, ID_TYPES, type GuestId } from "@/components/hotel/GuestIdFields";
 import { SyncToday, PlatformPanel, CalendarSyncSettings } from "@/components/hotel/CalendarSync";
 import { ServiceToday, ServiceHousekeeping, RequestsPanel } from "@/components/hotel/RoomService";
+import { SheetImport } from "@/components/hotel/SheetImport";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
@@ -582,6 +583,9 @@ function SettingsTab() {
       <Section title="Calendar sync (iCal)" hint="Per room and platform: an export link the platform reads (busy dates only, no names or prices) and the platform's link we read every 15 minutes. Free; no channel manager.">
         <CalendarSyncSettings />
       </Section>
+      {myRole === "admin" && <div className="lg:col-span-2"><Section title="Import reservations from the sheet" hint="Admin only. A dry run first: nothing is written until you confirm. No payment, deposit or invoice is ever made. Imported bookings are marked as imported.">
+        <SheetImport />
+      </Section></div>}
     </div>
   );
 }

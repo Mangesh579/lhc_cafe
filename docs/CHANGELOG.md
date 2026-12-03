@@ -3468,6 +3468,23 @@ Branch access-gaps. Owner, 2026-12-03: 036 has run; add ready-made bundles that 
 - The owner ran 037_ready_bundles.sql on the server (2026-12-03) and merged access-gaps to main (562ff13).
 - CLAUDE.md: 037 added to the migrations run. HANDOFF.md: moved from "Not yet applied" to the applied list; nothing is waiting.
 
+## 2026-12-03 (ap): import reservations from the sheet (migration 040, not run)
+Owner's approval of the plan and answers, 2026-12-03. Admin only (Hotel > Settings).
+- **Reading:** the .xlsx's Confirmed tab, header on row 3, data from row 167 (both can be changed). Columns are found by their header text; the dry run shows which header it used for each field.
+- **Dates:** text dates ("7th December", "20th Dec", "22nd Dec", "11th March 2027", "March 3rd") or real date cells. The year starts at 2026 and goes up by one when the check-in month goes backwards down the sheet; a written year resets it. Nights must equal check-out minus check-in, or the row goes to review.
+- **Rooms:** the room type from its text (one clear match, or a remembered choice); room numbers when present; "BB" means bed and breakfast; several numbers on a row make one group (group_ref), one booking per room. With no number, the first free room of the type is chosen.
+- **Platforms:** a lookup table (Booking.com, Expedia, Agoda, Trip.com, Website, WhatsApp, Royal Mountain Travel and Nepalimmersive Travel as agency credit). Unknown text goes to review; the choice is remembered.
+- **Payment:** "Already paid to X" = OTA collect; "Pay at the property" = due at the property; "Pay from <agency>" = agency credit. The amount is USD, shared over the nights and rooms as the rate per night. A text amount ("$65*3 = $195") goes to review.
+- **Guests:** two people or a slash ("Bhattarai/Raj K") go to review.
+- **Fill:** a row filled exactly FFFF0000 is kept as cancelled history (no nights held). Any other fill means booked.
+- **Rows left out:** rows whose check-out is before today are skipped and counted. A row that arrived before today goes to review (check-in by hand).
+- **Dry run:** counts, the rows to review with the reason, duplicates (same guest, dates and room, or room type when no number; in the database or earlier in the file), and clashes with bookings, blocks and platform holds. Nothing is written to the bookings.
+- **Review:** per row, a typed name, a typed amount, or skip.
+- **Confirm:** once. Each row in its own savepoint, so a row that fails is reported and the others go in. Bookings are confirmed, source "import", with the batch and the sheet row. Each has an "imported" history event; the dry run, the choices, the fixes and the confirm are in the audit log. **No payment, deposit or invoice.**
+- Migration 040: hotel_import_batches, hotel_import_mappings; hotel_reservations + import_batch_id, import_row, group_ref; four channels added if missing (Website, WhatsApp, Royal Mountain Travel, Nepalimmersive Travel). The two agencies also appear in Calendar sync, which lists OTA and agency channels (as designed in H4).
+- Files: lib/sheetImport.ts, routes/hotelImport.ts, lib/access.ts (6 routes, admin only; baseline re-recorded, additions only); web components/hotel/SheetImport.tsx, pages/hotel.tsx.
+- Tests: hotelImport.test.ts (8; the workbook is generated with invented names). Checked on the local copy: 040 run twice; a dry run of an invented sheet at desktop and phone width.
+
 ## 2026-12-03 (an): Users > Page access preview fixed (no migration)
 - **Add a suggested area** (POST /auth/roles/:role/add-area) takes preview: true. When the role has no "<Role> (extra)" bundle yet, the new bundle is counted as given to the role, so the lines and the separation-of-duty warnings include the new area. Before, the impact was worked out without it: the preview was empty and a separation-of-duty pair (e.g. Receivables and credit terms) was saved without a warning.
 - **The screen:** "Add" on a suggestion opens the same preview dialog as every other change (no browser confirm box).

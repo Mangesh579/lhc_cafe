@@ -129,6 +129,9 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   // migration 039: room service and amenities (a charge item's folio line also needs hotel_money edit, checked in the route)
   "GET /hotel/reservations/:id/requests": v("hotel_desk"), "POST /hotel/reservations/:id/requests": e("hotel_desk"), "POST /hotel/requests/:id/deliver": e("hotel_desk"),
   "POST /hotel/requests/:id/cancel": e("hotel_desk"), "PATCH /hotel/reservations/:id/room-note": e("hotel_desk"), "GET /hotel/requests/open": v("hotel_desk"),
+  // migration 040: the sheet import, admin only (requireAdmin in the routes)
+  "GET /hotel/import": "fixed", "POST /hotel/import/dry-run": "fixed", "GET /hotel/import/:id": "fixed", "PATCH /hotel/import/:id/rows/:row": "fixed",
+  "PUT /hotel/import/mappings": "fixed", "POST /hotel/import/:id/confirm": "fixed",
   "POST /hotel/folio-lines/:id/reverse": "fixed", "POST /hotel/invoices/:id/credit-notes": "fixed", "POST /hotel/payments/:id/void": "fixed",
   // stock and menu
   "GET /menu-items": v("pos", "menu", "inventory", "order_log"), "GET /menu-items/:id": v("pos", "menu", "inventory", "order_log"), "GET /menu-items/:id/recipes": v("pos", "menu", "inventory", "order_log"), "GET /menu-categories": v("pos", "menu", "inventory", "order_log"), "GET /menu-changelog": v("pos", "menu", "inventory", "order_log"), "GET /menu-gaps/no-ingredients": v("pos", "menu", "inventory", "order_log"),
