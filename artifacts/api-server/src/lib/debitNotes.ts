@@ -115,7 +115,7 @@ export async function createDebitNote(dbx: Db, body: any, ctx: DnCtx, opts: { us
       await tx.update(inventoryItemsTable).set({ currentStock: String(after) }).where(eq(inventoryItemsTable.id, l.inventoryItemId));
       await tx.insert(inventoryLogsTable).values({
         inventoryItemId: l.inventoryItemId, changeAmount: String(-l.quantity), stockBefore: String(before), stockAfter: String(after),
-        reason: `Returned to ${bill.supplierName}: ${noteNo} on bill ${bill.billNumber}${l.reason ? ` (${l.reason})` : ""}`, changedBy: opts.user,
+        reason: `Returned to ${bill.supplierName}: ${noteNo} on bill ${bill.billNumber}${l.reason ? ` (${l.reason})` : ""}`, changedBy: opts.user, movementType: "purchase_return",
       });
       // The cost record: a NEGATIVE direct expense in the purchase's own category; the original expense is not touched
       const [orig] = await tx.select().from(expensesTable).where(and(eq(expensesTable.purchaseBillItemId, l.billItemId), sql`${expensesTable.debitNoteId} IS NULL`)).limit(1);
@@ -178,7 +178,7 @@ export async function voidDebitNote(dbx: Db, noteId: number, opts: { reason: str
       await tx.update(inventoryItemsTable).set({ currentStock: String(after) }).where(eq(inventoryItemsTable.id, i.inventoryItemId));
       await tx.insert(inventoryLogsTable).values({
         inventoryItemId: i.inventoryItemId, changeAmount: String(qty), stockBefore: String(before), stockAfter: String(after),
-        reason: `Return ${n.noteNo} voided: ${opts.reason}`, changedBy: opts.user,
+        reason: `Return ${n.noteNo} voided: ${opts.reason}`, changedBy: opts.user, movementType: "purchase_return",
       });
       // Stays void if other active returns still cover the whole line
       await tx.update(ingredientPriceHistoryTable).set({

@@ -21,6 +21,43 @@
    ]
   }
  ],
+ "dashboard": [
+  {
+   "page": "/dashboard",
+   "needs": [
+    "inventory"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /inventory/stock-log",
+    "GET /inventory/stock-log/export",
+    "GET /inventory/summary"
+   ]
+  },
+  {
+   "page": "/dashboard",
+   "needs": [
+    "inventory"
+   ],
+   "level": "edit",
+   "routes": [
+    "POST /inventory/:id/count"
+   ]
+  },
+  {
+   "page": "/dashboard",
+   "needs": [
+    "inventory",
+    "owner",
+    "suppliers",
+    "purchases"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /inventory"
+   ]
+  }
+ ],
  "hotel_desk": [
   {
    "page": "/hotel",

@@ -653,6 +653,14 @@
   "reception",
   "housekeeping"
  ],
+ "GET /inventory/count-status": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /inventory/counts": [
+  "reception",
+  "housekeeping"
+ ],
  "GET /inventory/export-data": [
   "reception",
   "housekeeping"
@@ -662,6 +670,18 @@
   "housekeeping"
  ],
  "GET /inventory/requests": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /inventory/stock-log": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /inventory/stock-log/export": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /inventory/summary": [
   "reception",
   "housekeeping"
  ],
@@ -1645,6 +1665,15 @@
   "reception",
   "housekeeping"
  ],
+ "PATCH /inventory/:id/count-settings": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "PATCH /loyalty/customers/:id": [
   "accountant",
   "reception",
@@ -2531,7 +2560,38 @@
   "reception",
   "housekeeping"
  ],
+ "POST /inventory/:id/count": [
+  "reception",
+  "housekeeping"
+ ],
  "POST /inventory/:id/purchase": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /inventory/counts/:id/approve": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /inventory/counts/:id/reject": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /inventory/counts/:id/review": [
+  "accountant",
   "supervisor",
   "staff",
   "head_chef",

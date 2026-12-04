@@ -87,7 +87,7 @@ export async function createPurchaseBill(dbx: Db, input: BillInput, opts: { user
       }).where(eq(inventoryItemsTable.id, item.id));
       await tx.insert(inventoryLogsTable).values({
         inventoryItemId: item.id, changeAmount: String(line.quantity), stockBefore: String(stockBefore), stockAfter: String(stockAfter),
-        reason: `Purchase ${pjNumber}: ${line.quantity} ${item.unit} for Rs. ${cost.toFixed(2)}${claimed ? " before VAT" : ""} from ${supplier.name} (bill ${input.billNumber})`, changedBy: opts.user,
+        reason: `Purchase ${pjNumber}: ${line.quantity} ${item.unit} for Rs. ${cost.toFixed(2)}${claimed ? " before VAT" : ""} from ${supplier.name} (bill ${input.billNumber})`, movementType: "purchase", changedBy: opts.user,
       });
       const [bi] = await tx.insert(purchaseBillItemsTable).values({
         billId: bill.id, inventoryItemId: item.id, itemName: item.name, department: item.department, quantity: n4(line.quantity), unit: item.unit,
@@ -162,7 +162,7 @@ export async function voidPurchaseBill(dbx: Db, billId: number, opts: { reason: 
       (untouched ? result.costRestored : result.costLeft).push(item.name);
       await tx.insert(inventoryLogsTable).values({
         inventoryItemId: item.id, changeAmount: String(-qty), stockBefore: String(before), stockAfter: String(after),
-        reason: `Purchase ${bill.pjNumber} voided: ${opts.reason}`, changedBy: opts.user,
+        reason: `Purchase ${bill.pjNumber} voided: ${opts.reason}`, changedBy: opts.user, movementType: "purchase_return",
       });
     }
     const exps = await tx.update(expensesTable).set({ status: "void", voidReason: `Purchase bill ${bill.pjNumber} voided: ${opts.reason}`, voidedBy: opts.user, voidedAt: new Date() })

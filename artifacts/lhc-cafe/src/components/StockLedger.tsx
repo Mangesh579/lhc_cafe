@@ -1,0 +1,220 @@
+// Inventory (migration 042; owner's approval, 2026-12-04): Stock by date (opening, movements, closing, chain breaks, filters,
+// Excel), the per-ingredient Summary, Counts (blind entry, the admin's decisions, tolerances and the weekly list) and the
+// dashboard card. Rs values come from the server for the admin and the accountant only.
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/contexts/auth";
+import { Link } from "wouter";
+
+const API_BASE = import.meta.env.VITE_API_BASE ?? "";
+const hdrs = () => ({ "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` });
+async function call(path: string, method = "GET", body?: unknown) {
+  const r = await fetch(`${API_BASE}/api${path}`, { method, headers: hdrs(), body: body !== undefined ? JSON.stringify(body) : undefined });
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw { status: r.status, ...(data ?? {}), error: data?.error ?? "Request failed" };
+  return data;
+}
+const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm";
+const TYPES: [string, string][] = [["sale", "Sale"], ["recipe_component", "Recipe component"], ["sale_reversal", "Sale reversed"], ["purchase", "Purchase"], ["purchase_return", "Purchase return"],
+  ["waste", "Waste"], ["adjustment", "Adjustment"], ["count", "Count"], ["opening", "Opening"], ["other", "Other"]];
+const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
+const fmt = (n: number | null | undefined, unit = "") => n == null ? "—" : `${Number(n).toLocaleString("en-IN", { maximumFractionDigits: 3 })}${unit ? ` ${unit}` : ""}`;
+const rs = (n: number | null | undefined) => n == null ? "" : `Rs ${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const signed = (n: number) => `${n > 0 ? "+" : ""}${fmt(n)}`;
+
+function useItems() {
+  const [items, setItems] = useState<any[]>([]);
+  useEffect(() => { call("/inventory").then(x => setItems(Array.isArray(x) ? x : [])).catch(() => setItems([])); }, []);
+  return items;
+}
+
+// ── Stock by date ──
+export function StockByDate() {
+  const { toast } = useToast();
+  const items = useItems();
+  const [f, setF] = useState<any>({ from: nepalToday(), to: "", itemId: "", department: "", category: "", types: [] as string[], user: "", orderId: "", manual: false, outside: false });
+  const [d, setD] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  const cats = useMemo(() => [...new Set(items.filter(i => !f.department || i.department === f.department).map(i => i.category).filter(Boolean))].sort(), [items, f.department]);
+  const qs = () => new URLSearchParams(Object.entries({ ...f, types: f.types.join(","), manual: f.manual ? "1" : "", outside: f.outside ? "1" : "" }).filter(([, v]) => v !== "" && v != null) as any).toString();
+  const load = async () => {
+    setBusy(true);
+    try { setD(await call(`/inventory/stock-log?${qs()}`)); } catch (e: any) { toast({ title: "Could not load", description: e.error, variant: "destructive" }); } finally { setBusy(false); }
+  };
+  useEffect(() => { load(); }, []);
+  const excel = async () => {
+    const r = await fetch(`${API_BASE}/api/inventory/stock-log/export?${qs()}`, { headers: hdrs() });
+    if (!r.ok) { const e = await r.json().catch(() => ({})); toast({ title: "Excel failed", description: e.error, variant: "destructive" }); return; }
+    const url = URL.createObjectURL(await r.blob()); const a = document.createElement("a"); a.href = url; a.download = `StockLog_${f.from}${f.to ? `_${f.to}` : ""}.xlsx`; a.click(); URL.revokeObjectURL(url);
+  };
+  const tog = (t: string) => setF({ ...f, types: f.types.includes(t) ? f.types.filter((x: string) => x !== t) : [...f.types, t] });
+  const it = d?.item;
+  return (
+    <div className="space-y-3">
+      <Card><CardContent className="p-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4 text-sm">
+        <div className="space-y-1"><Label htmlFor="sd-from">Date</Label><Input id="sd-from" type="date" value={f.from} onChange={e => setF({ ...f, from: e.target.value })} /></div>
+        <div className="space-y-1"><Label htmlFor="sd-to">Second date (optional)</Label><Input id="sd-to" type="date" value={f.to} onChange={e => setF({ ...f, to: e.target.value })} /></div>
+        <div className="space-y-1"><Label htmlFor="sd-item">Ingredient</Label><select id="sd-item" className={`${SELECT} w-full`} value={f.itemId} onChange={e => setF({ ...f, itemId: e.target.value })}>
+          <option value="">All ingredients</option>{items.filter(i => !f.department || i.department === f.department).map(i => <option key={i.id} value={i.id}>{i.name}</option>)}</select></div>
+        <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-1"><Label htmlFor="sd-dept">Department</Label><select id="sd-dept" className={`${SELECT} w-full`} value={f.department} onChange={e => setF({ ...f, department: e.target.value, category: "" })}><option value="">All</option><option value="kitchen">Kitchen</option><option value="bar">Bar</option></select></div>
+          <div className="space-y-1"><Label htmlFor="sd-cat">Category</Label><select id="sd-cat" className={`${SELECT} w-full`} value={f.category} onChange={e => setF({ ...f, category: e.target.value })}><option value="">All</option>{cats.map(c => <option key={c} value={c}>{c}</option>)}</select></div>
+        </div>
+        <div className="space-y-1"><Label htmlFor="sd-user">Staff member</Label><Input id="sd-user" value={f.user} onChange={e => setF({ ...f, user: e.target.value })} placeholder="username" /></div>
+        <div className="space-y-1"><Label htmlFor="sd-order">Order number</Label><Input id="sd-order" value={f.orderId} onChange={e => setF({ ...f, orderId: e.target.value })} placeholder="#123" /></div>
+        <div className="sm:col-span-2 space-y-1"><span className="text-xs font-medium">Type</span><div className="flex flex-wrap gap-1">{TYPES.map(([k, l]) =>
+          <button key={k} type="button" aria-pressed={f.types.includes(k)} onClick={() => tog(k)} className={`rounded-full border px-2.5 py-1 text-xs ${f.types.includes(k) ? "bg-primary text-primary-foreground border-primary" : "bg-background"}`}>{l}</button>)}</div></div>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={f.manual} onChange={e => setF({ ...f, manual: e.target.checked })} /> Only manual adjustments and counts</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={f.outside} onChange={e => setF({ ...f, outside: e.target.checked })} /> Only counts outside the tolerance</label>
+        <div className="flex gap-2 items-end sm:col-span-2 lg:col-span-2 lg:justify-end"><Button disabled={busy} onClick={load}>{busy ? "Loading…" : "Show"}</Button><Button variant="outline" onClick={excel}>Excel</Button></div>
+      </CardContent></Card>
+      {it && <Card className="border-primary/40"><CardContent className="p-3 text-sm flex flex-wrap gap-x-6 gap-y-1">
+        <span><strong>{it.name}</strong></span><span>Opening {d.from}: <strong>{fmt(it.opening, it.unit)}</strong></span>
+        <span>Purchases {signed(it.purchases)}</span><span>Sales {signed(it.sales)}</span><span>Waste {signed(it.waste)}</span><span>Adjustments and counts {signed(it.adjustments)}</span>
+        <span>Closing {d.to}: <strong>{fmt(it.closing, it.unit)}</strong></span>
+        {Math.abs(it.unexplained) > 0.0005 && <span className="text-red-700 font-medium">Unexplained {signed(it.unexplained)} (see the red rows)</span>}
+        {!d.rows.length && <span className="text-muted-foreground">No movement: the last closing carries forward.</span>}
+      </CardContent></Card>}
+      {d && d.chainBreaks > 0 && <p className="text-sm text-red-700">{d.chainBreaks} row{d.chainBreaks === 1 ? "" : "s"} where the stock before is not the previous row's stock after (a chain break).</p>}
+      {d && <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[720px]">
+        <thead className="bg-muted/40 text-xs text-muted-foreground text-left"><tr><th className="px-3 py-2">Day, time</th><th className="px-2 py-2">Ingredient</th><th className="px-2 py-2">Type</th><th className="px-2 py-2 text-right">Change</th><th className="px-2 py-2 text-right">Before → after</th><th className="px-3 py-2">Reason</th></tr></thead>
+        <tbody className="divide-y">{d.rows.map((r: any) => <tr key={r.id} className={r.chainBreak ? "bg-red-50 dark:bg-red-950/30" : ""}>
+          <td className="px-3 py-1.5 whitespace-nowrap">{r.day} {new Date(r.createdAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</td>
+          <td className="px-2 py-1.5">{r.ingredientName}</td><td className="px-2 py-1.5">{r.typeLabel}</td>
+          <td className={`px-2 py-1.5 text-right tabular-nums ${r.changeAmount < 0 ? "text-red-700" : "text-green-700"}`}>{signed(r.changeAmount)}</td>
+          <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap">{fmt(r.stockBefore)} → {fmt(r.stockAfter)} {r.unit}</td>
+          <td className="px-3 py-1.5">{r.reason}{r.changedBy ? <span className="text-xs text-muted-foreground"> · {r.changedBy}</span> : null}{r.chainBreak && <span className="block text-xs text-red-700">Chain break: {r.chainBreak}</span>}</td>
+        </tr>)}{!d.rows.length && <tr><td colSpan={6} className="px-3 py-4 text-muted-foreground">No movement in this view.</td></tr>}</tbody>
+      </table></CardContent></Card>}
+    </div>
+  );
+}
+
+// ── Summary ──
+export function StockSummary() {
+  const { toast } = useToast();
+  const [from, setFrom] = useState(nepalToday().slice(0, 8) + "01"), [to, setTo] = useState(nepalToday()), [dept, setDept] = useState("");
+  const [d, setD] = useState<any>(null);
+  const load = useCallback(() => call(`/inventory/summary?from=${from}&to=${to}${dept ? `&department=${dept}` : ""}`).then(setD).catch((e: any) => toast({ title: "Could not load", description: e.error, variant: "destructive" })), [from, to, dept]);
+  useEffect(() => { load(); }, []);
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2 items-end text-sm">
+        <div className="space-y-1"><Label htmlFor="ss-from">From</Label><Input id="ss-from" type="date" value={from} onChange={e => setFrom(e.target.value)} /></div>
+        <div className="space-y-1"><Label htmlFor="ss-to">To</Label><Input id="ss-to" type="date" value={to} onChange={e => setTo(e.target.value)} /></div>
+        <div className="space-y-1"><Label htmlFor="ss-dept">Department</Label><select id="ss-dept" className={SELECT} value={dept} onChange={e => setDept(e.target.value)}><option value="">All</option><option value="kitchen">Kitchen</option><option value="bar">Bar</option></select></div>
+        <Button onClick={load}>Show</Button>
+      </div>
+      <p className="text-xs text-muted-foreground">Opening + purchases − sales − waste ± adjustments and counts = closing. "Unexplained" is what the Stock Log rows do not account for: 0 wherever the chain is whole.</p>
+      {d && <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[820px]">
+        <thead className="bg-muted/40 text-xs text-muted-foreground text-right"><tr><th className="px-3 py-2 text-left">Ingredient</th><th className="px-2 py-2">Opening</th><th className="px-2 py-2">Purchases</th><th className="px-2 py-2">Sales</th><th className="px-2 py-2">Waste</th><th className="px-2 py-2">Adjust. + counts</th><th className="px-2 py-2">Other</th><th className="px-2 py-2">Closing</th><th className="px-3 py-2">Unexplained</th></tr></thead>
+        <tbody className="divide-y tabular-nums text-right">{d.rows.map((r: any) => <tr key={r.inventoryItemId} className={Math.abs(r.unexplained) > 0.0005 ? "bg-red-50 dark:bg-red-950/30" : ""}>
+          <td className="px-3 py-1.5 text-left">{r.name} <span className="text-xs text-muted-foreground">{r.unit}</span>{r.chainBreaks.length > 0 && <span className="block text-xs text-red-700">{r.chainBreaks.length} chain break{r.chainBreaks.length === 1 ? "" : "s"}</span>}</td>
+          <td className="px-2 py-1.5">{fmt(r.opening)}</td><td className="px-2 py-1.5">{signed(r.purchases)}</td><td className="px-2 py-1.5">{signed(r.sales)}</td><td className="px-2 py-1.5">{signed(r.waste)}</td>
+          <td className="px-2 py-1.5">{signed(r.adjustments)}</td><td className="px-2 py-1.5">{signed(r.other)}</td><td className="px-2 py-1.5 font-medium">{fmt(r.closing)}</td><td className="px-3 py-1.5">{Math.abs(r.unexplained) > 0.0005 ? signed(r.unexplained) : "0"}</td>
+        </tr>)}</tbody></table></CardContent></Card>}
+    </div>
+  );
+}
+
+// ── Counts ──
+export function StockCounts() {
+  const { toast } = useToast();
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
+  const items = useItems();
+  const [status, setStatus] = useState<any>(null);
+  const [counting, setCounting] = useState<any>(null);
+  const [result, setResult] = useState<any>(null);
+  const [history, setHistory] = useState<any[]>([]);
+  const [settings, setSettings] = useState<Record<number, any>>({});
+  const load = useCallback(async () => { setStatus(await call("/inventory/count-status").catch(() => null)); setHistory(await call("/inventory/counts").catch(() => [])); }, []);
+  useEffect(() => { load(); }, [load]);
+  const submit = async () => {
+    try { const r = await call(`/inventory/${counting.item.id}/count`, "POST", { counted: counting.counted === "" ? null : Number(counting.counted), note: counting.note }); setResult(r); setCounting(null); load(); }
+    catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); }
+  };
+  const decide = async (id: number, action: "approve" | "reject" | "review") => {
+    const reason = window.prompt(action === "review" ? "Reviewed: what did you find?" : action === "approve" ? "Approve: why is this count right?" : "Reject: why?");
+    if (!reason?.trim()) return;
+    try { await call(`/inventory/counts/${id}/${action}`, "POST", { reason }); toast({ title: "Saved", description: "Written to the audit log." }); load(); }
+    catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); }
+  };
+  const saveSetting = async (it: any, patch: any) => {
+    try { const r = await call(`/inventory/${it.id}/count-settings`, "PATCH", patch); setSettings({ ...settings, [it.id]: r }); toast({ title: `${it.name}: saved` }); }
+    catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); }
+  };
+  const tol = (it: any) => settings[it.id]?.tolerance ?? (it.countTolerance != null ? Number(it.countTolerance) : (/^(g|grams?|ml)$/i.test(it.unit) ? 15 : 0));
+  const weekly = (it: any) => settings[it.id]?.countWeekly ?? it.countWeekly;
+  const Line = ({ c }: { c: any }) => (
+    <li className="py-1.5 flex flex-wrap items-center justify-between gap-2">
+      <span><strong>{c.name}</strong>: counted {fmt(c.counted, c.unit)}, system {fmt(c.systemStock, c.unit)}, difference <span className={c.difference < 0 ? "text-red-700" : "text-green-700"}>{signed(c.difference)}</span>{c.value != null ? ` (${rs(c.value)})` : ""} · {c.countedBy}{c.holdReason ? ` · held: ${c.holdReason}` : ""}</span>
+      {isAdmin && <span className="flex gap-1">{c.status === "pending" ? <><Button size="sm" onClick={() => decide(c.id, "approve")}>Approve</Button><Button size="sm" variant="outline" onClick={() => decide(c.id, "reject")}>Reject</Button></> : <Button size="sm" variant="outline" onClick={() => decide(c.id, "review")}>Reviewed</Button>}</span>}
+    </li>);
+  return (
+    <div className="space-y-3">
+      {status && (status.pending.length > 0 || status.red.length > 0) && <Card className="border-red-300"><CardContent className="p-3 text-sm space-y-2">
+        {status.pending.length > 0 && <div><p className="font-semibold">Waiting for the admin ({status.pending.length})</p><ul className="divide-y">{status.pending.map((c: any) => <Line key={c.id} c={c} />)}</ul></div>}
+        {status.red.length > 0 && <div><p className="font-semibold text-red-700">Outside the tolerance, to review ({status.red.length})</p><ul className="divide-y">{status.red.map((c: any) => <Line key={c.id} c={c} />)}</ul></div>}
+      </CardContent></Card>}
+      {status && status.weeklyDue.length > 0 && <p className="text-sm">Due this week: {status.weeklyDue.map((x: any) => x.name).join(", ")}</p>}
+      {status && status.repeatedShortage.length > 0 && <p className="text-sm text-amber-800">Short in three counts running: {status.repeatedShortage.map((x: any) => `${x.name} (${x.last3.map((v: number) => signed(v)).join(", ")})`).join("; ")}</p>}
+      <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm">
+        <thead className="bg-muted/40 text-xs text-muted-foreground text-left"><tr><th className="px-3 py-2">Ingredient</th><th className="px-2 py-2">Tolerance</th><th className="px-2 py-2">Weekly</th><th className="px-3 py-2" /></tr></thead>
+        <tbody className="divide-y">{items.map(it => <tr key={it.id}>
+          <td className="px-3 py-1.5">{it.name} <span className="text-xs text-muted-foreground">{it.unit} · {it.department}</span></td>
+          <td className="px-2 py-1.5">{isAdmin ? <Input aria-label={`Tolerance for ${it.name}`} className="h-8 w-24" defaultValue={it.countTolerance ?? ""} placeholder={String(tol(it))} onBlur={e => { if (e.target.value !== String(it.countTolerance ?? "")) saveSetting(it, { countTolerance: e.target.value }); }} /> : `±${fmt(tol(it))} ${it.unit}`}</td>
+          <td className="px-2 py-1.5">{isAdmin ? <input type="checkbox" aria-label={`Count ${it.name} weekly`} checked={!!weekly(it)} onChange={e => saveSetting(it, { countWeekly: e.target.checked })} /> : weekly(it) ? "Yes" : ""}</td>
+          <td className="px-3 py-1.5 text-right"><Button size="sm" variant="outline" onClick={() => setCounting({ item: it, counted: "", note: "" })}>Count</Button></td>
+        </tr>)}</tbody></table></CardContent></Card>
+      {history.length > 0 && <details><summary className="cursor-pointer text-sm text-muted-foreground">Recent counts ({history.length})</summary>
+        <ul className="text-sm divide-y">{history.slice(0, 50).map(c => <li key={c.id} className="py-1">{new Date(c.countedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · <strong>{c.name}</strong> {fmt(c.counted, c.unit)} ({signed(c.difference)}) · {c.status}{c.outside ? " · outside tolerance" : ""}{c.reviewReason ? ` · reviewed: ${c.reviewReason}` : ""}{c.decisionReason ? ` · ${c.decisionReason}` : ""}</li>)}</ul></details>}
+
+      <Dialog open={!!counting} onOpenChange={o => !o && setCounting(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader><DialogTitle>Count: {counting?.item.name}</DialogTitle></DialogHeader>
+          {counting && <div className="space-y-3 text-sm">
+            <p className="text-muted-foreground">Count what is on the shelf and type it. The system amount is shown after you save.</p>
+            <div className="space-y-1"><Label htmlFor="ct-amount">Counted ({counting.item.unit})</Label><Input id="ct-amount" inputMode="decimal" autoFocus value={counting.counted} onChange={e => setCounting({ ...counting, counted: e.target.value })} /></div>
+            <div className="space-y-1"><Label htmlFor="ct-note">Note (optional)</Label><Input id="ct-note" value={counting.note} onChange={e => setCounting({ ...counting, note: e.target.value })} /></div>
+          </div>}
+          <DialogFooter><Button variant="outline" onClick={() => setCounting(null)}>Cancel</Button><Button disabled={counting?.counted === ""} onClick={submit}>Save count</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!result} onOpenChange={o => !o && setResult(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader><DialogTitle>{result?.ingredient}: {result?.status === "pending" ? "waiting for the admin" : "saved"}</DialogTitle></DialogHeader>
+          {result && <div className="space-y-1 text-sm">
+            <p>Counted: <strong>{fmt(result.counted, result.unit)}</strong></p><p>System: {fmt(result.systemStock, result.unit)}</p>
+            <p>Difference: <strong className={result.difference < 0 ? "text-red-700" : "text-green-700"}>{signed(result.difference)} {result.unit}</strong>{result.value != null ? ` (${rs(result.value)})` : ""}</p>
+            <p className={result.status === "pending" || result.outside ? "text-red-700" : "text-muted-foreground"}>{result.message}</p>
+          </div>}
+          <DialogFooter><Button onClick={() => setResult(null)}>OK</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+// ── the Dashboard card ──
+export function CountStatusCard() {
+  const [s, setS] = useState<any>(null);
+  useEffect(() => { call("/inventory/count-status").then(setS).catch(() => setS(null)); }, []);
+  if (!s || (!s.red.length && !s.pending.length && !s.weeklyDue.length && !s.repeatedShortage.length)) return null;
+  return (
+    <Card className={s.red.length || s.pending.length ? "border-red-300" : ""}><CardContent className="p-4 text-sm space-y-1">
+      <div className="flex items-center justify-between"><p className="font-semibold">Stock counts</p><Link href="/inventory" className="text-xs underline text-muted-foreground">open</Link></div>
+      {s.pending.length > 0 && <p className="text-red-700">Waiting for the admin: {s.pending.map((c: any) => c.name).join(", ")}</p>}
+      {s.red.length > 0 && <p className="text-red-700">Outside the tolerance, to review: {s.red.map((c: any) => `${c.name} (${signed(c.difference)} ${c.unit})`).join(", ")}</p>}
+      {s.weeklyDue.length > 0 && <p>Due this week: {s.weeklyDue.map((x: any) => x.name).join(", ")}</p>}
+      {s.repeatedShortage.length > 0 && <p className="text-amber-800">Short three counts running: {s.repeatedShortage.map((x: any) => x.name).join(", ")}</p>}
+    </CardContent></Card>
+  );
+}
+export { Badge };

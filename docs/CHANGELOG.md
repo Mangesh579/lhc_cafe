@@ -3468,6 +3468,33 @@ Branch access-gaps. Owner, 2026-12-03: 036 has run; add ready-made bundles that 
 - The owner ran 037_ready_bundles.sql on the server (2026-12-03) and merged access-gaps to main (562ff13).
 - CLAUDE.md: 037 added to the migrations run. HANDOFF.md: moved from "Not yet applied" to the applied list; nothing is waiting.
 
+## 2026-12-04 (aw): inventory: Stock by date, summary, blind counts, weekly list, shortage hint (migration 042, not run)
+Owner's approval and answers, 2026-12-04.
+- **Movement types (042):** every Stock Log row has a movement type: opening, sale, recipe component, sale reversal, purchase, purchase return, waste, adjustment, count or other.
+  - **In the database:** NOT NULL, default "other", with a CHECK on the list.
+  - **Old rows** are typed from their reason text (the rules are in the migration). On the production copy all 1,020 rows were typed and none became "other": sale 755, sale reversal 207, opening 35, adjustment 19, waste 2, purchase 1, purchase return 1. The migration prints this report.
+  - **Every writer** in the code now sets the type, and a test fails if one does not.
+  - **Recipe component:** the part of a sale used through a prepared item (a sauce or syrup made from other ingredients) is its own row.
+  - **Sale rows:** each sale row is one statement that lowers the stock and writes the row from the stock it actually changed, so two orders at once keep the chain.
+- **Stock by date (new tab):**
+  - **One date:** the opening, the day's movements and the closing of an ingredient (Nepal day).
+  - **Two dates:** opening on the first, closing on the second, totals by type.
+  - A day with no movement carries the last closing forward.
+  - **Filters:** department, category, type, staff member, order number, only manual adjustments and counts, only counts outside the tolerance; Excel of the filtered view.
+  - **Chain breaks:** a row whose stock before is not the previous row's stock after (or whose after is not before + change) is red with the reason.
+- **Summary (new tab):** per ingredient, opening + purchases − sales − waste ± adjustments and counts ± other = closing, and "unexplained". Proved 0 wherever the chain is intact on the copy's real rows: 158 intact ranges, all 0. 23 ingredients show old breaks, June–August 2026 sales that stopped stock at 0, and broken links.
+- **Counts (new tab):** blind entry: the system figure is hidden until saved; then counted, system and difference, plus Rs for the admin and the accountant only.
+  - **Applies at once,** as a "count" row that posts to 5150 like any stock adjustment.
+  - **Typing-error guard:** a difference over 50% of the system amount, or worth over Rs 5,000, is held: "waiting for the admin". The admin approves (the difference goes onto today's stock, so sales since are kept) or rejects, with a reason.
+  - **Tolerance:** default ±15 for grams and ml, 0 for everything else; the admin edits it per ingredient. Outside the tolerance but under the guard: applied, and red on the Dashboard until the admin reviews it with a reason.
+  - **Weekly:** the admin ticks "weekly" per ingredient; it is due with no count in the last 7 days.
+  - **Repeated shortage:** short beyond tolerance in the last three counts running.
+  - **Audit:** every count, decision, review and setting.
+- **Dashboard:** a "Stock counts" card: held, red, due this week, repeated shortage.
+- Files: db/migrations/042_stock_counts.sql; schema inventory.ts; lib/stockLedger.ts, routes/stockCounts.ts, lib/stockMoves.ts, lib/ingredientUsage.ts and the 9 Stock Log writers; lib/access.ts (10 routes; baseline and page dependencies re-recorded, additions only); web components/StockLedger.tsx, pages/inventory.tsx, pages/dashboard.tsx.
+- Tests: stockCounts.test.ts (18), stockIntegrity.test.ts (1, on the copy's real rows, fixtures/stock-log-copy.json: amounts, types and times only). 912 passed, 2 skipped.
+- Checked on the production copy: 042 run twice; a real sale and its cancellation write typed rows with an intact chain; a browser check of 10 steps, all passing (blind count, no Rs for staff, the guard, the Dashboard card, Rs and reject for the admin, Stock by date, Summary, phone width). Screenshots: docs/screenshots/inventory-042/.
+
 ## 2026-12-04 (av): requests where staff work; the Hotel tab in the address (no migration)
 Owner, 2026-12-04.
 - **Requests panel** (open requests, Add request, Delivered or Cancel, the room note) is now on:

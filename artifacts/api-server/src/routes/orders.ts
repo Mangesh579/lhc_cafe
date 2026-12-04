@@ -8,6 +8,7 @@ import { claimOrderRequest, completeOrderRequest } from "../lib/idempotency";
 import { itemCostFields } from "../lib/costing";
 import { attachOperatingCosts } from "../lib/opcosting";
 import { hideCosts } from "../middlewares/hideCosts";
+import { takeForSale, splitUse } from "../lib/stockMoves";
 import { expandRecipeLines } from "../lib/ingredientUsage";
 import { nextInvoiceNumber } from "../lib/fiscal";
 import { MONTHLY_RETIRED_MSG } from "../lib/monthlyRetired";
@@ -371,14 +372,9 @@ router.post("/orders", authenticate, async (req, res): Promise<void> => {
   for (const item of resolvedItems) {
     const recipes = await expandRecipeLines(item.menuItemId);
     for (const recipe of recipes) {
-      const needed = parseFloat(String(recipe.quantityRequired)) * item.quantity;
-      const [inv] = await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, recipe.inventoryItemId));
-      if (inv) {
-        const stockBefore = parseFloat(String(inv.currentStock));
-        const stockAfter = stockBefore - needed;
-        await db.update(inventoryItemsTable).set({ currentStock: String(stockAfter) }).where(eq(inventoryItemsTable.id, inv.id));
-        await db.insert(inventoryLogsTable).values({ inventoryItemId: inv.id, changeAmount: String(-needed), stockBefore: String(stockBefore), stockAfter: String(stockAfter), reason: kotNo > 1 ? `Order #${order.id} (KOT ${kotNo})` : `Order #${order.id}`, orderId: order.id, menuItemId: item.menuItemId });
-      }
+      // migration 042: the part used through a prepared item is its own Stock Log row (recipe_component)
+      const { direct, component } = splitUse(recipe, parseFloat(String(recipe.quantityRequired)) * item.quantity);
+      await takeForSale(db, recipe.inventoryItemId, direct, component, { reason: kotNo > 1 ? `Order #${order.id} (KOT ${kotNo})` : `Order #${order.id}`, orderId: order.id, menuItemId: item.menuItemId });
     }
   }
 
@@ -708,6 +704,7 @@ router.patch("/orders/:id/cancel", authenticate, requireAdmin, async (req: any, 
           reason: `Order #${id} cancelled — stock restored`,
           menuItemId: item.menuItemId,
           orderId: id,
+          movementType: "sale_reversal",
         });
       }
     }
@@ -850,7 +847,7 @@ router.post("/orders/:id/kots/:kot/cancel", authenticate, requireAdmin, async (r
         await tx.update(inventoryItemsTable).set({ currentStock: String(after) }).where(eq(inventoryItemsTable.id, inv.id));
         await tx.insert(inventoryLogsTable).values({
           inventoryItemId: inv.id, changeAmount: String(restore), stockBefore: String(before), stockAfter: String(after),
-          reason: `Order #${id} · KOT ${kot} cancelled — stock restored`, orderId: id, menuItemId: item.menuItemId, changedBy: admin,
+          reason: `Order #${id} · KOT ${kot} cancelled — stock restored`, orderId: id, menuItemId: item.menuItemId, changedBy: admin, movementType: "sale_reversal",
         });
       }
     }
@@ -937,7 +934,7 @@ router.post("/orders/:id/items/:itemId/remove", authenticate, async (req: any, r
       } else {
         const before = parseFloat(String(inv.currentStock)), after = before + used + prep;
         await tx.update(inventoryItemsTable).set({ currentStock: String(after) }).where(eq(inventoryItemsTable.id, inv.id));
-        await tx.insert(inventoryLogsTable).values({ inventoryItemId: inv.id, changeAmount: String(used + prep), stockBefore: String(before), stockAfter: String(after), reason: `${label} (not made): stock restored`, orderId: id, menuItemId: line.menuItemId, changedBy: by });
+        await tx.insert(inventoryLogsTable).values({ inventoryItemId: inv.id, changeAmount: String(used + prep), stockBefore: String(before), stockAfter: String(after), reason: `${label} (not made): stock restored`, orderId: id, menuItemId: line.menuItemId, changedBy: by, movementType: "sale_reversal" });
       }
     }
     if (qty === cur.quantity) await tx.delete(orderItemsTable).where(eq(orderItemsTable.id, line.id));

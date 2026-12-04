@@ -82,7 +82,7 @@ router.post("/waste", authenticate, async (req: AuthRequest, res: Response): Pro
         inventoryItemId: inventoryItemId, changeAmount: String(-parseFloat(String(quantity))),
         stockBefore: String(stockBefore), stockAfter: String(stockAfter),
         reason: `Waste: ${reason}`,
-        changedBy: req.user?.username ?? "staff",
+        changedBy: req.user?.username ?? "staff", movementType: "waste",
       });
     }
   }
@@ -123,7 +123,7 @@ router.delete("/waste/:id", authenticate, requireAdmin, async (req: AuthRequest,
           stockBefore: String(stockBefore),
           stockAfter: String(stockAfter),
           reason: `Waste entry deleted — stock restored (${existing.itemName}: ${existing.reason})`,
-          changedBy: admin,
+          changedBy: admin, movementType: "waste",
         });
       }
     }

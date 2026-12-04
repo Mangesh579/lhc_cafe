@@ -25,6 +25,7 @@ import { DIRECT_CATEGORIES, PAYMENT_METHODS, uploadReceipt } from "@/lib/expense
 import * as XLSX from "xlsx";
 import { useLocation } from "wouter";
 import SupplierGapsBanner from "@/components/SupplierGapsBanner";
+import { StockByDate, StockSummary, StockCounts } from "@/components/StockLedger";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
@@ -866,13 +867,16 @@ export default function Inventory() {
       )}
 
       <Tabs defaultValue="ingredients" onValueChange={(t) => ["equipment", "waste", "inv-log", "eq-log"].includes(t) && loadTab(t)}>
-        <TabsList>
+        <div className="overflow-x-auto -mx-1 px-1"><TabsList className="w-max">
           <TabsTrigger value="ingredients">Ingredients</TabsTrigger>
           <TabsTrigger value="equipment">Equipment</TabsTrigger>
           <TabsTrigger value="waste">Waste Log</TabsTrigger>
           <TabsTrigger value="inv-log">Stock Log</TabsTrigger>
+          <TabsTrigger value="by-date">Stock by date</TabsTrigger>
+          <TabsTrigger value="summary">Summary</TabsTrigger>
+          <TabsTrigger value="counts">Counts</TabsTrigger>
           <TabsTrigger value="eq-log">Equipment Log</TabsTrigger>
-        </TabsList>
+        </TabsList></div>
 
         {/* ── Ingredients Tab ─────────────────────────────────────────────── */}
         <TabsContent value="ingredients" className="space-y-4 mt-4">
@@ -1138,6 +1142,9 @@ export default function Inventory() {
         </TabsContent>
 
         {/* ── Stock Log Tab ────────────────────────────────────────────────── */}
+        <TabsContent value="by-date" className="mt-4"><StockByDate /></TabsContent>
+        <TabsContent value="summary" className="mt-4"><StockSummary /></TabsContent>
+        <TabsContent value="counts" className="mt-4"><StockCounts /></TabsContent>
         <TabsContent value="inv-log" className="space-y-4 mt-4">
           <DeptToggle value={logDept} onChange={setLogDept} />
           <div className="flex items-center justify-between gap-3 flex-wrap">

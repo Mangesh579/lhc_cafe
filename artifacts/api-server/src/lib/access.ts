@@ -140,6 +140,10 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "POST /menu-categories": e("menu"), "PATCH /menu-categories/:id": e("menu"), "DELETE /menu-categories/:id": e("menu"),
   "GET /menu-items/:id/costing": "fixed", "POST /menu-items/:id/retire": "fixed", "POST /menu-items/:id/restore": "fixed",
   "GET /inventory": v("inventory", "owner", "suppliers", "purchases"), "GET /inventory/components": v("inventory"), "GET /inventory/export-data": v("inventory"), "GET /inventory/logs": v("inventory"), "GET /inventory/requests": v("inventory", "dashboard"),
+  // migration 042: the Stock Log by date, the summary, counts (anyone with Inventory edit counts; the admin decides and sets tolerances)
+  "GET /inventory/stock-log": v("inventory"), "GET /inventory/stock-log/export": v("inventory"), "GET /inventory/summary": v("inventory"), "GET /inventory/counts": v("inventory", "dashboard"),
+  "GET /inventory/count-status": v("inventory", "dashboard"), "POST /inventory/:id/count": e("inventory"), "POST /inventory/counts/:id/approve": "fixed", "POST /inventory/counts/:id/reject": "fixed",
+  "POST /inventory/counts/:id/review": "fixed", "PATCH /inventory/:id/count-settings": "fixed",
   "GET /inventory/unlinked": v("inventory"), "GET /inventory/usage-map": v("inventory"), "GET /inventory/usage-report": v("inventory"),
   "POST /inventory": e("inventory"), "PATCH /inventory/:id": e("inventory"), "POST /inventory/:id/adjust": e("inventory"), "POST /inventory/requests/:id/cancel": e("inventory"), "PUT /inventory/:id/components": e("inventory"),
   "DELETE /inventory/:id": "fixed", "POST /inventory/requests/:id/approve": "fixed", "POST /inventory/requests/:id/reject": "fixed", "POST /inventory/:id/purchase": e("purchases"),
