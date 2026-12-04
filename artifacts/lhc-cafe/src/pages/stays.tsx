@@ -19,6 +19,7 @@ import { InvoiceFixButtons } from "@/components/InvoiceFix";
 import { useLocation } from "wouter";
 import { printGuestBill } from "@/lib/guestBill";
 import { StatusBadge } from "@/lib/hotelStatus";
+import { RequestsPanel } from "@/components/hotel/RoomService";
 
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
 const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
@@ -29,6 +30,7 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
   const { user } = useAuth();
   const { toast } = useToast();
   const role = (user?.role as string | undefined) ?? "";
+  const { can } = useAccess();
   const canStay = useAccess().can("hotel_desk", "edit"); // page access: the grid's Hotel desk area
   const canMoney = useAccess().can("receivables"); // page access: amounts on the folio follow Receivables
   const isAdmin = role === "admin";
@@ -100,7 +102,8 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
     if (reason?.trim()) act(() => apiJson(`/stays/${s.id}/cancel`, "POST", { reason }), "Stay cancelled");
   };
 
-  const openFolio = (s: any) => navigate(`/stays/${s.id}`);
+  // the folio page knows which Hotel tab it came from, for its "← Hotel" link (the browser's Back already returns there)
+  const openFolio = (s: any) => navigate(`/stays/${s.id}?from=${only ?? "rooms"}`);
   void setFolio;
 
   const exportHistory = () => {
@@ -140,7 +143,7 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
                 <Card key={r.id} className={s ? "border-primary/40" : ""}><CardContent className="p-4 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xl font-serif font-bold">{r.name} {r.housekeeping?.typeName && <span className="text-xs font-sans font-normal text-muted-foreground">{r.housekeeping.typeName}</span>}</p>
-                    {s ? <Badge>Occupied</Badge> : <span className="flex items-center gap-1"><Badge variant="secondary">Free</Badge>{r.housekeeping && r.housekeeping.status !== "ready" && <StatusBadge s={r.housekeeping.status} />}</span>}
+                    {s ? <span className="flex items-center gap-1"><Badge>Occupied</Badge>{r.housekeeping && !["ready", "occupied"].includes(r.housekeeping.status) && <StatusBadge s={r.housekeeping.status} />}</span> : <span className="flex items-center gap-1"><Badge variant="secondary">Free</Badge>{r.housekeeping && r.housekeeping.status !== "ready" && <StatusBadge s={r.housekeeping.status} />}</span>}
                   </div>
                   {s ? (
                     <>
@@ -157,6 +160,7 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
                         {canStay && <Button size="sm" disabled={busy} onClick={() => close(s)}>Check out</Button>}
                         {canStay && <Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => cancel(s)}>Cancel</Button>}
                       </div>
+                      {s.reservationId && can("hotel_desk") && <RequestsPanel compact r={{ id: s.reservationId, status: "checked_in", guestName: s.guestName }} canAct={can("hotel_desk", "edit")} user={user?.username} onChanged={load} />}
                     </>
                   ) : canStay && <Button size="sm" onClick={() => setForm({ ...EMPTY, tableId: r.id, checkIn: nepalToday(), checkOut: nepalToday() })}>Check in</Button>}
                 </CardContent></Card>
@@ -183,7 +187,7 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
             </table>
           </CardContent></Card>
         </TabsContent>
-        <TabsContent value="guests"><GuestsTab role={role} onOpen={id => navigate(`/stays/${id}`)} /></TabsContent>
+        <TabsContent value="guests"><GuestsTab role={role} onOpen={id => navigate(`/stays/${id}?from=guests`)} /></TabsContent>
       </Tabs>
 
       <Dialog open={!!form} onOpenChange={o => !o && setForm(null)}>

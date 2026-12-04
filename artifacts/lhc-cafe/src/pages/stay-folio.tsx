@@ -3,7 +3,8 @@
 // extras for this stay). Reception sees the stay and its history without amounts, and may print the guest's bill.
 import { useAccess } from "@/lib/access";
 import { useState, useEffect, useCallback } from "react";
-import { useParams, Link } from "wouter";
+import { useParams, Link, useSearch } from "wouter";
+import { RequestsPanel } from "@/components/hotel/RoomService";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -56,6 +57,7 @@ export default function StayFolio() {
   const { can } = useAccess(); // page access: the role's bundles
   const canBill = can("hotel_desk") || can("receivables");
   const canPay = can("receivables", "edit");
+  const search = useSearch();
 
   const print = async () => {
     setPrinting(true);
@@ -64,6 +66,9 @@ export default function StayFolio() {
     finally { setPrinting(false); }
   };
 
+  // back to the Hotel tab this folio was opened from (?from=rooms|history|guests); the browser's Back goes there too
+  const from = new URLSearchParams(search).get("from");
+  const back = `/hotel?tab=${from && ["rooms", "history", "guests"].includes(from) ? from : "rooms"}`;
   if (err) return <p className="p-6 text-sm text-red-700">{err}</p>;
   if (!f) return <p className="p-6 text-sm text-muted-foreground">Loading…</p>;
   const bills: any[] | null = f.bills;
@@ -72,14 +77,14 @@ export default function StayFolio() {
   const sum = (xs: any[], k: string) => xs.reduce((t, b) => t + (b[k] ?? 0), 0);
   return (
     <div className="p-4 md:p-6 max-w-5xl mx-auto space-y-4">
-      <Link href="/hotel" className="text-sm underline text-muted-foreground">← Hotel</Link>
+      <Link href={back} className="text-sm underline text-muted-foreground">← Hotel</Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-serif font-bold">Room {f.room}: {f.guestName}</h1>
-          <p className="text-sm text-muted-foreground">
+          <div className="text-sm text-muted-foreground">
             {f.guestKind === "hotel_guest" ? <Badge variant="secondary" className="mr-2">Hotel guest</Badge> : <Badge className="mr-2">Loyalty member</Badge>}
             {f.guestPhone ?? "no phone"}{f.guestEmail ? ` · ${f.guestEmail}` : ""}
-          </p>
+          </div>
           <p className="text-sm">{f.checkIn} to {f.checkOut} · {f.adults} adult{f.adults === 1 ? "" : "s"}{f.children ? `, ${f.children} child${f.children === 1 ? "" : "ren"}` : ""} · {f.breakfastIncluded ? "breakfast included" : "no breakfast"} · {f.status === "open" ? "open" : f.status === "checked_out" ? "checked out" : "cancelled"}</p>
           {f.notes && <p className="text-sm text-muted-foreground">Note: {f.notes}</p>}
         </div>
@@ -88,6 +93,8 @@ export default function StayFolio() {
           {canPay && f.extrasOwed > 0 && f.status === "open" && <Button onClick={() => setPaying(true)}>Take payment ({rs(f.extrasOwed)})</Button>}
         </div>
       </div>
+
+      {f.reservationId && f.status === "open" && can("hotel_desk") && <RequestsPanel r={{ id: f.reservationId, status: "checked_in", guestName: f.guestName }} canAct={can("hotel_desk", "edit")} user={user?.username} onChanged={load} />}
 
       {bills ? (
         <Card><CardContent className="p-0 overflow-x-auto">

@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
+import { useLocation, useSearch } from "wouter";
 import Stays from "@/pages/stays";
 import { STATUS, StatusBadge } from "@/lib/hotelStatus";
 import { useAccess } from "@/lib/access";
@@ -44,14 +45,21 @@ export default function Hotel() {
   const role = (user?.role as string | undefined) ?? "";
   // page access: each tab follows its area in the admin's grid (Users > Page access); pressing Start, Done and Ready stays
   // the housekeeping roles' (a fixed rule)
-  const { can } = useAccess();
+  const { can, access } = useAccess();
   const hk = ["admin", "supervisor", "reception", "housekeeping"].includes(role);
   const front = can("hotel_money");
   const tabs = role === "housekeeping" ? ["housekeeping"] : [
     ...(can("hotel_desk") ? ["today"] : []), ...(can("hotel_rooms") ? ["rooms"] : []), ...(can("hotel_desk") ? ["calendar", "reservations"] : []),
     ...(hk && can("housekeeping") ? ["housekeeping"] : []), ...(can("hotel_rooms") ? ["history"] : []), ...(can("hotel_desk") ? ["guests"] : []),
     ...(can("sulimha_registers") ? ["registers"] : []), ...(can("hotel_setup", "edit") ? ["settings"] : []), ...(can("usd_rate") ? ["fx"] : [])];
-  const [tab, setTab] = useState(tabs[0]);
+  // the tab lives in the address (/hotel?tab=rooms): it survives a reload, the browser's Back, and a return from a folio; a tab
+  // this role cannot see falls back to its first tab
+  const [, navigate] = useLocation();
+  const asked = new URLSearchParams(useSearch()).get("tab");
+  const tab = asked && tabs.includes(asked) ? asked : tabs[0];
+  const known = role === "admin" || role === "housekeeping" || !!access; // the role's access has loaded
+  useEffect(() => { if (known && tab && asked !== tab) navigate(`/hotel?tab=${tab}`, { replace: true }); }, [known, asked, tab]);
+  const setTab = (t: string) => { if (t !== tab) navigate(`/hotel?tab=${t}`); };
   const [openRes, setOpenRes] = useState<number | null>(null);
   const [newRes, setNewRes] = useState<{ tableId?: number; arrival?: string } | null>(null);
   const [folio, setFolio] = useState<number | null>(null);
@@ -336,6 +344,7 @@ function NewReservation({ preset, role, onClose, onSaved }: { preset: { tableId?
 
 function ReservationDialog({ id, role, onClose, onChanged, onFolio }: { id: number; role: string; onClose: () => void; onChanged: () => void; onFolio?: (id: number) => void }) {
   const { toast } = useToast();
+  const { user } = useAuth();
   const [r, setR] = useState<any>(null);
   const [mode, setMode] = useState<"" | "dates" | "move" | "edit">("");
   const [form, setForm] = useState<any>({});
@@ -364,7 +373,7 @@ function ReservationDialog({ id, role, onClose, onChanged, onFolio }: { id: numb
         <div className="space-y-3 text-sm">
           <div className="flex flex-wrap gap-2 items-center"><Badge variant={r.status === "checked_in" ? "default" : "secondary"}>{RES_STATUS[r.status]}</Badge><span>Room <strong>{r.room}</strong></span><span>{shortDay(r.arrival)} → {shortDay(r.departure)} ({r.nights.length} night{r.nights.length === 1 ? "" : "s"})</span></div>
           <PlatformPanel r={r} canAct={canAct} onChanged={async () => { await load(); onChanged(); }} />
-          <RequestsPanel r={r} canAct={canAct} onChanged={onChanged} />
+          <RequestsPanel r={r} canAct={canAct} onChanged={onChanged} user={user?.username} />
           <div className="grid grid-cols-2 gap-x-4 gap-y-1">
             <span className="text-muted-foreground">Guests</span><span>{r.adults} adult{r.adults === 1 ? "" : "s"}{r.children ? `, ${r.children} child${r.children === 1 ? "" : "ren"}` : ""}{r.extraBed ? " + extra bed" : ""}</span>
             <span className="text-muted-foreground">Phone</span><span>{r.guestPhone ?? "—"}</span>
