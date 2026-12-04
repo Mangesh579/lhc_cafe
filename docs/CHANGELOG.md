@@ -3468,6 +3468,24 @@ Branch access-gaps. Owner, 2026-12-03: 036 has run; add ready-made bundles that 
 - The owner ran 037_ready_bundles.sql on the server (2026-12-03) and merged access-gaps to main (562ff13).
 - CLAUDE.md: 037 added to the migrations run. HANDOFF.md: moved from "Not yet applied" to the applied list; nothing is waiting.
 
+## 2026-12-04 (av): requests where staff work; the Hotel tab in the address (no migration)
+Owner, 2026-12-04.
+- **Requests panel** (open requests, Add request, Delivered or Cancel, the room note) is now on:
+  - each in-house guest's card on Hotel > Rooms (compact: open requests shown, earlier ones folded);
+  - the guest folio page (/stays/:id);
+  - the booking pop-up, as before.
+- **Cleaning:** a request type of its own next to room service, charge and amenity. It is kept as an amenity whose item is "Cleaning" (migration 039's kinds are fixed; no migration), so it follows the amenity rule:
+  - the occupied room goes Dirty, logged as "cleaning request #N (note)";
+  - it shows on the housekeeping list with its note;
+  - once housekeeping marks the room Ready, it goes back to Occupied.
+- **"Request cleaning":** one click on an occupied room (card, folio page, pop-up). Reception, supervisor and admin may use it (hotel desk, edit); the accountant and housekeeping may not. Audited like every request. An occupied room's card shows Dirty or Cleaning beside Occupied.
+- **Hotel tab in the address:**
+  - /hotel?tab=rooms; a reload, the browser's Back and Forward, and links all keep the tab;
+  - a tab the role cannot see, or an unknown one, falls back to the role's first tab (the address is corrected).
+- **Folio links:** the folio carries ?from=rooms|history|guests, and its "← Hotel" link returns to that tab; the browser's Back does too. The Owner page's Rooms tile opens /hotel?tab=rooms.
+- Also: the folio page's guest badge no longer sits inside a paragraph (a React warning).
+- Tests: hotelService.test.ts +2 (cleaning: Dirty with reason and note, housekeeping list, back to Occupied, audit; who may ask). Browser check on the local copy, 16 steps all passing (open Rooms, open a folio, Back → Rooms, "← Hotel" → Rooms, Back between tabs, reload, unknown tab, phone width, housekeeping's fallback and list): scripts/e2e/requests-nav.js, screenshots and results in docs/screenshots/requests-2026-12-04/. 893 passed, 2 skipped.
+
 ## 2026-12-03 (au): sheet import checked against the real sheet (no migration)
 Owner, 2026-12-03.
 - **Platform column:** the platform is "Reservation platform". The "Booking.com" header (column B) is one of the TRUE/FALSE tick boxes B to H and no longer matches the platform.

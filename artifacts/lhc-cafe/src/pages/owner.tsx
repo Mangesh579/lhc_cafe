@@ -116,7 +116,7 @@ export default function Owner() {
           <Row l="Batches running" v={s.school.batchesRunning} /><Row l="Starting this week" v={s.school.batchesStarting} />
         </Tile>}
 
-        {s.rooms?.error ? failed("Rooms") : s.rooms && <Tile title="Rooms" to="/hotel">
+        {s.rooms?.error ? failed("Rooms") : s.rooms && <Tile title="Rooms" to="/hotel?tab=rooms">
           <p className="text-2xl font-bold tabular-nums">{s.rooms.open} <span className="text-base font-normal text-muted-foreground">stays open</span></p>
           <Row l="Check-ins today" v={s.rooms.checkIns} /><Row l="Check-outs today" v={s.rooms.checkOuts} /><Row l="Breakfasts expected" v={s.rooms.breakfastsExpected} />
         </Tile>}

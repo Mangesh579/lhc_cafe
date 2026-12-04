@@ -19,6 +19,9 @@ async function call(path: string, method = "GET", body?: unknown) {
   return data;
 }
 export const KIND_LABEL: Record<string, string> = { room_service: "Room service (café)", charge: "Hotel charge", amenity: "Amenity" };
+// a cleaning request is kept as an amenity whose item is "Cleaning" (owner, 2026-12-04; no migration)
+const isCleaning = (s: any) => s.kind === "amenity" && s.item === "Cleaning";
+export const kindLabel = (s: any) => (isCleaning(s) ? "Cleaning" : KIND_LABEL[s.kind]);
 const when = (t: string | null) => (t ? new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
 const qty = (n: number) => (n === 1 ? "" : `${n} × `);
 
@@ -49,7 +52,7 @@ function RequestLine({ s, canAct, onChanged, showRoom }: { s: any; canAct: boole
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 py-2 border-b last:border-0">
       <div className="min-w-0">
-        <div className="font-medium">{showRoom ? `${s.room} · ` : ""}{qty(s.quantity)}{s.item} <Badge variant="secondary" className="ml-1">{KIND_LABEL[s.kind]}</Badge>{s.status !== "requested" && <Badge variant="outline" className="ml-1">{s.status}</Badge>}</div>
+        <div className="font-medium">{showRoom ? `${s.room} · ` : ""}{isCleaning(s) ? "Room cleaning" : `${qty(s.quantity)}${s.item}`} <Badge variant="secondary" className="ml-1">{kindLabel(s)}</Badge>{s.status !== "requested" && <Badge variant="outline" className="ml-1">{s.status}</Badge>}</div>
         <p className="text-xs text-muted-foreground">Asked by {s.requestedBy} · {when(s.createdAt)}{s.note ? ` · ${s.note}` : ""}{s.cancelReason ? ` · cancelled: ${s.cancelReason}` : ""}{s.orderId ? ` · café order #${s.orderId}` : ""}</p>
       </div>
       {canAct && s.status === "requested" && <div className="flex gap-1.5">
@@ -86,7 +89,7 @@ export function ServiceHousekeeping({ amenities, roomNotes }: { amenities: any[]
     <Card className="border-sky-300"><CardContent className="p-4 space-y-2">
       {amenities.length > 0 && <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1">Guest requests <span className="text-foreground">{amenities.length}</span></p>
-        <ul className="text-sm space-y-1">{amenities.map(a => <li key={a.id}><strong>{a.room}</strong>: {qty(a.quantity)}{a.item}{a.note ? ` (${a.note})` : ""} <span className="text-xs text-muted-foreground">· {when(a.createdAt)}</span></li>)}</ul>
+        <ul className="text-sm space-y-1">{amenities.map(a => <li key={a.id}><strong>{a.room}</strong>: {isCleaning(a) ? "Cleaning" : `${qty(a.quantity)}${a.item}`}{a.note ? ` (${a.note})` : ""} <span className="text-xs text-muted-foreground">· {when(a.createdAt)}</span></li>)}</ul>
       </div>}
       {roomNotes.length > 0 && <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1">Room notes</p>
@@ -97,12 +100,15 @@ export function ServiceHousekeeping({ amenities, roomNotes }: { amenities: any[]
 }
 
 // In the booking: the room note, the requests, and a new request (a guest in house)
-export function RequestsPanel({ r, canAct, onChanged }: { r: any; canAct: boolean; onChanged: () => void }) {
+// The booking's room note and requests. Used in the booking pop-up, on each in-house room card (Hotel > Rooms; compact: only open
+// requests, the rest folded) and on the guest folio page. "Request cleaning" is one click on an occupied room.
+export function RequestsPanel({ r, canAct, onChanged, compact = false, user }: { r: any; canAct: boolean; onChanged: () => void; compact?: boolean; user?: string }) {
   const { toast } = useToast();
   const [d, setD] = useState<any>(null);
   const [items, setItems] = useState<any[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const [form, setForm] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
   const load = useCallback(() => call(`/hotel/reservations/${r.id}/requests`).then(x => { setD(x); setNote(null); }).catch(() => setD(null)), [r.id]);
   useEffect(() => { load(); }, [load]);
   if (!d || !["confirmed", "checked_in"].includes(r.status)) return null;
@@ -112,41 +118,54 @@ export function RequestsPanel({ r, canAct, onChanged }: { r: any; canAct: boolea
     catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); }
   };
   const openForm = async () => {
-    setForm({ kind: "amenity", item: "", chargeItemId: "", quantity: "1", requestedBy: r.guestName ?? "", note: "" });
+    setForm({ kind: "cleaning", item: "", chargeItemId: "", quantity: "1", requestedBy: r.guestName ?? "", note: "" });
     if (!items.length) call("/hotel/charge-items").then(x => setItems((x ?? []).filter((i: any) => i.active))).catch(() => setItems([]));
   };
-  const add = async () => {
-    try { await call(`/hotel/reservations/${r.id}/requests`, "POST", { ...form, chargeItemId: form.kind === "charge" ? Number(form.chargeItemId) : undefined });
-      toast({ title: form.kind === "amenity" ? "Request saved; the room is now Dirty for housekeeping" : "Request saved" }); setForm(null); changed(); }
+  const add = async (body: any) => {
+    setBusy(true);
+    try { await call(`/hotel/reservations/${r.id}/requests`, "POST", { ...body, chargeItemId: body.kind === "charge" ? Number(body.chargeItemId) : undefined });
+      toast({ title: ["amenity", "cleaning"].includes(body.kind) ? "Request saved; the room is now Dirty for housekeeping" : "Request saved" }); setForm(null); changed(); }
     catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); }
+    finally { setBusy(false); }
   };
+  const open = d.requests.filter((x: any) => x.status === "requested");
+  const done = d.requests.filter((x: any) => x.status !== "requested");
+  const inHouse = r.status === "checked_in";
   return (
-    <div className="rounded-md border p-3 space-y-2">
-      <p className="font-semibold">Room note and guest requests</p>
+    <div className={`rounded-md border ${compact ? "p-2" : "p-3"} space-y-2 text-sm`}>
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <p className="font-semibold">{compact ? `Requests${open.length ? ` (${open.length} open)` : ""}` : "Room note and guest requests"}</p>
+        {canAct && inHouse && <Button size="sm" variant="outline" className="h-8" disabled={busy} onClick={() => add({ kind: "cleaning", requestedBy: user ?? "reception" })}>Request cleaning</Button>}
+      </div>
       <div className="space-y-1">
-        <Label htmlFor={`rn-${r.id}`} className="text-xs">Room note (shown on Today and Housekeeping)</Label>
-        <div className="flex gap-2"><Input id={`rn-${r.id}`} disabled={!canAct} value={note ?? d.roomNote ?? ""} onChange={e => setNote(e.target.value)} placeholder="e.g. allergic to feather pillows" />
+        <Label htmlFor={`rn-${r.id}${compact ? "-c" : ""}`} className="text-xs">Room note (shown on Today and Housekeeping)</Label>
+        <div className="flex gap-2"><Input id={`rn-${r.id}${compact ? "-c" : ""}`} className="h-9" disabled={!canAct} value={note ?? d.roomNote ?? ""} onChange={e => setNote(e.target.value)} placeholder="e.g. allergic to feather pillows" />
           {canAct && note !== null && <Button size="sm" onClick={saveNote}>Save</Button>}</div>
       </div>
-      {d.requests.length > 0 ? d.requests.slice().reverse().map((s: any) => <RequestLine key={s.id} s={s} canAct={canAct} onChanged={changed} />) : <p className="text-xs text-muted-foreground">No requests yet.</p>}
-      {canAct && r.status === "checked_in" && !form && <Button size="sm" variant="outline" onClick={openForm}>New request</Button>}
+      {open.map((s: any) => <RequestLine key={s.id} s={s} canAct={canAct} onChanged={changed} />)}
+      {!open.length && <p className="text-xs text-muted-foreground">No open requests.</p>}
+      {done.length > 0 && (compact
+        ? <details><summary className="cursor-pointer text-xs text-muted-foreground">Earlier requests ({done.length})</summary>{done.slice().reverse().map((s: any) => <RequestLine key={s.id} s={s} canAct={false} onChanged={changed} />)}</details>
+        : done.slice().reverse().map((s: any) => <RequestLine key={s.id} s={s} canAct={false} onChanged={changed} />))}
+      {canAct && inHouse && !form && <Button size="sm" variant="outline" className="h-8" onClick={openForm}>Add request</Button>}
       {form && <div className="grid gap-2 rounded-md bg-muted/40 p-2">
         <select aria-label="Kind of request" className={SELECT} value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value })}>
-          <option value="amenity">Amenity (towels, extra bed, cleaning): the room goes Dirty</option>
+          <option value="cleaning">Cleaning: the room goes Dirty for housekeeping</option>
+          <option value="amenity">Amenity (towels, extra bed): the room goes Dirty</option>
           <option value="charge">Hotel charge (Sulimha's list): on the folio when delivered</option>
           <option value="room_service">Room service from the café menu (an LHC order charged to the room in POS)</option>
         </select>
         {form.kind === "charge"
           ? <select aria-label="Charge" className={SELECT} value={form.chargeItemId} onChange={e => setForm({ ...form, chargeItemId: e.target.value })}>
               <option value="">Choose the charge…</option>{items.map(i => <option key={i.id} value={i.id}>{i.name} · Rs {Number(i.amount).toFixed(2)}</option>)}</select>
-          : <Input aria-label="Item" value={form.item} onChange={e => setForm({ ...form, item: e.target.value })} placeholder={form.kind === "room_service" ? "e.g. 2 Cappuccino, 1 Club sandwich" : "e.g. Fresh towels"} />}
-        <div className="grid grid-cols-[6rem_1fr] gap-2">
-          <Input aria-label="Quantity" inputMode="decimal" value={form.quantity} onChange={e => setForm({ ...form, quantity: e.target.value })} />
+          : form.kind !== "cleaning" && <Input aria-label="Item" value={form.item} onChange={e => setForm({ ...form, item: e.target.value })} placeholder={form.kind === "room_service" ? "e.g. 2 Cappuccino, 1 Club sandwich" : "e.g. Fresh towels"} />}
+        <div className={form.kind === "cleaning" ? "" : "grid grid-cols-[6rem_1fr] gap-2"}>
+          {form.kind !== "cleaning" && <Input aria-label="Quantity" inputMode="decimal" value={form.quantity} onChange={e => setForm({ ...form, quantity: e.target.value })} />}
           <Input aria-label="Asked by" value={form.requestedBy} onChange={e => setForm({ ...form, requestedBy: e.target.value })} placeholder="Asked by" />
         </div>
-        <Input aria-label="Note" value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} placeholder="Note (optional)" />
+        <Input aria-label="Note" value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} placeholder={form.kind === "cleaning" ? "Note for housekeeping (e.g. after breakfast)" : "Note (optional)"} />
         {form.kind === "room_service" && <p className="text-xs text-muted-foreground">The café takes the order in POS and charges it to the room. It is LHC's sale: on the folio it is shown for information only, and Sulimha settles it with LHC.</p>}
-        <div className="flex gap-2"><Button size="sm" onClick={add}>Save request</Button><Button size="sm" variant="ghost" onClick={() => setForm(null)}>Cancel</Button></div>
+        <div className="flex gap-2"><Button size="sm" disabled={busy} onClick={() => add(form)}>Save request</Button><Button size="sm" variant="ghost" onClick={() => setForm(null)}>Cancel</Button></div>
       </div>}
     </div>
   );

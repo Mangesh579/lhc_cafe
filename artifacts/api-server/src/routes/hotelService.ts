@@ -2,7 +2,10 @@
 // - room_service: from the café menu. The café makes the order as an LHC sale charged to the room (POS, as today); here the
 //   request is tracked, and the order can be linked when delivered. It stays LHC's: on the folio it is information only.
 // - charge: one of Sulimha's charge items. On delivery it posts a folio line (needs Hotel: folio, payments and invoices, edit).
-// - amenity (towels, extra bed, cleaning): the room goes Dirty at once and the request shows on the housekeeping list.
+// - amenity (towels, extra bed): the room goes Dirty at once and the request shows on the housekeeping list.
+// - cleaning (owner, 2026-12-04): its own choice on screen, kept as an amenity whose item is "Cleaning" (migration 039's kinds
+//   are fixed; no migration), so it follows the amenity rule: Dirty with the reason and note, on the housekeeping list, and back to
+//   Occupied once housekeeping marks it clean.
 // A free-text room note is shown on Today and Housekeeping. Every step is in the booking's history and the audit log.
 import { Router } from "express";
 import type { Response } from "express";
@@ -18,6 +21,7 @@ import { audit } from "../lib/audit";
 
 const router = Router();
 const KINDS = ["room_service", "charge", "amenity"] as const;
+export const CLEANING = "Cleaning"; // a cleaning request: an amenity with this item
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
 const userOf = (req: AuthRequest) => req.user?.username ?? "user";
 const idOf = (raw: string | string[]) => parseInt(Array.isArray(raw) ? raw[0] : raw, 10);
@@ -56,8 +60,9 @@ router.get("/hotel/reservations/:id/requests", authenticate, async (req: AuthReq
 router.post("/hotel/reservations/:id/requests", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const b = req.body ?? {}, user = userOf(req);
   await run(res, async () => {
-    const kind = String(b.kind ?? "") as typeof KINDS[number];
-    if (!KINDS.includes(kind)) throw new HotelError(400, "Choose room service, a charge or an amenity.");
+    const asked = String(b.kind ?? "");
+    const kind = (asked === "cleaning" ? "amenity" : asked) as typeof KINDS[number];
+    if (!KINDS.includes(kind)) throw new HotelError(400, "Choose room service, a charge, an amenity or cleaning.");
     const quantity = b.quantity === undefined || b.quantity === "" ? 1 : r2(Number(b.quantity));
     if (!(quantity > 0 && quantity <= 100)) throw new HotelError(400, "Enter the quantity (1 to 100).");
     const requestedBy = clean(b.requestedBy, 80);
@@ -66,7 +71,7 @@ router.post("/hotel/reservations/:id/requests", authenticate, async (req: AuthRe
     const out = await db.transaction(async (tx) => {
       const r = await lockRes(tx, idOf(req.params.id));
       if (r.status !== "checked_in") throw new HotelError(400, "Requests are for a guest in house (checked in).");
-      let item = clean(b.item, 120), chargeItemId: number | null = null;
+      let item = asked === "cleaning" ? CLEANING : clean(b.item, 120), chargeItemId: number | null = null;
       if (kind === "charge") {
         const [ci] = await tx.select().from(hotelChargeItemsTable).where(eq(hotelChargeItemsTable.id, Number(b.chargeItemId)));
         if (!ci?.active) throw new HotelError(400, "Choose a charge from Sulimha's list.");
@@ -74,7 +79,7 @@ router.post("/hotel/reservations/:id/requests", authenticate, async (req: AuthRe
       }
       if (!item) throw new HotelError(400, kind === "room_service" ? "What did the guest order from the café menu?" : "What does the guest need?");
       const [row] = await tx.insert(hotelServiceRequestsTable).values({ reservationId: r.id, tableId: r.tableId, kind, item, quantity: String(quantity), chargeItemId, note, requestedBy, createdBy: user }).returning();
-      if (kind === "amenity") await setRoomStatus(tx, r.tableId, "dirty", user, `amenity request #${row.id}: ${item}${note ? ` (${note})` : ""}`, false, false);
+      if (kind === "amenity") await setRoomStatus(tx, r.tableId, "dirty", user, `${item === CLEANING ? "cleaning" : "amenity"} request #${row.id}${item === CLEANING ? "" : `: ${item}`}${note ? ` (${note})` : ""}`, false, false);
       await resEvent(tx, r.id, "service_requested", { requestId: row.id, kind, item, quantity, requestedBy, note }, user);
       return row;
     });

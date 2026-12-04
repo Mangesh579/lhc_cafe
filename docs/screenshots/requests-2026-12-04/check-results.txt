@@ -1,0 +1,16 @@
+PASS Rooms tab puts ?tab=rooms in the address (http://localhost:5173/hotel?tab=rooms)
+PASS the in-house card has the Requests panel
+PASS one-click cleaning: open request on the card
+PASS the card shows the room Dirty
+PASS the folio link carries from=rooms (http://localhost:5173/stays/3?from=rooms)
+PASS the folio page has the Requests panel
+PASS browser Back returns to Rooms (http://localhost:5173/hotel?tab=rooms | Rooms)
+PASS '← Hotel' returns to Rooms (http://localhost:5173/hotel?tab=rooms | Rooms)
+PASS Back between tabs: Calendar → Rooms (Rooms)
+PASS a reload keeps Rooms
+PASS an unknown tab falls back to the first tab (http://localhost:5173/hotel?tab=today)
+PASS phone: opens straight on Rooms
+PASS phone: no horizontal overflow
+PASS phone folio: no horizontal overflow
+PASS housekeeping: ?tab=rooms falls back to its own tab (http://localhost:5173/hotel?tab=housekeeping)
+PASS housekeeping sees the cleaning request

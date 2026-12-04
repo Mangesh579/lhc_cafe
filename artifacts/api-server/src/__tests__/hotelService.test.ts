@@ -186,3 +186,25 @@ describe("check-out with open requests", () => {
     expect((await api("rec", "POST", `/stays/${ci.body.stayId}/close`, {})).status).toBe(200);
   });
 });
+
+// Cleaning (owner, 2026-12-04): its own choice, kept as an amenity with the item "Cleaning" (no migration)
+describe("a cleaning request", () => {
+  it("marks the occupied room Dirty with the reason and note, is on the housekeeping list, and cleaned goes back to Occupied", async () => {
+    await ctx.client.exec(`UPDATE hotel_rooms SET status = 'occupied' WHERE table_id = ${room["103"]}`);
+    const r = await api("rec", "POST", `/hotel/reservations/${resIn}/requests`, { kind: "cleaning", requestedBy: "rec", note: "after breakfast" });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(r.body).toMatchObject({ kind: "amenity", item: "Cleaning", note: "after breakfast", status: "requested" });
+    expect(await status("103")).toBe("dirty");
+    const [log] = await q(`SELECT from_status, to_status, reason, user_name FROM hotel_room_status_log WHERE table_id = ${room["103"]} ORDER BY id DESC LIMIT 1`);
+    expect(log).toEqual({ from_status: "occupied", to_status: "dirty", reason: `cleaning request #${r.body.id} (after breakfast)`, user_name: "rec" });
+    expect((await api("hk", "GET", "/hotel/housekeeping")).body.amenities).toContainEqual(expect.objectContaining({ id: r.body.id, item: "Cleaning", note: "after breakfast", room: "103" }));
+    for (const to of ["cleaning", "cleaned", "ready"]) expect((await api("hk", "POST", `/hotel/rooms/${room["103"]}/status`, { to })).status).toBe(200);
+    expect(await status("103")).toBe("occupied");
+    expect((await q(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'hotel service requested' AND ref = 'hotel_service_requests#${r.body.id}'`))[0].n).toBe(1);
+  });
+  it("reception, the supervisor and the admin may ask; the accountant and housekeeping may not", async () => {
+    await ctx.client.exec(`UPDATE hotel_rooms SET status = 'occupied' WHERE table_id = ${room["103"]}`);
+    for (const who of ["sup", "admin"]) expect((await api(who, "POST", `/hotel/reservations/${resIn}/requests`, { kind: "cleaning", requestedBy: who })).status).toBe(201);
+    for (const who of ["acct", "hk"]) expect((await api(who, "POST", `/hotel/reservations/${resIn}/requests`, { kind: "cleaning", requestedBy: who })).status).toBe(403);
+  });
+});
