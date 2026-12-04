@@ -23,19 +23,22 @@ export async function expandUsage(inventoryItemId: number, quantity: number, tra
 // A menu item's recipe lines, with composite ingredients replaced by their basic ingredients.
 export async function expandRecipeLines(menuItemId: number) {
   const lines = await db.select().from(recipesTable).where(eq(recipesTable.menuItemId, menuItemId));
-  const merged = new Map<number, { inventoryItemId: number; quantityRequired: number; wasteQuantity: number }>();
-  const add = (id: number, qty: number, waste: number) => {
-    const cur = merged.get(id) ?? { inventoryItemId: id, quantityRequired: 0, wasteQuantity: 0 };
+  // componentQuantity: the part of quantityRequired that comes through a prepared item (a sauce or syrup made from other
+  // ingredients); the Stock Log types that part "recipe_component" (migration 042). The totals are as before.
+  const merged = new Map<number, { inventoryItemId: number; quantityRequired: number; wasteQuantity: number; componentQuantity: number }>();
+  const add = (id: number, qty: number, waste: number, viaComponent: boolean) => {
+    const cur = merged.get(id) ?? { inventoryItemId: id, quantityRequired: 0, wasteQuantity: 0, componentQuantity: 0 };
     cur.quantityRequired += qty;
     cur.wasteQuantity += waste;
+    if (viaComponent) cur.componentQuantity += qty;
     merged.set(id, cur);
   };
 
   for (const line of lines) {
     const qty = parseFloat(String(line.quantityRequired));
     const waste = parseFloat(String((line as any).wasteQuantity ?? 0));
-    for (const leaf of await expandUsage(line.inventoryItemId, qty)) add(leaf.inventoryItemId, leaf.quantity, 0);
-    if (waste > 0) for (const leaf of await expandUsage(line.inventoryItemId, waste)) add(leaf.inventoryItemId, 0, leaf.quantity);
+    for (const leaf of await expandUsage(line.inventoryItemId, qty)) add(leaf.inventoryItemId, leaf.quantity, 0, leaf.inventoryItemId !== line.inventoryItemId);
+    if (waste > 0) for (const leaf of await expandUsage(line.inventoryItemId, waste)) add(leaf.inventoryItemId, 0, leaf.quantity, false);
   }
   return Array.from(merged.values());
 }

@@ -30,7 +30,7 @@ export async function applyPrepWaste(
         stockAfter: String(stockAfter),
         reason: `${orderLabel} — prep waste`,
         menuItemId: item.menuItemId,
-        orderId,
+        orderId, movementType: "waste",
       });
 
       await db.insert(wasteLogsTable).values({

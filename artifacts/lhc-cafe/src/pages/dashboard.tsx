@@ -6,6 +6,7 @@ import { format } from "date-fns";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/auth";
 import StockRequestsCard from "@/components/StockRequestsCard";
+import { CountStatusCard } from "@/components/StockLedger";
 import ServerStatsCard from "@/components/ServerStatsCard";
 import ProfitTodayCard from "@/components/ProfitTodayCard";
 import ConnectionSpeedCard from "@/components/ConnectionSpeedCard";
@@ -73,6 +74,7 @@ export default function Dashboard() {
       </div>
 
       <StockRequestsCard />
+      <CountStatusCard />
       <ProfitTodayCard />
       <ConnectionSpeedCard />
 

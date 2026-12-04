@@ -11,6 +11,7 @@ import { claimOrderRequest, completeOrderRequest } from "../lib/idempotency";
 import { itemCostFields } from "../lib/costing";
 import { loyaltyCustomersTable as qrCustomersTable } from "@workspace/db";
 import { promoteGuest, loyaltyRewards } from "./loyalty";
+import { takeForSale, splitUse } from "../lib/stockMoves";
 import { expandRecipeLines } from "../lib/ingredientUsage";
 import { Resend } from "resend";
 import { signQrLoyalty, verifyQrLoyalty } from "../lib/auth";
@@ -424,22 +425,9 @@ router.post("/order", requireCafeWifi, publicOrderRateLimiter, async (req, res):
     for (const item of resolvedItems) {
       const recipes = await expandRecipeLines(item.menuItemId);
       for (const recipe of recipes) {
-        const needed = parseFloat(String(recipe.quantityRequired)) * item.quantity;
-        const [inv] = await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, recipe.inventoryItemId));
-        if (inv) {
-          const stockBefore = parseFloat(String(inv.currentStock));
-          const stockAfter = stockBefore - needed;
-          await db.update(inventoryItemsTable).set({ currentStock: String(stockAfter) }).where(eq(inventoryItemsTable.id, inv.id));
-          await db.insert(inventoryLogsTable).values({
-            inventoryItemId: inv.id,
-            changeAmount: String(-needed),
-            stockBefore: String(stockBefore),
-            stockAfter: String(stockAfter),
-            reason: `QR Order #${order.id}${kotNo > 1 ? ` · KOT ${kotNo}` : ""} (${table.name || `Table ${table.tableNumber}`})`,
-            menuItemId: item.menuItemId,
-            orderId: order.id,
-          });
-        }
+        // migration 042: the part used through a prepared item is its own Stock Log row (recipe_component)
+        const { direct, component } = splitUse(recipe, parseFloat(String(recipe.quantityRequired)) * item.quantity);
+        await takeForSale(db, recipe.inventoryItemId, direct, component, { reason: `QR Order #${order.id}${kotNo > 1 ? ` · KOT ${kotNo}` : ""} (${table.name || `Table ${table.tableNumber}`})`, menuItemId: item.menuItemId, orderId: order.id });
       }
     }
 

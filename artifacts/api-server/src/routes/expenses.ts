@@ -323,7 +323,7 @@ router.post("/expenses/:id/void", authenticate, requireAdminOrAccountant, async 
         await tx.update(inventoryItemsTable).set({ currentStock: String(after) }).where(eq(inventoryItemsTable.id, inv.id));
         await tx.insert(inventoryLogsTable).values({
           inventoryItemId: inv.id, changeAmount: String(-qty), stockBefore: String(before), stockAfter: String(after),
-          reason: `Purchase voided (expense #${id}): ${reason}`, changedBy: user,
+          reason: `Purchase voided (expense #${id}): ${reason}`, changedBy: user, movementType: "purchase_return",
         });
       }
     }

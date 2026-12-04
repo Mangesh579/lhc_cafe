@@ -1,4 +1,4 @@
-import { pgTable, text, serial, numeric, timestamp, integer } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, numeric, timestamp, integer, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -19,6 +19,9 @@ export const inventoryItemsTable = pgTable("inventory_items", {
   lastPurchaseQty: numeric("last_purchase_qty", { precision: 12, scale: 4 }),
   lastPurchaseDate: text("last_purchase_date"),
   lastSupplier: text("last_supplier"),
+  // migration 042: stock counts. Empty tolerance = the default (15 for grams and ml, 0 otherwise); count_weekly = on the weekly list
+  countTolerance: numeric("count_tolerance", { precision: 12, scale: 4 }),
+  countWeekly: boolean("count_weekly").notNull().default(false),
 });
 
 export const inventoryLogsTable = pgTable("inventory_logs", {
@@ -35,6 +38,38 @@ export const inventoryLogsTable = pgTable("inventory_logs", {
   kind: text("kind"),
   unitCost: numeric("unit_cost", { precision: 12, scale: 4 }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  // migration 042: what kind of movement (MOVEMENT_TYPES); every writer sets it (a test checks), the database defaults to 'other'
+  movementType: text("movement_type").notNull().default("other"),
+  countId: integer("count_id"),
+});
+export const MOVEMENT_TYPES = ["opening", "sale", "recipe_component", "sale_reversal", "purchase", "purchase_return", "waste", "adjustment", "count", "other"] as const;
+export type MovementType = typeof MOVEMENT_TYPES[number];
+
+// Migration 042: one row per stock count (blind: the counter types the amount without seeing the system figure).
+// status: applied (stock set at once) | pending (held for the admin: a difference over 50% of the system amount or over Rs 5,000)
+// | approved | rejected. outside = the difference is beyond the ingredient's tolerance (red until the admin reviews it).
+export const stockCountsTable = pgTable("stock_counts", {
+  id: serial("id").primaryKey(),
+  inventoryItemId: integer("inventory_item_id").notNull(),
+  counted: numeric("counted", { precision: 12, scale: 4 }).notNull(),
+  systemStock: numeric("system_stock", { precision: 12, scale: 4 }).notNull(),
+  difference: numeric("difference", { precision: 12, scale: 4 }).notNull(),
+  unitCost: numeric("unit_cost", { precision: 12, scale: 4 }),
+  value: numeric("value", { precision: 12, scale: 2 }),
+  tolerance: numeric("tolerance", { precision: 12, scale: 4 }).notNull(),
+  outside: boolean("outside").notNull(),
+  status: text("status").notNull(),
+  holdReason: text("hold_reason"),
+  note: text("note"),
+  countedBy: text("counted_by").notNull(),
+  countedAt: timestamp("counted_at").notNull().defaultNow(),
+  logId: integer("log_id"),
+  decidedBy: text("decided_by"),
+  decidedAt: timestamp("decided_at"),
+  decisionReason: text("decision_reason"),
+  reviewedBy: text("reviewed_by"),
+  reviewedAt: timestamp("reviewed_at"),
+  reviewReason: text("review_reason"),
 });
 
 export const insertInventoryItemSchema = createInsertSchema(inventoryItemsTable).omit({ id: true, createdAt: true, updatedAt: true });
