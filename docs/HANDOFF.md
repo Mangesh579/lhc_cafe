@@ -317,7 +317,7 @@
 - 033_ird_pack.sql (recorded 2026-12-02, by the owner; IRD pack): bill_print_logs.copy_no (reprints numbered, insert-only trigger), orders.tax_invoice_kind (abbreviated or full), ledger_settings.abbreviated_invoice_limit (Rs 10,000), the insert-only audit_log.
 
 # Not yet applied on the server
-- **044_hotel_platform_settlements.sql** (hotel: paying later, platform settlements and commissions; approved by the owner 2026-12-06). Run after a backup, before deploy.sh. Not run on the server yet.
+- None. (044_hotel_platform_settlements.sql was run by the owner and deployed, recorded 2026-12-06.)
 
 # Known limits
 - **Hotel platform money (044, 2026-12-06):**
