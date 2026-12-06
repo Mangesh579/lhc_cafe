@@ -2,6 +2,7 @@ import { db, invoiceSequencesTable, voucherSequencesTable } from "@workspace/db"
 import { sql } from "drizzle-orm";
 import { nepalDay } from "./ledgerData";
 import { createRequire } from "node:module";
+import { BS_MONTHS, makeBs } from "./bsCore";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Exec = Tx | typeof db;
@@ -47,27 +48,17 @@ export async function nextVoucherNumber(ex: Exec, voucherType: string, defaultPr
   return `${row.prefix}-${fy}-${String(row.lastNumber).padStart(5, "0")}`;
 }
 
-const BS_MONTHS = ["Baisakh", "Jestha", "Asar", "Shrawan", "Bhadra", "Ashwin", "Kartik", "Mangsir", "Poush", "Magh", "Falgun", "Chaitra"];
+let bsHelpers: ReturnType<typeof makeBs> | null = null;
+const bs = () => (bsHelpers ??= makeBs(nepaliDateClass()));
 
-// A Nepal calendar day (YYYY-MM-DD, AD) in BS, e.g. 2026-12-16 -> "1 Poush 2083"
-export function bsLabel(day: string): string {
-  const [y, m, d] = day.split("-").map(Number);
-  const bs = new (nepaliDateClass())(new Date(y, m - 1, d, 12, 0, 0));
-  return `${bs.getDate()} ${BS_MONTHS[bs.getMonth()]} ${bs.getYear()}`;
-}
+// A Nepal calendar day (YYYY-MM-DD, AD) in BS, e.g. 2026-12-16 -> "1 Poush 2083" (lib/bsCore.ts, shared with the web app)
+export function bsLabel(day: string): string { return bs().label(day); }
 
 // A BS date (month 1 = Baisakh) as the AD day, YYYY-MM-DD
-export function adOfBs(year: number, month: number, day: number): string {
-  const j: Date = new (nepaliDateClass())(year, month - 1, day).toJsDate();
-  return `${j.getFullYear()}-${String(j.getMonth() + 1).padStart(2, "0")}-${String(j.getDate()).padStart(2, "0")}`;
-}
+export function adOfBs(year: number, month: number, day: number): string { return bs().adOf(year, month, day); }
 
 // The BS year and month (1 = Baisakh) of a Nepal day, and a BS month's first and last AD day
-export function bsYearMonthOf(day: string): { year: number; month: number } {
-  const [y, m, d] = day.split("-").map(Number);
-  const bs = new (nepaliDateClass())(new Date(y, m - 1, d, 12, 0, 0));
-  return { year: bs.getYear(), month: bs.getMonth() + 1 };
-}
+export function bsYearMonthOf(day: string): { year: number; month: number } { const p = bs().parts(day); return { year: p.year, month: p.month }; }
 export function bsMonthRange(year: number, month: number): { fromDay: string; toDay: string; label: string } {
   const next = month === 12 ? { y: year + 1, m: 1 } : { y: year, m: month + 1 };
   const fromDay = adOfBs(year, month, 1);

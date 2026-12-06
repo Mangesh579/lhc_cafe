@@ -12,7 +12,8 @@ const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
 const dayOf = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v)).slice(0, 10);
 const rows = async (q: SQL): Promise<any[]> => ((await db.execute(q)) as any).rows;
 const keyDay = (k: number) => `${String(k).slice(0, 4)}-${String(k).slice(4, 6)}-${String(k).slice(6, 8)}`;
-const at = (v: unknown) => v ? new Date(v as any).toISOString().slice(0, 16).replace("T", " ") + " UTC" : null;
+// a moment in Nepal time (UTC+5:45), as people read it
+const at = (v: unknown) => v ? new Date(new Date(v as any).getTime() + 345 * 60000).toISOString().slice(0, 16).replace("T", " ") + " Nepal time" : null;
 
 // Every source_type the posting rules use, and where its document lives. A test checks this covers them all.
 export const SOURCE_LINKS: Record<string, { page: string; label: string; path: (id: number) => string }> = {

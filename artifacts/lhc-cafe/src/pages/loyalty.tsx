@@ -1,3 +1,4 @@
+import { nepalWall } from "@/lib/bsDate";
 import { useState } from "react";
 import { useAccess } from "@/lib/access";
 import { useListLoyaltyCustomers, useRegisterLoyaltyCustomer, getListLoyaltyCustomersQueryKey } from "@workspace/api-client-react";
@@ -312,7 +313,7 @@ export default function Loyalty() {
                     </div>
                   </td>
                   <td className="px-6 py-4 text-muted-foreground">
-                    {customer.createdAt ? format(new Date(customer.createdAt), 'MMM yyyy') : '-'}
+                    {customer.createdAt ? format(nepalWall(customer.createdAt), 'MMM yyyy') : '-'}
                   </td>
                   <td className="px-6 py-4 text-right">
                     {isAdmin && (
@@ -377,7 +378,7 @@ export default function Loyalty() {
                       <tr><td colSpan={5} className="px-5 py-8 text-center text-muted-foreground">No point adjustments yet.</td></tr>
                     ) : globalPointLogs.map((log: any) => (
                       <tr key={log.id} className="hover:bg-muted/20">
-                        <td className="px-5 py-3 text-xs text-muted-foreground">{format(new Date(log.createdAt), 'MMM d, h:mm a')}</td>
+                        <td className="px-5 py-3 text-xs text-muted-foreground">{format(nepalWall(log.createdAt), 'MMM d, h:mm a')}</td>
                         <td className="px-5 py-3 font-medium">{log.customerName}</td>
                         <td className="px-5 py-3">
                           <span className={log.pointsChange >= 0 ? "text-green-600 font-semibold" : "text-red-600 font-semibold"}>
@@ -408,7 +409,7 @@ export default function Loyalty() {
                       <tr><td colSpan={5} className="px-5 py-8 text-center text-muted-foreground">No redemptions yet.</td></tr>
                     ) : globalRedemptionLogs.map((log: any) => (
                       <tr key={log.id} className="hover:bg-muted/20">
-                        <td className="px-5 py-3 text-xs text-muted-foreground">{format(new Date(log.redeemedAt), 'MMM d, h:mm a')}</td>
+                        <td className="px-5 py-3 text-xs text-muted-foreground">{format(nepalWall(log.redeemedAt), 'MMM d, h:mm a')}</td>
                         <td className="px-5 py-3 font-medium">{log.customerName}</td>
                         <td className="px-5 py-3">Level {log.level}</td>
                         <td className="px-5 py-3 text-muted-foreground">Loop {log.loopNumber}</td>
@@ -508,7 +509,7 @@ export default function Loyalty() {
                   {historyData.orders.map(order => (
                     <div key={order.id} className="border rounded-lg p-3">
                       <div className="flex justify-between text-sm mb-1">
-                        <span className="text-muted-foreground">#{order.id} · {format(new Date(order.createdAt), "MMM d, yyyy h:mm a")}</span>
+                        <span className="text-muted-foreground">#{order.id} · {format(nepalWall(order.createdAt), "MMM d, yyyy h:mm a")}</span>
                         <span className="font-bold text-primary">Rs. {parseFloat(order.totalAmount).toFixed(0)}</span>
                       </div>
                       <p className="text-xs text-muted-foreground">
@@ -560,7 +561,7 @@ export default function Loyalty() {
                       </span>
                       <span className="text-muted-foreground ml-1.5">{log.reason}</span>
                     </div>
-                    <span className="text-muted-foreground whitespace-nowrap">{format(new Date(log.createdAt), "MMM d, h:mm a")}</span>
+                    <span className="text-muted-foreground whitespace-nowrap">{format(nepalWall(log.createdAt), "MMM d, h:mm a")}</span>
                   </div>
                 ))}
               </div>

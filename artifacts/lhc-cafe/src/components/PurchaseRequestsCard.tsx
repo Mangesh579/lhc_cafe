@@ -53,7 +53,7 @@ export default function PurchaseRequestsCard() {
             {b.billVat ? <p>VAT on the bill: {rs(b.billVat)}</p> : null}
             <p className="font-semibold">Total {rs(open.total)}</p>
             {b.notes && <p className="text-muted-foreground">Note: {b.notes}</p>}
-            <p className="text-xs text-muted-foreground">Entered by {open.submittedBy} on {new Date(open.submittedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}. Check it against the paper bill. Approving posts it now: stock, the supplier's balance and costs change.</p>
+            <p className="text-xs text-muted-foreground">Entered by {open.submittedBy} on {new Date(open.submittedAt).toLocaleString("en-GB", { timeZone: "Asia/Kathmandu", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}. Check it against the paper bill. Approving posts it now: stock, the supplier's balance and costs change.</p>
           </div>}
           <DialogFooter><Button variant="outline" onClick={() => reject(open)}>Reject</Button><Button disabled={busy} onClick={() => approve(open)}>{busy ? "Approving…" : "Approve"}</Button></DialogFooter>
         </DialogContent>

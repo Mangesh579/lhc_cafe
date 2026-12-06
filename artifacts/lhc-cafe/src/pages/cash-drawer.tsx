@@ -11,7 +11,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { format, addDays } from "date-fns";
 import { DIRECT_CATEGORIES, INDIRECT_CATEGORIES, apiJson } from "@/lib/expenseApi";
 import { printPettyCashVoucher } from "@/lib/pettyCash";
-import { bsDay } from "@/lib/bsDate";
+import { bsDay, nepalWall } from "@/lib/bsDate";
 
 const money = (n: number) => `Rs. ${(Math.round(n * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
@@ -27,7 +27,7 @@ export default function CashDrawer() {
   const { toast } = useToast();
   const role = user?.role as string | undefined;
   const allowed = useAccess().can("cash_drawer"); // page access: the role's bundles
-  const [date, setDate] = useState(format(new Date(), "yyyy-MM-dd"));
+  const [date, setDate] = useState(format(nepalWall(), "yyyy-MM-dd"));
   const [d, setD] = useState<any | null>(null);
   const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -200,7 +200,7 @@ export default function CashDrawer() {
               <table className="w-full text-sm">
                 <tbody className="divide-y">
                   {d.cashSales.map((s: any) => (
-                    <tr key={s.id}><td className="px-4 py-1.5">#{s.id}{s.invoice ? ` · ${s.invoice}` : ""}{s.split ? <span className="ml-1.5 text-xs text-muted-foreground">(cash part of a split bill)</span> : null}</td><td className="px-4 py-1.5 text-muted-foreground">{format(new Date(s.at), "h:mm a")}</td><td className="px-4 py-1.5 text-right">{money(s.amount)}</td></tr>
+                    <tr key={s.id}><td className="px-4 py-1.5">#{s.id}{s.invoice ? ` · ${s.invoice}` : ""}{s.split ? <span className="ml-1.5 text-xs text-muted-foreground">(cash part of a split bill)</span> : null}</td><td className="px-4 py-1.5 text-muted-foreground">{format(nepalWall(s.at), "h:mm a")}</td><td className="px-4 py-1.5 text-right">{money(s.amount)}</td></tr>
                   ))}
                   {d.cashSales.length === 0 && <tr><td className="px-4 py-4 text-muted-foreground">No cash sales yet.</td></tr>}
                 </tbody>

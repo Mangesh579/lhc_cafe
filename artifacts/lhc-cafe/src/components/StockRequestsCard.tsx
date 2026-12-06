@@ -1,3 +1,4 @@
+import { nepalWall } from "@/lib/bsDate";
 import { useEffect, useState, useCallback } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -73,7 +74,7 @@ export default function StockRequestsCard() {
                     {" · "}stock {now.toFixed(1)} → {(now + q).toFixed(1)} {r.unit}
                     {now + q < 0 && <span className="text-red-600 font-semibold"> · goes below zero</span>}
                   </p>
-                  <p className="text-xs text-muted-foreground">{r.requestedBy} · {format(new Date(r.requestedAt), "MMM d, h:mm a")}</p>
+                  <p className="text-xs text-muted-foreground">{r.requestedBy} · {format(nepalWall(r.requestedAt), "MMM d, h:mm a")}</p>
                   <p className="text-xs mt-1">{r.reason}</p>
                 </div>
                 <div className="flex gap-2">

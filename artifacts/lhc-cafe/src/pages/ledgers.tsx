@@ -1,3 +1,4 @@
+import { nepalWall } from "@/lib/bsDate";
 import { useState, useEffect, useCallback } from "react";
 import { useAccess } from "@/lib/access";
 import { Card, CardContent } from "@/components/ui/card";
@@ -28,7 +29,7 @@ export default function Ledgers() {
   const role = user?.role as string | undefined;
   const allowed = useAccess().can("ledgers"); // page access: the role's bundles
   const [from, setFrom] = useState(format(addDays(new Date(), -29), "yyyy-MM-dd"));
-  const [to, setTo] = useState(format(new Date(), "yyyy-MM-dd"));
+  const [to, setTo] = useState(format(nepalWall(), "yyyy-MM-dd"));
   const [mode, setMode] = useState("cash");
   const [coll, setColl] = useState<any | null>(null);
   const [led, setLed] = useState<any | null>(null);
@@ -63,7 +64,7 @@ export default function Ledgers() {
 
   const exportLedger = () => {
     if (!led) return;
-    const rows = led.entries.map((e: any) => ({ Date: e.day, Time: e.time ? format(new Date(e.time), "h:mm a") : "", Type: e.type, Reference: e.ref, Description: e.description, In: e.inAmt || "", Out: e.outAmt || "", Balance: e.balance }));
+    const rows = led.entries.map((e: any) => ({ Date: e.day, Time: e.time ? format(nepalWall(e.time), "h:mm a") : "", Type: e.type, Reference: e.ref, Description: e.description, In: e.inAmt || "", Out: e.outAmt || "", Balance: e.balance }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), `${mode} ledger`);
     XLSX.writeFile(wb, `${mode}-ledger-${from}-to-${to}.xlsx`);
@@ -148,7 +149,7 @@ export default function Ledgers() {
                 {led?.entries.map((e: any, i: number) => (
                   <tr key={i} className={e.type === "opening" || e.type === "closing" ? "bg-muted/20 font-medium" : ""}>
                     <td className="px-4 py-1.5 whitespace-nowrap">{e.day}</td>
-                    <td className="px-3 py-1.5 text-muted-foreground whitespace-nowrap">{e.time ? format(new Date(e.time), "h:mm a") : ""}</td>
+                    <td className="px-3 py-1.5 text-muted-foreground whitespace-nowrap">{e.time ? format(nepalWall(e.time), "h:mm a") : ""}</td>
                     <td className="px-3 py-1.5">{e.ref}</td>
                     <td className="px-3 py-1.5">{e.description}</td>
                     <td className="px-3 py-1.5 text-right text-green-700">{e.inAmt ? money(e.inAmt) : ""}</td>

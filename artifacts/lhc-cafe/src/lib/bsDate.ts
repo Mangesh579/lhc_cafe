@@ -1,14 +1,24 @@
-// A YYYY-MM-DD day as a BS date ("6 Poush 2083"), for lists people read in BS (usability 2026-11-30)
+// BS dates and Nepal days for the web app: the same helper as the API (artifacts/api-server/src/lib/bsCore.ts), so both
+// show the same day and the same month names. A moment is turned into its Nepal day (UTC+5:45) before BS conversion,
+// whatever time zone the device is set to.
 import NepaliDate from "nepali-date-converter";
+import { BS_MONTHS, makeBs, nepalDayOf, nepalWall, addDaysTo } from "../../../api-server/src/lib/bsCore";
 
-const MONTHS = ["Baisakh", "Jestha", "Ashadh", "Shrawan", "Bhadra", "Ashwin", "Kartik", "Mangsir", "Poush", "Magh", "Falgun", "Chaitra"];
+const bs = makeBs(NepaliDate as any);
+export { BS_MONTHS, nepalWall };
 
-export function bsDay(day?: string | null): string {
+// Today's Nepal day, YYYY-MM-DD
+export const nepalToday = (): string => nepalDayOf();
+// The Nepal day of a moment (a server timestamp); a YYYY-MM-DD day is returned as it is
+export const nepalDay = (at: Date | string | number): string => nepalDayOf(at);
+export const addDays = addDaysTo;
+// BS parts (month 1 = Baisakh) of a day or a moment
+export const bsParts = bs.parts;
+// A BS date (month 1 = Baisakh) as its AD day
+export const adOfBs = bs.adOf;
+
+// A day or a moment as a BS date ("6 Poush 2083"); "" for nothing, the input itself if it cannot be read
+export function bsDay(day?: string | Date | null): string {
   if (!day) return "";
-  const [y, m, d] = String(day).slice(0, 10).split("-").map(Number);
-  if (!y || !m || !d) return String(day);
-  try {
-    const nd = new NepaliDate(new Date(y, m - 1, d)); // a local date: the day itself, whatever the time zone
-    return `${nd.getDate()} ${MONTHS[nd.getMonth()]} ${nd.getYear()}`;
-  } catch { return String(day); }
+  try { return bs.label(day instanceof Date ? day : String(day)); } catch { return String(day); }
 }

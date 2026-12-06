@@ -1,3 +1,4 @@
+import { nepalWall } from "@/lib/bsDate";
 import { useState, useEffect } from "react";
 import {
   useListMenuItems,
@@ -658,7 +659,7 @@ export default function Menu() {
                       <tr key={i.id}>
                         <td className="px-5 py-2"><div className="font-medium">{i.name}</div><div className="text-xs text-muted-foreground">{i.categoryName ?? "—"} · Rs. {parseFloat(String(i.price)).toFixed(0)}</div></td>
                         <td className="px-5 py-2">{i.replacedByName ?? "—"}</td>
-                        <td className="px-5 py-2 text-muted-foreground whitespace-nowrap">{format(new Date(i.retiredAt), "MMM d, yyyy")} by {i.retiredBy}</td>
+                        <td className="px-5 py-2 text-muted-foreground whitespace-nowrap">{format(nepalWall(i.retiredAt), "MMM d, yyyy")} by {i.retiredBy}</td>
                         <td className="px-5 py-2 text-muted-foreground">{i.retireReason}</td>
                         {isAdmin && <td className="px-5 py-2 text-right"><Button size="sm" variant="outline" onClick={() => bringBack(i)}>Bring back</Button></td>}
                       </tr>
@@ -730,7 +731,7 @@ export default function Menu() {
                     <tr><td colSpan={4} className="px-5 py-8 text-center text-muted-foreground">No changes recorded yet.</td></tr>
                   ) : changelog.map((log: any) => (
                     <tr key={log.id} className="hover:bg-muted/20">
-                      <td className="px-5 py-3 text-muted-foreground text-xs">{format(new Date(log.createdAt), 'MMM d, h:mm a')}</td>
+                      <td className="px-5 py-3 text-muted-foreground text-xs">{format(nepalWall(log.createdAt), 'MMM d, h:mm a')}</td>
                       <td className="px-5 py-3">
                         <span className={`font-medium capitalize ${actionColor[log.action] ?? ""}`}>{log.action.replace(/_/g, ' ')}</span>
                       </td>

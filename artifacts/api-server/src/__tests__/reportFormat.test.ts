@@ -46,7 +46,7 @@ describe("dates", () => {
     expect(bsWithAd(poush.fromDay)).toBe("1 Poush 2083 (16 Dec 2026)");
     expect(bsWithAd(poush.toDay)).toMatch(/^\d{2} Poush 2083 \(\d+ Jan 2027\)$/);
     const fy = fyRange(2083);
-    expect(bsWithAd(fy.to)).toMatch(/Asar 2084/); // the app spells Ashadh "Asar"
+    expect(bsWithAd(fy.to)).toMatch(/Ashadh 2084/); // one spelling for API and web (lib/bsCore.ts)
     expect(bsCompact(poush.fromDay)).toBe("2083-09-01");
     expect(bsCompact(fy.to)).toMatch(/^2084-03-3\d$/);
     expect(adLabel("2026-12-16")).toBe("16 Dec 2026");

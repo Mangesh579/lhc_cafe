@@ -2,6 +2,7 @@
 // Pure rules first (unit tested), then the helpers that run inside a route's transaction. No ledger row is written (H2b).
 // Room nights are read from hotel_room_nights; an invoice freezes them as lines. A night or charge is "invoiced" while an
 // invoice line for it still has an amount left after credit notes; a fully credited one goes back on the folio.
+import { nepalDayOf } from "./bsCore";
 import { hotelSettingsTable, hotelReservationsTable, hotelRoomNightsTable, hotelFolioLinesTable, hotelPaymentsTable, hotelInvoicesTable, hotelInvoiceLinesTable,
   hotelCreditNotesTable, hotelCreditNoteLinesTable, hotelPrintLogTable, hotelChannelsTable, loyaltyCustomersTable, cafeTablesTable, ordersTable } from "@workspace/db";
 import { and, eq, asc, inArray, sql } from "drizzle-orm";
@@ -173,7 +174,7 @@ export async function folioOf(ex: any, reservationId: number, opts: { nightsBefo
   const pendingNights = nights.filter((n: any) => !n.invoiced);
   const unpriced = pendingNights.filter((n: any) => n.rate == null).length;
   const usdPending = r2(pendingNights.filter((n: any) => n.rate != null && n.currency === "USD").reduce((t: number, n: any) => t + n.rate, 0));
-  const fx = usdPending ? await storedRate(opts.today ?? new Date().toISOString().slice(0, 10), "USD", ex) : null;
+  const fx = usdPending ? await storedRate(opts.today ?? nepalDayOf(), "USD", ex) : null;
   const pending = r2(pendingNights.filter((n: any) => n.rate != null && n.currency !== "USD").reduce((t: number, n: any) => t + n.rate, 0)
     + (fx ? usdToNpr(usdPending, fx.sell) : 0) + pendingLines.reduce((t: number, l: any) => t + l.amount, 0));
   const due = r2(invoicedOpen - paid);

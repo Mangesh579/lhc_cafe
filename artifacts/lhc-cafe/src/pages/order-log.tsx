@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import NepaliDate from "nepali-date-converter";
+import { bsDay, nepalDay, nepalToday, nepalWall, addDays } from "@/lib/bsDate";
 import { format } from "date-fns";
 import { ChevronDown, ChevronUp, User, Download } from "lucide-react";
 import * as XLSX from "xlsx";
@@ -20,22 +20,10 @@ import { useAuth } from "@/contexts/auth";
 import { useToast } from "@/hooks/use-toast";
 import { wrapReceipt } from "@/lib/kot";
 
-function toNepaliDate(dateStr: string): string {
-  try {
-    const nd = new NepaliDate(new Date(dateStr));
-    const months = ["Baisakh","Jestha","Ashadh","Shrawan","Bhadra","Ashwin","Kartik","Mangsir","Poush","Magh","Falgun","Chaitra"];
-    return `${nd.getDate()} ${months[nd.getMonth()]} ${nd.getYear()}`;
-  } catch { return dateStr; }
-}
-
+// A moment as its Nepal day in BS, and with the Nepal time (the shared helper: Nepal day first, then BS)
+function toNepaliDate(dateStr: string): string { return bsDay(dateStr); }
 function toNepaliDateTime(dateStr: string): string {
-  try {
-    const d = new Date(dateStr);
-    const nd = new NepaliDate(d);
-    const months = ["Baisakh","Jestha","Ashadh","Shrawan","Bhadra","Ashwin","Kartik","Mangsir","Poush","Magh","Falgun","Chaitra"];
-    const time = format(d, "h:mm a");
-    return `${nd.getDate()} ${months[nd.getMonth()]} ${nd.getYear()}, ${time}`;
-  } catch { return dateStr; }
+  try { return `${bsDay(dateStr)}, ${format(nepalWall(dateStr), "h:mm a")}`; } catch { return dateStr; }
 }
 
 // Credit notes (2026-11-27): what reduces this sale (item-wise and cancel notes, not a Wrong-customer move), and whether
@@ -240,7 +228,7 @@ export default function OrderLog() {
   const [dateFilter, setDateFilter] = useState("");
   // speed 2026-11-30: with no date chosen, the last 30 days (was the café's whole history on every visit); one click loads it all
   const [allHistory, setAllHistory] = useState(false);
-  const since30 = new Date(Date.now() + 345 * 60000 - 30 * 86400000).toISOString().slice(0, 10); // Nepal day, 30 days ago
+  const since30 = addDays(nepalToday(), -30); // Nepal day, 30 days ago
   const [exportFrom, setExportFrom] = useState("");
   const [exportTo, setExportTo] = useState("");
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
@@ -363,7 +351,7 @@ export default function OrderLog() {
     const headers = ["Order ID", "Date", "Table", "Staff", "Customer", "Status", "Payment", "Payment mode", "Credit outstanding", "Total", "Discount", "Credit notes", "Net after credit notes", "Note", ...(canSeeProfit ? ["Net Sales", "Ingredient Cost", "Operating Cost", "Overhead Share", "Total Cost", "Net Profit", "Costing"] : [])];
     const rows = ordersToExport.map(o => [
       o.id,
-      new Date((o as any).backdatedAt ?? o.createdAt).toLocaleString(),
+      new Date((o as any).backdatedAt ?? o.createdAt).toLocaleString("en-US", { timeZone: "Asia/Kathmandu" }),
       (o as any).accountBill ? `Account: ${(o as any).loyaltyCustomerName ?? ""}` : o.tableNumber ? ((o as any).tableName || `Table ${o.tableNumber}`) : "Takeaway",
       (o as any).createdBy ?? "",
       (o as any).loyaltyCustomerName ?? "",
@@ -382,7 +370,7 @@ export default function OrderLog() {
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    const rangeLabel = exportFrom || exportTo ? `${exportFrom || "start"}_to_${exportTo || "now"}` : new Date().toISOString().slice(0,10);
+    const rangeLabel = exportFrom || exportTo ? `${exportFrom || "start"}_to_${exportTo || "now"}` : nepalToday();
     a.href = url; a.download = `order-log-${rangeLabel}.csv`;
     a.click();
     URL.revokeObjectURL(url);
@@ -401,7 +389,7 @@ export default function OrderLog() {
     });
     const rows = ordersToExport.map(o => ({
       "Order ID": o.id,
-      "Date": new Date((o as any).backdatedAt ?? o.createdAt).toLocaleString(),
+      "Date": new Date((o as any).backdatedAt ?? o.createdAt).toLocaleString("en-US", { timeZone: "Asia/Kathmandu" }),
       "Table": (o as any).accountBill ? `Account: ${(o as any).loyaltyCustomerName ?? ""}` : o.tableNumber ? ((o as any).tableName || `Table ${o.tableNumber}`) : "Takeaway",
       "Staff": (o as any).createdBy ?? "",
       "Customer": (o as any).loyaltyCustomerName ?? "",
@@ -433,7 +421,7 @@ export default function OrderLog() {
           const opCost = i.opCost ? i.opCost.variable + i.opCost.fixed : null;
           itemRows.push({
             "Order ID": o.id,
-            "Date": new Date(o.backdatedAt ?? o.createdAt).toLocaleString(),
+            "Date": new Date(o.backdatedAt ?? o.createdAt).toLocaleString("en-US", { timeZone: "Asia/Kathmandu" }),
             "Item": i.menuItemName,
             "Qty": i.quantity,
             "Selling Price": price,
@@ -447,7 +435,7 @@ export default function OrderLog() {
       }
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(itemRows), "Items & Profit");
     }
-    const rangeLabel = exportFrom || exportTo ? `${exportFrom || "start"}_to_${exportTo || "now"}` : new Date().toISOString().slice(0,10);
+    const rangeLabel = exportFrom || exportTo ? `${exportFrom || "start"}_to_${exportTo || "now"}` : nepalToday();
     XLSX.writeFile(wb, `order-log-${rangeLabel}.xlsx`);
     setExportDialogOpen(false);
   };
@@ -470,7 +458,7 @@ export default function OrderLog() {
       head: [["ID", "Date", "Table", "Staff", "Customer", "Status", "Payment", "Total", "Discount", "Credit notes"]],
       body: ordersToExport.map(o => [
         o.id,
-        new Date((o as any).backdatedAt ?? o.createdAt).toLocaleDateString(),
+        nepalDay((o as any).backdatedAt ?? o.createdAt),
         (o as any).accountBill ? `Account: ${(o as any).loyaltyCustomerName ?? ""}` : o.tableNumber ? ((o as any).tableName || `Table ${o.tableNumber}`) : "Takeaway",
         (o as any).createdBy ?? "",
         (o as any).loyaltyCustomerName ?? "",
@@ -482,7 +470,7 @@ export default function OrderLog() {
       ]),
       styles: { fontSize: 8 },
     });
-    const rangeLabel = exportFrom || exportTo ? `${exportFrom || "start"}_to_${exportTo || "now"}` : new Date().toISOString().slice(0,10);
+    const rangeLabel = exportFrom || exportTo ? `${exportFrom || "start"}_to_${exportTo || "now"}` : nepalToday();
     if (canSeeProfit) {
       const y = ((doc as any).lastAutoTable?.finalY ?? 22) + 10;
       doc.setFontSize(12);
@@ -541,7 +529,7 @@ export default function OrderLog() {
           <p style="text-align:center;margin:6px 0;"><span style="display:inline-block;border:2px solid #000;padding:2px 12px;font-weight:bold;font-size:15px;">${(order as any).accountBill ? "ACCOUNT: " + ((order as any).loyaltyCustomerName ?? "") : order.tableNumber ? (order.tableName || `Table ${order.tableNumber}`) : "TAKEAWAY"}</span></p>
           <p>Order #${order.id}</p>
           ${(order as any).invoiceNumber ? `<p style="font-weight:bold;">Invoice No: ${(order as any).invoiceNumber}</p>` : ""}
-          <p>Printed ${new Date().toLocaleString()} (${copy.toLowerCase()})</p>
+          <p>Printed ${new Date().toLocaleString("en-US", { timeZone: "Asia/Kathmandu" })} (${copy.toLowerCase()})</p>
           <p style="font-weight:bold;">Issued To: ${(order as any).ncPersonName}</p>
           ${(order as any).ncReason ? `<p>Reason: ${(order as any).ncReason}</p>` : ""}
           <div style="border-top:1px dashed #999;border-bottom:1px dashed #999;padding:8px 0;margin:8px 0;">
@@ -566,7 +554,7 @@ export default function OrderLog() {
           <p style="text-align:center;margin:6px 0;"><span style="display:inline-block;border:2px solid #000;padding:2px 12px;font-weight:bold;font-size:15px;">${(order as any).accountBill ? "ACCOUNT: " + ((order as any).loyaltyCustomerName ?? "") : order.tableNumber ? (order.tableName || `Table ${order.tableNumber}`) : "TAKEAWAY"}</span></p>
           <p>Order #${order.id}</p>
           ${(order as any).invoiceNumber ? `<p style="font-weight:bold;">Invoice No: ${(order as any).invoiceNumber}</p>` : ""}
-          <p>Printed ${new Date().toLocaleString()} (${copy.toLowerCase()})</p>
+          <p>Printed ${new Date().toLocaleString("en-US", { timeZone: "Asia/Kathmandu" })} (${copy.toLowerCase()})</p>
           ${(order as any).otherPartyName ? `<p>Billed To: ${(order as any).otherPartyName}</p>` : ""}
           ${stayBillLines(order)}
           ${(order as any).otherPartyPan ? `<p>PAN: ${(order as any).otherPartyPan}</p>` : ""}
@@ -877,7 +865,7 @@ export default function OrderLog() {
                   <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">No bills reprinted yet.</td></tr>
                 ) : printLogs.map((log: any) => (
                   <tr key={log.id} className="hover:bg-muted/20">
-                    <td className="px-4 py-3 text-xs text-muted-foreground">{format(new Date(log.createdAt), 'MMM d, h:mm a')}</td>
+                    <td className="px-4 py-3 text-xs text-muted-foreground">{format(nepalWall(log.createdAt), 'MMM d, h:mm a')}</td>
                     <td className="px-4 py-3">#{log.orderId} · Rs. {parseFloat(log.orderTotal ?? "0").toFixed(0)}</td>
                     <td className="px-4 py-3 uppercase text-xs">{log.billType}</td>
                     <td className="px-4 py-3 text-xs whitespace-nowrap">{log.copyNo ? `Copy of original - ${log.copyNo}` : "—"}</td>
@@ -910,7 +898,7 @@ export default function OrderLog() {
                   <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">No corrections recorded yet.</td></tr>
                 ) : correctionLogs.map((c: any) => (
                   <tr key={c.id} className="hover:bg-muted/20">
-                    <td className="px-4 py-3 text-xs text-muted-foreground">{format(new Date(c.createdAt), 'MMM d, h:mm a')}</td>
+                    <td className="px-4 py-3 text-xs text-muted-foreground">{format(nepalWall(c.createdAt), 'MMM d, h:mm a')}</td>
                     <td className="px-4 py-3">#{c.originalOrderId}{c.invoiceNumber ? ` · ${c.invoiceNumber}` : ""}</td>
                     <td className="px-4 py-3 uppercase text-xs">{c.correctionType}</td>
                     <td className={`px-4 py-3 font-medium ${c.correctionType === "credit" ? "text-red-600" : "text-green-600"}`}>
@@ -958,7 +946,7 @@ export default function OrderLog() {
                   <p className="text-xs text-muted-foreground">
                     {useNepaliDate
                       ? toNepaliDateTime((order as any).backdatedAt ?? order.createdAt)
-                      : format(new Date((order as any).backdatedAt ?? order.createdAt), 'MMM d, h:mm a')}
+                      : format(nepalWall((order as any).backdatedAt ?? order.createdAt), 'MMM d, h:mm a')}
                     {(order as any).backdatedAt && <span className="ml-1.5 text-amber-600 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-xs">backdated</span>}
                   </p>
                   <p className="text-sm mt-1">
@@ -980,7 +968,7 @@ export default function OrderLog() {
             {expandedOrders.has(order.id) && (
               <div className="px-4 pb-4 border-t bg-muted/10 space-y-1 pt-3">
                 {order.paymentStatus === "paid" && (order as any).creditAmount > 0 && !(order as any).movedTo && (order as any).creditOutstanding > 0 && (
-                  <div className="pb-2"><InvoiceFixButtons compact invoice={{ orderId: order.id, invoiceNumber: (order as any).invoiceNumber, day: String((order as any).paidAt ?? order.createdAt).slice(0, 10), outstanding: (order as any).creditOutstanding, roomStayId: (order as any).stay?.stayId ?? null }} onDone={() => refetchOrders()} /></div>
+                  <div className="pb-2"><InvoiceFixButtons compact invoice={{ orderId: order.id, invoiceNumber: (order as any).invoiceNumber, day: nepalDay((order as any).paidAt ?? order.createdAt), outstanding: (order as any).creditOutstanding, roomStayId: (order as any).stay?.stayId ?? null }} onDone={() => refetchOrders()} /></div>
                 )}
                 {order.items?.map((item: any) => (
                     <div key={item.id} className="text-sm text-muted-foreground">
@@ -996,7 +984,7 @@ export default function OrderLog() {
                 {(order as any).kotCancellations?.length > 0 && (
                   <div className="space-y-0.5 mt-1">
                     {(order as any).kotCancellations.map((c: any) => (
-                      <p key={c.id} className="text-xs text-red-600">{c.kind === "item" ? `Removed from KOT #${c.kotNumber}` : `KOT #${c.kotNumber} cancelled`} by {c.cancelledBy} ({format(new Date(c.cancelledAt), 'MMM d, h:mm a')}): {c.itemsText} — Rs. {parseFloat(c.amount).toFixed(0)}{c.kind === "item" ? (c.wasMade ? " (made: waste)" : " (not made: stock back)") : ""}{c.reason ? ` — ${c.reason}` : ""}</p>
+                      <p key={c.id} className="text-xs text-red-600">{c.kind === "item" ? `Removed from KOT #${c.kotNumber}` : `KOT #${c.kotNumber} cancelled`} by {c.cancelledBy} ({format(nepalWall(c.cancelledAt), 'MMM d, h:mm a')}): {c.itemsText} — Rs. {parseFloat(c.amount).toFixed(0)}{c.kind === "item" ? (c.wasMade ? " (made: waste)" : " (not made: stock back)") : ""}{c.reason ? ` — ${c.reason}` : ""}</p>
                     ))}
                   </div>
                 )}
@@ -1066,7 +1054,7 @@ export default function OrderLog() {
                         <span className="text-muted-foreground">
                           {useNepaliDate
                             ? toNepaliDateTime((order as any).backdatedAt ?? order.createdAt)
-                            : format(new Date((order as any).backdatedAt ?? order.createdAt), 'MMM d, h:mm a')}
+                            : format(nepalWall((order as any).backdatedAt ?? order.createdAt), 'MMM d, h:mm a')}
                         </span>
                         {(order as any).backdatedAt && <span className="ml-1.5 text-amber-600 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-xs">backdated</span>}
                       </td>
@@ -1146,7 +1134,7 @@ export default function OrderLog() {
                             {(order as any).kotCancellations?.length > 0 && (
                               <div className="space-y-0.5 mt-1">
                                 {(order as any).kotCancellations.map((c: any) => (
-                                  <p key={c.id} className="text-xs text-red-600">{c.kind === "item" ? `Removed from KOT #${c.kotNumber}` : `KOT #${c.kotNumber} cancelled`} by {c.cancelledBy} ({format(new Date(c.cancelledAt), 'MMM d, h:mm a')}): {c.itemsText} — Rs. {parseFloat(c.amount).toFixed(0)}{c.kind === "item" ? (c.wasMade ? " (made: waste)" : " (not made: stock back)") : ""}{c.reason ? ` — ${c.reason}` : ""}</p>
+                                  <p key={c.id} className="text-xs text-red-600">{c.kind === "item" ? `Removed from KOT #${c.kotNumber}` : `KOT #${c.kotNumber} cancelled`} by {c.cancelledBy} ({format(nepalWall(c.cancelledAt), 'MMM d, h:mm a')}): {c.itemsText} — Rs. {parseFloat(c.amount).toFixed(0)}{c.kind === "item" ? (c.wasMade ? " (made: waste)" : " (not made: stock back)") : ""}{c.reason ? ` — ${c.reason}` : ""}</p>
                                 ))}
                               </div>
                             )}
@@ -1158,7 +1146,7 @@ export default function OrderLog() {
                               <div className="space-y-1 mt-1">
                                 {(order as any).corrections.map((c: any) => (
                                   <p key={c.id} className={`text-xs ${c.correctionType === "credit" ? "text-red-600" : "text-green-600"}`}>
-                                    {c.correctionType === "credit" ? "− " : "+ "}Rs. {parseFloat(c.amount).toFixed(0)} — {c.reason} ({c.createdBy}, {format(new Date(c.createdAt), 'MMM d, h:mm a')})
+                                    {c.correctionType === "credit" ? "− " : "+ "}Rs. {parseFloat(c.amount).toFixed(0)} — {c.reason} ({c.createdBy}, {format(nepalWall(c.createdAt), 'MMM d, h:mm a')})
                                   </p>
                                 ))}
                               </div>

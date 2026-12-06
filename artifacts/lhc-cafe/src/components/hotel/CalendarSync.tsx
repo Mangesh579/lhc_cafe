@@ -22,7 +22,7 @@ async function call(path: string, method = "GET", body?: unknown) {
   return data;
 }
 const shortDay = (d: string) => new Date(`${String(d).slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-const when = (t: string | null) => (t ? new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never");
+const when = (t: string | null) => (t ? new Date(t).toLocaleString("en-GB", { timeZone: "Asia/Kathmandu", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never");
 
 // ───────────────────────────── the Today page ─────────────────────────────
 export function SyncToday({ sync, canAct, onOpen, onChanged }: { sync: any; canAct: boolean; onOpen: (id: number) => void; onChanged: () => void }) {

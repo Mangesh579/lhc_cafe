@@ -92,7 +92,7 @@ export function StockByDate() {
       {d && <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[720px]">
         <thead className="bg-muted/40 text-xs text-muted-foreground text-left"><tr><th className="px-3 py-2">Day, time</th><th className="px-2 py-2">Ingredient</th><th className="px-2 py-2">Type</th><th className="px-2 py-2 text-right">Change</th><th className="px-2 py-2 text-right">Before → after</th><th className="px-3 py-2">Reason</th></tr></thead>
         <tbody className="divide-y">{d.rows.map((r: any) => <tr key={r.id} className={r.chainBreak ? "bg-red-50 dark:bg-red-950/30" : ""}>
-          <td className="px-3 py-1.5 whitespace-nowrap">{r.day} {new Date(r.createdAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</td>
+          <td className="px-3 py-1.5 whitespace-nowrap">{r.day} {new Date(r.createdAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit" })}</td>
           <td className="px-2 py-1.5">{r.ingredientName}</td><td className="px-2 py-1.5">{r.typeLabel}</td>
           <td className={`px-2 py-1.5 text-right tabular-nums ${r.changeAmount < 0 ? "text-red-700" : "text-green-700"}`}>{signed(r.changeAmount)}</td>
           <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap">{fmt(r.stockBefore)} → {fmt(r.stockAfter)} {r.unit}</td>
@@ -188,7 +188,7 @@ export function StockCounts() {
           <td className="px-3 py-1.5 text-right"><Button size="sm" variant="outline" onClick={() => setCounting({ item: it, counted: "", note: "" })}>Count</Button></td>
         </tr>)}</tbody></table></CardContent></Card>
       {history.length > 0 && <details><summary className="cursor-pointer text-sm text-muted-foreground">Recent counts ({history.length})</summary>
-        <ul className="text-sm divide-y">{history.slice(0, 50).map(c => <li key={c.id} className="py-1">{new Date(c.countedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · <strong>{c.name}</strong> {fmt(c.counted, c.unit)} ({signed(c.difference)}) · {c.status}{c.outside ? " · outside tolerance" : ""}{c.reviewReason ? ` · reviewed: ${c.reviewReason}` : ""}{c.decisionReason ? ` · ${c.decisionReason}` : ""}</li>)}</ul></details>}
+        <ul className="text-sm divide-y">{history.slice(0, 50).map(c => <li key={c.id} className="py-1">{new Date(c.countedAt).toLocaleString("en-GB", { timeZone: "Asia/Kathmandu", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · <strong>{c.name}</strong> {fmt(c.counted, c.unit)} ({signed(c.difference)}) · {c.status}{c.outside ? " · outside tolerance" : ""}{c.reviewReason ? ` · reviewed: ${c.reviewReason}` : ""}{c.decisionReason ? ` · ${c.decisionReason}` : ""}</li>)}</ul></details>}
 
       <Dialog open={!!counting} onOpenChange={o => !o && setCounting(null)}>
         <DialogContent className="sm:max-w-sm">

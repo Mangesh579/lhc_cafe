@@ -58,7 +58,7 @@ export function LoyaltyRewards({ isAdmin }: { isAdmin: boolean }) {
             <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={edit.resetsCycle} onChange={e => setEdit({ ...edit, resetsCycle: e.target.checked })} /> Ends the cycle: claiming it takes off its points and starts the member's next cycle (only the highest active level).</label>
             {edit.resetsCycle && <div className="space-y-1"><Label htmlFor="rw-repeat">Reward from the 2nd cycle on (optional)</Label><Input id="rw-repeat" value={edit.repeatReward} onChange={e => setEdit({ ...edit, repeatReward: e.target.value })} /></div>}
             <label className="flex items-center gap-2"><input type="checkbox" checked={edit.active} onChange={e => setEdit({ ...edit, active: e.target.checked })} /> Active (members can reach and claim it)</label>
-            {edit.id && <p className="text-xs text-muted-foreground">Last changed by {edit.updatedBy}, {new Date(edit.updatedAt).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}.</p>}
+            {edit.id && <p className="text-xs text-muted-foreground">Last changed by {edit.updatedBy}, {new Date(edit.updatedAt).toLocaleString("en-GB", { timeZone: "Asia/Kathmandu", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}.</p>}
           </div>}
           <DialogFooter><Button variant="outline" onClick={() => setEdit(null)}>Cancel</Button><Button onClick={save}>Save</Button></DialogFooter>
         </DialogContent>

@@ -1,3 +1,4 @@
+import { nepalWall, bsDay, nepalToday } from "@/lib/bsDate";
 import { useState, useEffect } from "react";
 import {
   useListInventory,
@@ -544,7 +545,7 @@ export default function Inventory() {
   const invTab = askedTab && INV_TABS.includes(askedTab) ? askedTab : "ingredients";
 
   const [usageDialog, setUsageDialog] = useState(false);
-  const [usageDate, setUsageDate] = useState(format(new Date(), "yyyy-MM-dd"));
+  const [usageDate, setUsageDate] = useState(format(nepalWall(), "yyyy-MM-dd"));
   const [usageFrom, setUsageFrom] = useState("06:00");
   const [usageTo, setUsageTo] = useState("21:00");
   const [usageDept, setUsageDept] = useState(role === "head_chef" ? "kitchen" : role === "head_barista" ? "drink" : "all");
@@ -603,7 +604,7 @@ export default function Inventory() {
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws1, "Ingredients");
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summary), "By Category");
-      XLSX.writeFile(wb, `ingredients-${format(new Date(), "yyyy-MM-dd")}.xlsx`);
+      XLSX.writeFile(wb, `ingredients-${format(nepalWall(), "yyyy-MM-dd")}.xlsx`);
       toast({ title: `Exported ${rows.length} ingredients` });
     } catch { toast({ title: "Failed to export", variant: "destructive" }); }
     finally { setIngExporting(false); }
@@ -630,7 +631,7 @@ export default function Inventory() {
       const sumHead = ["Ingredient", "Dept", "Unit", "Stock at start", "Used (orders)", "Of which prep waste", "Restored (cancelled)", "Other adjustments", "Stock at end"];
       const sumRows = summary.map(s => [s.name, s.department === "kitchen" ? "Kitchen" : "Drink", s.unit, n(s.opening), n(s.used), n(s.prepWaste), n(s.restored), n(s.otherAdjustments), n(s.closing)]);
       const detHead = ["Time", "Order #", "Menu item", "Ingredient", "Dept", "Change", "Before", "After", "Note"];
-      const detRows = details.map(d => [format(new Date(d.createdAt), "h:mm a"), d.orderId, d.menuItemName ?? "—", d.ingredientName, d.department === "kitchen" ? "Kitchen" : "Drink", n(d.change), n(d.stockBefore), n(d.stockAfter), d.reason ?? ""]);
+      const detRows = details.map(d => [format(nepalWall(d.createdAt), "h:mm a"), d.orderId, d.menuItemName ?? "—", d.ingredientName, d.department === "kitchen" ? "Kitchen" : "Drink", n(d.change), n(d.stockBefore), n(d.stockAfter), d.reason ?? ""]);
       const fileBase = `ingredient-usage-${usageDate}`;
 
       if (fmt === "excel") {
@@ -862,7 +863,7 @@ export default function Inventory() {
               const needed = parseFloat(String(i.minStockLevel)) - parseFloat(String(i.currentStock));
               return `${i.name}: need ~${needed.toFixed(1)} ${i.unit} (current ${parseFloat(String(i.currentStock)).toFixed(1)}, min ${parseFloat(String(i.minStockLevel)).toFixed(1)})`;
             });
-            const text = `Shopping List — LHC Cafe\n${new Date().toLocaleDateString()}\n\n${lines.join("\n")}`;
+            const text = `Shopping List — LHC Cafe\n${bsDay(nepalToday())} (${nepalToday()})\n\n${lines.join("\n")}`;
             const blob = new Blob([text], { type: "text/plain" });
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
@@ -1099,7 +1100,7 @@ export default function Inventory() {
           {wasteReport.length > 0 && (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               {wasteReport.slice(0, 4).map(m => {
-                const monthLabel = new Date(m.month + "-01").toLocaleDateString("en-US", { month: "long", year: "numeric" });
+                const monthLabel = new Date(m.month + "-01T00:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", month: "long", year: "numeric" });
                 const topReason = Object.entries(m.byReason).sort((a: any, b: any) => b[1] - a[1])[0];
                 return (
                   <Card key={m.month} className="border-dashed">
@@ -1133,7 +1134,7 @@ export default function Inventory() {
                     <tr><td colSpan={6} className="px-5 py-8 text-center text-muted-foreground">No {wasteDept === "kitchen" ? "kitchen" : "drink/coffee"} waste recorded.</td></tr>
                   ) : filteredWasteLogs.map((w: any) => (
                     <tr key={w.id} className="hover:bg-muted/20">
-                      <td className="px-5 py-3 text-xs text-muted-foreground">{format(new Date(w.createdAt), 'MMM d, h:mm a')}</td>
+                      <td className="px-5 py-3 text-xs text-muted-foreground">{format(nepalWall(w.createdAt), 'MMM d, h:mm a')}</td>
                       <td className="px-5 py-3 font-medium">{w.itemName}</td>
                       <td className="px-5 py-3">{parseFloat(String(w.quantity)).toFixed(2)} {w.unit}</td>
                       <td className="px-5 py-3 text-muted-foreground">{w.reason}</td>
@@ -1199,7 +1200,7 @@ export default function Inventory() {
                       const q = parseFloat(String(log.quantity));
                       return (
                         <tr key={`req-${log.id}`} className={log.status === "pending" ? "bg-amber-50/60" : "bg-muted/30"}>
-                          <td className="px-5 py-3 text-xs text-muted-foreground">{format(new Date(log.createdAt), 'MMM d, h:mm a')}</td>
+                          <td className="px-5 py-3 text-xs text-muted-foreground">{format(nepalWall(log.createdAt), 'MMM d, h:mm a')}</td>
                           <td className="px-5 py-3 font-medium">{log.ingredientName}</td>
                           <td className="px-5 py-3"><span className="font-semibold text-muted-foreground">{q >= 0 ? "+" : ""}{q.toFixed(2)}</span></td>
                           <td className="px-5 py-3 text-xs text-muted-foreground">not applied</td>
@@ -1218,7 +1219,7 @@ export default function Inventory() {
                     const change = parseFloat(String(log.changeAmount));
                     return (
                       <tr key={log.id} className="hover:bg-muted/20">
-                        <td className="px-5 py-3 text-xs text-muted-foreground">{format(new Date(log.createdAt), 'MMM d, h:mm a')}</td>
+                        <td className="px-5 py-3 text-xs text-muted-foreground">{format(nepalWall(log.createdAt), 'MMM d, h:mm a')}</td>
                         <td className="px-5 py-3 font-medium">{log.ingredientName}</td>
                         <td className="px-5 py-3">
                           <span className={`font-semibold ${change >= 0 ? "text-green-700" : "text-red-600"}`}>
@@ -1282,7 +1283,7 @@ export default function Inventory() {
                     <tr><td colSpan={6} className="px-5 py-8 text-center text-muted-foreground">No equipment activity recorded.</td></tr>
                   ) : filteredEqLogs.map((l: any) => (
                     <tr key={l.id} className="hover:bg-muted/20">
-                      <td className="px-5 py-3 text-xs text-muted-foreground whitespace-nowrap">{format(new Date(l.createdAt), 'MMM d, h:mm a')}</td>
+                      <td className="px-5 py-3 text-xs text-muted-foreground whitespace-nowrap">{format(nepalWall(l.createdAt), 'MMM d, h:mm a')}</td>
                       <td className="px-5 py-3 font-medium">{l.equipmentName ?? "(deleted equipment)"}</td>
                       <td className="px-5 py-3"><Badge variant="secondary" className={`capitalize ${eqActionColor[l.action] ?? ""}`}>{l.action}</Badge></td>
                       <td className="px-5 py-3 text-xs text-muted-foreground whitespace-nowrap">
@@ -1333,7 +1334,7 @@ export default function Inventory() {
               <div className="space-y-1"><Label className="text-xs">From</Label><Input type="time" value={usageFrom} onChange={e => setUsageFrom(e.target.value)} /></div>
               <div className="space-y-1"><Label className="text-xs">To</Label><Input type="time" value={usageTo} onChange={e => setUsageTo(e.target.value)} /></div>
             </div>
-            <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setUsageTo(format(new Date(), "HH:mm"))}>Set "To" to right now</Button>
+            <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setUsageTo(format(nepalWall(), "HH:mm"))}>Set "To" to right now</Button>
             <div className="space-y-1">
               <Label className="text-xs">Departments</Label>
               <Select value={usageDept} onValueChange={setUsageDept}>
@@ -1370,9 +1371,9 @@ export default function Inventory() {
           </div>
           <DialogFooter className="flex-wrap gap-2">
             <Button variant="outline" onClick={() => setStockExportDialog(false)}>Cancel</Button>
-            <Button variant="outline" onClick={() => exportLogRange(invLogs.filter(l => l.department === logDept), stockExportFrom, stockExportTo, ["Date", "Ingredient", "Change", "Before", "After", "Reason"], (l: any) => [format(new Date(l.createdAt), "yyyy-MM-dd HH:mm"), l.ingredientName, l.changeAmount, l.stockBefore, l.stockAfter, l.reason], "stock-log", "csv")}>CSV</Button>
-            <Button variant="outline" onClick={() => exportLogRange(invLogs.filter(l => l.department === logDept), stockExportFrom, stockExportTo, ["Date", "Ingredient", "Change", "Before", "After", "Reason"], (l: any) => [format(new Date(l.createdAt), "yyyy-MM-dd HH:mm"), l.ingredientName, l.changeAmount, l.stockBefore, l.stockAfter, l.reason], "stock-log", "excel")}>Excel</Button>
-            <Button onClick={() => exportLogRange(invLogs.filter(l => l.department === logDept), stockExportFrom, stockExportTo, ["Date", "Ingredient", "Change", "Before", "After", "Reason"], (l: any) => [format(new Date(l.createdAt), "yyyy-MM-dd HH:mm"), l.ingredientName, l.changeAmount, l.stockBefore, l.stockAfter, l.reason], "stock-log", "pdf")}>PDF</Button>
+            <Button variant="outline" onClick={() => exportLogRange(invLogs.filter(l => l.department === logDept), stockExportFrom, stockExportTo, ["Date", "Ingredient", "Change", "Before", "After", "Reason"], (l: any) => [format(nepalWall(l.createdAt), "yyyy-MM-dd HH:mm"), l.ingredientName, l.changeAmount, l.stockBefore, l.stockAfter, l.reason], "stock-log", "csv")}>CSV</Button>
+            <Button variant="outline" onClick={() => exportLogRange(invLogs.filter(l => l.department === logDept), stockExportFrom, stockExportTo, ["Date", "Ingredient", "Change", "Before", "After", "Reason"], (l: any) => [format(nepalWall(l.createdAt), "yyyy-MM-dd HH:mm"), l.ingredientName, l.changeAmount, l.stockBefore, l.stockAfter, l.reason], "stock-log", "excel")}>Excel</Button>
+            <Button onClick={() => exportLogRange(invLogs.filter(l => l.department === logDept), stockExportFrom, stockExportTo, ["Date", "Ingredient", "Change", "Before", "After", "Reason"], (l: any) => [format(nepalWall(l.createdAt), "yyyy-MM-dd HH:mm"), l.ingredientName, l.changeAmount, l.stockBefore, l.stockAfter, l.reason], "stock-log", "pdf")}>PDF</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1386,9 +1387,9 @@ export default function Inventory() {
           </div>
           <DialogFooter className="flex-wrap gap-2">
             <Button variant="outline" onClick={() => setWasteExportDialog(false)}>Cancel</Button>
-            <Button variant="outline" onClick={() => exportLogRange(filteredWasteLogs, wasteExportFrom, wasteExportTo, ["Date", "Item", "Quantity", "Unit", "Reason", "Value"], (w: any) => [format(new Date(w.createdAt), "yyyy-MM-dd HH:mm"), w.itemName, w.quantity, w.unit, w.reason, w.wasteValue], "waste-log", "csv")}>CSV</Button>
-            <Button variant="outline" onClick={() => exportLogRange(filteredWasteLogs, wasteExportFrom, wasteExportTo, ["Date", "Item", "Quantity", "Unit", "Reason", "Value"], (w: any) => [format(new Date(w.createdAt), "yyyy-MM-dd HH:mm"), w.itemName, w.quantity, w.unit, w.reason, w.wasteValue], "waste-log", "excel")}>Excel</Button>
-            <Button onClick={() => exportLogRange(filteredWasteLogs, wasteExportFrom, wasteExportTo, ["Date", "Item", "Quantity", "Unit", "Reason", "Value"], (w: any) => [format(new Date(w.createdAt), "yyyy-MM-dd HH:mm"), w.itemName, w.quantity, w.unit, w.reason, w.wasteValue], "waste-log", "pdf")}>PDF</Button>
+            <Button variant="outline" onClick={() => exportLogRange(filteredWasteLogs, wasteExportFrom, wasteExportTo, ["Date", "Item", "Quantity", "Unit", "Reason", "Value"], (w: any) => [format(nepalWall(w.createdAt), "yyyy-MM-dd HH:mm"), w.itemName, w.quantity, w.unit, w.reason, w.wasteValue], "waste-log", "csv")}>CSV</Button>
+            <Button variant="outline" onClick={() => exportLogRange(filteredWasteLogs, wasteExportFrom, wasteExportTo, ["Date", "Item", "Quantity", "Unit", "Reason", "Value"], (w: any) => [format(nepalWall(w.createdAt), "yyyy-MM-dd HH:mm"), w.itemName, w.quantity, w.unit, w.reason, w.wasteValue], "waste-log", "excel")}>Excel</Button>
+            <Button onClick={() => exportLogRange(filteredWasteLogs, wasteExportFrom, wasteExportTo, ["Date", "Item", "Quantity", "Unit", "Reason", "Value"], (w: any) => [format(nepalWall(w.createdAt), "yyyy-MM-dd HH:mm"), w.itemName, w.quantity, w.unit, w.reason, w.wasteValue], "waste-log", "pdf")}>PDF</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

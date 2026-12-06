@@ -406,7 +406,7 @@ function OpeningTab({ postable, isAdmin, onChanged }: { postable: any[]; isAdmin
         </tbody></table></CardContent></Card>
       <Card><CardContent className="p-0">
         <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-4 py-2 bg-muted/40">Changes (audit trail)</p>
-        <div className="max-h-48 overflow-y-auto divide-y text-xs">{d.log.map((x: any) => <p key={x.id} className="px-4 py-1"><span className="text-muted-foreground">{new Date(x.changedAt).toLocaleString()} · {x.changedBy} · {x.action}</span> {x.details}</p>)}
+        <div className="max-h-48 overflow-y-auto divide-y text-xs">{d.log.map((x: any) => <p key={x.id} className="px-4 py-1"><span className="text-muted-foreground">{new Date(x.changedAt).toLocaleString("en-US", { timeZone: "Asia/Kathmandu" })} · {x.changedBy} · {x.action}</span> {x.details}</p>)}
           {!d.log.length && <p className="px-4 py-2 text-muted-foreground">No changes yet.</p>}</div>
       </CardContent></Card>
       <Dialog open={!!edit} onOpenChange={o => !o && setEdit(null)}>

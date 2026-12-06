@@ -165,7 +165,7 @@ export function PageAccess() {
                   <option value="">—</option>{a.levels.includes("view") && <option value="view">View</option>}{a.levels.includes("edit") && <option value="edit">Edit</option>}
                 </select></li>)}</ul></div>)}
             {versions && versions.length > 0 && <details className="text-sm"><summary className="cursor-pointer font-medium">Versions ({versions.length})</summary>
-              <ul className="mt-1 space-y-1">{versions.map(v => <li key={v.id} className="flex flex-wrap items-center gap-2"><span>Version {v.version} · {new Date(v.savedAt).toLocaleString("en-GB")} · {v.savedBy} · {Object.keys(v.areas).length} pages</span>
+              <ul className="mt-1 space-y-1">{versions.map(v => <li key={v.id} className="flex flex-wrap items-center gap-2"><span>Version {v.version} · {new Date(v.savedAt).toLocaleString("en-GB", { timeZone: "Asia/Kathmandu" })} · {v.savedBy} · {Object.keys(v.areas).length} pages</span>
                 {editing.id != null && v.version !== versions[0].version && <button className="underline text-xs" onClick={() => withPreview(`Restore version ${v.version}`, `/auth/bundles/${editing.id}/restore`, "POST", { version: v.version })}>Restore</button>}</li>)}</ul></details>}
           </div>}
           <DialogFooter className="flex-wrap gap-2 sm:justify-between">

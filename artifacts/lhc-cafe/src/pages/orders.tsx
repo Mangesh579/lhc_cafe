@@ -1,3 +1,4 @@
+import { nepalDay, nepalWall } from "@/lib/bsDate";
 import { useState, useEffect, useRef } from "react";
 import {
   useListOrders,
@@ -484,7 +485,7 @@ export default function Orders() {
         <p style="text-align:center;margin:6px 0;"><span style="display:inline-block;border:2px solid #000;padding:2px 12px;font-weight:bold;font-size:15px;">${order.tableNumber ? esc(order.tableName || `Table ${order.tableNumber}`) : "TAKEAWAY"}</span></p>
         <p>Order #${order.id}</p>
         ${order.invoiceNumber ? `<p style="font-weight:bold;">Invoice No: ${esc(order.invoiceNumber)}</p>` : ""}
-        <p>${new Date().toLocaleString()}</p>
+        <p>${new Date().toLocaleString("en-US", { timeZone: "Asia/Kathmandu" })}</p>
         <p style="font-weight:bold;">Issued To: ${esc(order.ncPersonName)}</p>
         ${order.ncReason ? `<p>Reason: ${esc(order.ncReason)}</p>` : ""}
         <div style="border-top:1px dashed #999;border-bottom:1px dashed #999;padding:8px 0;margin:8px 0;">
@@ -575,7 +576,7 @@ export default function Orders() {
         <p style="text-align:center;margin:6px 0;"><span style="display:inline-block;border:2px solid #000;padding:2px 12px;font-weight:bold;font-size:15px;">${o.accountBill ? esc("ACCOUNT: " + (o.loyaltyCustomerName ?? "")) : o.tableNumber ? esc(o.tableName || `Table ${o.tableNumber}`) : "TAKEAWAY"}</span></p>
         <p style="margin:2px 0;">Order #${o.id}</p>
         ${o.invoiceNumber ? `<p style="margin:2px 0;font-weight:bold;">Invoice No: ${o.invoiceNumber}</p>` : ""}
-        <p style="margin:2px 0;">${new Date().toLocaleString()}</p>
+        <p style="margin:2px 0;">${new Date().toLocaleString("en-US", { timeZone: "Asia/Kathmandu" })}</p>
         ${o.createdBy ? `<p style="margin:2px 0;">Staff: ${esc(o.createdBy)}</p>` : ""}
         <p style="margin:2px 0;">Payment: ${esc(payLabel)}</p>
         ${creditDue > 0 ? `<p style="margin:2px 0;font-weight:bold;">CREDIT: Rs. ${creditDue.toFixed(2)} due from ${esc(creditCustomer?.name ?? o.loyaltyCustomerName ?? "")}</p>` : ""}
@@ -657,7 +658,7 @@ export default function Orders() {
                 <span className="text-sm font-medium">
                   {req.tableName || `Table ${req.tableNumber}`} — {req.requestType === "waiter" ? "needs a waiter" : "requested the bill"}
                 </span>
-                <span className="text-xs text-muted-foreground">{format(new Date(req.createdAt), 'h:mm a')}</span>
+                <span className="text-xs text-muted-foreground">{format(nepalWall(req.createdAt), 'h:mm a')}</span>
               </div>
               <Button size="sm" variant="outline" onClick={() => resolveRequest(req.id)} className="gap-1.5">
                 <Check className="w-3.5 h-3.5" /> Resolve
@@ -705,7 +706,7 @@ export default function Orders() {
                     </div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
                       <span className="flex items-center gap-1">
-                        <Clock className="w-3 h-3" /> {format(new Date(order.createdAt), 'h:mm a')}
+                        <Clock className="w-3 h-3" /> {format(nepalWall(order.createdAt), 'h:mm a')}
                       </span>
                       <span className="font-medium text-foreground">
                         Rs. {parseFloat(String(order.totalAmount)).toFixed(0)}
@@ -852,7 +853,7 @@ export default function Orders() {
                   {order.paymentStatus === "paid" ? (
                     <div>
                       {(order as any).creditAmount > 0 && (order as any).creditOutstanding > 0 && (
-                        <div className="mb-2"><InvoiceFixButtons compact invoice={{ orderId: order.id, invoiceNumber: (order as any).invoiceNumber, day: String((order as any).paidAt ?? order.createdAt).slice(0, 10), outstanding: (order as any).creditOutstanding, roomStayId: (order as any).stay?.stayId ?? null }}
+                        <div className="mb-2"><InvoiceFixButtons compact invoice={{ orderId: order.id, invoiceNumber: (order as any).invoiceNumber, day: nepalDay((order as any).paidAt ?? order.createdAt), outstanding: (order as any).creditOutstanding, roomStayId: (order as any).stay?.stayId ?? null }}
                           onDone={() => queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() })} /></div>
                       )}
                       <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">Order Notes (locked — order is paid)</h4>
@@ -868,7 +869,7 @@ export default function Orders() {
                                 </span>
                                 <span className="text-muted-foreground ml-1.5">{c.reason}</span>
                               </div>
-                              <span className="text-muted-foreground whitespace-nowrap">{format(new Date(c.createdAt), "MMM d, h:mm a")} · {c.createdBy}</span>
+                              <span className="text-muted-foreground whitespace-nowrap">{format(nepalWall(c.createdAt), "MMM d, h:mm a")} · {c.createdBy}</span>
                             </div>
                           ))}
                         </div>
@@ -1211,7 +1212,7 @@ export default function Orders() {
             <div className="mb-3 text-xs space-y-0.5">
               <p>Order #{paymentModalOrder.id}</p>
               {(paymentModalOrder as any).invoiceNumber && <p style={{ fontWeight: "bold" }}>Invoice No: {(paymentModalOrder as any).invoiceNumber}</p>}
-              <p>{new Date().toLocaleString()}</p>
+              <p>{new Date().toLocaleString("en-US", { timeZone: "Asia/Kathmandu" })}</p>
               {paymentModalOrder.notes && <p>Notes: {paymentModalOrder.notes}</p>}
               {(paymentModalOrder as any).createdBy && <p>Staff: {(paymentModalOrder as any).createdBy}</p>}
               <p>Payment: {splitOn ? "Split" : modeLabel(paymentMethod)}</p>

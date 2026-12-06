@@ -420,7 +420,7 @@ function ReservationDialog({ id, role, onClose, onChanged, onFolio }: { id: numb
 
           <details>
             <summary className="cursor-pointer text-xs font-semibold uppercase text-muted-foreground">History ({r.events.length})</summary>
-            <ul className="mt-1 space-y-0.5 text-xs">{r.events.map((e: any) => <li key={e.id}><span className="text-muted-foreground">{new Date(e.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · {e.user}:</span> {e.event.replace(/_/g, " ")} {Object.entries(e.detail ?? {}).filter(([k]) => !["stayId"].includes(k)).map(([k, v]) => `${k} ${typeof v === "object" ? JSON.stringify(v) : v}`).join(", ")}</li>)}</ul>
+            <ul className="mt-1 space-y-0.5 text-xs">{r.events.map((e: any) => <li key={e.id}><span className="text-muted-foreground">{new Date(e.at).toLocaleString("en-GB", { timeZone: "Asia/Kathmandu", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · {e.user}:</span> {e.event.replace(/_/g, " ")} {Object.entries(e.detail ?? {}).filter(([k]) => !["stayId"].includes(k)).map(([k, v]) => `${k} ${typeof v === "object" ? JSON.stringify(v) : v}`).join(", ")}</li>)}</ul>
           </details>
         </div>
         <DialogFooter className="flex-wrap gap-2 sm:justify-between">
@@ -463,7 +463,7 @@ function HousekeepingTab({ role }: { role: string }) {
         {d.rooms.map((r: any) => (
           <Card key={r.id} className={r.status === "dirty" ? "border-red-300" : ""}><CardContent className="p-3 space-y-2">
             <div className="flex items-center justify-between"><p className="text-xl font-serif font-bold">{r.name}</p><StatusBadge s={r.status} /></div>
-            <p className="text-xs text-muted-foreground truncate">{r.typeName ?? "no type"}{r.statusBy && !r.statusBy.startsWith("migration") ? ` · ${r.statusBy}, ${new Date(r.statusAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}</p>
+            <p className="text-xs text-muted-foreground truncate">{r.typeName ?? "no type"}{r.statusBy && !r.statusBy.startsWith("migration") ? ` · ${r.statusBy}, ${new Date(r.statusAt).toLocaleString("en-GB", { timeZone: "Asia/Kathmandu", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}</p>
             <div className="grid gap-1.5">
               {(next[r.status] ?? []).map(([to, label]) => <Button key={to} className="h-11" variant={label === "Report dirty" ? "outline" : "default"} onClick={() => move(r, to, label)}>{label}</Button>)}
               {role === "admin" && r.status !== "occupied" && (r.status === "out_of_order"
@@ -476,7 +476,7 @@ function HousekeepingTab({ role }: { role: string }) {
       </div>
       <details className="rounded-lg border bg-card">
         <summary className="cursor-pointer px-4 py-2 text-sm font-medium">Recent changes</summary>
-        <ul className="px-4 pb-3 text-xs space-y-0.5">{d.log.map((l: any) => <li key={l.id}><span className="text-muted-foreground">{new Date(l.createdAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span> · {l.room}: {STATUS[l.fromStatus]?.label ?? "—"} → {STATUS[l.toStatus]?.label ?? l.toStatus} · {l.userName}{l.reason ? ` · ${l.reason}` : ""}</li>)}</ul>
+        <ul className="px-4 pb-3 text-xs space-y-0.5">{d.log.map((l: any) => <li key={l.id}><span className="text-muted-foreground">{new Date(l.createdAt).toLocaleString("en-GB", { timeZone: "Asia/Kathmandu", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span> · {l.room}: {STATUS[l.fromStatus]?.label ?? "—"} → {STATUS[l.toStatus]?.label ?? l.toStatus} · {l.userName}{l.reason ? ` · ${l.reason}` : ""}</li>)}</ul>
       </details>
     </div>
   );
