@@ -2,6 +2,7 @@
 // (migration 043). Review shows the bill as typed; Approve posts it (stock, supplier, expenses) exactly like an ordinary bill;
 // Reject needs a reason. Nothing changes before approval.
 import { useState, useEffect, useCallback } from "react";
+import { dayCount } from "@/lib/bsDate";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -47,7 +48,7 @@ export default function PurchaseRequestsCard() {
         <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>{open?.supplierName}: bill {open?.billNumber}</DialogTitle></DialogHeader>
           {open && <div className="space-y-2 text-sm">
-            <p>PAN {open.pan} · dated {open.billDate} · {b.terms === "cash" ? `paid ${PAID[b.paidVia] ?? b.paidVia}${b.paymentReference ? ` (${b.paymentReference})` : ""}` : `on credit, ${b.creditDays ?? 0} days`} · {b.billType === "vat" ? "VAT bill" : "PAN bill"}</p>
+            <p>PAN {open.pan} · dated {open.billDate} · {b.terms === "cash" ? `paid ${PAID[b.paidVia] ?? b.paidVia}${b.paymentReference ? ` (${b.paymentReference})` : ""}` : `on credit, ${dayCount(b.creditDays)}`} · {b.billType === "vat" ? "VAT bill" : "PAN bill"}</p>
             <table className="w-full text-sm"><thead className="text-xs text-muted-foreground text-left"><tr><th className="py-1">Ingredient</th><th className="py-1 text-right">Quantity</th><th className="py-1 text-right">Amount</th></tr></thead>
               <tbody className="divide-y">{open.lines.map((l: any, i: number) => <tr key={i}><td className="py-1">{l.name}</td><td className="py-1 text-right">{l.quantity} {l.unit}</td><td className="py-1 text-right">{rs(l.amount)}{l.vatAmount ? ` + VAT ${rs(l.vatAmount)}` : ""}</td></tr>)}</tbody></table>
             {b.billVat ? <p>VAT on the bill: {rs(b.billVat)}</p> : null}

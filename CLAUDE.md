@@ -264,6 +264,14 @@ Step 5 decisions (owner, 2026-11-28, docs/specs/step5-vat-tds.md section 11; VAT
   - Check-out needs every night slept and charge invoiced and nothing owed (the admin may leave a balance with a reason).
   - Opening balances default 0, editable later; Sulimha's books start 1 Magh 2083. No rates are seeded.
   - For H2b: the OTA's commission is paid with a third party's card; record it as an expense paid by a third party ("due to the relative") with the commission invoice attached.
+- **Hotel: paying later, platform settlements and commissions (owner, 2026-12-06, migration 044):**
+  - OTAs and agencies pay the full booking (commission billed separately: an open commission line, a payable) or net of commission (the deducted commission is recorded, settled); one line per booking everywhere;
+  - commission is its own expense ("OTA / agency commission", S6900) with "Commission payable" for the billed case; nothing posts until Sulimha's book (H2b): the documents are recorded now and posted later (owner's choice, 2026-12-06), never in LHC's ledger;
+  - a month's commission is due on the 15th of the next month, by the AD calendar month of check-out (settings; BS months can be chosen); a platform payment with no due date is due on the check-out day;
+  - an admin check-out with a balance needs who pays it, the due day and a reason, and becomes an open receivable (mode on_account);
+  - a settlement never covers more than the payer still owes on a booking; voiding it (admin, accountant, with a reason) voids its deducted commission in the same transaction;
+  - a commission may be paid by a third party's card (a reference required);
+  - USD payouts and a settlement number series are left for later.
 - **Hotel H4 calendar sync (owner, 2026-12-03, docs/specs/step10-hotel.md v4 section 10a):**
   - free iCal only (no channel manager, no scraping); listings are not restructured: only the platforms that fit are synced, the rest stay manual;
   - one export link per room per platform (secret, rotate or revoke); one import link per room per platform, read every 15 minutes;

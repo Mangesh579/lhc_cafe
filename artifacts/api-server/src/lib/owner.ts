@@ -8,6 +8,7 @@ import { readFileSync, statSync } from "node:fs";
 import { nepalDay, dayRangeUtc, addDays, paidOrdersBetween, receiptsBetween, creditNotesBetween, reissuedOrderIds, collectionsByDay } from "./ledgerData";
 import { bsLabel, bsYearMonthOf, bsMonthRange, adOfBs } from "./fiscal";
 import { round2 } from "./payments";
+import { dayCount } from "./bsCore";
 import { ledgerSettings } from "./ledger";
 import { customerBalances } from "./receivables";
 import { loadBills } from "./payables";
@@ -186,12 +187,12 @@ async function attention(role: OwnerRole, today: string, failed: string[]): Prom
     });
     await item("TDS to deposit", async () => { // A5
       const tds = await cached(slowCache, `tds:${lm.year}-${lm.month}`, 600000, () => tdsToDeposit(lm.year, lm.month));
-      if (tds.toDeposit > 0.004) out.push({ code: "A5", level: daysTo(today, due25) <= 5 ? "red" : "amber", text: `TDS for ${last.label} to deposit: Rs. ${tds.toDeposit.toFixed(2)}, due ${bsLabel(due25)} (${daysTo(today, due25)} days)`, link: "/chart-of-accounts?tab=taxes" });
+      if (tds.toDeposit > 0.004) out.push({ code: "A5", level: daysTo(today, due25) <= 5 ? "red" : "amber", text: `TDS for ${last.label} to deposit: Rs. ${tds.toDeposit.toFixed(2)}, due ${bsLabel(due25)} (${dayCount(daysTo(today, due25))})`, link: "/chart-of-accounts?tab=taxes" });
     });
     await item("VAT return", async () => { // A6
       if (!s.vatEnabled || last.toDay < (s.vatStartDate ?? "9999")) return;
       const [vf] = await rows(sql`SELECT 1 AS y FROM tax_payments WHERE kind = 'vat_payment' AND status = 'active' AND bs_year = ${lm.year} AND bs_month = ${lm.month} LIMIT 1`);
-      if (!vf) out.push({ code: "A6", level: daysTo(today, due25) <= 5 ? "red" : "amber", text: `VAT return for ${last.label} not filed, due ${bsLabel(due25)} (${daysTo(today, due25)} days)`, link: "/reports?tab=vat" });
+      if (!vf) out.push({ code: "A6", level: daysTo(today, due25) <= 5 ? "red" : "amber", text: `VAT return for ${last.label} not filed, due ${bsLabel(due25)} (${dayCount(daysTo(today, due25))})`, link: "/reports?tab=vat" });
     });
     await item("SSF to deposit", async () => { // A7
       const ssf = await cached(slowCache, `ssf:${lm.year}-${lm.month}`, 600000, () => ssfToDeposit(lm.year, lm.month));

@@ -1,6 +1,7 @@
 // Suppliers, their ledgers, purchase bills, ingredient links and price history.
 // Amounts are shown to the admin and the accountant only; supervisors and the kitchen/drink heads see suppliers and links.
 import { useAccess } from "@/lib/access";
+import { dayCount } from "@/lib/bsDate";
 import { useState, useEffect, useCallback } from "react";
 import { useLocation, useSearch } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
@@ -134,7 +135,7 @@ export default function Suppliers() {
             <td className="px-3 py-2 text-right">{rs(b.total)}</td>
             <td className="px-3 py-2 text-right">{b.status === "void" ? "—" : rs(b.paid)}</td>
             <td className="px-3 py-2 text-right font-medium">{b.status === "void" ? <Badge variant="secondary">Void</Badge> : b.balance > 0 ? rs(b.balance) : <span className="text-green-700">Paid</span>}</td>
-            <td className={`px-3 py-2 whitespace-nowrap ${b.overdue ? "text-red-600 font-medium" : ""}`}>{b.terms === "cash" ? `${PAID_VIA[b.paidVia]}${b.paidFromAccount ? ` · ${BANK[b.paidFromAccount]}` : ""}` : b.dueDate}{b.overdue ? ` (${b.daysOverdue} days late)` : ""}</td>
+            <td className={`px-3 py-2 whitespace-nowrap ${b.overdue ? "text-red-600 font-medium" : ""}`}>{b.terms === "cash" ? `${PAID_VIA[b.paidVia]}${b.paidFromAccount ? ` · ${BANK[b.paidFromAccount]}` : ""}` : b.dueDate}{b.overdue ? ` (${dayCount(b.daysOverdue)} late)` : ""}</td>
           </tr>
         ))}
       </tbody>
@@ -186,7 +187,7 @@ export default function Suppliers() {
             <Card><CardContent className="p-4 text-sm space-y-2">
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Unpaid bills and their items</p>
               {ledger.unpaid.map((b: any) => (
-                <div key={b.id} className="border-t pt-2"><span className="font-medium">{b.billNumber}</span> · {b.billDate} · owes {rs(b.balance)} · due {b.dueDate}{b.overdue && <span className="text-red-600"> ({b.daysOverdue} days late)</span>}
+                <div key={b.id} className="border-t pt-2"><span className="font-medium">{b.billNumber}</span> · {b.billDate} · owes {rs(b.balance)} · due {b.dueDate}{b.overdue && <span className="text-red-600"> ({dayCount(b.daysOverdue)} late)</span>}
                   <div className="text-xs text-muted-foreground">{b.items.map((i: any) => `${i.quantity} ${i.unit} ${i.itemName} ${rs(i.lineTotal)}`).join(" · ")}</div></div>
               ))}
             </CardContent></Card>
@@ -387,7 +388,7 @@ export default function Suppliers() {
               <p className="text-right">Subtotal {rs(billDetail.subtotal)}{billDetail.vatAmount > 0 ? ` · VAT ${rs(billDetail.vatAmount)}` : ""} · <strong>Total {rs(billDetail.total)}</strong></p>
               {/* 5d: input VAT is claimed only on a VAT bill dated on or after the VAT switch-on date */}
               {Number(billDetail.vatAmount) > 0 && <p className={`text-right text-xs ${billDetail.inputVatClaimed ? "text-emerald-700" : "text-muted-foreground"}`}>{billDetail.inputVatClaimed ? `Input VAT ${rs(billDetail.vatAmount)} (claimable); the stock costs the amount before VAT` : "VAT stays in cost"}</p>}
-              {billDetail.status === "active" && <p className="text-right">Paid {rs(billDetail.paid)}{billDetail.debitNotes > 0 ? ` · Returned ${rs(billDetail.debitNotes)}` : ""} · <strong>Balance {rs(billDetail.balance)}</strong>{billDetail.overdue && <span className="text-red-600"> · {billDetail.daysOverdue} days late</span>}</p>}
+              {billDetail.status === "active" && <p className="text-right">Paid {rs(billDetail.paid)}{billDetail.debitNotes > 0 ? ` · Returned ${rs(billDetail.debitNotes)}` : ""} · <strong>Balance {rs(billDetail.balance)}</strong>{billDetail.overdue && <span className="text-red-600"> · {dayCount(billDetail.daysOverdue)} late</span>}</p>}
               {(billDetail.debitNoteList ?? []).length > 0 && (
                 <div className="border rounded p-2 text-xs space-y-1"><p className="font-semibold uppercase tracking-wider text-muted-foreground">Returns</p>
                   {billDetail.debitNoteList.map((n: any) => (

@@ -290,7 +290,9 @@ describe("check-out", () => {
     await api("rec", "POST", `/hotel/reservations/${r}/invoice`, {});
     expect((await api("sup", "POST", `/stays/${ci.body.stayId}/close`, { reason: "guest left" })).status).toBe(400);
     expect((await api("admin", "POST", `/stays/${ci.body.stayId}/close`, {})).status).toBe(400);
-    const ok = await api("admin", "POST", `/stays/${ci.body.stayId}/close`, { reason: "Guest left early in the morning without paying" });
+    // migration 044 (owner, 2026-12-06): the balance left becomes a receivable, so it also needs who pays it and by when
+    expect((await api("admin", "POST", `/stays/${ci.body.stayId}/close`, { reason: "Guest left early in the morning without paying" })).body.error).toMatch(/Choose who will pay/);
+    const ok = await api("admin", "POST", `/stays/${ci.body.stayId}/close`, { reason: "Guest left early in the morning without paying", payerKind: "guest", payerName: "Guest 303", dueDay: "2026-12-16" });
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
     vi.setSystemTime(new Date("2026-12-08T03:00:00Z"));
     await sign();

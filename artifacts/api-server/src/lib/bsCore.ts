@@ -51,3 +51,6 @@ export function makeBs(ND: NepaliDateClass) {
   const monthLabel = (year: number, month: number) => `${BS_MONTHS[month - 1]} ${year}`;
   return { parts, label, adOf, monthLabel };
 }
+
+// A day count for display: "1 day", "2 days" (also "-1 day")
+export const dayCount = (n: number | string | null | undefined): string => { const v = Number(n ?? 0); return `${v} day${Math.abs(v) === 1 ? "" : "s"}`; };

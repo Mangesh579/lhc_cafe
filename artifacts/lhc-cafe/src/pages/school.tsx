@@ -3,6 +3,7 @@
 // the students with what is paid and owed. Fees are paid in Receivables > Record receipt (set against the fee invoice).
 // 6c: withdrawal, cancel, discount, void, completion and refunds from a student's detail; the school reports.
 import { useAccess } from "@/lib/access";
+import { dayCount } from "@/lib/bsDate";
 import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -87,7 +88,7 @@ function Courses({ canSetup }: { canSetup: boolean }) {
       <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[640px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr><th className="px-3 py-1.5 text-left">Course</th><th className="px-3 py-1.5 text-right">Fee</th><th className="px-3 py-1.5 text-left">Length</th><th className="px-3 py-1.5 text-left">VAT</th><th className="px-3 py-1.5 text-left">Charges</th><th /></tr></thead>
         <tbody className="divide-y">{list.length === 0 && <tr><td colSpan={6} className="px-3 py-3 text-xs text-muted-foreground">No course yet.</td></tr>}
           {list.map(c => <tr key={c.id} className={c.active ? "" : "opacity-50"}><td className="px-3 py-1.5">{c.name}<span className="block text-xs text-muted-foreground">{c.code}</span></td><td className="px-3 py-1.5 text-right">{rs(c.fee)}</td>
-            <td className="px-3 py-1.5">{c.lengthDays} days{c.hours ? ` · ${c.hours} h` : ""}</td><td className="px-3 py-1.5">{c.vatTreatment}</td>
+            <td className="px-3 py-1.5">{dayCount(c.lengthDays)}{c.hours ? ` · ${c.hours} h` : ""}</td><td className="px-3 py-1.5">{c.vatTreatment}</td>
             <td className="px-3 py-1.5 text-xs">{c.charges.map((x: any) => `${x.name} ${rs(x.amount)} (${x.earned === "end" ? "at the end" : "over the course"})`).join(", ") || "—"}</td>
             <td className="px-3 py-1.5 text-right">{canSetup && <Button size="sm" variant="ghost" className="h-7" onClick={() => setEdit({ ...c, charges: c.charges.map((x: any) => ({ name: x.name, amount: String(x.amount), earned: x.earned })) })}>Change</Button>}</td></tr>)}</tbody></table></CardContent></Card>
     </div>
@@ -121,7 +122,7 @@ function Batches({ canSetup, isAdmin }: { canSetup: boolean; isAdmin: boolean })
     <div className="space-y-3 mt-3">
       {canSetup && !form && <Button size="sm" onClick={() => setForm({ courseId: courses[0]?.id ?? "", name: "", startDate: "", endDate: "", capacity: "", trainer: "" })}>Open a batch</Button>}
       {form && <Card><CardContent className="p-3 grid sm:grid-cols-3 gap-2 items-end text-sm">
-        <div className="space-y-1"><Label className="text-xs">Course</Label><select className={SEL} value={form.courseId} onChange={e => setForm({ ...form, courseId: e.target.value })}>{courses.map(c => <option key={c.id} value={c.id}>{c.name} ({c.lengthDays} days)</option>)}</select></div>
+        <div className="space-y-1"><Label className="text-xs">Course</Label><select className={SEL} value={form.courseId} onChange={e => setForm({ ...form, courseId: e.target.value })}>{courses.map(c => <option key={c.id} value={c.id}>{c.name} ({dayCount(c.lengthDays)})</option>)}</select></div>
         <div className="space-y-1"><Label className="text-xs">Batch name</Label><Input className="h-8" value={form.name} placeholder="Magh morning" onChange={e => setForm({ ...form, name: e.target.value })} /></div>
         <div className="space-y-1"><Label className="text-xs">Start date</Label><Input className="h-8" type="date" value={form.startDate} onChange={e => setForm({ ...form, startDate: e.target.value })} /></div>
         <div className="space-y-1"><Label className="text-xs">End date (empty: from the course length)</Label><Input className="h-8" type="date" value={form.endDate} onChange={e => setForm({ ...form, endDate: e.target.value })} /></div>

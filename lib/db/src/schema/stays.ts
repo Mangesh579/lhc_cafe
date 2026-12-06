@@ -48,6 +48,9 @@ export const hotelSettingsTable = pgTable("hotel_settings", {
   // placeholder guest of an imported booking until reception completes it
   icalAlertEmails: text("ical_alert_emails"),
   icalGuestId: integer("ical_guest_id"),
+  // migration 044: a month's OTA commission is due on this day of the next month; the month is AD ('ad') or BS ('bs')
+  commissionDueDay: integer("commission_due_day").notNull().default(15),
+  commissionMonthBasis: text("commission_month_basis").notNull().default("ad"),
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at"),
 });

@@ -2,6 +2,7 @@
 // while the tab is visible (with "refresh now"). The server sends each role only its own sections, so the page simply
 // shows what came back; nothing is hidden here.
 import { useState, useEffect, useCallback, useRef } from "react";
+import { dayCount } from "@/lib/bsDate";
 import { Link } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -124,7 +125,7 @@ export default function Owner() {
         {!ok(s.stock) ? failed("Stock") : <Tile title="Stock" to="/inventory">
           <p className="text-2xl font-bold tabular-nums">{s.stock.low} <span className="text-base font-normal text-muted-foreground">below minimum</span></p>
           {s.stock.lowItems.map((x: any) => <Row key={x.name} l={x.name} v={`${x.current} / ${x.min} ${x.unit ?? ""}`} />)}
-          <p className="text-sm pt-1 border-t">{s.stock.notSelling} menu item(s) not sold in {s.stock.notSellingDays} days</p>
+          <p className="text-sm pt-1 border-t">{s.stock.notSelling} menu item(s) not sold in {dayCount(s.stock.notSellingDays)}</p>
           {s.stock.notSellingItems.length > 0 && <p className="text-xs text-muted-foreground">{s.stock.notSellingItems.join(", ")}{s.stock.notSelling > 5 ? "…" : ""}</p>}
         </Tile>}
 

@@ -9,6 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useAccess } from "@/lib/access";
+import { PayBadge, LeaveBalanceDialog } from "@/components/hotel/PlatformMoney";
+import { bsDay, dayCount } from "@/lib/bsDate";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
@@ -39,7 +41,7 @@ async function openPdf(path: string, body: unknown) {
 
 const MODES: [string, string][] = [["cash", "Cash (Sulimha's cash box)"], ["nabil_pos", "Sulimha Nabil POS"], ["hbl_pos", "Sulimha HBL POS"], ["nabil_qr", "Sulimha Nabil QR"], ["hbl_qr", "Sulimha HBL QR"],
   ["bank_transfer", "Bank transfer"], ["ota_collect", "OTA collect (the platform owes it)"], ["agency_credit", "Agency credit (the agency owes it)"]];
-const MODE: Record<string, string> = Object.fromEntries(MODES);
+const MODE: Record<string, string> = { ...Object.fromEntries(MODES), on_account: "On account (left at check-out)" };
 const KIND: Record<string, string> = { deposit: "Deposit", payment: "Payment", refund: "Refund", forfeit: "Deposit kept" };
 const STATUS: Record<string, string> = { confirmed: "Confirmed", checked_in: "In house", checked_out: "Checked out", cancelled: "Cancelled", no_show: "No show" };
 
@@ -55,6 +57,7 @@ export function FolioDialog({ id, role, onClose, onChanged }: { id: number; role
   const [form, setForm] = useState<any>({});
   const [credit, setCredit] = useState<any>(null); // the invoice being credited, with its lines
   const [busy, setBusy] = useState(false);
+  const [leave, setLeave] = useState<string | null>(null); // the admin checks out with a balance: who pays it, and when
   const { can } = useAccess(); // page access: the grid's areas; discounts, credit notes, voids and reprints stay fixed rules
   const money = can("hotel_money", "edit");
   const adjust = ["admin", "supervisor", "accountant"].includes(role);
@@ -80,17 +83,19 @@ export function FolioDialog({ id, role, onClose, onChanged }: { id: number; role
     try { await openPdf(path, { reason }); await load(); }
     catch (e: any) { toast({ title: "Not printed", description: e.error, variant: "destructive" }); }
   };
+  const close = async (body: Record<string, unknown>) => {
+    try { await call(`/stays/${f.stayId}/close`, "POST", body); toast({ title: "Checked out" }); setLeave(null); await load(); onChanged(); }
+    catch (e: any) {
+      // migration 044: the admin may leave the balance; it becomes an open receivable from a named payer
+      if (role === "admin" && !body.reason && /balance unpaid/.test(e.error ?? "")) { setLeave(e.error); return; }
+      if (role === "admin" && !body.reason && /Give a reason/.test(e.error ?? "")) { const why = window.prompt(`${e.error}\n\nReason:`); if (why?.trim()) return close({ ...body, reason: why.trim() }); return; }
+      toast({ title: "Not checked out", description: e.error, variant: "destructive" });
+    }
+  };
   const checkOut = async () => {
     if (!f.stayId) return;
-    let reason: string | null = null;
     if (!confirm(`Check out ${f.guestName} from room ${f.room}? The room becomes Dirty.`)) return;
-    for (let i = 0; i < 2; i++) {
-      try { await call(`/stays/${f.stayId}/close`, "POST", { reason }); toast({ title: "Checked out" }); await load(); onChanged(); return; }
-      catch (e: any) {
-        if (i === 0 && role === "admin" && /Give a reason/.test(e.error ?? "")) { reason = window.prompt(`${e.error}\n\nReason:`); if (reason?.trim()) continue; return; }
-        toast({ title: "Not checked out", description: e.error, variant: "destructive" }); return;
-      }
-    }
+    await close({ reason: null });
   };
   const openCredit = async (invoiceId: number) => {
     try { const inv = await call(`/hotel/invoices/${invoiceId}`); setCredit({ ...inv, amounts: Object.fromEntries(inv.lines.map((l: any) => [l.id, ""])), reason: "" }); setMode("credit"); }
@@ -111,6 +116,7 @@ export function FolioDialog({ id, role, onClose, onChanged }: { id: number; role
         <div className="space-y-4 text-sm">
           <div className="flex flex-wrap gap-2 items-center">
             <Badge variant={f.status === "checked_in" ? "default" : "secondary"}>{STATUS[f.status] ?? f.status}</Badge>
+            <PayBadge s={f.payState} />
             {f.channelName && <span className="text-muted-foreground">{f.channelName}{f.collectModel === "ota_collects" ? " · the OTA collects" : ""}</span>}
             <span className="text-muted-foreground">Sulimha {vatOn ? "charges VAT (SD-TI- tax invoices)" : "is not charging VAT yet (SD- invoices)"}</span>
           </div>
@@ -121,7 +127,8 @@ export function FolioDialog({ id, role, onClose, onChanged }: { id: number; role
                 <p className="text-xs text-muted-foreground">{l}</p><p className={`tabular-nums ${i === 3 ? "text-base font-semibold" : "font-medium"}`}>{rs(Number(v))}</p></div>))}
           </div>
           {f.usdEstimate && f.pending > 0 && <p className="text-xs text-muted-foreground">USD nights not invoiced yet are shown at Rs. {f.usdEstimate.sell} (NRB selling, {f.usdEstimate.day}): an estimate until invoiced.</p>}
-          {f.platformOwes > 0 && <p className="text-xs">The platform owes Sulimha {rs(f.platformOwes)} (OTA collect / agency credit).</p>}
+          {(f.owedBy ?? []).map((o: any) => <p key={o.payerName} className={`text-xs ${o.daysOverdue > 0 ? "text-red-700 dark:text-red-400" : ""}`}>
+            {o.owed > 0.004 ? <>{o.payerName} owes Sulimha {rs(o.owed)}{o.settled > 0 ? ` (of ${rs(o.deferred)}; ${rs(o.settled)} settled)` : ""}, due {bsDay(o.dueDay)}{o.daysOverdue > 0 ? `, ${dayCount(o.daysOverdue)} late` : ""}.</> : <>{o.payerName} has settled its {rs(o.deferred)}.</>}</p>)}
           {f.held > 0 && ["cancelled", "no_show"].includes(f.status) && <p className="text-xs text-amber-800 dark:text-amber-300">Deposit held: {rs(f.held)}. A supervisor or the admin refunds it or keeps it, with a reason.</p>}
           {f.unpriced > 0 && <p className="text-xs text-amber-800 dark:text-amber-300">{f.unpriced} night{f.unpriced === 1 ? " has" : "s have"} no rate: set the rate before invoicing.</p>}
 
@@ -217,7 +224,7 @@ export function FolioDialog({ id, role, onClose, onChanged }: { id: number; role
             </div> : null}
             {f.payments.length === 0 ? <p className="text-xs text-muted-foreground">None yet.</p> : <table className="w-full text-sm"><tbody className="divide-y">{f.payments.map((p: any) => (
               <tr key={p.id} className={p.status === "void" ? "text-muted-foreground line-through" : ""}><td className="py-1 pr-2 whitespace-nowrap text-xs">{p.day}<span className="block">{p.receiptNo ?? ""}</span></td>
-                <td className="text-xs">{KIND[p.kind]}{p.mode ? ` · ${MODE[p.mode] ?? p.mode}` : ""}{p.bank ? ` (${p.bank === "nabil" ? "Nabil" : "HBL"})` : ""}{p.channelName ? ` · ${p.channelName}` : ""}{p.reason ? <span className="block">{p.reason}</span> : null}{p.status === "void" ? <span className="block no-underline">void: {p.voidReason}</span> : null}</td>
+                <td className="text-xs">{KIND[p.kind]}{p.mode ? ` · ${MODE[p.mode] ?? p.mode}` : ""}{p.bank ? ` (${p.bank === "nabil" ? "Nabil" : "HBL"})` : ""}{p.channelName ? ` · ${p.channelName}` : p.payerName ? ` · ${p.payerName}` : ""}{p.dueDay ? ` · due ${bsDay(p.dueDay)}` : ""}{p.reason ? <span className="block">{p.reason}</span> : null}{p.status === "void" ? <span className="block no-underline">void: {p.voidReason}</span> : null}</td>
                 <td className="text-right tabular-nums">{p.kind === "refund" || p.kind === "forfeit" ? `− ${rs(p.amount)}` : rs(p.amount)}</td>
                 <td className="text-right pl-2 space-x-2 whitespace-nowrap text-xs">{p.receiptNo && <button className="underline" onClick={() => print(`/hotel/payments/${p.id}/print`, p.prints, p.receiptNo)}>{p.prints ? "Reprint" : "Receipt"}</button>}
                   {role === "admin" && p.status === "active" && <button className="underline text-destructive" onClick={() => { const why = window.prompt("Void this payment. Reason:"); if (why?.trim()) act(() => call(`/hotel/payments/${p.id}/void`, "POST", { reason: why.trim() }), "Payment voided"); }}>Void</button>}</td></tr>))}
@@ -228,6 +235,7 @@ export function FolioDialog({ id, role, onClose, onChanged }: { id: number; role
             </div>}
           </Block>
         </div>
+        {leave && <LeaveBalanceDialog guestName={f.guestName} channelKind={f.channelKind} message={leave} onCancel={() => setLeave(null)} onConfirm={b => close(b)} />}
         <DialogFooter className="flex-wrap gap-2 sm:justify-between">
           <div className="flex flex-wrap gap-1.5">
             {money && <Button size="sm" variant="outline" onClick={() => openPdf(`/hotel/reservations/${id}/statement`, {}).catch((e: any) => toast({ title: "Not printed", description: e.error, variant: "destructive" }))}>Guest statement</Button>}

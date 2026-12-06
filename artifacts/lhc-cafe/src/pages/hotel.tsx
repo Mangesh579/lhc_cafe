@@ -21,6 +21,7 @@ import { GuestIdFields, emptyGuestId, guestIdBody, ID_TYPES, type GuestId } from
 import { SyncToday, PlatformPanel, CalendarSyncSettings } from "@/components/hotel/CalendarSync";
 import { ServiceToday, ServiceHousekeeping, RequestsPanel } from "@/components/hotel/RoomService";
 import { SheetImport } from "@/components/hotel/SheetImport";
+import { HotelReceivables, HotelCommissions, PayBadge, usePayStates } from "@/components/hotel/PlatformMoney";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
@@ -51,7 +52,7 @@ export default function Hotel() {
   const tabs = role === "housekeeping" ? ["housekeeping"] : [
     ...(can("hotel_desk") ? ["today"] : []), ...(can("hotel_rooms") ? ["rooms"] : []), ...(can("hotel_desk") ? ["calendar", "reservations"] : []),
     ...(hk && can("housekeeping") ? ["housekeeping"] : []), ...(can("hotel_rooms") ? ["history"] : []), ...(can("hotel_desk") ? ["guests"] : []),
-    ...(can("sulimha_registers") ? ["registers"] : []), ...(can("hotel_setup", "edit") ? ["settings"] : []), ...(can("usd_rate") ? ["fx"] : [])];
+    ...(can("hotel_platform") ? ["receivables", "commissions"] : []), ...(can("sulimha_registers") ? ["registers"] : []), ...(can("hotel_setup", "edit") ? ["settings"] : []), ...(can("usd_rate") ? ["fx"] : [])];
   // the tab lives in the address (/hotel?tab=rooms): it survives a reload, the browser's Back, and a return from a folio; a tab
   // this role cannot see falls back to its first tab
   const [, navigate] = useLocation();
@@ -65,7 +66,7 @@ export default function Hotel() {
   const [folio, setFolio] = useState<number | null>(null);
   const [bump, setBump] = useState(0); // reload the open tab after a change
   const changed = () => setBump(b => b + 1);
-  const LABEL: Record<string, string> = { today: "Today", rooms: "Rooms", calendar: "Calendar", reservations: "Reservations", housekeeping: "Housekeeping", history: "History", guests: "Guests", registers: "Sulimha registers", settings: "Settings", fx: "USD rate" };
+  const LABEL: Record<string, string> = { today: "Today", rooms: "Rooms", calendar: "Calendar", reservations: "Reservations", housekeeping: "Housekeeping", history: "History", guests: "Guests", receivables: "Receivables", commissions: "Commissions", registers: "Sulimha registers", settings: "Settings", fx: "USD rate" };
 
   return (
     <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-4">
@@ -85,6 +86,8 @@ export default function Hotel() {
         <TabsContent value="housekeeping">{tab === "housekeeping" && <HousekeepingTab role={role} />}</TabsContent>
         <TabsContent value="history">{tab === "history" && <Stays only="history" />}</TabsContent>
         <TabsContent value="guests">{tab === "guests" && <Stays only="guests" />}</TabsContent>
+        <TabsContent value="receivables">{tab === "receivables" && <HotelReceivables key={bump} role={role} />}</TabsContent>
+        <TabsContent value="commissions">{tab === "commissions" && <HotelCommissions key={bump} role={role} />}</TabsContent>
         <TabsContent value="registers">{tab === "registers" && <HotelRegisters />}</TabsContent>
         <TabsContent value="settings">{tab === "settings" && <SettingsTab />}</TabsContent>
         <TabsContent value="fx">{tab === "fx" && <FxTab canEdit={can("usd_rate", "edit")} />}</TabsContent>
@@ -114,6 +117,7 @@ function TodayTab({ role, onOpen, onChanged }: { role: string; onOpen: (id: numb
   const { toast } = useToast();
   const [d, setD] = useState<any>(null);
   const canAct = useAccess().can("hotel_desk", "edit");
+  const pay = usePayStates([...(d?.departures ?? []), ...(d?.overstays ?? [])].map((r: any) => r.id)); // migration 044: payment state badges
   const load = useCallback(() => hotelApi("/hotel/today").then(setD).catch((e: any) => toast({ title: "Could not load today", description: e.error, variant: "destructive" })), []);
   useEffect(() => { load(); }, [load]);
   if (!d) return <p className="text-sm text-muted-foreground py-6">Loading…</p>;
@@ -125,7 +129,7 @@ function TodayTab({ role, onOpen, onChanged }: { role: string; onOpen: (id: numb
   const Row = ({ r, action }: { r: any; action?: ReactNode }) => (
     <div className="flex items-center justify-between gap-2 py-2 border-b last:border-0">
       <button className="text-left min-w-0" onClick={() => onOpen(r.id)}>
-        <p className="font-medium truncate">{r.room} · {r.guestName}</p>
+        <p className="font-medium truncate">{r.room} · {r.guestName} <PayBadge s={pay[r.id]} /></p>
         <p className="text-xs text-muted-foreground">{r.adults + r.children} guest{r.adults + r.children === 1 ? "" : "s"} · {shortDay(r.arrival)} → {shortDay(r.departure)} · {r.channelName}{r.bookingRef ? ` ${r.bookingRef}` : ""}{r.breakfastIncluded ? " · breakfast" : ""}</p>
       </button>
       {action}
@@ -582,6 +586,10 @@ function SettingsTab() {
         <div className="grid grid-cols-2 gap-2">
           <div className="space-y-1"><Label htmlFor="hs-pan">PAN (9 digits)</Label><Input id="hs-pan" inputMode="numeric" value={hs.sulimhaPan ?? ""} onChange={e => setHs({ ...hs, sulimhaPan: e.target.value })} placeholder="to be added" /></div>
           <div className="space-y-1"><Label htmlFor="hs-start">Books start</Label><Input id="hs-start" type="date" value={hs.sulimhaBooksStart} onChange={e => setHs({ ...hs, sulimhaBooksStart: e.target.value })} /></div>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-1"><Label htmlFor="hs-cdd">OTA commission due on day</Label><Input id="hs-cdd" type="number" min="1" max="28" value={hs.commissionDueDay ?? 15} onChange={e => setHs({ ...hs, commissionDueDay: Number(e.target.value) })} /></div>
+          <div className="space-y-1"><Label htmlFor="hs-cmb">of the month after check-out, months in</Label><select id="hs-cmb" className={SELECT} value={hs.commissionMonthBasis ?? "ad"} onChange={e => setHs({ ...hs, commissionMonthBasis: e.target.value })}><option value="ad">AD (calendar months)</option><option value="bs">BS (Nepali months)</option></select></div>
         </div>
         <div className="space-y-1"><Label htmlFor="hs-warn">Warn about café charges on a room bill after (days)</Label><Input id="hs-warn" type="number" min="1" max="90" value={hs.roomChargeWarnDays} onChange={e => setHs({ ...hs, roomChargeWarnDays: Number(e.target.value) })} /></div>
         <Button size="sm" onClick={() => { const { sulimhaVatEnabled, sulimhaVatStartDate, sulimhaVatBy, ...rest } = hs; void sulimhaVatEnabled; void sulimhaVatStartDate; void sulimhaVatBy; call("/hotel/settings", "PATCH", { ...rest, sulimhaPan: hs.sulimhaPan || null }, "Settings saved"); }}>Save settings</Button>

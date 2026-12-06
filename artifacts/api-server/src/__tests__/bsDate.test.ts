@@ -2,7 +2,7 @@
 // (2026-12-06), plus the first days of Baisakh and Shrawan 2083. A moment is converted through its Nepal day (UTC+5:45).
 import { describe, it, expect } from "vitest";
 import { createRequire } from "node:module";
-import { BS_MONTHS, makeBs, nepalDayOf, nepalWall, addDaysTo } from "../lib/bsCore";
+import { BS_MONTHS, makeBs, nepalDayOf, nepalWall, addDaysTo, dayCount } from "../lib/bsCore";
 import { bsLabel, adOfBs, bsYearMonthOf, bsMonthRange } from "../lib/fiscal";
 
 const lib = createRequire(import.meta.url)("nepali-date-converter");
@@ -59,5 +59,16 @@ describe("a moment becomes its Nepal day before conversion (UTC+5:45)", () => {
   it("addDaysTo crosses months", () => {
     expect(addDaysTo("2026-11-30", 1)).toBe("2026-12-01");
     expect(addDaysTo("2026-12-01", -1)).toBe("2026-11-30");
+  });
+});
+
+describe("day counts read as English", () => {
+  it("1 day, not 1 days", () => {
+    expect(dayCount(1)).toBe("1 day");
+    expect(dayCount(0)).toBe("0 days");
+    expect(dayCount(2)).toBe("2 days");
+    expect(dayCount("15")).toBe("15 days");
+    expect(dayCount(-1)).toBe("-1 day");
+    expect(dayCount(null)).toBe("0 days");
   });
 });

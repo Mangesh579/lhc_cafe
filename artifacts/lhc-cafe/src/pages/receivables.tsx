@@ -17,7 +17,7 @@ import { taxableSettled, tdsPrefill, followPrefill, typeTds, tdsWarning, type Td
 import { ConvertedMonthlyBills } from "@/components/ConvertedMonthlyBills";
 import { InvoiceActionDialog } from "@/components/InvoiceActions";
 import { CreditNoteDialog, printNote } from "@/components/CreditNoteDialog";
-import { bsDay } from "@/lib/bsDate";
+import { bsDay, dayCount } from "@/lib/bsDate";
 
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
 const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
@@ -297,7 +297,7 @@ export default function Receivables() {
         <Card className="col-span-2 md:col-span-1"><CardContent className="p-4"><p className="text-xs text-muted-foreground">Credit customers</p><p className="text-lg font-bold">{customers.filter(c => c.balance > 0).length}</p></CardContent></Card>
       </div>
       <Card><CardContent className="p-3 flex flex-wrap items-center justify-between gap-2 text-sm">
-        <span>Default credit terms for everyone: <strong>{defaults.defaultCreditDays} days</strong> · limit <strong>{defaults.defaultCreditLimit != null ? rs(defaults.defaultCreditLimit) : "not set"}</strong>
+        <span>Default credit terms for everyone: <strong>{dayCount(defaults.defaultCreditDays)}</strong> · limit <strong>{defaults.defaultCreditLimit != null ? rs(defaults.defaultCreditLimit) : "not set"}</strong>
           <span className="text-xs text-muted-foreground"> (a customer's own terms override these; the limit only warns)</span></span>
         {canCredit && <Button size="sm" variant="outline" onClick={() => setDefaultsEdit({ days: String(defaults.defaultCreditDays), limit: defaults.defaultCreditLimit != null ? String(defaults.defaultCreditLimit) : "" })}>Change defaults</Button>}
       </CardContent></Card>
@@ -347,7 +347,7 @@ export default function Receivables() {
                   <tr key={i.orderId}>
                     <td className="px-3 py-1.5">{i.invoiceNumber ?? "—"} <span className="text-xs text-muted-foreground">#{i.orderId}</span>{i.stayText && <span className="block text-xs text-sky-800">{i.stayText}</span>}</td>
                     <td className="px-3 py-1.5 whitespace-nowrap">{bsDay(i.day)} <span className="text-xs text-muted-foreground">{i.day}</span></td>
-                    <td className={`px-3 py-1.5 ${i.daysOverdue > 0 ? "text-red-600 font-medium" : ""}`}>{bsDay(i.dueDate)} <span className="text-xs text-muted-foreground">{i.dueDate}</span>{i.daysOverdue > 0 ? ` (${i.daysOverdue} days late)` : ""}</td>
+                    <td className={`px-3 py-1.5 ${i.daysOverdue > 0 ? "text-red-600 font-medium" : ""}`}>{bsDay(i.dueDate)} <span className="text-xs text-muted-foreground">{i.dueDate}</span>{i.daysOverdue > 0 ? ` (${dayCount(i.daysOverdue)} late)` : ""}</td>
                     <td className="px-3 py-1.5 text-right">{rs(i.creditAmount)}{i.creditAmount < i.billTotal && <span className="text-xs text-muted-foreground"> of {rs(i.billTotal)}</span>}</td>
                     <td className="px-3 py-1.5 text-right text-green-700">{i.creditNotes > 0 ? `− ${rs(i.creditNotes)}` : ""}</td>
                     <td className="px-3 py-1.5 text-right">{rs(i.allocated)}</td>
@@ -436,7 +436,7 @@ export default function Receivables() {
                 </tbody>
               </table>
             </div></CardContent></Card>
-            <p className="text-xs text-muted-foreground">Loyalty points on credit sales are earned when the customer pays, in proportion to each receipt. Balance = credit sales minus credit notes and receipts. Due dates use each customer's credit days, or {defaultDays} days when none are set.</p>
+            <p className="text-xs text-muted-foreground">Loyalty points on credit sales are earned when the customer pays, in proportion to each receipt. Balance = credit sales minus credit notes and receipts. Due dates use each customer's credit days, or {dayCount(defaultDays)} when none are set.</p>
           </TabsContent>
 
           <TabsContent value="overdue" className="mt-4">
@@ -534,7 +534,7 @@ export default function Receivables() {
                     <div key={keyOf(inv)} className="flex items-center gap-2 px-2 py-1.5 text-sm">
                       <div className="flex-1 min-w-0">
                         <p className="truncate">{inv.invoiceNumber ?? `Order #${inv.orderId}`} <span className="text-xs text-muted-foreground">{bsDay(inv.day)}</span>{inv.kind === "fee" && <span className="ml-1 text-xs text-sky-800">{inv.stayText}</span>}</p>
-                        <p className={`text-xs ${inv.daysOverdue > 0 ? "text-red-600" : "text-muted-foreground"}`}>Owes {rs(inv.outstanding)}{inv.daysOverdue > 0 ? ` · ${inv.daysOverdue} days late` : ` · due ${bsDay(inv.dueDate)}`}</p>
+                        <p className={`text-xs ${inv.daysOverdue > 0 ? "text-red-600" : "text-muted-foreground"}`}>Owes {rs(inv.outstanding)}{inv.daysOverdue > 0 ? ` · ${dayCount(inv.daysOverdue)} late` : ` · due ${bsDay(inv.dueDate)}`}</p>
                       </div>
                       <button type="button" className="text-xs text-primary underline" onClick={() => setRvAlloc(a => ({ ...a, [keyOf(inv)]: String(inv.outstanding) }))}>Full</button>
                       <Input type="number" min="0" step="0.01" className="h-8 w-24 text-sm" value={rvAlloc[keyOf(inv)] ?? ""} onChange={e => setRvAlloc(a => ({ ...a, [keyOf(inv)]: e.target.value }))} />
@@ -582,7 +582,7 @@ export default function Receivables() {
           <div className="space-y-3 py-2">
             <div className="space-y-1"><Label>Credit limit (Rs.)</Label><Input type="number" min="0" placeholder={defaults.defaultCreditLimit != null ? `Empty = default (${rs(defaults.defaultCreditLimit)})` : "Empty = default (none set)"} value={terms?.limit ?? ""} onChange={e => terms && setTerms({ ...terms, limit: e.target.value })} />
               <p className="text-xs text-muted-foreground">Going over the limit shows a warning at the till; it does not block the sale.</p></div>
-            <div className="space-y-1"><Label>Credit days</Label><Input type="number" min="0" max="365" placeholder={`Empty = default (${defaultDays} days)`} value={terms?.days ?? ""} onChange={e => terms && setTerms({ ...terms, days: e.target.value })} /></div>
+            <div className="space-y-1"><Label>Credit days</Label><Input type="number" min="0" max="365" placeholder={`Empty = default (${dayCount(defaultDays)})`} value={terms?.days ?? ""} onChange={e => terms && setTerms({ ...terms, days: e.target.value })} /></div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setTerms(null)}>Cancel</Button>

@@ -11,6 +11,7 @@ import { nepalDay } from "../lib/ledgerData";
 import { nextVoucherNumber } from "../lib/fiscal";
 import { HotelError, uniqueViolation, resEvent } from "../lib/hotel";
 import { folioOf, issueInvoice, invoiceView, prefetchInvoiceRate, createCreditNote, logPrint, lockRes, sulimha, r2, fmt, PLATFORM_MODES } from "../lib/hotelFolio";
+import { owedLines, paymentState, refuseVoidOfSettled } from "../lib/hotelSettle";
 import { invoicePdf, creditNotePdf, receiptPdf, statementPdf } from "../lib/hotelDocs";
 
 const router = Router();
@@ -53,7 +54,12 @@ async function sendPdf(res: Response, fn: () => Promise<{ pdf: Buffer; name: str
 
 // ── the folio ──
 router.get("/hotel/reservations/:id/folio", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await run(res, async () => ({ ...(await folioOf(db, idOf(req.params.id), { today: today() })), settings: await sulimha(db) }));
+  await run(res, async () => {
+    const f = await folioOf(db, idOf(req.params.id), { today: today() });
+    // migration 044: who still owes the deferred part, and the payment state badge
+    const owedBy = (await owedLines(db, today(), [f.reservationId])).map(o => ({ payerName: o.payerName, payerKind: o.payerKind, deferred: o.deferred, settled: o.settled, owed: o.owed, dueDay: o.dueDay, daysOverdue: o.daysOverdue, onAccount: o.onAccount }));
+    return { ...f, owedBy, payState: paymentState(f, owedBy), settings: await sulimha(db) };
+  });
 });
 
 // A charge (from the list or typed), or a discount (a supervisor, the accountant or the admin)
@@ -180,6 +186,7 @@ router.post("/hotel/payments/:id/void", authenticate, async (req: AuthRequest, r
     if (!p) throw new HotelError(404, "Payment not found.");
     if (p.status !== "active") throw new HotelError(400, "That payment is already void.");
     await lockRes(tx, p.reservationId);
+    await refuseVoidOfSettled(tx, p, today()); // migration 044: a settled platform share is voided with its settlement first
     await tx.update(hotelPaymentsTable).set({ status: "void", voidReason: reason, voidedBy: userOf(req), voidedAt: new Date() }).where(eq(hotelPaymentsTable.id, p.id));
     await resEvent(tx, p.reservationId, "payment_voided", { paymentId: p.id, receiptNo: p.receiptNo, amount: Number(p.amount), reason }, userOf(req));
     return { success: true };

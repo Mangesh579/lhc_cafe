@@ -317,9 +317,15 @@
 - 033_ird_pack.sql (recorded 2026-12-02, by the owner; IRD pack): bill_print_logs.copy_no (reprints numbered, insert-only trigger), orders.tax_invoice_kind (abbreviated or full), ledger_settings.abbreviated_invoice_limit (Rs 10,000), the insert-only audit_log.
 
 # Not yet applied on the server
-- None.
+- **044_hotel_platform_settlements.sql** (hotel: paying later, platform settlements and commissions; approved by the owner 2026-12-06). Run after a backup, before deploy.sh. Not run on the server yet.
 
 # Known limits
+- **Hotel platform money (044, 2026-12-06):**
+  - Nothing posts: settlements and commissions are recorded for Sulimha's book (H2b, from 1 Magh 2083).
+  - NPR only: a payout in USD and its exchange difference are not handled (owner: later).
+  - Settlements have no document number series yet (owner: later); they are listed by id.
+  - The ready bundles of migration 037 ("Hotel front desk", "Hotel manager") do not include the new area "hotel_platform"; the defaults give it (accountant edit; supervisor and reception view). Add it to a bundle on Users > Page access if a bundle-based role needs it.
+  - A commission line is recorded at check-out only for a hotel-collect OTA or agency booking with a % set; otherwise on the settlement, or typed on Commissions.
 - **Hotel H2a (step 10, docs/specs/step10-hotel.md v3):**
   - Nothing posts to a ledger (H2b). Kept deposits are recorded, not income yet.
   - A night with no rate cannot be invoiced; no rates are seeded (the owner enters them). A stay whose folio is empty (no priced night, charge or money) still checks out without an invoice.

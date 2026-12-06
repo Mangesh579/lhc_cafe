@@ -30,6 +30,7 @@ export const AREAS: AreaDef[] = [
   { key: "hotel_desk", label: "Hotel: bookings, check-in and check-out", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [S, R] },
   { key: "housekeeping", label: "Hotel: housekeeping", group: "Hotel", levels: ["view"], view: [AC, S, R, HK], edit: [], hint: "Who may press Start, Done and Ready stays fixed (reception, supervisor, admin, housekeeping)." },
   { key: "hotel_money", label: "Hotel: folio, payments and invoices", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC, S, R] },
+  { key: "hotel_platform", label: "Hotel: platform receivables, settlements and commissions", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC], hint: "Voids stay with the admin and the accountant." },
   { key: "hotel_refunds", label: "Hotel: refunds and kept deposits", group: "Hotel", levels: ["edit"], view: [], edit: [S] },
   { key: "hotel_setup", label: "Hotel: settings, rates, channels, charges, blocks", group: "Hotel", levels: ["edit"], view: [], edit: [], hint: "Sulimha's VAT switch stays the admin's." },
   { key: "usd_rate", label: "Hotel: USD rate", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC] },
@@ -132,6 +133,11 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   // migration 040: the sheet import, admin only (requireAdmin in the routes)
   "GET /hotel/import": "fixed", "POST /hotel/import/dry-run": "fixed", "GET /hotel/import/:id": "fixed", "PATCH /hotel/import/:id/rows/:row": "fixed",
   "PUT /hotel/import/mappings": "fixed", "POST /hotel/import/:id/confirm": "fixed",
+  // migration 044 (owner, 2026-12-06): paying later, platform settlements and commissions; front desk views only
+  "GET /hotel/platform-receivables": v("hotel_platform"), "GET /hotel/platform-settlements": v("hotel_platform"), "GET /hotel/commissions": v("hotel_platform"),
+  "POST /hotel/platform-settlements": e("hotel_platform"), "POST /hotel/commissions": e("hotel_platform"), "POST /hotel/commissions/:id/pay": e("hotel_platform"),
+  "POST /hotel/platform-settlements/:id/void": "fixed", "POST /hotel/commissions/:id/void": "fixed",
+  "GET /hotel/payment-states": v("hotel_desk", "hotel_money", "hotel_platform"),
   "POST /hotel/folio-lines/:id/reverse": "fixed", "POST /hotel/invoices/:id/credit-notes": "fixed", "POST /hotel/payments/:id/void": "fixed",
   // stock and menu
   "GET /menu-items": v("pos", "menu", "inventory", "order_log"), "GET /menu-items/:id": v("pos", "menu", "inventory", "order_log"), "GET /menu-items/:id/recipes": v("pos", "menu", "inventory", "order_log"), "GET /menu-categories": v("pos", "menu", "inventory", "order_log"), "GET /menu-changelog": v("pos", "menu", "inventory", "order_log"), "GET /menu-gaps/no-ingredients": v("pos", "menu", "inventory", "order_log"),
@@ -202,7 +208,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
 };
 // the gl and reports routes: all the accountant's area, except the fixed ones below (listed by pattern to keep the map short)
 const GL_FIXED = new Set(["PATCH /gl/report-settings", "POST /gl/days/:day/reopen", "POST /gl/months/:y/:m/reopen", "POST /gl/months/:y/:m/close", "POST /gl/opening/confirm", "PATCH /gl/settings"]);
-const HOTEL_REPORTS = new Set(["GET /reports/hotel-sales-register", "GET /reports/hotel-payments", "GET /reports/hotel-deposits"]);
+const HOTEL_REPORTS = new Set(["GET /reports/hotel-sales-register", "GET /reports/hotel-payments", "GET /reports/hotel-deposits", "GET /reports/hotel-receivables", "GET /reports/hotel-commissions"]);
 
 // The rule of a route (key = "METHOD " + the Express route path). Unknown routes answer undefined.
 export function specOf(key: string): Spec | undefined {
@@ -319,7 +325,7 @@ export async function can(role: string, area: string, level: Level): Promise<boo
 
 // Reception and housekeeping are confined to their screens (a fixed rule in authenticate): only these areas work for them
 export const CONFINED: Record<string, string[]> = {
-  reception: ["hotel_rooms", "hotel_desk", "housekeeping", "hotel_money", "hotel_refunds", "hotel_setup", "usd_rate", "sulimha_registers"],
+  reception: ["hotel_rooms", "hotel_desk", "housekeeping", "hotel_money", "hotel_platform", "hotel_refunds", "hotel_setup", "usd_rate", "sulimha_registers"],
   housekeeping: ["housekeeping"],
 };
 

@@ -1,6 +1,7 @@
 // Step 6c: the school's reports (fees due with aging, fees collected with refunds apart, fees by batch). On the School
 // page (the head barista views them) and on Reports; Excel and PDF for the admin and the accountant.
 import { useState, useEffect } from "react";
+import { dayCount } from "@/lib/bsDate";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { apiJson } from "@/lib/expenseApi";
@@ -39,7 +40,7 @@ export function FeesDueTab({ downloads = true }: { downloads?: boolean }) {
           <tbody className="divide-y">{r.list.length === 0 && <tr><td colSpan={6} className="px-3 py-3 text-xs text-muted-foreground">No instalment owed.</td></tr>}
             {r.list.map((l: any) => <tr key={`${l.feeInvoiceId}-${l.instalmentNo}`}><td className={td}>{l.dueDate}<span className="block text-xs text-muted-foreground">instalment {l.instalmentNo}</span></td><td className={`${td} text-xs`}>{l.invoice}</td>
               <td className={td}>{l.billedTo}{l.student && l.student !== l.billedTo && <span className="block text-xs text-muted-foreground">student {l.student}</span>}</td><td className={`${td} text-xs`}>{l.batch}</td>
-              <td className={tdr}>{amt(l.owed)}</td><td className={`${td} ${l.bucket !== "notDue" ? "text-red-700" : ""}`}>{AGING[l.bucket]}{l.daysOverdue > 0 && <span className="block text-xs">{l.daysOverdue} days</span>}</td></tr>)}</tbody></table></CardContent></Card>
+              <td className={tdr}>{amt(l.owed)}</td><td className={`${td} ${l.bucket !== "notDue" ? "text-red-700" : ""}`}>{AGING[l.bucket]}{l.daysOverdue > 0 && <span className="block text-xs">{dayCount(l.daysOverdue)}</span>}</td></tr>)}</tbody></table></CardContent></Card>
       </>}
     </div>
   );
