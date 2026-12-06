@@ -455,8 +455,17 @@ export const hotelPlatformSettlementsTable = pgTable("hotel_platform_settlements
   receivedAs: text("received_as").notNull(), // full | net
   bank: text("bank").notNull(), // nabil | hbl | cash
   day: date("day").notNull(),
-  amountReceived: numeric("amount_received", { precision: 12, scale: 2 }).notNull(),
+  amountReceived: numeric("amount_received", { precision: 12, scale: 2 }).notNull(), // the NPR the bank received
   reference: text("reference"),
+  // migration 045: the number (SD-ST-), and a payout in US dollars at NRB's selling rate of its day (another rate needs a reason);
+  // fx_difference = amount_received less (booking amounts covered less commission deducted)
+  settlementNo: text("settlement_no"),
+  currency: text("currency").notNull().default("NPR"), // NPR | USD
+  usdAmount: numeric("usd_amount", { precision: 12, scale: 2 }),
+  usdRate: numeric("usd_rate", { precision: 10, scale: 4 }),
+  usdRateDay: date("usd_rate_day"),
+  usdRateReason: text("usd_rate_reason"),
+  fxDifference: numeric("fx_difference", { precision: 12, scale: 2 }).notNull().default("0"),
   status: text("status").notNull().default("active"), // active | void
   voidReason: text("void_reason"),
   voidedBy: text("voided_by"),
@@ -491,6 +500,15 @@ export const hotelCommissionsTable = pgTable("hotel_commissions", {
   paidReference: text("paid_reference"),
   paidBy: text("paid_by"),
   paidAt: timestamp("paid_at"),
+  // migration 045: the payment's number (SD-CP-), and a payment in US dollars (paid_npr = what left the bank)
+  paymentNo: text("payment_no"),
+  paidCurrency: text("paid_currency"),
+  paidUsdAmount: numeric("paid_usd_amount", { precision: 12, scale: 2 }),
+  paidUsdRate: numeric("paid_usd_rate", { precision: 10, scale: 4 }),
+  paidUsdRateDay: date("paid_usd_rate_day"),
+  paidUsdRateReason: text("paid_usd_rate_reason"),
+  paidNpr: numeric("paid_npr", { precision: 12, scale: 2 }),
+  paidFxDifference: numeric("paid_fx_difference", { precision: 12, scale: 2 }),
   voidReason: text("void_reason"),
   voidedBy: text("voided_by"),
   voidedAt: timestamp("voided_at"),

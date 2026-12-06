@@ -84,9 +84,9 @@ beforeAll(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   ctx = await freshDb();
   await ctx.client.exec(mig("019_hotel_guests.sql"));
-  for (const [i, n] of ["101", "102", "103", "104", "105", "106", "107"].entries())
+  for (const [i, n] of ["101", "102", "103", "104", "105", "106", "107", "108"].entries())
     [{ id: room[n] }] = await ctx.db.insert(cafeTablesTable).values({ tableNumber: 100 + i, name: n, token: `t${n}`, isRoom: true }).returning();
-  for (const f of ["032_hotel_reservations.sql", "033_ird_pack.sql", "034_hotel_folio.sql", "044_hotel_platform_settlements.sql"]) await ctx.client.exec(mig(f));
+  for (const f of ["032_hotel_reservations.sql", "033_ird_pack.sql", "034_hotel_folio.sql", "044_hotel_platform_settlements.sql", "045_hotel_usd_numbers_bundles.sql"]) await ctx.client.exec(mig(f));
   holder.db = ctx.db;
   for (const [username, role] of USERS) [{ id: ids[username] }] = await ctx.db.insert(usersTable).values({ username, passwordHash: "x", role }).returning();
   [{ id: ch.ota }] = await ctx.db.insert(hotelChannelsTable).values({ code: "ota_t", name: "OTA Test", kind: "ota", collectModel: "ota_collects", commissionPct: "15" }).returning();
@@ -104,8 +104,10 @@ beforeAll(async () => {
   await stay("D", "104", ch.other, 3000, { mode: "ota_collect", amount: 3000 });
   await stay("E", "105", ch.direct, 3000, { mode: "cash", amount: 1000 });
   await stay("H", "106", ch.hc, 5000, { mode: "cash", amount: 5000 });
+  await stay("F", "107", ch.ota, 6000, { mode: "ota_collect", amount: 6000 }); // slice 0: paid out in US dollars
+  await stay("G", "108", ch.ota, 8000, { mode: "ota_collect", amount: 8000 }); // slice 0: commission paid in US dollars
   await at("2026-11-30T03:00:00Z"); // check-out day
-  for (const n of ["A", "B", "C", "D", "H"]) { const c = await api("rec", "POST", `/stays/${ids[`stay_${n}`]}/close`, {}); expect(c.status, JSON.stringify(c.body)).toBe(200); }
+  for (const n of ["A", "B", "C", "D", "H", "F", "G"]) { const c = await api("rec", "POST", `/stays/${ids[`stay_${n}`]}/close`, {}); expect(c.status, JSON.stringify(c.body)).toBe(200); }
 }, 240000);
 afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); vi.useRealTimers(); });
 
@@ -135,7 +137,7 @@ describe("pure rules", () => {
 describe("before any settlement", () => {
   it("each platform owes its bookings; the hotel-collect OTA's commission was recorded at check-out (12% of 5000, due 15 Dec)", async () => {
     const r = await reconcile();
-    expect(r.owed).toEqual({ "ota test": 15000, "other ota": 3000 });
+    expect(r.owed).toEqual({ "ota test": 29000, "other ota": 3000 });
     const h = r.commissions.lines.filter((l: any) => l.reservationId === res.H);
     expect(h).toHaveLength(1);
     expect(h[0]).toMatchObject({ amount: 600, mode: "full_pay_bill_later", status: "open", month: "2026-11", dueDay: "2026-12-15", pct: 12 });
@@ -160,7 +162,7 @@ describe("settlements", () => {
     expect(s.status, JSON.stringify(s.body)).toBe(201);
     ids.sA = s.body.id;
     const r = await reconcile();
-    expect(r.owed["ota test"]).toBe(10000);
+    expect(r.owed["ota test"]).toBe(24000);
     const k = r.commissions.lines.find((l: any) => l.reservationId === res.A);
     expect(k).toMatchObject({ amount: 750, mode: "full_pay_bill_later", status: "open", dueDay: "2026-12-15", overdue: false });
     expect((await api("rec", "POST", `/hotel/commissions/${k.id}/pay`, { bank: "nabil" })).status).toBe(403);
@@ -180,7 +182,7 @@ describe("settlements", () => {
     expect(s.status, JSON.stringify(s.body)).toBe(201);
     ids.sB = s.body.id;
     const r = await reconcile();
-    expect(r.owed["ota test"]).toBe(6000);
+    expect(r.owed["ota test"]).toBe(20000);
     expect(r.commissions.lines.find((l: any) => l.reservationId === res.B)).toMatchObject({ amount: 600, mode: "deducted", status: "paid", paidDay: "2026-12-10", settlementId: ids.sB });
     // a typed commission other than the % needs a reason
     const typed = await api("acct", "POST", "/hotel/platform-settlements", { channelId: ch.other, receivedAs: "net", bank: "nabil", amountReceived: 2600, lines: [{ reservationId: res.D, bookingAmount: 3000, commission: 400 }] });
@@ -191,7 +193,7 @@ describe("settlements", () => {
     const p1 = await api("acct", "POST", "/hotel/platform-settlements", { channelId: ch.ota, receivedAs: "full", bank: "nabil", amountReceived: 2500, lines: [{ reservationId: res.C, bookingAmount: 2500 }] });
     expect(p1.status, JSON.stringify(p1.body)).toBe(201);
     let r = await reconcile();
-    expect(r.owed["ota test"]).toBe(3500);
+    expect(r.owed["ota test"]).toBe(17500);
     expect(r.commissions.lines.filter((l: any) => l.reservationId === res.C && l.status !== "void").map((l: any) => l.amount)).toEqual([900]);
     // over-settlement is refused: 3500 is still owed, not 4000
     const over = await api("acct", "POST", "/hotel/platform-settlements", { channelId: ch.ota, receivedAs: "full", bank: "nabil", amountReceived: 4000, lines: [{ reservationId: res.C, bookingAmount: 4000 }] });
@@ -203,7 +205,7 @@ describe("settlements", () => {
     const p2 = await api("acct", "POST", "/hotel/platform-settlements", { channelId: ch.ota, receivedAs: "full", bank: "nabil", amountReceived: 3500, lines: [{ reservationId: res.C, bookingAmount: 3500 }] });
     expect(p2.status, JSON.stringify(p2.body)).toBe(201);
     r = await reconcile();
-    expect(r.owed["ota test"]).toBeUndefined();
+    expect(r.owed["ota test"]).toBe(14000);
     expect(r.commissions.lines.filter((l: any) => l.reservationId === res.C && l.status !== "void")).toHaveLength(1);
     expect((await api("rec", "GET", `/hotel/reservations/${res.C}/folio`)).body.payState.label).toBe("Paid");
   });
@@ -226,13 +228,13 @@ describe("void", () => {
     expect(v.status, JSON.stringify(v.body)).toBe(200);
     expect(v.body.commissionsVoided).toBe(1);
     const r = await reconcile();
-    expect(r.owed["ota test"]).toBe(4000);
+    expect(r.owed["ota test"]).toBe(18000);
     expect(r.commissions.lines.find((l: any) => l.reservationId === res.B)).toMatchObject({ status: "void", voidReason: "Settlement #" + ids.sB + " voided: Entered on the wrong platform statement" });
     expect((await api("acct", "POST", `/hotel/platform-settlements/${ids.sB}/void`, { reason: "again" })).body.error).toMatch(/already void/);
     // the booking can be settled again, and its commission recorded again
     const again = await api("acct", "POST", "/hotel/platform-settlements", { channelId: ch.ota, receivedAs: "net", bank: "hbl", amountReceived: 3400, lines: [{ reservationId: res.B, bookingAmount: 4000 }] });
     expect(again.status, JSON.stringify(again.body)).toBe(201);
-    expect((await reconcile()).owed["ota test"]).toBeUndefined();
+    expect((await reconcile()).owed["ota test"]).toBe(14000);
   });
   it("a deducted commission is voided only with its settlement; a settlement whose billed commission is paid cannot be voided", async () => {
     const live = (await api("acct", "GET", "/hotel/commissions?status=paid")).body.lines.find((l: any) => l.reservationId === res.B);
@@ -310,5 +312,72 @@ describe("registers and exports", () => {
     }
     const c = (await api("acct", "GET", "/reports/hotel-commissions")).body;
     expect(c.lines.find((l: any) => l.id === ids.kA).dueBs).toBe("29 Mangsir 2083");
+  });
+});
+
+// ── H2b slice 0 (migration 045): US dollars, numbers, vouchers ──
+describe("slice 0: a payout in US dollars", () => {
+  it("at NRB's selling rate of the day; the NPR less what the bookings cover is the exchange difference", async () => {
+    await at("2026-12-12T03:00:00Z");
+    await ctx.client.exec(`INSERT INTO fx_rates (currency, day, sell, source) VALUES ('USD', '2026-12-11', 135.50, 'nrb')`);
+    const base = { channelId: ch.ota, receivedAs: "net", bank: "nabil", currency: "USD", lines: [{ reservationId: res.F, bookingAmount: 6000 }] }; // 6000 less 15% = 5100
+    // a typed rate other than NRB's needs a reason; more than 10% away is a typing mistake
+    expect((await api("acct", "POST", "/hotel/platform-settlements", { ...base, usdAmount: 38, usdRate: 136 })).body.error).toMatch(/not NRB's selling rate \(Rs. 135.5\)/);
+    expect((await api("acct", "POST", "/hotel/platform-settlements", { ...base, usdAmount: 45 })).body.error).toMatch(/more than 10%/);
+    const s = await api("acct", "POST", "/hotel/platform-settlements", { ...base, usdAmount: 38 }); // 38 x 135.50 = 5149, carried from the 11th
+    expect(s.status, JSON.stringify(s.body)).toBe(201);
+    const [row] = await q(`SELECT settlement_no, currency, usd_amount, usd_rate, usd_rate_day::text AS d, amount_received, fx_difference FROM hotel_platform_settlements WHERE id = ${s.body.id}`);
+    expect(row).toMatchObject({ currency: "USD", d: "2026-12-11", amount_received: "5149.00", fx_difference: "49.00" });
+    expect(Number(row.usd_rate)).toBe(135.5);
+    expect(s.body.settlementNo).toBe(row.settlement_no);
+    ids.sF = s.body.id;
+    const r = await reconcile();
+    expect(r.owed["ota test"]).toBe(8000); // F is settled in full (its commission deducted); G is still owed
+    const list = (await api("rec", "GET", "/hotel/platform-settlements?from=2026-12-01&to=2026-12-12")).body.settlements.find((x: any) => x.id === ids.sF);
+    expect(list).toMatchObject({ currency: "USD", usdAmount: 38, usdRate: 135.5, usdRateDay: "2026-12-11", fxDifference: 49 });
+    const reg = (await api("acct", "GET", "/reports/hotel-payments?from=2026-12-12&to=2026-12-12")).body;
+    expect(reg.lines.find((l: any) => l.kind === "settlement").mode).toMatch(/US\$ 38 at 135.5, exchange difference Rs. 49.00/);
+  });
+  it("a typed rate with a reason is kept with its reason", async () => {
+    const s = await api("acct", "POST", "/hotel/platform-settlements", { channelId: ch.ota, receivedAs: "full", bank: "hbl", currency: "USD", usdAmount: 59, usdRate: 136, usdRateReason: "Bank credited at 136", lines: [{ reservationId: res.G, bookingAmount: 8000 }] });
+    expect(s.status, JSON.stringify(s.body)).toBe(201);
+    expect((await q(`SELECT usd_rate_day, usd_rate_reason, fx_difference FROM hotel_platform_settlements WHERE id = ${s.body.id}`))[0]).toEqual({ usd_rate_day: null, usd_rate_reason: "Bank credited at 136", fx_difference: "24.00" }); // 59 x 136 = 8024
+    await reconcile();
+  });
+});
+
+describe("slice 0: numbers and vouchers", () => {
+  it("settlements are SD-ST-2083/84-nnnnn, gap-free (a refusal takes none, a void keeps its own)", async () => {
+    const nos = (await q(`SELECT settlement_no, status FROM hotel_platform_settlements WHERE settlement_no IS NOT NULL ORDER BY id`));
+    expect(nos.map(n => n.settlement_no)).toEqual(nos.map((_, i) => `SD-ST-2083/84-${String(i + 1).padStart(5, "0")}`));
+    expect(nos.some(n => n.status === "void")).toBe(true);
+  });
+  it("a commission paid in US dollars gets SD-CP-, its NPR and its exchange difference; the voucher prints once, then a COPY by the admin", async () => {
+    const k = (await api("acct", "GET", "/hotel/commissions?status=open")).body.lines.find((l: any) => l.reservationId === res.G); // 15% of 8000
+    expect(k.amount).toBe(1200);
+    const p = await api("acct", "POST", `/hotel/commissions/${k.id}/pay`, { bank: "nabil", currency: "USD", usdAmount: 9 }); // 9 x 135.50 = 1219.50
+    expect(p.status, JSON.stringify(p.body)).toBe(200);
+    expect(p.body.paymentNo).toBe("SD-CP-2083/84-00002"); // the first was A's, paid in rupees earlier
+    const paid = (await api("acct", "GET", "/hotel/commissions?status=paid")).body.lines.find((l: any) => l.id === k.id);
+    expect(paid).toMatchObject({ paidCurrency: "USD", paidUsdAmount: 9, paidUsdRate: 135.5, paidNpr: 1219.5, paidFxDifference: 19.5 });
+    expect((await q(`SELECT payment_no, paid_currency, paid_npr FROM hotel_commissions WHERE id = ${ids.kA}`))[0]).toEqual({ payment_no: "SD-CP-2083/84-00001", paid_currency: "NPR", paid_npr: "750.00" });
+    const first = await api("acct", "POST", `/hotel/commissions/${k.id}/print`, {});
+    expect(first.status).toBe(200);
+    expect(first.body.length).toBeGreaterThan(1000);
+    expect((await api("acct", "POST", `/hotel/commissions/${k.id}/print`, {})).status).toBe(403);
+    expect((await api("admin", "POST", `/hotel/commissions/${k.id}/print`, {})).status).toBe(400);
+    expect((await api("admin", "POST", `/hotel/commissions/${k.id}/print`, { reason: "torn" })).status).toBe(200);
+    expect(await q(`SELECT copy_no FROM hotel_print_log WHERE doc_type = 'commission_payment' AND doc_id = ${k.id} ORDER BY copy_no`)).toEqual([{ copy_no: 0 }, { copy_no: 1 }]);
+    expect((await api("acct", "POST", `/hotel/platform-settlements/${ids.sF}/print`, {})).status).toBe(200);
+    expect((await api("rec", "POST", `/hotel/platform-settlements/${ids.sF}/print`, {})).status).toBe(403); // front desk views only
+    // the payments register shows the number, the dollars and the difference
+    const reg = (await api("acct", "GET", "/reports/hotel-payments?from=2026-12-12&to=2026-12-12")).body;
+    expect(reg.lines.find((l: any) => l.kind === "commission")).toMatchObject({ receiptNo: "SD-CP-2083/84-00002", amount: -1219.5 });
+    expect(reg.lines.find((l: any) => l.kind === "commission").mode).toMatch(/US\$ 9 at 135.5, exchange difference Rs. 19.50/);
+    for (const format of ["xlsx", "pdf"]) expect((await api("acct", "GET", `/reports/export/hotel-commissions?format=${format}`)).status).toBe(200);
+    await reconcile();
+  });
+  it("a commission typed by hand stays the admin's and the accountant's, whoever edits the area", async () => {
+    expect((await api("sup", "POST", "/hotel/commissions", { reservationId: res.D, amount: 100, overrideReason: "x" })).status).toBe(403);
   });
 });

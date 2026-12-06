@@ -593,7 +593,7 @@ async function hotelCommissionsDoc(q: Record<string, any>): Promise<ReportDoc> {
     if (k !== key) { flush(); key = k; sub = 0; }
     if (l.status !== "void") sub = Math.round((sub + l.amount) * 100) / 100;
     rows.push({ cells: { month: l.month, channel: l.channel, booking: `#${l.reservationId}${l.bookingRef ? ` ${l.bookingRef}` : ""}`, guest: nameCell(l.guest, "customer", null), mode: MODE[l.mode] ?? l.mode,
-      due: l.dueBs, dueAd: l.dueDay, amount: l.amount, state: l.status === "paid" ? `paid ${l.paidBs ?? ""}${l.paidBank ? ` (${BANK[l.paidBank] ?? l.paidBank})` : ""}` : l.status === "void" ? `void: ${l.voidReason ?? ""}` : l.overdue ? `overdue ${dayCount(l.daysOverdue)}` : "open" } });
+      due: l.dueBs, dueAd: l.dueDay, amount: l.amount, state: l.status === "paid" ? `paid ${l.paidBs ?? ""}${l.paidBank ? ` (${BANK[l.paidBank] ?? l.paidBank})` : ""}${l.paymentNo ? ` ${l.paymentNo}` : ""}${l.paidCurrency === "USD" ? ` US$ ${l.paidUsdAmount} at ${l.paidUsdRate}` : ""}${l.paidFxDifference ? `, exch. diff. ${money(l.paidFxDifference)}` : ""}` : l.status === "void" ? `void: ${l.voidReason ?? ""}` : l.overdue ? `overdue ${dayCount(l.daysOverdue)}` : "open" } });
   }
   flush();
   rows.push({ style: "total" as const, cells: { month: "Open", amount: r.totals.open } }, { style: "total" as const, cells: { month: "Paid or deducted", amount: r.totals.paid } });

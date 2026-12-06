@@ -23,7 +23,7 @@ async function call(path: string, method = "GET", body?: unknown) {
   return data;
 }
 // Opens a printed PDF in a new tab (the tab is opened first, so a popup blocker allows it)
-async function openPdf(path: string, body: unknown) {
+export async function openPdf(path: string, body: unknown) {
   const w = window.open("", "_blank");
   try {
     const r = await fetch(`${API_BASE}/api${path}`, { method: "POST", headers: headers(), body: JSON.stringify(body) });

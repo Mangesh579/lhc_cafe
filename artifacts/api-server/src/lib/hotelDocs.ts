@@ -104,3 +104,40 @@ export async function statementPdf(f: Folio, seller: Seller, copyNo: number, pri
   ];
   return render(content, `Statement ${f.reservationId}`, printedBy);
 }
+
+// Migration 045: the settlement voucher (SD-ST-): money a platform or payer paid Sulimha, one line per booking
+const BANK_LABEL: Record<string, string> = { nabil: "Nabil Bank", hbl: "HBL", cash: "Cash", third_party: "A third party's card" };
+const usdLine = (cur: string, usd: unknown, rate: unknown, day: unknown, reason: unknown): [string, string][] =>
+  cur === "USD" ? [["US dollars", `US$ ${fmt(Number(usd))} at Rs. ${Number(rate)} (${reason ? `typed: ${reason}` : `NRB selling rate of ${day}`})`]] : [];
+export async function settlementPdf(s: any, payer: string, lines: any[], seller: Seller, copyNo: number, printedBy: string) {
+  const covered = lines.reduce((t, l) => t + Number(l.bookingAmount), 0), commission = lines.reduce((t, l) => t + Number(l.commissionDeducted), 0);
+  const content = [
+    ...head(seller, "SETTLEMENT VOUCHER", copyNo, false),
+    pairs([["Number", s.settlementNo], ["Date", bsWithAd(s.day)], ["Received from", payer], ["Received", s.receivedAs === "net" ? "Net of commission" : "In full (commission billed separately)"],
+      ["Into", BANK_LABEL[s.bank] ?? s.bank], ...(s.reference ? [["Reference", s.reference] as [string, string]] : []),
+      ...usdLine(s.currency, s.usdAmount, s.usdRate, s.usdRateDay, s.usdRateReason), ["Amount received", `Rs. ${fmt(Number(s.amountReceived))}`],
+      ...(s.status === "void" ? [["Status", `VOID: ${s.voidReason ?? ""}`] as [string, string]] : [])]),
+    grid(["auto", "*", "auto", "auto"], ["Booking", "Guest", "Covered", "Commission deducted"],
+      [...lines.map(l => [`#${l.reservationId}${l.bookingRef ? ` ${l.bookingRef}` : ""}`, l.guest ?? "", `Rs. ${fmt(Number(l.bookingAmount))}`, Number(l.commissionDeducted) ? `Rs. ${fmt(Number(l.commissionDeducted))}` : "-"]),
+        [{ text: "Total", bold: true }, "", { text: `Rs. ${fmt(covered)}`, bold: true, alignment: "right" }, { text: commission ? `Rs. ${fmt(commission)}` : "-", bold: true, alignment: "right" }]], [2, 3]),
+    ...(Number(s.fxDifference) ? [{ text: `Exchange difference: Rs. ${fmt(Number(s.fxDifference))} (${Number(s.fxDifference) > 0 ? "gain" : "loss"}: the NPR received less what the bookings covered after commission).`, fontSize: 9, margin: [0, 6, 0, 0] }] : []),
+    { text: `In words: ${rupeesInWords(Number(s.amountReceived))}`, fontSize: 9, italics: true, margin: [0, 4, 0, 0] },
+    sign(s.createdBy),
+  ];
+  return render(content, s.settlementNo, printedBy);
+}
+
+// Migration 045: the commission payment voucher (SD-CP-): commission Sulimha paid to a platform for one booking
+export async function commissionPaymentPdf(c: any, channel: string, seller: Seller, copyNo: number, printedBy: string) {
+  const content = [
+    ...head(seller, "COMMISSION PAYMENT VOUCHER", copyNo, false),
+    pairs([["Number", c.paymentNo], ["Date", bsWithAd(c.paidDay)], ["Paid to", channel], ["For", `Commission on booking #${c.reservationId}${c.bookingRef ? ` ${c.bookingRef}` : ""}${c.guest ? ` (${c.guest})` : ""}, ${c.month}`],
+      ["Paid from", BANK_LABEL[c.paidBank] ?? c.paidBank], ...(c.paidReference ? [["Reference", c.paidReference] as [string, string]] : []),
+      ["Commission", `Rs. ${fmt(Number(c.amount))}`], ...usdLine(c.paidCurrency ?? "NPR", c.paidUsdAmount, c.paidUsdRate, c.paidUsdRateDay, c.paidUsdRateReason),
+      ["Paid", `Rs. ${fmt(Number(c.paidNpr ?? c.amount))}`], ...(Number(c.paidFxDifference) ? [["Exchange difference", `Rs. ${fmt(Number(c.paidFxDifference))}`] as [string, string]] : []),
+      ...(c.status === "void" ? [["Status", `VOID: ${c.voidReason ?? ""}`] as [string, string]] : [])]),
+    { text: `In words: ${rupeesInWords(Number(c.paidNpr ?? c.amount))}`, fontSize: 9, italics: true },
+    sign(c.paidBy ?? c.createdBy),
+  ];
+  return render(content, c.paymentNo, printedBy);
+}

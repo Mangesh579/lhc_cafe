@@ -258,3 +258,18 @@ describe("a role adjusted in the old grid (before bundles)", () => {
     expect((await q("SELECT b.name FROM role_bundles rb JOIN access_bundles b ON b.id = rb.bundle_id WHERE role = 'accountant'"))).toEqual([{ name: "Accountant (custom)" }]);
   });
 });
+
+describe("migration 045: the hotel bundles get the platform receivables and commissions", () => {
+  it("Hotel front desk views, Hotel manager edits; a new version and an audit row each; adding a commission by hand stays the admin's and the accountant's", async () => {
+    const a = await access();
+    const desk = a.bundles.find((b: any) => b.name === "Hotel front desk"), mgr = a.bundles.find((b: any) => b.name === "Hotel manager");
+    expect([desk.areas.hotel_platform, mgr.areas.hotel_platform]).toEqual(["view", "edit"]);
+    expect(await q("SELECT b.name, v.version FROM access_bundle_versions v JOIN access_bundles b ON b.id = v.bundle_id WHERE v.saved_by = 'migration 045' ORDER BY 1")).toEqual([
+      { name: "Hotel front desk", version: 2 }, { name: "Hotel manager", version: 2 }]);
+    expect((await q("SELECT detail FROM audit_log WHERE username = 'migration 045' ORDER BY 1")).map(r => r.detail)).toEqual(["Hotel front desk: hotel_platform view", "Hotel manager: hotel_platform edit"]);
+    // a role given Hotel manager may record a settlement (a 400 for the empty form, not a 403) but not type a commission
+    expect((await api("admin", "PUT", "/auth/roles/supervisor/bundles", { bundleIds: [mgr.id] })).status).toBe(200);
+    expect((await api("supervisor", "POST", "/hotel/platform-settlements", {})).status).toBe(400);
+    expect((await api("supervisor", "POST", "/hotel/commissions", { reservationId: 1, amount: 1, overrideReason: "x" })).status).toBe(403);
+  });
+});

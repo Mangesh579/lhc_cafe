@@ -135,7 +135,9 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "PUT /hotel/import/mappings": "fixed", "POST /hotel/import/:id/confirm": "fixed",
   // migration 044 (owner, 2026-12-06): paying later, platform settlements and commissions; front desk views only
   "GET /hotel/platform-receivables": v("hotel_platform"), "GET /hotel/platform-settlements": v("hotel_platform"), "GET /hotel/commissions": v("hotel_platform"),
-  "POST /hotel/platform-settlements": e("hotel_platform"), "POST /hotel/commissions": e("hotel_platform"), "POST /hotel/commissions/:id/pay": e("hotel_platform"),
+  "POST /hotel/platform-settlements": e("hotel_platform"), "POST /hotel/commissions/:id/pay": e("hotel_platform"),
+  "POST /hotel/commissions": "fixed", // migration 045: a commission typed by hand stays the admin's and the accountant's
+  "POST /hotel/platform-settlements/:id/print": e("hotel_platform"), "POST /hotel/commissions/:id/print": e("hotel_platform"),
   "POST /hotel/platform-settlements/:id/void": "fixed", "POST /hotel/commissions/:id/void": "fixed",
   "GET /hotel/payment-states": v("hotel_desk", "hotel_money", "hotel_platform"),
   "POST /hotel/folio-lines/:id/reverse": "fixed", "POST /hotel/invoices/:id/credit-notes": "fixed", "POST /hotel/payments/:id/void": "fixed",

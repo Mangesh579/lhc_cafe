@@ -11,12 +11,33 @@ import { HotelError, resEvent } from "./hotel";
 import { r2, fmt, lockRes, OWED_MODES } from "./hotelFolio";
 import { bsYearMonthOf, adOfBs } from "./fiscal";
 import { isDay } from "./ledgerData";
+import { nextVoucherNumber } from "./fiscal";
+import { storedRate } from "./fx";
 
 const num = (v: unknown) => (v == null ? 0 : Number(v));
 const clean = (v: unknown, max: number): string | null => { const s = String(v ?? "").trim().slice(0, max); return s || null; };
 const money = (v: unknown) => { const n = Number(v); return v === "" || v == null || !Number.isFinite(n) ? NaN : r2(n); };
 async function rows(ex: any, q: any): Promise<any[]> { const r = await ex.execute(q); return ((r as any).rows ?? r) as any[]; }
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
+// Migration 045: a payout or a payment in US dollars. The rate is NRB's selling rate of the day (the latest earlier day when
+// NRB has none, "carried"); another rate needs a reason. The route fetches a missing day before the transaction opens.
+export async function usdOf(ex: any, b: any, day: string, what: string) {
+  const currency = b?.currency === "USD" ? "USD" : "NPR";
+  if (currency === "NPR") return { currency, usdAmount: null as number | null, usdRate: null as number | null, usdRateDay: null as string | null, usdRateReason: null as string | null, npr: null as number | null };
+  const usdAmount = money(b?.usdAmount);
+  if (!(usdAmount > 0)) throw new HotelError(400, `Enter the US dollars ${what}.`);
+  const nrb = await storedRate(day, "USD", ex);
+  const typed = b?.usdRate === undefined || b?.usdRate === null || b?.usdRate === "" ? null : Number(b.usdRate);
+  if (typed != null && !(typed > 0 && typed < 10000)) throw new HotelError(400, "Enter the rate in rupees per US dollar.");
+  const reason = clean(b?.usdRateReason, 300);
+  const rate = typed ?? (nrb ? Number(nrb.sell) : null);
+  if (rate == null) throw new HotelError(400, `No NRB rate is stored for ${day} or earlier. Enter the USD rate (USD rate tab), or type the rate here with a reason.`);
+  const other = typed != null && (!nrb || Math.abs(typed - Number(nrb.sell)) > 0.00005);
+  if (other && !reason) throw new HotelError(400, `The rate Rs. ${typed} is not NRB's selling rate${nrb ? ` (Rs. ${nrb.sell})` : ""}. Give the reason.`);
+  return { currency, usdAmount, usdRate: rate, usdRateDay: other ? null : (nrb!.carriedFrom ?? nrb!.day) as string, usdRateReason: other ? reason : null, npr: r2(usdAmount * rate) };
+}
+const fyDate = (day: string) => new Date(`${day}T06:00:00Z`); // the voucher's fiscal year follows its own day
+
 export const PAYER_KINDS = ["guest", "ota", "agency", "company", "other"] as const;
 export const SETTLE_BANKS = ["nabil", "hbl", "cash"] as const;
 export const COMMISSION_BANKS = ["nabil", "hbl", "cash", "third_party"] as const;
@@ -161,9 +182,15 @@ export async function payCommission(tx: any, id: number, b: any, user: string, t
   if (day > today) throw new HotelError(400, "The payment day cannot be in the future.");
   const reference = clean(b?.reference, 120);
   if (bank === "third_party" && !reference) throw new HotelError(400, "Paid by a third party: enter who paid and the commission invoice number.");
-  await tx.update(hotelCommissionsTable).set({ status: "paid", paidDay: day, paidBank: bank, paidReference: reference, paidBy: user, paidAt: new Date() }).where(eq(hotelCommissionsTable.id, id));
-  await resEvent(tx, c.reservationId, "commission_paid", { commissionId: id, amount: num(c.amount), bank, day }, user);
-  return { success: true };
+  const usd = await usdOf(tx, b, day, "paid");
+  const amount = num(c.amount), paidNpr = usd.npr ?? amount, paidFx = r2(paidNpr - amount);
+  if (usd.currency === "USD" && Math.abs(paidFx) > amount * 0.1) throw new HotelError(400, `US$ ${fmt(usd.usdAmount!)} at Rs. ${usd.usdRate} is Rs. ${fmt(paidNpr)}, more than 10% away from the commission (Rs. ${fmt(amount)}). Check the amount and the rate.`);
+  const paymentNo = await nextVoucherNumber(tx, "SDCP", "SD-CP", fyDate(day)); // last, after every check (gap-free)
+  await tx.update(hotelCommissionsTable).set({ status: "paid", paidDay: day, paidBank: bank, paidReference: reference, paidBy: user, paidAt: new Date(), paymentNo,
+    paidCurrency: usd.currency, paidUsdAmount: usd.usdAmount == null ? null : String(usd.usdAmount), paidUsdRate: usd.usdRate == null ? null : String(usd.usdRate), paidUsdRateDay: usd.usdRateDay,
+    paidUsdRateReason: usd.usdRateReason, paidNpr: String(paidNpr), paidFxDifference: String(paidFx) }).where(eq(hotelCommissionsTable.id, id));
+  await resEvent(tx, c.reservationId, "commission_paid", { commissionId: id, paymentNo, amount, paidNpr, bank, day, ...(usd.currency === "USD" ? { usd: usd.usdAmount, rate: usd.usdRate } : {}) }, user);
+  return { success: true, paymentNo };
 }
 
 export async function voidCommission(tx: any, id: number, reason: string | null, user: string) {
@@ -183,13 +210,15 @@ export async function voidCommission(tx: any, id: number, reason: string | null,
 // Commission lines, newest month first (Hotel > Commissions groups them by month and platform)
 export async function commissionList(ex: any, today: string, status?: string) {
   const list = await rows(ex, sql`SELECT k.id, k.reservation_id, k.channel_id, ch.name AS channel, k.settlement_id, k.month, k.pct, k.amount, k.override_reason, k.mode, k.due_day::text AS due_day,
-      k.status, k.paid_day::text AS paid_day, k.paid_bank, k.paid_reference, k.paid_by, k.void_reason, k.created_by, r.booking_ref, r.departure::text AS departure, c.name AS guest, t.name AS room
+      k.status, k.paid_day::text AS paid_day, k.paid_bank, k.paid_reference, k.paid_by, k.void_reason, k.created_by, k.payment_no, k.paid_currency, k.paid_usd_amount, k.paid_usd_rate, k.paid_npr, k.paid_fx_difference, r.booking_ref, r.departure::text AS departure, c.name AS guest, t.name AS room
     FROM hotel_commissions k JOIN hotel_reservations r ON r.id = k.reservation_id LEFT JOIN hotel_channels ch ON ch.id = k.channel_id
     LEFT JOIN loyalty_customers c ON c.id = r.customer_id LEFT JOIN cafe_tables t ON t.id = r.table_id ORDER BY k.month DESC, ch.name, k.id`);
   const s = await commissionSettings(ex);
   const lines = list.map(k => ({ id: k.id, reservationId: k.reservation_id, channelId: k.channel_id, channel: k.channel, settlementId: k.settlement_id, month: k.month, pct: k.pct == null ? null : num(k.pct),
     amount: num(k.amount), overrideReason: k.override_reason, mode: k.mode, dueDay: k.due_day, status: k.status, paidDay: k.paid_day, paidBank: k.paid_bank, paidReference: k.paid_reference, paidBy: k.paid_by,
-    voidReason: k.void_reason, bookingRef: k.booking_ref, departure: k.departure, guest: k.guest, room: k.room,
+    voidReason: k.void_reason, paymentNo: k.payment_no, paidCurrency: k.paid_currency, paidUsdAmount: k.paid_usd_amount == null ? null : num(k.paid_usd_amount),
+    paidUsdRate: k.paid_usd_rate == null ? null : num(k.paid_usd_rate), paidNpr: k.paid_npr == null ? null : num(k.paid_npr), paidFxDifference: k.paid_fx_difference == null ? null : num(k.paid_fx_difference),
+    bookingRef: k.booking_ref, departure: k.departure, guest: k.guest, room: k.room,
     overdue: k.status === "open" && k.due_day < today, daysOverdue: k.status === "open" ? Math.max(0, daysBetween(k.due_day, today)) : 0 }));
   const live = lines.filter(l => l.status !== "void"); // the totals cover every line, whatever the filter shows
   const shown = status && ["open", "paid", "void"].includes(status) ? lines.filter(l => l.status === status) : lines;
@@ -206,7 +235,8 @@ export async function createSettlement(tx: any, b: any, user: string, today: str
   if (!(SETTLE_BANKS as readonly string[]).includes(bank)) throw new HotelError(400, "Choose where the money went: Nabil, HBL or cash.");
   const day = isDay(b?.day) ? b.day : today;
   if (day > today) throw new HotelError(400, "The day cannot be in the future.");
-  const amountReceived = money(b?.amountReceived);
+  const usd = await usdOf(tx, b, day, "received");
+  const amountReceived = usd.npr ?? money(b?.amountReceived); // the NPR the bank received (USD x rate for a payout in dollars)
   if (!(amountReceived > 0)) throw new HotelError(400, "Enter the amount received.");
   const reference = clean(b?.reference, 120);
   let channelId: number | null = b?.channelId ? Number(b.channelId) : null, payerName = clean(b?.payerName, 120);
@@ -261,10 +291,19 @@ export async function createSettlement(tx: any, b: any, user: string, today: str
     lines.push({ reservationId: a.reservationId, bookingAmount: a.bookingAmount, commission, billLater, pct, typed });
   }
   const expected = r2(lines.reduce((t, l) => t + l.bookingAmount - l.commission, 0));
-  if (Math.abs(expected - amountReceived) > 0.005)
+  // in dollars the NPR differs from the bookings (their invoices were at other rates): the exchange difference, a gain or a loss.
+  // More than 10% off is refused as a typing mistake.
+  const fxDifference = usd.currency === "USD" ? r2(amountReceived - expected) : 0;
+  if (usd.currency === "USD" && Math.abs(fxDifference) > expected * 0.1)
+    throw new HotelError(400, `US$ ${fmt(usd.usdAmount!)} at Rs. ${usd.usdRate} is Rs. ${fmt(amountReceived)}, more than 10% away from what the ticked bookings come to (Rs. ${fmt(expected)}). Check the amount, the rate and the commission.`, { expected });
+  if (usd.currency === "NPR" && Math.abs(expected - amountReceived) > 0.005)
     throw new HotelError(400, receivedAs === "net" ? `The ticked bookings less their commission come to Rs. ${fmt(expected)}, but Rs. ${fmt(amountReceived)} was received.` : `The ticked bookings come to Rs. ${fmt(expected)}, but Rs. ${fmt(amountReceived)} was received.`, { expected });
 
-  const [s] = await tx.insert(hotelPlatformSettlementsTable).values({ channelId, payerName, receivedAs, bank, day, amountReceived: String(amountReceived), reference, createdBy: user }).returning();
+  // the number is taken last, after every check: a refusal never uses one (the series stays gap-free; a void keeps its number)
+  const settlementNo = await nextVoucherNumber(tx, "SDST", "SD-ST", fyDate(day));
+  const [s] = await tx.insert(hotelPlatformSettlementsTable).values({ settlementNo, channelId, payerName, receivedAs, bank, day, amountReceived: String(amountReceived), reference,
+    currency: usd.currency, usdAmount: usd.usdAmount == null ? null : String(usd.usdAmount), usdRate: usd.usdRate == null ? null : String(usd.usdRate), usdRateDay: usd.usdRateDay, usdRateReason: usd.usdRateReason,
+    fxDifference: String(fxDifference), createdBy: user }).returning();
   await tx.insert(hotelPlatformSettlementLinesTable).values(lines.map(l => ({ settlementId: s.id, reservationId: l.reservationId, bookingAmount: String(l.bookingAmount), commissionDeducted: String(l.commission) })));
   const cs = await commissionSettings(tx);
   for (const l of lines) {
@@ -278,7 +317,7 @@ export async function createSettlement(tx: any, b: any, user: string, today: str
     }
     await resEvent(tx, l.reservationId, "platform_settled", { settlementId: s.id, bookingAmount: l.bookingAmount, commission: l.commission || null, commissionToBill: l.billLater || null, bank, day }, user);
   }
-  return s.id as number;
+  return { id: s.id as number, settlementNo };
 }
 
 // Void with a reason: the settlement stops counting, and in the same transaction its deducted commission lines are voided
@@ -301,13 +340,15 @@ export async function voidSettlement(tx: any, id: number, reason: string | null,
 }
 
 export async function settlementList(ex: any, from: string, to: string) {
-  const ss = await rows(ex, sql`SELECT s.id, s.channel_id, ch.name AS channel, s.payer_name, s.received_as, s.bank, s.day::text AS day, s.amount_received, s.reference, s.status, s.void_reason, s.created_by
+  const ss = await rows(ex, sql`SELECT s.id, s.channel_id, ch.name AS channel, s.payer_name, s.received_as, s.bank, s.day::text AS day, s.amount_received, s.reference, s.status, s.void_reason, s.created_by,
+      s.settlement_no, s.currency, s.usd_amount, s.usd_rate, s.usd_rate_day::text AS usd_rate_day, s.usd_rate_reason, s.fx_difference
     FROM hotel_platform_settlements s LEFT JOIN hotel_channels ch ON ch.id = s.channel_id WHERE s.day BETWEEN ${from} AND ${to} ORDER BY s.day, s.id`);
   const ls = ss.length ? await rows(ex, sql`SELECT l.settlement_id, l.reservation_id, l.booking_amount, l.commission_deducted, r.booking_ref, c.name AS guest
     FROM hotel_platform_settlement_lines l JOIN hotel_reservations r ON r.id = l.reservation_id LEFT JOIN loyalty_customers c ON c.id = r.customer_id
     WHERE l.settlement_id IN (${sql.join(ss.map(s => sql`${s.id}`), sql`, `)}) ORDER BY l.id`) : [];
   return ss.map(s => ({ id: s.id, channelId: s.channel_id, payer: s.channel ?? s.payer_name, receivedAs: s.received_as, bank: s.bank, day: s.day, amountReceived: num(s.amount_received), reference: s.reference,
-    status: s.status, voidReason: s.void_reason, createdBy: s.created_by,
+    status: s.status, voidReason: s.void_reason, createdBy: s.created_by, settlementNo: s.settlement_no, currency: s.currency, usdAmount: s.usd_amount == null ? null : num(s.usd_amount),
+    usdRate: s.usd_rate == null ? null : num(s.usd_rate), usdRateDay: s.usd_rate_day, usdRateReason: s.usd_rate_reason, fxDifference: num(s.fx_difference),
     lines: ls.filter(l => l.settlement_id === s.id).map(l => ({ reservationId: l.reservation_id, bookingRef: l.booking_ref, guest: l.guest, bookingAmount: num(l.booking_amount), commissionDeducted: num(l.commission_deducted) })) }));
 }
 

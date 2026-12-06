@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { useToast } from "@/hooks/use-toast";
 import { useAccess } from "@/lib/access";
 import { bsDay, dayCount, nepalToday, addDays, BS_MONTHS } from "@/lib/bsDate";
+import { openPdf } from "@/components/hotel/Folio";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
@@ -28,6 +29,28 @@ const When = ({ day }: { day: string }) => <>{bsDay(day)} <span className="text-
 const AD_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const monthLabel = (ym: string, basis: string) => { const [y, m] = ym.split("-").map(Number); return basis === "bs" ? `${BS_MONTHS[m - 1]} ${y}` : `${AD_MONTHS[m - 1]} ${y}`; };
 
+// Migration 045: an amount in US dollars. The rate is left empty for NRB's selling rate of the day; a typed rate needs a reason.
+function UsdFields({ v, set, id }: { v: any; set: (x: any) => void; id: string }) {
+  return <>
+    <div className="space-y-1"><Label htmlFor={`${id}-cur`}>Currency</Label><select id={`${id}-cur`} className={SELECT} value={v.currency} onChange={e => set({ ...v, currency: e.target.value })}><option value="NPR">NPR</option><option value="USD">US dollars</option></select></div>
+    {v.currency === "USD" && <>
+      <div className="space-y-1"><Label htmlFor={`${id}-usd`}>US dollars *</Label><Input id={`${id}-usd`} type="number" min="0" step="0.01" value={v.usdAmount} onChange={e => set({ ...v, usdAmount: e.target.value })} /></div>
+      <div className="space-y-1"><Label htmlFor={`${id}-rate`}>Rate (Rs. per US$)</Label><Input id={`${id}-rate`} type="number" min="0" step="0.0001" value={v.usdRate} placeholder="NRB selling rate" onChange={e => set({ ...v, usdRate: e.target.value })} /></div>
+      {v.usdRate !== "" && <div className="space-y-1"><Label htmlFor={`${id}-why`}>Reason for this rate *</Label><Input id={`${id}-why`} value={v.usdRateReason} onChange={e => set({ ...v, usdRateReason: e.target.value })} /></div>}
+    </>}
+  </>;
+}
+const usdBody = (v: any) => v.currency === "USD" ? { currency: "USD", usdAmount: Number(v.usdAmount), ...(v.usdRate !== "" ? { usdRate: Number(v.usdRate), usdRateReason: v.usdRateReason } : {}) } : { currency: "NPR" };
+const USD0 = { currency: "NPR", usdAmount: "", usdRate: "", usdRateReason: "" };
+// a voucher print: the first is the original; a reprint is the admin's, with a reason (COPY OF ORIGINAL)
+async function printVoucher(path: string, role: string, toast: any) {
+  try { await openPdf(path, { reason: null }); }
+  catch (e: any) {
+    if (role === "admin" && /reprint|Give the reason/.test(e.error ?? "")) { const why = window.prompt("Reprint as COPY OF ORIGINAL. Reason:"); if (why?.trim()) { try { await openPdf(path, { reason: why.trim() }); } catch (x: any) { toast({ title: "Not printed", description: x.error, variant: "destructive" }); } } return; }
+    toast({ title: "Not printed", description: e.error, variant: "destructive" });
+  }
+}
+
 // ── the payment state badge ──
 export type PayState = { state: "none" | "paid" | "part_paid" | "unpaid" | "owed"; label: string; unpaidAtCheckout: boolean; owed: number };
 export function PayBadge({ s }: { s?: PayState | null }) {
@@ -43,7 +66,10 @@ export function PayBadge({ s }: { s?: PayState | null }) {
 export function usePayStates(ids: (number | null | undefined)[]) {
   const key = [...new Set(ids.filter((x): x is number => !!x))].sort((a, b) => a - b).join(",");
   const [states, setStates] = useState<Record<number, PayState>>({});
-  useEffect(() => { if (!key) { setStates({}); return; } call(`/hotel/payment-states?ids=${key}`).then(setStates).catch(() => setStates({})); }, [key]);
+  // only a login that may see hotel money asks (the route's areas); the rooms list is also shown to café roles without it
+  const { can } = useAccess();
+  const may = can("hotel_desk") || can("hotel_money") || can("hotel_platform");
+  useEffect(() => { if (!key || !may) { setStates({}); return; } call(`/hotel/payment-states?ids=${key}`).then(setStates).catch(() => setStates({})); }, [key, may]);
   return states;
 }
 
@@ -90,7 +116,7 @@ export function HotelReceivables({ role }: { role: string }) {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const open = (g: any) => setSettle({ group: g, receivedAs: "full", bank: "nabil", day: nepalToday(), reference: "", amountReceived: "", overrideReason: "",
+  const open = (g: any) => setSettle({ group: g, receivedAs: "full", bank: "nabil", day: nepalToday(), reference: "", amountReceived: "", overrideReason: "", ...USD0,
     lines: Object.fromEntries(g.lines.map((l: any) => [l.reservationId, { on: true, amount: String(l.owed), commission: "" }])) });
   const ticked = settle ? settle.group.lines.filter((l: any) => settle.lines[l.reservationId].on) : [];
   const bookingSum = ticked.reduce((t: number, l: any) => t + (Number(settle.lines[l.reservationId].amount) || 0), 0);
@@ -99,16 +125,16 @@ export function HotelReceivables({ role }: { role: string }) {
     setBusy(true);
     try {
       const g = settle.group;
-      await call("/hotel/platform-settlements", "POST", { ...(g.channelId ? { channelId: g.channelId } : { payerName: g.payerName }), receivedAs: settle.receivedAs, bank: settle.bank, day: settle.day, reference: settle.reference,
-        amountReceived: Number(settle.amountReceived), overrideReason: settle.overrideReason || undefined,
+      const r = await call("/hotel/platform-settlements", "POST", { ...(g.channelId ? { channelId: g.channelId } : { payerName: g.payerName }), receivedAs: settle.receivedAs, bank: settle.bank, day: settle.day, reference: settle.reference,
+        amountReceived: Number(settle.amountReceived), overrideReason: settle.overrideReason || undefined, ...usdBody(settle),
         lines: ticked.map((l: any) => ({ reservationId: l.reservationId, bookingAmount: Number(settle.lines[l.reservationId].amount), commission: settle.lines[l.reservationId].commission === "" ? undefined : Number(settle.lines[l.reservationId].commission) })) });
-      toast({ title: "Settlement recorded" }); setSettle(null); load();
+      toast({ title: `Settlement ${r.settlementNo} recorded`, description: "Print its voucher from the list below." }); setSettle(null); load();
     } catch (e: any) {
       toast({ title: "Not recorded", description: e.expected != null ? `${e.error} Check the amount received or the commission.` : e.error, variant: "destructive" });
     } finally { setBusy(false); }
   };
   const voidIt = async (s: any) => {
-    const why = window.prompt(`Void settlement #${s.id} from ${s.payer} (${rs(s.amountReceived)})? Its deducted commission is voided with it. Reason:`);
+    const why = window.prompt(`Void settlement ${s.settlementNo ?? `#${s.id}`} from ${s.payer} (${rs(s.amountReceived)})? Its deducted commission is voided with it. Reason:`);
     if (!why?.trim()) return;
     try { await call(`/hotel/platform-settlements/${s.id}/void`, "POST", { reason: why.trim() }); toast({ title: "Settlement voided" }); load(); }
     catch (e: any) { toast({ title: "Not voided", description: e.error, variant: "destructive" }); }
@@ -146,11 +172,13 @@ export function HotelReceivables({ role }: { role: string }) {
         {st.length === 0 ? <p className="px-3 py-2 text-sm text-muted-foreground">None.</p> : <div className="overflow-x-auto"><table className="w-full text-sm"><tbody className="divide-y">{st.slice().reverse().map((s: any) => (
           <tr key={s.id} className={s.status === "void" ? "text-muted-foreground" : ""}>
             <td className="px-3 py-1.5 whitespace-nowrap"><When day={s.day} /></td>
-            <td className="px-3 py-1.5">#{s.id} · {s.payer} · {BANK[s.bank] ?? s.bank}{s.receivedAs === "net" ? " · net of commission" : ""}{s.reference ? ` · ${s.reference}` : ""}
+            <td className="px-3 py-1.5">{s.settlementNo ?? `#${s.id}`} · {s.payer} · {BANK[s.bank] ?? s.bank}{s.receivedAs === "net" ? " · net of commission" : ""}{s.reference ? ` · ${s.reference}` : ""}
+              {s.currency === "USD" && <span className="block text-xs">US$ {s.usdAmount} at Rs. {s.usdRate}{s.usdRateReason ? ` (typed: ${s.usdRateReason})` : " (NRB)"}{s.fxDifference ? ` · exchange difference ${rs(s.fxDifference)}` : ""}</span>}
               <span className="block text-xs text-muted-foreground">{s.lines.map((l: any) => `#${l.reservationId} ${rs(l.bookingAmount)}${l.commissionDeducted > 0 ? ` (commission ${rs(l.commissionDeducted)})` : ""}`).join(" · ")}</span>
               {s.status === "void" && <span className="block text-xs">void: {s.voidReason}</span>}</td>
             <td className={`px-3 py-1.5 text-right tabular-nums ${s.status === "void" ? "line-through" : ""}`}>{rs(s.amountReceived)}</td>
-            <td className="px-3 py-1.5 text-right">{voider && s.status === "active" && <button className="underline text-destructive text-xs" onClick={() => voidIt(s)}>Void</button>}</td></tr>))}
+            <td className="px-3 py-1.5 text-right whitespace-nowrap space-x-2 text-xs">{edit && s.settlementNo && <button className="underline" onClick={() => printVoucher(`/hotel/platform-settlements/${s.id}/print`, role, toast)}>Print</button>}
+              {voider && s.status === "active" && <button className="underline text-destructive" onClick={() => voidIt(s)}>Void</button>}</td></tr>))}
         </tbody></table></div>}
       </CardContent></Card>
 
@@ -176,12 +204,13 @@ export function HotelReceivables({ role }: { role: string }) {
                 </tr>); })}</tbody></table>
             {platform && <p className="text-xs text-muted-foreground">Leave the commission empty to use the platform's %. {settle.receivedAs === "full" ? "In full: the commission becomes an open line on Commissions, due on the 15th of the month after check-out." : "Net: the bank received the booking amounts less the commission; the commission is recorded as settled."} A booking whose commission is already recorded takes none again.</p>}
             <div className="grid grid-cols-2 gap-2 items-end">
-              <div className="space-y-1"><Label htmlFor="se-amt">Amount received (Rs.) *</Label><Input id="se-amt" type="number" min="0" step="0.01" value={settle.amountReceived} placeholder={settle.receivedAs === "full" ? String(bookingSum) : ""} onChange={e => setSettle({ ...settle, amountReceived: e.target.value })} /></div>
+              <UsdFields v={settle} set={setSettle} id="se" />
+              {settle.currency !== "USD" && <div className="space-y-1"><Label htmlFor="se-amt">Amount received (Rs.) *</Label><Input id="se-amt" type="number" min="0" step="0.01" value={settle.amountReceived} placeholder={settle.receivedAs === "full" ? String(bookingSum) : ""} onChange={e => setSettle({ ...settle, amountReceived: e.target.value })} /></div>}
               <p className="text-xs text-muted-foreground">Ticked: {ticked.length} booking{ticked.length === 1 ? "" : "s"}, {rs(bookingSum)}{settle.receivedAs === "net" ? " before commission" : ""}.</p>
               {platform && <div className="space-y-1 col-span-2"><Label htmlFor="se-why">Reason, if a commission differs from the %</Label><Input id="se-why" value={settle.overrideReason} onChange={e => setSettle({ ...settle, overrideReason: e.target.value })} /></div>}
             </div>
           </div>
-          <DialogFooter><Button variant="outline" onClick={() => setSettle(null)}>Cancel</Button><Button disabled={busy || !ticked.length || !(Number(settle.amountReceived) > 0)} onClick={save}>Record settlement</Button></DialogFooter>
+          <DialogFooter><Button variant="outline" onClick={() => setSettle(null)}>Cancel</Button><Button disabled={busy || !ticked.length || (settle.currency === "USD" ? !(Number(settle.usdAmount) > 0) || (settle.usdRate !== "" && !settle.usdRateReason.trim()) : !(Number(settle.amountReceived) > 0))} onClick={save}>Record settlement</Button></DialogFooter>
         </DialogContent>
       </Dialog>}
     </div>
@@ -222,7 +251,7 @@ export function HotelCommissions({ role }: { role: string }) {
           <Card><CardContent className="p-3"><p className="text-xs text-muted-foreground">Paid or deducted</p><p className="font-semibold tabular-nums">{rs(d.totals.paid)}</p></CardContent></Card>
         </div>
         <div className="space-y-1"><Label htmlFor="co-st">Show</Label><select id="co-st" className={SELECT} value={status} onChange={e => setStatus(e.target.value)}><option value="open">Open</option><option value="paid">Paid</option><option value="void">Void</option><option value="">All</option></select></div>
-        {edit && <Button variant="outline" onClick={() => setAdd({ reservationId: "", amount: "", overrideReason: "" })}>Add commission</Button>}
+        {voider && <Button variant="outline" onClick={() => setAdd({ reservationId: "", amount: "", overrideReason: "" })}>Add commission</Button>}
       </div>
       <p className="text-xs text-muted-foreground">One line per booking, by check-out month ({d.basis === "bs" ? "BS" : "AD calendar"} month). A month's commission is due on the {d.dueDom}th of the next month.</p>
       {groups.length === 0 && <p className="text-sm text-muted-foreground">No commission lines{status ? ` (${status})` : ""}.</p>}
@@ -237,9 +266,10 @@ export function HotelCommissions({ role }: { role: string }) {
               <td className="px-3 py-1.5 whitespace-nowrap">#{l.reservationId}{l.bookingRef ? <span className="text-xs text-muted-foreground"> {l.bookingRef}</span> : null}</td>
               <td className="px-3 py-1.5">{l.guest}<span className="block text-xs text-muted-foreground">{l.mode === "deducted" ? "deducted from the payout" : "billed separately"}{l.pct != null ? ` · ${l.pct}%` : ""}{l.overrideReason ? ` · ${l.overrideReason}` : ""}</span></td>
               <td className={`px-3 py-1.5 text-right tabular-nums ${l.status === "void" ? "line-through" : ""}`}>{rs(l.amount)}</td>
-              <td className="px-3 py-1.5 text-xs whitespace-nowrap">{l.status === "paid" ? <Badge variant="secondary">Paid {l.paidDay ? bsDay(l.paidDay) : ""}{l.paidBank ? ` · ${BANK[l.paidBank]}` : ""}</Badge> : l.status === "void" ? `void: ${l.voidReason ?? ""}` : l.overdue ? <span className="text-red-700 dark:text-red-400 font-medium">{dayCount(l.daysOverdue)} overdue</span> : "Open"}</td>
+              <td className="px-3 py-1.5 text-xs whitespace-nowrap">{l.status === "paid" ? <><Badge variant="secondary">{l.mode === "deducted" ? "Deducted" : "Paid"} {l.paidDay ? bsDay(l.paidDay) : ""}{l.paidBank ? ` · ${BANK[l.paidBank]}` : ""}</Badge>{l.paymentNo && <span className="block">{l.paymentNo}{l.paidCurrency === "USD" ? ` · US$ ${l.paidUsdAmount} at ${l.paidUsdRate}` : ""}{l.paidFxDifference ? ` · exch. diff. ${rs(l.paidFxDifference)}` : ""}</span>}</> : l.status === "void" ? `void: ${l.voidReason ?? ""}` : l.overdue ? <span className="text-red-700 dark:text-red-400 font-medium">{dayCount(l.daysOverdue)} overdue</span> : "Open"}</td>
               <td className="px-3 py-1.5 text-right whitespace-nowrap space-x-2 text-xs">
-                {edit && l.status === "open" && <Button size="sm" className="h-7" onClick={() => setPay({ id: l.id, what: `#${l.reservationId} ${l.channel} ${rs(l.amount)}`, bank: "nabil", day: nepalToday(), reference: "" })}>Mark paid</Button>}
+                {edit && l.status === "open" && <Button size="sm" className="h-7" onClick={() => setPay({ id: l.id, what: `#${l.reservationId} ${l.channel} ${rs(l.amount)}`, bank: "nabil", day: nepalToday(), reference: "", ...USD0 })}>Mark paid</Button>}
+                {edit && l.paymentNo && <button className="underline" onClick={() => printVoucher(`/hotel/commissions/${l.id}/print`, role, toast)}>Print</button>}
                 {voider && l.status !== "void" && !(l.mode === "deducted" && l.settlementId) && <button className="underline text-destructive" onClick={() => { const why = window.prompt(`Void the commission of booking #${l.reservationId}? Reason:`); if (why?.trim()) run(() => call(`/hotel/commissions/${l.id}/void`, "POST", { reason: why.trim() }), "Commission voided"); }}>Void</button>}</td></tr>))}
           </tbody></table></div>
         </CardContent></Card>))}
@@ -249,9 +279,10 @@ export function HotelCommissions({ role }: { role: string }) {
         <div className="space-y-3 text-sm">
           <div className="space-y-1"><Label htmlFor="cp-bank">Paid from</Label><select id="cp-bank" className={SELECT} value={pay.bank} onChange={e => setPay({ ...pay, bank: e.target.value })}>{Object.entries(BANK).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
           <div className="space-y-1"><Label htmlFor="cp-day">Day</Label><Input id="cp-day" type="date" max={nepalToday()} value={pay.day} onChange={e => setPay({ ...pay, day: e.target.value })} /></div>
+          <UsdFields v={pay} set={setPay} id="cp" />
           <div className="space-y-1"><Label htmlFor="cp-ref">Reference{pay.bank === "third_party" ? " * (who paid, and the commission invoice no.)" : ""}</Label><Input id="cp-ref" value={pay.reference} onChange={e => setPay({ ...pay, reference: e.target.value })} /></div>
         </div>
-        <DialogFooter><Button variant="outline" onClick={() => setPay(null)}>Cancel</Button><Button disabled={pay.bank === "third_party" && !pay.reference.trim()} onClick={() => run(() => call(`/hotel/commissions/${pay.id}/pay`, "POST", { bank: pay.bank, day: pay.day, reference: pay.reference }), "Commission marked paid")}>Mark paid</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" onClick={() => setPay(null)}>Cancel</Button><Button disabled={(pay.bank === "third_party" && !pay.reference.trim()) || (pay.currency === "USD" && (!(Number(pay.usdAmount) > 0) || (pay.usdRate !== "" && !pay.usdRateReason.trim())))} onClick={() => run(() => call(`/hotel/commissions/${pay.id}/pay`, "POST", { bank: pay.bank, day: pay.day, reference: pay.reference, ...usdBody(pay) }), "Commission marked paid")}>Mark paid</Button></DialogFooter>
       </DialogContent></Dialog>}
 
       {add && <Dialog open onOpenChange={o => !o && setAdd(null)}><DialogContent className="sm:max-w-md">

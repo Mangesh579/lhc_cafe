@@ -317,14 +317,12 @@
 - 033_ird_pack.sql (recorded 2026-12-02, by the owner; IRD pack): bill_print_logs.copy_no (reprints numbered, insert-only trigger), orders.tax_invoice_kind (abbreviated or full), ledger_settings.abbreviated_invoice_limit (Rs 10,000), the insert-only audit_log.
 
 # Not yet applied on the server
-- None. (044_hotel_platform_settlements.sql was run by the owner and deployed, recorded 2026-12-06.)
+- **045_hotel_usd_numbers_bundles.sql** (H2b slice 0: USD settlements and commission payments, SD-ST / SD-CP numbers and vouchers, the hotel bundles; approved by the owner 2026-12-06). Branch hotel-h2b: NOT to be merged or run until the owner says so (after LHC's go-live week). Run after a backup, before deploy.sh.
 
 # Known limits
 - **Hotel platform money (044, 2026-12-06):**
   - Nothing posts: settlements and commissions are recorded for Sulimha's book (H2b, from 1 Magh 2083).
-  - NPR only: a payout in USD and its exchange difference are not handled (owner: later).
-  - Settlements have no document number series yet (owner: later); they are listed by id.
-  - The ready bundles of migration 037 ("Hotel front desk", "Hotel manager") do not include the new area "hotel_platform"; the defaults give it (accountant edit; supervisor and reception view). Add it to a bundle on Users > Page access if a bundle-based role needs it.
+  - USD payouts, numbers and the bundles: built in 045 (branch hotel-h2b, not merged yet). Settlements and commission payments made before 045 keep no number and print no voucher.
   - A commission line is recorded at check-out only for a hotel-collect OTA or agency booking with a % set; otherwise on the settlement, or typed on Commissions.
 - **Hotel H2a (step 10, docs/specs/step10-hotel.md v3):**
   - Nothing posts to a ledger (H2b). Kept deposits are recorded, not income yet.

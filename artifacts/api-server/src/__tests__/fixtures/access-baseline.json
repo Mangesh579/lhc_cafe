@@ -2300,6 +2300,14 @@
   "reception",
   "housekeeping"
  ],
+ "POST /hotel/commissions/:id/print": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "POST /hotel/commissions/:id/void": [
   "supervisor",
   "staff",
@@ -2451,6 +2459,14 @@
   "housekeeping"
  ],
  "POST /hotel/platform-settlements": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/platform-settlements/:id/print": [
   "supervisor",
   "staff",
   "head_chef",

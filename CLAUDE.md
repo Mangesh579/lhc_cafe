@@ -271,7 +271,7 @@ Step 5 decisions (owner, 2026-11-28, docs/specs/step5-vat-tds.md section 11; VAT
   - an admin check-out with a balance needs who pays it, the due day and a reason, and becomes an open receivable (mode on_account);
   - a settlement never covers more than the payer still owes on a booking; voiding it (admin, accountant, with a reason) voids its deducted commission in the same transaction;
   - a commission may be paid by a third party's card (a reference required);
-  - USD payouts and a settlement number series are left for later.
+  - H2b slice 0 (owner, 2026-12-06, migration 045): USD payouts and commission payments at NRB's selling rate of the day (another rate with a reason), the exchange difference kept on the document; settlement and commission payment numbers SD-ST- and SD-CP- with printed vouchers; the ready "Hotel front desk" bundle views and "Hotel manager" edits the area, while adding a commission by hand stays the admin's and the accountant's.
 - **Hotel H4 calendar sync (owner, 2026-12-03, docs/specs/step10-hotel.md v4 section 10a):**
   - free iCal only (no channel manager, no scraping); listings are not restructured: only the platforms that fit are synced, the rest stay manual;
   - one export link per room per platform (secret, rotate or revoke); one import link per room per platform, read every 15 minutes;

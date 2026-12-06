@@ -42,13 +42,17 @@ export async function hotelPayments(from: string, to: string) {
     platform: OWED_MODES.includes(p.mode) }));
   // migration 044: money a platform or payer really paid (a settlement, into its bank) and commission paid to a platform
   const BANK: Record<string, string> = { nabil: "Nabil", hbl: "HBL", cash: "cash", third_party: "a third party's card" };
-  const st = await rows(sql`SELECT s.id, s.day::text AS day, s.bank, s.received_as, s.amount_received, s.reference, s.status, s.void_reason, COALESCE(ch.name, s.payer_name) AS payer
+  const st = await rows(sql`SELECT s.id, s.day::text AS day, s.bank, s.received_as, s.amount_received, s.reference, s.status, s.void_reason, COALESCE(ch.name, s.payer_name) AS payer,
+      s.settlement_no, s.currency, s.usd_amount, s.usd_rate, s.fx_difference
     FROM hotel_platform_settlements s LEFT JOIN hotel_channels ch ON ch.id = s.channel_id WHERE s.day BETWEEN ${from} AND ${to} ORDER BY s.day, s.id`);
-  for (const x of st) lines.push({ day: x.day, dayBs: bsLabel(x.day), receiptNo: `Settlement #${x.id}`, kind: "settlement", mode: `Settlement from ${x.payer} (${BANK[x.bank] ?? x.bank}${x.received_as === "net" ? ", net of commission" : ""})`,
+  for (const x of st) lines.push({ day: x.day, dayBs: bsLabel(x.day), receiptNo: x.settlement_no ?? `Settlement #${x.id}`, kind: "settlement",
+    mode: `Settlement from ${x.payer} (${BANK[x.bank] ?? x.bank}${x.received_as === "net" ? ", net of commission" : ""})${x.currency === "USD" ? `, US$ ${num(x.usd_amount)} at ${num(x.usd_rate)}` : ""}${num(x.fx_difference) ? `, exchange difference Rs. ${num(x.fx_difference).toFixed(2)}` : ""}`,
     guest: x.payer, reservationId: null as any, amount: num(x.amount_received), status: x.status === "void" ? `void: ${x.void_reason ?? ""}` : "", note: x.reference ?? "", platform: false });
-  const kp = await rows(sql`SELECT k.id, k.paid_day::text AS day, k.paid_bank, k.paid_reference, k.amount, k.reservation_id, k.status, ch.name AS channel
+  const kp = await rows(sql`SELECT k.id, k.paid_day::text AS day, k.paid_bank, k.paid_reference, COALESCE(k.paid_npr, k.amount) AS amount, k.reservation_id, k.status, ch.name AS channel,
+      k.payment_no, k.paid_currency, k.paid_usd_amount, k.paid_usd_rate, k.paid_fx_difference
     FROM hotel_commissions k LEFT JOIN hotel_channels ch ON ch.id = k.channel_id WHERE k.mode = 'full_pay_bill_later' AND k.paid_day BETWEEN ${from} AND ${to} ORDER BY k.paid_day, k.id`);
-  for (const k of kp) lines.push({ day: k.day, dayBs: bsLabel(k.day), receiptNo: `Commission #${k.id}`, kind: "commission", mode: `Commission paid to ${k.channel} (${BANK[k.paid_bank] ?? k.paid_bank})`,
+  for (const k of kp) lines.push({ day: k.day, dayBs: bsLabel(k.day), receiptNo: k.payment_no ?? `Commission #${k.id}`, kind: "commission",
+    mode: `Commission paid to ${k.channel} (${BANK[k.paid_bank] ?? k.paid_bank})${k.paid_currency === "USD" ? `, US$ ${num(k.paid_usd_amount)} at ${num(k.paid_usd_rate)}` : ""}${num(k.paid_fx_difference) ? `, exchange difference Rs. ${num(k.paid_fx_difference).toFixed(2)}` : ""}`,
     guest: k.channel, reservationId: k.reservation_id, amount: -num(k.amount), status: k.status === "void" ? "void" : "", note: k.paid_reference ?? "", platform: false });
   lines.sort((a, b) => a.day.localeCompare(b.day));
   const counted = lines.filter(l => !l.status && l.kind !== "forfeit" && l.kind !== "commission");

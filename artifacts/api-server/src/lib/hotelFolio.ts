@@ -329,7 +329,7 @@ async function creditedVat(ex: any, invoiceLineId: number) {
 }
 
 // ── the print log: copy 0 is the original (anyone at the desk); a reprint is the admin's, with a reason ──
-export async function logPrint(tx: any, docType: "invoice" | "credit_note" | "receipt" | "statement", docId: number, role: string, user: string, reason: string | null) {
+export async function logPrint(tx: any, docType: "invoice" | "credit_note" | "receipt" | "statement" | "settlement" | "commission_payment", docId: number, role: string, user: string, reason: string | null) {
   const [last] = await tx.select({ n: sql<number>`MAX(${hotelPrintLogTable.copyNo})` }).from(hotelPrintLogTable).where(and(eq(hotelPrintLogTable.docType, docType), eq(hotelPrintLogTable.docId, docId)));
   const copyNo = last?.n == null ? 0 : Number(last.n) + 1;
   if (copyNo > 0 && docType !== "statement") {
