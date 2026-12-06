@@ -121,7 +121,12 @@ function PunchWidget({ punches, onPunched }: { punches: Punch[]; onPunched: () =
       await APIJSON("/staff/punch", "POST", { punchType: type });
       toast({ title: type === "in" ? "Punched in" : "Punched out" });
       onPunched();
-    } catch { toast({ title: "Failed to record punch", variant: "destructive" }); }
+    } catch (e: any) {
+      // the server says why (already punched in, not punched in); refresh so the button matches the real state
+      const why = typeof e?.json === "function" ? (await e.json().catch(() => null))?.error : null;
+      toast({ title: why ?? "Failed to record punch", variant: "destructive" });
+      onPunched();
+    }
     finally { setLoading(false); }
   };
 

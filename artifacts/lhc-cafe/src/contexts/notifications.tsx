@@ -1,3 +1,4 @@
+import { useAccess } from "@/lib/access";
 import { createContext, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import { useAuth } from "./auth";
 
@@ -77,13 +78,17 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     } catch { /* non-critical */ }
   };
 
+  // Only a login that may see the POS or the Order Log (the server's rule for both routes); reception and housekeeping
+  // got a 403 every few seconds before (app scan 2026-12-06)
+  const { can } = useAccess();
+  const mayPoll = can("pos") || can("order_log");
   useEffect(() => {
-    if (!token || !user || (user.role as string) === "reception") return; // reception has no orders or table requests
+    if (!token || !user || !mayPoll) return;
     pollOrders(); pollRequests();
     const orderInterval = setInterval(pollOrders, ORDER_POLL_INTERVAL);
     const requestInterval = setInterval(pollRequests, REQUEST_POLL_INTERVAL);
     return () => { clearInterval(orderInterval); clearInterval(requestInterval); };
-  }, [token, user]);
+  }, [token, user, mayPoll]);
 
   return (
     <NotificationContext.Provider value={{ tableRequests, refreshRequests: pollRequests }}>

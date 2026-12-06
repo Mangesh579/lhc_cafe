@@ -23,6 +23,8 @@ router.get("/loyalty/customers", authenticate, async (req: AuthRequest, res): Pr
   res.json(await db.select().from(loyaltyCustomersTable).where(and(...conds)).orderBy(loyaltyCustomersTable.name));
 });
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 router.post("/loyalty/customers", authenticate, async (req, res): Promise<void> => {
   const { name, phone, email } = req.body;
   if (!name || !phone) { res.status(400).json({ error: "Name and phone required" }); return; }
@@ -38,6 +40,8 @@ router.post("/loyalty/customers", authenticate, async (req, res): Promise<void> 
     res.status(201).json({ ...r.customer, promotedFrom: "student" }); return;
   }
   if (existingPhone) { res.status(400).json({ error: "A loyalty account with this phone number already exists." }); return; }
+  // the loyalty email stays required (owner, 2026-12-02); the form asked for it but the API did not (app scan 2026-12-06)
+  if (!EMAIL_RE.test(String(email ?? "").trim())) { res.status(400).json({ error: "A loyalty member needs an email address." }); return; }
 
   if (email) {
     // 3f: an email is unique among members only (a hotel guest may share one)
@@ -65,6 +69,7 @@ router.patch("/loyalty/customers/:id", authenticate, async (req, res): Promise<v
   }
 
   const [self] = await db.select({ kind: loyaltyCustomersTable.kind }).from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, id));
+  if (email !== undefined && self?.kind === "member" && !EMAIL_RE.test(String(email ?? "").trim())) { res.status(400).json({ error: "A loyalty member needs an email address." }); return; }
   if (email && self?.kind === "member") {
     const [existingEmail] = await db.select().from(loyaltyCustomersTable).where(and(eq(loyaltyCustomersTable.email, email), eq(loyaltyCustomersTable.kind, "member")));
     if (existingEmail && existingEmail.id !== id) {

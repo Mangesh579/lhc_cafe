@@ -38,6 +38,10 @@ const APIJSON = (path: string, method = "GET", body?: object) =>
 type Dept = "kitchen" | "drink";
 
 // ─── Kitchen / Drink toggle, reused across all four tabs ───────────────────────
+// grams and millilitres: a price per kg or litre typed as a price per g or ml is 1,000 times too high
+const smallUnit = (u: string): "g" | "ml" | null => { const x = u.trim().toLowerCase().replace(/\.$/, ""); return /^(g|gm|gms|gr|gram|grams)$/.test(x) ? "g" : /^(ml|millilitres?|milliliters?)$/.test(x) ? "ml" : null; };
+const COST_CHECK = 50; // Rs. per g or ml above which the form asks (saffron is the dear one, and it still asks)
+
 function DeptToggle({ value, onChange }: { value: Dept; onChange: (v: Dept) => void }) {
   return (
     <div className="inline-flex rounded-md border p-0.5 bg-muted/30">
@@ -86,6 +90,9 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
 
   const handleSave = async () => {
     if (!name || !unit) { toast({ title: "Name and unit are required", variant: "destructive" }); return; }
+    // app scan 2026-12-06: Milk was saved at Rs. 120 per ml (a litre price), and costs and NC bills came out 1,000 times too high
+    const cpu = parseFloat(costPerUnit);
+    if (user?.role === "admin" && smallUnit(unit) && cpu > COST_CHECK && !confirm(`Rs. ${cpu} per ${unit} is Rs. ${(cpu * 1000).toLocaleString("en-IN")} per ${smallUnit(unit) === "ml" ? "litre" : "kg"}. Save it?`)) return;
     setLoading(true);
     const data: any = {
       name, unit, currentStock: parseFloat(currentStock) || 0,
@@ -160,6 +167,11 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
           <div className="col-span-2 space-y-1 border-t pt-3" style={{ display: user?.role === "admin" ? "block" : "none" }}>
             <Label>Cost per {unit} (Rs.) <span className="text-xs font-normal text-muted-foreground">— admin only, used for profit</span></Label>
             <Input type="number" step="any" value={costPerUnit} onChange={e => setCostPerUnit(e.target.value)} placeholder="e.g. 1 for Rs. 1 per gram" />
+            {smallUnit(unit) && parseFloat(costPerUnit) > 0 && (
+              <p className={`text-xs ${parseFloat(costPerUnit) > COST_CHECK ? "text-red-700 font-medium" : "text-muted-foreground"}`}>
+                = Rs. {(parseFloat(costPerUnit) * 1000).toLocaleString("en-IN", { maximumFractionDigits: 2 })} per {smallUnit(unit) === "ml" ? "litre" : "kg"}{parseFloat(costPerUnit) > COST_CHECK ? ". Is that right? A price per kg or litre goes in \"or bought\" below." : ""}
+              </p>
+            )}
             <div className="flex items-center gap-2 flex-wrap text-xs text-muted-foreground">
               <span>or bought</span>
               <Input type="number" className="h-8 w-24" placeholder="Rs." value={buyPrice} onChange={e => { setBuyPrice(e.target.value); const p = parseFloat(e.target.value), q = parseFloat(buyQty); if (p > 0 && q > 0) setCostPerUnit(String(Math.round((p / q) * 10000) / 10000)); }} />

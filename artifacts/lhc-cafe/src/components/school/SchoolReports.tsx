@@ -77,7 +77,9 @@ export function BatchFeesTab({ downloads = true }: { downloads?: boolean }) {
   return (
     <div className="space-y-3 mt-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <select className={`${SEL} max-w-sm w-full`} value={batchId} onChange={e => setBatchId(e.target.value)}>{batches.map(b => <option key={b.id} value={b.id}>{b.course} · {b.name} ({b.startDate})</option>)}</select>
+        {batches.length === 0
+          ? <p className="text-sm text-muted-foreground">No batches yet. Add a course and a batch on the School page.</p>
+          : <select aria-label="Batch" className={`${SEL} max-w-sm w-full`} value={batchId} onChange={e => setBatchId(e.target.value)}>{batches.map(b => <option key={b.id} value={b.id}>{b.course} · {b.name} ({b.startDate})</option>)}</select>}
         {downloads && <DownloadButtons path={batchId ? `/reports/export/batch-fees?batchId=${batchId}` : null} />}
       </div>
       <Status err={err} loading={loading} />

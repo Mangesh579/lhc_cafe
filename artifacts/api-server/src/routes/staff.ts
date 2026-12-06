@@ -1,6 +1,8 @@
 import { Router } from "express";
 import { db, staffShiftsTable, attendancePunchesTable, attendanceCommentsTable, usersTable } from "@workspace/db";
-import { eq, and, gte, lte, desc, asc } from "drizzle-orm";
+import { eq, and, gte, lte, desc, asc, sql } from "drizzle-orm";
+import { nepalDay, dayRangeUtc } from "../lib/ledgerData";
+import { punchProblem } from "../lib/punchRules";
 import { authenticate, requireAdmin, requireAdminOrSupervisor, type AuthRequest } from "../middlewares/auth";
 import type { Response } from "express";
 
@@ -52,12 +54,19 @@ router.post("/staff/punch", authenticate, async (req: AuthRequest, res: Response
   const { punchType } = req.body;
   if (punchType !== "in" && punchType !== "out") { res.status(400).json({ error: "punchType must be 'in' or 'out'" }); return; }
 
-  const [punch] = await db.insert(attendancePunchesTable).values({
-    userId: req.user!.id,
-    punchType,
-  }).returning();
-
-  res.status(201).json(punch);
+  // app scan 2026-12-06: a double tap saved two "in" punches 8 ms apart, and the day's in/out pairs (and hours) went wrong.
+  // A punch must change the state: "in" after an "out" (or after an "in" left open on an earlier Nepal day), "out" after an "in".
+  const userId = req.user!.id;
+  const out = await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`); // one punch at a time per person
+    const [last] = await tx.select().from(attendancePunchesTable).where(eq(attendancePunchesTable.userId, userId)).orderBy(desc(attendancePunchesTable.punchedAt), desc(attendancePunchesTable.id)).limit(1);
+    const why = punchProblem(punchType, last ? { punchType: last.punchType as "in" | "out", day: nepalDay(last.punchedAt) } : null, nepalDay(new Date()));
+    if (why) return { error: why };
+    const [punch] = await tx.insert(attendancePunchesTable).values({ userId, punchType }).returning();
+    return { punch };
+  });
+  if ("error" in out) { res.status(409).json({ error: out.error }); return; }
+  res.status(201).json(out.punch);
 });
 
 // GET /api/staff/punches — staff sees own, admin sees all (optionally filtered by userId, date range)
@@ -68,12 +77,10 @@ router.get("/staff/punches", authenticate, async (req: AuthRequest, res: Respons
 
   const conditions = [];
   if (targetUserId) conditions.push(eq(attendancePunchesTable.userId, targetUserId));
-  if (req.query.from) conditions.push(gte(attendancePunchesTable.punchedAt, new Date(req.query.from as string)));
-  if (req.query.to) {
-    const toDate = new Date(req.query.to as string);
-    toDate.setHours(23, 59, 59, 999);
-    conditions.push(lte(attendancePunchesTable.punchedAt, toDate));
-  }
+  // from / to are Nepal days (the server runs on UTC; app scan 2026-12-06)
+  const isDay = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  if (isDay(req.query.from)) conditions.push(gte(attendancePunchesTable.punchedAt, dayRangeUtc(String(req.query.from)).from));
+  if (isDay(req.query.to)) conditions.push(lte(attendancePunchesTable.punchedAt, dayRangeUtc(String(req.query.to)).to));
 
   const punches = await db
     .select({
