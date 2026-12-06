@@ -18,7 +18,14 @@ export const TYPE_LABEL: Record<MovementType, string> = {
 };
 
 // ── tolerance and the count guard ──
-export const defaultTolerance = (unit: string) => (/^(g|gm|gms|gram|grams|ml|millilitre|milliliter|millilitres|milliliters)$/i.test(unit.trim()) ? 15 : 0);
+// The default tolerance by unit (owner, 2026-12-06): 15 for grams and ml, 0.015 for kilograms and litres (the same 15 g or ml),
+// 0 for pieces and everything else
+export const defaultTolerance = (unit: string) => {
+  const u = unit.trim().toLowerCase().replace(/\.$/, "");
+  if (/^(g|gm|gms|gr|gram|grams|ml|millilitre|milliliter|millilitres|milliliters)$/.test(u)) return 15;
+  if (/^(kg|kgs|kilo|kilos|kilogram|kilograms|l|lt|ltr|ltrs|litre|liter|litres|liters)$/.test(u)) return 0.015;
+  return 0;
+};
 export const toleranceOf = (item: { unit: string; countTolerance?: unknown }) => (item.countTolerance == null || item.countTolerance === "" ? defaultTolerance(item.unit) : num(item.countTolerance));
 export const GUARD_SHARE = 0.5, GUARD_VALUE = 5000;
 // A typing-error guard (owner, 2026-12-04): a difference over 50% of the system amount, or worth over Rs 5,000, waits for the admin

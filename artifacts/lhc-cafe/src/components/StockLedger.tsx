@@ -23,6 +23,13 @@ async function call(path: string, method = "GET", body?: unknown) {
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm";
 const TYPES: [string, string][] = [["sale", "Sale"], ["recipe_component", "Recipe component"], ["sale_reversal", "Sale reversed"], ["purchase", "Purchase"], ["purchase_return", "Purchase return"],
   ["waste", "Waste"], ["adjustment", "Adjustment"], ["count", "Count"], ["opening", "Opening"], ["other", "Other"]];
+// the default count tolerance by unit, as on the server (lib/stockLedger.ts): 15 g or ml, 0.015 kg or litre, 0 otherwise
+export function defaultTolerance(unit: string) {
+  const u = String(unit ?? "").trim().toLowerCase().replace(/\.$/, "");
+  if (/^(g|gm|gms|gr|gram|grams|ml|millilitre|milliliter|millilitres|milliliters)$/.test(u)) return 15;
+  if (/^(kg|kgs|kilo|kilos|kilogram|kilograms|l|lt|ltr|ltrs|litre|liter|litres|liters)$/.test(u)) return 0.015;
+  return 0;
+}
 const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
 const fmt = (n: number | null | undefined, unit = "") => n == null ? "—" : `${Number(n).toLocaleString("en-IN", { maximumFractionDigits: 3 })}${unit ? ` ${unit}` : ""}`;
 const rs = (n: number | null | undefined) => n == null ? "" : `Rs ${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -153,7 +160,7 @@ export function StockCounts() {
     try { const r = await call(`/inventory/${it.id}/count-settings`, "PATCH", patch); setSettings({ ...settings, [it.id]: r }); toast({ title: `${it.name}: saved` }); }
     catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); }
   };
-  const tol = (it: any) => settings[it.id]?.tolerance ?? (it.countTolerance != null ? Number(it.countTolerance) : (/^(g|grams?|ml)$/i.test(it.unit) ? 15 : 0));
+  const tol = (it: any) => settings[it.id]?.tolerance ?? (it.countTolerance != null ? Number(it.countTolerance) : defaultTolerance(it.unit));
   const weekly = (it: any) => settings[it.id]?.countWeekly ?? it.countWeekly;
   const Line = ({ c }: { c: any }) => (
     <li className="py-1.5 flex flex-wrap items-center justify-between gap-2">
@@ -176,7 +183,7 @@ export function StockCounts() {
         <thead className="bg-muted/40 text-xs text-muted-foreground text-left"><tr><th className="px-3 py-2">Ingredient</th><th className="px-2 py-2">Tolerance</th><th className="px-2 py-2">Weekly</th><th className="px-3 py-2" /></tr></thead>
         <tbody className="divide-y">{!shown.length && <tr><td colSpan={4} className="px-3 py-3 text-muted-foreground">No {dept === "kitchen" ? "kitchen" : "drink / coffee"} ingredients.</td></tr>}{shown.map(it => <tr key={it.id}>
           <td className="px-3 py-1.5">{it.name} <span className="text-xs text-muted-foreground">{it.unit} · {it.department}</span></td>
-          <td className="px-2 py-1.5">{isAdmin ? <Input aria-label={`Tolerance for ${it.name}`} className="h-8 w-24" defaultValue={it.countTolerance ?? ""} placeholder={String(tol(it))} onBlur={e => { if (e.target.value !== String(it.countTolerance ?? "")) saveSetting(it, { countTolerance: e.target.value }); }} /> : `±${fmt(tol(it))} ${it.unit}`}</td>
+          <td className="px-2 py-1.5">{isAdmin ? <span className="inline-flex items-center gap-1.5"><span className="text-muted-foreground">±</span><Input aria-label={`Tolerance for ${it.name} in ${it.unit}`} className="h-8 w-24" inputMode="decimal" defaultValue={it.countTolerance ?? ""} placeholder={String(tol(it))} onBlur={e => { if (e.target.value !== String(it.countTolerance ?? "")) saveSetting(it, { countTolerance: e.target.value }); }} /><span className="text-xs text-muted-foreground whitespace-nowrap">{it.unit}</span></span> : `±${fmt(tol(it))} ${it.unit}`}</td>
           <td className="px-2 py-1.5">{isAdmin ? <input type="checkbox" aria-label={`Count ${it.name} weekly`} checked={!!weekly(it)} onChange={e => saveSetting(it, { countWeekly: e.target.checked })} /> : weekly(it) ? "Yes" : ""}</td>
           <td className="px-3 py-1.5 text-right"><Button size="sm" variant="outline" onClick={() => setCounting({ item: it, counted: "", note: "" })}>Count</Button></td>
         </tr>)}</tbody></table></CardContent></Card>

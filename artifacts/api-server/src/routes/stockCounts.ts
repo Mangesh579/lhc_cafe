@@ -87,22 +87,31 @@ router.post("/inventory/:id/count", authenticate, async (req: AuthRequest, res: 
       const system = Number(item.currentStock), diff = r4(counted - system);
       const unitCost = item.costPerUnit == null ? null : Number(item.costPerUnit);
       const value = unitCost == null ? null : r2(Math.abs(diff) * unitCost);
-      const tol = toleranceOf(item as any), outside = Math.abs(diff) > tol + EPS;
-      const hold = holdReason(system, diff, value);
+      // a first count for an ingredient with no stock movement yet is its opening stock: applied at once, never held or red
+      const [anyMove] = await tx.select({ id: inventoryLogsTable.id }).from(inventoryLogsTable).where(eq(inventoryLogsTable.inventoryItemId, id)).limit(1);
+      const opening = !anyMove;
+      const tol = toleranceOf(item as any), outside = !opening && Math.abs(diff) > tol + EPS;
+      const hold = opening ? null : holdReason(system, diff, value);
+      // a newer count replaces any count still waiting for this ingredient, so a stale difference can never be applied later
+      const replaced = await tx.update(stockCountsTable).set({ status: "rejected", decidedBy: user, decidedAt: new Date(), decisionReason: "replaced by a newer count" })
+        .where(and(eq(stockCountsTable.inventoryItemId, id), eq(stockCountsTable.status, "pending"))).returning({ id: stockCountsTable.id, difference: stockCountsTable.difference });
       const [c] = await tx.insert(stockCountsTable).values({ inventoryItemId: id, counted: String(counted), systemStock: String(system), difference: String(diff), unitCost: unitCost == null ? null : String(unitCost),
-        value: value == null ? null : String(value), tolerance: String(tol), outside, status: hold ? "pending" : "applied", holdReason: hold, note, countedBy: user }).returning();
+        value: value == null ? null : String(value), tolerance: String(tol), outside, status: hold ? "pending" : "applied", holdReason: hold, note: opening ? [note, "opening stock"].filter(Boolean).join(" · ") : note, countedBy: user }).returning();
       if (!hold && Math.abs(diff) > EPS) {
         const [l] = await tx.insert(inventoryLogsTable).values({ inventoryItemId: id, changeAmount: String(diff), stockBefore: String(system), stockAfter: String(counted),
-          reason: `Stock count${note ? `: ${note}` : ""}`, changedBy: user, kind: "adjustment", unitCost: item.costPerUnit, movementType: "count", countId: c.id }).returning();
+          reason: opening ? `Opening stock (first count)${note ? `: ${note}` : ""}` : `Stock count${note ? `: ${note}` : ""}`, changedBy: user, kind: "adjustment", unitCost: item.costPerUnit,
+          movementType: opening ? "opening" : "count", countId: c.id }).returning();
         await tx.update(inventoryItemsTable).set({ currentStock: String(counted) }).where(eq(inventoryItemsTable.id, id));
         await tx.update(stockCountsTable).set({ logId: l.id }).where(eq(stockCountsTable.id, c.id));
       }
-      return { c, item };
+      return { c, item, opening, replaced };
     });
-    await log(req, out.c.status === "pending" ? "stock count held for the admin" : "stock count applied", out.c.id, { ingredient: out.item.name, counted, system: Number(out.c.systemStock), difference: Number(out.c.difference), outside: out.c.outside, hold: out.c.holdReason });
+    for (const r of out.replaced) await log(req, "stock count replaced by a newer count", r.id, { ingredient: out.item.name, oldDifference: Number(r.difference), newCount: out.c.id });
+    await log(req, out.c.status === "pending" ? "stock count held for the admin" : out.opening ? "stock count applied as the opening" : "stock count applied", out.c.id, { ingredient: out.item.name, counted, system: Number(out.c.systemStock), difference: Number(out.c.difference), outside: out.c.outside, hold: out.c.holdReason });
     return hideValues({ id: out.c.id, ingredient: out.item.name, unit: out.item.unit, counted, systemStock: Number(out.c.systemStock), difference: Number(out.c.difference), tolerance: Number(out.c.tolerance),
       outside: out.c.outside, status: out.c.status, holdReason: out.c.holdReason, value: out.c.value == null ? null : Number(out.c.value), unitCost: out.c.unitCost == null ? null : Number(out.c.unitCost),
-      message: out.c.status === "pending" ? "Waiting for the admin: the difference is large, so the admin checks it before the stock changes." : out.c.outside ? "Saved. The difference is outside the tolerance: the admin will review it." : "Saved." }, role);
+      replaced: out.replaced.map(r => r.id),
+      message: out.opening ? "Saved as the opening stock (the first count of this ingredient)." : out.c.status === "pending" ? "Waiting for the admin: the difference is large, so the admin checks it before the stock changes." : out.c.outside ? "Saved. The difference is outside the tolerance: the admin will review it." : "Saved." }, role);
   }, 201);
 });
 

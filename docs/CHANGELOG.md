@@ -3663,3 +3663,11 @@ Plan: docs/specs/step10-hotel.md v4, section 10a (owner's approval, answers 1-7 
 - **Nationality**: "Nepalese" and "NP" count as Nepali.
 - Tests: fixPack1203.test.ts (9). 823 passed, 2 skipped. Checked on the local copy: the tab loads at desktop and phone size with both totals.
 
+
+## 2026-12-06 (az): inventory count fixes (no migration)
+Owner, 2026-12-06.
+- **A newer count replaces a pending one:** when an ingredient already has a count waiting for the admin, a new count rejects it in the same transaction ("replaced by a newer count", decided by the person counting). A stale difference can never be approved later (approving it answers 409). Each replaced count gets an audit line "stock count replaced by a newer count" with the old difference.
+- **Default tolerance by unit:** 15 for g and ml; 0.015 for kg and litre units (kg, kgs, kilo, L, lt, ltr, litre, liter...), the same 15 g or ml; 0 for pieces and everything else. A tolerance the admin typed for an ingredient still wins. The admin's tolerance field shows the unit beside it ("± [15] g").
+- **First count is the opening:** a count of an ingredient with no stock movement at all applies at once as the opening stock (Stock Log type "opening", reason "Opening stock (first count)"). It is never held by the guard and never red; the audit says "stock count applied as the opening". The second count onwards is an ordinary count.
+- Files: artifacts/api-server/src/lib/stockLedger.ts, src/routes/stockCounts.ts, src/__tests__/stockCounts.test.ts; artifacts/lhc-cafe/src/components/StockLedger.tsx. Tables written: stock_counts, inventory_logs, audit_log (no schema change).
+- Tests: stockCounts.test.ts 21 passed (new: replace a pending count, kg tolerance 0.015, first count as the opening); full suite 922 passed, 2 skipped.

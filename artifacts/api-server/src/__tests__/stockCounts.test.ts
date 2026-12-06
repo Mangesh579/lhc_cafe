@@ -189,8 +189,13 @@ describe("filters and the Excel", () => {
 });
 
 describe("stock counts", () => {
-  it("the tolerance: 15 for grams and ml, 0 for pieces, the admin's own when set", async () => {
+  // these ingredients have a stock history, so their counts are ordinary counts (a first count with none is an opening)
+  beforeAll(async () => {
+    for (const k of ["beans", "milk", "saffron"]) { const s = await stockOf(item[k]); await logRow(item[k], "2026-12-01T04:00:00Z", s, 0, s, "opening"); }
+  });
+  it("the tolerance: 15 for grams and ml, 0.015 for kg and litres, 0 for pieces and the rest, the admin's own when set", async () => {
     expect([defaultTolerance("grams"), defaultTolerance("ml"), defaultTolerance("pieces"), defaultTolerance("bags")]).toEqual([15, 15, 0, 0]);
+    expect([defaultTolerance("kg"), defaultTolerance("Kg."), defaultTolerance("litre"), defaultTolerance("L"), defaultTolerance("ltr"), defaultTolerance("g"), defaultTolerance("dozen")]).toEqual([0.015, 0.015, 0.015, 0.015, 0.015, 15, 0]);
     expect((await api("staff", "PATCH", `/inventory/${item.beans}/count-settings`, { countTolerance: 50 })).status).toBe(403);
     expect((await api("admin", "PATCH", `/inventory/${item.beans}/count-settings`, { countTolerance: 50 })).body).toMatchObject({ countTolerance: 50, tolerance: 50 });
     expect((await api("admin", "PATCH", `/inventory/${item.beans}/count-settings`, { countTolerance: "" })).body).toMatchObject({ countTolerance: null, tolerance: 15 });
@@ -271,5 +276,37 @@ describe("the weekly list and the repeated shortage", () => {
     expect((await api("staff", "GET", "/inventory/count-status")).body.repeatedShortage).toEqual([expect.objectContaining({ name: "Croissant", last3: [-1, -1, -1] })]);
     await api("staff", "POST", `/inventory/${item.croissant}/count`, { counted: 38 }); // +1
     expect((await api("staff", "GET", "/inventory/count-status")).body.repeatedShortage).toEqual([]);
+  });
+});
+
+describe("count fixes (2026-12-06)", () => {
+  it("a newer count rejects a count still waiting for the same ingredient (audited); the stale difference can no longer be approved", async () => {
+    const s0 = await stockOf(item.milk);
+    const held = await api("staff", "POST", `/inventory/${item.milk}/count`, { counted: Math.round(s0 / 10) }); // over 50%: held
+    expect(held.body.status).toBe("pending");
+    const fresh = await api("staff", "POST", `/inventory/${item.milk}/count`, { counted: s0 - 5 });
+    expect(fresh.body).toMatchObject({ status: "applied", replaced: [held.body.id] });
+    expect((await q(`SELECT status, decision_reason, decided_by FROM stock_counts WHERE id = ${held.body.id}`))[0]).toEqual({ status: "rejected", decision_reason: "replaced by a newer count", decided_by: "staff" });
+    expect((await api("admin", "POST", `/inventory/counts/${held.body.id}/approve`, { reason: "late" })).status).toBe(409);
+    expect(await stockOf(item.milk)).toBe(s0 - 5);
+    expect((await q(`SELECT detail FROM audit_log WHERE action = 'stock count replaced by a newer count' AND ref = 'stock_counts#${held.body.id}'`))).toHaveLength(1);
+    expect((await api("staff", "GET", "/inventory/count-status")).body.pending.map((c: any) => c.id)).not.toContain(held.body.id);
+  });
+  it("kg and litre ingredients: 0.015 tolerance by default (the same 15 g)", async () => {
+    const [flour] = await ctx.db.insert(inventoryItemsTable).values({ name: "Flour", unit: "kg", department: "kitchen", currentStock: "10", costPerUnit: "80" }).returning();
+    await logRow(flour.id, "2026-12-01T04:00:00Z", 10, 0, 10, "opening");
+    expect((await api("staff", "POST", `/inventory/${flour.id}/count`, { counted: 9.99 })).body).toMatchObject({ tolerance: 0.015, outside: false, status: "applied" });
+    expect((await api("staff", "POST", `/inventory/${flour.id}/count`, { counted: 9.95 })).body).toMatchObject({ tolerance: 0.015, outside: true, status: "applied" });
+  });
+  it("a first count of an ingredient with no stock movement is its opening: applied at once, never held or red", async () => {
+    const [card] = await ctx.db.insert(inventoryItemsTable).values({ name: "Cardamom", unit: "grams", department: "kitchen", currentStock: "0", costPerUnit: "40" }).returning();
+    const r = await api("staff", "POST", `/inventory/${card.id}/count`, { counted: 250 }); // from 0: would be held (system none, and Rs 10,000)
+    expect(r.body).toMatchObject({ status: "applied", outside: false, holdReason: null, difference: 250, message: "Saved as the opening stock (the first count of this ingredient)." });
+    expect(await stockOf(card.id)).toBe(250);
+    const [l] = await q(`SELECT movement_type, kind, change_amount::float AS c, stock_before::float AS b, stock_after::float AS a, reason FROM inventory_logs WHERE inventory_item_id = ${card.id}`);
+    expect(l).toMatchObject({ movement_type: "opening", kind: "adjustment", c: 250, b: 0, a: 250, reason: "Opening stock (first count)" });
+    expect((await api("admin", "GET", "/inventory/count-status")).body.red.map((c: any) => c.name)).not.toContain("Cardamom");
+    const second = await api("staff", "POST", `/inventory/${card.id}/count`, { counted: 100 }); // now it has history: the guard applies
+    expect(second.body.status).toBe("pending");
   });
 });
