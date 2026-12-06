@@ -3468,7 +3468,10 @@ Branch access-gaps. Owner, 2026-12-03: 036 has run; add ready-made bundles that 
 - The owner ran 037_ready_bundles.sql on the server (2026-12-03) and merged access-gaps to main (562ff13).
 - CLAUDE.md: 037 added to the migrations run. HANDOFF.md: moved from "Not yet applied" to the applied list; nothing is waiting.
 
-## 2026-12-06 (ax): purchase bills from the head chef and head barista, approved before posting (migration 043, not run); Counts by department; Inventory tab in the address
+## 2026-12-06 (ay): migrations 042 and 043 recorded as run
+- The owner ran 042_stock_counts.sql and 043_purchase_bill_requests.sql on the server (2026-12-06). No code change.
+
+## 2026-12-06 (ax): purchase bills from the head chef and head barista, approved before posting (migration 043, run by the owner 2026-12-06); Counts by department; Inventory tab in the address
 Owner, 2026-12-06.
 - **Head chef and head barista** may now enter a purchase bill (Inventory > the cart button, or /purchases/new):
   - **Their own department's ingredients only:** the form offers no others, and the server refuses them.
@@ -3485,7 +3488,7 @@ Owner, 2026-12-06.
 - Tests: purchaseRequests.test.ts (7). 919 passed, 2 skipped.
 - Checked on the production copy: 043 run twice. A browser check of 12 steps, all passing: the Dashboard's "open" lands on Counts; Kitchen / Drink; reload; the head chef's form and its banner; a bill sent waits and changes nothing; the admin reviews and approves it on the Dashboard and stock goes up; phone width. Screenshots: docs/screenshots/purchase-requests-2026-12-06/.
 
-## 2026-12-04 (aw): inventory: Stock by date, summary, blind counts, weekly list, shortage hint (migration 042, not run)
+## 2026-12-04 (aw): inventory: Stock by date, summary, blind counts, weekly list, shortage hint (migration 042, run by the owner 2026-12-06)
 Owner's approval and answers, 2026-12-04.
 - **Movement types (042):** every Stock Log row has a movement type: opening, sale, recipe component, sale reversal, purchase, purchase return, waste, adjustment, count or other.
   - **In the database:** NOT NULL, default "other", with a CHECK on the list.
