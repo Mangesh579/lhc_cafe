@@ -51,6 +51,7 @@ export async function hotelSettingsFull(ex: any = db) {
     sulimhaName: s?.sulimhaName ?? "Sulimha Durbar", sulimhaAddress: s?.sulimhaAddress ?? "Sulimha-16, Pimbahal, Patan, Nepal", sulimhaPan: s?.sulimhaPan ?? null,
     sulimhaBooksStart: s?.sulimhaBooksStart ?? "2027-01-14", roomChargeWarnDays: s?.roomChargeWarnDays ?? 7,
     sulimhaVatEnabled: !!s?.sulimhaVatEnabled, sulimhaVatStartDate: s?.sulimhaVatStartDate ?? null, sulimhaVatBy: s?.sulimhaVatBy ?? null,
+    commissionDueDay: s?.commissionDueDay ?? 15, commissionMonthBasis: s?.commissionMonthBasis ?? "ad",
   };
 }
 
@@ -727,6 +728,9 @@ router.patch("/hotel/settings", authenticate, async (req: AuthRequest, res: Resp
     if (b.sulimhaAddress !== undefined) { const a = clean(b.sulimhaAddress, 200); if (!a) throw new HotelError(400, "Enter Sulimha's address."); set.sulimhaAddress = a; }
     if (b.sulimhaPan !== undefined) { const p = clean(b.sulimhaPan, 20); if (p && !/^\d{9}$/.test(p)) throw new HotelError(400, "A PAN has 9 digits."); set.sulimhaPan = p; }
     if (b.sulimhaBooksStart !== undefined) { if (!realDay(b.sulimhaBooksStart)) throw new HotelError(400, "Enter the books' start date."); set.sulimhaBooksStart = b.sulimhaBooksStart; } // not enforced until H2b
+    // migration 044: a month's OTA commission is due on this day of the next month, AD (default) or BS months
+    if (b.commissionDueDay !== undefined) { const n = Number(b.commissionDueDay); if (!Number.isInteger(n) || n < 1 || n > 28) throw new HotelError(400, "Enter the commission due day (1 to 28)."); set.commissionDueDay = n; }
+    if (b.commissionMonthBasis !== undefined) { if (!["ad", "bs"].includes(b.commissionMonthBasis)) throw new HotelError(400, "Choose AD or BS months for commission."); set.commissionMonthBasis = b.commissionMonthBasis; }
     if (b.roomChargeWarnDays !== undefined) { const n = Number(b.roomChargeWarnDays); if (!Number.isInteger(n) || n < 1 || n > 90) throw new HotelError(400, "Enter the warning days (1 to 90)."); set.roomChargeWarnDays = n; }
     // H2a: Sulimha's VAT switch, like the café's: a start date today or later, the PAN set, "SWITCH ON VAT" typed. Fixed once
     // a Sulimha tax invoice exists.

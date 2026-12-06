@@ -112,6 +112,28 @@
    ]
   }
  ],
+ "hotel_platform": [
+  {
+   "page": "/hotel",
+   "needs": [
+    "receivables"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /receivables/invoices/:orderId"
+   ]
+  },
+  {
+   "page": "/hotel",
+   "needs": [
+    "receivables"
+   ],
+   "level": "edit",
+   "routes": [
+    "POST /receipts"
+   ]
+  }
+ ],
  "hotel_rooms": [
   {
    "page": "/hotel",

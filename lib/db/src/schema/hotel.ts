@@ -219,6 +219,10 @@ export const hotelPaymentsTable = pgTable("hotel_payments", {
   usdAmount: numeric("usd_amount", { precision: 12, scale: 2 }),
   reference: text("reference"),
   reason: text("reason"),
+  // migration 044: who owes a deferred payment (OTA collect, agency credit, on account) and when it is due
+  payerKind: text("payer_kind"), // guest | ota | agency | company | other
+  payerName: text("payer_name"),
+  dueDay: date("due_day"),
   status: text("status").notNull().default("active"), // active | void
   voidReason: text("void_reason"),
   voidedBy: text("voided_by"),
@@ -441,3 +445,55 @@ export const hotelImportMappingsTable = pgTable("hotel_import_mappings", {
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at"),
 }, (t) => ({ one: uniqueIndex("hotel_import_mappings_one_idx").on(t.kind, t.sourceText) }));
+
+// Migration 044 (owner, 2026-12-06): money a platform or payer really paid, one line per booking, received in full or net of
+// commission. Void only, with a reason. Nothing is posted until Sulimha's book (H2b).
+export const hotelPlatformSettlementsTable = pgTable("hotel_platform_settlements", {
+  id: serial("id").primaryKey(),
+  channelId: integer("channel_id"),
+  payerName: text("payer_name"),
+  receivedAs: text("received_as").notNull(), // full | net
+  bank: text("bank").notNull(), // nabil | hbl | cash
+  day: date("day").notNull(),
+  amountReceived: numeric("amount_received", { precision: 12, scale: 2 }).notNull(),
+  reference: text("reference"),
+  status: text("status").notNull().default("active"), // active | void
+  voidReason: text("void_reason"),
+  voidedBy: text("voided_by"),
+  voidedAt: timestamp("voided_at"),
+  createdBy: text("created_by").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({ byChannel: index("hotel_platform_settlements_channel_idx").on(t.channelId, t.day) }));
+
+export const hotelPlatformSettlementLinesTable = pgTable("hotel_platform_settlement_lines", {
+  id: serial("id").primaryKey(),
+  settlementId: integer("settlement_id").notNull(),
+  reservationId: integer("reservation_id").notNull(),
+  bookingAmount: numeric("booking_amount", { precision: 12, scale: 2 }).notNull(),
+  commissionDeducted: numeric("commission_deducted", { precision: 12, scale: 2 }).notNull().default("0"),
+}, (t) => ({ one: uniqueIndex("hotel_platform_settlement_lines_one").on(t.settlementId, t.reservationId), byRes: index("hotel_platform_settlement_lines_res_idx").on(t.reservationId) }));
+
+// One commission line per booking: due on the 15th of the month after check-out. open -> paid, or void with a reason.
+export const hotelCommissionsTable = pgTable("hotel_commissions", {
+  id: serial("id").primaryKey(),
+  reservationId: integer("reservation_id").notNull(),
+  channelId: integer("channel_id").notNull(),
+  settlementId: integer("settlement_id"),
+  month: text("month").notNull(), // YYYY-MM of check-out (AD by default)
+  pct: numeric("pct", { precision: 5, scale: 2 }),
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  overrideReason: text("override_reason"),
+  mode: text("mode").notNull(), // full_pay_bill_later | deducted
+  dueDay: date("due_day").notNull(),
+  status: text("status").notNull().default("open"), // open | paid | void
+  paidDay: date("paid_day"),
+  paidBank: text("paid_bank"), // nabil | hbl | cash | third_party
+  paidReference: text("paid_reference"),
+  paidBy: text("paid_by"),
+  paidAt: timestamp("paid_at"),
+  voidReason: text("void_reason"),
+  voidedBy: text("voided_by"),
+  voidedAt: timestamp("voided_at"),
+  createdBy: text("created_by").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({ one: uniqueIndex("hotel_commissions_one_idx").on(t.reservationId).where(sql`status <> 'void'`), due: index("hotel_commissions_due_idx").on(t.status, t.dueDay) }));

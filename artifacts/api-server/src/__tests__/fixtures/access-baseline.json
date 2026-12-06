@@ -548,6 +548,12 @@
   "head_barista",
   "housekeeping"
  ],
+ "GET /hotel/commissions": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
  "GET /hotel/fx": [
   "staff",
   "head_chef",
@@ -590,6 +596,24 @@
   "housekeeping"
  ],
  "GET /hotel/invoices/:id": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "GET /hotel/payment-states": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "GET /hotel/platform-receivables": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "GET /hotel/platform-settlements": [
   "staff",
   "head_chef",
   "head_barista",
@@ -1110,6 +1134,14 @@
   "reception",
   "housekeeping"
  ],
+ "GET /reports/hotel-commissions": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "GET /reports/hotel-deposits": [
   "supervisor",
   "staff",
@@ -1119,6 +1151,14 @@
   "housekeeping"
  ],
  "GET /reports/hotel-payments": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/hotel-receivables": [
   "supervisor",
   "staff",
   "head_chef",
@@ -2244,6 +2284,30 @@
   "reception",
   "housekeeping"
  ],
+ "POST /hotel/commissions": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/commissions/:id/pay": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/commissions/:id/void": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "POST /hotel/credit-notes/:id/print": [
   "staff",
   "head_chef",
@@ -2379,6 +2443,22 @@
  ],
  "POST /hotel/payments/:id/void": [
   "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/platform-settlements": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/platform-settlements/:id/void": [
   "supervisor",
   "staff",
   "head_chef",

@@ -28,8 +28,11 @@ export const isForeign = (nationality: string | null | undefined) => !!nationali
 export const ID_TYPES = ["passport", "citizenship", "driving_licence", "voter_id", "other"] as const;
 export const ID_LABEL: Record<string, string> = { passport: "Passport", citizenship: "Citizenship", driving_licence: "Driving licence", voter_id: "Voter ID", other: "Other ID" };
 export const MODE_LABEL: Record<string, string> = { cash: "Cash (Sulimha's cash box)", nabil_pos: "Sulimha Nabil POS", hbl_pos: "Sulimha HBL POS", nabil_qr: "Sulimha Nabil QR", hbl_qr: "Sulimha HBL QR",
-  bank_transfer: "Bank transfer", ota_collect: "OTA collect (owed by the platform)", agency_credit: "Agency credit (owed by the agency)" };
+  bank_transfer: "Bank transfer", ota_collect: "OTA collect (owed by the platform)", agency_credit: "Agency credit (owed by the agency)", on_account: "On account (balance left at check-out)" };
 export const PLATFORM_MODES = ["ota_collect", "agency_credit"];
+// money owed by someone else (a platform, or the payer named at an admin check-out with a balance): counts as paid on the
+// folio, never money in hand, until a settlement covers it (lib/hotelSettle.ts, migration 044)
+export const OWED_MODES = [...PLATFORM_MODES, "on_account"];
 
 // The guest's nationality and ID from a request body (only the fields it carries)
 export function readGuestId(b: any): { nationality?: string | null; idType?: string | null; idNo?: string | null } {
@@ -165,8 +168,8 @@ export async function folioOf(ex: any, reservationId: number, opts: { nightsBefo
   const payments = pays.map((y: any) => ({ ...y.p, amount: num(y.p.amount), usdAmount: y.p.usdAmount == null ? null : num(y.p.usdAmount), channelName: y.channel }));
   const live = payments.filter((p: any) => p.status === "active");
   const sum = (f: (p: any) => boolean) => r2(live.filter(f).reduce((t: number, p: any) => t + p.amount, 0));
-  const received = sum(p => (p.kind === "deposit" || p.kind === "payment") && !PLATFORM_MODES.includes(p.mode));
-  const platformOwes = sum(p => (p.kind === "deposit" || p.kind === "payment") && PLATFORM_MODES.includes(p.mode));
+  const received = sum(p => (p.kind === "deposit" || p.kind === "payment") && !OWED_MODES.includes(p.mode));
+  const platformOwes = sum(p => (p.kind === "deposit" || p.kind === "payment") && OWED_MODES.includes(p.mode));
   const refunded = sum(p => p.kind === "refund"), forfeited = sum(p => p.kind === "forfeit");
   const paid = r2(received + platformOwes - refunded - forfeited);
 

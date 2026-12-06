@@ -1,0 +1,314 @@
+// Hotel: paying later, platform settlements and commissions (owner, 2026-12-06; migration 044). PGlite + migrations 019, 032,
+// 033, 034, 044 + the real routes. Bookings check out on 2026-11-30 (Nepal), so November's commission is due 15 December.
+// Reconciliation after every case (owner): what a payer owes = its deferred payments less its active settlements, worked out
+// in plain SQL and compared with the screen's figures; commission totals = the sum of the commission lines.
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import type { AddressInfo } from "node:net";
+
+const holder = vi.hoisted(() => ({ db: null as any }));
+vi.mock("@workspace/db", async (importOriginal) => {
+  const actual: any = await importOriginal();
+  const db = new Proxy({}, { get: (_t, k) => { const v = holder.db[k]; return typeof v === "function" ? v.bind(holder.db) : v; } });
+  return { ...actual, db };
+});
+
+import { usersTable, cafeTablesTable, hotelChannelsTable } from "@workspace/db";
+import { freshDb } from "./pgliteDb";
+import { commissionDue, paymentState, payerKey } from "../lib/hotelSettle";
+
+const mig = (f: string) => readFileSync(fileURLToPath(new URL(`../../../../db/migrations/${f}`, import.meta.url)), "utf8");
+let ctx: Awaited<ReturnType<typeof freshDb>>;
+let server: any, base = "";
+const tokens: Record<string, string> = {};
+const ids: Record<string, number> = {};
+const room: Record<string, number> = {};
+const ch: Record<string, number> = {};
+const res: Record<string, number> = {};
+const USERS = [["admin", "admin"], ["sup", "supervisor"], ["rec", "reception"], ["acct", "accountant"]];
+
+async function api(who: string, method: string, path: string, body?: unknown) {
+  const r = await fetch(base + path, { method, headers: { "content-type": "application/json", Authorization: `Bearer ${tokens[who]}` }, body: body ? JSON.stringify(body) : undefined });
+  const type = r.headers.get("content-type") ?? "";
+  return { status: r.status, body: type.includes("json") ? await r.json() : Buffer.from(await r.arrayBuffer()) as any };
+}
+async function at(iso: string) {
+  vi.setSystemTime(new Date(iso));
+  const { signToken } = await import("../lib/auth");
+  for (const [username, role] of USERS) tokens[username] = signToken({ id: ids[username], username, role, tokenVersion: 0 });
+}
+const q = async (s: string) => ((await ctx.client.query(s)) as any).rows as any[];
+
+// A one-night stay from 29 to 30 November: booked, invoiced, (paid), checked in on the 29th; checked out on the 30th later
+async function stay(name: string, roomNo: string, channelId: number, rate: number, pay?: { mode: string; amount: number }) {
+  const b = await api("admin", "POST", "/hotel/reservations", { tableId: room[roomNo], guestName: `Guest ${name}`, arrival: "2026-11-29", departure: "2026-11-30", adults: 1, rate, channelId, bookingRef: `REF-${name}` });
+  expect(b.status, JSON.stringify(b.body)).toBe(201);
+  const id = b.body.id as number;
+  expect((await api("rec", "POST", `/hotel/reservations/${id}/invoice`, {})).status).toBe(200);
+  if (pay) { const p = await api("rec", "POST", `/hotel/reservations/${id}/payments`, { kind: "payment", ...pay }); expect(p.status, JSON.stringify(p.body)).toBe(201); }
+  const ci = await api("rec", "POST", `/hotel/reservations/${id}/check-in`, {});
+  expect(ci.status, JSON.stringify(ci.body)).toBe(200);
+  res[name] = id; ids[`stay_${name}`] = ci.body.stayId;
+  return id;
+}
+
+// The independent reconciliation (plain SQL): per payer, deferred less active settlements; commission sums
+async function reconcile() {
+  // a typed payer is matched without case or extra spaces, as the app does
+  const deferred = await q(`SELECT lower(COALESCE(ch.name, regexp_replace(trim(p.payer_name), '[[:space:]]+', ' ', 'g'))) AS payer, SUM(p.amount)::numeric AS amt FROM hotel_payments p LEFT JOIN hotel_channels ch ON ch.id = p.channel_id
+    WHERE p.status = 'active' AND p.kind IN ('deposit','payment') AND p.mode IN ('ota_collect','agency_credit','on_account') GROUP BY 1`);
+  const settled = await q(`SELECT lower(COALESCE(ch.name, regexp_replace(trim(s.payer_name), '[[:space:]]+', ' ', 'g'))) AS payer, SUM(l.booking_amount)::numeric AS amt FROM hotel_platform_settlement_lines l
+    JOIN hotel_platform_settlements s ON s.id = l.settlement_id LEFT JOIN hotel_channels ch ON ch.id = s.channel_id WHERE s.status = 'active' GROUP BY 1`);
+  const expected: Record<string, number> = {};
+  for (const d of deferred) expected[d.payer] = Number(d.amt);
+  for (const s of settled) expected[s.payer] = Math.round(((expected[s.payer] ?? 0) - Number(s.amt)) * 100) / 100;
+  for (const k of Object.keys(expected)) if (Math.abs(expected[k]) < 0.005) delete expected[k];
+  const screen = (await api("acct", "GET", "/hotel/platform-receivables")).body;
+  const shown: Record<string, number> = {};
+  for (const g of screen.groups) shown[g.payerName.toLowerCase()] = g.owed;
+  expect(shown).toEqual(expected);
+  expect(screen.total).toBeCloseTo(Object.values(expected).reduce((t, n) => t + n, 0), 2);
+  // every line of a group adds up to the group
+  for (const g of screen.groups) expect(g.lines.reduce((t: number, l: any) => t + l.owed, 0)).toBeCloseTo(g.owed, 2);
+
+  const [k] = await q(`SELECT COALESCE(SUM(amount) FILTER (WHERE status = 'open'), 0)::numeric AS open, COALESCE(SUM(amount) FILTER (WHERE status = 'paid'), 0)::numeric AS paid FROM hotel_commissions`);
+  const c = (await api("acct", "GET", "/hotel/commissions")).body;
+  expect(c.totals.open).toBeCloseTo(Number(k.open), 2);
+  expect(c.totals.paid).toBeCloseTo(Number(k.paid), 2);
+  expect(c.lines.filter((l: any) => l.status !== "void").reduce((t: number, l: any) => t + l.amount, 0)).toBeCloseTo(c.totals.all, 2);
+  return { owed: shown, commissions: c };
+}
+
+beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  ctx = await freshDb();
+  await ctx.client.exec(mig("019_hotel_guests.sql"));
+  for (const [i, n] of ["101", "102", "103", "104", "105", "106", "107"].entries())
+    [{ id: room[n] }] = await ctx.db.insert(cafeTablesTable).values({ tableNumber: 100 + i, name: n, token: `t${n}`, isRoom: true }).returning();
+  for (const f of ["032_hotel_reservations.sql", "033_ird_pack.sql", "034_hotel_folio.sql", "044_hotel_platform_settlements.sql"]) await ctx.client.exec(mig(f));
+  holder.db = ctx.db;
+  for (const [username, role] of USERS) [{ id: ids[username] }] = await ctx.db.insert(usersTable).values({ username, passwordHash: "x", role }).returning();
+  [{ id: ch.ota }] = await ctx.db.insert(hotelChannelsTable).values({ code: "ota_t", name: "OTA Test", kind: "ota", collectModel: "ota_collects", commissionPct: "15" }).returning();
+  [{ id: ch.other }] = await ctx.db.insert(hotelChannelsTable).values({ code: "ota_u", name: "Other OTA", kind: "ota", collectModel: "ota_collects", commissionPct: "18" }).returning();
+  [{ id: ch.hc }] = await ctx.db.insert(hotelChannelsTable).values({ code: "ota_h", name: "Hotel-collect OTA", kind: "ota", collectModel: "hotel_collects", commissionPct: "12" }).returning();
+  [{ id: ch.direct }] = await q("SELECT id FROM hotel_channels WHERE code = 'direct'");
+  await at("2026-11-29T03:00:00Z");
+  const { default: app } = await import("../app");
+  await new Promise<void>(resolve => { server = app.listen(0, "127.0.0.1", () => resolve()); });
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
+
+  await stay("A", "101", ch.ota, 5000, { mode: "ota_collect", amount: 5000 });
+  await stay("B", "102", ch.ota, 4000, { mode: "ota_collect", amount: 4000 });
+  await stay("C", "103", ch.ota, 6000, { mode: "ota_collect", amount: 6000 });
+  await stay("D", "104", ch.other, 3000, { mode: "ota_collect", amount: 3000 });
+  await stay("E", "105", ch.direct, 3000, { mode: "cash", amount: 1000 });
+  await stay("H", "106", ch.hc, 5000, { mode: "cash", amount: 5000 });
+  await at("2026-11-30T03:00:00Z"); // check-out day
+  for (const n of ["A", "B", "C", "D", "H"]) { const c = await api("rec", "POST", `/stays/${ids[`stay_${n}`]}/close`, {}); expect(c.status, JSON.stringify(c.body)).toBe(200); }
+}, 240000);
+afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); vi.useRealTimers(); });
+
+describe("pure rules", () => {
+  it("a month's commission is due on the 15th of the next month (AD calendar months by default), December to January too", () => {
+    expect(commissionDue("2026-11-30")).toEqual({ month: "2026-11", dueDay: "2026-12-15" });
+    expect(commissionDue("2026-11-01")).toEqual({ month: "2026-11", dueDay: "2026-12-15" });
+    expect(commissionDue("2026-12-31")).toEqual({ month: "2026-12", dueDay: "2027-01-15" });
+    expect(commissionDue("2026-12-01", "ad", 10)).toEqual({ month: "2026-12", dueDay: "2027-01-10" });
+    // BS months (a setting): 30 Nov 2026 is 14 Mangsir 2083, so it is due 15 Poush 2083 = 30 Dec 2026; Chaitra rolls to Baisakh
+    expect(commissionDue("2026-11-30", "bs")).toEqual({ month: "2083-08", dueDay: "2026-12-30" });
+    expect(commissionDue("2027-04-13", "bs").month).toBe("2083-12");
+    expect(commissionDue("2027-04-13", "bs").dueDay).toBe("2027-04-28"); // 15 Baisakh 2084
+  });
+  it("the payment state badge", () => {
+    const f = (balance: number, paid: number) => ({ billable: true, balance, paid });
+    expect(paymentState(f(0, 5000), []).label).toBe("Paid");
+    expect(paymentState(f(2000, 1000), []).label).toBe("Part paid");
+    expect(paymentState(f(3000, 0), []).label).toBe("Unpaid");
+    expect(paymentState(f(0, 5000), [{ payerName: "OTA Test", owed: 5000, onAccount: false }])).toMatchObject({ state: "owed", label: "Owed by OTA Test", unpaidAtCheckout: false });
+    expect(paymentState(f(0, 3000), [{ payerName: "Himal Treks", owed: 2000, onAccount: true }])).toMatchObject({ label: "Owed by Himal Treks", unpaidAtCheckout: true });
+    expect(paymentState({ billable: false, balance: 0, paid: 0 }, []).state).toBe("none");
+    expect(payerKey(null, "  Himal   Treks ")).toBe(payerKey(null, "himal treks"));
+  });
+});
+
+describe("before any settlement", () => {
+  it("each platform owes its bookings; the hotel-collect OTA's commission was recorded at check-out (12% of 5000, due 15 Dec)", async () => {
+    const r = await reconcile();
+    expect(r.owed).toEqual({ "ota test": 15000, "other ota": 3000 });
+    const h = r.commissions.lines.filter((l: any) => l.reservationId === res.H);
+    expect(h).toHaveLength(1);
+    expect(h[0]).toMatchObject({ amount: 600, mode: "full_pay_bill_later", status: "open", month: "2026-11", dueDay: "2026-12-15", pct: 12 });
+    // the folio says who owes, and the badge
+    const f = (await api("rec", "GET", `/hotel/reservations/${res.A}/folio`)).body;
+    expect(f.payState).toMatchObject({ state: "owed", label: "Owed by OTA Test" });
+    expect(f.owedBy[0]).toMatchObject({ owed: 5000, dueDay: "2026-11-30" }); // no due date: due on the check-out day
+  });
+  it("front desk views; it cannot record a settlement or void", async () => {
+    expect((await api("rec", "GET", "/hotel/platform-receivables")).status).toBe(200);
+    expect((await api("rec", "GET", "/hotel/commissions")).status).toBe(200);
+    expect((await api("rec", "POST", "/hotel/platform-settlements", {})).status).toBe(403);
+    expect((await api("sup", "POST", "/hotel/platform-settlements", {})).status).toBe(403);
+  });
+});
+
+describe("settlements", () => {
+  it("received in full, then the commission bill: open 15% (750), due 15 Dec; paid by a third party needs a reference", async () => {
+    await at("2026-12-10T03:00:00Z");
+    const s = await api("acct", "POST", "/hotel/platform-settlements", { channelId: ch.ota, receivedAs: "full", bank: "nabil", day: "2026-12-10", amountReceived: 5000, reference: "PAYOUT-1",
+      lines: [{ reservationId: res.A, bookingAmount: 5000 }] });
+    expect(s.status, JSON.stringify(s.body)).toBe(201);
+    ids.sA = s.body.id;
+    const r = await reconcile();
+    expect(r.owed["ota test"]).toBe(10000);
+    const k = r.commissions.lines.find((l: any) => l.reservationId === res.A);
+    expect(k).toMatchObject({ amount: 750, mode: "full_pay_bill_later", status: "open", dueDay: "2026-12-15", overdue: false });
+    expect((await api("rec", "POST", `/hotel/commissions/${k.id}/pay`, { bank: "nabil" })).status).toBe(403);
+    expect((await api("acct", "POST", `/hotel/commissions/${k.id}/pay`, { bank: "third_party" })).body.error).toMatch(/third party/i);
+    expect((await api("acct", "POST", `/hotel/commissions/${k.id}/pay`, { bank: "third_party", reference: "Paid by card of a relative, invoice OTA-INV-9" })).status).toBe(200);
+    expect((await api("acct", "POST", `/hotel/commissions/${k.id}/pay`, { bank: "nabil" })).body.error).toMatch(/already paid/);
+    const after = await reconcile();
+    expect(after.commissions.totals.paid).toBe(750);
+    ids.kA = k.id;
+  });
+
+  it("received net of commission: the bank gets 3400 of 4000, the 600 deducted is recorded and settled; a wrong total is refused", async () => {
+    const bad = await api("acct", "POST", "/hotel/platform-settlements", { channelId: ch.ota, receivedAs: "net", bank: "hbl", day: "2026-12-10", amountReceived: 4000, lines: [{ reservationId: res.B, bookingAmount: 4000 }] });
+    expect(bad.status).toBe(400);
+    expect(bad.body).toMatchObject({ expected: 3400 });
+    const s = await api("acct", "POST", "/hotel/platform-settlements", { channelId: ch.ota, receivedAs: "net", bank: "hbl", day: "2026-12-10", amountReceived: 3400, lines: [{ reservationId: res.B, bookingAmount: 4000 }] });
+    expect(s.status, JSON.stringify(s.body)).toBe(201);
+    ids.sB = s.body.id;
+    const r = await reconcile();
+    expect(r.owed["ota test"]).toBe(6000);
+    expect(r.commissions.lines.find((l: any) => l.reservationId === res.B)).toMatchObject({ amount: 600, mode: "deducted", status: "paid", paidDay: "2026-12-10", settlementId: ids.sB });
+    // a typed commission other than the % needs a reason
+    const typed = await api("acct", "POST", "/hotel/platform-settlements", { channelId: ch.other, receivedAs: "net", bank: "nabil", amountReceived: 2600, lines: [{ reservationId: res.D, bookingAmount: 3000, commission: 400 }] });
+    expect(typed.body.error).toMatch(/reason/);
+  });
+
+  it("partial settlement: 2500 of 6000, then the rest; the commission is recorded once, on the whole booking (900)", async () => {
+    const p1 = await api("acct", "POST", "/hotel/platform-settlements", { channelId: ch.ota, receivedAs: "full", bank: "nabil", amountReceived: 2500, lines: [{ reservationId: res.C, bookingAmount: 2500 }] });
+    expect(p1.status, JSON.stringify(p1.body)).toBe(201);
+    let r = await reconcile();
+    expect(r.owed["ota test"]).toBe(3500);
+    expect(r.commissions.lines.filter((l: any) => l.reservationId === res.C && l.status !== "void").map((l: any) => l.amount)).toEqual([900]);
+    // over-settlement is refused: 3500 is still owed, not 4000
+    const over = await api("acct", "POST", "/hotel/platform-settlements", { channelId: ch.ota, receivedAs: "full", bank: "nabil", amountReceived: 4000, lines: [{ reservationId: res.C, bookingAmount: 4000 }] });
+    expect(over.status).toBe(400);
+    expect(over.body).toMatchObject({ owed: 3500 });
+    // another platform cannot settle this booking, and a booking it already settled is refused
+    expect((await api("acct", "POST", "/hotel/platform-settlements", { channelId: ch.other, receivedAs: "full", bank: "nabil", amountReceived: 100, lines: [{ reservationId: res.C, bookingAmount: 100 }] })).body.error).toMatch(/nothing is owed/);
+    expect((await api("acct", "POST", "/hotel/platform-settlements", { channelId: ch.ota, receivedAs: "full", bank: "nabil", amountReceived: 100, lines: [{ reservationId: res.A, bookingAmount: 100 }] })).body.error).toMatch(/nothing is owed/);
+    const p2 = await api("acct", "POST", "/hotel/platform-settlements", { channelId: ch.ota, receivedAs: "full", bank: "nabil", amountReceived: 3500, lines: [{ reservationId: res.C, bookingAmount: 3500 }] });
+    expect(p2.status, JSON.stringify(p2.body)).toBe(201);
+    r = await reconcile();
+    expect(r.owed["ota test"]).toBeUndefined();
+    expect(r.commissions.lines.filter((l: any) => l.reservationId === res.C && l.status !== "void")).toHaveLength(1);
+    expect((await api("rec", "GET", `/hotel/reservations/${res.C}/folio`)).body.payState.label).toBe("Paid");
+  });
+
+  it("two settlements of the same booking at the same moment: only one is saved", async () => {
+    const body = { channelId: ch.other, receivedAs: "full", bank: "nabil", amountReceived: 3000, lines: [{ reservationId: res.D, bookingAmount: 3000 }] };
+    const [x, y] = await Promise.all([api("acct", "POST", "/hotel/platform-settlements", body), api("admin", "POST", "/hotel/platform-settlements", body)]);
+    expect([x.status, y.status].sort()).toEqual([201, 400]);
+    ids.sD = (x.status === 201 ? x : y).body.id;
+    const r = await reconcile();
+    expect(r.owed["other ota"]).toBeUndefined();
+  });
+});
+
+describe("void", () => {
+  it("voiding a net settlement voids its deducted commission in the same transaction; what the platform owes comes back", async () => {
+    expect((await api("rec", "POST", `/hotel/platform-settlements/${ids.sB}/void`, { reason: "x" })).status).toBe(403);
+    expect((await api("acct", "POST", `/hotel/platform-settlements/${ids.sB}/void`, {})).body.error).toMatch(/reason/);
+    const v = await api("acct", "POST", `/hotel/platform-settlements/${ids.sB}/void`, { reason: "Entered on the wrong platform statement" });
+    expect(v.status, JSON.stringify(v.body)).toBe(200);
+    expect(v.body.commissionsVoided).toBe(1);
+    const r = await reconcile();
+    expect(r.owed["ota test"]).toBe(4000);
+    expect(r.commissions.lines.find((l: any) => l.reservationId === res.B)).toMatchObject({ status: "void", voidReason: "Settlement #" + ids.sB + " voided: Entered on the wrong platform statement" });
+    expect((await api("acct", "POST", `/hotel/platform-settlements/${ids.sB}/void`, { reason: "again" })).body.error).toMatch(/already void/);
+    // the booking can be settled again, and its commission recorded again
+    const again = await api("acct", "POST", "/hotel/platform-settlements", { channelId: ch.ota, receivedAs: "net", bank: "hbl", amountReceived: 3400, lines: [{ reservationId: res.B, bookingAmount: 4000 }] });
+    expect(again.status, JSON.stringify(again.body)).toBe(201);
+    expect((await reconcile()).owed["ota test"]).toBeUndefined();
+  });
+  it("a deducted commission is voided only with its settlement; a settlement whose billed commission is paid cannot be voided", async () => {
+    const live = (await api("acct", "GET", "/hotel/commissions?status=paid")).body.lines.find((l: any) => l.reservationId === res.B);
+    // the totals cover every line whatever the filter shows
+    const all = (await api("acct", "GET", "/hotel/commissions")).body.totals, paidOnly = (await api("acct", "GET", "/hotel/commissions?status=paid")).body;
+    expect(paidOnly.totals).toEqual(all);
+    expect(paidOnly.lines.every((l: any) => l.status === "paid")).toBe(true);
+    expect((await api("acct", "POST", `/hotel/commissions/${live.id}/void`, { reason: "x" })).body.error).toMatch(/Void the settlement/);
+    const v = await api("acct", "POST", `/hotel/platform-settlements/${ids.sA}/void`, { reason: "test" });
+    expect(v.status).toBe(409);
+    expect(v.body.error).toMatch(/already paid/);
+    await reconcile();
+  });
+  it("an OTA collect payment a settlement covers cannot be voided", async () => {
+    const [p] = await q(`SELECT id FROM hotel_payments WHERE reservation_id = ${res.D} AND mode = 'ota_collect'`);
+    const v = await api("admin", "POST", `/hotel/payments/${p.id}/void`, { reason: "test" });
+    expect(v.status).toBe(409);
+    expect(v.body.error).toMatch(/Void the settlement first/);
+    expect((await api("acct", "POST", `/hotel/platform-settlements/${ids.sD}/void`, { reason: "bank returned it" })).status).toBe(200);
+    expect((await api("admin", "POST", `/hotel/payments/${p.id}/void`, { reason: "booking was paid at the desk" })).status).toBe(200);
+    await reconcile();
+  });
+  it("the database keeps settlements and lines as they were (044's triggers)", async () => {
+    await expect(ctx.client.exec(`UPDATE hotel_platform_settlements SET amount_received = 1 WHERE id = ${ids.sA}`)).rejects.toThrow(/only be voided/);
+    await expect(ctx.client.exec(`DELETE FROM hotel_platform_settlement_lines`)).rejects.toThrow(/insert-only/);
+    await expect(ctx.client.exec(`UPDATE hotel_commissions SET amount = 1 WHERE id = ${ids.kA}`)).rejects.toThrow(/only be marked paid or voided/);
+  });
+});
+
+describe("check-out with a balance (admin override)", () => {
+  it("needs the payer, the due day and a reason, and becomes an open receivable", async () => {
+    await at("2026-11-30T05:00:00Z");
+    const sid = ids.stay_E;
+    expect((await api("sup", "POST", `/stays/${sid}/close`, { reason: "left" })).status).toBe(400);
+    expect((await api("admin", "POST", `/stays/${sid}/close`, {})).body.error).toMatch(/reason/);
+    expect((await api("admin", "POST", `/stays/${sid}/close`, { reason: "Company pays the balance" })).body.error).toMatch(/Choose who will pay/);
+    expect((await api("admin", "POST", `/stays/${sid}/close`, { reason: "Company pays", payerKind: "company", payerName: "Himal Treks" })).body.error).toMatch(/due/);
+    expect((await api("admin", "POST", `/stays/${sid}/close`, { reason: "Company pays", payerKind: "ota", dueDay: "2026-12-15" })).body.error).toMatch(/not made through an OTA/);
+    const ok = await api("admin", "POST", `/stays/${sid}/close`, { reason: "Company pays the balance", payerKind: "company", payerName: "Himal Treks", dueDay: "2026-12-05" });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    await at("2026-12-10T03:00:00Z");
+    const r = await reconcile();
+    expect(r.owed["himal treks"]).toBe(2000);
+    const g = (await api("acct", "GET", "/hotel/platform-receivables")).body.groups.find((x: any) => x.payerName === "Himal Treks");
+    expect(g.lines[0]).toMatchObject({ reservationId: res.E, owed: 2000, dueDay: "2026-12-05", daysOverdue: 5, onAccount: true });
+    const f = (await api("rec", "GET", `/hotel/reservations/${res.E}/folio`)).body;
+    expect(f.payState).toMatchObject({ state: "owed", label: "Owed by Himal Treks", unpaidAtCheckout: true });
+    const states = (await api("rec", "GET", `/hotel/payment-states?ids=${res.E},${res.C}`)).body;
+    expect(states[res.E].unpaidAtCheckout).toBe(true);
+    expect(states[res.C].label).toBe("Paid");
+  });
+  it("the payer's settlement clears it (a name, not a platform; never net of commission)", async () => {
+    expect((await api("acct", "POST", "/hotel/platform-settlements", { payerName: "himal treks", receivedAs: "net", bank: "cash", amountReceived: 2000, lines: [{ reservationId: res.E, bookingAmount: 2000 }] })).body.error).toMatch(/Only an OTA/);
+    const s = await api("acct", "POST", "/hotel/platform-settlements", { payerName: "himal treks", receivedAs: "full", bank: "cash", amountReceived: 2000, lines: [{ reservationId: res.E, bookingAmount: 2000 }] });
+    expect(s.status, JSON.stringify(s.body)).toBe(201);
+    const r = await reconcile();
+    expect(r.owed["himal treks"]).toBeUndefined();
+    expect((await q(`SELECT payer_name FROM hotel_platform_settlements WHERE id = ${s.body.id}`))[0].payer_name).toBe("Himal Treks"); // as the receivable spells it
+    expect((await api("rec", "GET", `/hotel/reservations/${res.E}/folio`)).body.payState).toMatchObject({ label: "Paid", unpaidAtCheckout: false });
+  });
+});
+
+describe("registers and exports", () => {
+  it("the payments register lists settlements with their bank and commission paid apart; receivables and commissions export to Excel and PDF", async () => {
+    const p = (await api("acct", "GET", "/reports/hotel-payments?from=2026-12-01&to=2026-12-10")).body;
+    expect(p.lines.some((l: any) => l.kind === "settlement" && /OTA Test \(HBL, net of commission\)/.test(l.mode))).toBe(true);
+    expect(p.commissionPaidTotal).toBe(750);
+    for (const rep of ["hotel-receivables", "hotel-commissions"]) {
+      for (const format of ["xlsx", "pdf"]) {
+        const r = await api("acct", "GET", `/reports/export/${rep}?format=${format}`);
+        expect(r.status, `${rep} ${format}`).toBe(200);
+        expect(r.body.length).toBeGreaterThan(500);
+      }
+      expect((await api("rec", "GET", `/reports/export/${rep}?format=xlsx`)).status).toBe(403);
+    }
+    const c = (await api("acct", "GET", "/reports/hotel-commissions")).body;
+    expect(c.lines.find((l: any) => l.id === ids.kA).dueBs).toBe("29 Mangsir 2083");
+  });
+});

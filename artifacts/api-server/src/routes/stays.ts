@@ -19,6 +19,7 @@ import { hotelReservationsTable, hotelRoomsTable, hotelRoomTypesTable } from "@w
 import { HotelError, uniqueViolation, addDays, setRoomStatus, roomRow, channelByCode, releaseNights, setDeparture, resEvent } from "../lib/hotel";
 import { saveReservation, readyOrOverride } from "./hotel";
 import { readGuestId, idProblem, checkoutProblem, folioOf } from "../lib/hotelFolio";
+import { onAccountAtCheckout, commissionAtCheckout } from "../lib/hotelSettle";
 import { openBillableRequests, openRequestsProblem } from "../lib/hotelService";
 import { audit } from "../lib/audit";
 
@@ -354,6 +355,8 @@ router.post("/stays/:id/close", authenticate, async (req: AuthRequest, res: Resp
         const fp = await checkoutProblem(tx, stay.reservationId, nepalDay(new Date()), roleOf(req), reason);
         if (fp.error) throw new StayError(400, fp.error);
         folioUnpaid = fp.unpaid;
+        // migration 044 (owner, 2026-12-06): the balance the admin leaves becomes an open receivable from a named payer
+        if (folioUnpaid > 0.005) await onAccountAtCheckout(tx, stay.reservationId, folioUnpaid, req.body ?? {}, reason!, user, nepalDay(new Date()));
       }
       const extras = await tx.select({ id: ordersTable.id }).from(ordersTable)
         .where(and(eq(ordersTable.roomStayId, id), eq(ordersTable.stayCharge, "extra"), eq(ordersTable.loyaltyCustomerId, stay.customerId), eq(ordersTable.paymentStatus, "paid")));
@@ -382,6 +385,8 @@ router.post("/stays/:id/close", authenticate, async (req: AuthRequest, res: Resp
           const departure = today > r.arrival ? (today < r.departure ? today : r.departure) : addDays(r.arrival, 1);
           await tx.update(hotelReservationsTable).set({ status: "checked_out", departure, updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, r.id));
           await resEvent(tx, r.id, "checked_out", { stayId: id, ...(departure !== r.departure ? { oldDeparture: r.departure, departure } : {}) }, user);
+          // migration 044: the hotel collected, so the platform bills its commission later (an open line, due the 15th of next month)
+          await commissionAtCheckout(tx, r.id, departure, (await folioOf(tx, r.id, { today })).invoiced, user);
         }
       }
       await setRoomStatus(tx, stay.tableId, "dirty", user, `check-out, stay #${id}`);

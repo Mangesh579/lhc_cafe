@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { apiJson } from "@/lib/expenseApi";
 import { amt, DownloadButtons } from "@/components/reports/common";
+import { dayCount } from "@/lib/bsDate";
 
 const th = "px-3 py-1.5 text-left", thr = "px-3 py-1.5 text-right", td = "px-3 py-1.5", tdr = "px-3 py-1.5 text-right tabular-nums";
 const today = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
@@ -23,20 +24,21 @@ function useLoad(path: string | null) {
 }
 
 export function HotelRegisters() {
-  const [view, setView] = useState<"sales" | "payments" | "deposits">("sales");
+  const [view, setView] = useState<"sales" | "payments" | "deposits" | "receivables" | "commissions">("sales");
   const [from, setFrom] = useState(today().slice(0, 8) + "01");
   const [to, setTo] = useState(today());
   const q = from && to && from <= to ? `from=${from}&to=${to}` : null;
-  const api = view === "sales" ? "hotel-sales-register" : view === "payments" ? "hotel-payments" : "hotel-deposits";
-  const { r, err } = useLoad(view === "deposits" ? "/reports/hotel-deposits" : q ? `/reports/${api}?${q}` : null);
-  const exportPath = view === "deposits" ? "/reports/export/hotel-deposits" : q ? `/reports/export/${api}?${q}` : null;
-  const tabs: [typeof view, string][] = [["sales", "Sales register"], ["payments", "Payments by mode"], ["deposits", "Deposits held"]];
+  const api = view === "sales" ? "hotel-sales-register" : view === "payments" ? "hotel-payments" : `hotel-${view}`;
+  const asAt = view === "deposits" || view === "receivables" || view === "commissions"; // as at today, no dates
+  const { r, err } = useLoad(asAt ? `/reports/${api}` : q ? `/reports/${api}?${q}` : null);
+  const exportPath = asAt ? `/reports/export/${api}` : q ? `/reports/export/${api}?${q}` : null;
+  const tabs: [typeof view, string][] = [["sales", "Sales register"], ["payments", "Payments by mode"], ["deposits", "Deposits held"], ["receivables", "Platform receivables"], ["commissions", "Commission register"]];
   return (
     <div className="space-y-3 mt-3">
       <div className="flex flex-wrap gap-1.5" role="tablist">{tabs.map(([v, l]) => <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}
         className={`rounded-md border px-3 py-1.5 text-sm ${view === v ? "bg-primary text-primary-foreground border-primary" : "bg-background"}`}>{l}</button>)}</div>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        {view !== "deposits" ? <div className="flex flex-wrap items-end gap-3">
+        {!asAt ? <div className="flex flex-wrap items-end gap-3">
           <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">From (AD)</span><Input type="date" className="h-9 w-40" value={from} max={to} onChange={e => setFrom(e.target.value)} /></label>
           <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">To (AD)</span><Input type="date" className="h-9 w-40" value={to} min={from} onChange={e => setTo(e.target.value)} /></label>
         </div> : <p className="text-sm text-muted-foreground">As at today.</p>}
@@ -60,10 +62,11 @@ export function HotelRegisters() {
           <tbody className="divide-y">
             {r.lines.length === 0 && <tr><td colSpan={7} className="px-3 py-3 text-xs text-muted-foreground">No payment in these dates.</td></tr>}
             {r.lines.map((l: any, i: number) => <tr key={i} className={l.status ? "opacity-60" : ""}><td className={td}>{l.dayBs}<span className="block text-xs text-muted-foreground">{l.day}</span></td><td className={td}>{l.receiptNo ?? "—"}</td>
-              <td className={td}>{l.kind}</td><td className={`${td} text-xs`}>{l.mode}</td><td className={td}>{l.guest} <span className="text-xs text-muted-foreground">#{l.reservationId}</span></td><td className={tdr}>{amt(l.amount)}</td><td className={`${td} text-xs`}>{l.status || l.note}</td></tr>)}
+              <td className={td}>{l.kind}</td><td className={`${td} text-xs`}>{l.mode}</td><td className={td}>{l.guest} {l.reservationId ? <span className="text-xs text-muted-foreground">#{l.reservationId}</span> : null}</td><td className={tdr}>{amt(l.amount)}</td><td className={`${td} text-xs`}>{l.status || l.note}</td></tr>)}
             {(r.byMode ?? []).map((m: any) => <tr key={m.mode} className="bg-muted/30"><td className={td} colSpan={3}>{m.platform ? "Owed by platform" : "Received, by mode"}</td><td className={`${td} text-xs`} colSpan={2}>{m.mode}</td><td className={tdr}>{amt(m.amount)}</td><td /></tr>)}
             <tr className="font-semibold border-t-2"><td className={td} colSpan={5}>Received by Sulimha <span className="font-normal text-xs text-muted-foreground">(receipts less refunds)</span></td><td className={tdr}>{amt(r.receivedTotal)}</td><td /></tr>
             <tr className="font-semibold"><td className={td} colSpan={5}>Owed by platforms <span className="font-normal text-xs text-muted-foreground">(OTA collect, agency credit: not money in hand)</span></td><td className={tdr}>{amt(r.platformTotal)}</td><td /></tr>
+            {r.commissionPaidTotal ? <tr><td className={`${td} text-xs text-muted-foreground`} colSpan={5}>Commission paid to platforms (listed above, in neither total)</td><td className={tdr}>{amt(-r.commissionPaidTotal)}</td><td /></tr> : null}
             {r.keptTotal ? <tr><td className={`${td} text-xs text-muted-foreground`} colSpan={5}>Deposits kept (listed above, in neither total)</td><td className={tdr}>{amt(r.keptTotal)}</td><td /></tr> : null}
           </tbody></table></CardContent></Card>}
       {r && view === "deposits" && <Card><CardContent className="p-0 overflow-x-auto">
@@ -74,6 +77,27 @@ export function HotelRegisters() {
             {r.lines.map((l: any) => <tr key={l.reservationId}><td className={td}>#{l.reservationId}</td><td className={td}>{l.guest}</td><td className={td}>{l.room}</td><td className={td}>{l.arrival}</td><td className={`${td} text-xs`}>{l.status.replace(/_/g, " ")}</td>
               <td className={tdr}>{amt(l.paid)}</td><td className={tdr}>{amt(l.platform)}</td><td className={tdr}>{amt(l.invoiced)}</td><td className={tdr}>{amt(l.held)}</td></tr>)}
             <tr className="font-semibold border-t-2"><td className={td} colSpan={8}>Total held</td><td className={tdr}>{amt(r.total)}</td></tr>
+          </tbody></table></CardContent></Card>}
+      {r && view === "receivables" && <Card><CardContent className="p-0 overflow-x-auto">
+        <table className="w-full text-sm min-w-[820px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr>
+          <th className={th}>Platform / payer</th><th className={th}>Booking</th><th className={th}>Guest</th><th className={th}>Check-out</th><th className={th}>Due</th><th className={thr}>Owed at first</th><th className={thr}>Settled</th><th className={thr}>Still owed</th></tr></thead>
+          <tbody className="divide-y">
+            {r.lines.length === 0 && <tr><td colSpan={8} className="px-3 py-3 text-xs text-muted-foreground">Nothing is owed by a platform or a payer.</td></tr>}
+            {r.lines.map((l: any) => <tr key={`${l.key}-${l.reservationId}`} className={l.daysOverdue > 0 ? "text-red-700 dark:text-red-400" : ""}><td className={td}>{l.payerName}</td><td className={td}>#{l.reservationId}{l.bookingRef ? ` ${l.bookingRef}` : ""}</td><td className={td}>{l.guest}</td>
+              <td className={td}>{l.departureBs}<span className="block text-xs text-muted-foreground">{l.departure}</span></td><td className={td}>{l.dueBs}<span className="block text-xs">{l.dueDay}{l.daysOverdue > 0 ? ` · ${dayCount(l.daysOverdue)} late` : ""}</span></td>
+              <td className={tdr}>{amt(l.deferred)}</td><td className={tdr}>{amt(l.settled)}</td><td className={tdr}>{amt(l.owed)}</td></tr>)}
+            <tr className="font-semibold border-t-2"><td className={td} colSpan={7}>Total owed{r.overdue ? ` (overdue ${amt(r.overdue)})` : ""}</td><td className={tdr}>{amt(r.total)}</td></tr>
+          </tbody></table></CardContent></Card>}
+      {r && view === "commissions" && <Card><CardContent className="p-0 overflow-x-auto">
+        <table className="w-full text-sm min-w-[820px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr>
+          <th className={th}>Month</th><th className={th}>Platform</th><th className={th}>Booking</th><th className={th}>Guest</th><th className={th}>How</th><th className={th}>Due</th><th className={thr}>Commission</th><th className={th}>State</th></tr></thead>
+          <tbody className="divide-y">
+            {r.lines.length === 0 && <tr><td colSpan={8} className="px-3 py-3 text-xs text-muted-foreground">No commission lines.</td></tr>}
+            {r.lines.map((l: any) => <tr key={l.id} className={l.status === "void" ? "opacity-60" : l.overdue ? "text-red-700 dark:text-red-400" : ""}><td className={td}>{l.month}</td><td className={td}>{l.channel}</td><td className={td}>#{l.reservationId}{l.bookingRef ? ` ${l.bookingRef}` : ""}</td><td className={td}>{l.guest}</td>
+              <td className={`${td} text-xs`}>{l.mode === "deducted" ? "deducted from payout" : "billed separately"}</td><td className={td}>{l.dueBs}<span className="block text-xs text-muted-foreground">{l.dueDay}</span></td><td className={tdr}>{amt(l.amount)}</td>
+              <td className={`${td} text-xs`}>{l.status === "paid" ? `paid ${l.paidBs ?? ""}` : l.status === "void" ? `void: ${l.voidReason ?? ""}` : l.overdue ? `${dayCount(l.daysOverdue)} overdue` : "open"}</td></tr>)}
+            <tr className="font-semibold border-t-2"><td className={td} colSpan={6}>Open</td><td className={tdr}>{amt(r.totals.open)}</td><td /></tr>
+            <tr className="font-semibold"><td className={td} colSpan={6}>Paid or deducted</td><td className={tdr}>{amt(r.totals.paid)}</td><td /></tr>
           </tbody></table></CardContent></Card>}
       <p className="text-xs text-muted-foreground">Sulimha Durbar's own documents and money (its PAN), kept apart from LHC's registers. Nothing here is posted to a ledger yet: Sulimha's books start with H2b.</p>
     </div>

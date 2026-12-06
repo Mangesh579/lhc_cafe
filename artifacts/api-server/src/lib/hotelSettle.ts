@@ -1,0 +1,339 @@
+// Hotel: paying later, platform settlements and commissions (owner, 2026-12-06; migration 044).
+// A deferred payment (OTA collect, agency credit, or the balance left on account at an admin check-out) is owed by its payer
+// until a settlement covers it. What a payer owes on a booking = its deferred payments less the booking amounts of that
+// payer's active settlements. A settlement is received in full (the commission is billed later: an open commission line) or
+// net of commission (the deducted commission is recorded, already settled). One commission line per booking, due on the 15th
+// (a setting) of the month after check-out, AD calendar months by default (owner, 2026-12-06).
+// Nothing is posted: Sulimha's book (H2b) posts these documents later (owner's choice, 2026-12-06).
+import { hotelPaymentsTable, hotelPlatformSettlementsTable, hotelPlatformSettlementLinesTable, hotelCommissionsTable, hotelChannelsTable, hotelSettingsTable } from "@workspace/db";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { HotelError, resEvent } from "./hotel";
+import { r2, fmt, lockRes, OWED_MODES } from "./hotelFolio";
+import { bsYearMonthOf, adOfBs } from "./fiscal";
+import { isDay } from "./ledgerData";
+
+const num = (v: unknown) => (v == null ? 0 : Number(v));
+const clean = (v: unknown, max: number): string | null => { const s = String(v ?? "").trim().slice(0, max); return s || null; };
+const money = (v: unknown) => { const n = Number(v); return v === "" || v == null || !Number.isFinite(n) ? NaN : r2(n); };
+async function rows(ex: any, q: any): Promise<any[]> { const r = await ex.execute(q); return ((r as any).rows ?? r) as any[]; }
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
+export const PAYER_KINDS = ["guest", "ota", "agency", "company", "other"] as const;
+export const SETTLE_BANKS = ["nabil", "hbl", "cash"] as const;
+export const COMMISSION_BANKS = ["nabil", "hbl", "cash", "third_party"] as const;
+
+// ── pure rules ──
+// The payer of a deferred payment or a settlement: a channel (OTA, agency) or a typed name
+export const payerKey = (channelId: number | null | undefined, payerName: string | null | undefined) =>
+  channelId ? `ch:${channelId}` : `name:${String(payerName ?? "").trim().toLowerCase().replace(/\s+/g, " ")}`;
+
+// A month's commission falls due on `dueDom` of the next month (owner: November's is due 15 December). basis 'ad' = the AD
+// calendar month of the check-out day (the default); 'bs' = its BS month. Returns the month (YYYY-MM) and the due day.
+export function commissionDue(checkoutDay: string, basis: string = "ad", dueDom = 15): { month: string; dueDay: string } {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (basis === "bs") {
+    const { year, month } = bsYearMonthOf(checkoutDay);
+    const [ny, nm] = month === 12 ? [year + 1, 1] : [year, month + 1];
+    return { month: `${year}-${pad(month)}`, dueDay: adOfBs(ny, nm, dueDom) };
+  }
+  const [y, m] = checkoutDay.split("-").map(Number);
+  const [ny, nm] = m === 12 ? [y + 1, 1] : [y, m + 1];
+  return { month: `${y}-${pad(m)}`, dueDay: `${ny}-${pad(nm)}-${pad(dueDom)}` };
+}
+
+// The payment state of a booking for the badge: Paid / Part paid / Unpaid / Owed by X (+ "Unpaid at check-out")
+export type PayState = { state: "none" | "paid" | "part_paid" | "unpaid" | "owed"; label: string; unpaidAtCheckout: boolean; owed: number };
+export function paymentState(f: { billable: boolean; balance: number; paid: number }, owedBy: { payerName: string; owed: number; onAccount: boolean }[]): PayState {
+  const open = owedBy.filter(o => o.owed > 0.005);
+  const owed = r2(open.reduce((t, o) => t + o.owed, 0));
+  const unpaidAtCheckout = open.some(o => o.onAccount);
+  if (!f.billable) return { state: "none", label: "", unpaidAtCheckout, owed };
+  if (f.balance > 0.005) return f.paid > 0.005 ? { state: "part_paid", label: "Part paid", unpaidAtCheckout, owed } : { state: "unpaid", label: "Unpaid", unpaidAtCheckout, owed };
+  if (owed > 0.005) return { state: "owed", label: `Owed by ${[...new Set(open.map(o => o.payerName))].join(", ")}`, unpaidAtCheckout, owed };
+  return { state: "paid", label: "Paid", unpaidAtCheckout, owed };
+}
+
+// ── settings ──
+export async function commissionSettings(ex: any) {
+  const [s] = await ex.select({ d: hotelSettingsTable.commissionDueDay, b: hotelSettingsTable.commissionMonthBasis }).from(hotelSettingsTable).where(eq(hotelSettingsTable.id, 1));
+  return { dueDom: s?.d ?? 15, basis: s?.b ?? "ad" };
+}
+
+// ── what each payer owes, per booking ──
+export type OwedLine = { key: string; payerName: string; payerKind: string; channelId: number | null; reservationId: number; guest: string | null; room: string | null; bookingRef: string | null;
+  resStatus: string; departure: string; deferred: number; settled: number; commissionDeducted: number; owed: number; dueDay: string; daysOverdue: number; onAccount: boolean };
+
+export async function owedLines(ex: any, today: string, reservationIds?: number[]): Promise<OwedLine[]> {
+  if (reservationIds && !reservationIds.length) return [];
+  const only = reservationIds ? sql`AND r.id IN (${sql.join(reservationIds.map(i => sql`${i}`), sql`, `)})` : sql``;
+  const pays = await rows(ex, sql`SELECT p.reservation_id, p.mode, p.channel_id, p.payer_kind, p.payer_name, p.due_day::text AS due_day, p.amount,
+      r.departure::text AS departure, r.booking_ref, r.status AS res_status, c.name AS guest, t.name AS room, ch.name AS channel, ch.kind AS channel_kind
+    FROM hotel_payments p JOIN hotel_reservations r ON r.id = p.reservation_id LEFT JOIN loyalty_customers c ON c.id = r.customer_id
+    LEFT JOIN cafe_tables t ON t.id = r.table_id LEFT JOIN hotel_channels ch ON ch.id = p.channel_id
+    WHERE p.status = 'active' AND p.kind IN ('deposit','payment') AND p.mode IN (${sql.join(OWED_MODES.map(m => sql`${m}`), sql`, `)}) ${only} ORDER BY p.id`);
+  const settled = await rows(ex, sql`SELECT l.reservation_id, s.channel_id, s.payer_name, l.booking_amount, l.commission_deducted
+    FROM hotel_platform_settlement_lines l JOIN hotel_platform_settlements s ON s.id = l.settlement_id JOIN hotel_reservations r ON r.id = l.reservation_id
+    WHERE s.status = 'active' ${only}`);
+  const out = new Map<string, OwedLine>();
+  for (const p of pays) {
+    const key = payerKey(p.channel_id, p.payer_name), k = `${key}|${p.reservation_id}`;
+    const due = p.due_day ?? p.departure; // no due date: due on the check-out day (owner, 2026-12-06)
+    const o = out.get(k) ?? { key, payerName: p.channel ?? p.payer_name ?? "Payer", payerKind: p.channel_kind ?? p.payer_kind ?? "other", channelId: p.channel_id ?? null, reservationId: p.reservation_id,
+      guest: p.guest, room: p.room, bookingRef: p.booking_ref, resStatus: p.res_status, departure: p.departure, deferred: 0, settled: 0, commissionDeducted: 0, owed: 0, dueDay: due, daysOverdue: 0, onAccount: false };
+    o.deferred = r2(o.deferred + num(p.amount));
+    if (due < o.dueDay) o.dueDay = due;
+    if (p.mode === "on_account") o.onAccount = true;
+    out.set(k, o);
+  }
+  for (const s of settled) {
+    const o = out.get(`${payerKey(s.channel_id, s.payer_name)}|${s.reservation_id}`);
+    if (!o) continue; // a settlement always follows a deferred payment (checked when it is saved, and on a payment's void)
+    o.settled = r2(o.settled + num(s.booking_amount));
+    o.commissionDeducted = r2(o.commissionDeducted + num(s.commission_deducted));
+  }
+  for (const o of out.values()) { o.owed = r2(o.deferred - o.settled); o.daysOverdue = o.owed > 0.005 ? Math.max(0, daysBetween(o.dueDay, today)) : 0; }
+  return [...out.values()];
+}
+
+// Receivables by payer (Hotel > Receivables): one line per booking still owed
+export async function receivablesByPayer(ex: any, today: string) {
+  const lines = (await owedLines(ex, today)).filter(l => l.owed > 0.005);
+  const groups = new Map<string, { key: string; payerName: string; payerKind: string; channelId: number | null; owed: number; overdue: number; lines: OwedLine[] }>();
+  for (const l of lines.sort((a, b) => a.dueDay.localeCompare(b.dueDay) || a.reservationId - b.reservationId)) {
+    const g = groups.get(l.key) ?? { key: l.key, payerName: l.payerName, payerKind: l.payerKind, channelId: l.channelId, owed: 0, overdue: 0, lines: [] };
+    g.owed = r2(g.owed + l.owed);
+    if (l.daysOverdue > 0) g.overdue = r2(g.overdue + l.owed);
+    g.lines.push(l);
+    groups.set(l.key, g);
+  }
+  const list = [...groups.values()].sort((a, b) => b.owed - a.owed);
+  return { today, groups: list, total: r2(list.reduce((t, g) => t + g.owed, 0)), overdue: r2(list.reduce((t, g) => t + g.overdue, 0)) };
+}
+
+// ── commissions ──
+const pctOf = (resPct: unknown, chPct: unknown) => (resPct != null ? num(resPct) : chPct != null ? num(chPct) : null);
+
+async function liveCommissions(ex: any, reservationIds: number[]) {
+  if (!reservationIds.length) return [];
+  return ex.select().from(hotelCommissionsTable).where(and(inArray(hotelCommissionsTable.reservationId, reservationIds), ne(hotelCommissionsTable.status, "void")));
+}
+
+// At check-out of a booking where the hotel collected (the guest paid Sulimha), the platform bills its commission later: an
+// open line, the channel's % of what was invoiced (after credit notes). Nothing when no % is set or a line exists already.
+export async function commissionAtCheckout(tx: any, reservationId: number, checkoutDay: string, invoicedOpen: number, user: string) {
+  const r = await lockRes(tx, reservationId);
+  if (r.collectModel !== "hotel_collects") return null;
+  const [ch] = await tx.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, r.channelId));
+  if (!ch || !["ota", "agency"].includes(ch.kind)) return null;
+  const pct = pctOf(r.commissionPct, ch.commissionPct);
+  const amount = pct == null ? 0 : r2((invoicedOpen * pct) / 100);
+  if (!(amount > 0) || (await liveCommissions(tx, [reservationId])).length) return null;
+  const s = await commissionSettings(tx);
+  const due = commissionDue(checkoutDay, s.basis, s.dueDom);
+  const [c] = await tx.insert(hotelCommissionsTable).values({ reservationId, channelId: ch.id, month: due.month, pct: String(pct), amount: String(amount), mode: "full_pay_bill_later", dueDay: due.dueDay, createdBy: user }).returning();
+  await resEvent(tx, reservationId, "commission_recorded", { amount, pct, dueDay: due.dueDay }, user);
+  return c;
+}
+
+// A commission typed by hand (a channel with no %, or after a void): accountant or admin, one live line per booking
+export async function addCommission(tx: any, b: any, user: string) {
+  const r = await lockRes(tx, Number(b?.reservationId));
+  const [ch] = await tx.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, r.channelId));
+  if (!ch || !["ota", "agency"].includes(ch.kind)) throw new HotelError(400, "Commission is only for a booking made through an OTA or an agency.");
+  if ((await liveCommissions(tx, [r.id])).length) throw new HotelError(409, "This booking already has its commission line. Void it first to enter another amount.");
+  const amount = money(b?.amount);
+  if (!(amount > 0)) throw new HotelError(400, "Enter the commission amount.");
+  const reason = clean(b?.overrideReason, 300);
+  if (!reason) throw new HotelError(400, "Give the reason for entering the commission by hand (for example, the platform's commission invoice number).");
+  const s = await commissionSettings(tx);
+  const due = commissionDue(r.departure, s.basis, s.dueDom);
+  const [c] = await tx.insert(hotelCommissionsTable).values({ reservationId: r.id, channelId: ch.id, month: due.month, pct: null, amount: String(amount), overrideReason: reason, mode: "full_pay_bill_later", dueDay: due.dueDay, createdBy: user }).returning();
+  await resEvent(tx, r.id, "commission_recorded", { amount, reason, dueDay: due.dueDay }, user);
+  return c;
+}
+
+export async function payCommission(tx: any, id: number, b: any, user: string, today: string) {
+  const [c] = await tx.select().from(hotelCommissionsTable).where(eq(hotelCommissionsTable.id, id)).for("update");
+  if (!c) throw new HotelError(404, "Commission not found.");
+  if (c.status !== "open") throw new HotelError(400, c.status === "paid" ? "That commission is already paid." : "That commission is void.");
+  const bank = String(b?.bank ?? "");
+  if (!(COMMISSION_BANKS as readonly string[]).includes(bank)) throw new HotelError(400, "Choose how it was paid: Nabil, HBL, cash, or a third party's card.");
+  const day = isDay(b?.day) ? b.day : today;
+  if (day > today) throw new HotelError(400, "The payment day cannot be in the future.");
+  const reference = clean(b?.reference, 120);
+  if (bank === "third_party" && !reference) throw new HotelError(400, "Paid by a third party: enter who paid and the commission invoice number.");
+  await tx.update(hotelCommissionsTable).set({ status: "paid", paidDay: day, paidBank: bank, paidReference: reference, paidBy: user, paidAt: new Date() }).where(eq(hotelCommissionsTable.id, id));
+  await resEvent(tx, c.reservationId, "commission_paid", { commissionId: id, amount: num(c.amount), bank, day }, user);
+  return { success: true };
+}
+
+export async function voidCommission(tx: any, id: number, reason: string | null, user: string) {
+  if (!reason) throw new HotelError(400, "Give the reason for voiding it.");
+  const [c] = await tx.select().from(hotelCommissionsTable).where(eq(hotelCommissionsTable.id, id)).for("update");
+  if (!c) throw new HotelError(404, "Commission not found.");
+  if (c.status === "void") throw new HotelError(400, "That commission is already void.");
+  if (c.mode === "deducted" && c.settlementId) {
+    const [s] = await tx.select({ status: hotelPlatformSettlementsTable.status }).from(hotelPlatformSettlementsTable).where(eq(hotelPlatformSettlementsTable.id, c.settlementId));
+    if (s?.status === "active") throw new HotelError(400, "This commission was deducted by a settlement. Void the settlement instead (it voids its commission too).");
+  }
+  await tx.update(hotelCommissionsTable).set({ status: "void", voidReason: reason, voidedBy: user, voidedAt: new Date() }).where(eq(hotelCommissionsTable.id, id));
+  await resEvent(tx, c.reservationId, "commission_voided", { commissionId: id, amount: num(c.amount), reason }, user);
+  return { success: true };
+}
+
+// Commission lines, newest month first (Hotel > Commissions groups them by month and platform)
+export async function commissionList(ex: any, today: string, status?: string) {
+  const list = await rows(ex, sql`SELECT k.id, k.reservation_id, k.channel_id, ch.name AS channel, k.settlement_id, k.month, k.pct, k.amount, k.override_reason, k.mode, k.due_day::text AS due_day,
+      k.status, k.paid_day::text AS paid_day, k.paid_bank, k.paid_reference, k.paid_by, k.void_reason, k.created_by, r.booking_ref, r.departure::text AS departure, c.name AS guest, t.name AS room
+    FROM hotel_commissions k JOIN hotel_reservations r ON r.id = k.reservation_id LEFT JOIN hotel_channels ch ON ch.id = k.channel_id
+    LEFT JOIN loyalty_customers c ON c.id = r.customer_id LEFT JOIN cafe_tables t ON t.id = r.table_id ORDER BY k.month DESC, ch.name, k.id`);
+  const s = await commissionSettings(ex);
+  const lines = list.map(k => ({ id: k.id, reservationId: k.reservation_id, channelId: k.channel_id, channel: k.channel, settlementId: k.settlement_id, month: k.month, pct: k.pct == null ? null : num(k.pct),
+    amount: num(k.amount), overrideReason: k.override_reason, mode: k.mode, dueDay: k.due_day, status: k.status, paidDay: k.paid_day, paidBank: k.paid_bank, paidReference: k.paid_reference, paidBy: k.paid_by,
+    voidReason: k.void_reason, bookingRef: k.booking_ref, departure: k.departure, guest: k.guest, room: k.room,
+    overdue: k.status === "open" && k.due_day < today, daysOverdue: k.status === "open" ? Math.max(0, daysBetween(k.due_day, today)) : 0 }));
+  const live = lines.filter(l => l.status !== "void"); // the totals cover every line, whatever the filter shows
+  const shown = status && ["open", "paid", "void"].includes(status) ? lines.filter(l => l.status === status) : lines;
+  return { today, basis: s.basis, dueDom: s.dueDom, lines: shown,
+    totals: { open: r2(live.filter(l => l.status === "open").reduce((t, l) => t + l.amount, 0)), paid: r2(live.filter(l => l.status === "paid").reduce((t, l) => t + l.amount, 0)),
+      overdue: r2(live.filter(l => l.overdue).reduce((t, l) => t + l.amount, 0)), all: r2(live.reduce((t, l) => t + l.amount, 0)) } };
+}
+
+// ── settlements ──
+export async function createSettlement(tx: any, b: any, user: string, today: string) {
+  const receivedAs = b?.receivedAs === "net" || b?.receivedAs === "full" ? b.receivedAs : null;
+  if (!receivedAs) throw new HotelError(400, "Was it received in full, or net of commission?");
+  const bank = String(b?.bank ?? "");
+  if (!(SETTLE_BANKS as readonly string[]).includes(bank)) throw new HotelError(400, "Choose where the money went: Nabil, HBL or cash.");
+  const day = isDay(b?.day) ? b.day : today;
+  if (day > today) throw new HotelError(400, "The day cannot be in the future.");
+  const amountReceived = money(b?.amountReceived);
+  if (!(amountReceived > 0)) throw new HotelError(400, "Enter the amount received.");
+  const reference = clean(b?.reference, 120);
+  let channelId: number | null = b?.channelId ? Number(b.channelId) : null, payerName = clean(b?.payerName, 120);
+  let channelKind: string | null = null;
+  if (channelId) {
+    const [ch] = await tx.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, channelId));
+    if (!ch) throw new HotelError(400, "Platform not found.");
+    channelKind = ch.kind; payerName = null;
+  } else if (!payerName) throw new HotelError(400, "Choose the platform, or type who paid.");
+  const isPlatform = channelKind === "ota" || channelKind === "agency";
+  if (receivedAs === "net" && !isPlatform) throw new HotelError(400, "Only an OTA or an agency pays net of commission.");
+
+  const asked: { reservationId: number; bookingAmount: number; commission: number | null }[] = (Array.isArray(b?.lines) ? b.lines : [])
+    .map((l: any) => ({ reservationId: Number(l?.reservationId), bookingAmount: money(l?.bookingAmount), commission: l?.commission === undefined || l?.commission === null || l?.commission === "" ? null : money(l.commission) }));
+  if (!asked.length) throw new HotelError(400, "Tick the bookings this payment covers.");
+  if (new Set(asked.map(a => a.reservationId)).size !== asked.length) throw new HotelError(400, "Each booking once per settlement.");
+  asked.sort((a, c) => a.reservationId - c.reservationId);
+  const resRows = new Map<number, any>();
+  for (const a of asked) resRows.set(a.reservationId, await lockRes(tx, a.reservationId)); // in id order: two settlements never deadlock
+
+  const key = payerKey(channelId, payerName);
+  const owed = new Map((await owedLines(tx, today, asked.map(a => a.reservationId))).filter(o => o.key === key).map(o => [o.reservationId, o]));
+  if (!channelId && owed.size) payerName = [...owed.values()][0].payerName; // stored as the receivable spells it, not as typed
+  const existing = new Set((await liveCommissions(tx, asked.map(a => a.reservationId))).map((c: any) => c.reservationId));
+  const chPct = new Map<number, unknown>();
+  if (isPlatform) { const [ch] = await tx.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, channelId!)); chPct.set(channelId!, ch.commissionPct); }
+  const reason = clean(b?.overrideReason, 300);
+  const lines: { reservationId: number; bookingAmount: number; commission: number; billLater: number; pct: number | null; typed: boolean }[] = [];
+  for (const a of asked) {
+    const o = owed.get(a.reservationId);
+    if (!(a.bookingAmount > 0)) throw new HotelError(400, `Booking #${a.reservationId}: enter the amount this payment covers.`);
+    if (!o || o.owed < 0.005) throw new HotelError(400, `Booking #${a.reservationId}: nothing is owed by this payer on it.`);
+    if (a.bookingAmount > o.owed + 0.005) throw new HotelError(400, `Booking #${a.reservationId}: the payer owes Rs. ${fmt(o.owed)}, not Rs. ${fmt(a.bookingAmount)}.`, { reservationId: a.reservationId, owed: o.owed });
+    const r = resRows.get(a.reservationId);
+    const pct = isPlatform ? pctOf(r.commissionPct, chPct.get(channelId!)) : null;
+    let commission = 0, billLater = 0, typed = false;
+    if (isPlatform && receivedAs === "net") {
+      const fromPct = pct == null ? null : r2((a.bookingAmount * pct) / 100);
+      commission = a.commission ?? fromPct ?? NaN;
+      if (!Number.isFinite(commission) || commission < 0) throw new HotelError(400, `Booking #${a.reservationId}: enter the commission deducted (no % is set for this platform).`);
+      if (commission > a.bookingAmount) throw new HotelError(400, `Booking #${a.reservationId}: the commission is more than the booking amount.`);
+      if (commission > 0 && existing.has(a.reservationId)) throw new HotelError(409, `Booking #${a.reservationId}: its commission is already recorded. Enter 0 commission on this line.`);
+      typed = a.commission != null && fromPct != null && Math.abs(a.commission - fromPct) > 0.005;
+    } else if (isPlatform && !existing.has(a.reservationId)) {
+      // received in full: the platform bills its commission later, on the whole amount it collected for the booking
+      const fromPct = pct == null ? null : r2((o.deferred * pct) / 100);
+      billLater = a.commission ?? fromPct ?? NaN;
+      if (!Number.isFinite(billLater) || billLater < 0) throw new HotelError(400, `Booking #${a.reservationId}: enter the commission the platform will bill (no % is set for this platform), or 0.`);
+      typed = a.commission != null && fromPct != null && Math.abs(a.commission - fromPct) > 0.005;
+    }
+    if (typed && !reason) throw new HotelError(400, `Booking #${a.reservationId}: the commission differs from the platform's ${pct}%. Give the reason.`);
+    lines.push({ reservationId: a.reservationId, bookingAmount: a.bookingAmount, commission, billLater, pct, typed });
+  }
+  const expected = r2(lines.reduce((t, l) => t + l.bookingAmount - l.commission, 0));
+  if (Math.abs(expected - amountReceived) > 0.005)
+    throw new HotelError(400, receivedAs === "net" ? `The ticked bookings less their commission come to Rs. ${fmt(expected)}, but Rs. ${fmt(amountReceived)} was received.` : `The ticked bookings come to Rs. ${fmt(expected)}, but Rs. ${fmt(amountReceived)} was received.`, { expected });
+
+  const [s] = await tx.insert(hotelPlatformSettlementsTable).values({ channelId, payerName, receivedAs, bank, day, amountReceived: String(amountReceived), reference, createdBy: user }).returning();
+  await tx.insert(hotelPlatformSettlementLinesTable).values(lines.map(l => ({ settlementId: s.id, reservationId: l.reservationId, bookingAmount: String(l.bookingAmount), commissionDeducted: String(l.commission) })));
+  const cs = await commissionSettings(tx);
+  for (const l of lines) {
+    const r = resRows.get(l.reservationId);
+    const amount = l.commission > 0 ? l.commission : l.billLater;
+    if (amount > 0) {
+      const due = commissionDue(r.departure, cs.basis, cs.dueDom);
+      await tx.insert(hotelCommissionsTable).values({ reservationId: l.reservationId, channelId: channelId!, settlementId: s.id, month: due.month, pct: l.pct == null ? null : String(l.pct), amount: String(amount),
+        overrideReason: l.typed ? reason : null, mode: l.commission > 0 ? "deducted" : "full_pay_bill_later", dueDay: due.dueDay, createdBy: user,
+        ...(l.commission > 0 ? { status: "paid", paidDay: day, paidBy: user, paidAt: new Date() } : {}) });
+    }
+    await resEvent(tx, l.reservationId, "platform_settled", { settlementId: s.id, bookingAmount: l.bookingAmount, commission: l.commission || null, commissionToBill: l.billLater || null, bank, day }, user);
+  }
+  return s.id as number;
+}
+
+// Void with a reason: the settlement stops counting, and in the same transaction its deducted commission lines are voided
+// (paid -> void) and a commission it opened is voided; a commission already paid to the platform must be voided first.
+export async function voidSettlement(tx: any, id: number, reason: string | null, user: string) {
+  if (!reason) throw new HotelError(400, "Give the reason for voiding it.");
+  const [s] = await tx.select().from(hotelPlatformSettlementsTable).where(eq(hotelPlatformSettlementsTable.id, id)).for("update");
+  if (!s) throw new HotelError(404, "Settlement not found.");
+  if (s.status !== "active") throw new HotelError(400, "That settlement is already void.");
+  const lines = await tx.select().from(hotelPlatformSettlementLinesTable).where(eq(hotelPlatformSettlementLinesTable.settlementId, id));
+  for (const resId of lines.map((l: any) => l.reservationId).sort((a: number, b: number) => a - b)) await lockRes(tx, resId);
+  const comms = await tx.select().from(hotelCommissionsTable).where(and(eq(hotelCommissionsTable.settlementId, id), ne(hotelCommissionsTable.status, "void"))).for("update");
+  const paidLater = comms.find((c: any) => c.mode === "full_pay_bill_later" && c.status === "paid");
+  if (paidLater) throw new HotelError(409, `The commission of booking #${paidLater.reservationId} from this settlement is already paid to the platform. Void that commission first.`);
+  const now = new Date();
+  for (const c of comms) await tx.update(hotelCommissionsTable).set({ status: "void", voidReason: `Settlement #${id} voided: ${reason}`, voidedBy: user, voidedAt: now }).where(eq(hotelCommissionsTable.id, c.id));
+  await tx.update(hotelPlatformSettlementsTable).set({ status: "void", voidReason: reason, voidedBy: user, voidedAt: now }).where(eq(hotelPlatformSettlementsTable.id, id));
+  for (const l of lines) await resEvent(tx, l.reservationId, "platform_settlement_voided", { settlementId: id, bookingAmount: num(l.bookingAmount), reason }, user);
+  return { success: true, commissionsVoided: comms.length };
+}
+
+export async function settlementList(ex: any, from: string, to: string) {
+  const ss = await rows(ex, sql`SELECT s.id, s.channel_id, ch.name AS channel, s.payer_name, s.received_as, s.bank, s.day::text AS day, s.amount_received, s.reference, s.status, s.void_reason, s.created_by
+    FROM hotel_platform_settlements s LEFT JOIN hotel_channels ch ON ch.id = s.channel_id WHERE s.day BETWEEN ${from} AND ${to} ORDER BY s.day, s.id`);
+  const ls = ss.length ? await rows(ex, sql`SELECT l.settlement_id, l.reservation_id, l.booking_amount, l.commission_deducted, r.booking_ref, c.name AS guest
+    FROM hotel_platform_settlement_lines l JOIN hotel_reservations r ON r.id = l.reservation_id LEFT JOIN loyalty_customers c ON c.id = r.customer_id
+    WHERE l.settlement_id IN (${sql.join(ss.map(s => sql`${s.id}`), sql`, `)}) ORDER BY l.id`) : [];
+  return ss.map(s => ({ id: s.id, channelId: s.channel_id, payer: s.channel ?? s.payer_name, receivedAs: s.received_as, bank: s.bank, day: s.day, amountReceived: num(s.amount_received), reference: s.reference,
+    status: s.status, voidReason: s.void_reason, createdBy: s.created_by,
+    lines: ls.filter(l => l.settlement_id === s.id).map(l => ({ reservationId: l.reservation_id, bookingRef: l.booking_ref, guest: l.guest, bookingAmount: num(l.booking_amount), commissionDeducted: num(l.commission_deducted) })) }));
+}
+
+// A deferred payment cannot be voided once a settlement covers it (what the payer owes would go below zero)
+export async function refuseVoidOfSettled(tx: any, p: any, today: string) {
+  if (!OWED_MODES.includes(p.mode)) return;
+  const o = (await owedLines(tx, today, [p.reservationId])).find(x => x.key === payerKey(p.channelId, p.payerName));
+  if (o && o.owed - num(p.amount) < -0.005) throw new HotelError(409, `A settlement already covers Rs. ${fmt(o.settled)} of what this payer owed on the booking. Void the settlement first.`);
+}
+
+// The balance left at an admin check-out becomes an open receivable from the named payer (owner, 2026-12-06)
+export async function onAccountAtCheckout(tx: any, reservationId: number, amount: number, b: any, reason: string, user: string, today: string) {
+  const payerKind = String(b?.payerKind ?? "");
+  if (!(PAYER_KINDS as readonly string[]).includes(payerKind)) throw new HotelError(400, `The guest owes Rs. ${fmt(amount)}. Choose who will pay it: the guest, the OTA, the agency, a company or other.`);
+  const dueDay = b?.dueDay;
+  if (!isDay(dueDay)) throw new HotelError(400, "Enter the day the balance is due.");
+  if (dueDay < today) throw new HotelError(400, "The due day cannot be before today.");
+  const r = await lockRes(tx, reservationId);
+  let channelId: number | null = null, payerName = clean(b?.payerName, 120);
+  if (payerKind === "ota" || payerKind === "agency") {
+    const [ch] = await tx.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, r.channelId));
+    if (ch?.kind !== payerKind) throw new HotelError(400, `This booking was not made through ${payerKind === "ota" ? "an OTA" : "an agency"}. Choose another payer.`);
+    channelId = ch.id; payerName = ch.name;
+  }
+  if (!payerName) throw new HotelError(400, "Enter who will pay the balance.");
+  const [p] = await tx.insert(hotelPaymentsTable).values({ reservationId, kind: "payment", mode: "on_account", channelId, payerKind, payerName, dueDay, day: today, amount: String(r2(amount)), reason, createdBy: user }).returning();
+  await resEvent(tx, reservationId, "unpaid_at_checkout", { amount: r2(amount), payerKind, payerName, dueDay, reason }, user);
+  return p;
+}

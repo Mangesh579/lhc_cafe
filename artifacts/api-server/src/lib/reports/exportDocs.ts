@@ -8,6 +8,8 @@ import { resolvePeriod, postedInfo, type Period } from "./periods";
 import { dayBook, generalLedger, book, trialBalancePeriod, BOOKS, VOUCHER_TYPES, KINDS } from "./books";
 import { profitLoss, balanceSheet, customerStatement, supplierStatement, partySummary } from "./statements";
 import { periodText, bsCompact, bsWithAd, safePart, pdfDrawable, money } from "../reportFormat";
+import { bsLabel as bsLabelOf } from "../fiscal";
+import { dayCount } from "../bsCore";
 
 export type ColType = "text" | "money" | "pct" | "date";
 export type Col = { key: string; label: string; type: ColType; width?: number; toned?: boolean };
@@ -535,12 +537,13 @@ async function hotelPaymentsDoc(q: Record<string, any>): Promise<ReportDoc> {
   const { hotelPayments } = await import("./hotelRegisters");
   const range = irdRange(q);
   const r = await hotelPayments(range.from, range.to);
-  const rows: XRow[] = [...r.lines.map(l => ({ cells: { date: l.dayBs, ad: l.day, receipt: l.receiptNo ?? "", kind: l.kind, mode: l.mode, guest: nameCell(l.guest, "customer", null), booking: `#${l.reservationId}`, amount: l.amount, status: l.status, note: l.note } })),
+  const rows: XRow[] = [...r.lines.map(l => ({ cells: { date: l.dayBs, ad: l.day, receipt: l.receiptNo ?? "", kind: l.kind, mode: l.mode, guest: nameCell(l.guest, "customer", null), booking: l.reservationId ? `#${l.reservationId}` : "", amount: l.amount, status: l.status, note: l.note } })),
     ...r.byMode.map(m => ({ style: "subtotal" as const, cells: { date: m.platform ? "Owed by platform" : "Received, by mode", mode: m.mode, amount: m.amount } })),
     { style: "total" as const, cells: { date: "Received by Sulimha", amount: r.receivedTotal } }, { style: "total" as const, cells: { date: "Owed by platforms", amount: r.platformTotal } },
-    ...(r.keptTotal ? [{ style: "subtotal" as const, cells: { date: "Deposits kept (not in the totals)", amount: r.keptTotal } }] : [])];
+    ...(r.keptTotal ? [{ style: "subtotal" as const, cells: { date: "Deposits kept (not in the totals)", amount: r.keptTotal } }] : []),
+    ...(r.commissionPaidTotal ? [{ style: "subtotal" as const, cells: { date: "Commission paid to platforms (not in the totals)", amount: -r.commissionPaidTotal } }] : [])];
   return { ...irdBase("Sulimha Durbar: Payments by mode", "SulimhaPayments", r, rows.length), business: await sulimhaHeader(),
-    extraLines: ["Received by Sulimha: deposits and payments it took (SD-RC- receipts) less refunds. Owed by platforms: the OTA collect and agency credit shares, money the platforms still owe Sulimha, never money in hand. Kept deposits are listed and in neither total. A void line is shown and not counted."],
+    extraLines: ["Received by Sulimha: deposits and payments it took (SD-RC- receipts) and platform settlements, less refunds. Owed by platforms: the OTA collect and agency credit shares, money the platforms still owe Sulimha, never money in hand. Kept deposits are listed and in neither total. A void line is shown and not counted."],
     sections: [{ title: "Payments", rows, columns: [{ key: "date", label: "Date (BS)", type: "text", width: 11 }, { key: "ad", label: "Date (AD)", type: "date", width: 11 }, { key: "receipt", label: "Receipt", type: "text", width: 18 },
       { key: "kind", label: "Kind", type: "text", width: 9 }, { key: "mode", label: "Mode", type: "text", width: 26 }, { key: "guest", label: "Guest", type: "text", width: 20 }, { key: "booking", label: "Booking", type: "text", width: 8 },
       { key: "amount", label: "Amount", type: "money" }, { key: "status", label: "State", type: "text", width: 14 }, { key: "note", label: "Reason / reference", type: "text", width: 22 }] }] };
@@ -559,7 +562,51 @@ async function hotelDepositsDoc(_q: Record<string, any>): Promise<ReportDoc> {
       { key: "arrival", label: "Arrival", type: "date", width: 11 }, { key: "status", label: "State", type: "text", width: 12 }, { key: "paid", label: "Received", type: "money" }, { key: "platform", label: "Platform owes", type: "money" }, { key: "invoiced", label: "Invoiced", type: "money" }, { key: "held", label: "Held", type: "money" }] }] };
 }
 
+// Migration 044: what platforms and payers still owe, and the commission lines (as at today; no ledger)
+async function hotelReceivablesDoc(_q: Record<string, any>): Promise<ReportDoc> {
+  const { hotelReceivables } = await import("./hotelRegisters");
+  const r = await hotelReceivables();
+  const rows: XRow[] = [];
+  for (const g of r.groups) {
+    for (const l of g.lines) rows.push({ cells: { payer: g.payerName, booking: `#${l.reservationId}${l.bookingRef ? ` ${l.bookingRef}` : ""}`, guest: nameCell(l.guest, "customer", null), out: bsLabelOf(l.departure), due: bsLabelOf(l.dueDay), dueAd: l.dueDay,
+      deferred: l.deferred, settled: l.settled, owed: l.owed, late: l.daysOverdue ? dayCount(l.daysOverdue) : "" } });
+    rows.push({ style: "subtotal" as const, cells: { payer: `${g.payerName} total`, owed: g.owed, late: g.overdue ? `overdue ${money(g.overdue)}` : "" } });
+  }
+  rows.push({ style: "total" as const, cells: { payer: "Total owed", owed: r.total } });
+  return { title: "Sulimha Durbar: Platform and payer receivables", fileReport: "SulimhaReceivables", filePeriod: bsCompact(r.today), periodText: `As at ${bsWithAd(r.today)}`, postedText: "From the payments and settlements as recorded (no ledger)", warning: null,
+    orientation: "landscape", zero: "dash", pdfRows: rows.length, signature: true, business: await sulimhaHeader(),
+    extraLines: ["One line per booking: what the platform or payer owes (OTA collect, agency credit, or a balance left on account at check-out) less what its settlements covered. A payment with no due date is due on the check-out day."],
+    sections: [{ title: "Receivables", rows, columns: [{ key: "payer", label: "Platform / payer", type: "text", width: 20 }, { key: "booking", label: "Booking", type: "text", width: 16 }, { key: "guest", label: "Guest", type: "text", width: 20 },
+      { key: "out", label: "Check-out (BS)", type: "text", width: 14 }, { key: "due", label: "Due (BS)", type: "text", width: 14 }, { key: "dueAd", label: "Due (AD)", type: "date", width: 11 },
+      { key: "deferred", label: "Owed at first", type: "money" }, { key: "settled", label: "Settled", type: "money" }, { key: "owed", label: "Still owed", type: "money" }, { key: "late", label: "Late", type: "text", width: 12 }] }] };
+}
+async function hotelCommissionsDoc(q: Record<string, any>): Promise<ReportDoc> {
+  const { hotelCommissions } = await import("./hotelRegisters");
+  const r = await hotelCommissions(q.status ? String(q.status) : undefined);
+  const MODE: Record<string, string> = { deducted: "deducted from payout", full_pay_bill_later: "billed separately" };
+  const BANK: Record<string, string> = { nabil: "Nabil", hbl: "HBL", cash: "Cash", third_party: "Third party" };
+  const rows: XRow[] = [];
+  let key = "", sub = 0;
+  const flush = () => { if (key) rows.push({ style: "subtotal" as const, cells: { month: `${key} total`, amount: sub } }); };
+  for (const l of r.lines) {
+    const k = `${l.month} ${l.channel}`;
+    if (k !== key) { flush(); key = k; sub = 0; }
+    if (l.status !== "void") sub = Math.round((sub + l.amount) * 100) / 100;
+    rows.push({ cells: { month: l.month, channel: l.channel, booking: `#${l.reservationId}${l.bookingRef ? ` ${l.bookingRef}` : ""}`, guest: nameCell(l.guest, "customer", null), mode: MODE[l.mode] ?? l.mode,
+      due: l.dueBs, dueAd: l.dueDay, amount: l.amount, state: l.status === "paid" ? `paid ${l.paidBs ?? ""}${l.paidBank ? ` (${BANK[l.paidBank] ?? l.paidBank})` : ""}` : l.status === "void" ? `void: ${l.voidReason ?? ""}` : l.overdue ? `overdue ${dayCount(l.daysOverdue)}` : "open" } });
+  }
+  flush();
+  rows.push({ style: "total" as const, cells: { month: "Open", amount: r.totals.open } }, { style: "total" as const, cells: { month: "Paid or deducted", amount: r.totals.paid } });
+  return { title: "Sulimha Durbar: OTA and agency commission", fileReport: "SulimhaCommissions", filePeriod: bsCompact(r.today), periodText: `As at ${bsWithAd(r.today)}`, postedText: "From the commission lines as recorded (no ledger)", warning: null,
+    orientation: "landscape", zero: "dash", pdfRows: rows.length, signature: true, business: await sulimhaHeader(),
+    extraLines: [`One line per booking, by check-out month (${r.basis === "bs" ? "BS" : "AD calendar"} month). A month's commission is due on the ${r.dueDom}th of the next month. Void lines are listed and not counted.`],
+    sections: [{ title: "Commission", rows, columns: [{ key: "month", label: "Month", type: "text", width: 12 }, { key: "channel", label: "Platform", type: "text", width: 16 }, { key: "booking", label: "Booking", type: "text", width: 16 },
+      { key: "guest", label: "Guest", type: "text", width: 18 }, { key: "mode", label: "How", type: "text", width: 18 }, { key: "due", label: "Due (BS)", type: "text", width: 14 }, { key: "dueAd", label: "Due (AD)", type: "date", width: 11 },
+      { key: "amount", label: "Commission", type: "money" }, { key: "state", label: "State", type: "text", width: 22 }] }] };
+}
+
 export const EXPORTS: Record<string, (q: Record<string, any>) => Promise<ReportDoc>> = {
+  "hotel-receivables": hotelReceivablesDoc, "hotel-commissions": hotelCommissionsDoc,
   "hotel-sales-register": hotelSalesRegisterDoc, "hotel-payments": hotelPaymentsDoc, "hotel-deposits": hotelDepositsDoc,
   "sales-register": salesRegisterDoc, "purchase-register": purchaseRegisterDoc, "audit-trail": auditTrailDoc,
   "payroll-register": payrollRegisterDoc, "salary-tds": salaryTdsDoc, ssf: ssfDoc,
