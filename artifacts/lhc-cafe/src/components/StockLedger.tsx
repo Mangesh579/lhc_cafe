@@ -129,6 +129,9 @@ export function StockCounts() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
   const items = useItems();
+  // Kitchen / Drink and coffee, as on the Ingredients tab (the head barista starts on drinks)
+  const [dept, setDept] = useState<"kitchen" | "drink">((user?.role as string | undefined) === "head_barista" ? "drink" : "kitchen");
+  const shown = items.filter(i => (dept === "kitchen") === (i.department === "kitchen"));
   const [status, setStatus] = useState<any>(null);
   const [counting, setCounting] = useState<any>(null);
   const [result, setResult] = useState<any>(null);
@@ -165,9 +168,13 @@ export function StockCounts() {
       </CardContent></Card>}
       {status && status.weeklyDue.length > 0 && <p className="text-sm">Due this week: {status.weeklyDue.map((x: any) => x.name).join(", ")}</p>}
       {status && status.repeatedShortage.length > 0 && <p className="text-sm text-amber-800">Short in three counts running: {status.repeatedShortage.map((x: any) => `${x.name} (${x.last3.map((v: number) => signed(v)).join(", ")})`).join("; ")}</p>}
+      <div className="inline-flex rounded-md border p-0.5 bg-muted/30" role="tablist" aria-label="Department">
+        {([["kitchen", "Kitchen"], ["drink", "Drink / Coffee"]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={dept === k} onClick={() => setDept(k)}
+          className={`px-3 py-1.5 text-sm rounded transition-colors ${dept === k ? "bg-background shadow-sm font-medium" : "text-muted-foreground"}`}>{l} ({items.filter(i => (k === "kitchen") === (i.department === "kitchen")).length})</button>)}
+      </div>
       <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm">
         <thead className="bg-muted/40 text-xs text-muted-foreground text-left"><tr><th className="px-3 py-2">Ingredient</th><th className="px-2 py-2">Tolerance</th><th className="px-2 py-2">Weekly</th><th className="px-3 py-2" /></tr></thead>
-        <tbody className="divide-y">{items.map(it => <tr key={it.id}>
+        <tbody className="divide-y">{!shown.length && <tr><td colSpan={4} className="px-3 py-3 text-muted-foreground">No {dept === "kitchen" ? "kitchen" : "drink / coffee"} ingredients.</td></tr>}{shown.map(it => <tr key={it.id}>
           <td className="px-3 py-1.5">{it.name} <span className="text-xs text-muted-foreground">{it.unit} · {it.department}</span></td>
           <td className="px-2 py-1.5">{isAdmin ? <Input aria-label={`Tolerance for ${it.name}`} className="h-8 w-24" defaultValue={it.countTolerance ?? ""} placeholder={String(tol(it))} onBlur={e => { if (e.target.value !== String(it.countTolerance ?? "")) saveSetting(it, { countTolerance: e.target.value }); }} /> : `±${fmt(tol(it))} ${it.unit}`}</td>
           <td className="px-2 py-1.5">{isAdmin ? <input type="checkbox" aria-label={`Count ${it.name} weekly`} checked={!!weekly(it)} onChange={e => saveSetting(it, { countWeekly: e.target.checked })} /> : weekly(it) ? "Yes" : ""}</td>
@@ -209,7 +216,7 @@ export function CountStatusCard() {
   if (!s || (!s.red.length && !s.pending.length && !s.weeklyDue.length && !s.repeatedShortage.length)) return null;
   return (
     <Card className={s.red.length || s.pending.length ? "border-red-300" : ""}><CardContent className="p-4 text-sm space-y-1">
-      <div className="flex items-center justify-between"><p className="font-semibold">Stock counts</p><Link href="/inventory" className="text-xs underline text-muted-foreground">open</Link></div>
+      <div className="flex items-center justify-between"><p className="font-semibold">Stock counts</p><Link href="/inventory?tab=counts" className="text-xs underline text-muted-foreground">open</Link></div>
       {s.pending.length > 0 && <p className="text-red-700">Waiting for the admin: {s.pending.map((c: any) => c.name).join(", ")}</p>}
       {s.red.length > 0 && <p className="text-red-700">Outside the tolerance, to review: {s.red.map((c: any) => `${c.name} (${signed(c.difference)} ${c.unit})`).join(", ")}</p>}
       {s.weeklyDue.length > 0 && <p>Due this week: {s.weeklyDue.map((x: any) => x.name).join(", ")}</p>}

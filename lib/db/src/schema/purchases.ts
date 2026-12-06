@@ -1,4 +1,4 @@
-import { pgTable, serial, integer, text, numeric, timestamp, date, boolean, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, text, numeric, timestamp, date, boolean, index, uniqueIndex, jsonb } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 // Supplier master. PAN (the PAN/VAT number on their bills) is mandatory and unique: one supplier record per PAN.
@@ -231,3 +231,24 @@ export const debitNoteAllocationsTable = pgTable("debit_note_allocations", {
   byNote: index("debit_note_allocations_note_idx").on(t.debitNoteId),
   byBill: index("debit_note_allocations_bill_idx").on(t.billId),
 }));
+
+// Migration 043: a purchase bill entered by the head chef or head barista, waiting for the admin, the accountant or a supervisor.
+// Nothing is posted until it is approved; then the bill is made from body exactly as an ordinary purchase bill.
+export const purchaseBillRequestsTable = pgTable("purchase_bill_requests", {
+  id: serial("id").primaryKey(),
+  body: jsonb("body").notNull(),
+  supplierId: integer("supplier_id").notNull(),
+  pan: text("pan").notNull(),
+  billNumber: text("bill_number").notNull(),
+  billNumberKey: text("bill_number_key").notNull(),
+  billDate: date("bill_date").notNull(),
+  total: numeric("total", { precision: 12, scale: 2 }).notNull(),
+  department: text("department").notNull(),
+  status: text("status").notNull().default("pending"), // pending | approved | rejected | cancelled
+  submittedBy: text("submitted_by").notNull(),
+  submittedAt: timestamp("submitted_at").notNull().defaultNow(),
+  decidedBy: text("decided_by"),
+  decidedAt: timestamp("decided_at"),
+  decisionReason: text("decision_reason"),
+  billId: integer("bill_id"),
+});

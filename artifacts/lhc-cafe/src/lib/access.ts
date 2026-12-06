@@ -3,7 +3,7 @@
 import { useAuth } from "@/contexts/auth";
 
 export type Access = Record<string, { view: boolean; edit: boolean }>;
-export type Gate = { areas: string[]; level?: "view" | "edit" } | { roles: string[] };
+export type Gate = { areas: string[]; level?: "view" | "edit"; orRoles?: string[] } | { roles: string[] };
 
 // Each page and the areas that open it (any one is enough). Pages with fixed rules keep a role list.
 export const PAGE_GATE: Record<string, Gate> = {
@@ -30,7 +30,8 @@ export const PAGE_GATE: Record<string, Gate> = {
   "/stays": { areas: ["hotel_rooms", "hotel_desk", "pos"] },
   "/settlements": { areas: ["settlements"] },
   "/suppliers": { areas: ["suppliers", "purchases"] },
-  "/purchases/new": { areas: ["purchases"], level: "edit" },
+  // the head chef and head barista enter a bill for approval (migration 043; the server keeps them to their department)
+  "/purchases/new": { areas: ["purchases"], level: "edit", orRoles: ["head_chef", "head_barista"] },
   "/staff": { areas: ["staff", "shifts"] },
   "/settings": { roles: ["admin", "accountant", "supervisor", "staff", "head_chef", "head_barista"] },
 };
@@ -44,6 +45,7 @@ export function gateFor(path: string): Gate | undefined {
 export function allows(gate: Gate | undefined, role: string, access: Access | undefined): boolean {
   if (!gate || role === "admin") return true;
   if ("roles" in gate) return gate.roles.includes(role);
+  if (gate.orRoles?.includes(role)) return true;
   // a level not set means View; an area with Edit only (e.g. hotel settings) opens with Edit
   return gate.areas.some(a => !!access?.[a]?.[gate.level ?? "view"] || !!access?.[a]?.edit);
 }

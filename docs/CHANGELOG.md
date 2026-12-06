@@ -3468,6 +3468,23 @@ Branch access-gaps. Owner, 2026-12-03: 036 has run; add ready-made bundles that 
 - The owner ran 037_ready_bundles.sql on the server (2026-12-03) and merged access-gaps to main (562ff13).
 - CLAUDE.md: 037 added to the migrations run. HANDOFF.md: moved from "Not yet applied" to the applied list; nothing is waiting.
 
+## 2026-12-06 (ax): purchase bills from the head chef and head barista, approved before posting (migration 043, not run); Counts by department; Inventory tab in the address
+Owner, 2026-12-06.
+- **Head chef and head barista** may now enter a purchase bill (Inventory > the cart button, or /purchases/new):
+  - **Their own department's ingredients only:** the form offers no others, and the server refuses them.
+  - **Nothing changes yet:** the bill waits in purchase_bill_requests; no stock, supplier balance, expense, drawer or ledger change.
+  - **Approval:** the admin, the accountant or a supervisor reviews it on the Dashboard ("Purchase bills waiting for approval": the bill as typed, its lines and total). Approve posts it exactly as an ordinary purchase bill, with today's checks (the day lock, a duplicate bill number, the drawer). The bill's notes say who entered and who approved it.
+  - **Reject or cancel:** an approver rejects with a reason; the person who entered it may cancel it with a reason.
+  - **Duplicates:** the same bill (PAN and bill number) cannot wait twice, nor be sent when it is already entered.
+  - **Status:** the head chef and head barista see their bills and the outcome under the form.
+  - **Audit:** every step.
+- **Counts tab:** the ingredients are split into Kitchen and Drink / Coffee, as on the Ingredients tab; the head barista starts on drinks.
+- **Inventory tab in the address** (/inventory?tab=counts): the Dashboard's "Stock counts" card opens Inventory > Counts directly; a reload or Back keeps the tab.
+- Access: 5 request routes (role rules in the routes: head chef and head barista send; admin, accountant and supervisor decide). The duplicate check (GET /purchase-bills/check) is now open to Inventory roles too, so the form can warn. The /purchases/new page also opens for the head chef and head barista.
+- Files: db/migrations/043_purchase_bill_requests.sql; schema purchases.ts; routes/purchaseRequests.ts, routes/index.ts, lib/access.ts (baseline and page dependencies re-recorded); web pages/purchase-bill.tsx, pages/inventory.tsx, pages/dashboard.tsx, components/PurchaseRequestsCard.tsx, components/StockLedger.tsx, lib/access.ts.
+- Tests: purchaseRequests.test.ts (7). 919 passed, 2 skipped.
+- Checked on the production copy: 043 run twice. A browser check of 12 steps, all passing: the Dashboard's "open" lands on Counts; Kitchen / Drink; reload; the head chef's form and its banner; a bill sent waits and changes nothing; the admin reviews and approves it on the Dashboard and stock goes up; phone width. Screenshots: docs/screenshots/purchase-requests-2026-12-06/.
+
 ## 2026-12-04 (aw): inventory: Stock by date, summary, blind counts, weekly list, shortage hint (migration 042, not run)
 Owner's approval and answers, 2026-12-04.
 - **Movement types (042):** every Stock Log row has a movement type: opening, sale, recipe component, sale reversal, purchase, purchase return, waste, adjustment, count or other.

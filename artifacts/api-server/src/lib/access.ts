@@ -152,8 +152,11 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /suppliers": v("suppliers", "inventory", "owner", "purchases", "accounts"), "GET /ingredient-suppliers": v("suppliers"), "GET /ingredient-suppliers/unmapped": v("suppliers", "inventory"),
   "POST /suppliers": e("suppliers"), "PATCH /suppliers/:id": e("suppliers"), "POST /ingredient-suppliers": e("suppliers"), "DELETE /ingredient-suppliers/:id": e("suppliers"),
   "GET /suppliers/:id/ledger": v("purchases"), "GET /price-history": v("purchases"), "GET /payables/aging": v("purchases"), "GET /payables/settings": v("purchases"), "PATCH /payables/settings": e("purchases"),
-  "GET /purchase-bills": v("purchases"), "GET /purchase-bills/:id": v("purchases"), "GET /purchase-bills/:id/returnable": v("purchases"), "GET /purchase-bills/check": v("purchases"), "POST /purchase-bills": e("purchases"),
+  "GET /purchase-bills": v("purchases"), "GET /purchase-bills/:id": v("purchases"), "GET /purchase-bills/:id/returnable": v("purchases"), "GET /purchase-bills/check": v("purchases", "inventory"), "POST /purchase-bills": e("purchases"),
   "POST /purchase-bills/:id/void": "fixed",
+  // migration 043: the head chef / head barista send a bill for approval; the admin, accountant or a supervisor decide (role rules in the routes)
+  "POST /purchase-bills/requests": "fixed", "GET /purchase-bills/requests": "fixed", "POST /purchase-bills/requests/:id/approve": "fixed",
+  "POST /purchase-bills/requests/:id/reject": "fixed", "POST /purchase-bills/requests/:id/cancel": "fixed",
   "GET /supplier-payments": v("purchases"), "GET /supplier-payments/:id": v("purchases"), "POST /supplier-payments": e("purchases"), "POST /supplier-payments/:id/allocate": e("purchases"), "POST /supplier-payments/:id/void": "fixed",
   "GET /debit-notes": v("purchases"), "GET /debit-notes/:id": v("purchases"), "POST /debit-notes": e("purchases"), "POST /debit-notes/:id/allocate": e("purchases"), "POST /debit-notes/:id/void": "fixed",
   // people and school

@@ -56,6 +56,16 @@
    "routes": [
     "GET /inventory"
    ]
+  },
+  {
+   "page": "/dashboard",
+   "needs": [
+    "purchases"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /purchase-bills/:id"
+   ]
   }
  ],
  "hotel_desk": [

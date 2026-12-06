@@ -23,7 +23,7 @@ import { useAuth } from "@/contexts/auth";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { DIRECT_CATEGORIES, PAYMENT_METHODS, uploadReceipt } from "@/lib/expenseApi";
 import * as XLSX from "xlsx";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import SupplierGapsBanner from "@/components/SupplierGapsBanner";
 import { StockByDate, StockSummary, StockCounts } from "@/components/StockLedger";
 import jsPDF from "jspdf";
@@ -538,6 +538,10 @@ export default function Inventory() {
   const [ingDialog, setIngDialog] = useState<{ open: boolean; item?: any }>({ open: false });
   const [compDialog, setCompDialog] = useState<{ open: boolean; item?: any }>({ open: false });
   const [, setLocation] = useLocation();
+  // the tab lives in the address (/inventory?tab=counts): the Dashboard's "open" lands on Counts, and Back returns to the tab
+  const INV_TABS = ["ingredients", "equipment", "waste", "inv-log", "by-date", "summary", "counts", "eq-log"];
+  const askedTab = new URLSearchParams(useSearch()).get("tab");
+  const invTab = askedTab && INV_TABS.includes(askedTab) ? askedTab : "ingredients";
 
   const [usageDialog, setUsageDialog] = useState(false);
   const [usageDate, setUsageDate] = useState(format(new Date(), "yyyy-MM-dd"));
@@ -765,6 +769,9 @@ export default function Inventory() {
     } finally { setAdjustSaving(false); }
   };
 
+  // a tab opened from the address (/inventory?tab=waste) loads its data like a click would
+  useEffect(() => { if (["equipment", "waste", "inv-log", "eq-log"].includes(invTab)) loadTab(invTab); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const cancelMyRequest = async (id: number) => {
     if (!confirm("Cancel this request?")) return;
     try {
@@ -866,7 +873,7 @@ export default function Inventory() {
         </div>
       )}
 
-      <Tabs defaultValue="ingredients" onValueChange={(t) => ["equipment", "waste", "inv-log", "eq-log"].includes(t) && loadTab(t)}>
+      <Tabs value={invTab} onValueChange={(t) => { if (t !== invTab) setLocation(`/inventory?tab=${t}`); if (["equipment", "waste", "inv-log", "eq-log"].includes(t)) loadTab(t); }}>
         <div className="overflow-x-auto -mx-1 px-1"><TabsList className="w-max">
           <TabsTrigger value="ingredients">Ingredients</TabsTrigger>
           <TabsTrigger value="equipment">Equipment</TabsTrigger>
@@ -1000,7 +1007,7 @@ export default function Inventory() {
                             <Button variant="outline" size="sm" onClick={() => { setAdjustItem(item); setAdjustQty(""); setAdjustReason(""); }} className="gap-1.5">
                               <RefreshCw className="w-3 h-3" /> {role === "admin" ? "Adjust" : "Request change"}
                             </Button>
-                            {(role === "admin" || role === "accountant") && (compMap[item.id] ?? []).length === 0 && (
+                            {(role === "admin" || role === "accountant" || (role === "head_chef" && item.department === "kitchen") || (role === "head_barista" && item.department !== "kitchen")) && (compMap[item.id] ?? []).length === 0 && (
                               <Button aria-label="Buy more" variant="ghost" size="icon" onClick={() => setLocation(`/purchases/new?item=${item.id}`)} title="Enter a purchase bill"><ShoppingCart className="w-4 h-4 text-muted-foreground" /></Button>
                             )}
                             <Button aria-label="Ingredient components" variant="ghost" size="icon" onClick={() => setCompDialog({ open: true, item })} title="Components (what this ingredient is made of)"><Layers className="w-4 h-4 text-muted-foreground" /></Button>
