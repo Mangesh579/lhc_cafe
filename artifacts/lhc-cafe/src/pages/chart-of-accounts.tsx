@@ -1,6 +1,7 @@
 // Step 3a (docs/specs/step3-ledger.md): chart of accounts, expense-category map, journals, trial balance, opening balances.
 // Admin and accountant only. The ledger start date is shown at the top of every tab.
 import { useAccess } from "@/lib/access";
+import { dayCount } from "@/lib/bsDate";
 import { useState, useEffect, useCallback } from "react";
 import { Link } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
@@ -127,7 +128,7 @@ function SettingsCard({ settings, isAdmin, onSaved }: { settings: any; isAdmin: 
     <Card className="border-primary/40"><CardContent className="p-3 text-sm space-y-1">
       <p className="text-xs uppercase tracking-wider text-muted-foreground">Ledger start date</p>
       <p className="text-lg font-bold">{settings.startDateBs} <span className="text-sm font-normal text-muted-foreground">({settings.startDate})</span></p>
-      <p className="text-xs text-muted-foreground">Nothing before it is posted. A posted day locks after {settings.lockAfterDays} days. Today: {settings.todayBs}.</p>
+      <p className="text-xs text-muted-foreground">Nothing before it is posted. A posted day locks after {dayCount(settings.lockAfterDays)}. Today: {settings.todayBs}.</p>
       <p className="text-xs">VAT: {settings.vatEnabled ? <strong className="text-green-700">on</strong> : <strong>off (VAT bills are refused until LHC is VAT registered)</strong>}
         {settings.vatStartDate && <span className="text-muted-foreground"> · registered from {settings.vatStartDate}</span>}{settings.vatNumber && <span className="text-muted-foreground"> · VAT no. {settings.vatNumber}</span>}
         <span className="block text-muted-foreground">Rates: Taxes tab. Abbreviated tax invoice (no buyer named) up to Rs {Number(settings.abbreviatedInvoiceLimit ?? 10000).toLocaleString("en-IN")}; above it, or with a buyer named, a full tax invoice.</span></p>

@@ -2,10 +2,10 @@
 // show the same day and the same month names. A moment is turned into its Nepal day (UTC+5:45) before BS conversion,
 // whatever time zone the device is set to.
 import NepaliDate from "nepali-date-converter";
-import { BS_MONTHS, makeBs, nepalDayOf, nepalWall, addDaysTo } from "../../../api-server/src/lib/bsCore";
+import { BS_MONTHS, makeBs, nepalDayOf, nepalWall, addDaysTo, dayCount } from "../../../api-server/src/lib/bsCore";
 
 const bs = makeBs(NepaliDate as any);
-export { BS_MONTHS, nepalWall };
+export { BS_MONTHS, nepalWall, dayCount };
 
 // Today's Nepal day, YYYY-MM-DD
 export const nepalToday = (): string => nepalDayOf();

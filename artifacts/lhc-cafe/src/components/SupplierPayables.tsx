@@ -1,6 +1,7 @@
 // Part B screens: supplier payments (CV/PV) with allocation, voucher print, aging and opening balances.
 // Admin and accountant only (the page shows these tabs only to them; the API refuses everyone else).
 import { useState, useEffect, useCallback } from "react";
+import { dayCount } from "@/lib/bsDate";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -141,7 +142,7 @@ export function PaymentDialog({ open, onClose, suppliers, supplierId: initialSup
                 {openBills.map(b => (
                   <div key={b.id} className="flex items-center gap-2 px-2 py-1.5">
                     <div className="flex-1 min-w-0"><p className="truncate">{b.kind === "opening" ? "Opening " : ""}{b.billNumber} <span className="text-xs text-muted-foreground">{b.billDate}</span></p>
-                      <p className={`text-xs ${b.overdue ? "text-red-600" : "text-muted-foreground"}`}>Owes {rs(b.balance)} · due {b.dueDate}{b.overdue ? ` (${b.daysOverdue} days late)` : ""}</p></div>
+                      <p className={`text-xs ${b.overdue ? "text-red-600" : "text-muted-foreground"}`}>Owes {rs(b.balance)} · due {b.dueDate}{b.overdue ? ` (${dayCount(b.daysOverdue)} late)` : ""}</p></div>
                     <button type="button" className="text-xs underline text-primary" onClick={() => setAlloc(a => ({ ...a, [b.id]: String(b.balance) }))}>Full</button>
                     <Input type="number" min="0" step="0.01" className="h-8 w-24" value={alloc[b.id] ?? ""} onChange={e => setAlloc(a => ({ ...a, [b.id]: e.target.value }))} />
                   </div>
@@ -246,7 +247,7 @@ export function AgingTab() {
           {d.dueThisWeek.map((b: any) => <p key={b.id}>{b.dueDate} · {b.supplierName} · {b.kind === "opening" ? "opening " : ""}{b.billNumber} · <strong>{rs(b.balance)}</strong></p>)}</CardContent></Card>
         <Card><CardContent className="p-3 text-sm space-y-1"><p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Overdue bills</p>
           {d.overdue.length === 0 && <p className="text-muted-foreground">Nothing overdue.</p>}
-          {d.overdue.slice(0, 20).map((b: any) => <p key={b.id} className="text-red-700">{b.daysOverdue} days · {b.supplierName} · {b.billNumber} · {rs(b.balance)}</p>)}</CardContent></Card>
+          {d.overdue.slice(0, 20).map((b: any) => <p key={b.id} className="text-red-700">{dayCount(b.daysOverdue)} · {b.supplierName} · {b.billNumber} · {rs(b.balance)}</p>)}</CardContent></Card>
       </div>
     </div>
   );

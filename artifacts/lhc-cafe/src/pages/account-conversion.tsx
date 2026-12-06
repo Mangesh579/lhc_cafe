@@ -1,4 +1,4 @@
-import { nepalWall } from "@/lib/bsDate";
+import { nepalWall, dayCount } from "@/lib/bsDate";
 // Monthly-account conversion: a read-only dry run of every open bill, and (admin only) converting ONE
 // customer's bill at a time: Preview shows exactly what will be created, then Confirm converts it.
 import { useState, useEffect, useCallback } from "react";
@@ -108,7 +108,7 @@ export default function AccountConversion() {
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Open bills</p><p className="text-lg font-bold">{data.summary.bills}</p><p className="text-xs text-muted-foreground">{data.summary.customers} customers · {data.summary.kots} KOTs</p></CardContent></Card>
-            <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Credit invoices to create</p><p className="text-lg font-bold">{data.summary.invoices}</p><p className="text-xs text-muted-foreground">{data.summary.overdueOnConversion} older than {data.defaultCreditDays} days</p></CardContent></Card>
+            <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Credit invoices to create</p><p className="text-lg font-bold">{data.summary.invoices}</p><p className="text-xs text-muted-foreground">{data.summary.overdueOnConversion} older than {dayCount(data.defaultCreditDays)}</p></CardContent></Card>
             <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Total of open bills</p><p className="text-lg font-bold">{rs(data.summary.total)}</p><p className="text-xs text-muted-foreground">invoices add to {rs(data.summary.invoicesTotal)}</p></CardContent></Card>
             <Card className={data.summary.blockedBills ? "border-red-300" : ""}><CardContent className="p-4"><p className="text-xs text-muted-foreground">Cannot convert cleanly</p><p className={`text-lg font-bold ${data.summary.blockedBills ? "text-red-600" : ""}`}>{data.summary.blockedBills}</p><p className="text-xs text-muted-foreground">{data.summary.billsWithChecks} bills with points to check</p></CardContent></Card>
           </div>
