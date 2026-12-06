@@ -1,3 +1,5 @@
+import { nepalDayOf } from "./bsCore";
+import { dayRangeUtc } from "./ledgerData";
 import { db, ordersTable, orderItemsTable, menuItemsTable, expensesTable, operatingResourcesTable, operatingProfilesTable, operatingProfileUsageTable, costingSettingsTable } from "@workspace/db";
 import { eq, and, sql, inArray } from "drizzle-orm";
 
@@ -6,14 +8,22 @@ export const ELECTRICITY_CATEGORY = "Electricity";
 
 const round4 = (n: number) => Math.round(n * 10000) / 10000;
 
-export const ymOf = (x: Date | string) => {
-  const d = new Date(x);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-};
+// The Nepal month (YYYY-MM, AD) of a moment: the server runs on UTC, so 00:00-05:45 on the 1st is already the new month
+export const ymOf = (x: Date | string) => nepalDayOf(x instanceof Date ? x : String(x)).slice(0, 7);
 export const currentYm = () => ymOf(new Date());
 export function shiftMonth(ym: string, delta: number) {
   const [y, m] = ym.split("-").map(Number);
-  return ymOf(new Date(y, m - 1 + delta, 1));
+  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+// A month (YYYY-MM) as Nepal days and the UTC instants that bound them
+export function monthDates(ym: string) {
+  const [y, m] = ym.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const fromStr = `${ym}-01`, toStr = `${ym}-${String(last).padStart(2, "0")}`;
+  // Nepal days: the server runs on UTC, so a month starts at 18:15 UTC the evening before
+  return { from: dayRangeUtc(fromStr).from, to: dayRangeUtc(toStr).to, fromStr, toStr };
 }
 
 export type Settings = { allocationMethod: "per_dish" | "by_sales"; expectedMonthlyDishes: number | null; includeOneTime: boolean; volumeBasis: "auto" | "month" | "manual"; volumeMonth: string | null };
@@ -79,7 +89,7 @@ async function loadCostingContextFresh(): Promise<CostingContext> {
     WHERE r.journal IS NOT NULL GROUP BY r.id, r.to_day`)) as any).rows;
   for (const r of pay) indirect.push({ expenseDate: String(r.to_day instanceof Date ? r.to_day.toISOString() : r.to_day).slice(0, 10), category: SALARY_CATEGORY, amount: parseFloat(String(r.n)) || 0, isRecurring: true });
 
-  const monthExpr = sql`to_char(CASE WHEN ${ordersTable.accountBill} = true AND ${ordersTable.backdatedAt} IS NULL AND ${orderItemsTable.kotAt} IS NOT NULL THEN ${orderItemsTable.kotAt} ELSE COALESCE(${ordersTable.backdatedAt}, ${ordersTable.createdAt}) END, 'YYYY-MM')`;
+  const monthExpr = sql`to_char(CASE WHEN ${ordersTable.accountBill} = true AND ${ordersTable.backdatedAt} IS NULL AND ${orderItemsTable.kotAt} IS NOT NULL THEN ${orderItemsTable.kotAt} ELSE COALESCE(${ordersTable.backdatedAt}, ${ordersTable.createdAt}) END AT TIME ZONE 'Asia/Kathmandu', 'YYYY-MM')`; // the Nepal month
   const volRows = await db
     .select({
       ym: sql<string>`${monthExpr}`,

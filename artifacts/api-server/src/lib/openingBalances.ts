@@ -2,7 +2,8 @@
 // confirms it. Receivables, payables, inventory and cash are filled from the app's own figures; banks, equipment and anything
 // else are typed; 3050 Opening balance equity balances the entry. Confirming posts one opening journal entry on the start date.
 import { openingBalanceLinesTable, openingBalanceLogTable, ledgerSettingsTable, accountsTable, loyaltyCustomersTable, suppliersTable, cashDaysTable, inventoryItemsTable, purchaseBillsTable } from "@workspace/db";
-import { eq, desc, asc } from "drizzle-orm";
+import { eq, desc, asc, sql, type SQL } from "drizzle-orm";
+import { dayRangeUtc, nepalDay } from "./ledgerData";
 import { checkEntryLines, openingBalancer, RECEIVABLE, PAYABLE, OPENING_EQUITY } from "./glRules";
 import { ledgerSettings, accountMap, postEntry, LedgerError } from "./ledger";
 import { customerBalances } from "./receivables";
@@ -33,11 +34,28 @@ export async function openingDraft(ex: Db) {
   const rows = lines.map((r: any) => ({ ...r.l, debit: num(r.l.debit), credit: num(r.l.credit), accountName: r.accountName, customerName: r.customerName, supplierName: r.supplierName }));
   const balancer = openingBalancer(rows);
   const logRows = await ex.select().from(openingBalanceLogTable).orderBy(desc(openingBalanceLogTable.id)).limit(100);
+  const lateFill = s.openingStatus === "draft" ? await lateFillWarning(ex, s.startDate, rows) : null;
   return {
+    lateFill,
     status: s.openingStatus, dummy: s.openingStatus === "draft", startDate: s.startDate, entryId: s.openingEntryId, confirmedBy: s.openingConfirmedBy, confirmedAt: s.openingConfirmedAt,
     lines: rows, balancer, totalDebit: round2(rows.reduce((t: number, r: any) => t + r.debit, 0) + (balancer?.debit ?? 0)), totalCredit: round2(rows.reduce((t: number, r: any) => t + r.credit, 0) + (balancer?.credit ?? 0)),
     log: logRows,
   };
+}
+
+// App scan 2026-12-06: "Fill from the app" takes the figures as at the moment of filling. Filled after sales, receipts or bills
+// of the start day or later, those documents are in the opening balances AND post again with their own days (counted twice).
+export async function lateFillWarning(ex: Db, startDate: string, rows: { source: string; updatedAt: Date | string | null }[]): Promise<string | null> {
+  const filled = rows.filter(r => r.source === "system" && r.updatedAt).map(r => new Date(r.updatedAt as any).getTime());
+  if (!filled.length) return null;
+  const at = new Date(Math.max(...filled)), from = dayRangeUtc(startDate).from;
+  if (at <= from) return null;
+  const q = async (text: SQL) => Number((((await ex.execute(text)) as any).rows ?? [])[0]?.n ?? 0);
+  const n = await q(sql`SELECT (SELECT count(*) FROM orders WHERE payment_status = 'paid' AND COALESCE(paid_at AT TIME ZONE 'UTC', created_at) >= ${from} AND COALESCE(paid_at AT TIME ZONE 'UTC', created_at) < ${at})
+    + (SELECT count(*) FROM customer_receipts WHERE created_at >= ${from} AND created_at < ${at})
+    + (SELECT count(*) FROM purchase_bills WHERE created_at >= ${from} AND created_at < ${at}) AS n`);
+  if (!n) return null;
+  return `Filled on ${nepalDay(at)}, after ${n} sale(s), receipt(s) or bill(s) from the ledger start (${startDate}) on: they are inside these balances and will post again with their own days. Fill again on the start date before the first sale, or type the balances as at the start.`;
 }
 
 // The app's own figures as at now (fill again on the start date): drawer cash, each customer's balance, each supplier's

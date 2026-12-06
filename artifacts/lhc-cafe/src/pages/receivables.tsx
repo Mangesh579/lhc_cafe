@@ -346,8 +346,8 @@ export default function Receivables() {
                 {detail.invoices.map((i: any) => (
                   <tr key={i.orderId}>
                     <td className="px-3 py-1.5">{i.invoiceNumber ?? "—"} <span className="text-xs text-muted-foreground">#{i.orderId}</span>{i.stayText && <span className="block text-xs text-sky-800">{i.stayText}</span>}</td>
-                    <td className="px-3 py-1.5">{i.day}</td>
-                    <td className={`px-3 py-1.5 ${i.daysOverdue > 0 ? "text-red-600 font-medium" : ""}`}>{bsDay(i.dueDate)}{i.daysOverdue > 0 ? ` (${i.daysOverdue} days late)` : ""}</td>
+                    <td className="px-3 py-1.5 whitespace-nowrap">{bsDay(i.day)} <span className="text-xs text-muted-foreground">{i.day}</span></td>
+                    <td className={`px-3 py-1.5 ${i.daysOverdue > 0 ? "text-red-600 font-medium" : ""}`}>{bsDay(i.dueDate)} <span className="text-xs text-muted-foreground">{i.dueDate}</span>{i.daysOverdue > 0 ? ` (${i.daysOverdue} days late)` : ""}</td>
                     <td className="px-3 py-1.5 text-right">{rs(i.creditAmount)}{i.creditAmount < i.billTotal && <span className="text-xs text-muted-foreground"> of {rs(i.billTotal)}</span>}</td>
                     <td className="px-3 py-1.5 text-right text-green-700">{i.creditNotes > 0 ? `− ${rs(i.creditNotes)}` : ""}</td>
                     <td className="px-3 py-1.5 text-right">{rs(i.allocated)}</td>
@@ -452,8 +452,8 @@ export default function Receivables() {
                     <tr key={i.orderId} className="cursor-pointer hover:bg-muted/20" onClick={() => i.customerId && openDetail(i.customerId)}>
                       <td className="px-3 py-2">{i.customerName ?? "No customer"} <span className="text-xs text-muted-foreground">{i.customerPhone}</span></td>
                       <td className="px-3 py-2">{i.invoiceNumber ?? `#${i.orderId}`}</td>
-                      <td className="px-3 py-2">{i.day}</td>
-                      <td className="px-3 py-2">{bsDay(i.dueDate)}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">{bsDay(i.day)} <span className="text-xs text-muted-foreground">{i.day}</span></td>
+                      <td className="px-3 py-2 whitespace-nowrap">{bsDay(i.dueDate)} <span className="text-xs text-muted-foreground">{i.dueDate}</span></td>
                       <td className="px-3 py-2 text-right text-red-600 font-medium">{i.daysOverdue}</td>
                       <td className="px-3 py-2 text-right font-medium">{rs(i.outstanding)}</td>
                     </tr>
@@ -533,8 +533,8 @@ export default function Receivables() {
                   {rvInvoices.map(inv => (
                     <div key={keyOf(inv)} className="flex items-center gap-2 px-2 py-1.5 text-sm">
                       <div className="flex-1 min-w-0">
-                        <p className="truncate">{inv.invoiceNumber ?? `Order #${inv.orderId}`} <span className="text-xs text-muted-foreground">{inv.day}</span>{inv.kind === "fee" && <span className="ml-1 text-xs text-sky-800">{inv.stayText}</span>}</p>
-                        <p className={`text-xs ${inv.daysOverdue > 0 ? "text-red-600" : "text-muted-foreground"}`}>Owes {rs(inv.outstanding)}{inv.daysOverdue > 0 ? ` · ${inv.daysOverdue} days late` : ` · due ${inv.dueDate}`}</p>
+                        <p className="truncate">{inv.invoiceNumber ?? `Order #${inv.orderId}`} <span className="text-xs text-muted-foreground">{bsDay(inv.day)}</span>{inv.kind === "fee" && <span className="ml-1 text-xs text-sky-800">{inv.stayText}</span>}</p>
+                        <p className={`text-xs ${inv.daysOverdue > 0 ? "text-red-600" : "text-muted-foreground"}`}>Owes {rs(inv.outstanding)}{inv.daysOverdue > 0 ? ` · ${inv.daysOverdue} days late` : ` · due ${bsDay(inv.dueDate)}`}</p>
                       </div>
                       <button type="button" className="text-xs text-primary underline" onClick={() => setRvAlloc(a => ({ ...a, [keyOf(inv)]: String(inv.outstanding) }))}>Full</button>
                       <Input type="number" min="0" step="0.01" className="h-8 w-24 text-sm" value={rvAlloc[keyOf(inv)] ?? ""} onChange={e => setRvAlloc(a => ({ ...a, [keyOf(inv)]: e.target.value }))} />

@@ -1,3 +1,4 @@
+import { nepalWall, nepalToday, BS_MONTHS } from "@/lib/bsDate";
 import { useState, useEffect, useMemo } from "react";
 import { useAccess } from "@/lib/access";
 import { useAuth } from "@/contexts/auth";
@@ -26,7 +27,7 @@ const APIJSON = (path: string, method = "GET", body?: object) =>
 
 const DAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS_EN = ["January","February","March","April","May","June","July","August","September","October","November","December"];
-const MONTHS_BS = ["Baisakh","Jestha","Ashadh","Shrawan","Bhadra","Ashwin","Kartik","Mangsir","Poush","Magh","Falgun","Chaitra"];
+const MONTHS_BS = BS_MONTHS;
 
 type Shift = { id: number; userId: number; dayOfWeek: number; startTime: string; endTime: string };
 type Punch = { id: number; userId: number; username: string; punchType: "in" | "out"; punchedAt: string };
@@ -47,6 +48,9 @@ function toNepaliMonthYear(date: Date): { year: number; month: number; monthName
   } catch { return { year: 0, month: 0, monthName: "" }; }
 }
 
+// a calendar day (a local Date for that day) is today in Nepal
+const isNepalToday = (d: Date) => format(d, "yyyy-MM-dd") === nepalToday();
+
 // ── Day status logic ─────────────────────────────────────────────────────────
 type DayStatus = "present" | "late" | "absent" | "incomplete" | "future" | "today-active" | "none";
 
@@ -55,7 +59,7 @@ function getDayStatus(
   dayPunches: Punch[],
   shifts: Shift[]
 ): DayStatus {
-  if (isFuture(date) && !isToday(date)) return "future";
+  if (format(date, "yyyy-MM-dd") > nepalToday()) return "future";
 
   const dayOfWeek = getDay(date);
   const shift = shifts.find(s => s.dayOfWeek === dayOfWeek);
@@ -64,17 +68,17 @@ function getDayStatus(
   const outPunches = dayPunches.filter(p => p.punchType === "out");
 
   if (inPunches.length === 0) {
-    if (isToday(date)) return "none"; // today, not punched in yet — no color
+    if (isNepalToday(date)) return "none"; // today, not punched in yet — no color
     return "absent";
   }
 
   if (outPunches.length === 0) {
-    if (isToday(date)) return "today-active"; // currently working
+    if (isNepalToday(date)) return "today-active"; // currently working
     return "incomplete";
   }
 
   if (shift?.startTime) {
-    const firstIn = new Date(inPunches[0].punchedAt);
+    const firstIn = nepalWall(inPunches[0].punchedAt); // Nepal wall time, like the shift start
     const [h, m] = shift.startTime.split(":").map(Number);
     const scheduledStart = new Date(date);
     scheduledStart.setHours(h, m, 0, 0);
@@ -117,7 +121,12 @@ function PunchWidget({ punches, onPunched }: { punches: Punch[]; onPunched: () =
       await APIJSON("/staff/punch", "POST", { punchType: type });
       toast({ title: type === "in" ? "Punched in" : "Punched out" });
       onPunched();
-    } catch { toast({ title: "Failed to record punch", variant: "destructive" }); }
+    } catch (e: any) {
+      // the server says why (already punched in, not punched in); refresh so the button matches the real state
+      const why = typeof e?.json === "function" ? (await e.json().catch(() => null))?.error : null;
+      toast({ title: why ?? "Failed to record punch", variant: "destructive" });
+      onPunched();
+    }
     finally { setLoading(false); }
   };
 
@@ -130,7 +139,7 @@ function PunchWidget({ punches, onPunched }: { punches: Punch[]; onPunched: () =
         </p>
         {lastPunch && (
           <p className="text-xs text-muted-foreground">
-            Last: {lastPunch.punchType === "in" ? "In" : "Out"} at {format(new Date(lastPunch.punchedAt), "h:mm a, MMM d")}
+            Last: {lastPunch.punchType === "in" ? "In" : "Out"} at {format(nepalWall(lastPunch.punchedAt), "h:mm a, MMM d")}
           </p>
         )}
         <div className="flex gap-2 w-full">
@@ -171,7 +180,7 @@ function AttendanceCalendar({
   const punchesByDate = useMemo(() => {
     const map: Record<string, Punch[]> = {};
     punches.forEach(p => {
-      const key = format(new Date(p.punchedAt), "yyyy-MM-dd");
+      const key = format(nepalWall(p.punchedAt), "yyyy-MM-dd");
       if (!map[key]) map[key] = [];
       map[key].push(p);
     });
@@ -317,7 +326,7 @@ function AttendanceCalendar({
                     <div className="space-y-0.5">
                       {dayPunches.slice(0, 3).map(p => (
                         <div key={p.id} className="text-[9px] leading-tight opacity-80">
-                          {p.punchType === "in" ? "▶" : "◼"} {format(new Date(p.punchedAt), "h:mm")}
+                          {p.punchType === "in" ? "▶" : "◼"} {format(nepalWall(p.punchedAt), "h:mm")}
                         </div>
                       ))}
                       {dayPunches.length > 3 && <div className="text-[9px] opacity-60">+{dayPunches.length - 3}</div>}
@@ -372,7 +381,7 @@ function AttendanceCalendar({
               <div className="flex flex-wrap gap-2">
                 {selectedPunches.map(p => (
                   <Badge key={p.id} variant="secondary" className={p.punchType === "in" ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"}>
-                    {p.punchType === "in" ? "▶ In" : "◼ Out"} {format(new Date(p.punchedAt), "h:mm a")}
+                    {p.punchType === "in" ? "▶ In" : "◼ Out"} {format(nepalWall(p.punchedAt), "h:mm a")}
                   </Badge>
                 ))}
               </div>
@@ -441,19 +450,17 @@ function AttendanceTable({ punches, comments, shifts, onSaved, targetUserId, isA
 
   const byDate: Record<string, Punch[]> = {};
   punches.forEach(p => {
-    const date = format(new Date(p.punchedAt), "yyyy-MM-dd");
+    const date = format(nepalWall(p.punchedAt), "yyyy-MM-dd");
     if (!byDate[date]) byDate[date] = [];
     byDate[date].push(p);
   });
 
   const allDates = Object.keys(byDate).sort((a, b) => b.localeCompare(a));
   const filteredDates = allDates.filter(date => {
-    const d = new Date(date);
-    return d.getMonth() + 1 === filterMonth && d.getFullYear() === filterYear;
+    return Number(date.slice(5, 7)) === filterMonth && Number(date.slice(0, 4)) === filterYear; // a YYYY-MM-DD Nepal day
   });
   comments.forEach(c => {
-    const d = new Date(c.commentDate);
-    if (d.getMonth() + 1 === filterMonth && d.getFullYear() === filterYear && !filteredDates.includes(c.commentDate)) {
+    if (Number(c.commentDate.slice(5, 7)) === filterMonth && Number(c.commentDate.slice(0, 4)) === filterYear && !filteredDates.includes(c.commentDate)) {
       filteredDates.push(c.commentDate);
     }
   });
@@ -508,7 +515,7 @@ function AttendanceTable({ punches, comments, shifts, onSaved, targetUserId, isA
         {(() => {
           const buildRows = () => filteredDates.map(date => {
             const dayPunches = (byDate[date] ?? []).sort((a, b) => new Date(a.punchedAt).getTime() - new Date(b.punchedAt).getTime());
-            const status = getDayStatus(new Date(date), dayPunches, shifts);
+            const status = getDayStatus(nepalWall(date), dayPunches, shifts);
             const comment = comments.find(c => c.commentDate === date);
             const ins = dayPunches.filter(p => p.punchType === "in");
             const outs = dayPunches.filter(p => p.punchType === "out");
@@ -517,7 +524,7 @@ function AttendanceTable({ punches, comments, shifts, onSaved, targetUserId, isA
               if (!outP) return sum;
               return sum + (new Date(outP.punchedAt).getTime() - new Date(inP.punchedAt).getTime()) / 60000;
             }, 0);
-            const punchList = dayPunches.map(p => `${p.punchType}@${format(new Date(p.punchedAt), "h:mma")}`).join("; ");
+            const punchList = dayPunches.map(p => `${p.punchType}@${format(nepalWall(p.punchedAt), "h:mma")}`).join("; ");
             return { date, status: STATUS_LABEL[status] || "-", punches: punchList, hours: `${Math.floor(dayMinutes/60)}h ${Math.round(dayMinutes%60)}m`, comment: comment?.comment ?? "" };
           });
 
@@ -589,7 +596,7 @@ function AttendanceTable({ punches, comments, shifts, onSaved, targetUserId, isA
                   <tr><td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">No attendance recorded for this period.</td></tr>
                 ) : filteredDates.map(date => {
                   const dayPunches = (byDate[date] ?? []).sort((a, b) => new Date(a.punchedAt).getTime() - new Date(b.punchedAt).getTime());
-                  const status = getDayStatus(new Date(date), dayPunches, shifts);
+                  const status = getDayStatus(nepalWall(date), dayPunches, shifts);
                   const comment = comments.find(c => c.commentDate === date);
                   const isEditingThisRow = editingComment[date] !== undefined;
                   const ins = dayPunches.filter(p => p.punchType === "in");
@@ -602,7 +609,7 @@ function AttendanceTable({ punches, comments, shifts, onSaved, targetUserId, isA
 
                   return (
                     <tr key={date} className="hover:bg-muted/20">
-                      <td className="px-4 py-3 font-medium whitespace-nowrap text-sm">{format(new Date(date), "MMM d, yyyy")}</td>
+                      <td className="px-4 py-3 font-medium whitespace-nowrap text-sm">{format(nepalWall(date), "MMM d, yyyy")}</td>
                       <td className="px-4 py-3">
                         {STATUS_LABEL[status] ? (
                           <Badge variant="secondary" className={
@@ -619,7 +626,7 @@ function AttendanceTable({ punches, comments, shifts, onSaved, targetUserId, isA
                           {dayPunches.length === 0 ? <span className="text-xs text-muted-foreground">—</span> :
                             dayPunches.map(p => (
                               <Badge key={p.id} variant="secondary" className={`text-xs ${p.punchType === "in" ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"}`}>
-                                {p.punchType === "in" ? "▶" : "◼"} {format(new Date(p.punchedAt), "h:mm a")}
+                                {p.punchType === "in" ? "▶" : "◼"} {format(nepalWall(p.punchedAt), "h:mm a")}
                               </Badge>
                             ))
                           }

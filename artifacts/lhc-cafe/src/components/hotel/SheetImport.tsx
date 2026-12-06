@@ -112,7 +112,7 @@ export function SheetImport() {
         </div>}
       </div>}
       {past.length > 0 && <details><summary className="cursor-pointer text-xs text-muted-foreground">Earlier imports</summary>
-        <ul className="text-xs space-y-0.5 pt-1">{past.map(b => <li key={b.id}>#{b.id} · {b.fileName} · {b.status === "confirmed" ? `${b.result?.created ?? 0} imported` : "dry run only"} · {b.createdBy} · {new Date(b.createdAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} <Badge variant="outline">{b.status}</Badge></li>)}</ul>
+        <ul className="text-xs space-y-0.5 pt-1">{past.map(b => <li key={b.id}>#{b.id} · {b.fileName} · {b.status === "confirmed" ? `${b.result?.created ?? 0} imported` : "dry run only"} · {b.createdBy} · {new Date(b.createdAt).toLocaleString("en-GB", { timeZone: "Asia/Kathmandu", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} <Badge variant="outline">{b.status}</Badge></li>)}</ul>
       </details>}
     </div>
   );

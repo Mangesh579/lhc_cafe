@@ -7,7 +7,7 @@ import { randomUUID } from "crypto";
 import { db, expensesTable, expenseAttachmentsTable, expenseChangesTable, inventoryItemsTable, inventoryLogsTable, ingredientComponentsTable } from "@workspace/db";
 import { eq, and, gte, lte, desc, inArray } from "drizzle-orm";
 import { authenticate, requireAdminOrAccountant, type AuthRequest } from "../middlewares/auth";
-import { isDrawerClosed } from "../lib/ledgerData";
+import { isDrawerClosed, nepalDay } from "../lib/ledgerData";
 import { nextVoucherNumber } from "../lib/fiscal";
 import { lockGuard } from "../lib/periodLock";
 import { expenseTaxFields, claimsInputVat } from "../lib/taxes";
@@ -50,7 +50,7 @@ const clean = (v: unknown, max: number): string | null => {
 };
 function monthRange(ym: string) {
   const [y, m] = ym.split("-").map(Number);
-  const last = new Date(y, m, 0).getDate();
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return { from: `${ym}-01`, to: `${ym}-${String(last).padStart(2, "0")}`, days: last };
 }
 async function logChange(expenseId: number, action: string, details: string, by: string) {
@@ -82,7 +82,7 @@ router.get("/expenses", authenticate, async (req, res): Promise<void> => {
 
 // ── Summary (month + year) ──
 router.get("/expenses/summary", authenticate, async (req, res): Promise<void> => {
-  const year = parseInt(String(req.query.year ?? ""), 10) || new Date().getFullYear();
+  const year = parseInt(String(req.query.year ?? ""), 10) || Number(nepalDay(new Date()).slice(0, 4));
   const month = parseInt(String(req.query.month ?? ""), 10) || null;
   const rows = await db.select().from(expensesTable).where(and(
     eq(expensesTable.status, "active"),

@@ -1,3 +1,4 @@
+import { nepalWall } from "@/lib/bsDate";
 import { useGetDashboardStats, useGetDashboardActivity, useGetSalesByDay, useGetTopMenuItems } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { AlertCircle, Coffee, DollarSign, Package, ShoppingBag, Users, ExternalLink, Activity } from "lucide-react";
@@ -70,7 +71,7 @@ export default function Dashboard() {
           <h1 className="text-3xl font-serif font-bold text-foreground">Dashboard</h1>
         </div>
         <div className="text-muted-foreground text-sm">
-          {format(new Date(), 'EEEE, MMMM do, yyyy')}
+          {format(nepalWall(), 'EEEE, MMMM do, yyyy')}
         </div>
       </div>
 
@@ -138,7 +139,7 @@ export default function Dashboard() {
                 <BarChart data={salesByDay ?? []}>
                   <XAxis 
                     dataKey="date" 
-                    tickFormatter={(val) => format(new Date(val), 'MMM d')}
+                    tickFormatter={(val) => format(nepalWall(val), 'MMM d')}
                     fontSize={12}
                     tickLine={false}
                     axisLine={false}
@@ -151,7 +152,7 @@ export default function Dashboard() {
                   />
                   <Tooltip 
                     formatter={(value: number) => [formatCurrency(value), "Sales"]}
-                    labelFormatter={(label) => format(new Date(label), 'MMMM do, yyyy')}
+                    labelFormatter={(label) => format(nepalWall(label), 'MMMM do, yyyy')}
                   />
                   <Bar dataKey="sales" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
                 </BarChart>
@@ -293,7 +294,7 @@ export default function Dashboard() {
                 <div>
                   <p className="text-sm text-foreground">{activity.message}</p>
                   <p className="text-xs text-muted-foreground">
-                    {format(new Date(activity.createdAt), 'MMM d, h:mm a')}
+                    {format(nepalWall(activity.createdAt), 'MMM d, h:mm a')}
                   </p>
                 </div>
               </div>

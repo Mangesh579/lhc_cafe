@@ -1,3 +1,4 @@
+import { nepalWall } from "@/lib/bsDate";
 // Monthly-account conversion: a read-only dry run of every open bill, and (admin only) converting ONE
 // customer's bill at a time: Preview shows exactly what will be created, then Confirm converts it.
 import { useState, useEffect, useCallback } from "react";
@@ -18,7 +19,7 @@ const GROUPS = [
   { value: "kot", label: "Per KOT" },
   { value: "day", label: "Per day" },
 ];
-const time = (iso: string | null) => iso ? format(new Date(iso), "h:mm a") : "?";
+const time = (iso: string | null) => iso ? format(nepalWall(iso), "h:mm a") : "?";
 
 export default function AccountConversion() {
   const { user } = useAuth();
@@ -70,7 +71,7 @@ export default function AccountConversion() {
     for (const b of data.bills) {
       b.invoices.forEach((inv: any, i: number) => invoices.push({
         "Bill": b.billId, "Customer": b.customer.name ?? "", "Phone": b.customer.phone ?? "", "Invoice #": i + 1, "Visit day": inv.day, "Table": inv.table,
-        "First KOT": inv.firstAt ? format(new Date(inv.firstAt), "yyyy-MM-dd HH:mm") : "", "KOTs": inv.kots.map((k: any) => k.kot).join(", "),
+        "First KOT": inv.firstAt ? format(nepalWall(inv.firstAt), "yyyy-MM-dd HH:mm") : "", "KOTs": inv.kots.map((k: any) => k.kot).join(", "),
         "Items": inv.kots.flatMap((k: any) => k.items.map((x: any) => `${x.quantity}x ${x.name}`)).join("; "),
         "Subtotal": inv.subtotal, "Discount share": inv.discountShare, "Invoice total": inv.total, "Fiscal year": inv.fiscalYear, "Bill can convert": b.clean ? "yes" : "NO",
       }));
@@ -80,7 +81,7 @@ export default function AccountConversion() {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(invoices), "Planned invoices");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(issues.length ? issues : [{ Issue: "None" }]), "Issues");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.decisionsNeeded.map((d: string) => ({ "Decision needed": d }))), "Decisions");
-    XLSX.writeFile(wb, `monthly-account-conversion-dry-run-${format(new Date(), "yyyy-MM-dd")}.xlsx`);
+    XLSX.writeFile(wb, `monthly-account-conversion-dry-run-${format(nepalWall(), "yyyy-MM-dd")}.xlsx`);
   };
 
   if (!allowed) return <div className="p-8 text-center text-muted-foreground">Only the admin or the accountant can see the conversion preview.</div>;
@@ -126,7 +127,7 @@ export default function AccountConversion() {
                   onClick={() => setOpen(s => { const n = new Set(s); n.has(b.billId) ? n.delete(b.billId) : n.add(b.billId); return n; })}>
                   <div>
                     <p className="font-semibold">{b.customer.name ?? "No customer"} <span className="text-xs text-muted-foreground font-normal">{b.customer.phone}</span></p>
-                    <p className="text-sm text-muted-foreground">Bill #{b.billId} · opened {format(new Date(b.openedAt), "yyyy-MM-dd")} · {b.kotCount} KOTs → <strong className="text-foreground">{b.invoices.length} invoice{b.invoices.length === 1 ? "" : "s"}</strong></p>
+                    <p className="text-sm text-muted-foreground">Bill #{b.billId} · opened {format(nepalWall(b.openedAt), "yyyy-MM-dd")} · {b.kotCount} KOTs → <strong className="text-foreground">{b.invoices.length} invoice{b.invoices.length === 1 ? "" : "s"}</strong></p>
                   </div>
                   <div className="text-right">
                     <p className="font-bold">{rs(b.billTotal)}</p>
@@ -177,7 +178,7 @@ export default function AccountConversion() {
               <table className="w-full text-sm"><tbody className="divide-y">
                 {history.map((h: any) => (
                   <tr key={h.id} className="align-top">
-                    <td className="px-4 py-2 whitespace-nowrap">{format(new Date(h.convertedAt), "yyyy-MM-dd HH:mm")}<span className="block text-xs text-muted-foreground">by {h.convertedBy}</span></td>
+                    <td className="px-4 py-2 whitespace-nowrap">{format(nepalWall(h.convertedAt), "yyyy-MM-dd HH:mm")}<span className="block text-xs text-muted-foreground">by {h.convertedBy}</span></td>
                     <td className="px-4 py-2">{h.customerName} · bill #{h.oldOrderId}<span className="block text-xs text-muted-foreground">{h.invoices.map((i: any) => `${i.invoiceNumber} (${i.visitDay}, ${i.tableLabel}) ${rs(parseFloat(i.total))}`).join("; ")}</span></td>
                     <td className="px-4 py-2 text-right whitespace-nowrap">{rs(parseFloat(h.invoicesTotal))}<span className="block text-xs text-muted-foreground">balance {rs(parseFloat(h.balanceBefore))} → {rs(parseFloat(h.balanceAfter))}</span></td>
                   </tr>
@@ -185,7 +186,7 @@ export default function AccountConversion() {
               </tbody></table>
             </CardContent></Card>
           )}
-          <p className="text-xs text-muted-foreground">Generated {format(new Date(data.generatedAt), "yyyy-MM-dd HH:mm")}. Click a bill to see its planned invoices. "Blocks" means the bill cannot be converted until it is fixed; "Check" means it can, but someone should confirm.</p>
+          <p className="text-xs text-muted-foreground">Generated {format(nepalWall(data.generatedAt), "yyyy-MM-dd HH:mm")}. Click a bill to see its planned invoices. "Blocks" means the bill cannot be converted until it is fixed; "Check" means it can, but someone should confirm.</p>
         </>
       )}
 

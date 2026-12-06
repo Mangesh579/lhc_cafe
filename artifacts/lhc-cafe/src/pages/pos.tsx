@@ -21,7 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Plus, Minus, Trash2, Search, Printer, CheckCircle2, ShoppingBag, Coffee, Info, X, Clock } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
-import NepaliDate from "nepali-date-converter";
+import { adOfBs, BS_MONTHS } from "@/lib/bsDate";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FloatingSelect } from "@/components/FloatingSelect";
@@ -164,20 +164,12 @@ export default function POS() {
   const finalTotal = subtotal;
   const cartItemCount = cart.reduce((sum, item) => sum + item.cartQuantity, 0);
 
-  const MONTHS_BS_POS = ["Baisakh","Jestha","Ashadh","Shrawan","Bhadra","Ashwin","Kartik","Mangsir","Poush","Magh","Falgun","Chaitra"];
+  // A BS date and a time (Nepal time) as a datetime-local string, "YYYY-MM-DDTHH:mm" (the shared BS helper)
   function bsToAD(year: number, month0: number, day: number, timeStr: string): string {
-    try {
-      const nd = new NepaliDate(year, month0, day);
-      const adDate = nd.toJsDate();
-      if (timeStr) {
-        const [h, m] = timeStr.split(":").map(Number);
-        adDate.setHours(h, m, 0, 0);
-      }
-      // Format as datetime-local string
-      const pad = (n: number) => String(n).padStart(2, "0");
-      return `${adDate.getFullYear()}-${pad(adDate.getMonth()+1)}-${pad(adDate.getDate())}T${pad(adDate.getHours())}:${pad(adDate.getMinutes())}`;
-    } catch { return ""; }
+    try { return `${adOfBs(year, month0 + 1, day)}T${timeStr || "00:00"}`; } catch { return ""; }
   }
+  // The typed date and time are Nepal time, whatever time zone the device is set to
+  const missedAt = (v: string) => new Date(`${v}:00+05:45`);
 
   const placingRef = useRef(false);
   const [placing, setPlacing] = useState(false);
@@ -539,7 +531,7 @@ export default function POS() {
                 <p className="text-center my-1"><span style={{ display: "inline-block", border: "2px solid #000", padding: "2px 12px", fontWeight: "bold", fontSize: "15px" }}>{lastOrderDetails.tableNumber ? (lastOrderDetails.tableName || `Table ${lastOrderDetails.tableNumber}`) : "TAKEAWAY"}</span></p>
                 <p>Order #{lastOrderDetails.id}</p>
                 {lastOrderDetails.invoiceNumber && <p className="font-bold">Invoice No: {lastOrderDetails.invoiceNumber}</p>}
-                <p>{new Date().toLocaleString()}</p>
+                <p>{new Date().toLocaleString("en-US", { timeZone: "Asia/Kathmandu" })}</p>
                 {lastOrderDetails.customer && <p>Customer: {lastOrderDetails.customer.name}</p>}
                 {lastOrderDetails.isNc ? (
                   <>
@@ -655,7 +647,7 @@ export default function POS() {
                   type="datetime-local"
                   value={missedDateTime}
                   onChange={e => setMissedDateTime(e.target.value)}
-                  max={new Date().toISOString().slice(0, 16)}
+                  max={new Date(Date.now() + 345 * 60000).toISOString().slice(0, 16) /* now, Nepal time */}
                 />
               ) : (
                 <div className="space-y-2">
@@ -687,7 +679,7 @@ export default function POS() {
                         className="w-full h-9 rounded-md border border-input bg-background px-2 text-sm"
                       >
                         <option value="">Month</option>
-                        {MONTHS_BS_POS.map((m, i) => <option key={i} value={String(i+1)}>{m}</option>)}
+                        {BS_MONTHS.map((m, i) => <option key={i} value={String(i+1)}>{m}</option>)}
                       </select>
                     </div>
                     <div className="space-y-1">
@@ -721,7 +713,7 @@ export default function POS() {
                   </div>
                   {missedDateTime && (
                     <p className="text-xs text-muted-foreground">
-                      AD equivalent: {new Date(missedDateTime).toLocaleString()}
+                      AD equivalent: {missedAt(missedDateTime).toLocaleString("en-GB", { timeZone: "Asia/Kathmandu" })}
                     </p>
                   )}
                 </div>
@@ -745,7 +737,7 @@ export default function POS() {
                     paymentMethod,
                     loyaltyCustomerId: currentCustomer?.id,
                     notes: [orderNotes, "⚠️ Backdated order — entered late"].filter(Boolean).join(" | "),
-                    backdatedAt: new Date(missedDateTime).toISOString(),
+                    backdatedAt: missedAt(missedDateTime).toISOString(),
                     requestId: attemptId(missedDateTime),
                     items: cart.map(i => ({ menuItemId: i.id, quantity: i.cartQuantity, notes: i.cartNotes })),
                   };
@@ -761,7 +753,7 @@ export default function POS() {
                   }
                   const result = await createOrder.mutateAsync({ data: orderData });
                   setLastOrderDetails({ ...result, cartItems: [...cart], subtotal, customer: currentCustomer });
-                  toast({ title: "Missed order logged", description: `Backdated to ${new Date(missedDateTime).toLocaleString()}` });
+                  toast({ title: "Missed order logged", description: `Backdated to ${missedAt(missedDateTime).toLocaleString("en-GB", { timeZone: "Asia/Kathmandu" })}` });
                   setCart([]); setPhone(""); setSelectedCustomerId(null); setPaymentMethod("cash"); setOrderNotes(""); setTableNumber("");
                   setMissedOrderOpen(false); attemptRef.current = null;
                   setIsReceiptOpen(true);

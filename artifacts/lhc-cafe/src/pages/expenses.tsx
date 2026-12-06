@@ -18,7 +18,7 @@ import { DIRECT_CATEGORIES, INDIRECT_CATEGORIES, PAYMENT_METHODS, apiJson, uploa
 import { printPettyCashVoucher } from "@/lib/pettyCash";
 import OperatingCosts from "@/components/OperatingCosts";
 import ProfitLoss from "@/components/ProfitLoss";
-import { bsDay } from "@/lib/bsDate";
+import { bsDay, nepalWall } from "@/lib/bsDate";
 
 const money = (n: number) => `Rs. ${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 const methodLabel = (v: string) => v === "credit" ? "Credit (supplier bill)" : PAYMENT_METHODS.find(m => m.value === v)?.label ?? v;
@@ -32,7 +32,7 @@ export default function Expenses() {
   const { can } = useAccess();
   const allowed = can("expenses"); // page access: the role's bundles
 
-  const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
+  const [month, setMonth] = useState(() => { const d = nepalWall(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const ym = format(month, "yyyy-MM");
   const monthFrom = `${ym}-01`;
   const monthTo = format(new Date(month.getFullYear(), month.getMonth() + 1, 0), "yyyy-MM-dd");
@@ -85,7 +85,7 @@ export default function Expenses() {
 
   const openAdd = () => {
     setEditing(null);
-    setForm({ ...EMPTY, expenseDate: format(new Date(), "yyyy-MM-dd") });
+    setForm({ ...EMPTY, expenseDate: format(nepalWall(), "yyyy-MM-dd") });
     setFiles([]); setAttachments([]); setHistory([]); setFormOpen(true);
   };
 
@@ -447,7 +447,7 @@ export default function Expenses() {
               <div className="border-t pt-3 space-y-1">
                 <Label>History</Label>
                 {history.map(h => (
-                  <p key={h.id} className="text-xs text-muted-foreground"><strong className="text-foreground">{h.action}</strong> by {h.changedBy}, {format(new Date(h.changedAt), "MMM d, h:mm a")}{h.details ? `: ${h.details}` : ""}</p>
+                  <p key={h.id} className="text-xs text-muted-foreground"><strong className="text-foreground">{h.action}</strong> by {h.changedBy}, {format(nepalWall(h.changedAt), "MMM d, h:mm a")}{h.details ? `: ${h.details}` : ""}</p>
                 ))}
               </div>
             )}

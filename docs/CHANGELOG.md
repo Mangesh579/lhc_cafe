@@ -3671,3 +3671,29 @@ Owner, 2026-12-06.
 - **First count is the opening:** a count of an ingredient with no stock movement at all applies at once as the opening stock (Stock Log type "opening", reason "Opening stock (first count)"). It is never held by the guard and never red; the audit says "stock count applied as the opening". The second count onwards is an ordinary count.
 - Files: artifacts/api-server/src/lib/stockLedger.ts, src/routes/stockCounts.ts, src/__tests__/stockCounts.test.ts; artifacts/lhc-cafe/src/components/StockLedger.tsx. Tables written: stock_counts, inventory_logs, audit_log (no schema change).
 - Tests: stockCounts.test.ts 21 passed (new: replace a pending count, kg tolerance 0.015, first count as the opening); full suite 922 passed, 2 skipped.
+
+## 2026-12-06 (ba): BS date audit and full-app scan (no migration)
+Owner, 2026-12-06. Branch app-scan (on top of count-fixes).
+
+**Part A: BS dates.** nepali-date-converter is kept (checked by the owner against Hamro Patro).
+- One BS helper for the API and the web app: artifacts/api-server/src/lib/bsCore.ts (the web's src/lib/bsDate.ts wraps it). One spelling of the months: "Ashadh" (the API said "Asar"). A moment becomes its Nepal day (UTC+5:45) before BS conversion.
+- Test bsDate.test.ts: the owner's anchors (2026-11-17 = 1 Mangsir, 11-20 = 4 Mangsir, 12-05 = 19 Mangsir, 12-06 = 20 Mangsir, 12-16 = 1 Poush 2083), 2026-04-14 = 1 Baisakh and 2026-07-17 = 1 Shrawan 2083, both ways, and the 11:50 pm / 12:10 am cases.
+- Checked: every page and report that shows a date (receivables, expenses, settlements, cash drawer, POS, owner, staff, order log, reports, hotel, exports). The "today" helpers were already Nepal days. Fixed:
+  - Expenses > Operating costs / costing P&L grouped sales by the UTC month (SQL to_char without a time zone; month ranges built in the server's UTC): a sale between 00:00 and 05:45 Nepal time on the 1st counted in the previous month. Now Nepal months (dateAudit.test.ts).
+  - Staff attendance list: from / to were UTC days; the punch list and day grouping now use Nepal days.
+  - Hotel folio's USD estimate used the UTC day's rate; the expenses summary's default year used UTC.
+  - POS missed order: the typed date and time are Nepal time, and its "max" was 5:45 behind (UTC now).
+  - Order Log filenames and the 30-day window, the shopping list date, time displays and receipts: Nepal time on any device (a browser set to another time zone showed other days).
+  - The drill-down showed times in UTC; now Nepal time.
+- Receivables due date: the invoice's Nepal day (paid_at, else backdated, else created, the same day the ledger posts) + the customer's credit days (default 15). The Date column showed AD and Due showed BS; both now BS with the AD day.
+
+**Part B: full-app scan** on a copy of the production copy (database appscan, after migrations 001-043; a new admin login). Every GET route as every role (161 routes, no 5xx), every page and tab as every role at desktop and the admin at phone size, the ledger (opening, 19 days posted, a JV and its reversal, the trial balance, month close and reopen rules), a café day (drawer, VAT sale split cash/QR, credit, receipt, credit note, NC, drawer close), the hotel (booking, ID, requests, check-out guard, invoice, payment), inventory counts, bill requests, loyalty, staff, bundles, and every report export in Excel and PDF. Found and fixed:
+  1. Housekeeping polled /orders-signal and /table-requests every few seconds and got 403 each time: the poll now runs only for a login with the POS or Order Log (contexts/notifications.tsx).
+  2. A double tap saved two "in" punches 8 ms apart, breaking the day's in/out pairs and hours: a punch must change the state (lib/punchRules.ts, locked per person); the Staff page shows the reason.
+  3. A loyalty member could be created (or edited) without an email through the API, although the owner's rule is that the email is required: refused now.
+  4. "Fill from the app" on the Opening balances takes today's figures: filled after sales, receipts or bills of the start day or later, those are counted twice (in the opening and on their own days). The tab and the confirm now warn with the count.
+  5. An ingredient's cost per g or ml typed as a price per kg or litre (the copy has Milk at Rs. 120 per ml) made consumption and NC bills about 1,000 times too high: the form shows the price per kg / litre and asks above Rs. 50 per g or ml.
+  6. Reports > Fees by batch showed an empty dropdown with no label when there are no batches: an empty state.
+- Data on the copy to fix on the server (not code): Milk cost per unit 120 per ml (should be about 0.12); several ingredients have no cost per unit; Milk stock is negative.
+- Files: api-server lib/bsCore.ts (new), lib/punchRules.ts (new), lib/fiscal.ts, lib/opcosting.ts, lib/hotelFolio.ts, lib/openingBalances.ts, lib/reports/drilldown.ts, routes/opcosting.ts, routes/expenses.ts, routes/staff.ts, routes/loyalty.ts; web lib/bsDate.ts, contexts/notifications.tsx, pages (pos, order-log, orders, staff, expenses, inventory, receivables, chart-of-accounts and the date displays), components/school/SchoolReports.tsx. Tests: bsDate.test.ts, dateAudit.test.ts, appScan.test.ts (new), reportFormat.test.ts (Ashadh). No migration, no table change.
+- Tests: full suite 946 passed, 2 skipped; both typechecks and builds clean.

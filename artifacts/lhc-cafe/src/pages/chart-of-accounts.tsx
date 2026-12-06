@@ -389,9 +389,12 @@ function OpeningTab({ postable, isAdmin, onChanged }: { postable: any[]; isAdmin
         {draft && <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={() => act(() => apiJson("/gl/opening/fill", "POST"), "Filled from the app")}>Fill from the app</Button>
           <Button size="sm" variant="outline" onClick={() => setEdit({ id: null, line: emptyLine() })}>Add a line</Button>
-          {isAdmin && <Button size="sm" onClick={() => { if (confirm("Confirm the opening balances? One opening entry is posted on the start date and the lines become read-only.")) act(() => apiJson("/gl/opening/confirm", "POST"), "Opening balances confirmed"); }}>Confirm (owner)</Button>}
+          {isAdmin && <Button size="sm" onClick={() => { if (confirm(`${d.lateFill ? `WARNING: ${d.lateFill}
+
+` : ""}Confirm the opening balances? One opening entry is posted on the start date and the lines become read-only.`)) act(() => apiJson("/gl/opening/confirm", "POST"), "Opening balances confirmed"); }}>Confirm (owner)</Button>}
         </div>}
       </div>
+      {draft && d.lateFill && <p role="alert" className="text-sm rounded-md border border-red-300 bg-red-50 px-3 py-2 text-red-800">{d.lateFill}</p>}
       {draft && <p className="text-xs text-muted-foreground">Fill from the app takes cash (the last drawer count), each customer's and supplier's balance, and stock x cost per unit, as they are now; fill again on the start date. Type the bank balances, equipment and anything else. 3050 Opening balance equity balances the entry.</p>}
       <Card><CardContent className="p-0"><table className="w-full text-sm">
         <thead className="text-xs text-muted-foreground"><tr><th className="px-3 py-2 text-left">Account</th><th className="px-3 py-2 text-left">For</th><th className="px-3 py-2 text-right">Debit</th><th className="px-3 py-2 text-right">Credit</th><th /></tr></thead>
@@ -406,7 +409,7 @@ function OpeningTab({ postable, isAdmin, onChanged }: { postable: any[]; isAdmin
         </tbody></table></CardContent></Card>
       <Card><CardContent className="p-0">
         <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-4 py-2 bg-muted/40">Changes (audit trail)</p>
-        <div className="max-h-48 overflow-y-auto divide-y text-xs">{d.log.map((x: any) => <p key={x.id} className="px-4 py-1"><span className="text-muted-foreground">{new Date(x.changedAt).toLocaleString()} · {x.changedBy} · {x.action}</span> {x.details}</p>)}
+        <div className="max-h-48 overflow-y-auto divide-y text-xs">{d.log.map((x: any) => <p key={x.id} className="px-4 py-1"><span className="text-muted-foreground">{new Date(x.changedAt).toLocaleString("en-US", { timeZone: "Asia/Kathmandu" })} · {x.changedBy} · {x.action}</span> {x.details}</p>)}
           {!d.log.length && <p className="px-4 py-2 text-muted-foreground">No changes yet.</p>}</div>
       </CardContent></Card>
       <Dialog open={!!edit} onOpenChange={o => !o && setEdit(null)}>

@@ -3,7 +3,7 @@ import type { Response } from "express";
 import { db, operatingResourcesTable, operatingProfilesTable, operatingProfileUsageTable, costingSettingsTable, menuItemsTable, menuCategoriesTable, ordersTable, orderItemsTable, expensesTable, wasteLogsTable, inventoryItemsTable } from "@workspace/db";
 import { eq, and, inArray, sql } from "drizzle-orm";
 import { authenticate, requireAdminOrAccountant, type AuthRequest } from "../middlewares/auth";
-import { loadCostingContext, ratesFor, itemOperating, evaluateOrder, currentYm, ymOf, shiftMonth, reportEntries } from "../lib/opcosting";
+import { loadCostingContext, ratesFor, itemOperating, evaluateOrder, currentYm, ymOf, shiftMonth, reportEntries, monthDates } from "../lib/opcosting";
 import { menuItemCosting } from "../lib/costing";
 import { expandUsage } from "../lib/ingredientUsage";
 import { creditNotesBetween, creditNoteEffect, reissuedOrderIds, nepalDay } from "../lib/ledgerData";
@@ -17,11 +17,6 @@ const clean = (v: unknown, max: number): string | null => { const s = String(v ?
 const numOrNull = (v: unknown): number | null => (v === null || v === undefined || v === "" || isNaN(parseFloat(String(v))) ? null : parseFloat(String(v)));
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-function monthDates(ym: string) {
-  const [y, m] = ym.split("-").map(Number);
-  const last = new Date(y, m, 0).getDate();
-  return { from: new Date(y, m - 1, 1, 0, 0, 0, 0), to: new Date(y, m, 0, 23, 59, 59, 999), fromStr: `${ym}-01`, toStr: `${ym}-${String(last).padStart(2, "0")}` };
-}
 
 // Each report entry acts as one "sale" with its own date and revenue: a normal order is one sale,
 // a monthly-account bill is one sale per KOT (on the day it was ordered).
@@ -405,7 +400,7 @@ router.get("/costing/break-even", authenticate, requireAdminOrAccountant, async 
   const pGross = past.reduce((s, p) => s + p.grossAfter, 0);
   const pDishes = past.reduce((s, p) => s + p.dishesSold, 0);
   const [y, m] = ym.split("-").map(Number);
-  const daysInMonth = new Date(y, m, 0).getDate();
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const isCurrent = ym === currentYm();
   res.json({
     month: ym,
@@ -418,7 +413,7 @@ router.get("/costing/break-even", authenticate, requireAdminOrAccountant, async 
       marginPct: pSales > 0 ? (pGross / pSales) * 100 : null,
       avgDishPrice: pDishes > 0 ? pSales / pDishes : null,
     } : null,
-    daysInMonth, dayOfMonth: isCurrent ? new Date().getDate() : daysInMonth, isCurrent,
+    daysInMonth, dayOfMonth: isCurrent ? Number(nepalDay(new Date()).slice(8, 10)) : daysInMonth, isCurrent,
   });
 });
 

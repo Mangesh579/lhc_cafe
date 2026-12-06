@@ -1,3 +1,4 @@
+import { nepalWall } from "@/lib/bsDate";
 // Read-only: the history of monthly-account bills converted into credit invoices (monthly accounts were
 // retired on 2026-11-24), and a live check that no monthly bill is still open.
 import { useEffect, useState } from "react";
@@ -44,7 +45,7 @@ export function ConvertedMonthlyBills({ isAdmin }: { isAdmin: boolean }) {
             {history.length === 0 && <tr><td colSpan={5} className="px-3 py-6 text-center text-muted-foreground">No conversions.</td></tr>}
             {history.map((h: any) => (
               <tr key={h.id} className="align-top">
-                <td className="px-3 py-2 whitespace-nowrap">{format(new Date(h.convertedAt), "yyyy-MM-dd HH:mm")}<span className="block text-xs text-muted-foreground">by {h.convertedBy}</span></td>
+                <td className="px-3 py-2 whitespace-nowrap">{format(nepalWall(h.convertedAt), "yyyy-MM-dd HH:mm")}<span className="block text-xs text-muted-foreground">by {h.convertedBy}</span></td>
                 <td className="px-3 py-2">{h.customerName}<span className="block text-xs text-muted-foreground">bill #{h.oldOrderId}{parseFloat(h.discount) > 0 ? ` · discount ${rs(parseFloat(h.discount))}` : ""}</span></td>
                 <td className="px-3 py-2 text-xs">{h.invoices.map((i: any) => <div key={i.id}>{i.invoiceNumber} · {i.visitDay} · {i.tableLabel} · KOT {i.kotNumbers} · {rs(parseFloat(i.total))}</div>)}</td>
                 <td className="px-3 py-2 text-right">{rs(parseFloat(h.invoicesTotal))}</td>

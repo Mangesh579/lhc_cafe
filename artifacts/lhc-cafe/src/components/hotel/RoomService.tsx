@@ -22,7 +22,7 @@ export const KIND_LABEL: Record<string, string> = { room_service: "Room service 
 // a cleaning request is kept as an amenity whose item is "Cleaning" (owner, 2026-12-04; no migration)
 const isCleaning = (s: any) => s.kind === "amenity" && s.item === "Cleaning";
 export const kindLabel = (s: any) => (isCleaning(s) ? "Cleaning" : KIND_LABEL[s.kind]);
-const when = (t: string | null) => (t ? new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
+const when = (t: string | null) => (t ? new Date(t).toLocaleString("en-GB", { timeZone: "Asia/Kathmandu", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
 const qty = (n: number) => (n === 1 ? "" : `${n} × `);
 
 // Delivered / Cancel on one request; room service may link the café order charged to the room

@@ -1,3 +1,4 @@
+import { nepalWall } from "@/lib/bsDate";
 import { useState, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -177,7 +178,7 @@ export default function Users() {
                       {user.role}
                     </Badge>
                   </td>
-                  <td className="px-5 py-3 text-muted-foreground">{user.createdAt ? format(new Date(user.createdAt), 'MMM d, yyyy') : "—"}</td>
+                  <td className="px-5 py-3 text-muted-foreground">{user.createdAt ? format(nepalWall(user.createdAt), 'MMM d, yyyy') : "—"}</td>
                   <td className="px-5 py-3 text-right">
                     <div className="flex justify-end gap-1">
                       <Button variant="outline" size="sm" className="gap-1" onClick={() => setResetDialog({ open: true, user })}>
