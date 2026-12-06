@@ -7,6 +7,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { round2 } from "../payments";
 import { bsLabel } from "../fiscal";
 import { kindOf } from "./books";
+import { LHC, type Book } from "../books"; // H2b slice 1: an LHC route never opens a Sulimha entry (and the other way)
 
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
 const dayOf = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v)).slice(0, 10);
@@ -48,7 +49,7 @@ export const linkFor = (sourceType: string | null, sourceId: number | null) => {
 async function linesWithNames(entryIds: number[]) {
   if (!entryIds.length) return new Map<number, any[]>();
   const r = await rows(sql`SELECT jl.*, a.name AS account_name, c.name AS customer_name, s.name AS supplier_name FROM journal_lines jl
-    JOIN accounts a ON a.code = jl.account_code LEFT JOIN loyalty_customers c ON c.id = jl.customer_id LEFT JOIN suppliers s ON s.id = jl.supplier_id
+    JOIN accounts a ON a.code = jl.account_code AND a.book = (SELECT je.book FROM journal_entries je WHERE je.id = jl.entry_id) LEFT JOIN loyalty_customers c ON c.id = jl.customer_id LEFT JOIN suppliers s ON s.id = jl.supplier_id
     WHERE jl.entry_id IN (${sql.join(entryIds.map(i => sql`${i}`), sql`, `)}) ORDER BY jl.entry_id, jl.line_no`);
   const m = new Map<number, any[]>();
   for (const l of r) m.set(Number(l.entry_id), [...(m.get(Number(l.entry_id)) ?? []), { accountCode: l.account_code, accountName: l.account_name, debit: num(l.debit), credit: num(l.credit), memo: l.memo, customerName: l.customer_name, supplierName: l.supplier_name }]);
@@ -58,11 +59,11 @@ const entryOut = (e: any, lines: any[]) => ({ id: Number(e.id), entryNo: e.entry
   narration: e.narration, sourceType: e.source_type, sourceId: e.source_id == null ? null : Number(e.source_id), sourceRef: e.source_ref, revision: e.revision, createdBy: e.created_by, createdAt: e.created_at, lines });
 
 // One entry: its lines, what it reverses or what reversed it, the other revisions of the same source, and the source link
-export async function entryDetail(id: number) {
-  const [e] = await rows(sql`SELECT * FROM journal_entries WHERE id = ${id}`);
+export async function entryDetail(id: number, book: Book = LHC) {
+  const [e] = await rows(sql`SELECT * FROM journal_entries WHERE book = ${book} AND id = ${id}`);
   if (!e) return null;
-  const related = e.source_type ? await rows(sql`SELECT * FROM journal_entries WHERE source_type = ${e.source_type} AND source_id = ${e.source_id} AND id <> ${id} ORDER BY id`)
-    : await rows(sql`SELECT * FROM journal_entries WHERE (id = ${e.reverses_entry_id ?? -1} OR reverses_entry_id = ${id}) ORDER BY id`);
+  const related = e.source_type ? await rows(sql`SELECT * FROM journal_entries WHERE book = ${book} AND source_type = ${e.source_type} AND source_id = ${e.source_id} AND id <> ${id} ORDER BY id`)
+    : await rows(sql`SELECT * FROM journal_entries WHERE book = ${book} AND (id = ${e.reverses_entry_id ?? -1} OR reverses_entry_id = ${id}) ORDER BY id`);
   const lines = await linesWithNames([id]);
   return {
     entry: entryOut(e, lines.get(id) ?? []),
@@ -191,7 +192,7 @@ export async function sourceDocument(type: string, id: number): Promise<Doc | nu
 // The Consumption view: every consumption entry of a day (the posted one, any reversal and correction), from the journal
 export async function consumptionView(day: string) {
   const key = Number(day.replace(/-/g, ""));
-  const es = await rows(sql`SELECT * FROM journal_entries WHERE source_type = 'consumption' AND source_id = ${key} ORDER BY id`);
+  const es = await rows(sql`SELECT * FROM journal_entries WHERE book = ${LHC} AND source_type = 'consumption' AND source_id = ${key} ORDER BY id`);
   const lines = await linesWithNames(es.map(e => Number(e.id)));
   const reversed = new Set(es.filter(e => e.reverses_entry_id).map(e => Number(e.reverses_entry_id)));
   return { day, dayBs: bsLabel(day), entries: es.map(e => ({ ...entryOut(e, lines.get(Number(e.id)) ?? []), inForce: e.kind === "post" && !reversed.has(Number(e.id)) })) };

@@ -3,6 +3,7 @@
 // The validators are pure; the readers take the rate in force on a document's date.
 import { db, taxRatesTable, tdsTypesTable, ledgerSettingsTable } from "@workspace/db";
 import { and, eq, asc } from "drizzle-orm";
+import { LHC } from "./books";
 
 const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const clean = (v: unknown, max: number): string | null => { const s = String(v ?? "").trim().slice(0, max); return s || null; };
@@ -62,7 +63,7 @@ export function expenseTaxFields(b: any, amount: number): { billType: string | n
 // Input VAT (5d), output VAT (5e) and the VAT return (5f) all use this, and only when a document is made or its
 // date, bill type or VAT changes; posting reads the flag stored on the document.
 export async function vatActiveOn(day: string, ex: any = db): Promise<boolean> {
-  const [s] = await ex.select({ on: ledgerSettingsTable.vatEnabled, from: ledgerSettingsTable.vatStartDate }).from(ledgerSettingsTable).where(eq(ledgerSettingsTable.id, 1));
+  const [s] = await ex.select({ on: ledgerSettingsTable.vatEnabled, from: ledgerSettingsTable.vatStartDate }).from(ledgerSettingsTable).where(eq(ledgerSettingsTable.book, LHC)); // LHC's VAT switch (Sulimha's is in hotel_settings)
   return !!(s?.on && s.from && isDay(day) && day >= s.from);
 }
 // A document claims input VAT when it is a VAT bill with VAT, dated while VAT is in force

@@ -29,6 +29,7 @@ import { reviewDay, postDay, listDays } from "../lib/glPosting";
 import { lockGuard } from "../lib/periodLock";
 import { listMonths, reviewMonth, closeMonth, reopenMonth, reopenDay, dayReopens } from "../lib/monthClose";
 import { round2 } from "../lib/payments";
+import { LHC } from "../lib/books"; // H2b slice 1: these are LHC's accounting routes, fixed to the lhc book
 
 const router = Router();
 const GL_ROLES = ["admin", "accountant"];
@@ -55,7 +56,7 @@ async function run(res: Response, fn: () => Promise<any>, status = 200) {
 // ── Settings: the start date (shown in BS and AD) and the lock ──
 router.get("/gl/settings", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const s = await ledgerSettings(db);
-  const [{ n }] = await db.select({ n: sql<number>`COUNT(*)` }).from(journalEntriesTable);
+  const [{ n }] = await db.select({ n: sql<number>`COUNT(*)` }).from(journalEntriesTable).where(eq(journalEntriesTable.book, LHC));
   res.json({ ...s, startDateBs: bsLabel(s.startDate), today: nepalDay(new Date()), todayBs: bsLabel(nepalDay(new Date())), entries: Number(n),
     vatChecklist: await vatChecklist(s, nepalDay(new Date())), vatOnWords: VAT_ON_WORDS, vatOffWords: VAT_OFF_WORDS });
 });
@@ -67,7 +68,7 @@ router.patch("/gl/settings", authenticate, async (req: AuthRequest, res: Respons
   if (b.startDate !== undefined) {
     if (roleOf(req) !== "admin") { res.status(403).json({ error: "Only the admin can change the ledger start date." }); return; }
     if (!isDay(b.startDate)) { res.status(400).json({ error: "Enter a valid start date." }); return; }
-    const [{ n }] = await db.select({ n: sql<number>`COUNT(*)` }).from(journalEntriesTable);
+    const [{ n }] = await db.select({ n: sql<number>`COUNT(*)` }).from(journalEntriesTable).where(eq(journalEntriesTable.book, LHC));
     if (Number(n) > 0) { res.status(400).json({ error: "Journal entries are already posted; the start date can no longer change." }); return; }
     set.startDate = b.startDate;
   }
@@ -135,7 +136,7 @@ router.patch("/gl/settings", authenticate, async (req: AuthRequest, res: Respons
     set.abbreviatedInvoiceLimit = (Math.round(n * 100) / 100).toFixed(2);
   }
   const s = await ledgerSettings(db);
-  await db.insert(ledgerSettingsTable).values({ ...s, id: 1, ...set } as any).onConflictDoUpdate({ target: ledgerSettingsTable.id, set });
+  await db.insert(ledgerSettingsTable).values({ ...s, id: 1, book: LHC, ...set } as any).onConflictDoUpdate({ target: ledgerSettingsTable.id, set });
   const after = await ledgerSettings(db);
   if (set.vatEnabled !== undefined && !!set.vatEnabled !== !!(s as any).vatEnabled) await audit({ username: userOf(req), action: set.vatEnabled ? "vat_switched_on" : "vat_switched_off", detail: `VAT number ${(after as any).vatNumber ?? "-"}, from ${(after as any).vatStartDate ?? "-"}`, ip: req.ip });
   if (set.abbreviatedInvoiceLimit !== undefined && set.abbreviatedInvoiceLimit !== String((s as any).abbreviatedInvoiceLimit)) await audit({ username: userOf(req), action: "setting_changed", ref: "abbreviated invoice limit", detail: `${(s as any).abbreviatedInvoiceLimit ?? "10000"} to ${set.abbreviatedInvoiceLimit}`, ip: req.ip });
@@ -144,8 +145,8 @@ router.patch("/gl/settings", authenticate, async (req: AuthRequest, res: Respons
 
 // ── Chart of accounts ──
 router.get("/gl/accounts", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  const accounts = await db.select().from(accountsTable).orderBy(asc(accountsTable.sortOrder), asc(accountsTable.code));
-  const used = await db.select({ code: journalLinesTable.accountCode, n: sql<number>`COUNT(*)` }).from(journalLinesTable).groupBy(journalLinesTable.accountCode);
+  const accounts = await db.select().from(accountsTable).where(eq(accountsTable.book, LHC)).orderBy(asc(accountsTable.sortOrder), asc(accountsTable.code));
+  const used = await db.select({ code: journalLinesTable.accountCode, n: sql<number>`COUNT(*)` }).from(journalLinesTable).groupBy(journalLinesTable.accountCode); // book: counted per code; codes never cross books
   const usedBy = new Map(used.map(u => [u.code, Number(u.n)]));
   res.json(accounts.map(a => ({ ...a, lines: usedBy.get(a.code) ?? 0 })));
 });
@@ -156,18 +157,18 @@ router.post("/gl/accounts", authenticate, async (req: AuthRequest, res: Response
   if (!/^\d{4}$/.test(code)) { res.status(400).json({ error: "The account code is 4 digits, e.g. 6450." }); return; }
   if (!name) { res.status(400).json({ error: "Enter the account name." }); return; }
   if (!TYPES.includes(type)) { res.status(400).json({ error: "Choose the type: asset, liability, equity, income or expense." }); return; }
-  const [taken] = await db.select({ code: accountsTable.code }).from(accountsTable).where(eq(accountsTable.code, code));
+  const [taken] = await db.select({ code: accountsTable.code }).from(accountsTable).where(eq(accountsTable.code, code)); // book: a code is unique across both books
   if (taken) { res.status(400).json({ error: `Account ${code} already exists.` }); return; }
   const normalSide = b.normalSide === "debit" || b.normalSide === "credit" ? b.normalSide : (type === "asset" || type === "expense" ? "debit" : "credit");
   const parentCode = type === "asset" ? "1000" : type === "liability" ? "2000" : null;
-  const [row] = await db.insert(accountsTable).values({ code, name, type, normalSide, parentCode, sortOrder: Number(code), createdBy: userOf(req) }).returning();
+  const [row] = await db.insert(accountsTable).values({ book: LHC, code, name, type, normalSide, parentCode, sortOrder: Number(code), createdBy: userOf(req) }).returning();
   res.status(201).json(row);
 });
 
 // Name and active only: an account is never deleted, and its type does not change once created
 router.patch("/gl/accounts/:code", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const code = String(req.params.code);
-  const [a] = await db.select().from(accountsTable).where(eq(accountsTable.code, code));
+  const [a] = await db.select().from(accountsTable).where(and(eq(accountsTable.book, LHC), eq(accountsTable.code, code)));
   if (!a) { res.status(404).json({ error: "Account not found." }); return; }
   if (a.isHeader) { res.status(400).json({ error: "Header accounts are fixed." }); return; }
   const b = req.body ?? {};
@@ -180,7 +181,7 @@ router.patch("/gl/accounts/:code", authenticate, async (req: AuthRequest, res: R
     }
     set.active = b.active !== false;
   }
-  const [row] = await db.update(accountsTable).set(set).where(eq(accountsTable.code, code)).returning();
+  const [row] = await db.update(accountsTable).set(set).where(and(eq(accountsTable.book, LHC), eq(accountsTable.code, code))).returning();
   res.json(row);
 });
 
@@ -214,7 +215,7 @@ export async function expenseMapProblems(ex: any = db) {
 
 router.get("/gl/expense-map", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const rows = await db.select({ m: expenseAccountMapTable, accountName: accountsTable.name }).from(expenseAccountMapTable)
-    .leftJoin(accountsTable, eq(accountsTable.code, expenseAccountMapTable.accountCode)).orderBy(asc(expenseAccountMapTable.category));
+    .leftJoin(accountsTable, and(eq(accountsTable.book, LHC), eq(accountsTable.code, expenseAccountMapTable.accountCode))).orderBy(asc(expenseAccountMapTable.category));
   res.json({ map: rows.map(r => ({ ...r.m, accountName: r.accountName })), ...(await expenseMapProblems()) });
 });
 
@@ -222,7 +223,7 @@ router.patch("/gl/expense-map", authenticate, async (req: AuthRequest, res: Resp
   const category = clean(req.body?.category, 120);
   const accountCode = String(req.body?.accountCode ?? "");
   if (!category) { res.status(400).json({ error: "Choose the expense category." }); return; }
-  const [a] = await db.select().from(accountsTable).where(eq(accountsTable.code, accountCode));
+  const [a] = await db.select().from(accountsTable).where(and(eq(accountsTable.book, LHC), eq(accountsTable.code, accountCode)));
   if (!a || !a.isPostable || !a.active) { res.status(400).json({ error: "Choose an active account that can be posted to." }); return; }
   const user = userOf(req), now = new Date();
   const values = { category, accountCode, updatedBy: user, updatedAt: now, ...(req.body?.confirm ? { confirmedBy: user, confirmedAt: now } : { confirmedBy: null, confirmedAt: null }) };
@@ -232,11 +233,11 @@ router.patch("/gl/expense-map", authenticate, async (req: AuthRequest, res: Resp
 
 // ── Journals: list, one entry, the accountant's JV (with a reason), reversal ──
 router.get("/gl/journals", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  const conds = [...(isDay(req.query.from) ? [gte(journalEntriesTable.entryDate, req.query.from)] : []), ...(isDay(req.query.to) ? [lte(journalEntriesTable.entryDate, req.query.to)] : [])];
-  const entries = await db.select().from(journalEntriesTable).where(conds.length ? and(...conds) : undefined).orderBy(desc(journalEntriesTable.entryDate), desc(journalEntriesTable.id)).limit(500);
+  const conds = [eq(journalEntriesTable.book, LHC), ...(isDay(req.query.from) ? [gte(journalEntriesTable.entryDate, req.query.from)] : []), ...(isDay(req.query.to) ? [lte(journalEntriesTable.entryDate, req.query.to)] : [])];
+  const entries = await db.select().from(journalEntriesTable).where(and(...conds)).orderBy(desc(journalEntriesTable.entryDate), desc(journalEntriesTable.id)).limit(500); // book: in conds
   const ids = entries.map(e => e.id);
-  const totals = ids.length ? await db.select({ id: journalLinesTable.entryId, d: sql<string>`SUM(${journalLinesTable.debit})` }).from(journalLinesTable).where(inArray(journalLinesTable.entryId, ids)).groupBy(journalLinesTable.entryId) : [];
-  const reversed = ids.length ? await db.select({ of: journalEntriesTable.reversesEntryId, no: journalEntriesTable.entryNo }).from(journalEntriesTable).where(inArray(journalEntriesTable.reversesEntryId, ids)) : [];
+  const totals = ids.length ? await db.select({ id: journalLinesTable.entryId, d: sql<string>`SUM(${journalLinesTable.debit})` }).from(journalLinesTable).where(inArray(journalLinesTable.entryId, ids)).groupBy(journalLinesTable.entryId) : []; // book: of the LHC entries above
+  const reversed = ids.length ? await db.select({ of: journalEntriesTable.reversesEntryId, no: journalEntriesTable.entryNo }).from(journalEntriesTable).where(and(eq(journalEntriesTable.book, LHC), inArray(journalEntriesTable.reversesEntryId, ids))) : [];
   const t = new Map(totals.map(x => [x.id, round2(num(x.d))])), rv = new Map(reversed.map(x => [x.of, x.no]));
   res.json(entries.map(e => ({ ...e, total: t.get(e.id) ?? 0, reversedBy: rv.get(e.id) ?? null })));
 });
@@ -247,7 +248,7 @@ router.get("/gl/journals/:id", authenticate, async (req: AuthRequest, res: Respo
   const cids = e.lines.map((l: any) => l.customerId).filter(Boolean), sids = e.lines.map((l: any) => l.supplierId).filter(Boolean);
   const cn = new Map((cids.length ? await db.select({ id: loyaltyCustomersTable.id, name: loyaltyCustomersTable.name }).from(loyaltyCustomersTable).where(inArray(loyaltyCustomersTable.id, cids)) : []).map(r => [r.id, r.name]));
   const sn = new Map((sids.length ? await db.select({ id: suppliersTable.id, name: suppliersTable.name }).from(suppliersTable).where(inArray(suppliersTable.id, sids)) : []).map(r => [r.id, r.name]));
-  const names = new Map((await db.select({ code: accountsTable.code, name: accountsTable.name }).from(accountsTable)).map(a => [a.code, a.name]));
+  const names = new Map((await db.select({ code: accountsTable.code, name: accountsTable.name }).from(accountsTable).where(eq(accountsTable.book, LHC))).map(a => [a.code, a.name]));
   res.json({ ...e, lines: e.lines.map((l: any) => ({ ...l, accountName: names.get(l.accountCode), customerName: cn.get(l.customerId) ?? null, supplierName: sn.get(l.supplierId) ?? null })) });
 });
 
@@ -317,7 +318,7 @@ router.patch("/gl/tds-types/:id", authenticate, async (req: AuthRequest, res: Re
 
 // The accountant (or the admin) confirms the default TDS rate customers withhold
 router.post("/gl/settings/tds-receivable-rate/confirm", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await db.update(ledgerSettingsTable).set({ tdsReceivableRateConfirmedBy: userOf(req), tdsReceivableRateConfirmedAt: new Date() }).where(eq(ledgerSettingsTable.id, 1));
+  await db.update(ledgerSettingsTable).set({ tdsReceivableRateConfirmedBy: userOf(req), tdsReceivableRateConfirmedAt: new Date() }).where(eq(ledgerSettingsTable.book, LHC));
   res.json(await ledgerSettings(db));
 });
 

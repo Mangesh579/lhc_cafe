@@ -1,11 +1,19 @@
 // Step 3a: chart of accounts and the double-entry journal (docs/specs/step3-ledger.md). Migration 013.
 // Journal entries and lines are immutable (database triggers refuse UPDATE and DELETE) and every entry balances (a deferred
 // constraint trigger checks it at commit). A mistake is put right by a reversing entry.
-import { pgTable, serial, integer, text, boolean, date, timestamp, numeric, uniqueIndex, index } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, text, boolean, date, timestamp, numeric, uniqueIndex, index, primaryKey } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
+// Migration 046 (H2b slice 1): two businesses, two books in one ledger. Every ledger row has a book: 'lhc' (Legendary House
+// Cafe) or 'sulimha' (Sulimha Durbar). The two are never added together; LHC's code hard-sets 'lhc', Sulimha's 'sulimha'.
+export const ledgerBooksTable = pgTable("ledger_books", {
+  code: text("code").primaryKey(), // lhc | sulimha
+  name: text("name").notNull(),
+});
+
 export const accountsTable = pgTable("accounts", {
-  code: text("code").primaryKey(), // e.g. "1100"
+  code: text("code").primaryKey(), // e.g. "1100"; Sulimha's start with S ("S1100")
+  book: text("book").notNull().default("lhc"),
   name: text("name").notNull(),
   type: text("type").notNull(), // asset | liability | equity | income | expense
   normalSide: text("normal_side").notNull(), // debit | credit
@@ -46,11 +54,13 @@ export const journalEntriesTable = pgTable("journal_entries", {
   reversesEntryId: integer("reverses_entry_id"),
   createdBy: text("created_by").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+  book: text("book").notNull().default("lhc"), // a line's account is always in its entry's book (trigger)
 }, (t) => ({
   entryNo: uniqueIndex("journal_entries_no_idx").on(t.entryNo),
-  onePostPerRevision: uniqueIndex("journal_entries_source_idx").on(t.sourceType, t.sourceId, t.revision).where(sql`source_type IS NOT NULL AND kind IN ('post', 'opening')`),
+  onePostPerRevision: uniqueIndex("journal_entries_source_idx").on(t.book, t.sourceType, t.sourceId, t.revision).where(sql`source_type IS NOT NULL AND kind IN ('post', 'opening')`),
   reversedOnce: uniqueIndex("journal_entries_reverses_idx").on(t.reversesEntryId).where(sql`reverses_entry_id IS NOT NULL`),
   byDate: index("journal_entries_date_idx").on(t.entryDate),
+  byBookDate: index("journal_entries_book_date_idx").on(t.book, t.entryDate),
 }));
 
 export const journalLinesTable = pgTable("journal_lines", {
@@ -69,9 +79,11 @@ export const journalLinesTable = pgTable("journal_lines", {
   byAccount: index("journal_lines_account_idx").on(t.accountCode),
 }));
 
-// One row (id = 1). Start date: Poush 1, 2083 BS = 2026-12-16 (owner and accountant, 2026-11-27); nothing before it posts.
+// One row per book: id 1 = lhc (start Poush 1, 2083 BS = 2026-12-16, owner and accountant 2026-11-27; nothing before it
+// posts), id 2 = sulimha (migration 046; start 1 Magh 2083 = 2027-01-14). The VAT and TDS columns are LHC's only.
 export const ledgerSettingsTable = pgTable("ledger_settings", {
   id: integer("id").primaryKey(),
+  book: text("book").notNull().default("lhc"),
   startDate: date("start_date").notNull(),
   lockAfterDays: integer("lock_after_days").notNull().default(3),
   openingStatus: text("opening_status").notNull().default("draft"), // draft (dummy) | confirmed
@@ -95,6 +107,7 @@ export const ledgerSettingsTable = pgTable("ledger_settings", {
 // Opening balances: a draft, editable with an audit trail until the owner confirms it (then one opening journal entry)
 export const openingBalanceLinesTable = pgTable("opening_balance_lines", {
   id: serial("id").primaryKey(),
+  book: text("book").notNull().default("lhc"),
   accountCode: text("account_code").notNull(),
   customerId: integer("customer_id"),
   supplierId: integer("supplier_id"),
@@ -108,6 +121,7 @@ export const openingBalanceLinesTable = pgTable("opening_balance_lines", {
 
 export const openingBalanceLogTable = pgTable("opening_balance_log", {
   id: serial("id").primaryKey(),
+  book: text("book").notNull().default("lhc"),
   action: text("action").notNull(),
   details: text("details"),
   changedBy: text("changed_by").notNull(),
@@ -116,7 +130,8 @@ export const openingBalanceLogTable = pgTable("opening_balance_log", {
 
 // A Nepal day whose sales, credit notes, receipts and settlements were posted (step 3b; locking comes in 3d)
 export const postingDaysTable = pgTable("posting_days", {
-  day: date("day").primaryKey(),
+  book: text("book").notNull().default("lhc"),
+  day: date("day").notNull(),
   status: text("status").notNull().default("posted"), // posted | locked
   entries: integer("entries").notNull().default(0),
   totals: text("totals"),        // JSON: debit and credit per account for the day's entries
@@ -125,11 +140,12 @@ export const postingDaysTable = pgTable("posting_days", {
   postedBy: text("posted_by").notNull(),
   postedAt: timestamp("posted_at").notNull().defaultNow(),
   reopenedOn: date("reopened_on"), // step 3d: an admin reopen; the day locks again lock_after_days after this date
-});
+}, (t) => ({ pk: primaryKey({ name: "posting_days_book_day_pkey", columns: [t.book, t.day] }) }));
 
 // Step 3d: every admin reopen of a locked day (who, when, why)
 export const dayReopensTable = pgTable("day_reopens", {
   id: serial("id").primaryKey(),
+  book: text("book").notNull().default("lhc"),
   day: date("day").notNull(),
   reason: text("reason").notNull(),
   reopenedBy: text("reopened_by").notNull(),
@@ -140,6 +156,7 @@ export const dayReopensTable = pgTable("day_reopens", {
 // A month is closed while its latest row has no reopened_at.
 export const periodClosesTable = pgTable("period_closes", {
   id: serial("id").primaryKey(),
+  book: text("book").notNull().default("lhc"),
   bsYear: integer("bs_year").notNull(),
   bsMonth: integer("bs_month").notNull(), // 1 = Baisakh ... 9 = Poush ... 12 = Chaitra
   fromDay: date("from_day").notNull(),
@@ -153,7 +170,8 @@ export const periodClosesTable = pgTable("period_closes", {
   reopenedAt: timestamp("reopened_at"),
   reopenReason: text("reopen_reason"),
 }, (t) => ({
-  byMonth: index("period_closes_month_idx").on(t.bsYear, t.bsMonth),
+  byMonth: index("period_closes_book_month_idx").on(t.book, t.bsYear, t.bsMonth),
+  oneClosed: uniqueIndex("period_closes_one_closed_idx").on(t.book, t.bsYear, t.bsMonth).where(sql`status = 'closed'`),
 }));
 
 // Step 4b (migration 018): the comparison's highlight rule (a change above highlight_pct % AND above highlight_min rupees)

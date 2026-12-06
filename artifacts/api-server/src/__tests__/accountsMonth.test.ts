@@ -325,6 +325,74 @@ describe("Poush 2083 on the real routes", { timeout: 600000 }, () => {
     expect([bal("1400"), bal("1410")]).toEqual([val("kitchen"), val("drink")]);
   });
 
+  // H2b slice 1 (owner, 2026-12-07): LHC's figures are provably unchanged by Sulimha's book. Sulimha's accounts, entries,
+  // posting days, a closed month, a reopen and opening lines are written into the same tables, on the same Poush days and
+  // with the same document references (source types and ids); every LHC figure the screens show must be identical.
+  it("Sulimha's book in the same tables changes none of LHC's figures (trial balance, P&L, Balance Sheet, VAT return, day close)", async () => {
+    const to = POUSH.toDay, q = `from=${POUSH.fromDay}&to=${to}`;
+    const snapshot = async () => ({
+      tb: (await call("accountant", "GET", `/reports/trial-balance?to=${to}&hideZero=false`)).body,
+      tbPeriod: (await call("accountant", "GET", `/reports/trial-balance?${q}&hideZero=false`)).body,
+      glTb: (await call("accountant", "GET", `/gl/trial-balance?to=${to}`)).body,
+      pl: (await call("accountant", "GET", `/reports/profit-loss?${q}&compare=none`)).body,
+      bs: (await call("accountant", "GET", `/reports/balance-sheet?at=${to}&compare=none`)).body,
+      vat: (await call("accountant", "GET", "/reports/vat-return?month=2083-09")).body,
+      tds: (await call("accountant", "GET", "/reports/tds-payable?month=2083-09")).body,
+      fees: (await call("accountant", "GET", `/reports/advance-course-fees?to=${to}`)).body,
+      payroll: (await call("accountant", "GET", "/payroll/register?month=2083-09")).body,
+      days: (await call("accountant", "GET", "/gl/days")).body,
+      day1: (await call("accountant", "GET", `/gl/days/${POUSH.fromDay}`)).body,
+      months: (await call("accountant", "GET", "/gl/months")).body,
+      dayBook: (await call("accountant", "GET", `/reports/day-book?${q}`)).body,
+      cashBook: (await call("accountant", "GET", `/reports/book/1100?${q}`)).body,
+      ledger1300: (await call("accountant", "GET", `/reports/ledger/1300?${q}`)).body,
+      journals: (await call("accountant", "GET", `/gl/journals?${q}`)).body,
+      accounts: (await call("accountant", "GET", "/gl/accounts")).body,
+      settings: (await call("accountant", "GET", "/gl/settings")).body,
+      opening: (await call("accountant", "GET", "/gl/opening")).body,
+    });
+    const before = await snapshot();
+    expect(before.tb.rows.length).toBeGreaterThan(10);
+    const { rows: [lhc] } = await ctx.client.query<any>(`SELECT source_type, source_id FROM journal_entries WHERE book = 'lhc' AND source_type IS NOT NULL AND kind = 'post' ORDER BY id LIMIT 1`);
+    await ctx.client.exec(`BEGIN;
+      INSERT INTO ledger_settings (id, book, start_date, lock_after_days, opening_status) VALUES (2, 'sulimha', '${POUSH.fromDay}', 3, 'draft') ON CONFLICT (id) DO UPDATE SET start_date = EXCLUDED.start_date;
+      INSERT INTO accounts (code, book, name, type, normal_side) VALUES ('S1100', 'sulimha', 'Cash - front desk', 'asset', 'debit'), ('S1300', 'sulimha', 'Guests receivable', 'asset', 'debit'),
+        ('S4000', 'sulimha', 'Room revenue', 'income', 'credit'), ('S2200', 'sulimha', 'Output VAT payable', 'liability', 'credit'), ('S6900', 'sulimha', 'OTA and agency commission', 'expense', 'debit');
+      INSERT INTO journal_entries (book, entry_no, voucher_type, entry_date, fiscal_year, narration, source_type, source_id, kind, created_by) VALUES
+        ('sulimha', 'S-T-1', 'SSJ', '${POUSH.fromDay}', '2083/84', 'Sulimha: same document reference as LHC', '${lhc.source_type}', ${lhc.source_id}, 'post', 'test'),
+        ('sulimha', 'S-T-2', 'SSJ', '${to}', '2083/84', 'Sulimha: month end', 'hotel_invoice', 1, 'post', 'test'),
+        ('sulimha', 'S-T-3', 'OPEN', '${POUSH.fromDay}', '2083/84', 'Sulimha opening', 'opening', 1, 'opening', 'test');
+      INSERT INTO journal_lines (entry_id, line_no, account_code, debit, credit, customer_id) SELECT id, 1, 'S1300', 999999, 0, ${ids.club} FROM journal_entries WHERE entry_no = 'S-T-1';
+      INSERT INTO journal_lines (entry_id, line_no, account_code, debit, credit) SELECT id, 2, 'S4000', 0, 884954.65 FROM journal_entries WHERE entry_no = 'S-T-1';
+      INSERT INTO journal_lines (entry_id, line_no, account_code, debit, credit) SELECT id, 3, 'S2200', 0, 115044.35 FROM journal_entries WHERE entry_no = 'S-T-1';
+      INSERT INTO journal_lines (entry_id, line_no, account_code, debit, credit) SELECT id, 1, 'S1100', 777777, 0 FROM journal_entries WHERE entry_no = 'S-T-2';
+      INSERT INTO journal_lines (entry_id, line_no, account_code, debit, credit) SELECT id, 2, 'S1300', 0, 777777 FROM journal_entries WHERE entry_no = 'S-T-2';
+      INSERT INTO journal_lines (entry_id, line_no, account_code, debit, credit) SELECT id, 1, 'S1100', 5000, 0 FROM journal_entries WHERE entry_no = 'S-T-3';
+      INSERT INTO journal_lines (entry_id, line_no, account_code, debit, credit) SELECT id, 2, 'S6900', 0, 5000 FROM journal_entries WHERE entry_no = 'S-T-3';
+      INSERT INTO posting_days (book, day, status, entries, posted_by) SELECT 'sulimha', day, 'locked', 1, 'test' FROM posting_days WHERE book = 'lhc';
+      INSERT INTO posting_days (book, day, status, entries, posted_by) VALUES ('sulimha', '${addDays(to, 30)}', 'posted', 1, 'test');
+      INSERT INTO period_closes (book, bs_year, bs_month, from_day, to_day, status, closed_by) VALUES ('sulimha', 2083, 10, '${addDays(to, 1)}', '${addDays(to, 30)}', 'closed', 'test');
+      INSERT INTO day_reopens (book, day, reason, reopened_by) VALUES ('sulimha', '${POUSH.fromDay}', 'test', 'test');
+      INSERT INTO opening_balance_lines (book, account_code, debit, credit, source) VALUES ('sulimha', 'S1100', 5000, 0, 'typed');
+      INSERT INTO opening_balance_log (book, action, changed_by) VALUES ('sulimha', 'test', 'test');
+      COMMIT;`);
+    const after = await snapshot();
+    for (const k of Object.keys(before) as (keyof typeof before)[]) expect([k, after[k]]).toEqual([k, before[k]]);
+    // an LHC route never opens or reverses a Sulimha entry, nor posts to a Sulimha account
+    const { rows: [s] } = await ctx.client.query<any>(`SELECT id FROM journal_entries WHERE entry_no = 'S-T-2'`);
+    expect((await call("accountant", "GET", `/gl/journals/${s.id}`)).status).toBe(404);
+    expect((await call("accountant", "GET", `/reports/entries/${s.id}`)).status).toBe(404);
+    for (const date of [to, addDays(to, 40)]) // Poush is closed (the lock refuses first); a later open day: the entry is "not found"
+      expect([400, 404]).toContain((await call("accountant", "POST", `/gl/journals/${s.id}/reverse`, { date, reason: "test" })).status);
+    expect((await ctx.client.query<any>(`SELECT count(*)::int AS n FROM journal_entries WHERE reverses_entry_id = ${s.id}`)).rows[0].n).toBe(0);
+    expect((await call("accountant", "GET", "/reports/ledger/S1100?" + q)).status).toBe(404);
+    const jv = await call("accountant", "POST", "/gl/journals", { entryDate: addDays(to, 40), narration: "cross-book", lines: [{ accountCode: "S1100", debit: 1 }, { accountCode: "1100", credit: 1 }] });
+    expect([jv.status, jv.body.error]).toEqual([400, "Line 1: choose an account."]); // S1100 is not in LHC's chart
+    // and the books are never added together: LHC's totals are the same as the lhc rows alone
+    const { rows: [sum] } = await ctx.client.query<any>(`SELECT sum(jl.debit)::float AS d FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id WHERE je.book = 'lhc' AND je.entry_date <= '${to}'`);
+    expect(r2(after.tb.totalDebit)).toBe(r2(sum.d));
+  });
+
   it("Magh: TDS deposited, the VAT return filed, a Poush VAT invoice cancelled; the books still agree", async () => {
     const day = addDays(POUSH.toDay, 5);
     setNow(day, "03:00");

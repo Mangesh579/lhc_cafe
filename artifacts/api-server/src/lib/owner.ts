@@ -19,6 +19,7 @@ import { reviewMonth } from "./monthClose";
 import { computeDay } from "../routes/cash";
 import { netDaily } from "../routes/opcosting";
 import { logger } from "./logger";
+import { LHC } from "./books"; // H2b slice 1: the Owner page is LHC's only
 
 export type OwnerRole = "admin" | "accountant" | "supervisor" | "head_barista";
 export const OWNER_ROLES: OwnerRole[] = ["admin", "accountant", "supervisor", "head_barista"];
@@ -71,7 +72,7 @@ async function drawerNow(day: string) {
 }
 
 async function banks(postedUpTo: string | null) {
-  const bal = await rows(sql`SELECT jl.account_code AS code, COALESCE(sum(jl.debit - jl.credit), 0) AS n FROM journal_lines jl WHERE jl.account_code IN ('1200', '1210') GROUP BY jl.account_code`);
+  const bal = await rows(sql`SELECT jl.account_code AS code, COALESCE(sum(jl.debit - jl.credit), 0) AS n FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id AND je.book = ${LHC} WHERE jl.account_code IN ('1200', '1210') GROUP BY jl.account_code`);
   const since = postedUpTo ?? "1900-01-01";
   const [i] = await rows(sql`SELECT
       (SELECT COALESCE(sum(amount), 0) FROM customer_receipts WHERE status = 'active' AND mode = 'bank' AND receipt_date > ${since}) +
@@ -168,15 +169,15 @@ async function attention(role: OwnerRole, today: string, failed: string[]): Prom
     await item("days not posted", async () => { // A1, from the ledger start to yesterday
       const yday = addDays(today, -1);
       if (s.startDate > yday) return;
-      const [np] = await rows(sql`SELECT count(*)::int AS n, min(d)::text AS first FROM generate_series(${s.startDate}::date, ${yday}::date, '1 day') d WHERE NOT EXISTS (SELECT 1 FROM posting_days p WHERE p.day = d::date)`);
+      const [np] = await rows(sql`SELECT count(*)::int AS n, min(d)::text AS first FROM generate_series(${s.startDate}::date, ${yday}::date, '1 day') d WHERE NOT EXISTS (SELECT 1 FROM posting_days p WHERE p.book = ${LHC} AND p.day = d::date)`);
       if (Number(np?.n) > 0) out.push({ code: "A1", level: Number(np.n) > 2 ? "red" : "amber", text: `${np.n} day(s) not posted, from ${String(np.first).slice(0, 10)}`, link: "/chart-of-accounts?tab=post" });
     });
     await item("posting problems", async () => { // A2
-      const [pp] = await rows(sql`SELECT count(*)::int AS n FROM posting_days WHERE day >= ${addDays(today, -7)} AND problems IS NOT NULL AND problems NOT IN ('[]', '')`);
+      const [pp] = await rows(sql`SELECT count(*)::int AS n FROM posting_days WHERE book = ${LHC} AND day >= ${addDays(today, -7)} AND problems IS NOT NULL AND problems NOT IN ('[]', '')`);
       if (Number(pp?.n) > 0) out.push({ code: "A2", level: "info", text: `${pp.n} posted day(s) this week had problems to review`, link: "/chart-of-accounts?tab=post" });
     });
     await item("month close", async () => { // A3, the last ended month (its blockers, cached)
-      const [closed] = await rows(sql`SELECT 1 AS y FROM period_closes WHERE bs_year = ${lm.year} AND bs_month = ${lm.month} AND status = 'closed' LIMIT 1`);
+      const [closed] = await rows(sql`SELECT 1 AS y FROM period_closes WHERE book = ${LHC} AND bs_year = ${lm.year} AND bs_month = ${lm.month} AND status = 'closed' LIMIT 1`);
       if (closed || last.toDay < s.startDate) return;
       const mb = await cached(slowCache, `month:${lm.year}-${lm.month}`, 600000, async () => (await reviewMonth(lm.year, lm.month)).blockers as string[]);
       out.push({ code: "A3", level: "amber", text: `${last.label} is not closed${mb.length ? `: ${mb[0]}` : " (ready to close)"}`, link: "/chart-of-accounts?tab=month" });
@@ -294,7 +295,7 @@ async function build(role: OwnerRole) {
   const failed: string[] = [];
   const part = <T>(label: string, fn: () => Promise<T>) => safely(failed, label, fn);
   const s: any = await ledgerSettings(db);
-  const [pu] = await rows(sql`SELECT max(day)::text AS d FROM posting_days`);
+  const [pu] = await rows(sql`SELECT max(day)::text AS d FROM posting_days WHERE book = ${LHC}`);
   const postedUpTo = pu?.d ? String(pu.d).slice(0, 10) : null;
   const money = MONEY.includes(role);
   const out: Record<string, unknown> = { role, asOf: now.toISOString(), day: today, dayBs: bsLabel(today) };

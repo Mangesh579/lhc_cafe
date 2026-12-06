@@ -13,6 +13,7 @@ import { tdsToDeposit } from "../lib/reports/tdsReport";
 import { ssfToDeposit } from "../lib/payroll";
 import { paisa } from "../lib/reportFormat";
 import { vatReturn, filedReturns } from "../lib/reports/vatReturn";
+import { LHC } from "../lib/books";
 
 const router = Router();
 const TAX_ROLES = ["admin", "accountant"];
@@ -37,7 +38,7 @@ router.get("/tax-payments/suggest", authenticate, async (req: AuthRequest, res: 
 // 5f: what a VAT filing for a BS month would be: the return's summary and whether it can be filed now
 async function vatFilingFor(y: number, m: number) {
   const r = await vatReturn(y, m);
-  const [closed] = await db.select().from(periodClosesTable).where(and(eq(periodClosesTable.bsYear, y), eq(periodClosesTable.bsMonth, m), eq(periodClosesTable.status, "closed")));
+  const [closed] = await db.select().from(periodClosesTable).where(and(eq(periodClosesTable.book, LHC), eq(periodClosesTable.bsYear, y), eq(periodClosesTable.bsMonth, m), eq(periodClosesTable.status, "closed")));
   const refusals: string[] = [];
   if (!r.vatMonth) refusals.push(`VAT was not in force in ${r.label}.`);
   if (r.filed) refusals.push(`${r.label} is already filed (${r.filed.voucherNo}).`);

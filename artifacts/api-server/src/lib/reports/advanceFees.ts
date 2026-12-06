@@ -8,6 +8,7 @@ import { ledgerSettings } from "../ledger";
 import { postedInfo } from "./periods";
 import { paisa } from "../reportFormat";
 import { bsLabel } from "../fiscal";
+import { LHC } from "../books"; // H2b slice 1: LHC's figures only
 
 const rows = async (q: SQL): Promise<any[]> => ((await db.execute(q)) as any).rows;
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
@@ -23,7 +24,7 @@ export async function advanceCourseFees(at: string) {
     return { ...r, daysGiven: d.given, days: d.total, billed: r.net, credited, earned, toEarn: paisa(Math.max(0, r.net - credited2350 - earned)) };
   });
   const totals = { billed: paisa(list.reduce((t, r) => t + r.billed, 0)), credited: paisa(list.reduce((t, r) => t + r.credited, 0)), earned: paisa(list.reduce((t, r) => t + r.earned, 0)), toEarn: paisa(list.reduce((t, r) => t + r.toEarn, 0)) };
-  const [g] = await rows(sql`SELECT COALESCE(sum(jl.credit - jl.debit), 0) AS n FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id WHERE jl.account_code = '2350' AND je.entry_date <= ${at}`);
+  const [g] = await rows(sql`SELECT COALESCE(sum(jl.credit - jl.debit), 0) AS n FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id WHERE je.book = ${LHC} AND jl.account_code = '2350' AND je.entry_date <= ${at}`);
   const ledger = paisa(num(g?.n));
   const posted = await postedInfo(at, at);
   return {

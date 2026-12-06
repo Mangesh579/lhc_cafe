@@ -6,6 +6,7 @@ import { db } from "@workspace/db";
 import { sql, type SQL } from "drizzle-orm";
 import { bsLabel } from "../fiscal";
 import { paisa } from "../reportFormat";
+import { LHC } from "../books"; // H2b slice 1: LHC's figures only
 
 const rows = async (q: SQL): Promise<any[]> => ((await db.execute(q)) as any).rows;
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
@@ -131,9 +132,9 @@ export async function auditTrail(from: string, to: string, opts: { user?: string
     sql`SELECT p.created_at, p.created_by, 'supplier payment', p.voucher_no, 'Rs ' || p.amount FROM supplier_payments p`,
     sql`SELECT p.voided_at, p.voided_by, 'supplier payment voided', p.voucher_no, p.void_reason FROM supplier_payments p WHERE p.voided_at IS NOT NULL`,
     sql`SELECT ${u(sql`e.voided_at`)}, e.voided_by, 'expense voided', COALESCE(e.voucher_no, e.bill_number, 'Expense #' || e.id), e.void_reason FROM expenses e WHERE e.voided_at IS NOT NULL`,
-    sql`SELECT ${u(sql`r.reopened_at`)}, r.reopened_by, 'posted day reopened', r.day::text, r.reason FROM day_reopens r`,
-    sql`SELECT ${u(sql`p.closed_at`)}, p.closed_by, 'month closed', p.bs_year || '-' || lpad(p.bs_month::text, 2, '0'), p.note FROM period_closes p WHERE p.closed_at IS NOT NULL`,
-    sql`SELECT ${u(sql`p.reopened_at`)}, p.reopened_by, 'month reopened', p.bs_year || '-' || lpad(p.bs_month::text, 2, '0'), p.reopen_reason FROM period_closes p WHERE p.reopened_at IS NOT NULL`,
+    sql`SELECT ${u(sql`r.reopened_at`)}, r.reopened_by, 'posted day reopened', r.day::text, r.reason FROM day_reopens r WHERE r.book = ${LHC}`,
+    sql`SELECT ${u(sql`p.closed_at`)}, p.closed_by, 'month closed', p.bs_year || '-' || lpad(p.bs_month::text, 2, '0'), p.note FROM period_closes p WHERE p.book = ${LHC} AND p.closed_at IS NOT NULL`,
+    sql`SELECT ${u(sql`p.reopened_at`)}, p.reopened_by, 'month reopened', p.bs_year || '-' || lpad(p.bs_month::text, 2, '0'), p.reopen_reason FROM period_closes p WHERE p.book = ${LHC} AND p.reopened_at IS NOT NULL`,
     sql`SELECT ${u(sql`d.closed_at`)}, d.closed_by, 'cash drawer closed', d.day::text, 'difference Rs ' || COALESCE(d.difference::text, '0') FROM cash_days d WHERE d.closed_at IS NOT NULL`,
   ];
   const union = sql.join(parts.map(p => sql`(${p})`), sql` UNION ALL `);

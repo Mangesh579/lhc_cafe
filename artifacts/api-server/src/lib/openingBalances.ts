@@ -2,19 +2,20 @@
 // confirms it. Receivables, payables, inventory and cash are filled from the app's own figures; banks, equipment and anything
 // else are typed; 3050 Opening balance equity balances the entry. Confirming posts one opening journal entry on the start date.
 import { openingBalanceLinesTable, openingBalanceLogTable, ledgerSettingsTable, accountsTable, loyaltyCustomersTable, suppliersTable, cashDaysTable, inventoryItemsTable, purchaseBillsTable } from "@workspace/db";
-import { eq, desc, asc, sql, type SQL } from "drizzle-orm";
+import { and, eq, desc, asc, sql, type SQL } from "drizzle-orm";
 import { dayRangeUtc, nepalDay } from "./ledgerData";
 import { checkEntryLines, openingBalancer, RECEIVABLE, PAYABLE, OPENING_EQUITY } from "./glRules";
 import { ledgerSettings, accountMap, postEntry, LedgerError } from "./ledger";
 import { customerBalances } from "./receivables";
 import { loadBills, advancesBySupplier } from "./payables";
 import { round2 } from "./payments";
+import { LHC } from "./books"; // H2b slice 1: LHC's opening balances (Sulimha's come with slice 2)
 
 type Db = any;
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
 
 async function log(tx: Db, action: string, details: string, user: string) {
-  await tx.insert(openingBalanceLogTable).values({ action, details, changedBy: user });
+  await tx.insert(openingBalanceLogTable).values({ book: LHC, action, details, changedBy: user });
 }
 
 async function mustBeDraft(tx: Db) {
@@ -27,13 +28,13 @@ export async function openingDraft(ex: Db) {
   const s = await ledgerSettings(ex);
   const lines = await ex.select({ l: openingBalanceLinesTable, accountName: accountsTable.name, customerName: loyaltyCustomersTable.name, supplierName: suppliersTable.name })
     .from(openingBalanceLinesTable)
-    .leftJoin(accountsTable, eq(accountsTable.code, openingBalanceLinesTable.accountCode))
+    .leftJoin(accountsTable, and(eq(accountsTable.book, LHC), eq(accountsTable.code, openingBalanceLinesTable.accountCode)))
     .leftJoin(loyaltyCustomersTable, eq(loyaltyCustomersTable.id, openingBalanceLinesTable.customerId))
     .leftJoin(suppliersTable, eq(suppliersTable.id, openingBalanceLinesTable.supplierId))
-    .orderBy(asc(openingBalanceLinesTable.accountCode), asc(openingBalanceLinesTable.id));
+    .where(eq(openingBalanceLinesTable.book, LHC)).orderBy(asc(openingBalanceLinesTable.accountCode), asc(openingBalanceLinesTable.id));
   const rows = lines.map((r: any) => ({ ...r.l, debit: num(r.l.debit), credit: num(r.l.credit), accountName: r.accountName, customerName: r.customerName, supplierName: r.supplierName }));
   const balancer = openingBalancer(rows);
-  const logRows = await ex.select().from(openingBalanceLogTable).orderBy(desc(openingBalanceLogTable.id)).limit(100);
+  const logRows = await ex.select().from(openingBalanceLogTable).where(eq(openingBalanceLogTable.book, LHC)).orderBy(desc(openingBalanceLogTable.id)).limit(100);
   const lateFill = s.openingStatus === "draft" ? await lateFillWarning(ex, s.startDate, rows) : null;
   return {
     lateFill,
@@ -62,7 +63,7 @@ export async function lateFillWarning(ex: Db, startDate: string, rows: { source:
 // balance (bills less advances), and stock x cost per unit by department. Replaces the earlier "system" lines only.
 export async function fillFromSystem(tx: Db, user: string) {
   await mustBeDraft(tx);
-  await tx.delete(openingBalanceLinesTable).where(eq(openingBalanceLinesTable.source, "system"));
+  await tx.delete(openingBalanceLinesTable).where(and(eq(openingBalanceLinesTable.book, LHC), eq(openingBalanceLinesTable.source, "system")));
   const lines: { accountCode: string; customerId?: number; supplierId?: number; debit: number; credit: number; memo: string }[] = [];
   const side = (v: number) => (v >= 0 ? { debit: round2(v), credit: 0 } : { debit: 0, credit: round2(-v) });
 
@@ -91,7 +92,7 @@ export async function fillFromSystem(tx: Db, user: string) {
   if (stock.kitchen >= 0.005) lines.push({ accountCode: "1400", debit: round2(stock.kitchen), credit: 0, memo: `Stock x cost per unit, kitchen${note}` });
   if (stock.drink >= 0.005) lines.push({ accountCode: "1410", debit: round2(stock.drink), credit: 0, memo: `Stock x cost per unit, drinks${note}` });
 
-  for (const l of lines) await tx.insert(openingBalanceLinesTable).values({ accountCode: l.accountCode, customerId: l.customerId ?? null, supplierId: l.supplierId ?? null, debit: String(l.debit), credit: String(l.credit), source: "system", memo: l.memo, updatedBy: user });
+  for (const l of lines) await tx.insert(openingBalanceLinesTable).values({ book: LHC, accountCode: l.accountCode, customerId: l.customerId ?? null, supplierId: l.supplierId ?? null, debit: String(l.debit), credit: String(l.credit), source: "system", memo: l.memo, updatedBy: user });
   await log(tx, "filled", `Filled ${lines.length} line(s) from the app's figures (cash, receivables, payables, stock)`, user);
   return lines.length;
 }
@@ -105,35 +106,35 @@ export async function saveLine(tx: Db, id: number | null, raw: any, user: string
   const l = v.lines[0];
   const values = { accountCode: l.accountCode, customerId: l.customerId, supplierId: l.supplierId, debit: String(l.debit), credit: String(l.credit), memo: l.memo, updatedBy: user, updatedAt: new Date() };
   if (id) {
-    const [old] = await tx.select().from(openingBalanceLinesTable).where(eq(openingBalanceLinesTable.id, id));
+    const [old] = await tx.select().from(openingBalanceLinesTable).where(and(eq(openingBalanceLinesTable.book, LHC), eq(openingBalanceLinesTable.id, id)));
     if (!old) throw new LedgerError(404, "Line not found.");
-    await tx.update(openingBalanceLinesTable).set(values).where(eq(openingBalanceLinesTable.id, id));
+    await tx.update(openingBalanceLinesTable).set(values).where(and(eq(openingBalanceLinesTable.book, LHC), eq(openingBalanceLinesTable.id, id)));
     await log(tx, "changed", `${old.accountCode} Dr ${num(old.debit).toFixed(2)} Cr ${num(old.credit).toFixed(2)} -> ${l.accountCode} Dr ${l.debit.toFixed(2)} Cr ${l.credit.toFixed(2)}${l.memo ? ` (${l.memo})` : ""}`, user);
     return id;
   }
-  const [row] = await tx.insert(openingBalanceLinesTable).values({ ...values, source: "typed" }).returning();
+  const [row] = await tx.insert(openingBalanceLinesTable).values({ ...values, book: LHC, source: "typed" }).returning();
   await log(tx, "added", `${l.accountCode} Dr ${l.debit.toFixed(2)} Cr ${l.credit.toFixed(2)}${l.memo ? ` (${l.memo})` : ""}`, user);
   return row.id;
 }
 
 export async function removeLine(tx: Db, id: number, user: string) {
   await mustBeDraft(tx);
-  const [old] = await tx.select().from(openingBalanceLinesTable).where(eq(openingBalanceLinesTable.id, id));
+  const [old] = await tx.select().from(openingBalanceLinesTable).where(and(eq(openingBalanceLinesTable.book, LHC), eq(openingBalanceLinesTable.id, id)));
   if (!old) throw new LedgerError(404, "Line not found.");
-  await tx.delete(openingBalanceLinesTable).where(eq(openingBalanceLinesTable.id, id));
+  await tx.delete(openingBalanceLinesTable).where(and(eq(openingBalanceLinesTable.book, LHC), eq(openingBalanceLinesTable.id, id)));
   await log(tx, "removed", `${old.accountCode} Dr ${num(old.debit).toFixed(2)} Cr ${num(old.credit).toFixed(2)}${old.memo ? ` (${old.memo})` : ""}`, user);
 }
 
 // The owner confirms: one opening entry on the start date (3050 balances it); the draft becomes read-only
 export async function confirmOpening(tx: Db, user: string) {
   const s = await mustBeDraft(tx);
-  const rows = await tx.select().from(openingBalanceLinesTable).orderBy(asc(openingBalanceLinesTable.accountCode), asc(openingBalanceLinesTable.id));
+  const rows = await tx.select().from(openingBalanceLinesTable).where(eq(openingBalanceLinesTable.book, LHC)).orderBy(asc(openingBalanceLinesTable.accountCode), asc(openingBalanceLinesTable.id));
   if (!rows.length) throw new LedgerError(400, "There are no opening balances to confirm. Fill them from the app or type them first.");
   const lines: any[] = rows.map((r: any) => ({ accountCode: r.accountCode, customerId: r.customerId, supplierId: r.supplierId, debit: num(r.debit), credit: num(r.credit), memo: r.memo }));
   const b = openingBalancer(lines);
   if (b) lines.push({ ...b, memo: "Difference to opening balance equity" });
   const entry = await postEntry(tx, { entryDate: s.startDate, voucherType: "OPEN", narration: `Opening balances at ${s.startDate}`, kind: "opening", sourceType: "opening", sourceId: 1, lines, user });
-  await tx.update(ledgerSettingsTable).set({ openingStatus: "confirmed", openingEntryId: entry.id, openingConfirmedBy: user, openingConfirmedAt: new Date(), updatedBy: user, updatedAt: new Date() }).where(eq(ledgerSettingsTable.id, 1));
+  await tx.update(ledgerSettingsTable).set({ openingStatus: "confirmed", openingEntryId: entry.id, openingConfirmedBy: user, openingConfirmedAt: new Date(), updatedBy: user, updatedAt: new Date() }).where(eq(ledgerSettingsTable.book, LHC));
   await log(tx, "confirmed", `Confirmed and posted as ${entry.entryNo}`, user);
   return entry;
 }

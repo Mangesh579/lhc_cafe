@@ -9,6 +9,7 @@ import { bsMonthRange, bsLabel, adOfBs, bsYearMonthOf } from "../fiscal";
 import { paisa } from "../reportFormat";
 import { postedInfo } from "./periods";
 import { ledgerSettings } from "../ledger";
+import { LHC } from "../books"; // H2b slice 1: LHC's figures only
 
 const rows = async (q: SQL): Promise<any[]> => ((await db.execute(q)) as any).rows;
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
@@ -149,9 +150,9 @@ export async function vatReturn(year: number, month: number) {
   const posted = await postedInfo(range.fromDay, range.toDay);
   const upTo = posted.postedUpTo && posted.postedUpTo < range.toDay ? posted.postedUpTo : range.toDay;
   const mv = async (code: string) => num((await rows(sql`SELECT COALESCE(sum(jl.debit - jl.credit), 0) AS n FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id
-    WHERE jl.account_code = ${code} AND je.entry_date BETWEEN ${range.fromDay} AND ${range.toDay} AND COALESCE(je.source_type, '') <> 'tax_payment'`))[0]?.n);
+    WHERE je.book = ${LHC} AND jl.account_code = ${code} AND je.entry_date BETWEEN ${range.fromDay} AND ${range.toDay} AND COALESCE(je.source_type, '') <> 'tax_payment'`))[0]?.n);
   const bal = async (code: string) => num((await rows(sql`SELECT COALESCE(sum(jl.debit - jl.credit), 0) AS n FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id
-    WHERE jl.account_code = ${code} AND je.entry_date <= ${range.toDay}`))[0]?.n);
+    WHERE je.book = ${LHC} AND jl.account_code = ${code} AND je.entry_date <= ${range.toDay}`))[0]?.n);
   const ledgerOutput = paisa(-(await mv("2200"))), ledgerInput = paisa(await mv("1450"));
   const docsOutput = posted.postedUpTo ? sumVat(sales, upTo) : 0, docsInput = posted.postedUpTo ? sumVat(purchases, upTo) : 0;
   const ny = month === 12 ? year + 1 : year, nm = month === 12 ? 1 : month + 1;

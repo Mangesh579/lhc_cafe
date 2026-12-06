@@ -28,6 +28,7 @@ import { mirrorLines } from "./glRules";
 import { bsLabel } from "./fiscal";
 
 import { lockOnDay } from "./periodLock";
+import { LHC } from "./books"; // H2b slice 1: this file posts LHC's documents only
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
 type SourceType = "order" | "credit_note" | "receipt" | "settlement" | "purchase_bill" | "supplier_payment" | "debit_note" | "expense" | "cash_movement" | "cash_close" | "consumption" | "stock_adjustment" | "tax_payment" | "fee_invoice" | "fee_recognition" | "fee_credit_note" | "fee_refund" | "payroll_run" | "salary_payment" | "staff_advance";
 const keyDay = (k: number) => `${String(k).slice(0, 4)}-${String(k).slice(4, 6)}-${String(k).slice(6, 8)}`;
@@ -259,10 +260,10 @@ async function consumptionFor(day: string, reissued: Set<number>): Promise<Built
 
 // In-force posted entries (kind post, not reversed) with their lines, by source
 async function inForceEntries(beforeDay: string) {
-  const entries = await db.select().from(journalEntriesTable).where(and(eq(journalEntriesTable.kind, "post"), lt(journalEntriesTable.entryDate, beforeDay),
-    sql`NOT EXISTS (SELECT 1 FROM journal_entries r WHERE r.reverses_entry_id = ${journalEntriesTable.id})`));
+  const entries = await db.select().from(journalEntriesTable).where(and(eq(journalEntriesTable.book, LHC), eq(journalEntriesTable.kind, "post"), lt(journalEntriesTable.entryDate, beforeDay),
+    sql`NOT EXISTS (SELECT 1 FROM journal_entries r WHERE r.reverses_entry_id = ${journalEntriesTable.id})`)); // book: the reversal of an LHC entry is LHC's
   const ids = entries.map(e => e.id);
-  const lines = ids.length ? await db.select().from(journalLinesTable).where(inArray(journalLinesTable.entryId, ids)) : [];
+  const lines = ids.length ? await db.select().from(journalLinesTable).where(inArray(journalLinesTable.entryId, ids)) : []; // book: of the LHC entries above
   const byEntry = new Map<number, Line[]>();
   for (const l of lines) byEntry.set(l.entryId, [...(byEntry.get(l.entryId) ?? []), { accountCode: l.accountCode, debit: num(l.debit), credit: num(l.credit), customerId: l.customerId, supplierId: l.supplierId, employeeId: l.employeeId, memo: l.memo }]);
   const map = new Map<string, { id: number; entryNo: string; lines: Line[] }>();
@@ -296,8 +297,8 @@ async function docs3c(fromDay: string, toDay: string, onlyUnposted: boolean) {
   for (const m of await movementSources(and(eq(cashMovementsTable.status, "active"), gte(cashMovementsTable.day, fromDay), lte(cashMovementsTable.day, toDay), ne("cash_movement", cashMovementsTable.id)))) out.push({ type: "cash_movement", ...m });
   // the drawer close only: a reversed entry does not count (a drawer reopened and closed again must post its new difference)
   const closeKey = sql`to_char(${cashDaysTable.day}, 'YYYYMMDD')::int`;
-  const noCloseInForce = onlyUnposted ? sql`NOT EXISTS (SELECT 1 FROM journal_entries je WHERE je.source_type = 'cash_close' AND je.source_id = ${closeKey} AND je.kind = 'post'
-    AND NOT EXISTS (SELECT 1 FROM journal_entries r WHERE r.reverses_entry_id = je.id))` : sql`true`;
+  const noCloseInForce = onlyUnposted ? sql`NOT EXISTS (SELECT 1 FROM journal_entries je WHERE je.book = ${LHC} AND je.source_type = 'cash_close' AND je.source_id = ${closeKey} AND je.kind = 'post'
+    AND NOT EXISTS (SELECT 1 FROM journal_entries r WHERE r.book = je.book AND r.reverses_entry_id = je.id))` : sql`true`;
   for (const c of await closeSources(and(eq(cashDaysTable.status, "closed"), gte(cashDaysTable.day, fromDay), lte(cashDaysTable.day, toDay), noCloseInForce))) out.push({ type: "cash_close", ...c });
   for (const t of await taxPaymentSources(and(eq(taxPaymentsTable.status, "active"), gte(taxPaymentsTable.paymentDate, fromDay), lte(taxPaymentsTable.paymentDate, toDay), ne("tax_payment", taxPaymentsTable.id)))) out.push({ type: "tax_payment", ...t });
   for (const f of await feeInvoiceSources(and(eq(feeInvoicesTable.status, "active"), gte(feeInvoicesTable.invoiceDate, fromDay), lte(feeInvoicesTable.invoiceDate, toDay), ne("fee_invoice", feeInvoicesTable.id)))) out.push({ type: "fee_invoice", ...f });
@@ -313,7 +314,7 @@ async function docs3c(fromDay: string, toDay: string, onlyUnposted: boolean) {
 // Sources dated in [fromDay, toDay] that have no journal entry at all (2026-11-27: the database finds them, instead of
 // re-reading every source since the start date). A source with any entry is either in force (checked as a late change)
 // or was reversed because it was cancelled or voided, which cannot be undone, so it never needs posting again.
-const noEntry = (type: string, id: any) => sql`NOT EXISTS (SELECT 1 FROM journal_entries je WHERE je.source_type = ${type} AND je.source_id = ${id})`;
+const noEntry = (type: string, id: any) => sql`NOT EXISTS (SELECT 1 FROM journal_entries je WHERE je.book = ${LHC} AND je.source_type = ${type} AND je.source_id = ${id})`;
 const paidAtSql = sql`COALESCE(${ordersTable.paidAt} AT TIME ZONE 'UTC', ${ordersTable.backdatedAt} AT TIME ZONE 'UTC', ${ordersTable.createdAt})`;
 async function unpostedSourcesBetween(fromDay: string, toDay: string, opts: { vatEnabled: boolean; reissued: Set<number> }) {
   const orders = await db.select().from(ordersTable).where(and(eq(ordersTable.paymentStatus, "paid"), eq(ordersTable.isNc, false),
@@ -361,7 +362,7 @@ async function currentOf(keys: { type: string; id: number }[], opts: { vatEnable
 async function ledgerNet(accounts: string[], toDay: string, byCustomer = false, bySupplier = false) {
   const rows = await db.select({ code: journalLinesTable.accountCode, cust: journalLinesTable.customerId, sup: journalLinesTable.supplierId, d: sql<string>`SUM(${journalLinesTable.debit})`, c: sql<string>`SUM(${journalLinesTable.credit})` })
     .from(journalLinesTable).innerJoin(journalEntriesTable, eq(journalEntriesTable.id, journalLinesTable.entryId))
-    .where(and(inArray(journalLinesTable.accountCode, accounts), lte(journalEntriesTable.entryDate, toDay)))
+    .where(and(eq(journalEntriesTable.book, LHC), inArray(journalLinesTable.accountCode, accounts), lte(journalEntriesTable.entryDate, toDay)))
     .groupBy(journalLinesTable.accountCode, journalLinesTable.customerId, journalLinesTable.supplierId);
   const m = new Map<string, number>();
   for (const r of rows) { const k = byCustomer ? `${r.code}:${r.cust ?? ""}` : bySupplier ? `${r.code}:${r.sup ?? ""}` : r.code; m.set(k, round2((m.get(k) ?? 0) + num(r.d) - num(r.c))); }
@@ -418,10 +419,10 @@ async function machinesAsOf(day: string) {
 export async function reviewDay(day: string, opts_: { preview?: boolean } = {}) {
   const settings = await ledgerSettings(db);
   const today = nepalDay(new Date());
-  const [posted] = await db.select().from(postingDaysTable).where(eq(postingDaysTable.day, day));
+  const [posted] = await db.select().from(postingDaysTable).where(and(eq(postingDaysTable.book, LHC), eq(postingDaysTable.day, day)));
   const base = { day, dayBs: bsLabel(day), startDate: settings.startDate };
   if (posted && !opts_.preview) {
-    const entries = await db.select().from(journalEntriesTable).where(eq(journalEntriesTable.entryDate, day)).orderBy(asc(journalEntriesTable.id));
+    const entries = await db.select().from(journalEntriesTable).where(and(eq(journalEntriesTable.book, LHC), eq(journalEntriesTable.entryDate, day))).orderBy(asc(journalEntriesTable.id));
     return { ...base, status: "posted" as const, postedBy: posted.postedBy, postedAt: posted.postedAt, note: posted.note, entries: entries.map(e => ({ id: e.id, entryNo: e.entryNo, voucherType: e.voucherType, narration: e.narration, kind: e.kind, sourceRef: e.sourceRef, revision: e.revision })),
       totals: posted.totals ? JSON.parse(posted.totals) : [], acknowledged: posted.problems ? JSON.parse(posted.problems) : [], canPost: false, blockers: [], problems: [], late: [], reconciliation: [] };
   }
@@ -435,7 +436,7 @@ export async function reviewDay(day: string, opts_: { preview?: boolean } = {}) 
   { const bm = bsYearMonthOf(day);
     if (bsMonthRange(bm.year, bm.month).toDay === day) { const ps = await payrollStatus(bm.year, bm.month); if (!ps.done) blockers.push(`The payroll for ${ps.label} is not approved yet (Payroll page). Approve it, or mark the month "no payroll".`); } }
   if (day > settings.startDate) {
-    const [prev] = await db.select().from(postingDaysTable).where(eq(postingDaysTable.day, addDays(day, -1)));
+    const [prev] = await db.select().from(postingDaysTable).where(and(eq(postingDaysTable.book, LHC), eq(postingDaysTable.day, addDays(day, -1))));
     if (!prev) blockers.push(`Days post in date order: post ${addDays(day, -1)} first.`);
   }
   const opts = { vatEnabled: !!(settings as any).vatEnabled, reissued: await reissuedOrderIds() };
@@ -570,7 +571,7 @@ export async function postDay(day: string, note: string | null, user: string) {
   const count = r.entries.length + late.reduce((n, l) => n + (l.action === "repost" ? 2 : 1), 0);
   await db.transaction(async (tx) => {
     // the day row first: its primary key stops a second, parallel posting of the same day
-    await tx.insert(postingDaysTable).values({ day, status: "posted", entries: count, totals: JSON.stringify(r.totals), problems: JSON.stringify(acks), note: note_ || null, postedBy: user });
+    await tx.insert(postingDaysTable).values({ book: LHC, day, status: "posted", entries: count, totals: JSON.stringify(r.totals), problems: JSON.stringify(acks), note: note_ || null, postedBy: user });
     for (const l of late) {
       if (l.action !== "add") await reverseEntry(tx, l.entryId!, day, `${l.entryNo}: ${l.reason}`, user);
       if (l.draft) await postEntry(tx, { entryDate: day, voucherType: l.draft.voucherType, narration: `${l.draft.narration} (${l.action === "repost" ? "corrected" : "late"}: ${l.reason})`, kind: "post", sourceType: l.draft.sourceType, sourceId: l.draft.sourceId, sourceRef: l.draft.sourceRef, lines: l.draft.lines, user });
@@ -584,9 +585,9 @@ export async function postDay(day: string, note: string | null, user: string) {
 export async function listDays() {
   const settings = await ledgerSettings(db);
   const today = nepalDay(new Date());
-  const posted = await db.select().from(postingDaysTable).orderBy(asc(postingDaysTable.day));
+  const posted = await db.select().from(postingDaysTable).where(eq(postingDaysTable.book, LHC)).orderBy(asc(postingDaysTable.day));
   const map = new Map(posted.map(p => [p.day, p]));
-  const closes = (await db.select().from(periodClosesTable).where(eq(periodClosesTable.status, "closed")));
+  const closes = (await db.select().from(periodClosesTable).where(and(eq(periodClosesTable.book, LHC), eq(periodClosesTable.status, "closed"))));
   const days: { day: string; dayBs: string; status: string; entries: number; postedBy: string | null; next: boolean; locked: boolean; lockOn: string | null; monthClosed: boolean; reopenedOn: string | null }[] = [];
   let next = true;
   for (let d = settings.startDate; d < today && days.length < 400; d = addDays(d, 1)) {

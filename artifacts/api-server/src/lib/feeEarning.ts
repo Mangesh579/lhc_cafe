@@ -8,6 +8,7 @@ import { db } from "@workspace/db";
 import { sql, type SQL } from "drizzle-orm";
 import { bsMonthRange, bsYearMonthOf } from "./fiscal";
 import { round2 } from "./payments";
+import { LHC } from "./books"; // H2b slice 1: LHC's figures only
 
 const rows = async (q: SQL, ex: any = db): Promise<any[]> => ((await ex.execute(q)) as any).rows; // ex: a transaction (PGlite has one connection)
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
@@ -111,7 +112,7 @@ export async function lastEarningDay(day: string, ex: any = db): Promise<string 
 // What fee_recognition has credited to 4100 (credits less debits) on days before `day`
 export async function earnedBefore(day: string): Promise<number> {
   const [x] = await rows(sql`SELECT COALESCE(sum(jl.credit - jl.debit), 0) AS n FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id
-    WHERE jl.account_code = '4100' AND je.source_type = 'fee_recognition' AND je.entry_date < ${day}`);
+    WHERE je.book = ${LHC} AND jl.account_code = '4100' AND je.source_type = 'fee_recognition' AND je.entry_date < ${day}`);
   return round2(num(x?.n));
 }
 

@@ -25,7 +25,8 @@ export async function billedCounts(ex: any, customerId: number) {
     orders: await one(sql`SELECT count(*)::int AS n FROM orders WHERE loyalty_customer_id = ${customerId}`),
     receipts: await one(sql`SELECT count(*)::int AS n FROM customer_receipts WHERE customer_id = ${customerId}`),
     creditNotes: await one(sql`SELECT count(*)::int AS n FROM credit_notes WHERE customer_id = ${customerId}`),
-    journalLines: await one(sql`SELECT count(*)::int AS n FROM journal_lines WHERE customer_id = ${customerId}`),
+    journalLines: await one(sql`SELECT count(*)::int AS n FROM journal_lines WHERE customer_id = ${customerId} -- book: both books (billed by either business is billed)
+`),
     feeInvoices: await one(sql`SELECT count(*)::int AS n FROM fee_invoices WHERE customer_id = ${customerId}`),
     admissions: await one(sql`SELECT count(*)::int AS n FROM enrolments WHERE customer_id = ${customerId} OR bill_to_id = ${customerId}`),
   };
@@ -42,7 +43,7 @@ export async function billedCountsMany(ex: any, customerIds: number[]): Promise<
       SELECT loyalty_customer_id AS cid, 'orders' AS kind FROM orders WHERE loyalty_customer_id IN (${list})
       UNION ALL SELECT customer_id, 'receipts' FROM customer_receipts WHERE customer_id IN (${list})
       UNION ALL SELECT customer_id, 'creditNotes' FROM credit_notes WHERE customer_id IN (${list})
-      UNION ALL SELECT customer_id, 'journalLines' FROM journal_lines WHERE customer_id IN (${list})
+      UNION ALL SELECT customer_id, 'journalLines' FROM journal_lines WHERE customer_id IN (${list}) -- book: both books, as above
       UNION ALL SELECT customer_id, 'feeInvoices' FROM fee_invoices WHERE customer_id IN (${list})
       UNION ALL SELECT customer_id, 'admissions' FROM enrolments WHERE customer_id IN (${list})
       UNION ALL SELECT bill_to_id, 'admissions' FROM enrolments WHERE bill_to_id IN (${list}) AND bill_to_id <> customer_id

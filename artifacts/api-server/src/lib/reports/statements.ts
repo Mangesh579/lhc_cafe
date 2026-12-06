@@ -10,17 +10,18 @@ import { receivablesAsOf, payablesAsOf } from "../glPosting";
 import { buildProfitLoss, buildBalanceSheet, keyRatios, changeOf, PL_COLUMNS, BS_COLUMNS, type Sums, type Account, type Row } from "../reportLayout";
 import { type Period, previousPeriod, lastYearPeriod, ytdPeriod, fyStartOf, fyRange, fyOf, postedInfo } from "./periods";
 import { generalLedger, subLedger } from "./books";
+import { LHC } from "../books"; // H2b slice 1: LHC's statements (its own layout, lib/reportLayout.ts); Sulimha's come with Hotel > Accounts
 
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
 const rows = async (q: SQL): Promise<any[]> => ((await db.execute(q)) as any).rows;
 
 export async function accounts(): Promise<Account[]> {
-  return (await rows(sql`SELECT code, name, type, active, is_header FROM accounts ORDER BY sort_order, code`)).map(a => ({ code: a.code, name: a.name, type: a.type, active: !!a.active, isHeader: !!a.is_header }));
+  return (await rows(sql`SELECT code, name, type, active, is_header FROM accounts WHERE book = ${LHC} ORDER BY sort_order, code`)).map(a => ({ code: a.code, name: a.name, type: a.type, active: !!a.active, isHeader: !!a.is_header }));
 }
 // Debit and credit per account for entries dated in [from, to] (from null: since the beginning); openingOnly: the opening entry
 async function sums(from: string | null, to: string, openingOnly = false): Promise<Sums> {
   const r = await rows(sql`SELECT jl.account_code AS code, COALESCE(sum(jl.debit),0) AS d, COALESCE(sum(jl.credit),0) AS c FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id
-    WHERE je.entry_date <= ${to}${from ? sql` AND je.entry_date >= ${from}` : sql``}${openingOnly ? sql` AND je.kind = 'opening'` : sql``} GROUP BY jl.account_code`);
+    WHERE je.book = ${LHC} AND je.entry_date <= ${to}${from ? sql` AND je.entry_date >= ${from}` : sql``}${openingOnly ? sql` AND je.kind = 'opening'` : sql``} GROUP BY jl.account_code`);
   return new Map(r.map(x => [x.code, { debit: num(x.d), credit: num(x.c) }]));
 }
 export async function reportSettings() {
@@ -30,7 +31,7 @@ export async function reportSettings() {
 // The Trial Balance's income less expenses for a period: the P&L's net profit must equal it
 async function tbProfit(from: string, to: string) {
   const [r] = await rows(sql`SELECT COALESCE(sum(jl.credit - jl.debit),0) AS p FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id JOIN accounts a ON a.code = jl.account_code
-    WHERE a.type IN ('income','expense') AND je.entry_date BETWEEN ${from} AND ${to}`);
+    WHERE je.book = ${LHC} AND a.type IN ('income','expense') AND je.entry_date BETWEEN ${from} AND ${to}`);
   return round2(num(r?.p));
 }
 const pct = (a: number, b: number) => (b ? round2((a / b) * 100) : null);
@@ -71,7 +72,7 @@ export async function profitLoss(p: Period, compare: boolean) {
 async function partyNets(code: "1300" | "2100", to: string, openingOnly = false) {
   const col = code === "1300" ? sql`jl.customer_id` : sql`jl.supplier_id`;
   const r = await rows(sql`SELECT ${col} AS party, COALESCE(sum(jl.debit - jl.credit),0) AS n FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id
-    WHERE jl.account_code = ${code} AND je.entry_date <= ${to}${openingOnly ? sql` AND je.kind = 'opening'` : sql``} GROUP BY ${col}`);
+    WHERE je.book = ${LHC} AND jl.account_code = ${code} AND je.entry_date <= ${to}${openingOnly ? sql` AND je.kind = 'opening'` : sql``} GROUP BY ${col}`);
   return r.map(x => round2(num(x.n)));
 }
 async function profitBetween(from: string | null, to: string, accs: Account[], openingOnly = false) {
@@ -147,7 +148,7 @@ async function agreement(code: "1300" | "2100", partyId: number, to: string, clo
   const at = posted.postedUpTo && posted.postedUpTo < to ? posted.postedUpTo : to;
   if (!posted.postedUpTo) return { at: null, agrees: null, operational: null, ledger: null, note: "No day is posted yet." };
   const col = code === "1300" ? sql`jl.customer_id` : sql`jl.supplier_id`;
-  const [l] = await rows(sql`SELECT COALESCE(sum(jl.debit - jl.credit),0) AS n FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id WHERE jl.account_code = ${code} AND ${col} = ${partyId} AND je.entry_date <= ${at}`);
+  const [l] = await rows(sql`SELECT COALESCE(sum(jl.debit - jl.credit),0) AS n FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id WHERE je.book = ${LHC} AND jl.account_code = ${code} AND ${col} = ${partyId} AND je.entry_date <= ${at}`);
   const ledger = round2(code === "1300" ? num(l?.n) : -num(l?.n));
   const operational = round2((code === "1300" ? (await receivablesAsOf(at)).get(partyId) : (await payablesAsOf(at)).get(partyId)) ?? 0);
   void closing;

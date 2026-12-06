@@ -6,6 +6,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { bsMonthRange, bsLabel, adOfBs } from "../fiscal";
 import { paisa } from "../reportFormat";
 import { postedInfo } from "./periods";
+import { LHC } from "../books"; // H2b slice 1: LHC's figures only
 
 const rows = async (q: SQL): Promise<any[]> => ((await db.execute(q)) as any).rows;
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
@@ -61,7 +62,7 @@ export async function tdsPayableReport(year: number, month: number) {
   const deposited = paisa(deposits.reduce((t, d) => t + d.amount, 0));
   // the ledger: TDS credited to 2250 in the month by expenses and supplier payments (reversals net out), posted days only
   const [g] = await rows(sql`SELECT COALESCE(sum(jl.credit - jl.debit), 0) AS n FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id
-    WHERE jl.account_code = '2250' AND je.entry_date BETWEEN ${range.fromDay} AND ${range.toDay} AND COALESCE(je.source_type, '') <> 'tax_payment'`);
+    WHERE je.book = ${LHC} AND jl.account_code = '2250' AND je.entry_date BETWEEN ${range.fromDay} AND ${range.toDay} AND COALESCE(je.source_type, '') <> 'tax_payment'`);
   const posted = await postedInfo(range.fromDay, range.toDay);
   const ledger = paisa(num(g?.n));
   // the documents of the posted days only, to compare like with like
