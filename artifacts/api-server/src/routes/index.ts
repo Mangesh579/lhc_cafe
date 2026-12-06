@@ -32,6 +32,7 @@ import payrollRouter from "./payroll";
 import ownerRouter from "./owner";
 import speedRouter from "./speed";
 import purchasesRouter from "./purchases";
+import purchaseRequestsRouter from "./purchaseRequests";
 
 const router: IRouter = Router();
 
@@ -54,6 +55,7 @@ router.use(tableRequestsRouter);
 router.use(receivablesRouter);
 router.use(settlementsRouter);
 router.use(accountConversionRouter);
+router.use(purchaseRequestsRouter); // before purchasesRouter: /purchase-bills/requests is not a bill id
 router.use(purchasesRouter);
 router.use(staysRouter);
 router.use(hotelRouter);

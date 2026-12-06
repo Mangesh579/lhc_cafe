@@ -1,0 +1,123 @@
+// Purchase bills entered by the head chef or the head barista (migration 043; owner, 2026-12-06). They fill in the same form,
+// for their own department's ingredients only; the bill waits. Nothing changes (stock, supplier balance, expenses, drawer, ledger)
+// until the admin, the accountant or a supervisor approves it; then it is posted exactly as an ordinary purchase bill, the same
+// day-lock, duplicate and drawer checks applying at that moment. A rejection or a cancel needs a reason. Everything is audited.
+import { Router } from "express";
+import type { Response } from "express";
+import { db, purchaseBillRequestsTable, purchaseBillsTable, suppliersTable, inventoryItemsTable } from "@workspace/db";
+import { and, desc, eq, inArray } from "drizzle-orm";
+import { authenticate, type AuthRequest } from "../middlewares/auth";
+import { lockGuard } from "../lib/periodLock";
+import { validateBill } from "../lib/purchaseRules";
+import { createPurchaseBill, findDuplicate, PurchaseError } from "../lib/purchasePosting";
+import { nepalDay } from "../lib/ledgerData";
+import { safeFiscalLabel } from "../lib/accountConversionRun";
+import { audit } from "../lib/audit";
+
+const router = Router();
+export const REQUESTERS: Record<string, "kitchen" | "bar"> = { head_chef: "kitchen", head_barista: "bar" };
+export const APPROVERS = ["admin", "accountant", "supervisor"];
+const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
+const userOf = (req: AuthRequest) => req.user?.username ?? "user";
+const idOf = (raw: string | string[]) => parseInt(Array.isArray(raw) ? raw[0] : raw, 10);
+class ReqError extends Error { constructor(message: string, public status = 400) { super(message); } }
+const validate = (body: any) => {
+  const now = new Date();
+  return validateBill(body, { today: nepalDay(now), currentFiscalYear: safeFiscalLabel(now), fiscalYearOf: (d) => safeFiscalLabel(new Date(`${d}T06:00:00Z`)) });
+};
+async function run(res: Response, fn: () => Promise<unknown>, status = 200) {
+  try { const out = await fn(); if (!res.headersSent) res.status(status).json(out); }
+  catch (e: any) {
+    if (e instanceof ReqError || e instanceof PurchaseError) { res.status(e.status).json({ error: e.message }); return; }
+    if (String(e?.cause?.code ?? e?.code) === "23505") { res.status(409).json({ error: "This bill (same PAN and bill number) is already waiting for approval." }); return; }
+    throw e;
+  }
+}
+const log = (req: AuthRequest, action: string, id: number, detail: Record<string, unknown>) =>
+  audit({ username: userOf(req), action, ref: `purchase_bill_requests#${id}`, detail: JSON.stringify(detail), ip: req.ip ?? null });
+
+// The list with what the approver needs to judge it: supplier, lines with ingredient names, totals, payment
+async function view(rows: any[]) {
+  const sup = new Map((await db.select({ id: suppliersTable.id, name: suppliersTable.name }).from(suppliersTable)).map(s => [s.id, s.name]));
+  const itemIds = [...new Set(rows.flatMap(r => (r.body?.lines ?? []).map((l: any) => Number(l.inventoryItemId))))] as number[];
+  const items = new Map(itemIds.length ? (await db.select({ id: inventoryItemsTable.id, name: inventoryItemsTable.name, unit: inventoryItemsTable.unit }).from(inventoryItemsTable).where(inArray(inventoryItemsTable.id, itemIds))).map(i => [i.id, i]) : []);
+  return rows.map(r => ({ ...r, total: Number(r.total), supplierName: sup.get(r.supplierId) ?? `#${r.supplierId}`,
+    lines: (r.body?.lines ?? []).map((l: any) => ({ ...l, name: items.get(Number(l.inventoryItemId))?.name ?? `#${l.inventoryItemId}`, unit: items.get(Number(l.inventoryItemId))?.unit ?? "" })) }));
+}
+
+// The head chef or head barista: send a bill for approval
+router.post("/purchase-bills/requests", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  await run(res, async () => {
+    const dept = REQUESTERS[roleOf(req)];
+    if (!dept) throw new ReqError("Only the head chef or the head barista sends a purchase bill for approval. The accountant, a supervisor or the admin enters it directly.", 403);
+    const v = validate(req.body);
+    if ("error" in v) throw new ReqError(v.error);
+    const lineItems = await db.select({ id: inventoryItemsTable.id, name: inventoryItemsTable.name, department: inventoryItemsTable.department }).from(inventoryItemsTable).where(inArray(inventoryItemsTable.id, v.lines.map(l => l.inventoryItemId)));
+    const other = lineItems.filter(i => (dept === "kitchen") !== (i.department === "kitchen"));
+    if (other.length) throw new ReqError(`${other.map(i => i.name).join(", ")} ${other.length === 1 ? "is" : "are"} not ${dept === "kitchen" ? "kitchen" : "drinks"} stock. Each department enters its own bills.`, 403);
+    const dup = await findDuplicate(db, v.pan, v.billNumberKey);
+    if (dup) throw new ReqError(`Bill "${v.billNumber}" from PAN ${v.pan} is already entered (${dup.pjNumber}, ${dup.billDate}).`, 409);
+    const [r] = await db.insert(purchaseBillRequestsTable).values({ body: req.body, supplierId: v.supplierId, pan: v.pan, billNumber: v.billNumber, billNumberKey: v.billNumberKey, billDate: v.billDate,
+      total: String(v.total), department: dept, submittedBy: userOf(req) }).returning();
+    await log(req, "purchase bill sent for approval", r.id, { supplierId: v.supplierId, billNumber: v.billNumber, billDate: v.billDate, total: v.total, lines: v.lines.length });
+    return (await view([r]))[0];
+  }, 201);
+});
+
+// Approvers see every request (?status=pending|all); a head chef or head barista sees their own
+router.get("/purchase-bills/requests", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const role = roleOf(req), conds: any[] = [];
+  if (!APPROVERS.includes(role)) {
+    if (!REQUESTERS[role]) { res.status(403).json({ error: "Not allowed." }); return; }
+    conds.push(eq(purchaseBillRequestsTable.submittedBy, userOf(req)));
+  }
+  if (req.query.status !== "all") conds.push(eq(purchaseBillRequestsTable.status, String(req.query.status ?? "pending")));
+  const rows = await db.select().from(purchaseBillRequestsTable).where(conds.length ? and(...conds) : undefined).orderBy(desc(purchaseBillRequestsTable.id)).limit(200);
+  res.json(await view(rows));
+});
+
+// Approve: the bill is posted as it was typed (all of today's checks apply); the bill's creator is the approver, the request keeps
+// who entered it
+router.post("/purchase-bills/requests/:id/approve", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const id = idOf(req.params.id), user = userOf(req);
+  await run(res, async () => {
+    if (!APPROVERS.includes(roleOf(req))) throw new ReqError("Only the admin, the accountant or a supervisor approves a purchase bill.", 403);
+    const [cur] = await db.select().from(purchaseBillRequestsTable).where(eq(purchaseBillRequestsTable.id, id));
+    if (!cur) throw new ReqError("Request not found.", 404);
+    if (cur.status !== "pending") throw new ReqError(`This bill is already ${cur.status}.`, 409);
+    if (!(await lockGuard(res, cur.billDate, "This purchase bill"))) return;
+    const v = validate(cur.body);
+    if ("error" in v) throw new ReqError(`${v.error} Reject it and ask for it to be entered again.`);
+    const out = await db.transaction(async (tx) => {
+      const [r] = await tx.select().from(purchaseBillRequestsTable).where(eq(purchaseBillRequestsTable.id, id)).for("update");
+      if (r.status !== "pending") throw new ReqError(`This bill is already ${r.status}.`, 409);
+      const b = await createPurchaseBill(tx, { ...v, notes: [v.notes, `Entered by ${r.submittedBy}, approved by ${user}`].filter(Boolean).join(" · ").slice(0, 500) }, { user });
+      await tx.update(purchaseBillRequestsTable).set({ status: "approved", decidedBy: user, decidedAt: new Date(), billId: b.billId }).where(eq(purchaseBillRequestsTable.id, id));
+      return b;
+    });
+    await log(req, "purchase bill approved", id, { billId: out.billId, pjNumber: out.pjNumber, enteredBy: cur.submittedBy });
+    const [bill] = await db.select({ id: purchaseBillsTable.id, pjNumber: purchaseBillsTable.pjNumber, total: purchaseBillsTable.total }).from(purchaseBillsTable).where(eq(purchaseBillsTable.id, out.billId));
+    return { status: "approved", bill: { ...bill, total: Number(bill.total) } };
+  });
+});
+
+// Reject (an approver) or cancel (the person who entered it), with a reason; nothing was posted, so nothing is undone
+async function close(req: AuthRequest, res: Response, action: "reject" | "cancel") {
+  const id = idOf(req.params.id), user = userOf(req), reason = String(req.body?.reason ?? "").trim().slice(0, 300);
+  await run(res, async () => {
+    if (!reason) throw new ReqError("Give the reason.");
+    const [r] = await db.select().from(purchaseBillRequestsTable).where(eq(purchaseBillRequestsTable.id, id));
+    if (!r) throw new ReqError("Request not found.", 404);
+    if (action === "reject" && !APPROVERS.includes(roleOf(req))) throw new ReqError("Only the admin, the accountant or a supervisor rejects a purchase bill.", 403);
+    if (action === "cancel" && r.submittedBy !== user) throw new ReqError("Only the person who entered the bill cancels it.", 403);
+    const [u] = await db.update(purchaseBillRequestsTable).set({ status: action === "reject" ? "rejected" : "cancelled", decidedBy: user, decidedAt: new Date(), decisionReason: reason })
+      .where(and(eq(purchaseBillRequestsTable.id, id), eq(purchaseBillRequestsTable.status, "pending"))).returning();
+    if (!u) throw new ReqError(`This bill is already ${r.status}.`, 409);
+    await log(req, action === "reject" ? "purchase bill rejected" : "purchase bill cancelled", id, { reason, billNumber: r.billNumber });
+    return (await view([u]))[0];
+  });
+}
+router.post("/purchase-bills/requests/:id/reject", authenticate, (req: AuthRequest, res: Response) => close(req, res, "reject"));
+router.post("/purchase-bills/requests/:id/cancel", authenticate, (req: AuthRequest, res: Response) => close(req, res, "cancel"));
+
+export default router;

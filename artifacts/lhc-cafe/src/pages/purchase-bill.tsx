@@ -25,7 +25,16 @@ export default function PurchaseBill() {
   const [, setLocation] = useLocation();
   const search = useSearch();
   const role = (user?.role as string | undefined) ?? "";
-  const allowed = useAccess().can("purchases", "edit"); // page access: the role's bundles
+  const canPost = useAccess().can("purchases", "edit"); // page access: the role's bundles
+  // migration 043: the head chef / head barista enter a bill for their own department; it waits for the admin, the accountant
+  // or a supervisor, and nothing changes until it is approved
+  const myDept = !canPost ? (role === "head_chef" ? "kitchen" : role === "head_barista" ? "drink" : null) : null;
+  const requestMode = !!myDept;
+  const allowed = canPost || requestMode;
+  const [mine, setMine] = useState<any[]>([]);
+  const loadMine = () => { if (requestMode) apiJson("/purchase-bills/requests?status=all").then(setMine).catch(() => setMine([])); };
+  useEffect(() => { loadMine(); }, [requestMode]);
+  const backTo = requestMode ? "/inventory" : "/suppliers";
 
   const [suppliers, setSuppliers] = useState<any[]>([]);
   const [items, setItems] = useState<any[]>([]);
@@ -52,7 +61,7 @@ export default function PurchaseBill() {
       try {
         const [s, inv] = await Promise.all([apiJson("/suppliers"), apiJson("/inventory")]);
         setSuppliers(s.filter((x: any) => x.active && x.supplierType === "goods"));
-        setItems(inv);
+        setItems(myDept ? inv.filter((i: any) => (myDept === "kitchen") === (i.department === "kitchen")) : inv);
         const pre = new URLSearchParams(search).get("item");
         if (pre) setLines([emptyLine(pre)]);
       } catch (e: any) { toast({ title: "Failed to load", description: e?.error, variant: "destructive" }); }
@@ -85,7 +94,33 @@ export default function PurchaseBill() {
 
   const setLine = (i: number, patch: Partial<Line>) => setLines(ls => ls.map((l, j) => j === i ? { ...l, ...patch } : l));
 
+  const body = () => ({
+        supplierId: Number(supplierId), pan, billNumber, billDate, terms, creditDays: parseInt(creditDays) || 0,
+        paidVia: terms === "cash" ? paidVia : undefined, paymentReference: terms === "cash" ? reference : undefined,
+        paidFromAccount: terms === "cash" && paidVia !== "drawer" ? bankAccount : undefined,
+        billType: vat > 0 ? "vat" : "pan",
+        costMethod, notes, billVat: vatMode === "bill" ? (parseFloat(billVat) || 0) : undefined,
+        lines: lines.filter(l => l.inventoryItemId).map(l => ({ inventoryItemId: Number(l.inventoryItemId), quantity: parseFloat(l.quantity), amount: parseFloat(l.amount), vatAmount: vatMode === "line" ? (parseFloat(l.vatAmount) || 0) : undefined })),
+  });
+  const sendForApproval = async () => {
+    if (!confirm(`Send bill ${billNumber} from ${supplier?.name ?? "?"} for ${rs(total)} for approval?
+
+Nothing changes (stock, supplier, expenses) until the admin, the accountant or a supervisor approves it.`)) return;
+    setSaving(true);
+    try {
+      await apiJson("/purchase-bills/requests", "POST", body());
+      toast({ title: "Sent for approval", description: "Stock is updated when it is approved." });
+      setBillNumber(""); setLines([emptyLine()]); setNotes(""); setBillVat(""); setDuplicate(null); loadMine();
+    } catch (e: any) { toast({ title: "Not sent", description: e?.error, variant: "destructive" }); }
+    finally { setSaving(false); }
+  };
+  const cancelMine = async (r: any) => {
+    const reason = window.prompt(`Cancel bill ${r.billNumber}? Reason:`);
+    if (!reason?.trim()) return;
+    try { await apiJson(`/purchase-bills/requests/${r.id}/cancel`, "POST", { reason }); loadMine(); } catch (e: any) { toast({ title: "Not cancelled", description: e?.error, variant: "destructive" }); }
+  };
   const save = async () => {
+    if (requestMode) return sendForApproval();
     if (!confirm(`Save purchase bill ${billNumber} from ${supplier?.name ?? "?"} for ${rs(total)}?\n\nStock and costs are updated now. The bill cannot be edited afterwards; only voided.`)) return;
     setSaving(true);
     try {
@@ -104,14 +139,15 @@ export default function PurchaseBill() {
     finally { setSaving(false); }
   };
 
-  if (!allowed) return <div className="p-8 text-center text-muted-foreground">Only the admin or the accountant can enter purchase bills.</div>;
+  if (!allowed) return <div className="p-8 text-center text-muted-foreground">Only the admin or the accountant can enter purchase bills (the head chef and head barista send theirs for approval).</div>;
 
   return (
     <div className="p-4 md:p-6 max-w-4xl mx-auto space-y-5">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <h1 className="text-2xl md:text-3xl font-serif font-bold">New purchase bill</h1>
-        <Button variant="outline" size="sm" onClick={() => setLocation("/suppliers")}>Back to Suppliers</Button>
+        <Button variant="outline" size="sm" onClick={() => setLocation(backTo)}>{requestMode ? "Back to Inventory" : "Back to Suppliers"}</Button>
       </div>
+      {requestMode && <p className="text-sm rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 px-3 py-2">You enter {myDept === "kitchen" ? "kitchen" : "drinks"} bills for approval. Nothing changes (stock, supplier, expenses) until the admin, the accountant or a supervisor approves it.</p>}
 
       <Card><CardContent className="p-4 grid grid-cols-1 md:grid-cols-3 gap-3">
         <div className="space-y-1 md:col-span-2"><Label>Supplier *</Label>
@@ -195,11 +231,20 @@ export default function PurchaseBill() {
       </CardContent></Card>
 
       <div className="flex justify-end gap-2">
-        <Button variant="outline" onClick={() => setLocation("/suppliers")}>Cancel</Button>
+        <Button variant="outline" onClick={() => setLocation(backTo)}>Cancel</Button>
         <Button disabled={saving || !supplierId || !pan.trim() || !billNumber.trim() || !!duplicate || !(total > 0) || (terms === "cash" && paidVia !== "drawer" && (!reference.trim() || !bankAccount)) || lines.some(l => l.inventoryItemId && !(parseFloat(l.quantity) > 0))} onClick={save}>
-          {saving ? "Saving…" : `Save bill (${rs(total)})`}
+          {saving ? "Saving…" : requestMode ? `Send for approval (${rs(total)})` : `Save bill (${rs(total)})`}
         </Button>
       </div>
+      {requestMode && mine.length > 0 && <Card><CardContent className="p-4 space-y-2">
+        <p className="font-semibold">My bills sent for approval</p>
+        <ul className="divide-y text-sm">{mine.map(r => <li key={r.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
+          <span>{r.billDate} · {r.supplierName} · bill {r.billNumber} · {rs(r.total)}{r.decisionReason ? <span className="text-muted-foreground"> · {r.decisionReason}</span> : null}</span>
+          <span className="flex items-center gap-2"><span className={`rounded px-2 py-0.5 text-xs font-medium ${r.status === "pending" ? "bg-amber-100 text-amber-900" : r.status === "approved" ? "bg-emerald-100 text-emerald-900" : "bg-muted text-muted-foreground"}`}>
+            {r.status === "pending" ? "Waiting for approval" : r.status === "approved" ? `Approved by ${r.decidedBy}` : r.status === "rejected" ? `Rejected by ${r.decidedBy}` : "Cancelled"}</span>
+            {r.status === "pending" && <Button size="sm" variant="ghost" onClick={() => cancelMine(r)}>Cancel</Button>}</span>
+        </li>)}</ul>
+      </CardContent></Card>}
     </div>
   );
 }

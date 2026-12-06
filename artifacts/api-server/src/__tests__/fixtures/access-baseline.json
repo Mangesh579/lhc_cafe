@@ -942,10 +942,11 @@
   "housekeeping"
  ],
  "GET /purchase-bills/check": [
-  "supervisor",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /purchase-bills/requests": [
   "staff",
-  "head_chef",
-  "head_barista",
   "reception",
   "housekeeping"
  ],
@@ -2898,6 +2899,29 @@
   "staff",
   "head_chef",
   "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /purchase-bills/requests": [
+  "admin",
+  "accountant",
+  "supervisor",
+  "staff",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /purchase-bills/requests/:id/approve": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /purchase-bills/requests/:id/cancel": [
+  "reception",
+  "housekeeping"
+ ],
+ "POST /purchase-bills/requests/:id/reject": [
   "reception",
   "housekeeping"
  ],

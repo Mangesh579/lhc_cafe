@@ -7,6 +7,7 @@ import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/auth";
 import StockRequestsCard from "@/components/StockRequestsCard";
 import { CountStatusCard } from "@/components/StockLedger";
+import PurchaseRequestsCard from "@/components/PurchaseRequestsCard";
 import ServerStatsCard from "@/components/ServerStatsCard";
 import ProfitTodayCard from "@/components/ProfitTodayCard";
 import ConnectionSpeedCard from "@/components/ConnectionSpeedCard";
@@ -75,6 +76,7 @@ export default function Dashboard() {
 
       <StockRequestsCard />
       <CountStatusCard />
+      <PurchaseRequestsCard />
       <ProfitTodayCard />
       <ConnectionSpeedCard />
 
