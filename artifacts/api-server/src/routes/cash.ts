@@ -6,6 +6,8 @@ import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { validatePayout } from "../lib/cashRules";
 import { nextVoucherNumber } from "../lib/fiscal";
 import { lockGuard } from "../lib/periodLock";
+import { unknownExpenseCategory } from "./gl";
+import { drawerEffect, REFUND_KINDS } from "../lib/cashRefund";
 import { supplierPaymentsBetween } from "../lib/supplierPaymentsRead";
 import { isDay, dayRangeUtc, paidOrdersBetween, nepalDay, cashSalesOf, receiptsBetween } from "../lib/ledgerData";
 
@@ -69,8 +71,10 @@ export async function computeDay(day: string) {
     .orderBy(cashMovementsTable.id);
   const sum = (kind: string) => moves.filter(m => m.kind === kind).reduce((s, m) => s + num(m.amount), 0);
   const deposits = sum("deposit"), ownerDraws = sum("owner_draw"), otherIn = sum("other_in"), otherOut = sum("other_out");
+  // D1: refunds of cancelled or credited cash bills (lib/cashRefund.ts says what each kind does to the drawer)
+  const refunds = round2(moves.reduce((s, m) => s + drawerEffect(m.kind, num(m.amount)), 0));
 
-  const expected = round2(opening + salesTotal + receiptsTotal + otherIn - payoutsTotal - supplierPaymentsTotal - feeRefundsTotal - staffCashTotal - deposits - ownerDraws - otherOut);
+  const expected = round2(opening + salesTotal + receiptsTotal + otherIn + refunds - payoutsTotal - supplierPaymentsTotal - feeRefundsTotal - staffCashTotal - deposits - ownerDraws - otherOut);
   return {
     date: day,
     record: row ?? null,
@@ -80,7 +84,7 @@ export async function computeDay(day: string) {
     cashReceipts, receiptsTotal: round2(receiptsTotal),
     payouts, payoutsTotal: round2(payoutsTotal),
     supplierPayments, supplierPaymentsTotal: round2(supplierPaymentsTotal), feeRefunds, feeRefundsTotal, staffCash, staffCashTotal,
-    movements: moves, deposits: round2(deposits), ownerDraws: round2(ownerDraws), otherIn: round2(otherIn), otherOut: round2(otherOut),
+    movements: moves, deposits: round2(deposits), ownerDraws: round2(ownerDraws), otherIn: round2(otherIn), otherOut: round2(otherOut), refunds,
     expected,
   };
 }
@@ -147,6 +151,8 @@ router.post("/cash/movements/:id/void", authenticate, async (req: AuthRequest, r
   if (!reason) { res.status(400).json({ error: "A reason is required." }); return; }
   const [m] = await db.select().from(cashMovementsTable).where(eq(cashMovementsTable.id, idOf(req.params.id)));
   if (!m || m.status === "void") { res.status(404).json({ error: "Movement not found." }); return; }
+  // D1: a refund belongs to its cancelled or credited bill; voiding it alone would leave the bill refunded with no cash out
+  if ((REFUND_KINDS as readonly string[]).includes(m.kind)) { res.status(400).json({ error: "This refund belongs to a cancelled or credited bill and cannot be voided on its own." }); return; }
   const day = await requireOpenDay(m.day, res);
   if (!day) return;
   await db.update(cashMovementsTable).set({ status: "void", voidReason: `${reason} (by ${req.user?.username ?? "user"})` }).where(eq(cashMovementsTable.id, m.id));
@@ -159,6 +165,7 @@ router.post("/cash/payout", authenticate, async (req: AuthRequest, res: Response
   if (!day) return;
   const v = validatePayout(req.body);
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
+  { const bad = await unknownExpenseCategory(v.category); if (bad) { res.status(400).json({ error: bad }); return; } }
   const user = req.user?.username ?? "user";
   const row = await db.transaction(async (tx) => {
     const voucherNo = await nextVoucherNumber(tx, "CV", "CV", new Date(`${day}T06:00:00Z`));

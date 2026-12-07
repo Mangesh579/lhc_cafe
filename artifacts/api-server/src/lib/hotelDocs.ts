@@ -158,7 +158,8 @@ export async function invoicePdf(inv: any, copyNo: number, printedBy: string, pa
     totalsBox(tax ? [["Taxable amount", Number(inv.net)], ["VAT 13%", Number(inv.vat)]] : [], ["Total", Number(inv.total)], below),
     words(Number(inv.total)),
     note(tax ? "Prices include VAT 13% (VAT = amount x 13/113), except lines marked otherwise at booking." : "Sulimha Durbar is not VAT-registered on this date: no VAT is charged."),
-    ...(inv.usdRate ? [note(`For information: US$ ${fmt(inv.usdTotal)} at NRB's selling rate of Rs. ${inv.usdRate} per US$ (${inv.usdCarriedFrom ? `rate of ${inv.usdCarriedFrom}, carried to ${inv.invoiceDate}` : inv.usdRateDay}). The amount due is in Nepali rupees.`)] : []),
+    // D5 (owner): only a booking priced in US dollars (a USD night on the invoice); also hides it on invoices issued before
+    ...(inv.usdRate && (inv.lines ?? []).some((l: any) => l.currency === "USD") ? [note(`For information: US$ ${fmt(inv.usdTotal)} at NRB's selling rate of Rs. ${inv.usdRate} per US$ (${inv.usdCarriedFrom ? `rate of ${inv.usdCarriedFrom}, carried to ${inv.invoiceDate}` : inv.usdRateDay}). The amount due is in Nepali rupees.`)] : []),
     ...(inv.creditNotes?.length ? [note(`Credit notes against this invoice: ${inv.creditNotes.map((n: any) => `${n.noteNo} (Rs. ${fmt(n.total)})`).join(", ")}. Open after credit notes: Rs. ${fmt(inv.open ?? inv.total)}.`)] : []),
     sign(inv.createdBy),
   ];

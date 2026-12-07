@@ -1,0 +1,31 @@
+account_code,name,period_dr,period_cr,closing_dr,closing_cr
+1100,Cash on Hand,137780.00,130460.00,7320.00,0
+1200,Bank - Nabil,631184.78,117100.00,514084.78,0
+1210,Bank - HBL,210057.00,17050.00,193007.00,0
+1250,Card receivable - Nabil POS,11370.00,11150.00,220.00,0
+1260,Card receivable - HBL POS,20240.00,20240.00,0.00,0.00
+1270,QR receivable,41940.00,41640.00,300.00,0
+1280,Receivable - Sulimha Durbar (card collections),7670.00,5370.00,2300.00,0
+1300,Accounts Receivable,6680.00,4240.00,2440.00,0
+1400,Inventory - Kitchen,70200.00,40304.40,29895.60,0
+1460,TDS receivable (advance tax),279.60,0.00,279.60,0
+1600,Equipment and furniture,1385000.00,0.00,1385000.00,0
+2100,Accounts Payable,16800.00,44600.00,0,27800.00
+2250,TDS payable,0.00,2250.00,0,2250.00
+3000,Owner's capital,0.00,1800000.00,0,1800000.00
+3050,Opening balance equity,0.00,248350.00,0,248350.00
+4000,Food sales,0.00,25240.00,0,25240.00
+4010,Beverage sales,0.00,193810.00,0,193810.00
+4020,Hotel breakfast income,0.00,3200.00,0,3200.00
+4950,Discounts allowed,1590.00,0.00,1590.00,0
+5000,Ingredient consumption - Food,5580.00,0.00,5580.00,0
+5010,Ingredient consumption - Beverage,34048.80,0.00,34048.80,0
+5200,Complimentary (NC) cost,675.60,0.00,675.60,0
+5300,Operating consumables,3170.00,0.00,3170.00,0
+6100,Rent,85000.00,0.00,85000.00,0
+6200,Electricity and water,6800.00,0.00,6800.00,0
+6300,Telephone and internet,2500.00,0.00,2500.00,0
+6700,Repairs and maintenance,14000.00,0.00,14000.00,0
+7000,Bank and card charges,1068.62,0.00,1068.62,0
+7050,Cash short/over,90.00,20.00,70.00,0
+7100,Other expenses,11300.00,0.00,11300.00,0

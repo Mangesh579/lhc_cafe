@@ -1,0 +1,43 @@
+1. Trial balance (must be 0.00)
+ difference 
+------------
+       0.00
+(1 row)
+
+2. Entries that do not balance (must be no rows)
+ entry_no | off 
+----------+-----
+(0 rows)
+
+3. Control accounts: lines without a party (must be no rows)
+ account_code | count 
+--------------+-------
+(0 rows)
+
+4. Control account balances (compare with Receivables, Suppliers, TDS, Advance fees, Payroll, Drawer screens)
+ account_code |  balance  
+--------------+-----------
+ 1100         |   7320.00
+ 1300         |   2440.00
+ 1460         |    279.60
+ 2100         | -27800.00
+ 2250         |  -2250.00
+(5 rows)
+
+5. VAT stays off: VAT flag false, 2200 zero, no TI- numbers
+ vat_enabled | vat_start_date 
+-------------+----------------
+ f           | 
+(1 row)
+
+ vat_2200 
+----------
+        0
+(1 row)
+
+6. Posting days by status
+ status | count |    min     |    max     
+--------+-------+------------+------------
+ posted |    21 | 2026-11-17 | 2026-12-07
+(1 row)
+

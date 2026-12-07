@@ -58,8 +58,11 @@ export async function toXlsx(doc: ReportDoc, out: Writable, by: { user: string; 
         if (c.type === "money") cell.numFmt = moneyFmt;
         if (c.type === "pct") cell.numFmt = '0.0%;(0.0%);"-"';
         if (c.type === "date" && c.part === "ad") cell.numFmt = "dd mmm yyyy";
+        // rehearsal 1C: a long label was cut off by the next column when printed; it wraps instead (the row grows on open)
+        if (c.type === "text" && typeof values[i] === "string" && (values[i] as string).length > (c.width ?? 18)) cell.alignment = { wrapText: true, vertical: "top" };
         if (c.toned && row.tone) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: row.tone === "good" ? GOOD : BAD } };
       });
+      if (cols.some((c, i) => c.type === "text" && typeof values[i] === "string" && (values[i] as string).length > (c.width ?? 18))) r.eachCell(c => { c.alignment = { ...(c.alignment ?? {}), vertical: "top" }; }); // figures beside a wrapped label start on its first line
       if (row.style === "heading" || row.style === "subtotal" || row.style === "total") r.font = { bold: true };
       if (row.style === "heading") r.eachCell(c => { c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } }; });
       if (row.style === "total") r.eachCell({ includeEmpty: true }, c => { c.border = { top: { style: "thin" } }; });
@@ -102,6 +105,9 @@ export async function toPdf(doc: ReportDoc, by: { user: string; at: Date }, opts
         }
         if (r.style === "heading" && c.type === "date") text = "";
         const cell: any = { text, bold, alignment: c.type === "money" || c.type === "pct" ? "right" : "left" };
+        // rehearsal 1B: a document number (SD-RC-2083/84-00001, ER-VAT-601) was split across two lines in a narrow column;
+        // one word with digits stays on one line, and the wide text columns give up the room instead
+        if (c.type === "text" && /\d/.test(text) && !/\s/.test(text) && text.length <= 26) cell.noWrap = true;
         if (c.toned && r.tone) cell.fillColor = r.tone === "good" ? "#dcfce7" : "#fee2e2";
         if (r.style === "heading") cell.fillColor = "#f8fafc";
         if (r.style === "total") cell.border = [false, true, false, false];

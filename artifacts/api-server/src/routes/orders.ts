@@ -20,6 +20,8 @@ import { breakfastBill, breakfastCost, allocateTotal, stayText, breakfastWarning
 import { stayInfoByOrder } from "../lib/stayInfo";
 import { ledgerSettings } from "../lib/ledger";
 import { lockGuard, orderDay, PAID_ORDER_ALT } from "../lib/periodLock";
+import { cashLeftToRefund, refundFromOf, drawerOpenError, recordRefund } from "../lib/cashRefund";
+import { CANCEL_REASON } from "../lib/reports/vatReturn";
 import { creditNotesBetween, creditNoteEffect, reissuedOrderIds, nepalDay, dayRangeUtc, isDay } from "../lib/ledgerData";
 import { hotelSettings } from "./stays";
 import { saleVat, saleVatOn, nextTaxInvoiceNumber, SaleVatError, taxInvoiceKind } from "../lib/salesVat";
@@ -326,48 +328,55 @@ router.post("/orders", authenticate, async (req, res): Promise<void> => {
 
   // ── One bill per table visit: join the table's open unpaid bill as a new KOT ──
   // (Monthly-account bills were retired on 2026-11-24: a customer's pays_monthly flag no longer changes where an order goes.)
-  let openBill: typeof ordersTable.$inferSelect | undefined;
-  if (tableId && !isNc && !backdatedAt) {
-    [openBill] = await db.select().from(ordersTable)
-      .where(and(eq(ordersTable.tableId, tableId), eq(ordersTable.paymentStatus, "pending"), eq(ordersTable.isNc, false), eq(ordersTable.accountBill, false), sql`${ordersTable.orderStatus} <> 'cancelled'`))
-      .orderBy(desc(ordersTable.createdAt)).limit(1);
-  }
-  let kotNo = 1;
-  if (openBill) {
-    const [m] = await db.select({ maxKot: sql<number>`COALESCE(MAX(${orderItemsTable.kotNumber}), 0)` }).from(orderItemsTable).where(eq(orderItemsTable.orderId, openBill.id));
-    const [c] = await db.select({ maxKot: sql<number>`COALESCE(MAX(${orderKotCancellationsTable.kotNumber}), 0)` }).from(orderKotCancellationsTable).where(eq(orderKotCancellationsTable.orderId, openBill.id));
-    kotNo = Math.max(Number(m?.maxKot ?? 0), Number(c?.maxKot ?? 0)) + 1;
-  }
+  // Rehearsal 1B (blocker): two KOTs on one table at the same moment both read the bill's old total, so one amount was lost
+  // (a Rs 1,200 bill showed Rs 800) and KOT numbers repeated. A table's KOTs now go one at a time (lock on the table, the
+  // open bill locked against a payment), the total is raised in SQL, and the items are written in the same transaction.
+  const costs: Record<string, unknown>[] = [];
+  for (const item of resolvedItems) costs.push(await itemCostFields(item.menuItemId)); // read before the transaction
+  const { order, openBill, kotNo } = await db.transaction(async (tx) => {
+    let openBill: typeof ordersTable.$inferSelect | undefined;
+    if (tableId && !isNc && !backdatedAt) {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('table-bill'), ${Number(tableId)})`);
+      [openBill] = await tx.select().from(ordersTable)
+        .where(and(eq(ordersTable.tableId, tableId), eq(ordersTable.paymentStatus, "pending"), eq(ordersTable.isNc, false), eq(ordersTable.accountBill, false), sql`${ordersTable.orderStatus} <> 'cancelled'`))
+        .orderBy(desc(ordersTable.createdAt)).limit(1).for("update");
+    }
+    let kotNo = 1;
+    if (openBill) {
+      const [m] = await tx.select({ maxKot: sql<number>`COALESCE(MAX(${orderItemsTable.kotNumber}), 0)` }).from(orderItemsTable).where(eq(orderItemsTable.orderId, openBill.id));
+      const [c] = await tx.select({ maxKot: sql<number>`COALESCE(MAX(${orderKotCancellationsTable.kotNumber}), 0)` }).from(orderKotCancellationsTable).where(eq(orderKotCancellationsTable.orderId, openBill.id));
+      kotNo = Math.max(Number(m?.maxKot ?? 0), Number(c?.maxKot ?? 0)) + 1;
+    }
 
-  const [order] = openBill ? await db.update(ordersTable).set({
-    totalAmount: String(parseFloat(String(openBill.totalAmount)) + finalTotal),
-    discountAmount: String(parseFloat(String(openBill.discountAmount ?? 0)) + discountValue),
-    notes: [openBill.notes, notes].filter(Boolean).join(" | ") || null,
-    orderStatus: "pending",
-    loyaltyCustomerId: openBill.loyaltyCustomerId ?? loyaltyCustomerId ?? null,
-    ...(backdatedAt ? { orderStatus: openBill.orderStatus } : {}),
-    ...(backdatedAt && new Date(backdatedAt) < new Date(openBill.createdAt) ? { createdAt: new Date(backdatedAt) } : {}),
-  }).where(eq(ordersTable.id, openBill.id)).returning() : await db.insert(ordersTable).values({
-    tableId: tableId ?? null,
-    totalAmount: isNc ? String(Math.round(ncCostTotal * 100) / 100) : String(finalTotal),
-    accountBill: false,
-    paymentMethod: isNc ? "nc" : (paymentMethod ?? "cash"),
-    paymentStatus: isNc ? "paid" : "pending",
-    orderStatus: "pending",
-    loyaltyCustomerId: loyaltyCustomerId ?? null,
-    notes: notes ?? null,
-    discountAmount: String(discountValue),
-    createdBy: (req as any).user?.username ?? null,
-    backdatedAt: backdatedAt ? new Date(backdatedAt) : null,
-    isNc: !!isNc,
-    ncPersonName: isNc ? ncPersonName.trim() : null,
-    ncReason: isNc ? (ncReason?.trim() || null) : null,
-    invoiceNumber: ncInvoiceNumber ?? null,
-  }).returning();
+    const [order] = openBill ? await tx.update(ordersTable).set({
+      totalAmount: sql`${ordersTable.totalAmount} + ${String(finalTotal)}::numeric`,
+      discountAmount: sql`COALESCE(${ordersTable.discountAmount}, 0) + ${String(discountValue)}::numeric`,
+      notes: [openBill.notes, notes].filter(Boolean).join(" | ") || null,
+      orderStatus: "pending",
+      loyaltyCustomerId: openBill.loyaltyCustomerId ?? loyaltyCustomerId ?? null,
+    }).where(eq(ordersTable.id, openBill.id)).returning() : await tx.insert(ordersTable).values({
+      tableId: tableId ?? null,
+      totalAmount: isNc ? String(Math.round(ncCostTotal * 100) / 100) : String(finalTotal),
+      accountBill: false,
+      paymentMethod: isNc ? "nc" : (paymentMethod ?? "cash"),
+      paymentStatus: isNc ? "paid" : "pending",
+      orderStatus: "pending",
+      loyaltyCustomerId: loyaltyCustomerId ?? null,
+      notes: notes ?? null,
+      discountAmount: String(discountValue),
+      createdBy: (req as any).user?.username ?? null,
+      backdatedAt: backdatedAt ? new Date(backdatedAt) : null,
+      isNc: !!isNc,
+      ncPersonName: isNc ? ncPersonName.trim() : null,
+      ncReason: isNc ? (ncReason?.trim() || null) : null,
+      invoiceNumber: ncInvoiceNumber ?? null,
+    }).returning();
 
-  for (const item of resolvedItems) {
-    await db.insert(orderItemsTable).values({ orderId: order.id, menuItemId: item.menuItemId, quantity: item.quantity, unitPrice: String(item.unitPrice), subtotal: String(item.subtotal), notes: item.notes ?? null, kotNumber: kotNo, kotAt: backdatedAt ? new Date(backdatedAt) : new Date(), kotNote: notes ?? null, kotBy: (req as any).user?.username ?? null, kotTable: null, ...(await itemCostFields(item.menuItemId)) });
-  }
+    for (const [i, item] of resolvedItems.entries()) {
+      await tx.insert(orderItemsTable).values({ orderId: order.id, menuItemId: item.menuItemId, quantity: item.quantity, unitPrice: String(item.unitPrice), subtotal: String(item.subtotal), notes: item.notes ?? null, kotNumber: kotNo, kotAt: backdatedAt ? new Date(backdatedAt) : new Date(), kotNote: notes ?? null, kotBy: (req as any).user?.username ?? null, kotTable: null, ...costs[i] });
+    }
+    return { order, openBill, kotNo };
+  });
 
   for (const item of resolvedItems) {
     const recipes = await expandRecipeLines(item.menuItemId);
@@ -675,12 +684,26 @@ router.patch("/orders/:id/cancel", authenticate, requireAdmin, async (req: any, 
   if (allocated > 0) { res.status(400).json({ error: `Receipts of Rs. ${allocated.toFixed(2)} are allocated to this credit invoice. Void those receipt vouchers first.` }); return; }
   const cnTotal = (await creditNotesByOrder([id])).get(id) ?? 0;
   if (cnTotal > 0) { res.status(400).json({ error: "This invoice has credit notes. Void them first." }); return; }
+  // D1: a bill paid in cash says where the refund came from, recorded on today's drawer (lib/cashRefund.ts)
+  let refund: { from: "drawer" | "owner"; amount: number; today: string; paidToday: boolean } | null = null;
+  if (orderBeforeCancel.paymentStatus === "paid") {
+    const { left } = await cashLeftToRefund(db, id);
+    if (left > 0) {
+      const from = refundFromOf(req.body?.refundFrom);
+      if (!from) { res.status(400).json({ error: `This bill was paid Rs. ${left.toFixed(2)} in cash. Say where the refund came from: today's drawer or the owner's pocket.`, needsRefundFrom: true, cash: left }); return; }
+      const today = nepalDay(new Date());
+      const closed = await drawerOpenError(db, today);
+      if (closed) { res.status(400).json({ error: closed }); return; }
+      refund = { from, amount: left, today, paidToday: orderDay(orderBeforeCancel) === today };
+    }
+  }
   if (orderBeforeCancel.paymentStatus === "paid") {
     await db.insert(orderCorrectionsTable).values({
       originalOrderId: id,
       correctionType: "credit",
       amount: orderBeforeCancel.totalAmount,
-      reason: "Order cancelled after payment — full refund",
+      reason: `${CANCEL_REASON} — full refund`, // the VAT sales book finds the cancel by this reason (lib/reports/vatReturn.ts)
+      createdAt: new Date(), // the cancel day in the VAT sales book: the app's clock, like every other date it stamps
       createdBy: req.user?.username ?? "admin",
     });
   }
@@ -727,6 +750,7 @@ router.patch("/orders/:id/cancel", authenticate, requireAdmin, async (req: any, 
   await db.delete(loyaltyRedemptionsTable).where(eq(loyaltyRedemptionsTable.orderId, id));
 
   await db.update(ordersTable).set({ orderStatus: "cancelled", paymentStatus: "cancelled" }).where(eq(ordersTable.id, id));
+  if (refund) await recordRefund(db, { day: refund.today, orderId: id, invoice: orderBeforeCancel.invoiceNumber ?? null, mode: "cancel", from: refund.from, paidToday: refund.paidToday, amount: refund.amount, reason: String(req.body?.reason ?? "").slice(0, 200), user: req.user?.username ?? "admin" });
   const result = await getOrderWithItems(id);
   if (!result) { res.status(404).json({ error: "Order not found" }); return; }
   res.json(result);
@@ -1048,16 +1072,35 @@ router.post("/orders/:id/corrections", authenticate, requireAdmin, async (req: a
   if (!order) { res.status(404).json({ error: "Order not found" }); return; }
   if (!(await lockGuard(res, orderDay(order), "This bill", { alt: PAID_ORDER_ALT }))) return;
   if (order.paymentStatus === "converted") { res.status(400).json({ error: CONVERTED_MSG }); return; }
+  // D1: a credit on a bill paid in cash is a cash refund: where it came from, recorded on today's drawer and posted
+  // (Dr 4900 and its VAT share / Cr 1100 or 3000); never more than the bill's cash not yet refunded
+  let refund: { from: "drawer" | "owner"; today: string } | null = null;
+  const amt = Math.round(Number(amount) * 100) / 100;
+  if (correctionType === "credit" && order.paymentStatus === "paid") {
+    const { left } = await cashLeftToRefund(db, id);
+    if (left > 0) {
+      if (!(amt > 0)) { res.status(400).json({ error: "Enter the amount refunded." }); return; }
+      if (amt > left + 0.004) { res.status(400).json({ error: `Only Rs. ${left.toFixed(2)} of this bill's cash is left to refund.` }); return; }
+      const from = refundFromOf(req.body?.refundFrom);
+      if (!from) { res.status(400).json({ error: `This bill was paid in cash. Say where the refund of Rs. ${amt.toFixed(2)} came from: today's drawer or the owner's pocket.`, needsRefundFrom: true, cash: left }); return; }
+      const today = nepalDay(new Date());
+      const closed = await drawerOpenError(db, today);
+      if (closed) { res.status(400).json({ error: closed }); return; }
+      refund = { from, today };
+    }
+  }
 
   const [correction] = await db.insert(orderCorrectionsTable).values({
     originalOrderId: id,
+    createdAt: new Date(),
     correctionType,
     amount: String(amount),
     reason,
     createdBy: req.user?.username ?? "admin",
   }).returning();
+  const movement = refund ? await recordRefund(db, { day: refund.today, orderId: id, invoice: order.invoiceNumber ?? null, mode: "credit", from: refund.from, paidToday: false, amount: amt, reason: String(reason).slice(0, 200), user: req.user?.username ?? "admin" }) : null;
 
-  res.status(201).json(correction);
+  res.status(201).json({ ...correction, refundMovementId: movement?.id ?? null });
 });
 
 router.get("/orders/:id/corrections", authenticate, async (req, res): Promise<void> => {

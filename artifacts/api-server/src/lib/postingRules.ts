@@ -369,9 +369,23 @@ export function staffAdvanceEntry(s: { advanceId: number; ref: string; day: stri
     lines: [{ accountCode: "1350", debit: a, credit: 0, employeeId: s.employeeId }, { accountCode: credit, debit: 0, credit: a }] }, problems: [] };
 }
 
-export type MovementSource = { movementId: number; day: string; kind: string; amount: number; bankAccount: string | null; accountCode: string | null; reference: string | null };
+export type MovementSource = { movementId: number; day: string; kind: string; amount: number; bankAccount: string | null; accountCode: string | null; reference: string | null; vatShare?: number };
+
+// D1: refunds of cancelled or credited cash bills (lib/cashRefund.ts). A cancel's refund posts nothing from the drawer (the
+// sale's reversal credits 1100) and puts the cash back when the owner paid (Dr 1100 / Cr 3000); a credit's refund is the
+// sales return itself: Dr 4900 and its VAT share (2200) / Cr 1100 (drawer) or 3000 (owner).
+function refundEntry(m: MovementSource): Built {
+  const ref = `Refund #${m.movementId}`, a = round2(m.amount), vat = round2(m.vatShare ?? 0);
+  const base = { voucherType: "CM", narration: `${ref}: ${m.kind === "refund" || m.kind === "refund_noted" ? "from the drawer" : "paid by the owner"}${m.reference ? ` (${m.reference})` : ""}`, sourceType: "cash_movement" as const, sourceId: m.movementId, sourceRef: ref, date: m.day };
+  if (m.kind === "refund_noted" || (m.kind === "refund" && m.accountCode !== RETURNS)) return { entry: null, problems: [] };
+  const credit = m.kind === "refund" ? CASH : OWNER_CAPITAL;
+  if (m.accountCode === RETURNS) return { entry: { ...base, lines: tidy([{ accountCode: RETURNS, debit: round2(a - vat), credit: 0 }, { accountCode: OUTPUT_VAT, debit: vat, credit: 0 }, { accountCode: credit, debit: 0, credit: a }]) }, problems: [] };
+  return { entry: { ...base, lines: [{ accountCode: CASH, debit: a, credit: 0 }, { accountCode: OWNER_CAPITAL, debit: 0, credit: a }] }, problems: [] };
+}
+const OWNER_CAPITAL = "3000";
 
 export function cashMovementEntry(m: MovementSource): Built {
+  if (m.kind.startsWith("refund")) return refundEntry(m);
   const ref = `Drawer ${m.kind.replace("_", " ")} #${m.movementId}`;
   let other: string | null = null, cashIn = false;
   if (m.kind === "deposit") other = BANK_ACCOUNT[m.bankAccount ?? ""] ?? null;

@@ -15,6 +15,9 @@ import { bsDay, nepalWall } from "@/lib/bsDate";
 
 const money = (n: number) => `Rs. ${(Math.round(n * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
+// D1: refunds of cancelled or credited cash bills, recorded by the cancel or the credit (never added or voided here)
+const REFUND: Record<string, { label: string; effect: -1 | 0 | 1 }> = { refund: { label: "Refund from the drawer", effect: -1 }, refund_noted: { label: "Refund (bill paid today, already out of sales)", effect: 0 },
+  refund_owner: { label: "Refund paid by the owner (not from the drawer)", effect: 0 }, refund_owner_in: { label: "Refund paid by the owner (the guest's cash stays)", effect: 1 } };
 const KINDS = [
   { value: "deposit", label: "Deposit to bank" },
   { value: "owner_draw", label: "Owner withdrawal" },
@@ -183,10 +186,11 @@ export default function CashDrawer() {
                 ))}
                 {d.movements.map((m: any) => (
                   <tr key={`m${m.id}`}>
-                    <td className="px-4 py-2">{KINDS.find(k => k.value === m.kind)?.label ?? m.kind}</td>
+                    <td className="px-4 py-2">{REFUND[m.kind]?.label ?? KINDS.find(k => k.value === m.kind)?.label ?? m.kind}</td>
                     <td className="px-4 py-2">{m.description ?? ""}{m.reference ? ` · ${m.reference}` : ""}</td>
-                    <td className={`px-4 py-2 text-right ${m.kind === "other_in" ? "text-green-700" : "text-red-600"}`}>{m.kind === "other_in" ? "+" : "-"} {money(parseFloat(m.amount))}</td>
-                    <td className="px-4 py-2 text-right">{isOpen && <Button size="sm" variant="ghost" className="text-destructive h-7" onClick={() => { const reason = window.prompt("Why void this entry?"); if (reason) act(() => apiJson(`/cash/movements/${m.id}/void`, "POST", { reason }), "Entry voided"); }}>Void</Button>}</td>
+                    {REFUND[m.kind] ? <td className={`px-4 py-2 text-right ${REFUND[m.kind].effect > 0 ? "text-green-700" : REFUND[m.kind].effect < 0 ? "text-red-600" : "text-muted-foreground"}`}>{REFUND[m.kind].effect > 0 ? "+ " : REFUND[m.kind].effect < 0 ? "- " : ""}{money(parseFloat(m.amount))}{REFUND[m.kind].effect === 0 ? " (no effect)" : ""}</td>
+                      : <td className={`px-4 py-2 text-right ${m.kind === "other_in" ? "text-green-700" : "text-red-600"}`}>{m.kind === "other_in" ? "+" : "-"} {money(parseFloat(m.amount))}</td>}
+                    <td className="px-4 py-2 text-right">{isOpen && !REFUND[m.kind] && <Button size="sm" variant="ghost" className="text-destructive h-7" onClick={() => { const reason = window.prompt("Why void this entry?"); if (reason) act(() => apiJson(`/cash/movements/${m.id}/void`, "POST", { reason }), "Entry voided"); }}>Void</Button>}</td>
                   </tr>
                 ))}
                 {d.payouts.length === 0 && d.movements.length === 0 && !(d.cashReceipts ?? []).length && <tr><td className="px-4 py-4 text-muted-foreground" colSpan={4}>No receipts, payouts or movements yet.</td></tr>}

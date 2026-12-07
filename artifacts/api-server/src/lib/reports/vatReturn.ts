@@ -19,11 +19,14 @@ export type BookLine = { kind: string; ref: string; against: string | null; day:
   taxable: number; nonTaxable?: number; vat: number; total: number; note: string | null };
 const line = (o: Omit<BookLine, "dayBs">): BookLine => ({ ...o, dayBs: bsLabel(o.day), taxable: paisa(o.taxable), nonTaxable: paisa(o.nonTaxable ?? 0), vat: paisa(o.vat), total: paisa(o.total) });
 
+// the correction a cancel of a paid bill writes (routes/orders.ts)
+export const CANCEL_REASON = "Order cancelled after payment";
 export async function salesBook(fromDay: string, toDay: string): Promise<BookLine[]> {
   const inMonth = (d: string) => d >= fromDay && d <= toDay;
   const inv = await rows(sql`SELECT o.id, o.tax_invoice_no, ${ndayOf(sql`o.tax_invoice_at`)} AS day, o.taxable_amount, o.vat_amount, o.total_amount,
       COALESCE(o.other_party_name, c.name) AS buyer, COALESCE(o.other_party_pan, c.pan) AS pan,
-      (SELECT n.note_date FROM credit_notes n WHERE n.order_id = o.id AND n.status = 'active' AND n.kind = 'cancel' LIMIT 1) AS cancelled_on,
+      COALESCE((SELECT n.note_date::text FROM credit_notes n WHERE n.order_id = o.id AND n.status = 'active' AND n.kind = 'cancel' LIMIT 1),
+        (SELECT ${ndayOf(sql`MIN(oc.created_at)`)} FROM order_corrections oc WHERE oc.original_order_id = o.id AND o.payment_status = 'cancelled' AND oc.reason LIKE ${CANCEL_REASON + "%"})) AS cancelled_on,
       (SELECT oo.tax_invoice_no FROM credit_notes n JOIN orders oo ON oo.id = n.order_id WHERE n.reissued_order_id = o.id AND n.status = 'active' LIMIT 1) AS replaces
     FROM orders o LEFT JOIN loyalty_customers c ON c.id = o.loyalty_customer_id
     WHERE o.tax_invoice_no IS NOT NULL AND ${ndayOf(sql`o.tax_invoice_at`)} BETWEEN ${fromDay} AND ${toDay}`);
@@ -59,6 +62,29 @@ export async function salesBook(fromDay: string, toDay: string): Promise<BookLin
     const taxed = num(n.taxable) > 0, on = n.tax_invoice_no ?? n.invoice_no;
     out.push(line({ kind: "fee_credit_note", ref: n.note_no, against: on, day: dayOf(n.note_date), party: n.buyer ?? null, pan: n.pan ?? null,
       taxable: taxed ? -num(n.fee) : 0, nonTaxable: taxed ? 0 : -num(n.fee), vat: -num(n.vat_amount), total: -num(n.total), note: `on ${on}` }));
+  }
+  // rehearsal 1C (blocker): a paid tax invoice cancelled from Orders (a full refund, no credit note) is nil in its own month
+  // (above) and a negative line on the cancel day in a later month; a part refund of a paid bill (D1: a drawer movement with
+  // 4900 and the bill's VAT share) is a negative line on its day. Without them the book's VAT did not equal 2200 and the month
+  // could not close.
+  const cancels = await rows(sql`SELECT o.tax_invoice_no, ${ndayOf(sql`o.tax_invoice_at`)} AS inv_day, o.taxable_amount, o.vat_amount, o.total_amount,
+      COALESCE(o.other_party_name, c.name) AS buyer, COALESCE(o.other_party_pan, c.pan) AS pan,
+      (SELECT ${ndayOf(sql`MIN(oc.created_at)`)} FROM order_corrections oc WHERE oc.original_order_id = o.id AND oc.reason LIKE ${CANCEL_REASON + "%"}) AS cancel_day
+    FROM orders o LEFT JOIN loyalty_customers c ON c.id = o.loyalty_customer_id
+    WHERE o.tax_invoice_no IS NOT NULL AND o.payment_status = 'cancelled'
+      AND NOT EXISTS (SELECT 1 FROM credit_notes n WHERE n.order_id = o.id AND n.status = 'active' AND n.kind = 'cancel')`);
+  for (const k of cancels) {
+    if (!k.cancel_day || !inMonth(String(k.cancel_day)) || inMonth(String(k.inv_day))) continue;
+    out.push(line({ kind: "cancel", ref: k.tax_invoice_no, against: k.tax_invoice_no, day: String(k.cancel_day), party: k.buyer ?? null, pan: k.pan ?? null,
+      taxable: -num(k.taxable_amount), vat: -num(k.vat_amount), total: -num(k.total_amount), note: `cancels ${k.tax_invoice_no} (bill cancelled)` }));
+  }
+  const refunds = await rows(sql`SELECT m.id, m.day, m.amount, o.tax_invoice_no, o.vat_amount, o.total_amount, COALESCE(o.other_party_name, c.name) AS buyer, COALESCE(o.other_party_pan, c.pan) AS pan
+    FROM cash_movements m JOIN orders o ON m.reference = 'order:' || o.id LEFT JOIN loyalty_customers c ON c.id = o.loyalty_customer_id
+    WHERE m.status = 'active' AND m.account_code = '4900' AND o.tax_invoice_no IS NOT NULL AND m.day BETWEEN ${fromDay} AND ${toDay}`);
+  for (const f of refunds) {
+    const a = num(f.amount), vat = num(f.total_amount) > 0 ? paisa(a * num(f.vat_amount) / num(f.total_amount)) : 0; // the same share as the posting
+    out.push(line({ kind: "refund", ref: `Refund #${f.id}`, against: f.tax_invoice_no, day: dayOf(f.day), party: f.buyer ?? null, pan: f.pan ?? null,
+      taxable: -(a - vat), vat: -vat, total: -a, note: `part refund on ${f.tax_invoice_no}` }));
   }
   // credit notes in the month on tax invoices: item notes always; a cancel only when its invoice is in an earlier month
   const notes = await rows(sql`SELECT n.note_no, n.note_date, n.kind, n.subtotal, n.vat_amount, n.total, o.tax_invoice_no, ${ndayOf(sql`o.tax_invoice_at`)} AS inv_day,

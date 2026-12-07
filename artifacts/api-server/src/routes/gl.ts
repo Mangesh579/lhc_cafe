@@ -202,6 +202,14 @@ const PAGE_CATEGORIES = [
   "Bank and card charges", "Other administrative and operational",
 ];
 
+// F5 (rehearsal 1): an expense category must be one on the page's list or one the accountant added under Expense categories
+// (the map); free text would be accepted and then block posting
+export async function unknownExpenseCategory(category: string, ex: any = db): Promise<string | null> {
+  if (PAGE_CATEGORIES.includes(category)) return null;
+  const [m] = await ex.select({ c: expenseAccountMapTable.category }).from(expenseAccountMapTable).where(eq(expenseAccountMapTable.category, category));
+  return m ? null : `"${category}" is not an expense category. Choose one from the list, or ask the accountant to add it (Chart of Accounts > Expense categories).`;
+}
+
 export async function expenseMapProblems(ex: any = db) {
   const map = await ex.select().from(expenseAccountMapTable);
   const mapped = new Set(map.map((m: any) => m.category));
@@ -431,7 +439,7 @@ router.get("/gl/months/:y/:m", authenticate, async (req: AuthRequest, res: Respo
 // The accountant closes the month (the admin may too); only the admin reopens it
 router.post("/gl/months/:y/:m/close", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res)) return;
-  await run(res, () => closeMonth(idOf(req.params.y), idOf(req.params.m), req.body?.note, userOf(req)), 201);
+  await run(res, () => closeMonth(idOf(req.params.y), idOf(req.params.m), req.body?.note, userOf(req), req.user?.role ?? ""), 201);
 });
 router.post("/gl/months/:y/:m/reopen", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, ["admin"], "Only the admin can reopen a closed month.")) return;
