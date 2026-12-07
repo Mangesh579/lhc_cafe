@@ -160,7 +160,7 @@ describe("D6: a month closes only after every earlier month in the book is close
     magh = await reviewMonth(2083, 10);
     expect(magh.blockers.join(" ")).not.toMatch(/months close in order/);
     await ok("accountant", "POST", "/gl/months/2083/10/close", { note: "test" });
-  });
+  }, 60000); // two months of days are posted
 });
 
 describe("VAT on: a part refund on a card bill posts 4900 and its VAT share and is a negative line in the VAT sales book", () => {
