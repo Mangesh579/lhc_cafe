@@ -1,0 +1,1 @@
+qa_staff menu: /dashboard /pos /orders /order-log /inventory /hotel /loyalty /settings /staff

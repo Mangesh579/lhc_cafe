@@ -19,3 +19,14 @@ conflict. Migrations: 045, 046, 047, 048, 049 (SERVER-PLAN.md in rehearsal-1d/).
 | Booking and ID rules | API tests; the dialog driven in a browser on all four paths; the ID on the statement | docs/golive/hotel-ids/ |
 
 The drivers needed one change for the ID rule: they now send the main guest's ID with each check-in, on both copies.
+
+## Review fix (owner's review, 2026-12-07)
+
+| Check | Result | Evidence |
+|---|---|---|
+| Double-post guard after 046 | Was 500 (reproduced on PostgreSQL with 046); now 409 "was posted a moment ago" on both key names | review-fix/race.txt; postedTwice.test.ts |
+| Other checks on a name 046 to 049 change | None (grep of every constraint/index name and ON CONFLICT target) | CHANGELOG (bm) |
+| SERVER-PLAN.md 3.4 | Migration files copied from origin/release-dec9 (identical on release-dec9-layout) | rehearsal-1d/SERVER-PLAN.md |
+| Full suite | release-dec9 1,020 pass; release-dec9-layout 1,027 pass; both web builds pass | — |
+| LHC-unchanged, both candidates against main-1d | 81 of 81 identical, 0 differences, each | review-fix/lhc-compare-*.txt |
+| Whole-app scan, every role, both candidates | No findings | review-fix/scan-*/ |

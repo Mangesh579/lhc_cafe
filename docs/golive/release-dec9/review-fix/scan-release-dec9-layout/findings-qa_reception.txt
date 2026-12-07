@@ -1,0 +1,1 @@
+qa_reception menu: /hotel

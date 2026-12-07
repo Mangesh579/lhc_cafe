@@ -1,0 +1,17 @@
+Two simultaneous posts of the same LHC day on real PostgreSQL 18 (race1d.js), fresh copies, 2026-12-07.
+A: migration 046 applied, the build before the fix (release-dec9 4721b67)
+A 2027-05-16: 500 "Something went wrong. Please try again." | 201
+A 2027-05-17: 201 | 500 "Something went wrong. Please try again."
+A 2027-05-18: 500 "Something went wrong. Please try again." | 201
+A 2027-05-19: 201 | 500 "Something went wrong. Please try again."
+B: migration 046 applied, the fixed build
+B 2027-05-16: 409 "2027-05-16 was posted a moment ago by someone else. Refresh the list." | 201
+B 2027-05-17: 409 "2027-05-17 was posted a moment ago by someone else. Refresh the list." | 201
+B 2027-05-18: 201 | 409 "2027-05-18 was posted a moment ago by someone else. Refresh the list."
+B 2027-05-19: 201 | 409 "2027-05-19 was posted a moment ago by someone else. Refresh the list."
+C: no 046 (main-1d build and schema)
+C 2027-05-16: 409 "2027-05-16 was posted a moment ago by someone else. Refresh the list." | 201
+C 2027-05-17: 409 "2027-05-17 was posted a moment ago by someone else. Refresh the list." | 201
+C 2027-05-18: 201 | 409 "2027-05-18 was posted a moment ago by someone else. Refresh the list."
+C 2027-05-19: 201 | 409 "2027-05-19 was posted a moment ago by someone else. Refresh the list."
+Every day was posted once in each run.
