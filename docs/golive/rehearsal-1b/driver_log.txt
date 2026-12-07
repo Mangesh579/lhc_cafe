@@ -1,0 +1,163 @@
+==== phase A
+ok   200 map the category rehearsal 1 typed (F5 refuses new ones) 
+ok   201 opening 1100 
+ok   201 opening 1200 
+ok   201 opening 1210 
+ok   201 opening 1400 
+ok   201 opening 1600 
+ok   201 opening 3000 
+ok   200 confirm the opening (typed) 
+ok   201 post 2026-11-17   
+ok   201 post 2026-11-18   
+ok   201 post 2026-11-19   
+ok   201 post 2026-11-20   
+ok   201 post 2026-11-21   
+ok   201 post 2026-11-22   
+ok   201 post 2026-11-23   
+ok   201 post 2026-11-24   
+ok   201 post 2026-11-25   
+ok   201 post 2026-11-26   
+ok   201 post 2026-11-27   
+ok   201 post 2026-11-28   
+ok   201 post 2026-11-29   
+ok   201 post 2026-11-30   
+ok   201 post 2026-12-01   
+ok   201 post 2026-12-02   
+ok   201 post 2026-12-03   
+ok   201 post 2026-12-04   
+ok   201 post 2026-12-05   
+ok   201 post 2026-12-06   
+ok   201 employee Anita Tamang 
+ok   201 salary Anita Tamang 22000 
+ok   201 employee Ramesh Bista 
+ok   201 salary Ramesh Bista 32000 
+ok   201 employee Sagar Lama 
+ok   201 salary Sagar Lama 35000 
+==== phase B
+ok   201 open drawer 2026-12-08 (6610) 
+ok   201 course BB-1 Rs 30,000 + exam 2,000 
+ok   201 batch from 9 Dec 
+ok   201 admission Nisha, two instalments 
+ok   201 sponsor customer 
+ok   200 sponsor's PAN 
+ok   201 admission Bikash, billed to the sponsor 
+ok   201 Nisha pays the first instalment in cash 
+ok   200 close drawer 2026-12-08 counted 22610 
+ok   201 sponsor pays by bank, TDS 1.5% (450) 
+ok   200 Nisha withdraws after 3 days (credit note) 
+  withdrawal: {"default":{"remaining":32000,"earned":6000,"fee":26000},"note":{"id":1,"noteNo":"FC-2083/84-00001","invoiceId":1,"enrolmentId":1,"customerId":15,"noteDate":"2026-12-12","kind":"withdrawal","fee":"26000.00","vatAmount":"0.00","total":"26000.00","part2350":"26000.00","part4100":"0.00","defaultFee":"2
+  receipt unallocated after the credit note: 10000
+ok   200 refund Rs 10000 by bank 
+==== phase C
+ok   201 Mangsir payroll draft 
+  payslips: []
+ok   200 confirm rule festival_months 
+ok   200 confirm rule gratuity_rate 
+ok   200 confirm rule minimum_wage 
+ok   200 confirm rule retirement_cap_amount 
+ok   200 confirm rule retirement_cap_fraction 
+ok   200 confirm rule ssf_employee 
+ok   200 confirm rule ssf_employer 
+ok   200 confirm rule sst_waived_for_ssf 
+ok   200 confirm slab 2 
+ok   200 confirm slab 1 
+ok   403 the accountant cannot approve (expect 403) {"error":"Only the admin can approve the payroll."}
+ok   200 the admin approves Mangsir payroll 
+ok   201 post 2026-12-07   
+ok   201 post 2026-12-08   
+ok   201 post 2026-12-09   
+ok   201 post 2026-12-10   
+ok   201 post 2026-12-11   
+ok   201 post 2026-12-12   
+ok   201 post 2026-12-13   
+ok   201 post 2026-12-14   
+ok   201 post 2026-12-15   
+  register: {"year":2083,"month":8,"label":"Mangsir 2083","from":"2026-11-17","to":"2026-12-15","run":{"id":1,"status":"approved","approvedBy":"qa_admin","approvedAt":"2026-12-14 04:00:04.337","note":null,"festival":false,"posted":true},"list":[{"payslipId":1,"employeeId":1,"code":"E-001","name":"Anita Tamang","pan":"111222333","designation":null,"department":"service","daysInMonth":29,"daysEmployed":29,"unpaidDays":0,"otHours":0,"otRate":200,"bonusReason":null,"arrearsReason":null,"fineReason":null,"otherR
+ok   201 salary paid to anita (PV, Nabil) 
+ok   201 salary paid to ramesh (PV, Nabil) 
+ok   201 salary paid to sagar (PV, Nabil) 
+ok   200 VAT number and start date 17 Dec 
+ok   200 the accountant confirms VAT 13% 
+ok   400 switch on without the exact words (expect 400) {"error":"VAT cannot be switched on yet: Type SWITCH ON VAT to confirm."}
+ok   200 the admin switches VAT on 
+==== phase D
+ok   201 open drawer 2026-12-17 (22610) 
+FAIL 400 sale #744 total NaN {"error":"Enter an amount above 0 for Cash."}
+FAIL 400 sale #744 total NaN {"error":"Enter an amount above 0 for Cash."}
+FAIL 400 sale #745 total NaN {"error":"Enter an amount above 0 for Card - LHC Nabil POS."}
+FAIL 400 sale #745 total NaN {"error":"Enter an amount above 0 for Credit."}
+FAIL 400 credit note on the VAT credit invoice {"error":"That is not a credit invoice (or it was cancelled)."}
+  credit note: {}
+ok   201 VAT purchase bill (input VAT 676) 
+ok   201 petty cash 
+ok   200 close drawer 2026-12-17 counted 22350 
+ok   201 hotel booking 401 
+ok   200 check-in 
+ok   200 hotel invoice 
+ok   201 hotel payment 6000 cash 
+ok   201 hotel credit note 500 
+FAIL 400 refund the credit to the guest {"error":"That is more than the guest owes (Rs. 0.00). Take it as a deposit, or check the amount."}
+FAIL 400 check-out {"error":"The guest has paid Rs. 500.00 more than the invoices. Refund it (the admin or a supervisor) before check-out."}
+==== phase D2
+ok   200 cancel unpaid bill #744 
+ok   200 cancel unpaid bill #745 
+ok   200 reopen the drawer of 17 Dec 
+ok   200 sale #746 total 452 TI TI-2083/84-00001 kind abbreviated VAT 52.00
+ok   200 sale #747 total 452 TI TI-2083/84-00002 kind full VAT 52.00
+ok   200 sale #748 total 10170 TI TI-2083/84-00003 kind full VAT 1170.00
+ok   200 sale #749 total 904 TI TI-2083/84-00004 kind full VAT 104.00
+ok   201 credit note on the VAT credit invoice 
+  credit note: {"no":"CN-2083/84-00001","subtotal":200,"vat":26,"total":226}
+ok   200 close drawer 2026-12-17 counted 23254 
+ok   201 hotel refund 500 (supervisor) 
+ok   200 check-out 
+==== phase E
+ok   201 Poush payroll draft 
+ok   200 the admin approves Poush payroll 
+ok   201 post 2026-12-16   
+ok   201 post 2026-12-17   
+ok   201 post 2026-12-18   
+ok   201 post 2026-12-19   
+ok   201 post 2026-12-20   
+ok   201 post 2026-12-21   
+ok   201 post 2026-12-22   
+ok   201 post 2026-12-23   
+ok   201 post 2026-12-24   
+ok   201 post 2026-12-25   
+ok   201 post 2026-12-26   
+ok   201 post 2026-12-27   
+ok   201 post 2026-12-28   
+ok   201 post 2026-12-29   
+ok   201 post 2026-12-30   
+ok   201 post 2026-12-31   
+ok   201 post 2027-01-01   
+ok   201 post 2027-01-02   
+ok   201 post 2027-01-03   
+ok   201 post 2027-01-04   
+ok   201 post 2027-01-05   
+ok   201 post 2027-01-06   
+ok   201 post 2027-01-07   
+ok   201 post 2027-01-08   
+ok   201 post 2027-01-09   
+ok   201 post 2027-01-10   
+ok   201 post 2027-01-11   
+ok   201 post 2027-01-12   
+ok   201 post 2027-01-13   
+ok   201 post 2027-01-14   
+  month 2083-8 review: blockers [] failing 0 []
+ok   201 close 2083-8 
+  month 2083-9 review: blockers [] failing 0 []
+ok   201 close 2083-9 
+  VAT return Poush: {"year":2083,"month":9,"label":"Poush 2083","from":"2026-12-16","to":"2027-01-14","posted":{"startDate":"2026-11-17","startDateBs":"1 Mangsir 2083","postedUpTo":"2027-01-14","postedUpToBs":"30 Poush 2083","unposted":0,"beforeStart":false,"warning":null},"sales":[{"kind":"credit_note","ref":"CN-2083/84-00001","against":"TI-2083/84-00004","day":"2026-12-17","party":"Kathmandu Coffee Club","pan":"609876543","taxable":-200,"vat":-26,"total":-226,"note":"on TI-2083/84-00004","dayBs":"2 Poush 2083","nonTaxable":0},{"kind":"invoice","ref":"TI-2083/84-00001","against":null,"day":"2026-12-17","party":null,"pan":null,"taxable":400,"vat":52,"total":452,"note":null,"dayBs":"2 Poush 2083","nonTaxable":0}
+ok   201 VAT return filed and paid (Poush) 
+ok   201 TDS deposited for 2083-08 
+ok   201 TDS deposited for 2083-09 
+==== phase F
+ok   201 open drawer 2027-01-20 (23254) 
+double click: 200 200 payments on the bill: [{"mode":"cash","label":"Cash","amount":226,"reference":null}] TI TI-2083/84-00005 alreadyPaid 
+same table at once: 201 201 bills 751 752 totals 100.00 200.00
+same day posted twice at once: 500 201 {"error":"Something went wrong. Please try again."}
+email /alerts/daily-summary?secret=… 200 {"sent":true}
+email /alerts/low-stock-check?secret=… 200 {"sent":true,"itemCount":17}
+email /alerts/daily-summary?secret=… 403 {"error":"Forbidden"}
+loyalty code request: 200 {"success":true,"message":"OTP sent to your email"}

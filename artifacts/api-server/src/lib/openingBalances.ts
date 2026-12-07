@@ -53,8 +53,9 @@ export async function lateFillWarning(ex: Db, startDate: string, rows: { source:
   if (at <= from) return null;
   const q = async (text: SQL) => Number((((await ex.execute(text)) as any).rows ?? [])[0]?.n ?? 0);
   const n = await q(sql`SELECT (SELECT count(*) FROM orders WHERE payment_status = 'paid' AND COALESCE(paid_at AT TIME ZONE 'UTC', created_at) >= ${from} AND COALESCE(paid_at AT TIME ZONE 'UTC', created_at) < ${at})
-    + (SELECT count(*) FROM customer_receipts WHERE created_at >= ${from} AND created_at < ${at})
-    + (SELECT count(*) FROM purchase_bills WHERE created_at >= ${from} AND created_at < ${at}) AS n`);
+    + (SELECT count(*) FROM customer_receipts WHERE receipt_date >= ${startDate} AND created_at < ${at})
+    + (SELECT count(*) FROM purchase_bills WHERE bill_date >= ${startDate} AND created_at < ${at}) AS n`);
+  // a receipt or bill dated before the start (an opening bill typed later) belongs in the opening and never posts on its own day
   if (!n) return null;
   return `Filled on ${nepalDay(at)}, after ${n} sale(s), receipt(s) or bill(s) from the ledger start (${startDate}) on: they are inside these balances and will post again with their own days. Fill again on the start date before the first sale, or type the balances as at the start.`;
 }
@@ -130,6 +131,10 @@ export async function confirmOpening(tx: Db, user: string) {
   const s = await mustBeDraft(tx);
   const rows = await tx.select().from(openingBalanceLinesTable).where(eq(openingBalanceLinesTable.book, LHC)).orderBy(asc(openingBalanceLinesTable.accountCode), asc(openingBalanceLinesTable.id));
   if (!rows.length) throw new LedgerError(400, "There are no opening balances to confirm. Fill them from the app or type them first.");
+  // Rehearsal 1 (2026-12-07): a late fill was confirmed and counted every document since the start twice; the warning alone
+  // did not stop it. Lines filled from the app after the start are refused; typed lines are the accountant's own figures.
+  const late = await lateFillWarning(tx, s.startDate, rows as any);
+  if (late) throw new LedgerError(400, `Not confirmed. ${late} Remove the lines filled from the app, or replace them with typed figures as at the day before ${s.startDate}, then confirm.`);
   const lines: any[] = rows.map((r: any) => ({ accountCode: r.accountCode, customerId: r.customerId, supplierId: r.supplierId, debit: num(r.debit), credit: num(r.credit), memo: r.memo }));
   const b = openingBalancer(lines);
   if (b) lines.push({ ...b, memo: "Difference to opening balance equity" });

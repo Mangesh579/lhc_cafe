@@ -28,8 +28,8 @@ Tick each box ☐ → ☑ as it is done, and write the date beside it.
 | Sun Dec 13, 11:00–12:30 | Training: reception | Reception lead | ☐ |
 | Mon Dec 14, 10:00–12:00 | Training: accountant. Then the accountant confirms the 21 expense mappings and every rate in part 5 | Accountant | ☐ |
 | **Tue Dec 15** | The café **closes early**. Drawer counted and signed by two people. Physical stock count. Bank statements at close. An extra backup after closing | Supervisor, head chef, head barista; owner | ☐ |
-| **Wed Dec 16** | The ledger starts. Opening balances typed (as at Dec 15) | Owner types; accountant checks | ☐ |
-| Thu Dec 17 | Opening balances **confirmed**; Dec 16 posted | Accountant | ☐ |
+| **Wed Dec 16, before the first bill** | The ledger starts. Opening balances entered as at the close of Dec 15 (Fill from the app, then the typed rows) and **confirmed before the first bill**. If a bill has already been made, use only typed figures as at 2026-12-15: a fill after the first sale is refused | Owner enters and confirms (admin); accountant beside him | ☐ |
+| Thu Dec 17 | Dec 16 posted | Accountant | ☐ |
 | Dec 16–23 | First-week monitoring (part 8) | Owner daily; developer on call | ☐ |
 | Sat Dec 19 | Dec 16 locks: check the lock and that no day is waiting to be posted | Accountant | ☐ |
 | about Jan 18 | First month close (Poush ends 2027-01-14) | Accountant | ☐ |
@@ -38,7 +38,8 @@ Tick each box ☐ → ☑ as it is done, and write the date beside it.
 
 | ☐ | What | Where | Who | By |
 |---|---|---|---|---|
-| ☐ | Opening balances typed, checked, confirmed (sheet: [golive/opening-balances.md](golive/opening-balances.md)) | CoA > Opening balances | Owner types; accountant confirms | Dec 17 |
+| ☐ | The accountant's **final** opening figures (sheet: [golive/opening-balances.md](golive/opening-balances.md)) | Paper | Accountant | **Dec 15** |
+| ☐ | Opening balances entered and confirmed before the first bill | CoA > Opening balances | Owner (admin), accountant beside him | Dec 16, before opening |
 | ☐ | Opening supplier bills still owed, one by one | Suppliers > Opening bill | Accountant | Dec 16 |
 | ☐ | Opening staff advances | Payroll > Advances > Opening advance | Accountant | Dec 16 |
 | ☐ | Menu categories: each one Food or Beverage | CoA > Menu categories | Accountant | Dec 14 |
@@ -69,13 +70,13 @@ bash scripts/server/rehearsal.sh api          # second API on port 3001, no emai
 
 | # | Do | Expect | Who | ☐ |
 |---|---|---|---|---|
-| 1 | Type the accountant's draft opening balances as at 2026-11-16, then confirm | Balanced; the 3050 figure explained | Owner, accountant | ☐ |
+| 1 | Type the accountant's draft opening balances as at 2026-11-16, then confirm. Do not use **Fill from the app** once sales, receipts or bills dated on or after the start are in the app: they would count twice, and the confirm refuses it (rehearsal 1) | Balanced; the 3050 figure explained | Owner, accountant | ☐ |
 | 2 | Post every real day from Mangsir 1 (Nov 17) to yesterday, one by one. Write down the time per day and each problem | Every problem fixed or decided | Accountant | ☐ |
 | 3 | One scripted day on the copy:<br>- a cash sale;<br>- a split QR + card bill;<br>- a credit sale;<br>- an NC bill;<br>- a loyalty reward;<br>- the breakfast invoice to Sulimha;<br>- a receipt with TDS;<br>- a purchase bill;<br>- an expense with TDS;<br>- petty cash;<br>- a card settlement;<br>- drawer close with a Rs 50 difference | Each posts. The entries match part 3 of [golive/training-accountant.md](golive/training-accountant.md) | Supervisor, accountant | ☐ |
 | 4 | **Day-post check:** `bash scripts/server/rehearsal.sh check` | Trial balance 0.00. No unbalanced entry. No 1300/2100 line without a party. Each control account equals its screen: 1300 Receivables, 2100 Suppliers, 2250 TDS payable, 1460 TDS receivable, 2350 Advance fees, 1100 drawer count | Accountant | ☐ |
 | 5 | **VAT off** | `vat_enabled` false; 2200 is 0; no bill numbered TI- | Accountant | ☐ |
-| 6 | **Month lock:** try to change a sale on a locked day; then the admin reopens the day with a reason, changes it, and it locks again | Refused while locked; the reopen is in the audit log and Day reopens; the day re-posts | Owner, accountant | ☐ |
-| 7 | **Reversal:** void a receipt and make a credit note for a sale on a posted day | The reversal and the corrected entry land on today; the posted day's entries are unchanged | Accountant | ☐ |
+| 6 | **Month lock:** try to change a sale on a locked day; then the admin reopens the day with a reason, changes it, and it locks again | Refused while locked (the accountant cannot reopen); the reopen is in the audit log and Day reopens; the change is reversed on the day it is made (the reopened day's entries stay as posted); the day locks again 4 days after the reopen | Owner, accountant | ☐ |
+| 7 | **Reversal:** void a receipt and make a credit note for a sale on a posted day that is not locked yet (a locked day refuses both until the admin reopens it) | The reversal and the corrected entry land on today; the posted day's entries are unchanged | Accountant | ☐ |
 | 8 | **Month close** of Mangsir (after its days lock) | No blockers; trial balance, P&L and Balance Sheet balance | Accountant | ☐ |
 | 9 | Download every report as Excel and PDF | Same totals as the screen | Accountant | ☐ |
 | 10 | **Backup and restore drill, timed:** `bash scripts/server/rehearsal.sh restore-drill` (a fresh dump restored), then `bash scripts/server/rehearsal.sh restore-drive` (the latest file on Google Drive downloaded and restored) | Each under **30 minutes**; row counts match. Write both times here: local ____ min, from Drive ____ min | Owner | ☐ |

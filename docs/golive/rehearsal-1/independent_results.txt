@@ -1,0 +1,63 @@
+COPY 1236
+A. Day book totals from the journal (vouchers, lines, debit, credit)
+ vouchers | lines |   debit    |   credit   
+----------+-------+------------+------------
+      496 |  1236 | 2705024.40 | 2705024.40
+
+A2. Day totals from the journal
+ entry_date | vouchers |   debit    |   credit   
+------------+----------+------------+------------
+
+COPY 30
+B. Trial balance from the journal: totals
+ period_dr  | period_cr  | difference 
+------------+------------+------------
+ 2705024.40 | 2705024.40 |       0.00
+
+C. Receivables from the source tables
+ id |         name          | invoiced | received | credit_notes | balance 
+----+-----------------------+----------+----------+--------------+---------
+ 11 | Sulimha Durbar        |  3200.00 |  1600.00 |            0 | 1600.00
+ 12 | Kathmandu Coffee Club |  3480.00 |  2640.00 |            0 |  840.00
+
+C2. 1300 in the journal by customer
+ customer_id | balance 
+-------------+---------
+          11 | 1600.00
+          12 |  840.00
+
+D. Payables from the source tables
+ id |            name            |  billed  |   paid   | debit_notes | balance  
+----+----------------------------+----------+----------+-------------+----------
+  1 | Himalayan Dairy Pvt Ltd    | 29000.00 | 16800.00 |           0 | 12200.00
+  2 | Everest Roasters           | 15600.00 |        0 |           0 | 15600.00
+  3 | Patan Bakery Cafe Supplies |        0 |        0 |           0 |        0
+  4 | Ram Plumbing Works         |        0 |        0 |           0 |        0
+  5 | Lalitpur Tech Services     |        0 |        0 |           0 |        0
+
+D2. 2100 in the journal by supplier (credit balance negative)
+ supplier_id |  balance  
+-------------+-----------
+           1 | -12200.00
+           2 | -15600.00
+
+E. TDS withheld by LHC (expenses + supplier payments - deposits) and TDS withheld from LHC (receipts)
+ tds_expenses | tds_supplier_payments | tds_deposited | ledger_2250 | tds_receipts | ledger_1460 
+--------------+-----------------------+---------------+-------------+--------------+-------------
+      2250.00 |                  0.00 |             0 |     2250.00 |       279.60 |      279.60
+
+F. VAT: flag, VAT on bills, TI numbers, 2200, input VAT claimed
+ vat_enabled | vat_on_bills | ti_bills | ledger_2200 | input_vat_claimed_docs 
+-------------+--------------+----------+-------------+------------------------
+ f           |        26.00 |        0 |           0 |                      0
+
+G. Drawer last close against 1100
+ last_counted | ledger_1100 
+--------------+-------------
+      7320.00 |     7320.00
+
+H. Net sales: bills against the ledger
+   bills   | ledger_net_sales 
+-----------+------------------
+ 220660.00 |        220660.00
+

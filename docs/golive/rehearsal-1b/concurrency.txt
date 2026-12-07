@@ -1,0 +1,12 @@
+Two users at once, on the PostgreSQL copy reh1b (the test database, PGlite, has one connection and cannot reproduce these races)
+
+1. Double click on Pay (two PATCH /orders/:id/payment at once):      200, 200; one payment row; one tax invoice (TI-2083/84-00005). OK.
+2. KOTs on one open bill at the same moment (5 pairs, table ABC), build of main before the fix:
+     open bill 753 | total 800.00 | items 1200.00 | KOT numbers 1..7 for 11 KOTs   <- BLOCKER: Rs 400 lost, KOT numbers repeated
+   After the fix (main-1b), table R1:
+     open bill 754 | total 1200.00 | items 1200.00 | KOT numbers 1..11
+3. Two first orders on a fresh table at the same moment:
+     before: two bills (751, 752) on one table;  after: one bill (755), the second merged
+4. The same day posted twice at once:
+     before: 201 and 500 "Something went wrong" (nothing posted twice: the key stopped it)
+     after:  201 and 409 "2027-01-16 was posted a moment ago by someone else. Refresh the list."

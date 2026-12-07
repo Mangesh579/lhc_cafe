@@ -1,15 +1,17 @@
 # Opening balances of LHC as at the close of 2026-12-15 (Mangsir 30, 2083)
 
-**For the accountant.** Please fill this in and bring it, with the papers named in each row, by **Mon Dec 14**.
+**For the accountant.** Please fill this in and bring it, with the papers named in each row, by **Tue Dec 15** at the latest: these are the final figures (the draft for rehearsal 2 by Mon Dec 14).
 
 A draft is welcome earlier, for rehearsal 2 on Fri Dec 11.
 
 **What happens with it:**
-- The owner types it into the app on Wed Dec 16, at CoA > Opening balances.
-- You check it there and press **Confirm** by Thu Dec 17.
+- On Wed Dec 16, **before the first bill**, the owner enters it at CoA > Opening balances: Fill from the app for the System rows, then the typed rows.
+- You check it there, beside the owner, and the owner (admin) presses **Confirm**, still before the first bill. If a bill has been made first, every row is typed as at 2026-12-15 (Fill is refused after the first sale).
 - No day can be posted until it is confirmed.
 
 Rows marked **System** are filled by the app from its own records. You check them, and mark any figure you disagree with **before Dec 16**, so it can be corrected at the source (the customer, the supplier bill, the stock count).
+
+The app fills them only on the start day, before the first sale. Once any sale, receipt or bill dated on or after the start is in the app, the filled figures would count those documents twice, so the owner's confirm refuses them: type those rows instead, as at the day before the start (rehearsal 1, 2026-12-07).
 
 | Account | Amount (Rs) | Dr/Cr | Who brings it | Papers to bring | How it is checked |
 |---|---|---|---|---|---|

@@ -1,0 +1,72 @@
+A. The books: trial balance difference, unbalanced entries, control lines without a party
+ difference 
+------------
+       0.00
+
+ entry_no 
+----------
+
+ account_code | count 
+--------------+-------
+
+P1. Payroll by run: payslips (gross by department, TDS, gratuity, net) against the run's PY entry
+ bs_month | cafe_gross |  l6000   | school_gross |  l6010   |  tds   | l2250  | gratuity |  l6060  |  l2330  |   net    |  l2300   
+----------+------------+----------+--------------+----------+--------+--------+----------+---------+---------+----------+----------
+        8 |   57000.00 | 57000.00 |     37000.00 | 37000.00 | 920.00 | 920.00 |  7413.70 | 7413.70 | 7413.70 | 93080.00 | 93080.00
+        9 |   57000.00 | 57000.00 |     37000.00 | 37000.00 | 920.00 | 920.00 |  7413.70 | 7413.70 | 7413.70 | 93080.00 | 93080.00
+
+P2. Salaries paid against 2300: net of every run less payments = the 2300 balance
+ unpaid_from_payslips | ledger_2300 
+----------------------+-------------
+             93080.00 |    93080.00
+
+S1. School: fees billed less credit notes less earned = 2350 (advance course fees)
+ billed_before_vat | credited_2350 | earned_4100 | ledger_2350 
+-------------------+---------------+-------------+-------------
+          62000.00 |      26000.00 |    36000.00 |        0.00
+
+S2. School: each fee customer's balance (invoices - credit notes - receipts and TDS + refunds) against 1300
+ customer_id |          name           | from_documents | ledger_1300 
+-------------+-------------------------+----------------+-------------
+          15 | Nisha Karki             |           0.00 |        0.00
+          16 | Himalayan Hotel Pvt Ltd |           0.00 |        0.00
+
+V1. VAT on sales in Poush: tax invoices less credit notes, against the 2200 movement before the VAT payment
+ vat_on_invoices | vat_on_credit_notes | ledger_2200_movement 
+-----------------+---------------------+----------------------
+         1378.00 |               26.00 |              1352.00
+
+V2. Input VAT claimed (purchase bills and expenses) against 1450
+ input_vat_documents | ledger_1450_movement 
+---------------------+----------------------
+              676.00 |               676.00
+
+V3. The VAT payment: output - input = paid; after it 2200 and 1450 are clear
+    voucher_no    | bs_month | vat_output | vat_input | amount | bal_2200 | bal_1450 
+------------------+----------+------------+-----------+--------+----------+----------
+ TX-2083/84-00001 |        9 |    1352.00 |    676.00 | 676.00 |  1352.00 |   676.00
+
+V4. Tax invoice numbers: gap-free, abbreviated or full
+  tax_invoice_no  | tax_invoice_kind | total_amount | vat_amount |  other_party_name   | loyalty_customer_id 
+------------------+------------------+--------------+------------+---------------------+---------------------
+ TI-2083/84-00001 | abbreviated      |       452.00 |      52.00 |                     |                    
+ TI-2083/84-00002 | full             |       452.00 |      52.00 | Nepal Tours Pvt Ltd |                    
+ TI-2083/84-00003 | full             |     10170.00 |    1170.00 |                     |                    
+ TI-2083/84-00004 | full             |       904.00 |     104.00 |                     |                  12
+ TI-2083/84-00005 | abbreviated      |       226.00 |      26.00 |                     |                    
+
+T1. TDS withheld by LHC: expenses + payslips + supplier payments - deposits = 2250
+ tds_expenses | tds_salaries | tds_supplier_payments | deposited | ledger_2250 
+--------------+--------------+-----------------------+-----------+-------------
+       600.00 |      1840.00 |                  0.00 |   2440.00 |     2440.00
+
+T2. TDS withheld from LHC (receipts) = 1460
+ receipts_tds | ledger_1460 
+--------------+-------------
+       489.60 |      489.60
+
+C1. Cash: the last counted drawer against 1100
+ last_close | counted  | ledger_1100 
+------------+----------+-------------
+ 2026-12-17 | 23254.00 |    23254.00
+

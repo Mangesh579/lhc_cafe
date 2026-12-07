@@ -12,6 +12,7 @@ import { bsLabel, bsYearMonthOf, bsMonthRange } from "./fiscal";
 import { lockOnDay, closedMonthOf, lockStatusOf } from "./periodLock";
 import { balanceChecksAt } from "./glPosting";
 import { LHC } from "./books"; // H2b slice 1: LHC's month close (its VAT return and payroll checks); Sulimha's has its own
+import { audit } from "./audit";
 
 const clean = (v: unknown) => String(v ?? "").trim().slice(0, 500);
 
@@ -77,6 +78,9 @@ export async function reviewMonth(year: number, month: number) {
   // step 7: the month's payroll is approved (or marked "no payroll")
   if (!closed) { const ps = await payrollStatus(year, month); if (!ps.done) blockers.push(`The payroll for ${ps.label} is not approved (Payroll page).`); }
   const checks = r.toDay < today ? await balanceChecksAt(r.toDay) : [];
+  // D1 (owner, rehearsal 1): the cash at the month end against the drawer's last count in the month. A difference blocks the
+  // close unless the admin closes with a reason (closeMonth).
+  if (r.toDay < today) { const c = await cashCheckAt(r.fromDay, r.toDay); if (c) checks.push(c); }
   const adv = checks.find(c => c.check.startsWith("Advance course fees"));
   if (adv && !adv.ok && !closed) blockers.push(`Advance course fees (2350): the ledger shows Rs. ${adv.ledger.toFixed(2)}, the school's fees billed less earned Rs. ${adv.operational.toFixed(2)}.`);
   const tb = await trialBalance(db, r.toDay);
@@ -95,14 +99,27 @@ export async function reviewMonth(year: number, month: number) {
   };
 }
 
-export async function closeMonth(year: number, month: number, note: unknown, user: string) {
+export const CASH_CHECK = "Cash at the month end (1100)";
+async function cashCheckAt(fromDay: string, toDay: string) {
+  const [d] = (await db.execute(sql`SELECT day::text AS day, counted_closing FROM cash_days WHERE status = 'closed' AND day BETWEEN ${fromDay} AND ${toDay} ORDER BY day DESC LIMIT 1`) as any).rows;
+  if (!d) return null; // no drawer closed in the month: nothing to compare
+  const [l] = (await db.execute(sql`SELECT COALESCE(SUM(jl.debit - jl.credit), 0) AS n FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id WHERE je.book = ${LHC} AND jl.account_code = '1100' AND je.entry_date <= ${toDay}`) as any).rows;
+  const ledger = Math.round(Number(l.n) * 100) / 100, operational = Math.round(Number(d.counted_closing) * 100) / 100;
+  return { check: CASH_CHECK, ledger, operational, difference: Math.round((ledger - operational) * 100) / 100, ok: Math.abs(ledger - operational) < 0.005, note: `Cash Drawer: counted at the close of ${d.day}` };
+}
+
+export async function closeMonth(year: number, month: number, note: unknown, user: string, role = "") {
   const rv = await reviewMonth(year, month);
   if (rv.blockers.length) throw new LedgerError(400, rv.blockers[0]);
   const note_ = clean(note);
+  const cash = rv.checks.find((c: any) => c.check === CASH_CHECK && !c.ok) as any;
+  if (cash && role !== "admin") throw new LedgerError(400, `${CASH_CHECK}: the ledger shows Rs. ${cash.ledger.toFixed(2)}, the drawer counted Rs. ${cash.operational.toFixed(2)}. Only the admin can close the month with this difference, with a reason.`);
+  if (cash && !note_) throw new LedgerError(400, `${CASH_CHECK}: the ledger shows Rs. ${cash.ledger.toFixed(2)}, the drawer counted Rs. ${cash.operational.toFixed(2)}. Add the reason it is all right to close.`);
   if (rv.failing && !note_) throw new LedgerError(400, `${rv.failing} month-end check(s) do not agree: add a note saying why it is all right to close.`);
   if (!rv.trialBalance.balanced) throw new LedgerError(400, "The trial balance does not balance; the month cannot close.");
-  const totals = JSON.stringify({ summary: rv.summary, totalDebit: rv.trialBalance.totalDebit, totalCredit: rv.trialBalance.totalCredit, checks: rv.checks });
+  const totals = JSON.stringify({ summary: rv.summary, totalDebit: rv.trialBalance.totalDebit, totalCredit: rv.trialBalance.totalCredit, checks: rv.checks, ...(cash ? { cashAcknowledged: { by: user, reason: note_, difference: cash.difference } } : {}) });
   const [row] = await db.insert(periodClosesTable).values({ book: LHC, bsYear: year, bsMonth: month, fromDay: rv.fromDay, toDay: rv.toDay, status: "closed", note: note_ || null, totals, closedBy: user }).returning();
+  if (cash) await audit({ username: user, action: "month_closed_with_cash_difference", ref: rv.label, detail: `ledger ${cash.ledger.toFixed(2)}, drawer ${cash.operational.toFixed(2)}: ${note_}` });
   return row;
 }
 

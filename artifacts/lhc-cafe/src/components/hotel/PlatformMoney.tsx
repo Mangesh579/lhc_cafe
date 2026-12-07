@@ -66,10 +66,10 @@ export function PayBadge({ s }: { s?: PayState | null }) {
 export function usePayStates(ids: (number | null | undefined)[]) {
   const key = [...new Set(ids.filter((x): x is number => !!x))].sort((a, b) => a - b).join(",");
   const [states, setStates] = useState<Record<number, PayState>>({});
-  // only a login that may see hotel money asks (the route's areas); the rooms list is also shown to café roles without it
+  // Rehearsal 1: staff, head chef and head barista view Hotel without these areas; asking anyway was a 403 on every visit
   const { can } = useAccess();
-  const may = can("hotel_desk") || can("hotel_money") || can("hotel_platform");
-  useEffect(() => { if (!key || !may) { setStates({}); return; } call(`/hotel/payment-states?ids=${key}`).then(setStates).catch(() => setStates({})); }, [key, may]);
+  const allowed = can("hotel_desk") || can("hotel_money") || can("hotel_platform");
+  useEffect(() => { if (!key || !allowed) { setStates({}); return; } call(`/hotel/payment-states?ids=${key}`).then(setStates).catch(() => setStates({})); }, [key, allowed]);
   return states;
 }
 

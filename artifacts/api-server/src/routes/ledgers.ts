@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { drawerEffect, REFUND_KINDS } from "../lib/cashRefund";
 import type { Response } from "express";
 import { db, cashDaysTable, cashMovementsTable, expensesTable, creditNotesTable, loyaltyCustomersTable, settlementsTable } from "@workspace/db";
 import { and, eq, gte, lte } from "drizzle-orm";
@@ -12,7 +13,8 @@ const LEDGER_MODES = ["cash", "qr", "card", "bank", "credit", "other"];
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const num = (v: unknown) => parseFloat(String(v));
 const IN_KINDS = ["other_in"];
-const KIND_LABEL: Record<string, string> = { deposit: "Deposit to bank", owner_draw: "Owner withdrawal", other_in: "Other cash in", other_out: "Other cash out" };
+const KIND_LABEL: Record<string, string> = { deposit: "Deposit to bank", owner_draw: "Owner withdrawal", other_in: "Other cash in", other_out: "Other cash out", refund: "Refund from the drawer", refund_noted: "Refund (bill paid today)", refund_owner: "Refund paid by the owner", refund_owner_in: "Refund paid by the owner (cash stays)" };
+const isRefund = (k: string) => (REFUND_KINDS as readonly string[]).includes(k);
 
 function range(req: AuthRequest) {
   const to = isDay(req.query.to) ? req.query.to : nepalDay(new Date());
@@ -60,7 +62,11 @@ async function cashLedger(from: string, to: string) {
       ...receipts.filter(r => r.receiptDate === day).map(r => ({ t: r.createdAt.getTime(), type: "receipt", ref: r.voucherNo, description: `Received from ${r.customerName ?? `customer #${r.customerId}`}`, amount: r.amount, dir: "in" as const })),
       ...supplierCash.filter(p => p.paymentDate === day).map(p => ({ t: new Date(p.createdAt).getTime(), type: "supplier_payment", ref: p.voucherNo, description: `Paid to ${p.supplierName}`, amount: p.amount, dir: "out" as const })),
       ...exps.filter(e => e.expenseDate === day).map(e => ({ t: new Date(e.createdAt).getTime(), type: "payout", ref: `Expense #${e.id}`, description: `${e.category}${e.vendor ? ` · ${e.vendor}` : ""}`, amount: num(e.amount), dir: "out" as const })),
-      ...moves.filter(m => m.day === day).map(m => ({ t: new Date(m.createdAt).getTime(), type: m.kind, ref: m.reference ?? "", description: `${KIND_LABEL[m.kind] ?? m.kind}${m.description ? ` · ${m.description}` : ""}`, amount: num(m.amount), dir: (IN_KINDS.includes(m.kind) ? "in" : "out") as "in" | "out" })),
+      ...moves.filter(m => m.day === day && !(isRefund(m.kind) && drawerEffect(m.kind, num(m.amount)) === 0)).map(m => {
+        // D1: a refund's sign and size are its effect on the drawer (one that leaves the drawer alone is not a cash line)
+        const eff = isRefund(m.kind) ? drawerEffect(m.kind, num(m.amount)) : IN_KINDS.includes(m.kind) ? num(m.amount) : -num(m.amount);
+        return { t: new Date(m.createdAt).getTime(), type: m.kind, ref: m.reference ?? "", description: `${KIND_LABEL[m.kind] ?? m.kind}${m.description ? ` · ${m.description}` : ""}`, amount: Math.abs(eff), dir: (eff >= 0 ? "in" : "out") as "in" | "out" };
+      }),
     ].sort((a, b) => a.t - b.t);
     if (!rec && items.length === 0) continue;
 

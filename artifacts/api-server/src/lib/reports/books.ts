@@ -174,8 +174,8 @@ const TYPE_LABEL: Record<string, string> = { asset: "Assets", liability: "Liabil
 export async function trialBalancePeriod(from: string, to: string, opts: { hideZero?: boolean; book?: Book } = {}) {
   const book = opts.book ?? LHC;
   const r = await rows(sql`SELECT a.code, a.name, a.type, a.normal_side, a.sort_order,
-      COALESCE(sum(CASE WHEN je.entry_date < ${from} THEN jl.debit - jl.credit END),0) AS open_net,
-      COALESCE(sum(CASE WHEN je.entry_date BETWEEN ${from} AND ${to} THEN jl.debit END),0) AS pd, COALESCE(sum(CASE WHEN je.entry_date BETWEEN ${from} AND ${to} THEN jl.credit END),0) AS pc
+      COALESCE(sum(CASE WHEN je.entry_date < ${from} OR (je.kind = 'opening' AND je.entry_date <= ${to}) THEN jl.debit - jl.credit END),0) AS open_net,
+      COALESCE(sum(CASE WHEN je.entry_date BETWEEN ${from} AND ${to} AND je.kind <> 'opening' THEN jl.debit END),0) AS pd, COALESCE(sum(CASE WHEN je.entry_date BETWEEN ${from} AND ${to} AND je.kind <> 'opening' THEN jl.credit END),0) AS pc
     FROM accounts a LEFT JOIN journal_lines jl ON jl.account_code = a.code LEFT JOIN journal_entries je ON je.id = jl.entry_id AND je.book = a.book
     WHERE a.book = ${book} AND a.is_header = false
     GROUP BY a.code, a.name, a.type, a.normal_side, a.sort_order ORDER BY a.sort_order, a.code`);
