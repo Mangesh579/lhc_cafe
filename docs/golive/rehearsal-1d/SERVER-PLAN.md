@@ -3,8 +3,9 @@
 For the owner. Written 2026-12-07 with Rehearsal 1D. Nothing here has been run on the server.
 
 What goes in, in this order: **main-1d** (G1, D6, migration 049), then **hotel-h2b** (H2b slices 0 to 3, the reports
-piece, G1 on Sulimha's machines; migrations 045 to 048), then, only if you approve its PNGs, **hotel-invoice-layout**.
-hotel-h2b already contains main-1d, so merging it after main-1d is a clean merge.
+piece, G1 on Sulimha's machines; migrations 045 to 048). If you approve the invoice PNGs, merge **h2b-with-layout**
+instead of hotel-h2b: it is hotel-h2b plus hotel-invoice-layout, merged and tested (1,017 tests pass; renders in
+rehearsal-1d/combined-layout/). Both contain main-1d, so merging either after main-1d is a clean merge.
 
 ## 1. Why the old code cannot run on the new schema
 
@@ -48,9 +49,7 @@ git merge-base --is-ancestor main-1d hotel-h2b; if ($?) { "hotel-h2b contains ma
 git checkout main
 git pull origin main
 git merge --no-ff main-1d
-git merge --no-ff hotel-h2b
-# only if you approved the invoice PNGs:
-# git merge --no-ff hotel-invoice-layout
+git merge --no-ff hotel-h2b             # or, if you approved the invoice PNGs: git merge --no-ff h2b-with-layout
 cd artifacts\api-server; npx vitest run; cd ..\..
 git log --oneline -5                  # check, then (after the server's migrations, step 3.6) push:
 # git push origin main
