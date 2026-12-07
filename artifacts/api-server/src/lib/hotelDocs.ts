@@ -141,3 +141,23 @@ export async function commissionPaymentPdf(c: any, channel: string, seller: Sell
   ];
   return render(content, c.paymentNo, printedBy);
 }
+
+// H2b reports piece: the device settlement voucher (SD-DS-): a day's takings on one of Sulimha's devices, received in its bank less the fee
+const DEVICE_LABEL: Record<string, string> = { nabil_pos: "Sulimha Nabil POS", hbl_pos: "Sulimha HBL POS", nabil_qr: "Sulimha Nabil QR", hbl_qr: "Sulimha HBL QR" };
+export async function deviceSettlementPdf(d: any, cafe: number, seller: Seller, copyNo: number, printedBy: string) {
+  const gross = Number(d.gross), day = (v: unknown) => String(v).slice(0, 10);
+  const content = [
+    ...head(seller, "DEVICE SETTLEMENT VOUCHER", copyNo, false),
+    pairs([["Number", d.settlement_no], ["Date received", bsWithAd(day(d.received_day))], ["Device", DEVICE_LABEL[d.device] ?? d.device], ["Takings of", bsWithAd(day(d.sales_day))],
+      ["Into", BANK_LABEL[d.bank] ?? d.bank], ...(d.reference ? [["Reference", d.reference] as [string, string]] : []),
+      ...(d.status === "void" ? [["Status", `VOID: ${d.void_reason ?? ""}`] as [string, string]] : [])]),
+    grid(["*", "auto"], ["", "Amount"], [
+      ...(cafe > 0 ? [["Hotel takings", `Rs. ${fmt(gross - cafe)}`], ["Café bills paid on this machine (owed to LHC)", `Rs. ${fmt(cafe)}`]] : []),
+      [{ text: "Takings settled", bold: true }, { text: `Rs. ${fmt(gross)}`, bold: true, alignment: "right" }],
+      ["Less: fee kept by the bank", `Rs. ${fmt(Number(d.fee))}`],
+      [{ text: "Received in the bank", bold: true }, { text: `Rs. ${fmt(Number(d.net_received))}`, bold: true, alignment: "right" }]], [1]),
+    { text: `In words: ${rupeesInWords(Number(d.net_received))}`, fontSize: 9, italics: true, margin: [0, 4, 0, 0] },
+    sign(d.created_by),
+  ];
+  return render(content, d.settlement_no, printedBy);
+}

@@ -206,3 +206,68 @@ describe("slice 3: Sulimha's book mirrors LHC's entries on what Sulimha owes LHC
     expect(readFileSync(src + "lib/sulimhaMirror.ts", "utf8")).toMatch(/je\.book = \$\{LHC\}/);
   });
 });
+
+describe("reports piece: Sulimha's exports under Sulimha's header; the device settlement number and voucher", () => {
+  const pdfText = (buf: Buffer) => [...buf.toString("latin1").matchAll(/\[([^\]]*)\]\s*TJ/g)].map(m => [...m[1].matchAll(/<([0-9a-fA-F]+)>/g)].map(h => Buffer.from(h[1], "hex").toString("latin1")).join("")).join("");
+  const raw = async (who: string, path: string, method = "GET", body?: unknown) => {
+    const r = await fetch(base + path, { method, headers: { "content-type": "application/json", Authorization: `Bearer ${tokens[who]}` }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, type: r.headers.get("content-type") ?? "", name: /filename="([^"]+)"/.exec(r.headers.get("content-disposition") ?? "")?.[1] ?? "" };
+  };
+
+  it("the trial balance, P&L and balance sheet export with Sulimha's name and PAN, the screen's figures, no book column and no LHC header", async () => {
+    await at("2027-01-19", "04:00");
+    const { toPdf } = await import("../lib/reportExport");
+    const { EXPORTS } = await import("../lib/reports/exportDocs");
+    const period = { from: "2027-01-11", to: "2027-01-18" };
+    const tb = await ok("acct", "GET", `/hotel/books/trial-balance?from=${period.from}&to=${period.to}`);
+    const doc: any = await EXPORTS["sulimha-trial-balance"](period);
+    expect(doc.business).toEqual(["Sulimha Durbar", expect.stringContaining("PAN 108826304")]);
+    const total = doc.sections[0].rows.find((r: any) => r.style === "total").cells;
+    for (const k of ["openingDr", "openingCr", "periodDr", "periodCr", "closingDr", "closingCr"]) expect(total[k], k).toBe(tb.totals[k]);
+    const pl = await ok("acct", "GET", `/hotel/books/profit-loss?from=${period.from}&to=${period.to}`);
+    const plDoc: any = await EXPORTS["sulimha-profit-loss"](period);
+    expect(plDoc.sections[0].rows.at(-1).cells.amount).toBe(pl.netProfit);
+    const bs = await ok("acct", "GET", `/hotel/books/balance-sheet?at=${period.to}`);
+    const bsDoc: any = await EXPORTS["sulimha-balance-sheet"](period);
+    expect(bsDoc.sections[0].rows.find((r: any) => r.cells.line === "Total assets").cells.amount).toBe(bs.totalAssets);
+    for (const d of [doc, plDoc, bsDoc]) {
+      expect(d.sections[0].columns.map((c: any) => c.key)).not.toContain("book");
+      for (const r of d.sections[0].rows) if (/^\d/.test(String(r.cells.account ?? r.cells.line ?? ""))) throw new Error(`an LHC account in Sulimha's export: ${r.cells.account ?? r.cells.line}`);
+      const text = pdfText(await toPdf(d, { user: "acct", at: new Date() }, { compress: false }));
+      expect(text).toContain("Sulimha Durbar");
+      expect(text).toContain("PAN 108826304");
+      expect(text).not.toContain("Legendary House");
+      expect(text).not.toContain("194139113");
+    }
+    const xl = await raw("acct", `/reports/export/sulimha-trial-balance?format=xlsx&from=${period.from}&to=${period.to}`);
+    expect(xl.status).toBe(200);
+    expect(xl.name).toMatch(/^SulimhaTrialBalance_.*\.xlsx$/); // Sulimha's file, not LHC_
+    expect((await raw("acct", `/reports/export/sulimha-balance-sheet?format=pdf&to=${period.to}`)).type).toContain("application/pdf");
+    expect((await raw("supervisor", `/reports/export/sulimha-profit-loss?format=pdf&from=${period.from}&to=${period.to}`)).status).toBe(403); // hotel_books only
+  });
+
+  it("a café bill on Sulimha's machine waits to be settled; the settlement takes SD-DS- last (a refusal takes none); the voucher prints once, then a COPY by the admin", async () => {
+    await at("2027-01-19", "05:00");
+    await cafe("t1", [[ids.latte, 3]], [{ mode: "card_sulimha_nabil", amount: 300 }]);
+    await at("2027-01-20", "04:00");
+    const list = await ok("acct", "GET", "/hotel/device-settlements?from=2027-01-19&to=2027-01-20");
+    expect(list.toSettle).toContainEqual({ device: "nabil_pos", salesDay: "2027-01-19", gross: 300 });
+    expect((await api("acct", "POST", "/hotel/device-settlements", { device: "nabil_pos", salesDay: "2027-01-19", fee: 300, bank: "nabil" })).status).toBe(400);
+    const s = await ok("acct", "POST", "/hotel/device-settlements", { device: "nabil_pos", salesDay: "2027-01-19", fee: 8.25, bank: "nabil", receivedDay: "2027-01-20" });
+    expect(s).toMatchObject({ settlementNo: "SD-DS-2083/84-00001", gross: 300, netReceived: 291.75 });
+    const after = await ok("acct", "GET", "/hotel/device-settlements?from=2027-01-19&to=2027-01-20");
+    expect(after.toSettle.some((t: any) => t.salesDay === "2027-01-19" && t.device === "nabil_pos")).toBe(false);
+    expect(after.settled.find((x: any) => x.id === s.id)).toMatchObject({ settlementNo: "SD-DS-2083/84-00001", prints: 0 });
+    const first = await raw("acct", `/hotel/device-settlements/${s.id}/print`, "POST", {});
+    expect(first).toMatchObject({ status: 200, name: "SD-DS-2083_84-00001.pdf" });
+    expect(first.type).toContain("application/pdf");
+    expect((await api("acct", "POST", `/hotel/device-settlements/${s.id}/print`, {})).status).toBe(403);
+    expect((await api("admin", "POST", `/hotel/device-settlements/${s.id}/print`, {})).status).toBe(400);
+    expect((await raw("admin", `/hotel/device-settlements/${s.id}/print`, "POST", { reason: "torn" })).status).toBe(200);
+    expect(await q(`SELECT copy_no FROM hotel_print_log WHERE doc_type = 'device_settlement' AND doc_id = ${s.id} ORDER BY copy_no`)).toEqual([{ copy_no: 0 }, { copy_no: 1 }]);
+    expect((await api("rec", "POST", `/hotel/device-settlements/${s.id}/print`, {})).status).toBe(403);
+    // the voucher's figures: the café part shown apart, owed to LHC
+    const { deviceSettlementPdf } = await import("../lib/hotelDocs");
+    expect((await deviceSettlementPdf((await q(`SELECT * FROM hotel_device_settlements WHERE id = ${s.id}`))[0], 300, { name: "Sulimha Durbar", address: "Patan", pan: "108826304" }, 1, "admin")).subarray(0, 4).toString()).toBe("%PDF");
+  });
+});

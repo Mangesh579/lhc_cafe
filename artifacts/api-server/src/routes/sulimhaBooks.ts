@@ -21,8 +21,9 @@ async function audited<T>(fn: (tx: any, log: AuditRow[]) => Promise<T>): Promise
   for (const l of log) await audit(l);
   return out;
 }
-import { r2 } from "../lib/hotelFolio";
-import { bsLabel } from "../lib/fiscal";
+import { r2, logPrint, sulimha } from "../lib/hotelFolio";
+import { bsLabel, nextVoucherNumber } from "../lib/fiscal";
+import { deviceSettlementPdf } from "../lib/hotelDocs";
 
 const router = Router();
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
@@ -117,21 +118,40 @@ router.post("/hotel/books/opening/confirm", authenticate, async (req: AuthReques
 
 // ── device settlements: a day's takings on one of Sulimha's four devices, settled to its bank less the fee ──
 const DEVICES = Object.keys(MONEY_ACCOUNT).filter(d => d !== "cash");
+// slice 3: a card machine's batch also holds the café bills paid on it from the books' start (LHC's money, owed through S2410)
+const CAFE_MODE: Record<string, string> = { nabil_pos: "card_sulimha_nabil", hbl_pos: "card_sulimha_hbl" };
+async function cafeTakings(ex: any, device: string, day: string) {
+  const mode = CAFE_MODE[device];
+  if (!mode) return 0;
+  const [t] = await rows(ex, sql`SELECT
+      COALESCE((SELECT SUM(p.amount) FROM order_payments p JOIN orders o ON o.id = p.order_id WHERE p.mode = ${mode} AND o.payment_status = 'paid' AND (o.paid_at + interval '345 minutes')::date = ${day}::date), 0)
+    + COALESCE((SELECT SUM(r.amount) FROM customer_receipts r WHERE r.mode = ${mode} AND r.status = 'active' AND r.receipt_date = ${day}), 0) AS n
+    WHERE ${day}::date >= (SELECT start_date FROM ledger_settings WHERE book = ${SULIMHA})`);
+  return r2(Number(t?.n ?? 0));
+}
 async function takings(ex: any, device: string, day: string) {
   const [t] = await rows(ex, sql`SELECT COALESCE(SUM(CASE WHEN kind = 'refund' THEN -amount ELSE amount END), 0) AS n FROM hotel_payments
     WHERE mode = ${device} AND day = ${day} AND status = 'active' AND kind IN ('deposit','payment','refund')`);
-  return r2(Number(t?.n ?? 0));
+  return r2(Number(t?.n ?? 0) + await cafeTakings(ex, device, day));
 }
 router.get("/hotel/device-settlements", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => {
     const to = isDay(req.query.to) ? String(req.query.to) : today(), from = isDay(req.query.from) ? String(req.query.from) : addDays(to, -30);
-    const done = await rows(db, sql`SELECT * FROM hotel_device_settlements WHERE sales_day BETWEEN ${from} AND ${to} ORDER BY sales_day DESC, device`);
-    const open = await rows(db, sql`SELECT mode AS device, day::text AS day, SUM(CASE WHEN kind = 'refund' THEN -amount ELSE amount END) AS n FROM hotel_payments
-      WHERE mode IN ('nabil_pos','hbl_pos','nabil_qr','hbl_qr') AND status = 'active' AND kind IN ('deposit','payment','refund') AND day BETWEEN ${from} AND ${to} AND day < ${today()}
-        AND NOT EXISTS (SELECT 1 FROM hotel_device_settlements d WHERE d.device = hotel_payments.mode AND d.sales_day = hotel_payments.day AND d.status = 'active')
-      GROUP BY mode, day ORDER BY day DESC`);
-    return { from, to, settled: done.map(d => ({ id: d.id, device: d.device, salesDay: String(d.sales_day).slice(0, 10), gross: Number(d.gross), fee: Number(d.fee), netReceived: Number(d.net_received), bank: d.bank,
-      receivedDay: String(d.received_day).slice(0, 10), reference: d.reference, status: d.status, voidReason: d.void_reason, createdBy: d.created_by })),
+    const done = await rows(db, sql`SELECT d.*, (SELECT count(*) FROM hotel_print_log p WHERE p.doc_type = 'device_settlement' AND p.doc_id = d.id)::int AS prints FROM hotel_device_settlements d WHERE sales_day BETWEEN ${from} AND ${to} ORDER BY sales_day DESC, device`);
+    // the hotel's takings plus, from the books' start, the café bills paid on Sulimha's card machines (slice 3)
+    const open = await rows(db, sql`SELECT device, day::text AS day, SUM(n) AS n FROM (
+        SELECT mode AS device, day, CASE WHEN kind = 'refund' THEN -amount ELSE amount END AS n FROM hotel_payments
+          WHERE mode IN ('nabil_pos','hbl_pos','nabil_qr','hbl_qr') AND status = 'active' AND kind IN ('deposit','payment','refund')
+        UNION ALL SELECT CASE p.mode WHEN 'card_sulimha_nabil' THEN 'nabil_pos' ELSE 'hbl_pos' END, (o.paid_at + interval '345 minutes')::date, p.amount
+          FROM order_payments p JOIN orders o ON o.id = p.order_id WHERE p.mode IN ('card_sulimha_nabil','card_sulimha_hbl') AND o.payment_status = 'paid' AND (o.paid_at + interval '345 minutes')::date >= (SELECT start_date FROM ledger_settings WHERE book = ${SULIMHA})
+        UNION ALL SELECT CASE r.mode WHEN 'card_sulimha_nabil' THEN 'nabil_pos' ELSE 'hbl_pos' END, r.receipt_date, r.amount
+          FROM customer_receipts r WHERE r.mode IN ('card_sulimha_nabil','card_sulimha_hbl') AND r.status = 'active' AND r.receipt_date >= (SELECT start_date FROM ledger_settings WHERE book = ${SULIMHA})
+      ) t
+      WHERE day BETWEEN ${from} AND ${to} AND day < ${today()}
+        AND NOT EXISTS (SELECT 1 FROM hotel_device_settlements d WHERE d.device = t.device AND d.sales_day = t.day AND d.status = 'active')
+      GROUP BY device, day ORDER BY day DESC`);
+    return { from, to, settled: done.map(d => ({ id: d.id, settlementNo: d.settlement_no, device: d.device, salesDay: String(d.sales_day).slice(0, 10), gross: Number(d.gross), fee: Number(d.fee), netReceived: Number(d.net_received), bank: d.bank,
+      receivedDay: String(d.received_day).slice(0, 10), reference: d.reference, status: d.status, voidReason: d.void_reason, createdBy: d.created_by, prints: Number(d.prints) })),
       toSettle: open.filter(o => Number(o.n) > 0.004).map(o => ({ device: o.device, salesDay: o.day, gross: r2(Number(o.n)) })) };
   });
 });
@@ -149,9 +169,11 @@ router.post("/hotel/device-settlements", authenticate, async (req: AuthRequest, 
     if (!(gross > 0)) throw new HotelError(400, `Nothing was taken on that device on ${salesDay}.`);
     const fee = r2(Number(b.fee ?? 0));
     if (!(fee >= 0 && fee < gross)) throw new HotelError(400, "Enter the fee the bank kept (0 or more, less than the takings).");
-    const [s] = await rows(tx, sql`INSERT INTO hotel_device_settlements (device, sales_day, gross, fee, net_received, bank, received_day, reference, created_by)
-      VALUES (${device}, ${salesDay}, ${gross}, ${fee}, ${r2(gross - fee)}, ${bank}, ${receivedDay}, ${String(b.reference ?? "").slice(0, 120) || null}, ${userOf(req)}) RETURNING id`);
-    return { id: s.id, gross, fee, netReceived: r2(gross - fee) };
+    // the number is taken last, after every check: a refusal never uses one (gap-free; a void keeps its number)
+    const settlementNo = await nextVoucherNumber(tx, "SDDS", "SD-DS", new Date(`${receivedDay}T06:00:00Z`));
+    const [s] = await rows(tx, sql`INSERT INTO hotel_device_settlements (settlement_no, device, sales_day, gross, fee, net_received, bank, received_day, reference, created_by)
+      VALUES (${settlementNo}, ${device}, ${salesDay}, ${gross}, ${fee}, ${r2(gross - fee)}, ${bank}, ${receivedDay}, ${String(b.reference ?? "").slice(0, 120) || null}, ${userOf(req)}) RETURNING id`);
+    return { id: s.id, settlementNo, gross, fee, netReceived: r2(gross - fee) };
   }), 201);
 });
 router.post("/hotel/device-settlements/:id/void", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -163,6 +185,27 @@ router.post("/hotel/device-settlements/:id/void", authenticate, async (req: Auth
     if (!r.length) throw new HotelError(400, "That settlement is not active.");
     return { success: true };
   });
+});
+// the settlement voucher (SD-DS-): the original by anyone who records settlements, a reprint by the admin with a reason (COPY OF ORIGINAL - n)
+router.post("/hotel/device-settlements/:id/print", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const out = await db.transaction(async (tx) => {
+      const [d] = await rows(tx, sql`SELECT * FROM hotel_device_settlements WHERE id = ${Number(req.params.id)} FOR UPDATE`);
+      if (!d) throw new HotelError(404, "Settlement not found.");
+      if (!d.settlement_no) throw new HotelError(400, "This settlement was recorded before settlements were numbered: it has no voucher.");
+      const copyNo = await logPrint(tx, "device_settlement", d.id, roleOf(req), userOf(req), String(req.body?.reason ?? "").trim().slice(0, 300) || null);
+      const cafe = await cafeTakings(tx, d.device, String(d.sales_day).slice(0, 10));
+      return { pdf: await deviceSettlementPdf(d, cafe, await sulimha(tx), copyNo, userOf(req)), name: String(d.settlement_no) };
+    });
+    res.setHeader("Content-Disposition", `inline; filename="${out.name.replace(/[^A-Za-z0-9._-]+/g, "_")}.pdf"`);
+    res.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
+    res.setHeader("Cache-Control", "no-store");
+    res.type("application/pdf").send(out.pdf);
+  } catch (e: any) {
+    if (e instanceof HotelError) { res.status(e.status).json({ error: e.message }); return; }
+    if (uniqueViolation(e)) { res.status(409).json({ error: "Printed at the same moment by someone else. Try again." }); return; }
+    throw e;
+  }
 });
 
 // ── the front-desk cash box count: expected = the cash Sulimha's documents put in and took out since the book's start

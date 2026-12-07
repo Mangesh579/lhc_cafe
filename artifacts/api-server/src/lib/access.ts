@@ -148,7 +148,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "POST /hotel/books/accounts/:code/requests": e("hotel_books"), "POST /hotel/books/requests/:id/decide": "fixed", "POST /hotel/books/chart/approve": "fixed", "POST /hotel/books/lhc-links/:id/journal": "fixed",
   "GET /hotel/books/opening": v("hotel_books"), "POST /hotel/books/opening/fill": e("hotel_books"), "POST /hotel/books/opening/lines": e("hotel_books"), "DELETE /hotel/books/opening/lines/:id": e("hotel_books"),
   "POST /hotel/books/opening/confirm": "fixed",
-  "GET /hotel/device-settlements": v("hotel_money", "hotel_books"), "POST /hotel/device-settlements": e("hotel_money"), "POST /hotel/device-settlements/:id/void": "fixed",
+  "GET /hotel/device-settlements": v("hotel_money", "hotel_books"), "POST /hotel/device-settlements": e("hotel_money"), "POST /hotel/device-settlements/:id/void": "fixed", "POST /hotel/device-settlements/:id/print": e("hotel_money"),
   "GET /hotel/cash-counts": v("hotel_money", "hotel_books"), "POST /hotel/cash-counts": e("hotel_money"), "POST /hotel/cash-counts/:id/void": "fixed",
   "POST /hotel/folio-lines/:id/reverse": "fixed", "POST /hotel/invoices/:id/credit-notes": "fixed", "POST /hotel/payments/:id/void": "fixed",
   // stock and menu
@@ -241,6 +241,7 @@ export function specOf(key: string): Spec | undefined {
 // Each export's area (the export route serves every report)
 export function exportArea(report: string): string {
   if (report.startsWith("hotel-")) return "sulimha_registers";
+  if (report.startsWith("sulimha-")) return "hotel_books"; // H2b: Hotel > Accounts (Sulimha's own books)
   if (["fees-due", "fees-collected", "batch-fees", "advance-course-fees"].includes(report)) return "school_reports";
   return "reports";
 }

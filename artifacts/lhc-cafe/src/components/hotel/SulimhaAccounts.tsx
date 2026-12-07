@@ -11,6 +11,8 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { useAccess } from "@/lib/access";
 import { bsDay, nepalToday, addDays } from "@/lib/bsDate";
+import { DownloadButtons } from "@/components/reports/common";
+import { openPdf } from "@/components/hotel/Folio";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm";
@@ -134,6 +136,7 @@ function Statement({ kind }: { kind: "tb" | "pl" | "bs" }) {
       <div className="flex flex-wrap items-end gap-3">
         {kind !== "bs" && <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">From (AD)</span><Input type="date" className="h-9 w-40" value={from} max={to} onChange={e => setFrom(e.target.value)} /></label>}
         <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">{kind === "bs" ? "As at (AD)" : "To (AD)"}</span><Input type="date" className="h-9 w-40" value={to} onChange={e => setTo(e.target.value)} /></label>
+        <div className="ml-auto"><DownloadButtons path={`/reports/export/sulimha-${kind === "tb" ? "trial-balance" : kind === "pl" ? "profit-loss" : "balance-sheet"}?from=${from}&to=${to}`} /></div>
       </div>
       {!d ? <p className="text-sm text-muted-foreground">Loading…</p> : <Card><CardContent className="p-0 overflow-x-auto">
         {kind === "tb" && <table className="w-full text-sm min-w-[640px]"><thead className="text-xs text-muted-foreground"><tr><th className={th}>Account</th><th className={thr}>Opening Dr</th><th className={thr}>Opening Cr</th><th className={thr}>Period Dr</th><th className={thr}>Period Cr</th><th className={thr}>Closing Dr</th><th className={thr}>Closing Cr</th></tr></thead>
@@ -259,6 +262,16 @@ export function DeskMoney({ role }: { role: string }) {
   }, []);
   useEffect(() => { load(); }, [load]);
   const act = async (fn: () => Promise<any>, ok: string) => { try { await fn(); toast({ title: ok }); load(); } catch (e: any) { toast({ title: "Not done", description: e.error, variant: "destructive" }); } };
+  const printSettlement = async (s: any) => {
+    let reason: string | null = null;
+    if (s.prints > 0) {
+      if (role !== "admin") { toast({ title: "Already printed", description: `Only the admin can reprint ${s.settlementNo} (as COPY OF ORIGINAL).`, variant: "destructive" }); return; }
+      reason = window.prompt(`Reprint ${s.settlementNo} as COPY OF ORIGINAL - ${s.prints}. Reason:`);
+      if (!reason?.trim()) return;
+    }
+    try { await openPdf(`/hotel/device-settlements/${s.id}/print`, { reason }); load(); }
+    catch (e: any) { toast({ title: "Not printed", description: e.error, variant: "destructive" }); }
+  };
   const DEV: Record<string, string> = { nabil_pos: "Sulimha Nabil POS", hbl_pos: "Sulimha HBL POS", nabil_qr: "Sulimha Nabil QR", hbl_qr: "Sulimha HBL QR" };
   return (
     <div className="grid gap-3 md:grid-cols-2 mt-3">
@@ -284,8 +297,8 @@ export function DeskMoney({ role }: { role: string }) {
         </div>)}
         <p className="text-xs font-semibold uppercase text-muted-foreground pt-2">Settled</p>
         <table className="w-full text-xs"><tbody className="divide-y">{(dev?.settled ?? []).map((s: any) => <tr key={s.id} className={s.status === "void" ? "text-muted-foreground line-through" : ""}>
-          <td className="py-1">{DEV[s.device]}</td><td>{bsDay(s.salesDay)}</td><td className="text-right tabular-nums">{rs(s.netReceived)}</td><td className="text-right tabular-nums">fee {rs(s.fee)}</td><td className="pl-2">{s.bank === "nabil" ? "Nabil" : "HBL"}</td>
-          <td className="text-right">{voider && s.status === "active" && <button className="underline text-destructive" onClick={() => { const why = window.prompt("Void this settlement. Reason:"); if (why?.trim()) act(() => call(`/hotel/device-settlements/${s.id}/void`, "POST", { reason: why }), "Settlement voided"); }}>Void</button>}</td></tr>)}</tbody></table>
+          <td className="py-1 pr-2 whitespace-nowrap">{s.settlementNo ?? "—"}</td><td>{DEV[s.device]}</td><td>{bsDay(s.salesDay)}</td><td className="text-right tabular-nums">{rs(s.netReceived)}</td><td className="text-right tabular-nums">fee {rs(s.fee)}</td><td className="pl-2">{s.bank === "nabil" ? "Nabil" : "HBL"}</td>
+          <td className="text-right space-x-2 whitespace-nowrap">{s.settlementNo && <button className="underline" onClick={() => printSettlement(s)}>{s.prints ? "Reprint" : "Print"}</button>}{voider && s.status === "active" && <button className="underline text-destructive" onClick={() => { const why = window.prompt("Void this settlement. Reason:"); if (why?.trim()) act(() => call(`/hotel/device-settlements/${s.id}/void`, "POST", { reason: why }), "Settlement voided"); }}>Void</button>}</td></tr>)}</tbody></table>
       </CardContent></Card>
     </div>
   );

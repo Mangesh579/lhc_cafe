@@ -2509,6 +2509,12 @@
   "head_barista",
   "housekeeping"
  ],
+ "POST /hotel/device-settlements/:id/print": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
  "POST /hotel/device-settlements/:id/void": [
   "supervisor",
   "staff",
