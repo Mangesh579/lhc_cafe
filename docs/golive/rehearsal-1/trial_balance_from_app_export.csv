@@ -1,0 +1,49 @@
+Legendary House Cafe & Barista Coffee School
+"Sulimha Durbar, Patan · PAN 194139113"
+Trial Balance
+1 Mangsir 2083 to 21 Mangsir 2083 (17 Nov 2026 to 7 Dec 2026)
+Posted up to 21 Mangsir 2083 (7 Dec 2026)
+Generated 8 Dec 2026 09:45 (Nepal time) by qa_accountant
+Trial Balance for the period
+Account,Opening Dr,Opening Cr,Period Dr,Period Cr,Closing Dr,Closing Cr
+Assets
+1100 Cash on Hand,0,0,137780,130460,7320,0
+1200 Bank - Nabil,0,0,631184.78,117100,514084.78,0
+1210 Bank - HBL,0,0,210057,17050,193007,0
+1250 Card receivable - Nabil POS,0,0,11370,11150,220,0
+1260 Card receivable - HBL POS,0,0,20240,20240,0,0
+1270 QR receivable,0,0,41940,41640,300,0
+1280 Receivable - Sulimha Durbar (card collections),0,0,7670,5370,2300,0
+1300 Accounts Receivable,0,0,6680,4240,2440,0
+1400 Inventory - Kitchen,0,0,70200,40304.4,29895.6,0
+1460 TDS receivable (advance tax),0,0,279.6,0,279.6,0
+1600 Equipment and furniture,0,0,1385000,0,1385000,0
+Assets subtotal,0,0,2522401.38,387554.4,2134846.98,0
+Liabilities
+2100 Accounts Payable,0,0,16800,44600,0,27800
+2250 TDS payable,0,0,0,2250,0,2250
+Liabilities subtotal,0,0,16800,46850,0,30050
+Equity
+3000 Owner's capital,0,0,0,1800000,0,1800000
+3050 Opening balance equity,0,0,0,248350,0,248350
+Equity subtotal,0,0,0,2048350,0,2048350
+Income
+4000 Food sales,0,0,0,25240,0,25240
+4010 Beverage sales,0,0,0,193810,0,193810
+4020 Hotel breakfast income,0,0,0,3200,0,3200
+4950 Discounts allowed,0,0,1590,0,1590,0
+Income subtotal,0,0,1590,222250,1590,222250
+Expenses
+5000 Ingredient consumption - Food,0,0,5580,0,5580,0
+5010 Ingredient consumption - Beverage,0,0,34048.8,0,34048.8,0
+5200 Complimentary (NC) cost,0,0,675.6,0,675.6,0
+5300 Operating consumables,0,0,3170,0,3170,0
+6100 Rent,0,0,85000,0,85000,0
+6200 Electricity and water,0,0,6800,0,6800,0
+6300 Telephone and internet,0,0,2500,0,2500,0
+6700 Repairs and maintenance,0,0,14000,0,14000,0
+7000 Bank and card charges,0,0,1068.62,0,1068.62,0
+7050 Cash short/over,0,0,90,20,70,0
+7100 Other expenses,0,0,11300,0,11300,0
+Expenses subtotal,0,0,164233.02,20,164213.02,0
+Total (balanced),0,0,2705024.4,2705024.4,2300650,2300650

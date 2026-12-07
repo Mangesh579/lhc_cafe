@@ -107,5 +107,26 @@ describe("opening balances filled after the ledger start are flagged", () => {
     const w = await lateFillWarning(ctx.db, "2026-12-16", sys("2026-12-20T10:00:00Z"));
     expect(w).toMatch(/Filled on 2026-12-20, after 1 sale/);
     expect(await lateFillWarning(ctx.db, "2026-12-16", sys("2026-12-16T03:00:00Z"))).toBeNull(); // filled on the start day before that sale
+    // an opening bill dated before the start, typed after it, is part of the opening: not a reason to warn
+    await ctx.client.exec(`DELETE FROM orders`);
+    await ctx.client.exec(`INSERT INTO purchase_bills (pj_number, kind, supplier_id, supplier_pan, supplier_name, bill_number, bill_number_key, bill_date, terms, due_date, subtotal, total, status, created_by, created_at) VALUES ('OB-1', 'opening', 1, '601234567', 'Dairy', 'HD-1', 'hd1', '2026-12-10', 'credit', '2026-12-25', 4400, 4400, 'active', 'acct', '2026-12-18T05:00:00Z')`);
+    expect(await lateFillWarning(ctx.db, "2026-12-16", sys("2026-12-20T10:00:00Z"))).toBeNull();
+    await ctx.client.exec(`INSERT INTO orders (total_amount, payment_status, order_status, created_at, paid_at) VALUES (500, 'paid', 'completed', '2026-12-16T04:00:00Z', '2026-12-16 04:00:00')`);
+  });
+  // Rehearsal 1 (2026-12-07): the warning was shown but the admin could still confirm, counting the sales twice
+  it("a late fill cannot be confirmed; once its lines are typed instead, it can", async () => {
+    await ctx.client.exec(`INSERT INTO ledger_settings (id, start_date) VALUES (1, '2026-12-16') ON CONFLICT (id) DO UPDATE SET start_date = EXCLUDED.start_date, opening_status = 'draft', opening_entry_id = NULL`);
+    await ctx.client.exec(`INSERT INTO accounts (code, name, type, normal_side, is_postable) VALUES ('1100', 'Cash on Hand', 'asset', 'debit', true), ('3050', 'Opening balance equity', 'equity', 'credit', true) ON CONFLICT (code) DO NOTHING`);
+    await ctx.client.exec(`DELETE FROM opening_balance_lines`);
+    await ctx.client.exec(`INSERT INTO opening_balance_lines (account_code, debit, credit, source, memo, updated_by, updated_at) VALUES ('1100', 6610, 0, 'system', 'Drawer counted at the close of 2026-12-19', 'acct', '2026-12-20T10:00:00Z')`);
+    const refused = await api("admin", "POST", "/gl/opening/confirm");
+    expect(refused.status).toBe(400);
+    expect(refused.body.error).toMatch(/^Not confirmed\. Filled on 2026-12-20, after 1 sale.*Remove the lines filled from the app/);
+    expect((await ctx.client.query(`SELECT opening_status FROM ledger_settings`)).rows[0]).toMatchObject({ opening_status: "draft" });
+    await ctx.client.exec(`DELETE FROM opening_balance_lines WHERE source = 'system'`);
+    await ctx.client.exec(`INSERT INTO opening_balance_lines (account_code, debit, credit, source, memo, updated_by, updated_at) VALUES ('1100', 5000, 0, 'typed', 'Float counted 15 Dec', 'acct', '2026-12-20T10:05:00Z')`);
+    const ok = await api("admin", "POST", "/gl/opening/confirm");
+    expect(ok.status).toBe(200);
+    expect(ok.body.status).toBe("confirmed");
   });
 });

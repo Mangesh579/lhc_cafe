@@ -11,6 +11,8 @@ A draft is welcome earlier, for rehearsal 2 on Fri Dec 11.
 
 Rows marked **System** are filled by the app from its own records. You check them, and mark any figure you disagree with **before Dec 16**, so it can be corrected at the source (the customer, the supplier bill, the stock count).
 
+The app fills them only on the start day, before the first sale. Once any sale, receipt or bill dated on or after the start is in the app, the filled figures would count those documents twice, so the owner's confirm refuses them: type those rows instead, as at the day before the start (rehearsal 1, 2026-12-07).
+
 | Account | Amount (Rs) | Dr/Cr | Who brings it | Papers to bring | How it is checked |
 |---|---|---|---|---|---|
 | 1100 Cash on Hand | | Dr | Supervisor and owner | The drawer count at close on Dec 15, signed by two people. Petty cash kept outside the drawer, counted the same way | Equals the signed count |

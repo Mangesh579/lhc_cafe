@@ -69,13 +69,13 @@ bash scripts/server/rehearsal.sh api          # second API on port 3001, no emai
 
 | # | Do | Expect | Who | ☐ |
 |---|---|---|---|---|
-| 1 | Type the accountant's draft opening balances as at 2026-11-16, then confirm | Balanced; the 3050 figure explained | Owner, accountant | ☐ |
+| 1 | Type the accountant's draft opening balances as at 2026-11-16, then confirm. Do not use **Fill from the app** once sales, receipts or bills dated on or after the start are in the app: they would count twice, and the confirm refuses it (rehearsal 1) | Balanced; the 3050 figure explained | Owner, accountant | ☐ |
 | 2 | Post every real day from Mangsir 1 (Nov 17) to yesterday, one by one. Write down the time per day and each problem | Every problem fixed or decided | Accountant | ☐ |
 | 3 | One scripted day on the copy:<br>- a cash sale;<br>- a split QR + card bill;<br>- a credit sale;<br>- an NC bill;<br>- a loyalty reward;<br>- the breakfast invoice to Sulimha;<br>- a receipt with TDS;<br>- a purchase bill;<br>- an expense with TDS;<br>- petty cash;<br>- a card settlement;<br>- drawer close with a Rs 50 difference | Each posts. The entries match part 3 of [golive/training-accountant.md](golive/training-accountant.md) | Supervisor, accountant | ☐ |
 | 4 | **Day-post check:** `bash scripts/server/rehearsal.sh check` | Trial balance 0.00. No unbalanced entry. No 1300/2100 line without a party. Each control account equals its screen: 1300 Receivables, 2100 Suppliers, 2250 TDS payable, 1460 TDS receivable, 2350 Advance fees, 1100 drawer count | Accountant | ☐ |
 | 5 | **VAT off** | `vat_enabled` false; 2200 is 0; no bill numbered TI- | Accountant | ☐ |
-| 6 | **Month lock:** try to change a sale on a locked day; then the admin reopens the day with a reason, changes it, and it locks again | Refused while locked; the reopen is in the audit log and Day reopens; the day re-posts | Owner, accountant | ☐ |
-| 7 | **Reversal:** void a receipt and make a credit note for a sale on a posted day | The reversal and the corrected entry land on today; the posted day's entries are unchanged | Accountant | ☐ |
+| 6 | **Month lock:** try to change a sale on a locked day; then the admin reopens the day with a reason, changes it, and it locks again | Refused while locked (the accountant cannot reopen); the reopen is in the audit log and Day reopens; the change is reversed on the day it is made (the reopened day's entries stay as posted); the day locks again 4 days after the reopen | Owner, accountant | ☐ |
+| 7 | **Reversal:** void a receipt and make a credit note for a sale on a posted day that is not locked yet (a locked day refuses both until the admin reopens it) | The reversal and the corrected entry land on today; the posted day's entries are unchanged | Accountant | ☐ |
 | 8 | **Month close** of Mangsir (after its days lock) | No blockers; trial balance, P&L and Balance Sheet balance | Accountant | ☐ |
 | 9 | Download every report as Excel and PDF | Same totals as the screen | Accountant | ☐ |
 | 10 | **Backup and restore drill, timed:** `bash scripts/server/rehearsal.sh restore-drill` (a fresh dump restored), then `bash scripts/server/rehearsal.sh restore-drive` (the latest file on Google Drive downloaded and restored) | Each under **30 minutes**; row counts match. Write both times here: local ____ min, from Drive ____ min | Owner | ☐ |

@@ -1,0 +1,1287 @@
+Legendary House Cafe & Barista Coffee School
+"Sulimha Durbar, Patan · PAN 194139113"
+Day Book
+1 Mangsir 2083 to 21 Mangsir 2083 (17 Nov 2026 to 7 Dec 2026)
+Posted up to 21 Mangsir 2083 (7 Dec 2026)
+Generated 8 Dec 2026 09:45 (Nepal time) by qa_accountant
+Day Book
+Date (BS),Date (AD),Voucher,Type,Narration,Account,Customer / supplier,Debit,Credit
+1 Mangsir 2083,"""2026-11-17T00:00:00.000Z""",1 Mangsir 2083
+1 Mangsir 2083,"""2026-11-17T00:00:00.000Z""",OP-2083/84-00002,OPEN (opening),Opening balances at 2026-11-17,1100 Cash on Hand,,5000
+,,,,,1200 Bank - Nabil,,452300
+,,,,,1210 Bank - HBL,,187650
+,,,,,1400 Inventory - Kitchen,,18400
+,,,,,1600 Equipment and furniture,,1385000
+,,,,,3000 Owner's capital,,,1800000
+,,,,,3050 Opening balance equity,,,248350
+1 Mangsir 2083,"""2026-11-17T00:00:00.000Z""",SJ-2083/84-00001,SJ,Sale 2083/84-00006,1100 Cash on Hand,,500
+,,,,,4010 Beverage sales,,,500
+1 Mangsir 2083,"""2026-11-17T00:00:00.000Z""",SJ-2083/84-00002,SJ,Sale 2083/84-00007,1100 Cash on Hand,,830
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,590
+1 Mangsir 2083,"""2026-11-17T00:00:00.000Z""",SJ-2083/84-00003,SJ,Sale 2083/84-00008,1100 Cash on Hand,,640
+,,,,,4010 Beverage sales,,,640
+1 Mangsir 2083,"""2026-11-17T00:00:00.000Z""",SJ-2083/84-00004,SJ,Sale 2083/84-00009,1100 Cash on Hand,,710
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,470
+1 Mangsir 2083,"""2026-11-17T00:00:00.000Z""",SJ-2083/84-00005,SJ,Sale 2083/84-00010,1100 Cash on Hand,,250
+,,,,,4010 Beverage sales,,,250
+1 Mangsir 2083,"""2026-11-17T00:00:00.000Z""",SJ-2083/84-00006,SJ,Sale 2083/84-00011,1100 Cash on Hand,,1000
+,,,,,4010 Beverage sales,,,1000
+1 Mangsir 2083,"""2026-11-17T00:00:00.000Z""",SJ-2083/84-00007,SJ,Sale 2083/84-00012,1100 Cash on Hand,,420
+,,,,,4010 Beverage sales,,,420
+1 Mangsir 2083,"""2026-11-17T00:00:00.000Z""",SJ-2083/84-00008,SJ,Sale 2083/84-00013,1100 Cash on Hand,,920
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,800
+1 Mangsir 2083,"""2026-11-17T00:00:00.000Z""",SJ-2083/84-00009,SJ,Sale 2083/84-00014,1270 QR receivable,,960
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,720
+1 Mangsir 2083,"""2026-11-17T00:00:00.000Z""",SJ-2083/84-00010,SJ,Sale 2083/84-00015,1270 QR receivable,,350
+,,,,,4010 Beverage sales,,,350
+1 Mangsir 2083,"""2026-11-17T00:00:00.000Z""",SJ-2083/84-00011,SJ,Sale 2083/84-00016,1270 QR receivable,,420
+,,,,,4010 Beverage sales,,,420
+1 Mangsir 2083,"""2026-11-17T00:00:00.000Z""",SJ-2083/84-00012,SJ,Sale 2083/84-00017,1250 Card receivable - Nabil POS,,340
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,100
+1 Mangsir 2083,"""2026-11-17T00:00:00.000Z""",SJ-2083/84-00013,SJ,Sale 2083/84-00018,1260 Card receivable - HBL POS,,870
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,750
+1 Mangsir 2083,"""2026-11-17T00:00:00.000Z""",SJ-2083/84-00014,SJ,Sale 2083/84-00019,1100 Cash on Hand,,210
+,,,,,1270 QR receivable,,200
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,170
+1 Mangsir 2083,"""2026-11-17T00:00:00.000Z""",SJ-2083/84-00015,SJ,Sale 2083/84-00020,1300 Accounts Receivable,Kathmandu Coffee Club,520
+,,,,,4010 Beverage sales,,,520
+1 Mangsir 2083,"""2026-11-17T00:00:00.000Z""",EX-2083/84-00001,EX,"Expense #2: Rent and property maintenance, bill RENT-MANGSIR",6100 Rent,,85000
+,,,,,1200 Bank - Nabil,,,85000
+1 Mangsir 2083,"""2026-11-17T00:00:00.000Z""",EX-2083/84-00002,EX,"CV-2083/84-00001: Cooking gas (LPG), no bill",5300 Operating consumables,,220
+,,,,,1100 Cash on Hand,,,220
+,,,,Day total,,,2142710,2142710
+2 Mangsir 2083,"""2026-11-18T00:00:00.000Z""",2 Mangsir 2083
+2 Mangsir 2083,"""2026-11-18T00:00:00.000Z""",SJ-2083/84-00016,SJ,Sale 2083/84-00025,1100 Cash on Hand,,500
+,,,,,4010 Beverage sales,,,500
+2 Mangsir 2083,"""2026-11-18T00:00:00.000Z""",SJ-2083/84-00017,SJ,Sale 2083/84-00021,1100 Cash on Hand,,400
+,,,,,4010 Beverage sales,,,400
+2 Mangsir 2083,"""2026-11-18T00:00:00.000Z""",SJ-2083/84-00018,SJ,Sale 2083/84-00022,1100 Cash on Hand,,640
+,,,,,4010 Beverage sales,,,640
+2 Mangsir 2083,"""2026-11-18T00:00:00.000Z""",SJ-2083/84-00019,SJ,Sale 2083/84-00023,1100 Cash on Hand,,1050
+,,,,,4010 Beverage sales,,,1050
+2 Mangsir 2083,"""2026-11-18T00:00:00.000Z""",SJ-2083/84-00020,SJ,Sale 2083/84-00024,1100 Cash on Hand,,950
+,,,,,4010 Beverage sales,,,950
+2 Mangsir 2083,"""2026-11-18T00:00:00.000Z""",SJ-2083/84-00021,SJ,Sale 2083/84-00026,1100 Cash on Hand,,350
+,,,,,4010 Beverage sales,,,350
+2 Mangsir 2083,"""2026-11-18T00:00:00.000Z""",SJ-2083/84-00022,SJ,Sale 2083/84-00027,1100 Cash on Hand,,450
+,,,,,4010 Beverage sales,,,450
+2 Mangsir 2083,"""2026-11-18T00:00:00.000Z""",SJ-2083/84-00023,SJ,Sale 2083/84-00028,1100 Cash on Hand,,750
+,,,,,4010 Beverage sales,,,750
+2 Mangsir 2083,"""2026-11-18T00:00:00.000Z""",SJ-2083/84-00024,SJ,Sale 2083/84-00029,1270 QR receivable,,510
+,,,,,4010 Beverage sales,,,510
+2 Mangsir 2083,"""2026-11-18T00:00:00.000Z""",SJ-2083/84-00025,SJ,Sale 2083/84-00030,1270 QR receivable,,250
+,,,,,4010 Beverage sales,,,250
+2 Mangsir 2083,"""2026-11-18T00:00:00.000Z""",SJ-2083/84-00026,SJ,Sale 2083/84-00031,1270 QR receivable,,710
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,470
+2 Mangsir 2083,"""2026-11-18T00:00:00.000Z""",SJ-2083/84-00027,SJ,Sale 2083/84-00032,1250 Card receivable - Nabil POS,,1040
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,800
+2 Mangsir 2083,"""2026-11-18T00:00:00.000Z""",SJ-2083/84-00028,SJ,Sale 2083/84-00033,1260 Card receivable - HBL POS,,250
+,,,,,4010 Beverage sales,,,250
+2 Mangsir 2083,"""2026-11-18T00:00:00.000Z""",SJ-2083/84-00029,SJ,Sale 2083/84-00034,1260 Card receivable - HBL POS,,500
+,,,,,4010 Beverage sales,,,500
+2 Mangsir 2083,"""2026-11-18T00:00:00.000Z""",SJ-2083/84-00030,SJ,Sale 2083/84-00035,1100 Cash on Hand,,260
+,,,,,1270 QR receivable,,260
+,,,,,4010 Beverage sales,,,520
+2 Mangsir 2083,"""2026-11-18T00:00:00.000Z""",SJ-2083/84-00031,SJ,Sale 2083/84-00036,1280 Receivable - Sulimha Durbar (card collections),,470
+,,,,,4010 Beverage sales,,,470
+2 Mangsir 2083,"""2026-11-18T00:00:00.000Z""",ST-2083/84-00001,ST,Settlement nabil_pos for 2026-11-17 (NBL-20261117),1200 Bank - Nabil,,330.65
+,,,,,7000 Bank and card charges,,9.35
+,,,,,1250 Card receivable - Nabil POS,,,340
+2 Mangsir 2083,"""2026-11-18T00:00:00.000Z""",ST-2083/84-00002,ST,Settlement hbl_pos for 2026-11-17 (HBL-20261117),1210 Bank - HBL,,843.9
+,,,,,7000 Bank and card charges,,26.1
+,,,,,1260 Card receivable - HBL POS,,,870
+2 Mangsir 2083,"""2026-11-18T00:00:00.000Z""",ST-2083/84-00003,ST,Settlement qr for 2026-11-17 (QR-20261117),1200 Bank - Nabil,,1930
+,,,,,1270 QR receivable,,,1930
+2 Mangsir 2083,"""2026-11-18T00:00:00.000Z""",PB-2083/84-00001,PB,PJ-2083/84-00001: bill HD-2201 from Himalayan Dairy Pvt Ltd,1400 Inventory - Kitchen,,2400
+,,,,,2100 Accounts Payable,Himalayan Dairy Pvt Ltd,,2400
+2 Mangsir 2083,"""2026-11-18T00:00:00.000Z""",PB-2083/84-00002,PB,PJ-2083/84-00002: bill PB-901 from Patan Bakery Cafe Supplies,1400 Inventory - Kitchen,,1800
+,,,,,1100 Cash on Hand,,,1800
+,,,,Day total,,,16680,16680
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",3 Mangsir 2083
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",SJ-2083/84-00032,SJ,Sale 2083/84-00037,1100 Cash on Hand,,610
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,490
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",SJ-2083/84-00033,SJ,Sale 2083/84-00038,1100 Cash on Hand,,1100
+,,,,,4010 Beverage sales,,,1100
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",SJ-2083/84-00034,SJ,Sale 2083/84-00039,1100 Cash on Hand,,960
+,,,,,4010 Beverage sales,,,960
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",SJ-2083/84-00035,SJ,Sale 2083/84-00040,1100 Cash on Hand,,750
+,,,,,4010 Beverage sales,,,750
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",SJ-2083/84-00036,SJ,Sale 2083/84-00041,1100 Cash on Hand,,690
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,450
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",SJ-2083/84-00037,SJ,Sale 2083/84-00042,1100 Cash on Hand,,1190
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,950
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",SJ-2083/84-00038,SJ,Sale 2083/84-00043,1100 Cash on Hand,,1490
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,1250
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",SJ-2083/84-00039,SJ,Sale 2083/84-00044,1100 Cash on Hand,,940
+,,,,,4010 Beverage sales,,,940
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",SJ-2083/84-00040,SJ,Sale 2083/84-00045,1270 QR receivable,,250
+,,,,,4010 Beverage sales,,,250
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",SJ-2083/84-00041,SJ,Sale 2083/84-00046,1270 QR receivable,,700
+,,,,,4010 Beverage sales,,,700
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",SJ-2083/84-00042,SJ,Sale 2083/84-00047,1270 QR receivable,,500
+,,,,,4010 Beverage sales,,,500
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",SJ-2083/84-00043,SJ,Sale 2083/84-00048,1250 Card receivable - Nabil POS,,700
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,460
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",SJ-2083/84-00044,SJ,Sale 2083/84-00049,1260 Card receivable - HBL POS,,940
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,700
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",SJ-2083/84-00045,SJ,Sale 2083/84-00050,1260 Card receivable - HBL POS,,370
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,250
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",SJ-2083/84-00046,SJ,Sale 2083/84-00051,1100 Cash on Hand,,250
+,,,,,1270 QR receivable,,250
+,,,,,4010 Beverage sales,,,500
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",SJ-2083/84-00047,SJ,Sale 2083/84-00052,1280 Receivable - Sulimha Durbar (card collections),,1540
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,1300
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",SJ-2083/84-00048,SJ,Sale 2083/84-00053,1300 Accounts Receivable,Sulimha Durbar,1600
+,,,,,4020 Hotel breakfast income,,,1600
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",ST-2083/84-00004,ST,Settlement nabil_pos for 2026-11-18 (NBL-20261118),1200 Bank - Nabil,,1011.4
+,,,,,7000 Bank and card charges,,28.6
+,,,,,1250 Card receivable - Nabil POS,,,1040
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",ST-2083/84-00005,ST,Settlement hbl_pos for 2026-11-18 (HBL-20261118),1210 Bank - HBL,,727.5
+,,,,,7000 Bank and card charges,,22.5
+,,,,,1260 Card receivable - HBL POS,,,750
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",ST-2083/84-00006,ST,Settlement qr for 2026-11-18 (QR-20261118),1200 Bank - Nabil,,1730
+,,,,,1270 QR receivable,,,1730
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",PB-2083/84-00003,PB,PJ-2083/84-00003: bill ER-482 from Everest Roasters,1400 Inventory - Kitchen,,5200
+,,,,,2100 Accounts Payable,Everest Roasters,,5200
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",EX-2083/84-00003,EX,"Expense #11: Internet and telephone, bill WL-1188",6300 Telephone and internet,,2500
+,,,,,1210 Bank - HBL,,,2500
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",EX-2083/84-00004,EX,"CV-2083/84-00002: Cooking gas (LPG), no bill",5300 Operating consumables,,150
+,,,,,1100 Cash on Hand,,,150
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",CM-2083/84-00001,CM,Drawer deposit #1 (DEP-20261119),1200 Bank - Nabil,,12000
+,,,,,1100 Cash on Hand,,,12000
+3 Mangsir 2083,"""2026-11-19T00:00:00.000Z""",CO-2083/84-00001,CO,"Consumption, NC and waste for 2026-11-19",5000 Ingredient consumption - Food,,420
+,,,,,5010 Ingredient consumption - Beverage,,672
+,,,,,1400 Inventory - Kitchen,,,1092
+,,,,Day total,,,39292,39292
+4 Mangsir 2083,"""2026-11-20T00:00:00.000Z""",4 Mangsir 2083
+4 Mangsir 2083,"""2026-11-20T00:00:00.000Z""",SJ-2083/84-00049,SJ,Sale 2083/84-00054,1100 Cash on Hand,,620
+,,,,,4010 Beverage sales,,,620
+4 Mangsir 2083,"""2026-11-20T00:00:00.000Z""",SJ-2083/84-00050,SJ,Sale 2083/84-00055,1100 Cash on Hand,,340
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,100
+4 Mangsir 2083,"""2026-11-20T00:00:00.000Z""",SJ-2083/84-00051,SJ,Sale 2083/84-00056,1100 Cash on Hand,,1340
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,1100
+4 Mangsir 2083,"""2026-11-20T00:00:00.000Z""",SJ-2083/84-00052,SJ,Sale 2083/84-00057,1100 Cash on Hand,,60
+,,,,,4010 Beverage sales,,,60
+4 Mangsir 2083,"""2026-11-20T00:00:00.000Z""",SJ-2083/84-00053,SJ,Sale 2083/84-00058,1100 Cash on Hand,,520
+,,,,,4010 Beverage sales,,,520
+4 Mangsir 2083,"""2026-11-20T00:00:00.000Z""",SJ-2083/84-00054,SJ,Sale 2083/84-00059,1100 Cash on Hand,,1240
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,1000
+4 Mangsir 2083,"""2026-11-20T00:00:00.000Z""",SJ-2083/84-00055,SJ,Sale 2083/84-00060,1100 Cash on Hand,,200
+,,,,,4010 Beverage sales,,,200
+4 Mangsir 2083,"""2026-11-20T00:00:00.000Z""",SJ-2083/84-00056,SJ,Sale 2083/84-00061,1100 Cash on Hand,,620
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,500
+4 Mangsir 2083,"""2026-11-20T00:00:00.000Z""",SJ-2083/84-00057,SJ,Sale 2083/84-00062,1270 QR receivable,,630
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,390
+4 Mangsir 2083,"""2026-11-20T00:00:00.000Z""",SJ-2083/84-00058,SJ,Sale 2083/84-00063,1270 QR receivable,,1090
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,850
+4 Mangsir 2083,"""2026-11-20T00:00:00.000Z""",SJ-2083/84-00059,SJ,Sale 2083/84-00064,1270 QR receivable,,700
+,,,,,4010 Beverage sales,,,700
+4 Mangsir 2083,"""2026-11-20T00:00:00.000Z""",SJ-2083/84-00060,SJ,Sale 2083/84-00065,1250 Card receivable - Nabil POS,,490
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,250
+4 Mangsir 2083,"""2026-11-20T00:00:00.000Z""",SJ-2083/84-00061,SJ,Sale 2083/84-00066,1260 Card receivable - HBL POS,,400
+,,,,,4010 Beverage sales,,,400
+4 Mangsir 2083,"""2026-11-20T00:00:00.000Z""",SJ-2083/84-00062,SJ,Sale 2083/84-00067,1260 Card receivable - HBL POS,,920
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,800
+4 Mangsir 2083,"""2026-11-20T00:00:00.000Z""",SJ-2083/84-00063,SJ,Sale 2083/84-00068,1100 Cash on Hand,,510
+,,,,,1270 QR receivable,,510
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,900
+4 Mangsir 2083,"""2026-11-20T00:00:00.000Z""",ST-2083/84-00007,ST,Settlement nabil_pos for 2026-11-19 (NBL-20261119),1200 Bank - Nabil,,680.75
+,,,,,7000 Bank and card charges,,19.25
+,,,,,1250 Card receivable - Nabil POS,,,700
+4 Mangsir 2083,"""2026-11-20T00:00:00.000Z""",ST-2083/84-00008,ST,Settlement hbl_pos for 2026-11-19 (HBL-20261119),1210 Bank - HBL,,1270.7
+,,,,,7000 Bank and card charges,,39.3
+,,,,,1260 Card receivable - HBL POS,,,1310
+4 Mangsir 2083,"""2026-11-20T00:00:00.000Z""",ST-2083/84-00009,ST,Settlement qr for 2026-11-19 (QR-20261119),1200 Bank - Nabil,,1700
+,,,,,1270 QR receivable,,,1700
+4 Mangsir 2083,"""2026-11-20T00:00:00.000Z""",PB-2083/84-00004,PB,PJ-2083/84-00004: bill HD-2203 from Himalayan Dairy Pvt Ltd,1400 Inventory - Kitchen,,2400
+,,,,,2100 Accounts Payable,Himalayan Dairy Pvt Ltd,,2400
+4 Mangsir 2083,"""2026-11-20T00:00:00.000Z""",CO-2083/84-00002,CO,"Consumption, NC and waste for 2026-11-20",5000 Ingredient consumption - Food,,450
+,,,,,5010 Ingredient consumption - Beverage,,1544.4
+,,,,,5200 Complimentary (NC) cost,,238.8
+,,,,,1400 Inventory - Kitchen,,,2233.2
+,,,,Day total,,,18533.2,18533.2
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",5 Mangsir 2083
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",SJ-2083/84-00064,SJ,Sale 2083/84-00070,1100 Cash on Hand,,500
+,,,,,4010 Beverage sales,,,500
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",SJ-2083/84-00065,SJ,Sale 2083/84-00071,1100 Cash on Hand,,450
+,,,,,4010 Beverage sales,,,450
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",SJ-2083/84-00066,SJ,Sale 2083/84-00072,1100 Cash on Hand,,720
+,,,,,4010 Beverage sales,,,720
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",SJ-2083/84-00067,SJ,Sale 2083/84-00073,1100 Cash on Hand,,800
+,,,,,4010 Beverage sales,,,800
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",SJ-2083/84-00068,SJ,Sale 2083/84-00074,1100 Cash on Hand,,270
+,,,,,4010 Beverage sales,,,270
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",SJ-2083/84-00069,SJ,Sale 2083/84-00075,1100 Cash on Hand,,1120
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,1000
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",SJ-2083/84-00070,SJ,Sale 2083/84-00076,1100 Cash on Hand,,1000
+,,,,,4010 Beverage sales,,,1000
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",SJ-2083/84-00071,SJ,Sale 2083/84-00077,1100 Cash on Hand,,100
+,,,,,4010 Beverage sales,,,100
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",SJ-2083/84-00072,SJ,Sale 2083/84-00078,1100 Cash on Hand,,1270
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,1150
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",SJ-2083/84-00073,SJ,Sale 2083/84-00079,1270 QR receivable,,490
+,,,,,4010 Beverage sales,,,490
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",SJ-2083/84-00074,SJ,Sale 2083/84-00080,1270 QR receivable,,400
+,,,,,4010 Beverage sales,,,400
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",SJ-2083/84-00075,SJ,Sale 2083/84-00081,1270 QR receivable,,790
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,670
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",SJ-2083/84-00076,SJ,Sale 2083/84-00082,1250 Card receivable - Nabil POS,,300
+,,,,,4010 Beverage sales,,,300
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",SJ-2083/84-00077,SJ,Sale 2083/84-00083,1260 Card receivable - HBL POS,,690
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,450
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",SJ-2083/84-00078,SJ,Sale 2083/84-00084,1100 Cash on Hand,,610
+,,,,,1270 QR receivable,,610
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,1100
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",SJ-2083/84-00079,SJ,Sale 2083/84-00085,1280 Receivable - Sulimha Durbar (card collections),,260
+,,,,,4010 Beverage sales,,,260
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",SJ-2083/84-00080,SJ,Sale 2083/84-00087,4950 Discounts allowed,,500
+,,,,,4010 Beverage sales,,,500
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",SJ-2083/84-00081,SJ,Sale 2083/84-00086,1300 Accounts Receivable,Kathmandu Coffee Club,200
+,,,,,4010 Beverage sales,,,200
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",ST-2083/84-00010,ST,Settlement nabil_pos for 2026-11-20 (NBL-20261120),1200 Bank - Nabil,,476.53
+,,,,,7000 Bank and card charges,,13.47
+,,,,,1250 Card receivable - Nabil POS,,,490
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",ST-2083/84-00011,ST,Settlement hbl_pos for 2026-11-20 (HBL-20261120),1210 Bank - HBL,,1280.4
+,,,,,7000 Bank and card charges,,39.6
+,,,,,1260 Card receivable - HBL POS,,,1320
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",ST-2083/84-00012,ST,Settlement qr for 2026-11-20 (QR-20261120),1200 Bank - Nabil,,2930
+,,,,,1270 QR receivable,,,2930
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",ST-2083/84-00013,ST,Settlement sulimha_hbl_pos for 2026-11-19 (SUL-TRF-20261119),1210 Bank - HBL,,1493.8
+,,,,,7000 Bank and card charges,,46.2
+,,,,,1280 Receivable - Sulimha Durbar (card collections),,,1540
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",ST-2083/84-00014,ST,Settlement sulimha_nabil_pos for 2026-11-18 (SUL-TRF-20261118),1200 Bank - Nabil,,457.08
+,,,,,7000 Bank and card charges,,12.92
+,,,,,1280 Receivable - Sulimha Durbar (card collections),,,470
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",EX-2083/84-00005,EX,"CV-2083/84-00003: Dishwashing and cleaning supplies, no bill",5300 Operating consumables,,220
+,,,,,1100 Cash on Hand,,,220
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",CM-2083/84-00002,CM,Drawer deposit #2 (DEP-20261121),1200 Bank - Nabil,,12000
+,,,,,1100 Cash on Hand,,,12000
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",CC-2083/84-00001,CC,Cash short at the close of 2026-11-21,7050 Cash short/over,,20
+,,,,,1100 Cash on Hand,,,20
+5 Mangsir 2083,"""2026-11-21T00:00:00.000Z""",CO-2083/84-00003,CO,"Consumption, NC and waste for 2026-11-21",5000 Ingredient consumption - Food,,180
+,,,,,5010 Ingredient consumption - Beverage,,2062.8
+,,,,,1400 Inventory - Kitchen,,,2242.8
+,,,,Day total,,,32312.8,32312.8
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",6 Mangsir 2083
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",SJ-2083/84-00082,SJ,Sale 2083/84-00088,1100 Cash on Hand,,1250
+,,,,,4010 Beverage sales,,,1250
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",SJ-2083/84-00083,SJ,Sale 2083/84-00089,1100 Cash on Hand,,850
+,,,,,4010 Beverage sales,,,850
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",SJ-2083/84-00084,SJ,Sale 2083/84-00090,1100 Cash on Hand,,800
+,,,,,4010 Beverage sales,,,800
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",SJ-2083/84-00085,SJ,Sale 2083/84-00091,1100 Cash on Hand,,1070
+,,,,,4010 Beverage sales,,,1070
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",SJ-2083/84-00086,SJ,Sale 2083/84-00092,1100 Cash on Hand,,600
+,,,,,4010 Beverage sales,,,600
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",SJ-2083/84-00087,SJ,Sale 2083/84-00093,1100 Cash on Hand,,600
+,,,,,4010 Beverage sales,,,600
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",SJ-2083/84-00088,SJ,Sale 2083/84-00094,1100 Cash on Hand,,720
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,600
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",SJ-2083/84-00089,SJ,Sale 2083/84-00095,1100 Cash on Hand,,800
+,,,,,4010 Beverage sales,,,800
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",SJ-2083/84-00090,SJ,Sale 2083/84-00096,1100 Cash on Hand,,260
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,140
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",SJ-2083/84-00091,SJ,Sale 2083/84-00097,1270 QR receivable,,400
+,,,,,4010 Beverage sales,,,400
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",SJ-2083/84-00092,SJ,Sale 2083/84-00098,1270 QR receivable,,200
+,,,,,4010 Beverage sales,,,200
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",SJ-2083/84-00093,SJ,Sale 2083/84-00099,1270 QR receivable,,100
+,,,,,4010 Beverage sales,,,100
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",SJ-2083/84-00094,SJ,Sale 2083/84-00100,1250 Card receivable - Nabil POS,,450
+,,,,,4010 Beverage sales,,,450
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",SJ-2083/84-00095,SJ,Sale 2083/84-00101,1260 Card receivable - HBL POS,,200
+,,,,,4010 Beverage sales,,,200
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",SJ-2083/84-00096,SJ,Sale 2083/84-00102,1260 Card receivable - HBL POS,,250
+,,,,,4010 Beverage sales,,,250
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",SJ-2083/84-00097,SJ,Sale 2083/84-00103,1100 Cash on Hand,,370
+,,,,,1270 QR receivable,,370
+,,,,,4010 Beverage sales,,,740
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",RJ-2083/84-00001,RJ,RV-2083/84-00001: receipt (TDS withheld Rs. 10.80),1200 Bank - Nabil,,709.2
+,,,,,1460 TDS receivable (advance tax),Kathmandu Coffee Club,10.8
+,,,,,1300 Accounts Receivable,Kathmandu Coffee Club,,720
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",ST-2083/84-00015,ST,Settlement nabil_pos for 2026-11-21 (NBL-20261121),1200 Bank - Nabil,,291.75
+,,,,,7000 Bank and card charges,,8.25
+,,,,,1250 Card receivable - Nabil POS,,,300
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",ST-2083/84-00016,ST,Settlement hbl_pos for 2026-11-21 (HBL-20261121),1210 Bank - HBL,,669.3
+,,,,,7000 Bank and card charges,,20.7
+,,,,,1260 Card receivable - HBL POS,,,690
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",ST-2083/84-00017,ST,Settlement qr for 2026-11-21 (QR-20261121),1200 Bank - Nabil,,2290
+,,,,,1270 QR receivable,,,2290
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",PB-2083/84-00005,PB,PJ-2083/84-00005: bill HD-2205 from Himalayan Dairy Pvt Ltd,1400 Inventory - Kitchen,,2400
+,,,,,2100 Accounts Payable,Himalayan Dairy Pvt Ltd,,2400
+6 Mangsir 2083,"""2026-11-22T00:00:00.000Z""",CO-2083/84-00004,CO,"Consumption, NC and waste for 2026-11-22",5000 Ingredient consumption - Food,,60
+,,,,,5010 Ingredient consumption - Beverage,,1813.2
+,,,,,1400 Inventory - Kitchen,,,1873.2
+,,,,Day total,,,17563.2,17563.2
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",7 Mangsir 2083
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",SJ-2083/84-00098,SJ,Sale 2083/84-00104,1100 Cash on Hand,,450
+,,,,,4010 Beverage sales,,,450
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",SJ-2083/84-00099,SJ,Sale 2083/84-00105,1100 Cash on Hand,,1190
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,1070
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",SJ-2083/84-00100,SJ,Sale 2083/84-00106,1100 Cash on Hand,,650
+,,,,,4010 Beverage sales,,,650
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",SJ-2083/84-00101,SJ,Sale 2083/84-00107,1100 Cash on Hand,,950
+,,,,,4010 Beverage sales,,,950
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",SJ-2083/84-00102,SJ,Sale 2083/84-00108,1100 Cash on Hand,,570
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,450
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",SJ-2083/84-00103,SJ,Sale 2083/84-00109,1100 Cash on Hand,,520
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,400
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",SJ-2083/84-00104,SJ,Sale 2083/84-00110,1100 Cash on Hand,,1120
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,1000
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",SJ-2083/84-00105,SJ,Sale 2083/84-00111,1100 Cash on Hand,,400
+,,,,,4010 Beverage sales,,,400
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",SJ-2083/84-00106,SJ,Sale 2083/84-00112,1100 Cash on Hand,,890
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,650
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",SJ-2083/84-00107,SJ,Sale 2083/84-00113,1270 QR receivable,,400
+,,,,,4010 Beverage sales,,,400
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",SJ-2083/84-00108,SJ,Sale 2083/84-00114,1270 QR receivable,,1240
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,1000
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",SJ-2083/84-00109,SJ,Sale 2083/84-00115,1270 QR receivable,,900
+,,,,,4010 Beverage sales,,,900
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",SJ-2083/84-00110,SJ,Sale 2083/84-00116,1250 Card receivable - Nabil POS,,1070
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,950
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",SJ-2083/84-00111,SJ,Sale 2083/84-00117,1260 Card receivable - HBL POS,,500
+,,,,,4010 Beverage sales,,,500
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",SJ-2083/84-00112,SJ,Sale 2083/84-00118,1100 Cash on Hand,,350
+,,,,,1270 QR receivable,,340
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,450
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",ST-2083/84-00018,ST,Settlement nabil_pos for 2026-11-22 (NBL-20261122),1200 Bank - Nabil,,437.63
+,,,,,7000 Bank and card charges,,12.37
+,,,,,1250 Card receivable - Nabil POS,,,450
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",ST-2083/84-00019,ST,Settlement hbl_pos for 2026-11-22 (HBL-20261122),1210 Bank - HBL,,436.5
+,,,,,7000 Bank and card charges,,13.5
+,,,,,1260 Card receivable - HBL POS,,,450
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",ST-2083/84-00020,ST,Settlement qr for 2026-11-22 (QR-20261122),1200 Bank - Nabil,,1070
+,,,,,1270 QR receivable,,,1070
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",PB-2083/84-00006,PB,PJ-2083/84-00006: bill PB-906 from Patan Bakery Cafe Supplies,1400 Inventory - Kitchen,,1800
+,,,,,1100 Cash on Hand,,,1800
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",SP-2083/84-00001,SP,PV-2083/84-00001: supplier payment,2100 Accounts Payable,Himalayan Dairy Pvt Ltd,7200
+,,,,,1200 Bank - Nabil,,,7200
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",EX-2083/84-00006,EX,"CV-2083/84-00004: Dishwashing and cleaning supplies, no bill",5300 Operating consumables,,150
+,,,,,1100 Cash on Hand,,,150
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",EX-2083/84-00007,EX,"Expense #27: Electricity and water, bill NEA-55120",6200 Electricity and water,,6800
+,,,,,1200 Bank - Nabil,,,6800
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",CM-2083/84-00003,CM,Drawer deposit #3 (DEP-20261123),1200 Bank - Nabil,,12000
+,,,,,1100 Cash on Hand,,,12000
+7 Mangsir 2083,"""2026-11-23T00:00:00.000Z""",CO-2083/84-00005,CO,"Consumption, NC and waste for 2026-11-23",5000 Ingredient consumption - Food,,330
+,,,,,5010 Ingredient consumption - Beverage,,2209.2
+,,,,,1400 Inventory - Kitchen,,,2539.2
+,,,,Day total,,,43999.2,43999.2
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",8 Mangsir 2083
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",SJ-2083/84-00113,SJ,Sale 2083/84-00119,1100 Cash on Hand,,200
+,,,,,4010 Beverage sales,,,200
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",SJ-2083/84-00114,SJ,Sale 2083/84-00120,1100 Cash on Hand,,320
+,,,,,4010 Beverage sales,,,320
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",SJ-2083/84-00115,SJ,Sale 2083/84-00121,1100 Cash on Hand,,500
+,,,,,4010 Beverage sales,,,500
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",SJ-2083/84-00116,SJ,Sale 2083/84-00122,1100 Cash on Hand,,200
+,,,,,4010 Beverage sales,,,200
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",SJ-2083/84-00117,SJ,Sale 2083/84-00123,1100 Cash on Hand,,1020
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,900
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",SJ-2083/84-00118,SJ,Sale 2083/84-00124,1100 Cash on Hand,,500
+,,,,,4010 Beverage sales,,,500
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",SJ-2083/84-00119,SJ,Sale 2083/84-00125,1100 Cash on Hand,,200
+,,,,,4010 Beverage sales,,,200
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",SJ-2083/84-00120,SJ,Sale 2083/84-00126,1100 Cash on Hand,,300
+,,,,,4010 Beverage sales,,,300
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",SJ-2083/84-00121,SJ,Sale 2083/84-00127,1100 Cash on Hand,,740
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,500
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",SJ-2083/84-00122,SJ,Sale 2083/84-00128,1100 Cash on Hand,,990
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,750
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",SJ-2083/84-00123,SJ,Sale 2083/84-00129,1270 QR receivable,,1050
+,,,,,4010 Beverage sales,,,1050
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",SJ-2083/84-00124,SJ,Sale 2083/84-00130,1270 QR receivable,,410
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,170
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",SJ-2083/84-00125,SJ,Sale 2083/84-00131,1270 QR receivable,,60
+,,,,,4010 Beverage sales,,,60
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",SJ-2083/84-00126,SJ,Sale 2083/84-00132,1250 Card receivable - Nabil POS,,100
+,,,,,4010 Beverage sales,,,100
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",SJ-2083/84-00127,SJ,Sale 2083/84-00133,1260 Card receivable - HBL POS,,1150
+,,,,,4010 Beverage sales,,,1150
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",SJ-2083/84-00128,SJ,Sale 2083/84-00134,1260 Card receivable - HBL POS,,1040
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,800
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",SJ-2083/84-00129,SJ,Sale 2083/84-00135,1100 Cash on Hand,,340
+,,,,,1270 QR receivable,,330
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,550
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",SJ-2083/84-00130,SJ,Sale 2083/84-00136,1280 Receivable - Sulimha Durbar (card collections),,1000
+,,,,,4010 Beverage sales,,,1000
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",SJ-2083/84-00131,SJ,Sale 2083/84-00137,1280 Receivable - Sulimha Durbar (card collections),,1200
+,,,,,4010 Beverage sales,,,1200
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",ST-2083/84-00021,ST,Settlement nabil_pos for 2026-11-23 (NBL-20261123),1200 Bank - Nabil,,1040.58
+,,,,,7000 Bank and card charges,,29.42
+,,,,,1250 Card receivable - Nabil POS,,,1070
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",ST-2083/84-00022,ST,Settlement hbl_pos for 2026-11-23 (HBL-20261123),1210 Bank - HBL,,485
+,,,,,7000 Bank and card charges,,15
+,,,,,1260 Card receivable - HBL POS,,,500
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",ST-2083/84-00023,ST,Settlement qr for 2026-11-23 (QR-20261123),1200 Bank - Nabil,,2880
+,,,,,1270 QR receivable,,,2880
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",PB-2083/84-00007,PB,PJ-2083/84-00007: bill HD-2207 from Himalayan Dairy Pvt Ltd,1400 Inventory - Kitchen,,2400
+,,,,,2100 Accounts Payable,Himalayan Dairy Pvt Ltd,,2400
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",CC-2083/84-00002,CC,Cash over at the close of 2026-11-24,1100 Cash on Hand,,10
+,,,,,7050 Cash short/over,,,10
+8 Mangsir 2083,"""2026-11-24T00:00:00.000Z""",CO-2083/84-00006,CO,"Consumption, NC and waste for 2026-11-24",5000 Ingredient consumption - Food,,300
+,,,,,5010 Ingredient consumption - Beverage,,2214
+,,,,,1400 Inventory - Kitchen,,,2514
+,,,,Day total,,,21024,21024
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",9 Mangsir 2083
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",SJ-2083/84-00132,SJ,Sale 2083/84-00138,1100 Cash on Hand,,640
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,520
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",SJ-2083/84-00133,SJ,Sale 2083/84-00139,1100 Cash on Hand,,300
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,60
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",SJ-2083/84-00134,SJ,Sale 2083/84-00140,1100 Cash on Hand,,470
+,,,,,4010 Beverage sales,,,470
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",SJ-2083/84-00135,SJ,Sale 2083/84-00141,1100 Cash on Hand,,820
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,700
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",SJ-2083/84-00136,SJ,Sale 2083/84-00142,1100 Cash on Hand,,750
+,,,,,4010 Beverage sales,,,750
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",SJ-2083/84-00137,SJ,Sale 2083/84-00143,1100 Cash on Hand,,340
+,,,,,4010 Beverage sales,,,340
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",SJ-2083/84-00138,SJ,Sale 2083/84-00144,1100 Cash on Hand,,980
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,740
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",SJ-2083/84-00139,SJ,Sale 2083/84-00145,1100 Cash on Hand,,470
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,350
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",SJ-2083/84-00140,SJ,Sale 2083/84-00146,1100 Cash on Hand,,990
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,870
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",SJ-2083/84-00141,SJ,Sale 2083/84-00147,1100 Cash on Hand,,100
+,,,,,4010 Beverage sales,,,100
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",SJ-2083/84-00142,SJ,Sale 2083/84-00148,1270 QR receivable,,310
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,70
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",SJ-2083/84-00143,SJ,Sale 2083/84-00149,1270 QR receivable,,200
+,,,,,4010 Beverage sales,,,200
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",SJ-2083/84-00144,SJ,Sale 2083/84-00150,1270 QR receivable,,740
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,500
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",SJ-2083/84-00145,SJ,Sale 2083/84-00151,1250 Card receivable - Nabil POS,,770
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,650
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",SJ-2083/84-00146,SJ,Sale 2083/84-00152,1260 Card receivable - HBL POS,,420
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,300
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",SJ-2083/84-00147,SJ,Sale 2083/84-00153,1260 Card receivable - HBL POS,,100
+,,,,,4010 Beverage sales,,,100
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",SJ-2083/84-00148,SJ,Sale 2083/84-00154,1100 Cash on Hand,,170
+,,,,,1270 QR receivable,,170
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,100
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",SJ-2083/84-00149,SJ,Sale 2083/84-00155,1300 Accounts Receivable,Kathmandu Coffee Club,620
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,500
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",ST-2083/84-00024,ST,Settlement nabil_pos for 2026-11-24 (NBL-20261124),1200 Bank - Nabil,,97.25
+,,,,,7000 Bank and card charges,,2.75
+,,,,,1250 Card receivable - Nabil POS,,,100
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",ST-2083/84-00025,ST,Settlement hbl_pos for 2026-11-24 (HBL-20261124),1210 Bank - HBL,,2124.3
+,,,,,7000 Bank and card charges,,65.7
+,,,,,1260 Card receivable - HBL POS,,,2190
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",ST-2083/84-00026,ST,Settlement qr for 2026-11-24 (QR-20261124),1200 Bank - Nabil,,1850
+,,,,,1270 QR receivable,,,1850
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",ST-2083/84-00027,ST,Settlement sulimha_nabil_pos for 2026-11-24 (SUL-TRF-20261124),1200 Bank - Nabil,,972.5
+,,,,,7000 Bank and card charges,,27.5
+,,,,,1280 Receivable - Sulimha Durbar (card collections),,,1000
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",ST-2083/84-00028,ST,Settlement sulimha_hbl_pos for 2026-11-24 (SUL-TRF-20261124),1210 Bank - HBL,,1164
+,,,,,7000 Bank and card charges,,36
+,,,,,1280 Receivable - Sulimha Durbar (card collections),,,1200
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",ST-2083/84-00029,ST,Settlement sulimha_nabil_pos for 2026-11-21 (SUL-TRF-20261121),1200 Bank - Nabil,,252.85
+,,,,,7000 Bank and card charges,,7.15
+,,,,,1280 Receivable - Sulimha Durbar (card collections),,,260
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",EX-2083/84-00008,EX,"CV-2083/84-00005: Cooking gas (LPG), no bill",5300 Operating consumables,,380
+,,,,,1100 Cash on Hand,,,380
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",CM-2083/84-00004,CM,Drawer deposit #4 (DEP-20261125),1200 Bank - Nabil,,12000
+,,,,,1100 Cash on Hand,,,12000
+9 Mangsir 2083,"""2026-11-25T00:00:00.000Z""",CO-2083/84-00007,CO,"Consumption, NC and waste for 2026-11-25",5000 Ingredient consumption - Food,,510
+,,,,,5010 Ingredient consumption - Beverage,,1429.2
+,,,,,5200 Complimentary (NC) cost,,7.2
+,,,,,1400 Inventory - Kitchen,,,1946.4
+,,,,Day total,,,30286.4,30286.4
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",10 Mangsir 2083
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",SJ-2083/84-00150,SJ,Sale 2083/84-00157,1100 Cash on Hand,,720
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,600
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",SJ-2083/84-00151,SJ,Sale 2083/84-00158,1100 Cash on Hand,,120
+,,,,,4010 Beverage sales,,,120
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",SJ-2083/84-00152,SJ,Sale 2083/84-00159,1100 Cash on Hand,,1150
+,,,,,4010 Beverage sales,,,1150
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",SJ-2083/84-00153,SJ,Sale 2083/84-00160,1100 Cash on Hand,,440
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,200
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",SJ-2083/84-00154,SJ,Sale 2083/84-00161,1100 Cash on Hand,,1000
+,,,,,4010 Beverage sales,,,1000
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",SJ-2083/84-00155,SJ,Sale 2083/84-00162,1100 Cash on Hand,,320
+,,,,,4010 Beverage sales,,,320
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",SJ-2083/84-00156,SJ,Sale 2083/84-00163,1100 Cash on Hand,,700
+,,,,,4010 Beverage sales,,,700
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",SJ-2083/84-00157,SJ,Sale 2083/84-00164,1100 Cash on Hand,,620
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,500
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",SJ-2083/84-00158,SJ,Sale 2083/84-00165,1100 Cash on Hand,,1100
+,,,,,4010 Beverage sales,,,1100
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",SJ-2083/84-00159,SJ,Sale 2083/84-00166,1100 Cash on Hand,,700
+,,,,,4010 Beverage sales,,,700
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",SJ-2083/84-00160,SJ,Sale 2083/84-00167,1270 QR receivable,,300
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,60
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",SJ-2083/84-00161,SJ,Sale 2083/84-00168,1270 QR receivable,,370
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,250
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",SJ-2083/84-00162,SJ,Sale 2083/84-00169,1270 QR receivable,,840
+,,,,,4010 Beverage sales,,,840
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",SJ-2083/84-00163,SJ,Sale 2083/84-00170,1250 Card receivable - Nabil POS,,540
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,300
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",SJ-2083/84-00164,SJ,Sale 2083/84-00171,1260 Card receivable - HBL POS,,400
+,,,,,4010 Beverage sales,,,400
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",SJ-2083/84-00165,SJ,Sale 2083/84-00172,1260 Card receivable - HBL POS,,560
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,320
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",SJ-2083/84-00166,SJ,Sale 2083/84-00173,1100 Cash on Hand,,400
+,,,,,1270 QR receivable,,400
+,,,,,4010 Beverage sales,,,800
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",ST-2083/84-00030,ST,Settlement nabil_pos for 2026-11-25 (NBL-20261125),1200 Bank - Nabil,,748.83
+,,,,,7000 Bank and card charges,,21.17
+,,,,,1250 Card receivable - Nabil POS,,,770
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",ST-2083/84-00031,ST,Settlement hbl_pos for 2026-11-25 (HBL-20261125),1210 Bank - HBL,,504.4
+,,,,,7000 Bank and card charges,,15.6
+,,,,,1260 Card receivable - HBL POS,,,520
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",ST-2083/84-00032,ST,Settlement qr for 2026-11-25 (QR-20261125),1200 Bank - Nabil,,1420
+,,,,,1270 QR receivable,,,1420
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",PB-2083/84-00008,PB,PJ-2083/84-00008: bill HD-2209 from Himalayan Dairy Pvt Ltd,1400 Inventory - Kitchen,,2400
+,,,,,2100 Accounts Payable,Himalayan Dairy Pvt Ltd,,2400
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",PB-2083/84-00009,PB,PJ-2083/84-00009: bill ER-489 from Everest Roasters,1400 Inventory - Kitchen,,5200
+,,,,,2100 Accounts Payable,Everest Roasters,,5200
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",EX-2083/84-00009,EX,"Expense #41: Equipment maintenance and repairs, bill RPW-7, TDS Rs. 600.00 withheld",6700 Repairs and maintenance,,4000
+,,,,,1210 Bank - HBL,,,3400
+,,,,,2250 TDS payable,Ram Plumbing Works,,600
+10 Mangsir 2083,"""2026-11-26T00:00:00.000Z""",CO-2083/84-00008,CO,"Consumption, NC and waste for 2026-11-26",5000 Ingredient consumption - Food,,330
+,,,,,5010 Ingredient consumption - Beverage,,1354.8
+,,,,,1400 Inventory - Kitchen,,,1684.8
+,,,,Day total,,,26674.8,26674.8
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",11 Mangsir 2083
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",SJ-2083/84-00167,SJ,Sale 2083/84-00179,1100 Cash on Hand,,250
+,,,,,4010 Beverage sales,,,250
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",SJ-2083/84-00168,SJ,Sale 2083/84-00174,1100 Cash on Hand,,1420
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,1300
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",SJ-2083/84-00169,SJ,Sale 2083/84-00175,1100 Cash on Hand,,250
+,,,,,4010 Beverage sales,,,250
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",SJ-2083/84-00170,SJ,Sale 2083/84-00176,1100 Cash on Hand,,320
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,200
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",SJ-2083/84-00171,SJ,Sale 2083/84-00177,1100 Cash on Hand,,700
+,,,,,4010 Beverage sales,,,700
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",SJ-2083/84-00172,SJ,Sale 2083/84-00178,1100 Cash on Hand,,320
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,200
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",SJ-2083/84-00173,SJ,Sale 2083/84-00180,1100 Cash on Hand,,1000
+,,,,,4010 Beverage sales,,,1000
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",SJ-2083/84-00174,SJ,Sale 2083/84-00181,1100 Cash on Hand,,250
+,,,,,4010 Beverage sales,,,250
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",SJ-2083/84-00175,SJ,Sale 2083/84-00182,1100 Cash on Hand,,490
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,250
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",SJ-2083/84-00176,SJ,Sale 2083/84-00183,1100 Cash on Hand,,1210
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,970
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",SJ-2083/84-00177,SJ,Sale 2083/84-00184,1100 Cash on Hand,,460
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,340
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",SJ-2083/84-00178,SJ,Sale 2083/84-00185,1270 QR receivable,,330
+,,,,,4010 Beverage sales,,,330
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",SJ-2083/84-00179,SJ,Sale 2083/84-00186,1270 QR receivable,,700
+,,,,,4010 Beverage sales,,,700
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",SJ-2083/84-00180,SJ,Sale 2083/84-00187,1270 QR receivable,,120
+,,,,,4010 Beverage sales,,,120
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",SJ-2083/84-00181,SJ,Sale 2083/84-00188,1250 Card receivable - Nabil POS,,900
+,,,,,4010 Beverage sales,,,900
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",SJ-2083/84-00182,SJ,Sale 2083/84-00189,1260 Card receivable - HBL POS,,570
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,450
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",SJ-2083/84-00183,SJ,Sale 2083/84-00190,1100 Cash on Hand,,660
+,,,,,1270 QR receivable,,660
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,1200
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",SJ-2083/84-00184,SJ,Sale 2083/84-00191,1280 Receivable - Sulimha Durbar (card collections),,580
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,460
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",SJ-2083/84-00185,SJ,Sale 2083/84-00192,4950 Discounts allowed,,200
+,,,,,4010 Beverage sales,,,200
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",ST-2083/84-00033,ST,Settlement nabil_pos for 2026-11-26 (NBL-20261126),1200 Bank - Nabil,,525.15
+,,,,,7000 Bank and card charges,,14.85
+,,,,,1250 Card receivable - Nabil POS,,,540
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",ST-2083/84-00034,ST,Settlement hbl_pos for 2026-11-26 (HBL-20261126),1210 Bank - HBL,,931.2
+,,,,,7000 Bank and card charges,,28.8
+,,,,,1260 Card receivable - HBL POS,,,960
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",ST-2083/84-00035,ST,Settlement qr for 2026-11-26 (QR-20261126),1200 Bank - Nabil,,1910
+,,,,,1270 QR receivable,,,1910
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",EX-2083/84-00010,EX,"CV-2083/84-00006: Cooking gas (LPG), no bill",5300 Operating consumables,,220
+,,,,,1100 Cash on Hand,,,220
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",CM-2083/84-00005,CM,Drawer deposit #5 (DEP-20261127),1200 Bank - Nabil,,12000
+,,,,,1100 Cash on Hand,,,12000
+11 Mangsir 2083,"""2026-11-27T00:00:00.000Z""",CO-2083/84-00009,CO,"Consumption, NC and waste for 2026-11-27",5000 Ingredient consumption - Food,,330
+,,,,,5010 Ingredient consumption - Beverage,,2198.4
+,,,,,1400 Inventory - Kitchen,,,2528.4
+,,,,Day total,,,29548.4,29548.4
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",12 Mangsir 2083
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",SJ-2083/84-00186,SJ,Sale 2083/84-00195,1100 Cash on Hand,,250
+,,,,,4010 Beverage sales,,,250
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",SJ-2083/84-00187,SJ,Sale 2083/84-00193,1100 Cash on Hand,,770
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,650
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",SJ-2083/84-00188,SJ,Sale 2083/84-00194,1100 Cash on Hand,,1070
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,950
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",SJ-2083/84-00189,SJ,Sale 2083/84-00196,1100 Cash on Hand,,220
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,100
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",SJ-2083/84-00190,SJ,Sale 2083/84-00197,1100 Cash on Hand,,380
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,140
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",SJ-2083/84-00191,SJ,Sale 2083/84-00198,1100 Cash on Hand,,800
+,,,,,4010 Beverage sales,,,800
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",SJ-2083/84-00192,SJ,Sale 2083/84-00199,1100 Cash on Hand,,330
+,,,,,4010 Beverage sales,,,330
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",SJ-2083/84-00193,SJ,Sale 2083/84-00200,1100 Cash on Hand,,800
+,,,,,4010 Beverage sales,,,800
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",SJ-2083/84-00194,SJ,Sale 2083/84-00201,1100 Cash on Hand,,740
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,500
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",SJ-2083/84-00195,SJ,Sale 2083/84-00202,1100 Cash on Hand,,1200
+,,,,,4010 Beverage sales,,,1200
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",SJ-2083/84-00196,SJ,Sale 2083/84-00203,1100 Cash on Hand,,820
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,700
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",SJ-2083/84-00197,SJ,Sale 2083/84-00204,1270 QR receivable,,500
+,,,,,4010 Beverage sales,,,500
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",SJ-2083/84-00198,SJ,Sale 2083/84-00205,1270 QR receivable,,570
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,450
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",SJ-2083/84-00199,SJ,Sale 2083/84-00206,1270 QR receivable,,850
+,,,,,4010 Beverage sales,,,850
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",SJ-2083/84-00200,SJ,Sale 2083/84-00207,1250 Card receivable - Nabil POS,,500
+,,,,,4010 Beverage sales,,,500
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",SJ-2083/84-00201,SJ,Sale 2083/84-00208,1260 Card receivable - HBL POS,,700
+,,,,,4010 Beverage sales,,,700
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",SJ-2083/84-00202,SJ,Sale 2083/84-00209,1260 Card receivable - HBL POS,,740
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,500
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",SJ-2083/84-00203,SJ,Sale 2083/84-00210,1100 Cash on Hand,,310
+,,,,,1270 QR receivable,,310
+,,,,,4010 Beverage sales,,,620
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",RJ-2083/84-00002,RJ,RV-2083/84-00002: receipt (TDS withheld Rs. 9.30),1200 Bank - Nabil,,610.7
+,,,,,1460 TDS receivable (advance tax),Kathmandu Coffee Club,9.3
+,,,,,1300 Accounts Receivable,Kathmandu Coffee Club,,620
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",ST-2083/84-00036,ST,Settlement nabil_pos for 2026-11-27 (NBL-20261127),1200 Bank - Nabil,,875.25
+,,,,,7000 Bank and card charges,,24.75
+,,,,,1250 Card receivable - Nabil POS,,,900
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",ST-2083/84-00037,ST,Settlement hbl_pos for 2026-11-27 (HBL-20261127),1210 Bank - HBL,,552.9
+,,,,,7000 Bank and card charges,,17.1
+,,,,,1260 Card receivable - HBL POS,,,570
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",ST-2083/84-00038,ST,Settlement qr for 2026-11-27 (QR-20261127),1200 Bank - Nabil,,1810
+,,,,,1270 QR receivable,,,1810
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",PB-2083/84-00010,PB,PJ-2083/84-00010: bill HD-2211 from Himalayan Dairy Pvt Ltd,1400 Inventory - Kitchen,,2400
+,,,,,2100 Accounts Payable,Himalayan Dairy Pvt Ltd,,2400
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",PB-2083/84-00011,PB,PJ-2083/84-00011: bill PB-911 from Patan Bakery Cafe Supplies,1400 Inventory - Kitchen,,1800
+,,,,,1100 Cash on Hand,,,1800
+12 Mangsir 2083,"""2026-11-28T00:00:00.000Z""",CO-2083/84-00010,CO,"Consumption, NC and waste for 2026-11-28",5000 Ingredient consumption - Food,,330
+,,,,,5010 Ingredient consumption - Beverage,,1861.2
+,,,,,1400 Inventory - Kitchen,,,2191.2
+,,,,Day total,,,22151.2,22151.2
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",13 Mangsir 2083
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",SJ-2083/84-00204,SJ,Sale 2083/84-00211,1100 Cash on Hand,,740
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,500
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",SJ-2083/84-00205,SJ,Sale 2083/84-00212,1100 Cash on Hand,,900
+,,,,,4010 Beverage sales,,,900
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",SJ-2083/84-00206,SJ,Sale 2083/84-00213,1100 Cash on Hand,,200
+,,,,,4010 Beverage sales,,,200
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",SJ-2083/84-00207,SJ,Sale 2083/84-00214,1100 Cash on Hand,,300
+,,,,,4010 Beverage sales,,,300
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",SJ-2083/84-00208,SJ,Sale 2083/84-00215,1100 Cash on Hand,,750
+,,,,,4010 Beverage sales,,,750
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",SJ-2083/84-00209,SJ,Sale 2083/84-00216,1100 Cash on Hand,,450
+,,,,,4010 Beverage sales,,,450
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",SJ-2083/84-00210,SJ,Sale 2083/84-00217,1100 Cash on Hand,,450
+,,,,,4010 Beverage sales,,,450
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",SJ-2083/84-00211,SJ,Sale 2083/84-00218,1100 Cash on Hand,,550
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,430
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",SJ-2083/84-00212,SJ,Sale 2083/84-00219,1100 Cash on Hand,,670
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,550
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",SJ-2083/84-00213,SJ,Sale 2083/84-00220,1100 Cash on Hand,,600
+,,,,,4010 Beverage sales,,,600
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",SJ-2083/84-00214,SJ,Sale 2083/84-00221,1100 Cash on Hand,,750
+,,,,,4010 Beverage sales,,,750
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",SJ-2083/84-00215,SJ,Sale 2083/84-00222,1270 QR receivable,,1000
+,,,,,4010 Beverage sales,,,1000
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",SJ-2083/84-00216,SJ,Sale 2083/84-00223,1270 QR receivable,,950
+,,,,,4010 Beverage sales,,,950
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",SJ-2083/84-00217,SJ,Sale 2083/84-00224,1270 QR receivable,,500
+,,,,,4010 Beverage sales,,,500
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",SJ-2083/84-00218,SJ,Sale 2083/84-00225,1250 Card receivable - Nabil POS,,70
+,,,,,4010 Beverage sales,,,70
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",SJ-2083/84-00219,SJ,Sale 2083/84-00226,1260 Card receivable - HBL POS,,540
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,300
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",SJ-2083/84-00220,SJ,Sale 2083/84-00227,1100 Cash on Hand,,300
+,,,,,1270 QR receivable,,300
+,,,,,4010 Beverage sales,,,600
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",SJ-2083/84-00221,SJ,Sale 2083/84-00228,1280 Receivable - Sulimha Durbar (card collections),,120
+,,,,,4010 Beverage sales,,,120
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",SJ-2083/84-00222,SJ,Sale 2083/84-00229,1300 Accounts Receivable,Kathmandu Coffee Club,400
+,,,,,4010 Beverage sales,,,400
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",ST-2083/84-00039,ST,Settlement nabil_pos for 2026-11-28 (NBL-20261128),1200 Bank - Nabil,,486.25
+,,,,,7000 Bank and card charges,,13.75
+,,,,,1250 Card receivable - Nabil POS,,,500
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",ST-2083/84-00040,ST,Settlement hbl_pos for 2026-11-28 (HBL-20261128),1210 Bank - HBL,,1396.8
+,,,,,7000 Bank and card charges,,43.2
+,,,,,1260 Card receivable - HBL POS,,,1440
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",ST-2083/84-00041,ST,Settlement qr for 2026-11-28 (QR-20261128),1200 Bank - Nabil,,2230
+,,,,,1270 QR receivable,,,2230
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",ST-2083/84-00042,ST,Settlement sulimha_nabil_pos for 2026-11-27 (SUL-TRF-20261127),1200 Bank - Nabil,,564.05
+,,,,,7000 Bank and card charges,,15.95
+,,,,,1280 Receivable - Sulimha Durbar (card collections),,,580
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",EX-2083/84-00011,EX,"CV-2083/84-00007: Cooking gas (LPG), no bill",5300 Operating consumables,,220
+,,,,,1100 Cash on Hand,,,220
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",CM-2083/84-00006,CM,Drawer deposit #6 (DEP-20261129),1200 Bank - Nabil,,12000
+,,,,,1100 Cash on Hand,,,12000
+13 Mangsir 2083,"""2026-11-29T00:00:00.000Z""",CO-2083/84-00011,CO,"Consumption, NC and waste for 2026-11-29",5000 Ingredient consumption - Food,,180
+,,,,,5010 Ingredient consumption - Beverage,,2488.8
+,,,,,1400 Inventory - Kitchen,,,2668.8
+,,,,Day total,,,30178.8,30178.8
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",14 Mangsir 2083
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",SJ-2083/84-00223,SJ,Sale 2083/84-00230,1100 Cash on Hand,,900
+,,,,,4010 Beverage sales,,,900
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",SJ-2083/84-00224,SJ,Sale 2083/84-00231,1100 Cash on Hand,,1000
+,,,,,4010 Beverage sales,,,1000
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",SJ-2083/84-00225,SJ,Sale 2083/84-00232,1100 Cash on Hand,,500
+,,,,,4010 Beverage sales,,,500
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",SJ-2083/84-00226,SJ,Sale 2083/84-00233,1100 Cash on Hand,,1200
+,,,,,4010 Beverage sales,,,1200
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",SJ-2083/84-00227,SJ,Sale 2083/84-00234,1100 Cash on Hand,,1170
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,1050
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",SJ-2083/84-00228,SJ,Sale 2083/84-00235,1100 Cash on Hand,,600
+,,,,,4010 Beverage sales,,,600
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",SJ-2083/84-00229,SJ,Sale 2083/84-00236,1100 Cash on Hand,,770
+,,,,,4010 Beverage sales,,,770
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",SJ-2083/84-00230,SJ,Sale 2083/84-00237,1100 Cash on Hand,,490
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,250
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",SJ-2083/84-00231,SJ,Sale 2083/84-00238,1100 Cash on Hand,,100
+,,,,,4010 Beverage sales,,,100
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",SJ-2083/84-00232,SJ,Sale 2083/84-00239,1100 Cash on Hand,,620
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,500
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",SJ-2083/84-00233,SJ,Sale 2083/84-00240,1100 Cash on Hand,,520
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,400
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",SJ-2083/84-00234,SJ,Sale 2083/84-00241,1100 Cash on Hand,,400
+,,,,,4010 Beverage sales,,,400
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",SJ-2083/84-00235,SJ,Sale 2083/84-00242,1270 QR receivable,,600
+,,,,,4010 Beverage sales,,,600
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",SJ-2083/84-00236,SJ,Sale 2083/84-00243,1270 QR receivable,,520
+,,,,,4010 Beverage sales,,,520
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",SJ-2083/84-00237,SJ,Sale 2083/84-00244,1270 QR receivable,,200
+,,,,,4010 Beverage sales,,,200
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",SJ-2083/84-00238,SJ,Sale 2083/84-00245,1250 Card receivable - Nabil POS,,900
+,,,,,4010 Beverage sales,,,900
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",SJ-2083/84-00239,SJ,Sale 2083/84-00246,1260 Card receivable - HBL POS,,450
+,,,,,4010 Beverage sales,,,450
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",SJ-2083/84-00240,SJ,Sale 2083/84-00247,1100 Cash on Hand,,300
+,,,,,1270 QR receivable,,300
+,,,,,4010 Beverage sales,,,600
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",SJ-2083/84-00241,SJ,Sale 2083/84-00248,1280 Receivable - Sulimha Durbar (card collections),,200
+,,,,,4010 Beverage sales,,,200
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",ST-2083/84-00043,ST,Settlement nabil_pos for 2026-11-29 (NBL-20261129),1200 Bank - Nabil,,68.08
+,,,,,7000 Bank and card charges,,1.92
+,,,,,1250 Card receivable - Nabil POS,,,70
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",ST-2083/84-00044,ST,Settlement hbl_pos for 2026-11-29 (HBL-20261129),1210 Bank - HBL,,523.8
+,,,,,7000 Bank and card charges,,16.2
+,,,,,1260 Card receivable - HBL POS,,,540
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",ST-2083/84-00045,ST,Settlement qr for 2026-11-29 (QR-20261129),1200 Bank - Nabil,,2750
+,,,,,1270 QR receivable,,,2750
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",PB-2083/84-00012,PB,PJ-2083/84-00012: bill HD-2213 from Himalayan Dairy Pvt Ltd,1400 Inventory - Kitchen,,2400
+,,,,,2100 Accounts Payable,Himalayan Dairy Pvt Ltd,,2400
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",SP-2083/84-00002,SP,PV-2083/84-00002: supplier payment,2100 Accounts Payable,Himalayan Dairy Pvt Ltd,9600
+,,,,,1200 Bank - Nabil,,,9600
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",CM-2083/84-00007,CM,Drawer deposit #7 (DEP-20261130),1200 Bank - Nabil,,12000
+,,,,,1100 Cash on Hand,,,12000
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",CC-2083/84-00003,CC,Cash short at the close of 2026-11-30,7050 Cash short/over,,20
+,,,,,1100 Cash on Hand,,,20
+14 Mangsir 2083,"""2026-11-30T00:00:00.000Z""",CO-2083/84-00012,CO,"Consumption, NC and waste for 2026-11-30",5000 Ingredient consumption - Food,,150
+,,,,,5010 Ingredient consumption - Beverage,,2282.4
+,,,,,5200 Complimentary (NC) cost,,177.6
+,,,,,1400 Inventory - Kitchen,,,2610
+,,,,Day total,,,41730,41730
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",15 Mangsir 2083
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",SJ-2083/84-00242,SJ,Sale 2083/84-00250,1100 Cash on Hand,,900
+,,,,,4010 Beverage sales,,,900
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",SJ-2083/84-00243,SJ,Sale 2083/84-00251,1100 Cash on Hand,,310
+,,,,,4010 Beverage sales,,,310
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",SJ-2083/84-00244,SJ,Sale 2083/84-00252,1100 Cash on Hand,,670
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,550
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",SJ-2083/84-00245,SJ,Sale 2083/84-00253,1100 Cash on Hand,,650
+,,,,,4010 Beverage sales,,,650
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",SJ-2083/84-00246,SJ,Sale 2083/84-00254,1100 Cash on Hand,,360
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,120
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",SJ-2083/84-00247,SJ,Sale 2083/84-00255,1100 Cash on Hand,,600
+,,,,,4010 Beverage sales,,,600
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",SJ-2083/84-00248,SJ,Sale 2083/84-00256,1100 Cash on Hand,,580
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,460
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",SJ-2083/84-00249,SJ,Sale 2083/84-00257,1100 Cash on Hand,,800
+,,,,,4010 Beverage sales,,,800
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",SJ-2083/84-00250,SJ,Sale 2083/84-00258,1100 Cash on Hand,,320
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,200
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",SJ-2083/84-00251,SJ,Sale 2083/84-00259,1100 Cash on Hand,,1390
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,1150
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",SJ-2083/84-00252,SJ,Sale 2083/84-00260,1100 Cash on Hand,,390
+,,,,,4010 Beverage sales,,,390
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",SJ-2083/84-00253,SJ,Sale 2083/84-00261,1100 Cash on Hand,,1170
+,,,,,4010 Beverage sales,,,1170
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",SJ-2083/84-00254,SJ,Sale 2083/84-00262,1270 QR receivable,,740
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,500
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",SJ-2083/84-00255,SJ,Sale 2083/84-00263,1270 QR receivable,,440
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,320
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",SJ-2083/84-00256,SJ,Sale 2083/84-00264,1270 QR receivable,,560
+,,,,,4010 Beverage sales,,,560
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",SJ-2083/84-00257,SJ,Sale 2083/84-00265,1250 Card receivable - Nabil POS,,900
+,,,,,4010 Beverage sales,,,900
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",SJ-2083/84-00258,SJ,Sale 2083/84-00266,1260 Card receivable - HBL POS,,790
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,550
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",SJ-2083/84-00259,SJ,Sale 2083/84-00267,1260 Card receivable - HBL POS,,240
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,120
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",SJ-2083/84-00260,SJ,Sale 2083/84-00268,1100 Cash on Hand,,510
+,,,,,1270 QR receivable,,510
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,900
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",ST-2083/84-00046,ST,Settlement nabil_pos for 2026-11-30 (NBL-20261130),1200 Bank - Nabil,,875.25
+,,,,,7000 Bank and card charges,,24.75
+,,,,,1250 Card receivable - Nabil POS,,,900
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",ST-2083/84-00047,ST,Settlement hbl_pos for 2026-11-30 (HBL-20261130),1210 Bank - HBL,,436.5
+,,,,,7000 Bank and card charges,,13.5
+,,,,,1260 Card receivable - HBL POS,,,450
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",ST-2083/84-00048,ST,Settlement qr for 2026-11-30 (QR-20261130),1200 Bank - Nabil,,1620
+,,,,,1270 QR receivable,,,1620
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",EX-2083/84-00012,EX,"CV-2083/84-00008: Dishwashing and cleaning supplies, no bill",5300 Operating consumables,,450
+,,,,,1100 Cash on Hand,,,450
+15 Mangsir 2083,"""2026-12-01T00:00:00.000Z""",CO-2083/84-00013,CO,"Consumption, NC and waste for 2026-12-01",5000 Ingredient consumption - Food,,420
+,,,,,5010 Ingredient consumption - Beverage,,2128.8
+,,,,,1400 Inventory - Kitchen,,,2548.8
+,,,,Day total,,,18798.8,18798.8
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",16 Mangsir 2083
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",SJ-2083/84-00261,SJ,Sale 2083/84-00269,1100 Cash on Hand,,320
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,200
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",SJ-2083/84-00262,SJ,Sale 2083/84-00270,1100 Cash on Hand,,890
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,650
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",SJ-2083/84-00263,SJ,Sale 2083/84-00271,1100 Cash on Hand,,840
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,600
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",SJ-2083/84-00264,SJ,Sale 2083/84-00272,1100 Cash on Hand,,200
+,,,,,4010 Beverage sales,,,200
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",SJ-2083/84-00265,SJ,Sale 2083/84-00273,1100 Cash on Hand,,120
+,,,,,4010 Beverage sales,,,120
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",SJ-2083/84-00266,SJ,Sale 2083/84-00274,1100 Cash on Hand,,990
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,750
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",SJ-2083/84-00267,SJ,Sale 2083/84-00275,1100 Cash on Hand,,660
+,,,,,4010 Beverage sales,,,660
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",SJ-2083/84-00268,SJ,Sale 2083/84-00276,1100 Cash on Hand,,500
+,,,,,4010 Beverage sales,,,500
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",SJ-2083/84-00269,SJ,Sale 2083/84-00277,1100 Cash on Hand,,580
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,460
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",SJ-2083/84-00270,SJ,Sale 2083/84-00278,1100 Cash on Hand,,340
+,,,,,4010 Beverage sales,,,340
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",SJ-2083/84-00271,SJ,Sale 2083/84-00279,1100 Cash on Hand,,750
+,,,,,4010 Beverage sales,,,750
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",SJ-2083/84-00272,SJ,Sale 2083/84-00280,1100 Cash on Hand,,600
+,,,,,4010 Beverage sales,,,600
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",SJ-2083/84-00273,SJ,Sale 2083/84-00281,1270 QR receivable,,1020
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,900
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",SJ-2083/84-00274,SJ,Sale 2083/84-00282,1270 QR receivable,,500
+,,,,,4010 Beverage sales,,,500
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",SJ-2083/84-00275,SJ,Sale 2083/84-00283,1270 QR receivable,,450
+,,,,,4010 Beverage sales,,,450
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",SJ-2083/84-00276,SJ,Sale 2083/84-00284,1250 Card receivable - Nabil POS,,500
+,,,,,4010 Beverage sales,,,500
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",SJ-2083/84-00277,SJ,Sale 2083/84-00285,1260 Card receivable - HBL POS,,760
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,640
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",SJ-2083/84-00278,SJ,Sale 2083/84-00286,1100 Cash on Hand,,480
+,,,,,1270 QR receivable,,470
+,,,,,4010 Beverage sales,,,950
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",ST-2083/84-00049,ST,Settlement nabil_pos for 2026-12-01 (NBL-20261201),1200 Bank - Nabil,,875.25
+,,,,,7000 Bank and card charges,,24.75
+,,,,,1250 Card receivable - Nabil POS,,,900
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",ST-2083/84-00050,ST,Settlement hbl_pos for 2026-12-01 (HBL-20261201),1210 Bank - HBL,,999.1
+,,,,,7000 Bank and card charges,,30.9
+,,,,,1260 Card receivable - HBL POS,,,1030
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",ST-2083/84-00051,ST,Settlement qr for 2026-12-01 (QR-20261201),1200 Bank - Nabil,,2250
+,,,,,1270 QR receivable,,,2250
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",PB-2083/84-00013,PB,PJ-2083/84-00013: bill HD-2215 from Himalayan Dairy Pvt Ltd,1400 Inventory - Kitchen,,2400
+,,,,,2100 Accounts Payable,Himalayan Dairy Pvt Ltd,,2400
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",CM-2083/84-00008,CM,Drawer deposit #8 (DEP-20261202),1200 Bank - Nabil,,12000
+,,,,,1100 Cash on Hand,,,12000
+16 Mangsir 2083,"""2026-12-02T00:00:00.000Z""",CO-2083/84-00014,CO,"Consumption, NC and waste for 2026-12-02",5000 Ingredient consumption - Food,,300
+,,,,,5010 Ingredient consumption - Beverage,,1825.2
+,,,,,1400 Inventory - Kitchen,,,2125.2
+,,,,Day total,,,31675.2,31675.2
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",17 Mangsir 2083
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",SJ-2083/84-00279,SJ,Sale 2083/84-00287,1100 Cash on Hand,,700
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,460
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",SJ-2083/84-00280,SJ,Sale 2083/84-00288,1100 Cash on Hand,,590
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,350
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",SJ-2083/84-00281,SJ,Sale 2083/84-00289,1100 Cash on Hand,,640
+,,,,,4010 Beverage sales,,,640
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",SJ-2083/84-00282,SJ,Sale 2083/84-00290,1100 Cash on Hand,,120
+,,,,,4010 Beverage sales,,,120
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",SJ-2083/84-00283,SJ,Sale 2083/84-00291,1100 Cash on Hand,,200
+,,,,,4010 Beverage sales,,,200
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",SJ-2083/84-00284,SJ,Sale 2083/84-00292,1100 Cash on Hand,,570
+,,,,,4010 Beverage sales,,,570
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",SJ-2083/84-00285,SJ,Sale 2083/84-00293,1100 Cash on Hand,,500
+,,,,,4010 Beverage sales,,,500
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",SJ-2083/84-00286,SJ,Sale 2083/84-00294,1100 Cash on Hand,,120
+,,,,,4010 Beverage sales,,,120
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",SJ-2083/84-00287,SJ,Sale 2083/84-00295,1100 Cash on Hand,,740
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,500
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",SJ-2083/84-00288,SJ,Sale 2083/84-00296,1100 Cash on Hand,,560
+,,,,,4010 Beverage sales,,,560
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",SJ-2083/84-00289,SJ,Sale 2083/84-00297,1100 Cash on Hand,,250
+,,,,,4010 Beverage sales,,,250
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",SJ-2083/84-00290,SJ,Sale 2083/84-00298,1100 Cash on Hand,,1200
+,,,,,4010 Beverage sales,,,1200
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",SJ-2083/84-00291,SJ,Sale 2083/84-00299,1270 QR receivable,,500
+,,,,,4010 Beverage sales,,,500
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",SJ-2083/84-00292,SJ,Sale 2083/84-00300,1270 QR receivable,,1140
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,900
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",SJ-2083/84-00293,SJ,Sale 2083/84-00301,1270 QR receivable,,1070
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,950
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",SJ-2083/84-00294,SJ,Sale 2083/84-00302,1250 Card receivable - Nabil POS,,320
+,,,,,4010 Beverage sales,,,320
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",SJ-2083/84-00295,SJ,Sale 2083/84-00303,1260 Card receivable - HBL POS,,250
+,,,,,4010 Beverage sales,,,250
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",SJ-2083/84-00296,SJ,Sale 2083/84-00304,1260 Card receivable - HBL POS,,1340
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,1100
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",SJ-2083/84-00297,SJ,Sale 2083/84-00305,1100 Cash on Hand,,260
+,,,,,1270 QR receivable,,260
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,400
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",SJ-2083/84-00298,SJ,Sale 2083/84-00306,1280 Receivable - Sulimha Durbar (card collections),,500
+,,,,,4010 Beverage sales,,,500
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",SJ-2083/84-00299,SJ,Sale 2083/84-00308,4950 Discounts allowed,,640
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,400
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",SJ-2083/84-00300,SJ,Sale 2083/84-00307,1300 Accounts Receivable,Kathmandu Coffee Club,900
+,,,,,4010 Beverage sales,,,900
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",ST-2083/84-00052,ST,Settlement nabil_pos for 2026-12-02 (NBL-20261202),1200 Bank - Nabil,,486.25
+,,,,,7000 Bank and card charges,,13.75
+,,,,,1250 Card receivable - Nabil POS,,,500
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",ST-2083/84-00053,ST,Settlement hbl_pos for 2026-12-02 (HBL-20261202),1210 Bank - HBL,,737.2
+,,,,,7000 Bank and card charges,,22.8
+,,,,,1260 Card receivable - HBL POS,,,760
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",ST-2083/84-00054,ST,Settlement qr for 2026-12-02 (QR-20261202),1200 Bank - Nabil,,2440
+,,,,,1270 QR receivable,,,2440
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",ST-2083/84-00055,ST,Settlement sulimha_nabil_pos for 2026-11-30 (SUL-TRF-20261130),1200 Bank - Nabil,,194.5
+,,,,,7000 Bank and card charges,,5.5
+,,,,,1280 Receivable - Sulimha Durbar (card collections),,,200
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",ST-2083/84-00056,ST,Settlement sulimha_hbl_pos for 2026-11-29 (SUL-TRF-20261129),1210 Bank - HBL,,116.4
+,,,,,7000 Bank and card charges,,3.6
+,,,,,1280 Receivable - Sulimha Durbar (card collections),,,120
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",PB-2083/84-00014,PB,PJ-2083/84-00014: bill ER-496 from Everest Roasters,1400 Inventory - Kitchen,,5200
+,,,,,2100 Accounts Payable,Everest Roasters,,5200
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",PB-2083/84-00015,PB,PJ-2083/84-00015: bill PB-916 from Patan Bakery Cafe Supplies,1400 Inventory - Kitchen,,1800
+,,,,,1100 Cash on Hand,,,1800
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",EX-2083/84-00013,EX,"CV-2083/84-00009: Dishwashing and cleaning supplies, no bill",5300 Operating consumables,,220
+,,,,,1100 Cash on Hand,,,220
+17 Mangsir 2083,"""2026-12-03T00:00:00.000Z""",CO-2083/84-00015,CO,"Consumption, NC and waste for 2026-12-03",5000 Ingredient consumption - Food,,420
+,,,,,5010 Ingredient consumption - Beverage,,2592
+,,,,,1400 Inventory - Kitchen,,,3012
+,,,,Day total,,,27622,27622
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",18 Mangsir 2083
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",SJ-2083/84-00301,SJ,Sale 2083/84-00309,1100 Cash on Hand,,550
+,,,,,4010 Beverage sales,,,550
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",SJ-2083/84-00302,SJ,Sale 2083/84-00310,1100 Cash on Hand,,1220
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,1100
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",SJ-2083/84-00303,SJ,Sale 2083/84-00311,1100 Cash on Hand,,320
+,,,,,4010 Beverage sales,,,320
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",SJ-2083/84-00304,SJ,Sale 2083/84-00312,1100 Cash on Hand,,320
+,,,,,4010 Beverage sales,,,320
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",SJ-2083/84-00305,SJ,Sale 2083/84-00313,1100 Cash on Hand,,490
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,250
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",SJ-2083/84-00306,SJ,Sale 2083/84-00314,1100 Cash on Hand,,320
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,200
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",SJ-2083/84-00307,SJ,Sale 2083/84-00315,1100 Cash on Hand,,710
+,,,,,4010 Beverage sales,,,710
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",SJ-2083/84-00308,SJ,Sale 2083/84-00316,1100 Cash on Hand,,900
+,,,,,4010 Beverage sales,,,900
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",SJ-2083/84-00309,SJ,Sale 2083/84-00317,1270 QR receivable,,550
+,,,,,4010 Beverage sales,,,550
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",SJ-2083/84-00310,SJ,Sale 2083/84-00318,1270 QR receivable,,900
+,,,,,4010 Beverage sales,,,900
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",SJ-2083/84-00311,SJ,Sale 2083/84-00319,1270 QR receivable,,470
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,350
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",SJ-2083/84-00312,SJ,Sale 2083/84-00320,1250 Card receivable - Nabil POS,,340
+,,,,,4010 Beverage sales,,,340
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",SJ-2083/84-00313,SJ,Sale 2083/84-00321,1260 Card receivable - HBL POS,,1260
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,1020
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",SJ-2083/84-00314,SJ,Sale 2083/84-00322,1260 Card receivable - HBL POS,,600
+,,,,,4010 Beverage sales,,,600
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",SJ-2083/84-00315,SJ,Sale 2083/84-00323,1100 Cash on Hand,,220
+,,,,,1270 QR receivable,,220
+,,,,,4010 Beverage sales,,,440
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",SJ-2083/84-00316,SJ,Sale 2083/84-00324,1280 Receivable - Sulimha Durbar (card collections),,800
+,,,,,4010 Beverage sales,,,800
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",RJ-2083/84-00003,RJ,RV-2083/84-00003: receipt (TDS withheld Rs. 19.50),1200 Bank - Nabil,,1280.5
+,,,,,1460 TDS receivable (advance tax),Kathmandu Coffee Club,19.5
+,,,,,1300 Accounts Receivable,Kathmandu Coffee Club,,1300
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",ST-2083/84-00057,ST,Settlement nabil_pos for 2026-12-03 (NBL-20261203),1200 Bank - Nabil,,311.2
+,,,,,7000 Bank and card charges,,8.8
+,,,,,1250 Card receivable - Nabil POS,,,320
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",ST-2083/84-00058,ST,Settlement hbl_pos for 2026-12-03 (HBL-20261203),1210 Bank - HBL,,1542.3
+,,,,,7000 Bank and card charges,,47.7
+,,,,,1260 Card receivable - HBL POS,,,1590
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",ST-2083/84-00059,ST,Settlement qr for 2026-12-03 (QR-20261203),1200 Bank - Nabil,,2970
+,,,,,1270 QR receivable,,,2970
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",PB-2083/84-00016,PB,PJ-2083/84-00016: bill HD-2217 from Himalayan Dairy Pvt Ltd,1400 Inventory - Kitchen,,2400
+,,,,,2100 Accounts Payable,Himalayan Dairy Pvt Ltd,,2400
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",CM-2083/84-00009,CM,Drawer deposit #9 (DEP-20261204),1200 Bank - Nabil,,12000
+,,,,,1100 Cash on Hand,,,12000
+18 Mangsir 2083,"""2026-12-04T00:00:00.000Z""",CO-2083/84-00016,CO,"Consumption, NC and waste for 2026-12-04",5000 Ingredient consumption - Food,,210
+,,,,,5010 Ingredient consumption - Beverage,,1886.4
+,,,,,1400 Inventory - Kitchen,,,2096.4
+,,,,Day total,,,32866.4,32866.4
+19 Mangsir 2083,"""2026-12-05T00:00:00.000Z""",19 Mangsir 2083
+19 Mangsir 2083,"""2026-12-05T00:00:00.000Z""",SJ-2083/84-00317,SJ,Sale 2083/84-00325,1100 Cash on Hand,,250
+,,,,,4010 Beverage sales,,,250
+19 Mangsir 2083,"""2026-12-05T00:00:00.000Z""",SJ-2083/84-00318,SJ,Sale 2083/84-00326,1100 Cash on Hand,,700
+,,,,,4010 Beverage sales,,,700
+19 Mangsir 2083,"""2026-12-05T00:00:00.000Z""",SJ-2083/84-00319,SJ,Sale 2083/84-00327,1100 Cash on Hand,,750
+,,,,,4010 Beverage sales,,,750
+19 Mangsir 2083,"""2026-12-05T00:00:00.000Z""",SJ-2083/84-00320,SJ,Sale 2083/84-00328,1100 Cash on Hand,,790
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,670
+19 Mangsir 2083,"""2026-12-05T00:00:00.000Z""",SJ-2083/84-00321,SJ,Sale 2083/84-00329,1100 Cash on Hand,,440
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,200
+19 Mangsir 2083,"""2026-12-05T00:00:00.000Z""",SJ-2083/84-00322,SJ,Sale 2083/84-00330,1100 Cash on Hand,,390
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,270
+19 Mangsir 2083,"""2026-12-05T00:00:00.000Z""",SJ-2083/84-00323,SJ,Sale 2083/84-00331,1100 Cash on Hand,,650
+,,,,,4010 Beverage sales,,,650
+19 Mangsir 2083,"""2026-12-05T00:00:00.000Z""",SJ-2083/84-00324,SJ,Sale 2083/84-00332,1100 Cash on Hand,,320
+,,,,,4010 Beverage sales,,,320
+19 Mangsir 2083,"""2026-12-05T00:00:00.000Z""",SJ-2083/84-00325,SJ,Sale 2083/84-00333,1270 QR receivable,,500
+,,,,,4010 Beverage sales,,,500
+19 Mangsir 2083,"""2026-12-05T00:00:00.000Z""",SJ-2083/84-00326,SJ,Sale 2083/84-00334,1270 QR receivable,,1020
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,900
+19 Mangsir 2083,"""2026-12-05T00:00:00.000Z""",SJ-2083/84-00327,SJ,Sale 2083/84-00335,1270 QR receivable,,200
+,,,,,4010 Beverage sales,,,200
+19 Mangsir 2083,"""2026-12-05T00:00:00.000Z""",SJ-2083/84-00328,SJ,Sale 2083/84-00336,1250 Card receivable - Nabil POS,,200
+,,,,,4010 Beverage sales,,,200
+19 Mangsir 2083,"""2026-12-05T00:00:00.000Z""",SJ-2083/84-00329,SJ,Sale 2083/84-00337,1260 Card receivable - HBL POS,,200
+,,,,,4010 Beverage sales,,,200
+19 Mangsir 2083,"""2026-12-05T00:00:00.000Z""",SJ-2083/84-00330,SJ,Sale 2083/84-00338,1260 Card receivable - HBL POS,,1220
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,1100
+19 Mangsir 2083,"""2026-12-05T00:00:00.000Z""",SJ-2083/84-00331,SJ,Sale 2083/84-00339,1100 Cash on Hand,,320
+,,,,,1270 QR receivable,,320
+,,,,,4010 Beverage sales,,,640
+19 Mangsir 2083,"""2026-12-05T00:00:00.000Z""",ST-2083/84-00060,ST,Settlement nabil_pos for 2026-12-04 (NBL-20261204),1200 Bank - Nabil,,330.65
+,,,,,7000 Bank and card charges,,9.35
+,,,,,1250 Card receivable - Nabil POS,,,340
+19 Mangsir 2083,"""2026-12-05T00:00:00.000Z""",ST-2083/84-00061,ST,Settlement hbl_pos for 2026-12-04 (HBL-20261204),1210 Bank - HBL,,1804.2
+,,,,,7000 Bank and card charges,,55.8
+,,,,,1260 Card receivable - HBL POS,,,1860
+19 Mangsir 2083,"""2026-12-05T00:00:00.000Z""",ST-2083/84-00062,ST,Settlement qr for 2026-12-04 (QR-20261204),1200 Bank - Nabil,,2140
+,,,,,1270 QR receivable,,,2140
+19 Mangsir 2083,"""2026-12-05T00:00:00.000Z""",EX-2083/84-00014,EX,"CV-2083/84-00010: Cooking gas (LPG), no bill",5300 Operating consumables,,600
+,,,,,1100 Cash on Hand,,,600
+19 Mangsir 2083,"""2026-12-05T00:00:00.000Z""",CC-2083/84-00004,CC,Cash over at the close of 2026-12-05,1100 Cash on Hand,,10
+,,,,,7050 Cash short/over,,,10
+19 Mangsir 2083,"""2026-12-05T00:00:00.000Z""",CO-2083/84-00017,CO,"Consumption, NC and waste for 2026-12-05",5000 Ingredient consumption - Food,,180
+,,,,,5010 Ingredient consumption - Beverage,,1306.8
+,,,,,5200 Complimentary (NC) cost,,205.2
+,,,,,1400 Inventory - Kitchen,,,1692
+,,,,Day total,,,14912,14912
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",20 Mangsir 2083
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",SJ-2083/84-00332,SJ,Sale 2083/84-00341,1100 Cash on Hand,,810
+,,,,,4010 Beverage sales,,,810
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",SJ-2083/84-00333,SJ,Sale 2083/84-00342,1100 Cash on Hand,,490
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,250
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",SJ-2083/84-00334,SJ,Sale 2083/84-00343,1100 Cash on Hand,,1070
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,950
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",SJ-2083/84-00335,SJ,Sale 2083/84-00344,1100 Cash on Hand,,320
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,200
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",SJ-2083/84-00336,SJ,Sale 2083/84-00345,1100 Cash on Hand,,640
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,400
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",SJ-2083/84-00337,SJ,Sale 2083/84-00346,1100 Cash on Hand,,360
+,,,,,4010 Beverage sales,,,360
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",SJ-2083/84-00338,SJ,Sale 2083/84-00347,1100 Cash on Hand,,620
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,500
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",SJ-2083/84-00339,SJ,Sale 2083/84-00348,1100 Cash on Hand,,650
+,,,,,4010 Beverage sales,,,650
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",SJ-2083/84-00340,SJ,Sale 2083/84-00349,1270 QR receivable,,520
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,400
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",SJ-2083/84-00341,SJ,Sale 2083/84-00350,1270 QR receivable,,370
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,250
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",SJ-2083/84-00342,SJ,Sale 2083/84-00351,1270 QR receivable,,500
+,,,,,4010 Beverage sales,,,500
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",SJ-2083/84-00343,SJ,Sale 2083/84-00352,1250 Card receivable - Nabil POS,,720
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,600
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",SJ-2083/84-00344,SJ,Sale 2083/84-00353,1260 Card receivable - HBL POS,,770
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,650
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",SJ-2083/84-00345,SJ,Sale 2083/84-00354,1260 Card receivable - HBL POS,,250
+,,,,,4010 Beverage sales,,,250
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",SJ-2083/84-00346,SJ,Sale 2083/84-00355,1100 Cash on Hand,,300
+,,,,,1270 QR receivable,,290
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,350
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",SJ-2083/84-00347,SJ,Sale 2083/84-00356,1280 Receivable - Sulimha Durbar (card collections),,1000
+,,,,,4010 Beverage sales,,,1000
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",ST-2083/84-00063,ST,Settlement nabil_pos for 2026-12-05 (NBL-20261205),1200 Bank - Nabil,,194.5
+,,,,,7000 Bank and card charges,,5.5
+,,,,,1250 Card receivable - Nabil POS,,,200
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",ST-2083/84-00064,ST,Settlement hbl_pos for 2026-12-05 (HBL-20261205),1210 Bank - HBL,,1377.4
+,,,,,7000 Bank and card charges,,42.6
+,,,,,1260 Card receivable - HBL POS,,,1420
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",ST-2083/84-00065,ST,Settlement qr for 2026-12-05 (QR-20261205),1200 Bank - Nabil,,2040
+,,,,,1270 QR receivable,,,2040
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",PB-2083/84-00017,PB,PJ-2083/84-00017: bill HD-2219 from Himalayan Dairy Pvt Ltd,1400 Inventory - Kitchen,,2400
+,,,,,2100 Accounts Payable,Himalayan Dairy Pvt Ltd,,2400
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",CM-2083/84-00010,CM,Drawer deposit #10 (DEP-20261206),1200 Bank - Nabil,,12000
+,,,,,1100 Cash on Hand,,,12000
+20 Mangsir 2083,"""2026-12-06T00:00:00.000Z""",CO-2083/84-00018,CO,"Consumption, NC and waste for 2026-12-06",5000 Ingredient consumption - Food,,390
+,,,,,5010 Ingredient consumption - Beverage,,1750.8
+,,,,,1400 Inventory - Kitchen,,,2140.8
+,,,,Day total,,,29880.8,29880.8
+21 Mangsir 2083,"""2026-12-07T00:00:00.000Z""",21 Mangsir 2083
+21 Mangsir 2083,"""2026-12-07T00:00:00.000Z""",SJ-2083/84-00348,SJ,Sale 2083/84-00357,1100 Cash on Hand,,1000
+,,,,,4000 Food sales,,,1000
+21 Mangsir 2083,"""2026-12-07T00:00:00.000Z""",SJ-2083/84-00349,SJ,Sale 2083/84-00358,1270 QR receivable,,300
+,,,,,1250 Card receivable - Nabil POS,,220
+,,,,,4000 Food sales,,,120
+,,,,,4010 Beverage sales,,,400
+21 Mangsir 2083,"""2026-12-07T00:00:00.000Z""",SJ-2083/84-00350,SJ,Sale 2083/84-00359,1300 Accounts Receivable,Kathmandu Coffee Club,840
+,,,,,4000 Food sales,,,240
+,,,,,4010 Beverage sales,,,600
+21 Mangsir 2083,"""2026-12-07T00:00:00.000Z""",SJ-2083/84-00351,SJ,Sale 2083/84-00362,1300 Accounts Receivable,Sulimha Durbar,1600
+,,,,,4020 Hotel breakfast income,,,1600
+21 Mangsir 2083,"""2026-12-07T00:00:00.000Z""",SJ-2083/84-00352,SJ,Sale 2083/84-00361,1100 Cash on Hand,,100
+,,,,,4950 Discounts allowed,,250
+,,,,,4010 Beverage sales,,,350
+21 Mangsir 2083,"""2026-12-07T00:00:00.000Z""",RJ-2083/84-00004,RJ,RV-2083/84-00004: receipt (TDS withheld Rs. 240.00),1200 Bank - Nabil,,1360
+,,,,,1460 TDS receivable (advance tax),Sulimha Durbar,240
+,,,,,1300 Accounts Receivable,Sulimha Durbar,,1600
+21 Mangsir 2083,"""2026-12-07T00:00:00.000Z""",ST-2083/84-00066,ST,Settlement nabil_pos for 2026-12-06 (NBL-20261206),1200 Bank - Nabil,,700.2
+,,,,,7000 Bank and card charges,,19.8
+,,,,,1250 Card receivable - Nabil POS,,,720
+21 Mangsir 2083,"""2026-12-07T00:00:00.000Z""",ST-2083/84-00067,ST,Settlement hbl_pos for 2026-12-06 (HBL-20261206),1210 Bank - HBL,,989.4
+,,,,,7000 Bank and card charges,,30.6
+,,,,,1260 Card receivable - HBL POS,,,1020
+21 Mangsir 2083,"""2026-12-07T00:00:00.000Z""",ST-2083/84-00068,ST,Settlement qr for 2026-12-06 (QR-20261206),1200 Bank - Nabil,,1680
+,,,,,1270 QR receivable,,,1680
+21 Mangsir 2083,"""2026-12-07T00:00:00.000Z""",PB-2083/84-00018,PB,PJ-2083/84-00018: bill HD-3001 from Himalayan Dairy Pvt Ltd,1400 Inventory - Kitchen,,5000
+,,,,,2100 Accounts Payable,Himalayan Dairy Pvt Ltd,,5000
+21 Mangsir 2083,"""2026-12-07T00:00:00.000Z""",EX-2083/84-00015,EX,"Expense #80: Other administrative and operational, bill LTS-0442, TDS Rs. 150.00 withheld",7100 Other expenses,,11300
+,,,,,1210 Bank - HBL,,,11150
+,,,,,2250 TDS payable,Lalitpur Tech Services,,150
+21 Mangsir 2083,"""2026-12-07T00:00:00.000Z""",EX-2083/84-00016,EX,"CV-2083/84-00011: Dishwashing and cleaning supplies, no bill",5300 Operating consumables,,340
+,,,,,1100 Cash on Hand,,,340
+21 Mangsir 2083,"""2026-12-07T00:00:00.000Z""",EX-2083/84-00017,EX,"Expense #79: Equipment maintenance and repairs, bill RPW-31, TDS Rs. 1500.00 withheld",6700 Repairs and maintenance,,10000
+,,,,,1200 Bank - Nabil,,,8500
+,,,,,2250 TDS payable,Ram Plumbing Works,,1500
+21 Mangsir 2083,"""2026-12-07T00:00:00.000Z""",CC-2083/84-00005,CC,Cash short at the close of 2026-12-07,7050 Cash short/over,,50
+,,,,,1100 Cash on Hand,,,50
+21 Mangsir 2083,"""2026-12-07T00:00:00.000Z""",CO-2083/84-00019,CO,"Consumption, NC and waste for 2026-12-07",5000 Ingredient consumption - Food,,90
+,,,,,5010 Ingredient consumption - Beverage,,428.4
+,,,,,5200 Complimentary (NC) cost,,46.8
+,,,,,1400 Inventory - Kitchen,,,565.2
+,,,,Day total,,,36585.2,36585.2
+,,,,Total (496 vouchers),,,2705024.4,2705024.4
