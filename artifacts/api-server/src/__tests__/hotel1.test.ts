@@ -128,7 +128,7 @@ describe("migration 032", () => {
     expect(await status("202")).toBe("occupied");
     expect(await status("103")).toBe("ready");
     expect(setup.body.channels.map((c: any) => c.code)).toEqual(["direct", "walk_in", "booking", "agoda", "expedia", "trip", "airbnb"]);
-    expect(setup.body.settings).toMatchObject({ checkInTime: "13:00", checkOutTime: "12:00", cleanBeforeCheckIn: true, sulimhaAddress: "Sulimha-16, Pimbahal, Patan, Nepal", sulimhaPan: null, sulimhaBooksStart: "2027-01-14" });
+    expect(setup.body.settings).toMatchObject({ checkInTime: "13:00", checkOutTime: "12:00", cleanBeforeCheckIn: true, sulimhaAddress: "Sulimha-16, Pimbahal, Patan, Nepal", sulimhaPan: null, sulimhaBooksStart: "2027-01-15" });
   });
 
   it("every stay open before step 10 gets a checked-in reservation with its nights (at least one), linked both ways", async () => {

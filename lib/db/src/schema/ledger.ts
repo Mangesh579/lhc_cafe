@@ -81,7 +81,7 @@ export const journalLinesTable = pgTable("journal_lines", {
 }));
 
 // One row per book: id 1 = lhc (start Poush 1, 2083 BS = 2026-12-16, owner and accountant 2026-11-27; nothing before it
-// posts), id 2 = sulimha (migration 046; start 1 Magh 2083 = 2027-01-14). The VAT and TDS columns are LHC's only.
+// posts), id 2 = sulimha (migration 046; start 1 Magh 2083 = 2027-01-15). The VAT and TDS columns are LHC's only.
 export const ledgerSettingsTable = pgTable("ledger_settings", {
   id: integer("id").primaryKey(),
   book: text("book").notNull().default("lhc"),

@@ -49,7 +49,7 @@ export async function hotelSettingsFull(ex: any = db) {
   return {
     checkInTime: s?.checkInTime ?? "13:00", checkOutTime: s?.checkOutTime ?? "12:00", cleanBeforeCheckIn: s?.cleanBeforeCheckIn ?? true,
     sulimhaName: s?.sulimhaName ?? "Sulimha Durbar", sulimhaAddress: s?.sulimhaAddress ?? "Sulimha-16, Pimbahal, Patan, Nepal", sulimhaPan: s?.sulimhaPan ?? null,
-    sulimhaBooksStart: s?.sulimhaBooksStart ?? "2027-01-14", roomChargeWarnDays: s?.roomChargeWarnDays ?? 7,
+    sulimhaBooksStart: s?.sulimhaBooksStart ?? "2027-01-15", roomChargeWarnDays: s?.roomChargeWarnDays ?? 7,
     sulimhaVatEnabled: !!s?.sulimhaVatEnabled, sulimhaVatStartDate: s?.sulimhaVatStartDate ?? null, sulimhaVatBy: s?.sulimhaVatBy ?? null,
     commissionDueDay: s?.commissionDueDay ?? 15, commissionMonthBasis: s?.commissionMonthBasis ?? "ad",
   };

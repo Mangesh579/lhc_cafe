@@ -1,7 +1,7 @@
 // Hotel H2b slice 2 (owner, 2026-12-07; docs/specs/sulimha-chart.md): Sulimha Durbar's own book. Its documents (deposits and
 // payments, invoices, credit notes, platform shares, settlements and commissions, device settlements, cash counts) post to
 // the sulimha book only, one entry per document; a document voided later is reversed on the day of the void; nights slept but
-// not invoiced are accrued at each BS month end and reversed on the 1st. Nothing dated before the book's start (2027-01-14)
+// not invoiced are accrued at each BS month end and reversed on the 1st. Nothing dated before the book's start (1 Magh 2083 = 2027-01-15)
 // posts: the opening balances (as at the day before) are filled from the same figures. Nothing posts until the accountant
 // approves the chart. Never touches LHC's book.
 //

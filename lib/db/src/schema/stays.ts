@@ -37,7 +37,7 @@ export const hotelSettingsTable = pgTable("hotel_settings", {
   sulimhaName: text("sulimha_name").notNull().default("Sulimha Durbar"),
   sulimhaAddress: text("sulimha_address").notNull().default("Sulimha-16, Pimbahal, Patan, Nepal"),
   sulimhaPan: text("sulimha_pan"),
-  sulimhaBooksStart: date("sulimha_books_start").notNull().default("2027-01-14"),
+  sulimhaBooksStart: date("sulimha_books_start").notNull().default("2027-01-15"),
   roomChargeWarnDays: integer("room_charge_warn_days").notNull().default(7),
   // step 10 H2a (migration 034): Sulimha's own VAT switch (the VAT number is its PAN); frozen on each Sulimha invoice
   sulimhaVatEnabled: boolean("sulimha_vat_enabled").notNull().default(false),

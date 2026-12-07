@@ -1497,7 +1497,7 @@ Primary key: (id)
 | sulimha_name | text | no | 'Sulimha Durbar'::text |
 | sulimha_address | text | no | 'Sulimha-16, Pimbahal, Patan, Nepal'::text |
 | sulimha_pan | text | yes |  |
-| sulimha_books_start | date | no | '2027-01-14'::date |
+| sulimha_books_start | date | no | '2027-01-15'::date |
 | room_charge_warn_days | integer | no | 7 |
 | sulimha_vat_enabled | boolean | no | false |
 | sulimha_vat_start_date | date | yes |  |

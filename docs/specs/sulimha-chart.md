@@ -1,7 +1,7 @@
 # Sulimha Durbar: chart of accounts and posting map (for the accountant's approval)
 
 Prepared 2026-12-07 for Hotel H2b slice 2 (migration 047; docs/specs/step10-hotel.md sections 5.2, 6.1 and 6.4).
-Sulimha's books start on **1 Magh 2083 (2027-01-14)**, with opening balances as at **2027-01-13**.
+Sulimha's books start on **1 Magh 2083 (2027-01-15)**, with opening balances as at **2027-01-14**.
 Nothing is posted until the accountant approves this chart in the app.
 Sulimha's accounts are in their own book and are never added to LHC's figures.
 
@@ -86,9 +86,9 @@ Codes start with **S**. Groups are headings: they total their accounts and are n
 | Device settlement (new) | Dr bank (net) + Dr **S7000** (fee) · Cr S1250 / S1260 / S1270 / S1275 (gross) |
 | Cash box count (new) | a difference: Dr **S7050** · Cr S1100 (short), or the other way (over) |
 | Month end (A2 = yes) | nights slept but not invoiced: Dr **S1320** · Cr **S4000**; reversed on the 1st of the next month |
-| Opening balances (as at 2027-01-13) | prefilled from the app: deposits held → S2360 by guest; guests' unpaid invoices → S1300; platforms' unpaid shares → S1310 by channel; open commission → S2150; banks, cash, fixed assets and equity typed in; the difference to **S3050** |
+| Opening balances (as at 2027-01-14) | prefilled from the app: deposits held → S2360 by guest; guests' unpaid invoices → S1300; platforms' unpaid shares → S1310 by channel; open commission → S2150; banks, cash, fixed assets and equity typed in; the difference to **S3050** |
 
-Rules: nothing dated before 2027-01-14 is posted; a document changed after its day is posted is reversed and re-posted on the day of the change; a posted day locks after 3 days (Sulimha's own setting); Sulimha's months are closed separately from LHC's.
+Rules: nothing dated before 2027-01-15 is posted; a document changed after its day is posted is reversed and re-posted on the day of the change; a posted day locks after 3 days (Sulimha's own setting); Sulimha's months are closed separately from LHC's.
 
 ## 3. Posting checks (shown before a day is posted)
 

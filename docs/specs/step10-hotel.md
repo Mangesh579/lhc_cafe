@@ -26,7 +26,7 @@ For the owner and the accountant. Version 1 was written on 2026-12-01. Version 2
 | Guest ID | Not covered | Nationality (a short list, or Other typed) and an ID (passport by default, citizenship, driving licence, voter ID or other) with its number. Optional on a booking; **required at check-in for every foreigner** (any nationality but Nepal) |
 | Prints | Invoice PDF, "COPY" on reprint | **A4 PDFs** for the invoice, credit note, receipt and guest statement. The first print is the original; a reprint is **the admin's only**, with a reason, and says **COPY OF ORIGINAL - n** (like LHC's bills) |
 | Credit notes | A cancellation | **Part credits by line** (any amount up to what is left on a line), or everything left |
-| Opening balances | As at 2027-01-13 | Default 0, editable later (H2b). Sulimha's books start 1 Magh 2083 |
+| Opening balances | As at 2027-01-14 | Default 0, editable later (H2b). Sulimha's books start 1 Magh 2083 |
 | Rates | Filled by the admin | Entered by the owner on the Rates screen; none seeded |
 | Migration numbers | H2a 033, H2b 034, H2c 035, H3 036, H4 037 | 033 went to the IRD pack: **H2a is 034**; the later phases take the next free number when they are built |
 
@@ -272,7 +272,7 @@ A separate page with its own menu, in the style of Tally: Vouchers Â· Day Book Â
 | P&L and Balance Sheet with comparison (4b) | Yes | **Reused**, with a Sulimha layout (room revenue lines) |
 | Excel and PDF of every report (4c) | Yes | **Reused**, under the Sulimha header |
 | Post a day, period lock, admin reopen, month close (3b to 3d) | Yes | **Reused with a book switch** |
-| Opening balances draft (3a) | Yes | **Reused**, as at 2027-01-13 |
+| Opening balances draft (3a) | Yes | **Reused**, as at 2027-01-14 |
 | Accountant's JV (3a) | Yes, journal vouchers only | **Extended into manual vouchers**: receipt, payment, contra and journal, with a voucher series per type |
 | Chart of accounts | Expense map and labels only; codes are fixed by migrations | **New:** chart editing (add, rename, deactivate, groups), Sulimha book only |
 | Ledger statement per party (customer, OTA, supplier) | Customer and supplier statements (4b) | **New** for OTAs and agencies (by channel); suppliers reuse 4b |
@@ -286,7 +286,7 @@ A separate page with its own menu, in the style of Tally: Vouchers Â· Day Book Â
 Sulimha's expenses, suppliers, fixed assets and staff payroll are all in scope (owner, 2026-12-01), with payroll built last.
 
 ### 5.4 Start date and earlier documents
-- **The start date:** Sulimha's books start on **1 Magh 2083 (2027-01-14)**. It is stored as a setting (`hotel_settings.sulimha_books_start`) and not enforced until H2b. Opening balances are given as at **2027-01-13**.
+- **The start date:** Sulimha's books start on **1 Magh 2083 (2027-01-15)**. It is stored as a setting (`hotel_settings.sulimha_books_start`) and not enforced until H2b. Opening balances are given as at **2027-01-14**.
 - **Before that date:** hotel invoices and payments are recorded in the app from H2a but **not posted**. The books engine selects only documents dated on or after the book's start date, exactly as LHC's engine ignores anything before Poush 1, 2083 (`ledger_settings.start_date`).
   - The posting checks compare the book with documents from the start date only.
   - Deposits held at the start and guests' or OTAs' unpaid balances at the start go into the opening balances. The app can pre-fill them from its own records, as LHC's draft does.
@@ -581,7 +581,7 @@ LHC's own screens are unchanged. Reception still sees no LHC amounts other than 
 ### H1: reservations, calendar, housekeeping, walk-in, USD rates (being built; no ledger change)
 - **Migration 032_hotel_reservations.sql** (idempotent, only adds):
   - **tables:** `hotel_room_types`, `hotel_rooms`, `hotel_room_status_log` (insert-only trigger), `hotel_seasons`, `hotel_rates`, `hotel_channels`, `hotel_channel_room_map`, `hotel_reservations`, `hotel_reservation_events` (insert-only trigger), `hotel_room_blocks`, `hotel_room_nights` (unique table_id + night), `fx_rates`;
-  - **columns:** `room_stays.reservation_id`, and on `hotel_settings` the check-in and check-out times, clean before check-in (on), Sulimha's name, address and PAN, the books start (2027-01-14) and the open room charge warning days (7);
+  - **columns:** `room_stays.reservation_id`, and on `hotel_settings` the check-in and check-out times, clean before check-in (on), Sulimha's name, address and PAN, the books start (2027-01-15) and the open room charge warning days (7);
   - **seeds:** the six room types, the rooms matched by name, the seven channels, the starting room statuses;
   - **the open-stay backfill** (4.2).
   - **Not touched:** the ledger, invoices, VAT and LHC's customers.
