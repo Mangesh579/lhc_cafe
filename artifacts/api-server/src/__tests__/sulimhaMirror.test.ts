@@ -57,7 +57,7 @@ async function cafe(table: string, items: [number, number][], payments: any[] | 
   return o.id as number;
 }
 async function breakfastForTwo(day: string) {
-  const stay = await ok("rec", "POST", "/stays", { tableId: ids.room, guestName: `Guest ${day}`, phone: `98${day.replace(/-/g, "").slice(-8)}`, adults: 2, children: 0, breakfastIncluded: true, checkIn: day, checkOut: day });
+  const stay = await ok("rec", "POST", "/stays", { idType: "citizenship", idNo: "CZ-1", tableId: ids.room, guestName: `Guest ${day}`, phone: `98${day.replace(/-/g, "").slice(-8)}`, adults: 2, children: 0, breakfastIncluded: true, checkIn: day, checkOut: day });
   const o = await ok("staff", "POST", "/orders", { tableId: ids.room, items: [{ menuItemId: ids.breakfast, quantity: 2 }] });
   await ok("staff", "PATCH", `/orders/${o.id}/payment`, { paymentStatus: "paid", roomCharge: { stayId: stay.id, kind: "breakfast", breakfasts: 2 } });
   await ok("rec", "POST", `/stays/${stay.id}/close`, {});

@@ -129,9 +129,9 @@ describe("a week of Sulimha's documents", () => {
     expect([c.status, c.balancer, c.entryNo]).toEqual(["confirmed", 0, "S-OP-2083/84-00001"]);
   });
   it("11-17 January: stays, money, a USD payout, commission, a device settlement, a cash count, a kept deposit, a credit note, a void", async () => {
-    await at("2027-01-11"); await ok("rec", "POST", `/hotel/reservations/${res.A}/check-in`, {});
+    await at("2027-01-11"); await ok("rec", "POST", `/hotel/reservations/${res.A}/check-in`, { idType: "citizenship", idNo: "CZ-1" });
     await at("2027-01-12");
-    await ok("rec", "POST", `/hotel/reservations/${res.G0}/check-in`, {});
+    await ok("rec", "POST", `/hotel/reservations/${res.G0}/check-in`, { idType: "citizenship", idNo: "CZ-1" });
     const inv = await ok("rec", "POST", `/hotel/reservations/${res.G0}/invoice`, {}); ids.invG0 = inv.id;
     await ok("rec", "POST", `/hotel/reservations/${res.G0}/payments`, { kind: "payment", mode: "cash", amount: 1000 });
     await ok("rec", "POST", `/hotel/reservations/${res.G1}/payments`, { kind: "deposit", mode: "nabil_pos", amount: 4000 });
@@ -140,7 +140,7 @@ describe("a week of Sulimha's documents", () => {
     await ok("rec", "POST", `/hotel/reservations/${res.A}/invoice`, {});
     await ok("rec", "POST", `/hotel/reservations/${res.A}/payments`, { kind: "payment", mode: "ota_collect", amount: 15000 });
     await ok("rec", "POST", `/stays/${await stayOf(res.A)}/close`, {});
-    await ok("rec", "POST", `/hotel/reservations/${res.H}/check-in`, {});
+    await ok("rec", "POST", `/hotel/reservations/${res.H}/check-in`, { idType: "citizenship", idNo: "CZ-1" });
     await at("2027-01-15");
     await ok("rec", "POST", `/hotel/reservations/${res.H}/invoice`, {});
     await ok("rec", "POST", `/hotel/reservations/${res.H}/payments`, { kind: "payment", mode: "cash", amount: 5000 });

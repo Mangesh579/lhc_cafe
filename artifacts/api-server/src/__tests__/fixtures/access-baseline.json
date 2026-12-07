@@ -560,6 +560,14 @@
   "reception",
   "housekeeping"
  ],
+ "GET /hotel/books/audit-trail": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "GET /hotel/books/balance-sheet": [
   "supervisor",
   "staff",
