@@ -69,7 +69,7 @@ describe("days before the ledger start", () => {
   });
 
   it("after confirmation, a bill, an opening bill, a receipt, an expense and a drawer movement dated in November are refused", async () => {
-    await api("POST", "/gl/opening/fill");
+    // rehearsal 1: the start-day invoice is posted on its own day, so the opening is typed (a fill now would count it twice and is refused)
     await api("POST", "/gl/opening/lines", { accountCode: "1200", debit: 50000, memo: "Nabil statement" });
     const c = await api("POST", "/gl/opening/confirm");
     expect(c.status, JSON.stringify(c.body)).toBeLessThan(300);

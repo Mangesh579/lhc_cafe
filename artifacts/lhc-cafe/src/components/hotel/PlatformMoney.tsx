@@ -43,7 +43,10 @@ export function PayBadge({ s }: { s?: PayState | null }) {
 export function usePayStates(ids: (number | null | undefined)[]) {
   const key = [...new Set(ids.filter((x): x is number => !!x))].sort((a, b) => a - b).join(",");
   const [states, setStates] = useState<Record<number, PayState>>({});
-  useEffect(() => { if (!key) { setStates({}); return; } call(`/hotel/payment-states?ids=${key}`).then(setStates).catch(() => setStates({})); }, [key]);
+  // Rehearsal 1: staff, head chef and head barista view Hotel without these areas; asking anyway was a 403 on every visit
+  const { can } = useAccess();
+  const allowed = can("hotel_desk") || can("hotel_money") || can("hotel_platform");
+  useEffect(() => { if (!key || !allowed) { setStates({}); return; } call(`/hotel/payment-states?ids=${key}`).then(setStates).catch(() => setStates({})); }, [key, allowed]);
   return states;
 }
 

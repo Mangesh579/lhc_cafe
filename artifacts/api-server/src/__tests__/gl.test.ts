@@ -162,7 +162,7 @@ describe("chart of accounts and the expense map", () => {
 
 describe("opening balances", () => {
   it("fill from the app, type and change with a log, confirm by the admin into one balanced entry with 3050, then read-only", async () => {
-    const at = new Date("2026-11-20T06:00:00Z");
+    const at = new Date("2026-10-25T06:00:00Z"); // before the ledger start (1 Nov): a genuine opening balance (rehearsal 1: a late fill is refused)
     const [o] = await ctx.db.insert(ordersTable).values({ totalAmount: "700", paymentMethod: "credit", paymentStatus: "paid", orderStatus: "completed", loyaltyCustomerId: ram, invoiceNumber: "2083/84-00001", paidAt: at, createdAt: at } as any).returning();
     await ctx.db.insert(orderPaymentsTable).values({ orderId: o.id, mode: "credit", amount: "700", paidAt: at } as any);
     await ctx.db.insert(inventoryItemsTable).values([{ name: "Rice", unit: "kg", department: "kitchen", currentStock: "10", costPerUnit: "20" }, { name: "Milk", unit: "L", department: "drink", currentStock: "5", costPerUnit: "100" }]);
