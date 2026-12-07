@@ -2,10 +2,10 @@
 
 For the owner. Written 2026-12-07 with Rehearsal 1D. Nothing here has been run on the server.
 
-What goes in, in this order: **main-1d** (G1, D6, migration 049), then **hotel-h2b** (H2b slices 0 to 3, the reports
-piece, G1 on Sulimha's machines; migrations 045 to 048). If you approve the invoice PNGs, merge **h2b-with-layout**
-instead of hotel-h2b: it is hotel-h2b plus hotel-invoice-layout, merged and tested (1,017 tests pass; renders in
-rehearsal-1d/combined-layout/). Both contain main-1d, so merging either after main-1d is a clean merge.
+What goes in: **one branch, `release-dec9`** (or `release-dec9-layout` if you approve the invoice PNGs; it is release-dec9
+plus the new hotel PDF layout). It contains everything: main-1d (G1, D6, migration 049), hotel-h2b (H2b slices 0 to 3,
+the reports piece, G1 on Sulimha's machines; migrations 045 to 048), hotel-ids (booking reference optional, the main
+guest's ID at check-in) and R2, R3, R4. Migrations: 045, 046, 047, 048, 049, in that order. Nothing else.
 
 ## 1. Why the old code cannot run on the new schema
 
@@ -42,14 +42,13 @@ cd C:\Users\user\Downloads\Cafe-Nexus\Cafe-Nexus
 git status
 git branch --show-current
 git fetch origin
-git log --oneline -1 main-1d          # the G1/D6 commit
-git log --oneline -1 hotel-h2b        # the rehearsal-1D commit
-# check before merging: hotel-h2b contains main-1d, and both merge into main without conflicts
-git merge-base --is-ancestor main-1d hotel-h2b; if ($?) { "hotel-h2b contains main-1d" }
+git log --oneline -1 release-dec9          # or release-dec9-layout
+# check before merging: it contains main-1d, hotel-h2b and hotel-ids, and merges into main without conflicts
+foreach ($b in "main-1d", "hotel-h2b", "hotel-ids") { git merge-base --is-ancestor $b release-dec9; if ($?) { "contains $b" } else { "MISSING $b: stop" } }
+git merge-tree --write-tree --name-only main release-dec9    # one line (a tree id) = no conflicts
 git checkout main
 git pull origin main
-git merge --no-ff main-1d
-git merge --no-ff hotel-h2b             # or, if you approved the invoice PNGs: git merge --no-ff h2b-with-layout
+git merge --no-ff release-dec9            # or: git merge --no-ff release-dec9-layout
 cd artifacts\api-server; npx vitest run; cd ..\..
 git log --oneline -5                  # check, then (after the server's migrations, step 3.6) push:
 # git push origin main
