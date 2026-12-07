@@ -1,0 +1,28 @@
+G1 on main alone (reh1d_main): the L checks of Rehearsal 1D without the book filter
+L1. LHC machine receivables (1250 / 1260 / 1270 / 1280) to the last LHC posted day: ledger vs takings (bills paid, and bills cancelled with a card refund) less machine refunds less settlements
+ acct |  ledger   | independent 
+------+-----------+-------------
+ 1250 | 157577.00 |   157577.00
+ 1260 |   1020.00 |     1020.00
+ 1270 |   1680.00 |     1680.00
+ 1280 |   3104.00 |     3104.00
+
+L2. G1 card refunds and their LHC entries
+ id |    day     |  kind  |        mode        | method  | bank_account | amount |                   lhc_entry                   
+----+------------+--------+--------------------+---------+--------------+--------+-----------------------------------------------
+  1 | 2027-01-22 | cancel | card_nabil         | bank    | nabil        | 452.00 | 1250 Dr 452.00; 1200 Cr 452.00
+  2 | 2027-01-22 | credit | nabil_qr           | bank    | hbl          | 226.00 | 4900 Dr 200.00; 2200 Dr 26.00; 1210 Cr 226.00
+  3 | 2027-01-22 | cancel | card_hbl           | bank    | hbl          | 604.00 | 1260 Dr 604.00; 1210 Cr 604.00
+  4 | 2027-01-22 | credit | card_nabil         | machine |              | 113.00 | 4900 Dr 100.00; 2200 Dr 13.00; 1250 Cr 113.00
+  5 | 2027-01-22 | credit | card_nabil         | machine |              | 100.00 | 4900 Dr 88.50; 2200 Dr 11.50; 1250 Cr 100.00
+  6 | 2027-05-11 | credit | card_sulimha_nabil | machine |              | 100.00 | 4900 Dr 88.50; 2200 Dr 11.50; 1280 Cr 100.00
+
+L3. LHC: 4900 = credit notes + cash credits (D1) + card credits (G1); 1100 = the drawer at its last close
+ ledger_4900 | independent_before_vat 
+-------------+------------------------
+      877.00 |                 877.00
+
+ last_close | drawer_counted | ledger_1100 
+------------+----------------+-------------
+ 2027-05-11 |       19158.00 |    19384.00
+

@@ -1,0 +1,1 @@
+qa_accountant menu: /owner /dashboard /order-log /inventory /expenses /cash-drawer /ledgers /receivables /school /payroll /settlements /hotel /chart-of-accounts /reports /suppliers /settings
