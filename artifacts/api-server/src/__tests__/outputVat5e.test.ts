@@ -155,7 +155,7 @@ describe("sales after the switch-on date", () => {
     const r = await pay(ids.sulimha, { loyaltyCustomerId: sulimha, payments: [{ mode: "credit", amount: 9040 }] });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(await order(ids.sulimha)).toMatchObject({ totalAmount: "9040.00", vatAmount: "1040.00", taxInvoiceNo: "TI-2083/84-00003", loyaltyCustomerId: sulimha });
-    const st = await api("rec", "POST", "/stays", { tableId: room, guestName: "Ms Guest", adults: 1, children: 0, breakfastIncluded: true, checkIn: "2026-12-21", checkOut: "2026-12-23" });
+    const st = await api("rec", "POST", "/stays", { idType: "citizenship", idNo: "CZ-1", tableId: room, guestName: "Ms Guest", adults: 1, children: 0, breakfastIncluded: true, checkIn: "2026-12-21", checkOut: "2026-12-23" });
     expect(st.status, JSON.stringify(st.body)).toBe(201);
     ids.room = await bill([[breakfast, 1, 800]], { tableId: room });
     const b = await pay(ids.room, { roomCharge: { stayId: st.body.id, kind: "breakfast", breakfasts: 1 } });

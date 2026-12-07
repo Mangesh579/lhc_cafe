@@ -2,6 +2,7 @@
 // the guest's extras are paid. LHC's cashiers take the check-out payment from the folio; costs show to the admin and accountant only.
 import { useState, useEffect, useCallback } from "react";
 import { GuestIdFields, emptyGuestId, guestIdBody } from "@/components/hotel/GuestIdFields";
+import { askGuestId, GuestIdAskHost } from "@/components/hotel/GuestIdAsk";
 import { useAccess } from "@/lib/access";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -72,6 +73,12 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
         try { await apiJson("/stays", "POST", { ...body, ...extra }); break; }
         catch (e: any) {
           if (i < 3 && e?.status === 409 && /Same guest in two rooms/.test(e.error ?? "") && confirm(e.error)) { extra = { ...extra, confirmShared: true }; continue; }
+          // owner, 2026-12-07: the main guest's ID is asked for in a dialog, then the check-in is sent again with it
+          if (i < 3 && e?.needsId) {
+            const gid = await askGuestId(`Check in ${body.guestName}`, { nationality: (extra as any).nationality ?? body.nationality, idType: (extra as any).idType ?? body.idType, idNo: (extra as any).idNo ?? body.idNo });
+            if (!gid) return;
+            extra = { ...extra, ...gid }; setForm((f: any) => f ? { ...f, gid: { nationality: gid.nationality ?? "", idType: gid.idType ?? "citizenship", idNo: gid.idNo ?? "" } } : f); continue;
+          }
           if (i < 3 && e?.status === 400 && /not Ready/.test(e.error ?? "") && ["admin", "supervisor"].includes(role)) {
             const why = window.prompt(`${e.error}\n\nReason:`);
             if (why?.trim()) { extra = { ...extra, overrideReason: why.trim() }; continue; }
@@ -125,6 +132,7 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
 
   return (
     <div className={only ? "space-y-3" : "p-4 md:p-6 max-w-6xl mx-auto space-y-5"}>
+      <GuestIdAskHost />
       {leave && <LeaveBalanceDialog guestName={leave.s.guestName} message={leave.message} onCancel={() => setLeave(null)}
         onConfirm={b => { const st = leave.s; setLeave(null); act(() => apiJson(`/stays/${st.id}/close`, "POST", { ...b, reason: leave.reason ? `${leave.reason}; ${b.reason}` : b.reason }), "Stay closed"); }} />}
       {!only && <div className="flex items-center justify-between flex-wrap gap-3">

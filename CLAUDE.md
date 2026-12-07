@@ -261,7 +261,8 @@ Step 5 decisions (owner, 2026-11-28, docs/specs/step5-vat-tds.md section 11; VAT
   - VAT comes out of the final rate (amount x 13/113, to the paisa, per line); a rate without VAT gets 13% on top; none before Sulimha's VAT date. Sulimha's VAT switch is the admin's, like the café's.
   - Payment modes: cash, Sulimha Nabil POS, Sulimha HBL POS, Sulimha Nabil QR, Sulimha HBL QR, bank transfer (the receiving bank, Nabil or HBL, per payment), OTA collect, agency credit. An OTA-collected booking's invoice names the guest; the platform's share is a payment against the channel (a receivable; accountant to confirm).
   - Café extras: unchanged (credit bills on the guest, paid at LHC); the folio shows them only. "Add to room bill" is deferred.
-  - Guest ID optional on a booking; nationality and an ID (passport default, citizenship, driving licence, voter ID, other) required at check-in for every foreigner.
+  - Guest ID optional on a booking. Owner, 2026-12-07 (replaces "for every foreigner"): at check-in the main guest's ID (type and number) is required for every guest, Nepali or foreign; children need none; nationality stays optional. The screen asks for it in a dialog when Check in is pressed (Today, Rooms, the booking, the folio); the API refuses a check-in without it.
+  - Owner, 2026-12-07: the booking reference is optional for every channel (kept unique per channel when given); an OTA or agency booking without one shows a "no booking reference" badge, never a blocker. The sheet import no longer invents "sheet row N".
   - A4 PDFs for the invoice, credit note, receipt and statement; reprints by the admin only, "COPY OF ORIGINAL - n". Part credit notes by line.
   - Check-out needs every night slept and charge invoiced and nothing owed (the admin may leave a balance with a reason).
   - Opening balances default 0, editable later; Sulimha's books start 1 Magh 2083. No rates are seeded.

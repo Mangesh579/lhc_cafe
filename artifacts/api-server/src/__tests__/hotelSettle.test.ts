@@ -47,7 +47,7 @@ async function stay(name: string, roomNo: string, channelId: number, rate: numbe
   const id = b.body.id as number;
   expect((await api("rec", "POST", `/hotel/reservations/${id}/invoice`, {})).status).toBe(200);
   if (pay) { const p = await api("rec", "POST", `/hotel/reservations/${id}/payments`, { kind: "payment", ...pay }); expect(p.status, JSON.stringify(p.body)).toBe(201); }
-  const ci = await api("rec", "POST", `/hotel/reservations/${id}/check-in`, {});
+  const ci = await api("rec", "POST", `/hotel/reservations/${id}/check-in`, { idType: "citizenship", idNo: "CZ-1" });
   expect(ci.status, JSON.stringify(ci.body)).toBe(200);
   res[name] = id; ids[`stay_${name}`] = ci.body.stayId;
   return id;

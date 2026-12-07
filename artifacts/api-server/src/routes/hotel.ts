@@ -95,7 +95,7 @@ async function readBooking(tx: any, b: any, role: string, forToday: string, gues
   const channel = b?.channelId ? (await tx.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, Number(b.channelId))))[0] : await channelByCode(tx, "direct");
   if (!channel || !channel.active) throw new HotelError(400, "Choose the channel (where the booking came from).");
   const bookingRef = clean(b?.bookingRef, 60);
-  if ((channel.kind === "ota" || channel.kind === "agency") && !bookingRef) throw new HotelError(400, `Enter ${channel.name}'s booking reference.`);
+  // owner, 2026-12-07: the reference is optional for every channel (an OTA or agency booking without one is flagged, not refused)
   const currency = b?.currency === "USD" ? "USD" : "NPR";
   const collectModel = ["ota_collects", "hotel_collects"].includes(b?.collectModel) ? b.collectModel : channel.collectModel;
   const pct = b?.commissionPct === undefined || b?.commissionPct === null || b?.commissionPct === "" ? channel.commissionPct : Number(b.commissionPct);
@@ -311,7 +311,6 @@ router.patch("/hotel/reservations/:id", authenticate, async (req: AuthRequest, r
       const pax = paxProblem(next.adults, next.children, (await roomRow(tx, r.tableId)).pax, next.extraBed);
       if (pax) throw new HotelError(400, pax);
       const [ch] = await tx.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, r.channelId));
-      if ((ch?.kind === "ota" || ch?.kind === "agency") && !next.bookingRef) throw new HotelError(400, `Enter ${ch.name}'s booking reference.`);
       if (next.bookingRef && next.bookingRef !== r.bookingRef) {
         const [dup] = await tx.select({ id: hotelReservationsTable.id }).from(hotelReservationsTable).where(and(eq(hotelReservationsTable.channelId, r.channelId), eq(hotelReservationsTable.bookingRef, next.bookingRef), ne(hotelReservationsTable.id, id)));
         if (dup) throw new HotelError(409, `${ch?.name ?? "This channel"}'s reference ${next.bookingRef} is already entered (reservation #${dup.id}).`);
@@ -460,7 +459,7 @@ router.post("/hotel/reservations/:id/check-in", authenticate, async (req: AuthRe
       if (r.departure <= d) throw new HotelError(400, "This booking's departure has passed. Change the dates first.");
       // H4 (owner, 2026-12-03): a booking imported from a platform's calendar is completed first (the guest's name)
       if (r.toComplete) throw new HotelError(400, "Complete this booking first: it came from the platform's calendar without the guest's details.", { needsComplete: true });
-      // H2a (owner, 2026-12-02): passport or other ID and nationality are required at check-in for every foreigner
+      // owner, 2026-12-07: the main guest's ID is required at check-in for every guest (lib/hotelFolio.ts idProblem)
       const gid = readGuestId(req.body ?? {});
       const who = { nationality: gid.nationality !== undefined ? gid.nationality : r.nationality, idType: gid.idType !== undefined ? gid.idType : r.idType, idNo: gid.idNo !== undefined ? gid.idNo : r.idNo };
       const idErr = idProblem(who);

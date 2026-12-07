@@ -260,7 +260,7 @@ describe("check-out", () => {
   let id = 0, stayId = 0;
   it("is refused while the folio is not invoiced, then while the guest owes; it goes through once paid", async () => {
     id = await book("302", "2026-12-06", "2026-12-08", { rate: 2000, nationality: "Nepal" });
-    const ci = await api("rec", "POST", `/hotel/reservations/${id}/check-in`, {});
+    const ci = await api("rec", "POST", `/hotel/reservations/${id}/check-in`, { idType: "citizenship", idNo: "CZ-1" });
     expect(ci.status, JSON.stringify(ci.body)).toBe(200);
     stayId = ci.body.stayId;
     vi.setSystemTime(new Date("2026-12-08T03:00:00Z"));
@@ -282,7 +282,7 @@ describe("check-out", () => {
   });
   it("the admin may close with an unpaid balance, with a reason; never without the invoice", async () => {
     const r = await book("303", "2026-12-08", "2026-12-09", { rate: 2500 });
-    const ci = await api("admin", "POST", `/hotel/reservations/${r}/check-in`, {});
+    const ci = await api("admin", "POST", `/hotel/reservations/${r}/check-in`, { idType: "citizenship", idNo: "CZ-1" });
     expect(ci.status, JSON.stringify(ci.body)).toBe(200);
     vi.setSystemTime(new Date("2026-12-09T03:00:00Z")); // the morning after: one night slept
     await sign();
@@ -299,7 +299,7 @@ describe("check-out", () => {
   });
   it("a stay with nothing on its folio (no rates, no charges, no money) checks out as before", async () => {
     const r = await book("401", "2026-12-08", "2026-12-09");
-    const ci = await api("rec", "POST", `/hotel/reservations/${r}/check-in`, {});
+    const ci = await api("rec", "POST", `/hotel/reservations/${r}/check-in`, { idType: "citizenship", idNo: "CZ-1" });
     expect((await api("rec", "POST", `/stays/${ci.body.stayId}/close`, {})).status).toBe(200);
   });
   it("an invoiced night cannot be released by shortening, cancelling or checking out early: credit it first", async () => {
@@ -313,12 +313,13 @@ describe("check-out", () => {
 });
 
 describe("the guest's ID at check-in", () => {
-  it("a foreign guest needs an ID type and number; a Nepali guest does not", async () => {
-    const id = await book("104", "2026-12-08", "2026-12-09", { nationality: "India" });
+  it("every main guest needs an ID type and number, Nepali or foreign (owner, 2026-12-07)", async () => {
+    const id = await book("104", "2026-12-08", "2026-12-09", { nationality: "Nepal" });
     await ctx.client.exec(`UPDATE hotel_rooms SET status = 'ready' WHERE table_id = ${room["104"]}`);
     const r = await api("rec", "POST", `/hotel/reservations/${id}/check-in`, {});
     expect(r.status).toBe(400);
-    expect(r.body.error).toMatch(/ID/);
+    expect(r.body).toMatchObject({ needsId: true });
+    expect(r.body.error).toMatch(/main guest's ID is needed to check in/);
     expect((await api("rec", "PATCH", `/hotel/reservations/${id}`, { idType: "citizenship", idNo: "IN-55" })).status).toBe(200);
     expect((await api("rec", "POST", `/hotel/reservations/${id}/check-in`, {})).status).toBe(200);
     await ctx.client.exec(`UPDATE hotel_rooms SET status = 'ready' WHERE table_id = ${room["105"]}`);
@@ -334,7 +335,7 @@ describe("café extras are shown on the folio, never in its balance", () => {
   it("an extras bill charged to the stay appears as display only", async () => {
     const id = await book("106", "2026-12-08", "2026-12-09", { rate: 1000 });
     await ctx.client.exec(`UPDATE hotel_rooms SET status = 'ready' WHERE table_id = ${room["106"]}`);
-    const ci = await api("rec", "POST", `/hotel/reservations/${id}/check-in`, {});
+    const ci = await api("rec", "POST", `/hotel/reservations/${id}/check-in`, { idType: "citizenship", idNo: "CZ-1" });
     expect(ci.status, JSON.stringify(ci.body)).toBe(200);
     const [g] = await ctx.db.select().from(loyaltyCustomersTable).where((await import("drizzle-orm")).eq(loyaltyCustomersTable.name, "Guest 106"));
     await ctx.db.insert(ordersTable).values({ tableId: room["106"], totalAmount: "450", orderStatus: "completed", paymentStatus: "paid", paymentMethod: "credit", invoiceNumber: "2083/84-00077", roomStayId: ci.body.stayId, stayCharge: "extra", loyaltyCustomerId: g.id } as any);

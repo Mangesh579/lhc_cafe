@@ -32,7 +32,7 @@ async function bill(tableId: number, lines: [number, number, number, string | nu
   return o.id as number;
 }
 const order = async (id: number) => (await ctx.db.select().from(ordersTable).where(eq(ordersTable.id, id)))[0];
-const checkIn = (tableId: number, o: Record<string, unknown> = {}) => api("rec", "POST", "/stays", { tableId, guestName: "Ram Thapa", phone: "9800000009", adults: 2, children: 0, breakfastIncluded: true, checkIn: "2026-11-25", checkOut: "2026-11-27", ...o });
+const checkIn = (tableId: number, o: Record<string, unknown> = {}) => api("rec", "POST", "/stays", { idType: "citizenship", idNo: "CZ-1", tableId, guestName: "Ram Thapa", phone: "9800000009", adults: 2, children: 0, breakfastIncluded: true, checkIn: "2026-11-25", checkOut: "2026-11-27", ...o });
 
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
