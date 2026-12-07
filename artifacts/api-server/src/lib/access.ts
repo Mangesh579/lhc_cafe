@@ -143,7 +143,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /hotel/payment-states": v("hotel_desk", "hotel_money", "hotel_platform"),
   // H2b slice 2: Sulimha's books (Hotel > Accounts), and the front desk's device settlements and cash counts
   "GET /hotel/books/settings": v("hotel_books"), "GET /hotel/books/days": v("hotel_books"), "GET /hotel/books/days/:day": v("hotel_books"),
-  "POST /hotel/books/days/:day/post": e("hotel_books"), "GET /hotel/books/trial-balance": v("hotel_books"), "GET /hotel/books/profit-loss": v("hotel_books"), "GET /hotel/books/balance-sheet": v("hotel_books"),
+  "POST /hotel/books/days/:day/post": e("hotel_books"), "GET /hotel/books/trial-balance": v("hotel_books"), "GET /hotel/books/audit-trail": v("hotel_books"), "GET /hotel/books/profit-loss": v("hotel_books"), "GET /hotel/books/balance-sheet": v("hotel_books"),
   "GET /hotel/books/accounts": v("hotel_books"), "POST /hotel/books/accounts": e("hotel_books"), "PATCH /hotel/books/accounts/:code": e("hotel_books"), "DELETE /hotel/books/accounts/:code": e("hotel_books"),
   "POST /hotel/books/accounts/:code/requests": e("hotel_books"), "POST /hotel/books/requests/:id/decide": "fixed", "POST /hotel/books/chart/approve": "fixed", "POST /hotel/books/lhc-links/:id/journal": "fixed",
   "GET /hotel/books/opening": v("hotel_books"), "POST /hotel/books/opening/fill": e("hotel_books"), "POST /hotel/books/opening/lines": e("hotel_books"), "DELETE /hotel/books/opening/lines/:id": e("hotel_books"),

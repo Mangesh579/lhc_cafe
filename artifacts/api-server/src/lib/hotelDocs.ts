@@ -89,16 +89,18 @@ export async function receiptPdf(p: any, seller: Seller, guest: string, room: st
   return render(content, p.receiptNo, printedBy);
 }
 
+// R4 (owner, 2026-12-07): each amount on the statement says its own currency (a USD booking's nights in US$, the rest in Rs.)
+export const stmtMoney = (currency: string | null | undefined, n: number) => `${currency === "USD" ? "US$" : "Rs."} ${fmt(n)}`;
 export async function statementPdf(f: Folio, seller: Seller, copyNo: number, printedBy: string) {
   const rows: any[][] = [];
-  for (const n of f.nights) rows.push([n.night, `Room ${f.room ?? ""}, night`, n.rate == null ? "no rate yet" : `${n.currency === "USD" ? "US$ " : ""}${fmt(n.rate)}`, n.invoiced ? "invoiced" : "not invoiced"]);
-  for (const l of f.lines) rows.push([l.day, `${l.description}${l.reversesId ? " (reversal)" : ""}`, fmt(l.amount), l.invoiced ? "invoiced" : l.reversed || l.reversesId ? "reversed" : "not invoiced"]);
-  for (const i of f.invoices) rows.push([i.invoiceDate, `Invoice ${i.invoiceNo}`, fmt(i.total), i.credited ? `credited Rs. ${fmt(i.credited)}` : ""]);
-  for (const p of f.payments) rows.push([p.day, `${p.kind === "deposit" ? "Deposit" : p.kind === "payment" ? "Payment" : p.kind === "refund" ? "Refund" : "Deposit kept"}${p.receiptNo ? ` ${p.receiptNo}` : ""} · ${MODE_LABEL[p.mode] ?? p.mode ?? ""}${p.bank ? ` (${p.bank === "nabil" ? "Nabil" : "HBL"})` : ""}`, fmt(p.kind === "refund" || p.kind === "forfeit" ? -p.amount : p.amount), p.status === "void" ? "VOID" : ""]);
+  for (const n of f.nights) rows.push([n.night, `Room ${f.room ?? ""}, night`, n.rate == null ? "no rate yet" : stmtMoney(n.currency, n.rate), n.invoiced ? "invoiced" : "not invoiced"]);
+  for (const l of f.lines) rows.push([l.day, `${l.description}${l.reversesId ? " (reversal)" : ""}`, stmtMoney("NPR", l.amount), l.invoiced ? "invoiced" : l.reversed || l.reversesId ? "reversed" : "not invoiced"]);
+  for (const i of f.invoices) rows.push([i.invoiceDate, `Invoice ${i.invoiceNo}`, stmtMoney("NPR", i.total), i.credited ? `credited Rs. ${fmt(i.credited)}` : ""]);
+  for (const p of f.payments) rows.push([p.day, `${p.kind === "deposit" ? "Deposit" : p.kind === "payment" ? "Payment" : p.kind === "refund" ? "Refund" : "Deposit kept"}${p.receiptNo ? ` ${p.receiptNo}` : ""} · ${MODE_LABEL[p.mode] ?? p.mode ?? ""}${p.bank ? ` (${p.bank === "nabil" ? "Nabil" : "HBL"})` : ""}`, stmtMoney("NPR", p.kind === "refund" || p.kind === "forfeit" ? -p.amount : p.amount), p.status === "void" ? "VOID" : ""]);
   const content = [
     ...head(seller, "GUEST STATEMENT", copyNo, false),
     pairs([["Guest", f.guestName ?? "-"], ["Room", f.room ?? "-"], ["Booking", `#${f.reservationId}${f.channelName ? `, ${f.channelName}` : ""}`], ...(f.idType ? [["ID", `${ID_LABEL[f.idType] ?? f.idType} ${f.idNo ?? ""}`] as [string, string]] : []), ["Date", bsWithAd(new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10))]]),
-    grid([70, "*", 90, 90], ["Date", "Item", "Amount (Rs.)", "State"], rows, [2]),
+    grid([70, "*", 90, 90], ["Date", "Item", "Amount", "State"], rows, [2]),
     pairs([["Invoiced (open)", `Rs. ${fmt(f.invoiced)}`], ["Not invoiced yet", `Rs. ${fmt(f.pending)}${f.usdEstimate ? " (USD at an estimated rate)" : ""}`], ["Paid", `Rs. ${fmt(f.paid)}`], ["Balance", `Rs. ${fmt(f.balance)}`]]),
     ...(f.cafeExtras.length ? [{ text: `Café bills charged to the room (paid at the café, not part of this balance): ${f.cafeExtras.map((c: any) => `${c.invoiceNumber ?? `order ${c.orderId}`} Rs. ${fmt(c.total)}${c.outstanding > 0 ? " unpaid" : ""}`).join(", ")}.`, fontSize: 8 }] : []),
     { text: "This statement is not a tax invoice.", fontSize: 7.5, color: "#475569", margin: [0, 6, 0, 0] },

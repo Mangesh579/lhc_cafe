@@ -27,8 +27,8 @@ const When = ({ day }: { day: string }) => <>{bsDay(day)} <span className="text-
 const th = "px-3 py-1.5 text-left", thr = "px-3 py-1.5 text-right", td = "px-3 py-1.5", tdr = "px-3 py-1.5 text-right tabular-nums";
 
 export function SulimhaAccounts({ role }: { role: string }) {
-  const [view, setView] = useState<"days" | "tb" | "pl" | "bs" | "chart" | "opening">("days");
-  const tabs: [typeof view, string][] = [["days", "Days"], ["tb", "Trial Balance"], ["pl", "P&L"], ["bs", "Balance Sheet"], ["chart", "Chart"], ["opening", "Opening"]];
+  const [view, setView] = useState<"days" | "tb" | "pl" | "bs" | "chart" | "opening" | "audit">("days");
+  const tabs: [typeof view, string][] = [["days", "Days"], ["tb", "Trial Balance"], ["pl", "P&L"], ["bs", "Balance Sheet"], ["chart", "Chart"], ["opening", "Opening"], ["audit", "Audit trail"]];
   return (
     <div className="space-y-3 mt-3">
       <p className="text-xs text-muted-foreground">Sulimha Durbar's own books (PAN 108826304), kept apart from LHC's. Nothing here is added to LHC's figures.</p>
@@ -40,6 +40,7 @@ export function SulimhaAccounts({ role }: { role: string }) {
       {view === "bs" && <Statement kind="bs" />}
       {view === "chart" && <Chart role={role} />}
       {view === "opening" && <Opening role={role} />}
+      {view === "audit" && <AuditTrail />}
     </div>
   );
 }
@@ -114,6 +115,27 @@ function Days() {
           {edit && open.canPost && <Button size="sm" onClick={() => post(open.day)}>Post this day</Button>}
         </CardContent></Card>}
       </div>
+    </div>
+  );
+}
+
+// R3 (owner, 2026-12-07): Sulimha's own audit trail (its chart actions, day reopens, month closes); LHC's Audit trail never shows them
+function AuditTrail() {
+  const { toast } = useToast();
+  const [from, setFrom] = useState(nepalToday().slice(0, 8) + "01"), [to, setTo] = useState(nepalToday());
+  const [d, setD] = useState<any>(null);
+  useEffect(() => { call(`/hotel/books/audit-trail?from=${from}&to=${to}`).then(setD).catch((e: any) => toast({ title: "Could not load", description: e.error, variant: "destructive" })); }, [from, to]);
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">From (AD)</span><Input type="date" className="h-9 w-40" value={from} max={to} onChange={e => setFrom(e.target.value)} /></label>
+        <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">To (AD)</span><Input type="date" className="h-9 w-40" value={to} onChange={e => setTo(e.target.value)} /></label>
+      </div>
+      {!d ? <p className="text-sm text-muted-foreground">Loading…</p> : d.lines.length === 0 ? <p className="text-sm text-muted-foreground">Nothing in this period.</p> : <Card><CardContent className="p-0 overflow-x-auto">
+        <table className="w-full text-sm min-w-[640px]"><thead className="text-xs text-muted-foreground"><tr><th className={th}>When</th><th className={th}>Who</th><th className={th}>What</th><th className={th}>Document</th><th className={th}>Detail</th></tr></thead>
+          <tbody className="divide-y">{d.lines.map((l: any, i: number) => <tr key={i}><td className={`${td} whitespace-nowrap`}><When day={l.day} /> <span className="text-xs text-muted-foreground">{l.time}</span></td>
+            <td className={td}>{l.user ?? "—"}</td><td className={td}>{l.action}</td><td className={td}>{l.document ?? ""}</td><td className={`${td} text-xs break-all max-w-[22rem]`}>{l.detail ?? ""}</td></tr>)}</tbody></table>
+      </CardContent></Card>}
     </div>
   );
 }

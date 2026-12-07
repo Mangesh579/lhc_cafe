@@ -6,8 +6,9 @@ Bring your own login. Never use someone else's.
 *(आफ्नै login मात्र प्रयोग गर्नुहोस्।)*
 
 ## Opening (supervisor)
-1. **Cash Drawer** → open the day with the opening cash you count. *(सुरुको नगद गनेर लेख्नुहोस्।)*
-2. Check **Active Orders** is empty from yesterday.
+1. **Close yesterday's drawer first.** If Cash Drawer still shows yesterday open, count it and close it before opening today: a day left open keeps its cash out of the books, and the month cannot close without the admin (rehearsal 1D). *(हिजोको drawer पहिले बन्द गर्नुहोस्।)*
+2. **Cash Drawer** → open the day with the opening cash you count. *(सुरुको नगद गनेर लेख्नुहोस्।)*
+3. Check **Active Orders** is empty from yesterday.
 
 ## Every bill
 - **POS** → table → items → **Place Order** (the KOT goes to the kitchen and bar).

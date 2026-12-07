@@ -28,9 +28,12 @@ const num = (v: unknown) => (v == null ? 0 : Number(v));
 async function rows(ex: Ex, q: any): Promise<any[]> { const r = await ex.execute(q); return ((r as any).rows ?? r) as any[]; }
 const dayKey = (d: string) => Number(d.replace(/-/g, ""));
 // "active as at the end of day D": not void, or voided on a later day (the void reverses on its own day)
-const activeAt = (alias: string, day: string) => sql.raw(`(${alias}.status = 'active' OR (${alias}.voided_at + interval '345 minutes')::date > '${day}'::date)`);
+// R2 (owner, 2026-12-07; LHC's rule): a document voided before its day is posted is left out of the books. So a void one
+// counts as at day D only if it was voided after D and its day had been posted (it has an entry, reversed on the void day).
+const postedEntry = (alias: string, src: string) => `EXISTS (SELECT 1 FROM journal_entries je WHERE je.book = 'sulimha' AND je.source_type = '${src}' AND je.source_id = ${alias}.id AND je.kind = 'post')`;
+const activeAt = (alias: string, day: string, src: string) => sql.raw(`(${alias}.status = 'active' OR ((${alias}.voided_at + interval '345 minutes')::date > '${day}'::date AND ${postedEntry(alias, src)}))`);
 // a commission is open, paid or void: in force as at the end of day D unless voided on or before D
-const commissionAt = (alias: string, day: string) => sql.raw(`(${alias}.status <> 'void' OR (${alias}.voided_at + interval '345 minutes')::date > '${day}'::date)`);
+const commissionAt = (alias: string, day: string) => sql.raw(`(${alias}.status <> 'void' OR ((${alias}.voided_at + interval '345 minutes')::date > '${day}'::date AND ${postedEntry(alias, "hotel_commission")}))`);
 const voidedOn = (alias: string, day: string) => sql.raw(`(${alias}.status = 'void' AND (${alias}.voided_at + interval '345 minutes')::date = '${day}'::date)`);
 
 export const MONEY_ACCOUNT: Record<string, string> = { cash: "S1100", nabil_pos: "S1250", hbl_pos: "S1260", nabil_qr: "S1270", hbl_qr: "S1275" };
@@ -44,13 +47,13 @@ export type Position = { reservationId: number; customerId: number; R: number; I
 export async function positionsAt(ex: Ex, day: string): Promise<Position[]> {
   const list = await rows(ex, sql`SELECT r.id, r.customer_id,
       COALESCE((SELECT SUM(CASE WHEN p.kind IN ('deposit','payment') THEN p.amount ELSE -p.amount END) FROM hotel_payments p
-        WHERE p.reservation_id = r.id AND p.day <= ${day} AND ${activeAt("p", day)} AND ${REAL_MONEY}), 0) AS r_,
-      COALESCE((SELECT SUM(p.amount) FROM hotel_payments p WHERE p.reservation_id = r.id AND p.day <= ${day} AND ${activeAt("p", day)}
+        WHERE p.reservation_id = r.id AND p.day <= ${day} AND ${activeAt("p", day, "hotel_payment")} AND ${REAL_MONEY}), 0) AS r_,
+      COALESCE((SELECT SUM(p.amount) FROM hotel_payments p WHERE p.reservation_id = r.id AND p.day <= ${day} AND ${activeAt("p", day, "hotel_payment")}
         AND p.kind IN ('deposit','payment') AND ${OWED_CHANNEL}), 0) AS ch,
       COALESCE((SELECT SUM(i.total) FROM hotel_invoices i WHERE i.reservation_id = r.id AND i.invoice_date <= ${day}), 0)
         - COALESCE((SELECT SUM(n.total) FROM hotel_credit_notes n JOIN hotel_invoices i ON i.id = n.invoice_id WHERE i.reservation_id = r.id AND n.note_date <= ${day}), 0) AS i_,
       COALESCE((SELECT SUM(l.booking_amount) FROM hotel_platform_settlement_lines l JOIN hotel_platform_settlements s ON s.id = l.settlement_id
-        WHERE l.reservation_id = r.id AND s.channel_id IS NULL AND s.day <= ${day} AND ${activeAt("s", day)}), 0) AS ps
+        WHERE l.reservation_id = r.id AND s.channel_id IS NULL AND s.day <= ${day} AND ${activeAt("s", day, "hotel_settlement")}), 0) AS ps
     FROM hotel_reservations r WHERE EXISTS (SELECT 1 FROM hotel_payments p WHERE p.reservation_id = r.id) OR EXISTS (SELECT 1 FROM hotel_invoices i WHERE i.reservation_id = r.id)`);
   return list.map(x => {
     const R = r2(num(x.r_)), I = r2(num(x.i_)), CH = r2(num(x.ch)), PS = r2(num(x.ps));
@@ -61,9 +64,9 @@ export async function positionsAt(ex: Ex, day: string): Promise<Position[]> {
 // what each platform still owes (S1310), by channel, as at a day
 export async function channelOwedAt(ex: Ex, day: string): Promise<Map<number, number>> {
   const xs = await rows(ex, sql`SELECT ch, SUM(n) AS n FROM (
-      SELECT p.channel_id AS ch, p.amount AS n FROM hotel_payments p WHERE p.day <= ${day} AND ${activeAt("p", day)} AND p.kind IN ('deposit','payment') AND ${OWED_CHANNEL}
+      SELECT p.channel_id AS ch, p.amount AS n FROM hotel_payments p WHERE p.day <= ${day} AND ${activeAt("p", day, "hotel_payment")} AND p.kind IN ('deposit','payment') AND ${OWED_CHANNEL}
       UNION ALL SELECT s.channel_id, -l.booking_amount FROM hotel_platform_settlement_lines l JOIN hotel_platform_settlements s ON s.id = l.settlement_id
-        WHERE s.channel_id IS NOT NULL AND s.day <= ${day} AND ${activeAt("s", day)}) t GROUP BY ch`);
+        WHERE s.channel_id IS NOT NULL AND s.day <= ${day} AND ${activeAt("s", day, "hotel_settlement")}) t GROUP BY ch`);
   return new Map(xs.filter(x => Math.abs(num(x.n)) > 0.004).map(x => [Number(x.ch), r2(num(x.n))]));
 }
 // open commission billed by each platform (S2150), as at a day
@@ -77,8 +80,8 @@ export async function commissionOpenAt(ex: Ex, day: string): Promise<Map<number,
 export async function devicesOpenAt(ex: Ex, day: string): Promise<Map<string, number>> {
   const xs = await rows(ex, sql`SELECT dev, SUM(n) AS n FROM (
       SELECT p.mode AS dev, CASE WHEN p.kind = 'refund' THEN -p.amount ELSE p.amount END AS n FROM hotel_payments p
-        WHERE p.mode IN ('nabil_pos','hbl_pos','nabil_qr','hbl_qr') AND p.kind IN ('deposit','payment','refund') AND p.day <= ${day} AND ${activeAt("p", day)}
-      UNION ALL SELECT d.device, -d.gross FROM hotel_device_settlements d WHERE d.received_day <= ${day} AND ${activeAt("d", day)}
+        WHERE p.mode IN ('nabil_pos','hbl_pos','nabil_qr','hbl_qr') AND p.kind IN ('deposit','payment','refund') AND p.day <= ${day} AND ${activeAt("p", day, "hotel_payment")}
+      UNION ALL SELECT d.device, -d.gross FROM hotel_device_settlements d WHERE d.received_day <= ${day} AND ${activeAt("d", day, "hotel_device_settlement")}
       -- slice 3: café bills paid on Sulimha's machines from the books' start (the bank batch holds them too; mirrored from LHC)
       UNION ALL SELECT CASE p.mode WHEN 'card_sulimha_nabil' THEN 'nabil_pos' ELSE 'hbl_pos' END, p.amount FROM order_payments p JOIN orders o ON o.id = p.order_id
         WHERE p.mode IN ('card_sulimha_nabil', 'card_sulimha_hbl') AND (o.payment_status = 'paid' OR (o.payment_status = 'cancelled' AND EXISTS (SELECT 1 FROM card_refunds c WHERE c.order_id = o.id AND c.kind = 'cancel'))) AND (o.paid_at + interval '345 minutes')::date BETWEEN (SELECT start_date FROM ledger_settings WHERE book = ${B}) AND ${day}
@@ -120,7 +123,7 @@ export async function draftsFor(ex: Ex, day: string): Promise<{ drafts: Draft[];
 
   // money in and out, and the platform's share
   for (const p of await rows(ex, sql`SELECT p.*, r.customer_id FROM hotel_payments p JOIN hotel_reservations r ON r.id = p.reservation_id
-      WHERE p.day = ${day} AND NOT ${voidedOn("p", day)} ORDER BY p.id`)) {
+      WHERE p.day = ${day} AND p.status <> 'void' ORDER BY p.id`)) {
     const ref = p.receipt_no ?? `payment #${p.id}`, amt = num(p.amount), cust = { customerId: p.customer_id };
     if (p.kind === "deposit" || p.kind === "payment") {
       if (["ota_collect", "agency_credit"].includes(p.mode) || (p.mode === "on_account" && p.channel_id)) {
@@ -161,7 +164,7 @@ export async function draftsFor(ex: Ex, day: string): Promise<{ drafts: Draft[];
   }
 
   // platform settlements (044, 045): the bank gets what was received; the platform's receivable falls by the bookings covered
-  for (const st of await rows(ex, sql`SELECT s.* FROM hotel_platform_settlements s WHERE s.day = ${day} AND NOT ${voidedOn("s", day)} ORDER BY s.id`)) {
+  for (const st of await rows(ex, sql`SELECT s.* FROM hotel_platform_settlements s WHERE s.day = ${day} AND s.status <> 'void' ORDER BY s.id`)) {
     const ls = await rows(ex, sql`SELECT l.*, r.customer_id FROM hotel_platform_settlement_lines l JOIN hotel_reservations r ON r.id = l.reservation_id WHERE l.settlement_id = ${st.id}`);
     const commission = r2(ls.reduce((t, l) => t + num(l.commission_deducted), 0));
     const covered = ls.map(l => st.channel_id ? cr("S1310", num(l.booking_amount), { channelId: st.channel_id }) : cr("S1300", num(l.booking_amount), { customerId: l.customer_id }));
@@ -171,11 +174,11 @@ export async function draftsFor(ex: Ex, day: string): Promise<{ drafts: Draft[];
   for (const st of await rows(ex, sql`SELECT s.id FROM hotel_platform_settlements s WHERE ${voidedOn("s", day)} AND s.day < ${day}`)) undo("hotel_settlement", st.id, "settlement voided");
 
   // commission billed separately (recorded on its day) and its payment
-  for (const k of await rows(ex, sql`SELECT k.* FROM hotel_commissions k WHERE k.mode = 'full_pay_bill_later' AND (k.created_at + interval '345 minutes')::date = ${day}::date AND NOT ${voidedOn("k", day)} ORDER BY k.id`)) {
+  for (const k of await rows(ex, sql`SELECT k.* FROM hotel_commissions k WHERE k.mode = 'full_pay_bill_later' AND (k.created_at + interval '345 minutes')::date = ${day}::date AND k.status <> 'void' ORDER BY k.id`)) {
     post({ voucherType: "SJV", narration: `Commission billed, booking #${k.reservation_id} (${k.month})`, sourceType: "hotel_commission", sourceId: k.id, sourceRef: null,
       lines: [dr("S6900", num(k.amount)), cr("S2150", num(k.amount), { channelId: k.channel_id })] });
   }
-  for (const k of await rows(ex, sql`SELECT k.* FROM hotel_commissions k WHERE k.mode = 'full_pay_bill_later' AND k.paid_day = ${day} AND NOT ${voidedOn("k", day)} ORDER BY k.id`)) {
+  for (const k of await rows(ex, sql`SELECT k.* FROM hotel_commissions k WHERE k.mode = 'full_pay_bill_later' AND k.paid_day = ${day} AND k.status <> 'void' ORDER BY k.id`)) {
     const paid = num(k.paid_npr ?? k.amount);
     post({ voucherType: "SPV", narration: `Commission paid ${k.payment_no ?? ""}, booking #${k.reservation_id}${k.paid_currency === "USD" ? ` (US$ ${num(k.paid_usd_amount)} at ${num(k.paid_usd_rate)})` : ""}`, sourceType: "hotel_commission_payment", sourceId: k.id, sourceRef: k.payment_no,
       lines: [dr("S2150", num(k.amount), { channelId: k.channel_id }), dr("S7200", num(k.paid_fx_difference)), cr(BANK_ACCOUNT[k.paid_bank], paid)] });
@@ -183,12 +186,12 @@ export async function draftsFor(ex: Ex, day: string): Promise<{ drafts: Draft[];
   for (const k of await rows(ex, sql`SELECT k.id FROM hotel_commissions k WHERE ${voidedOn("k", day)}`)) { undo("hotel_commission", k.id, "commission voided"); undo("hotel_commission_payment", k.id, "commission voided"); }
 
   // device settlements and the cash box count
-  for (const d of await rows(ex, sql`SELECT d.* FROM hotel_device_settlements d WHERE d.received_day = ${day} AND NOT ${voidedOn("d", day)} ORDER BY d.id`)) {
+  for (const d of await rows(ex, sql`SELECT d.* FROM hotel_device_settlements d WHERE d.received_day = ${day} AND d.status <> 'void' ORDER BY d.id`)) {
     post({ voucherType: "SCT", narration: `${d.device.replace("_", " ").toUpperCase()} takings of ${d.sales_day} settled`, sourceType: "hotel_device_settlement", sourceId: d.id, sourceRef: d.settlement_no ?? d.reference,
       lines: [dr(BANK_ACCOUNT[d.bank], num(d.net_received)), dr("S7000", num(d.fee)), cr(MONEY_ACCOUNT[d.device], num(d.gross))] });
   }
   for (const d of await rows(ex, sql`SELECT d.id FROM hotel_device_settlements d WHERE ${voidedOn("d", day)} AND d.received_day < ${day}`)) undo("hotel_device_settlement", d.id, "device settlement voided");
-  for (const c of await rows(ex, sql`SELECT c.* FROM hotel_cash_counts c WHERE c.day = ${day} AND NOT ${voidedOn("c", day)}`)) {
+  for (const c of await rows(ex, sql`SELECT c.* FROM hotel_cash_counts c WHERE c.day = ${day} AND c.status <> 'void'`)) {
     post({ voucherType: "SJV", narration: `Cash box count: ${num(c.difference) < 0 ? "short" : "over"} Rs. ${Math.abs(num(c.difference)).toFixed(2)}`, sourceType: "hotel_cash_count", sourceId: c.id, sourceRef: null,
       lines: [dr("S1100", num(c.difference)), cr("S7050", num(c.difference))] });
   }
@@ -259,7 +262,7 @@ export async function checksAt(ex: Ex, day: string) {
   const dev = await devicesOpenAt(ex, day);
   for (const code of ["S1250", "S1260", "S1270", "S1275"]) add(code, `${code} = the device's takings not settled yet`, sumOf(code), dev.get(code) ?? 0);
   // S1100 = the cash box count of the day (when counted)
-  const [cc] = await rows(ex, sql`SELECT c.counted FROM hotel_cash_counts c WHERE c.day = ${day} AND ${activeAt("c", day)}`);
+  const [cc] = await rows(ex, sql`SELECT c.counted FROM hotel_cash_counts c WHERE c.day = ${day} AND ${activeAt("c", day, "hotel_cash_count")}`);
   if (cc) add("S1100", "Cash - front desk = the cash box count", sumOf("S1100"), r2(num(cc.counted)));
   // slice 3: what Sulimha owes LHC in its own book (S2400 + S2410) against LHC's receivable from Sulimha (1300 + 1280), as
   // posted: the only LHC figure Sulimha's screens show, never added to anything

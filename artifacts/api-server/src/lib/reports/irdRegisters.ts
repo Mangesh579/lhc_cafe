@@ -107,10 +107,22 @@ export async function purchaseRegister(from: string, to: string) {
 // ── Audit Trail: who did what to a bill or a book, and when (newest first) ──
 export type AuditLine = { at: string; day: string; dayBs: string; time: string; user: string | null; action: string; document: string | null; detail: string | null };
 const AUDIT_LIMIT = 20000;
-export async function auditTrail(from: string, to: string, opts: { user?: string } = {}) {
+// R3 (owner, 2026-12-07): LHC's trail leaves out Sulimha's actions (audit actions "sulimha ..."); Sulimha's own trail (Hotel >
+// Accounts) shows those, with its own day reopens and month closes. One audit log, two views, never mixed.
+async function sulimhaAuditTrail(from: string, to: string, opts: { user?: string }) {
+  const u = (x: SQL) => sql`(${x} AT TIME ZONE 'UTC')`;
+  const parts: SQL[] = [
+    sql`SELECT at, username AS who, action, ref AS doc, detail FROM audit_log WHERE action LIKE 'sulimha %'`,
+    sql`SELECT ${u(sql`r.reopened_at`)}, r.reopened_by, 'posted day reopened', r.day::text, r.reason FROM day_reopens r WHERE r.book = 'sulimha'`,
+    sql`SELECT ${u(sql`p.closed_at`)}, p.closed_by, 'month closed', p.bs_year || '-' || lpad(p.bs_month::text, 2, '0'), p.note FROM period_closes p WHERE p.book = 'sulimha' AND p.closed_at IS NOT NULL`,
+  ];
+  return auditLines(from, to, opts, parts);
+}
+export async function auditTrail(from: string, to: string, opts: { user?: string; book?: "lhc" | "sulimha" } = {}) {
+  if (opts.book === "sulimha") return sulimhaAuditTrail(from, to, opts);
   const u = (x: SQL) => sql`(${x} AT TIME ZONE 'UTC')`; // timestamp without time zone (UTC) -> timestamptz
   const parts: SQL[] = [
-    sql`SELECT at, username AS who, action, ref AS doc, detail FROM audit_log`,
+    sql`SELECT at, username AS who, action, ref AS doc, detail FROM audit_log WHERE action NOT LIKE 'sulimha %'`,
     sql`SELECT ${u(sql`o.paid_at`)}, o.paid_by, CASE WHEN o.is_nc THEN 'complimentary bill issued' WHEN o.tax_invoice_kind = 'abbreviated' THEN 'abbreviated tax invoice issued' WHEN o.tax_invoice_no IS NOT NULL THEN 'tax invoice issued' ELSE 'invoice issued' END,
         COALESCE(o.tax_invoice_no || ' / ', '') || o.invoice_number, 'Order #' || o.id || ', Rs ' || o.total_amount || ', ' || o.payment_method FROM orders o WHERE o.paid_at IS NOT NULL AND o.invoice_number IS NOT NULL`,
     sql`SELECT ${u(sql`l.created_at`)}, l.printed_by, 'bill reprinted (copy of original ' || COALESCE(l.copy_no::text, '?') || ')', COALESCE(o.tax_invoice_no, o.invoice_number, 'Order #' || l.order_id), l.reason FROM bill_print_logs l LEFT JOIN orders o ON o.id = l.order_id`,
@@ -137,6 +149,9 @@ export async function auditTrail(from: string, to: string, opts: { user?: string
     sql`SELECT ${u(sql`p.reopened_at`)}, p.reopened_by, 'month reopened', p.bs_year || '-' || lpad(p.bs_month::text, 2, '0'), p.reopen_reason FROM period_closes p WHERE p.book = ${LHC} AND p.reopened_at IS NOT NULL`,
     sql`SELECT ${u(sql`d.closed_at`)}, d.closed_by, 'cash drawer closed', d.day::text, 'difference Rs ' || COALESCE(d.difference::text, '0') FROM cash_days d WHERE d.closed_at IS NOT NULL`,
   ];
+  return auditLines(from, to, opts, parts);
+}
+async function auditLines(from: string, to: string, opts: { user?: string }, parts: SQL[]) {
   const union = sql.join(parts.map(p => sql`(${p})`), sql` UNION ALL `);
   const list = await rows(sql`SELECT * FROM (SELECT x.at, x.who, x.action, x.doc, x.detail FROM (${union}) AS x(at, who, action, doc, detail)) y
     WHERE y.at IS NOT NULL AND ${ndayTz(sql`y.at`)} BETWEEN ${from} AND ${to} ${opts.user ? sql`AND y.who = ${opts.user}` : sql``}

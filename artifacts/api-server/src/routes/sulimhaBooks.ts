@@ -78,6 +78,10 @@ const range = (req: AuthRequest) => {
 router.get("/hotel/books/trial-balance", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => { const { from, to } = range(req); return { from, to, ...(await sulimhaTrialBalance(db, from, to)) }; });
 });
+// R3 (owner, 2026-12-07): Sulimha's own audit trail (its chart actions, day reopens and month closes); LHC's never shows them
+router.get("/hotel/books/audit-trail", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  await run(res, async () => { const { from, to } = range(req); const { auditTrail } = await import("../lib/reports/irdRegisters"); return auditTrail(from, to, { book: "sulimha", user: req.query.user ? String(req.query.user).slice(0, 40) : undefined }); });
+});
 router.get("/hotel/books/profit-loss", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => { const { from, to } = range(req); return (await sulimhaStatements(db, from, to)).profitLoss; });
 });

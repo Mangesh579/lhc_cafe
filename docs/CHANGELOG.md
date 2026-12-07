@@ -3814,3 +3814,10 @@ Owner, 2026-12-07 (047 approved with S3100 Drawings and chart change requests; t
 - Rehearsal 1D (docs/golive/rehearsal-1d/): main alone and main + hotel-h2b on two fresh copies of production, the same LHC steps of rehearsals 1, 1B and 1C and Sulimha's week; 80 of 81 LHC views identical, the Audit trail has three rows without amounts (two written by 045, Sulimha's chart approval). Independent SQL for both books agrees. Every new PDF rendered and read. No blocker. Findings R1 to R4 in the report.
 - docs/golive/rehearsal-1d/SERVER-PLAN.md: why the old code cannot run on 046's schema (with evidence), the backup, pre-flight, 045 to 049 in order, post-checks, deploy, the restore-and-swap; dry-run on a fresh copy.
 - Migrations 045 to 049: none run on the server.
+
+## 2026-12-07 (bl): R2, R3, R4 and the drawer training line (branch release-dec9, from hotel-h2b)
+- **R2 (owner):** Sulimha's posting follows LHC's rule: a document already voided when its day is posted is left out (it was posted on its day and reversed the next). Sulimha's checks count a voided document as at a day only when its day had been posted (lib/sulimhaBooks.ts activeAt/commissionAt). Test: sulimhaBooks.test.ts (a deposit typed wrong and voided the next day, before posting: never posted; the cash check agrees), red without the change.
+- **R3 (owner):** LHC's Audit trail leaves out Sulimha's actions (audit actions "sulimha ..."); Hotel > Accounts > Audit trail shows them, with Sulimha's day reopens and month closes (lib/reports/irdRegisters.ts, GET /hotel/books/audit-trail, area hotel_books). Test: sulimhaBooks.test.ts, red without the filter.
+- **R4 (owner):** the guest statement shows each amount with its own currency (US$ for a USD booking's nights, Rs. for the rest) under "Amount" (lib/hotelDocs.ts). Test: statementCurrency.test.ts.
+- **Training:** docs/golive/training-cafe.md: the supervisor closes yesterday's drawer before opening today's (rehearsal 1D, R1).
+- No migration.

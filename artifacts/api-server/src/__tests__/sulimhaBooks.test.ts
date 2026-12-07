@@ -157,8 +157,13 @@ describe("a week of Sulimha's documents", () => {
     expect(k.amount).toBe(600);
     await ok("acct", "POST", `/hotel/commissions/${k.id}/pay`, { bank: "nabil", currency: "USD", usdAmount: 4.5 }); // 609.75: a loss of 9.75
     await ok("rec", "POST", `/hotel/reservations/${res.K}/payments`, { kind: "deposit", mode: "cash", amount: 1000 });
+    // R2 (rehearsal 1D): a deposit typed wrong today, voided tomorrow before today is posted, never reaches the books
+    ids.wrong = (await ok("rec", "POST", `/hotel/reservations/${res.G1}/payments`, { kind: "deposit", mode: "cash", amount: 9999 })).id;
     await ok("rec", "POST", `/hotel/reservations/${res.K}/cancel`, { reason: "guest cancelled" });
     await at("2027-01-17");
+    await ok("admin", "POST", `/hotel/payments/${ids.wrong}/void`, { reason: "typed 9,999 by mistake" });
+    const exp16 = (await ok("rec", "GET", "/hotel/cash-counts?day=2027-01-16")).expected;
+    await ok("rec", "POST", "/hotel/cash-counts", { day: "2027-01-16", counted: exp16 }); // the box as counted: no 9,999 in it
     await ok("sup", "POST", `/hotel/reservations/${res.K}/forfeit`, { amount: 1000, reason: "late cancellation" });
     const invLine = (await ok("acct", "GET", `/hotel/invoices/${ids.invG0}`)).lines[0];
     await ok("acct", "POST", `/hotel/invoices/${ids.invG0}/credit-notes`, { lines: [{ lineId: invLine.id, amount: 1000 }], reason: "noisy room" });
@@ -174,6 +179,7 @@ describe("a week of Sulimha's documents", () => {
       expect(bad, `${day}: ${JSON.stringify(bad)}`).toEqual([]);
     }
     expect((await api("acct", "POST", "/hotel/books/days/2027-01-17/post", {})).body.error).toMatch(/already posted/);
+    expect(await q(`SELECT count(*)::int AS n FROM journal_entries WHERE book = 'sulimha' AND source_type = 'hotel_payment' AND source_id = ${ids.wrong}`)).toEqual([{ n: 0 }]); // R2: never posted
     expect((await api("rec", "POST", "/hotel/books/days/2027-01-18/post", {})).status).toBe(403);
   });
   it("the month end: nights slept but not invoiced were accrued on 14 January (30 Poush) and reversed on 1 Magh", async () => {
@@ -228,5 +234,20 @@ describe("a week of Sulimha's documents", () => {
     const nos = (await q(`SELECT entry_no FROM journal_entries WHERE book = 'sulimha' ORDER BY id`)).map(r => r.entry_no);
     expect(nos.every(n => n.startsWith("S-"))).toBe(true);
     expect((await q(`SELECT count(*)::int AS n FROM voucher_sequences WHERE voucher_type = 'JV'`))[0].n).toBe(0);
+  });
+});
+
+
+describe("R3: one audit log, two trails (owner, 2026-12-07)", () => {
+  it("LHC's Audit trail never lists Sulimha's actions; Hotel > Accounts > Audit trail lists only Sulimha's", async () => {
+    const all = await q(`SELECT action FROM audit_log WHERE action LIKE 'sulimha %'`);
+    expect(all.length).toBeGreaterThan(0); // the chart was approved and edited above
+    const lhc = await ok("acct", "GET", "/reports/audit-trail?from=2026-12-01&to=2027-02-28");
+    expect(lhc.lines.filter((l: any) => /^sulimha /.test(l.action))).toEqual([]);
+    const sul = await ok("acct", "GET", "/hotel/books/audit-trail?from=2026-12-01&to=2027-02-28");
+    expect(sul.lines.map((l: any) => l.action)).toContain("sulimha chart approved");
+    for (const l of sul.lines) expect(l.action, l.action).toMatch(/^(sulimha |posted day reopened|month closed)/);
+    expect(sul.lines.length).toBe(all.length);
+    expect((await api("rec", "GET", "/hotel/books/audit-trail")).status).toBe(403); // reception: no hotel_books
   });
 });
