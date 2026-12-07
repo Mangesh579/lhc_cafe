@@ -102,15 +102,18 @@ If any answer differs, stop and send it to me before going on.
 
 ### 3.4 Copy the migration files
 
-From the repo at the new main (pull it on the server first, or copy the five files from your PC):
+Main is pushed only after the migrations have run (3.7), so take the files from the reviewed branch, already on GitHub:
+`release-dec9` (or `release-dec9-layout`, whichever you merge; their migration files are the same). The server's checkout
+stays on main; `git show` only reads the files.
 
 ```bash
-cd /mnt/e/lhc_cafe && git fetch origin && git show origin/main:db/migrations/045_hotel_usd_numbers_bundles.sql > /tmp/045.sql
-for f in 046_ledger_books 047_sulimha_chart 048_sulimha_intercompany 049_card_refunds; do git show origin/main:db/migrations/$f.sql > /tmp/${f%%_*}.sql; done
-ls -l /tmp/04[5-9].sql
+cd /mnt/e/lhc_cafe && git fetch origin release-dec9
+for f in 045_hotel_usd_numbers_bundles 046_ledger_books 047_sulimha_chart 048_sulimha_intercompany 049_card_refunds; do git show origin/release-dec9:db/migrations/$f.sql > /tmp/${f%%_*}.sql; done
+ls -l /tmp/04[5-9].sql             # five files, none empty
+head -3 /tmp/046.sql               # starts with "-- 046_ledger_books.sql"
 ```
 
-(This needs main pushed. If you prefer to push only after the migrations, copy the five files from your PC instead.)
+(For release-dec9-layout, write `origin/release-dec9-layout` in both places.)
 
 ### 3.5 Run 045 to 049, in order, each in its own transaction
 
