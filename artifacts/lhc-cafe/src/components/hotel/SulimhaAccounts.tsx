@@ -42,6 +42,38 @@ export function SulimhaAccounts({ role }: { role: string }) {
   );
 }
 
+// H2b slice 3: LHC entries on what Sulimha owes LHC that cannot be mirrored (an LHC journal by hand); each stays here until a
+// Sulimha journal linked to it is posted
+function LhcWarnings({ list, edit, onDone }: { list: any[]; edit: boolean; onDone: () => void }) {
+  const { toast } = useToast();
+  const [form, setForm] = useState<Record<number, { dr: string; cr: string; amount: string; narration: string; date: string }>>({});
+  const f = (id: number) => form[id] ?? { dr: "", cr: "S2400", amount: "", narration: "", date: nepalToday() };
+  const set = (id: number, patch: any) => setForm({ ...form, [id]: { ...f(id), ...patch } });
+  const save = async (w: any) => {
+    const v = f(w.lhcEntryId), amt = parseFloat(v.amount);
+    try { await call(`/hotel/books/lhc-links/${w.lhcEntryId}/journal`, "POST", { date: v.date, narration: v.narration, lines: [{ accountCode: v.dr.trim().toUpperCase(), debit: amt }, { accountCode: v.cr.trim().toUpperCase(), credit: amt }] });
+      toast({ title: `Matched LHC ${w.entryNo}` }); onDone(); }
+    catch (e: any) { toast({ title: "Not posted", description: e.error, variant: "destructive" }); }
+  };
+  return (
+    <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-sm space-y-2">
+      <p className="font-medium">LHC entries on what Sulimha owes LHC that need a matching Sulimha journal</p>
+      {list.map(w => (
+        <div key={w.lhcEntryId} className="space-y-1">
+          <p>LHC {w.entryNo} · <When day={w.day} /> · {w.narration} <span className="text-xs text-muted-foreground">({w.why})</span></p>
+          {edit && <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            <Input aria-label="Debit account" placeholder="Debit (e.g. S5110)" value={f(w.lhcEntryId).dr} onChange={e => set(w.lhcEntryId, { dr: e.target.value })} />
+            <Input aria-label="Credit account" placeholder="Credit (e.g. S2400)" value={f(w.lhcEntryId).cr} onChange={e => set(w.lhcEntryId, { cr: e.target.value })} />
+            <Input aria-label="Amount" type="number" min="0" step="0.01" placeholder="Amount" value={f(w.lhcEntryId).amount} onChange={e => set(w.lhcEntryId, { amount: e.target.value })} />
+            <Input aria-label="Date" type="date" value={f(w.lhcEntryId).date} onChange={e => set(w.lhcEntryId, { date: e.target.value })} />
+            <Button size="sm" disabled={!(parseFloat(f(w.lhcEntryId).amount) > 0) || !f(w.lhcEntryId).dr.trim() || !f(w.lhcEntryId).cr.trim()} onClick={() => save(w)}>Post the matching journal</Button>
+            <Input aria-label="Narration" className="col-span-2 sm:col-span-5" placeholder="Narration" value={f(w.lhcEntryId).narration} onChange={e => set(w.lhcEntryId, { narration: e.target.value })} />
+          </div>}
+        </div>))}
+    </div>
+  );
+}
+
 function Days() {
   const { toast } = useToast();
   const edit = useAccess().can("hotel_books", "edit");
@@ -62,6 +94,7 @@ function Days() {
     <div className="space-y-3">
       <p className="text-sm">Books start on <When day={d.startDate} />.</p>
       {gates.length > 0 && <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-sm">{gates.map((g: any) => <p key={g}>{g}</p>)}</div>}
+      {(d.lhcUnmirrored ?? []).length > 0 && <LhcWarnings list={d.lhcUnmirrored} edit={edit} onDone={load} />}
       {d.days.length === 0 && <p className="text-sm text-muted-foreground">No day to post yet: the books have not started.</p>}
       <div className="grid gap-3 md:grid-cols-2">
         {d.days.length > 0 && <Card><CardContent className="p-0"><table className="w-full text-sm"><tbody className="divide-y">{d.days.slice(0, 60).map((x: any) => (

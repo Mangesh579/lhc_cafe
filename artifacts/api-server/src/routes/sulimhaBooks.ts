@@ -13,6 +13,7 @@ import { SULIMHA } from "../lib/books";
 import { bookState, listDays, reviewDay, postDay, checksAt, fillOpening, openingDraft, addOpeningLine, removeOpeningLine, confirmOpening, sulimhaTrialBalance, sulimhaStatements, MONEY_ACCOUNT } from "../lib/sulimhaBooks";
 import { chartList, addAccount, editAccount, deleteAccount, requestChange, decideChange, approveChart, type AuditRow } from "../lib/sulimhaChart";
 import { audit } from "../lib/audit";
+import { unmirrorable, postLinkedJournal } from "../lib/sulimhaMirror";
 // a chart change: the transaction first, then its audit rows (written only when the change committed)
 async function audited<T>(fn: (tx: any, log: AuditRow[]) => Promise<T>): Promise<T> {
   const log: AuditRow[] = [];
@@ -43,7 +44,17 @@ const dayParam = (req: AuthRequest) => { const d = String(req.params.day); if (!
 router.get("/hotel/books/settings", authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => { const s = await bookState(db); return { ...s, book: SULIMHA, startDateBs: bsLabel(s.startDate), openingAsAt: addDays(s.startDate, -1), today: today() }; });
 });
-router.get("/hotel/books/days", authenticate, async (_req: AuthRequest, res: Response): Promise<void> => { await run(res, () => listDays(db, today())); });
+router.get("/hotel/books/days", authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
+  // slice 3: the lasting warnings: LHC entries on what Sulimha owes LHC that cannot be mirrored and have no linked journal
+  await run(res, async () => { const d = await listDays(db, today()); return { ...d, lhcUnmirrored: await unmirrorable(db, d.startDate, today()) }; });
+});
+// slice 3: the Sulimha journal matching an LHC entry that cannot be mirrored (admin, accountant); it ends that entry's warning
+router.post("/hotel/books/lhc-links/:id/journal", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!["admin", "accountant"].includes(roleOf(req))) { res.status(403).json({ error: "The admin or the accountant posts Sulimha's journals." }); return; }
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) { res.status(400).json({ error: "Choose the LHC entry." }); return; }
+  await run(res, async () => { const s = await bookState(db); return db.transaction(tx => postLinkedJournal(tx, id, req.body, userOf(req), s.startDate, today())); }, 201);
+});
 router.get("/hotel/books/days/:day", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => {
     const day = dayParam(req);

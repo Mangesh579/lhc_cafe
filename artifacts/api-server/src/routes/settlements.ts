@@ -151,6 +151,8 @@ router.post("/settlements", authenticate, async (req: AuthRequest, res: Response
         machine: v.machine, salesDay: v.day, bankAccount: account, bills: cell?.bills ?? 0,
         gross: String(gross), received: String(v.received), charge: String(f.charge), chargePct: String(f.chargePct),
         settledOn: v.settledOn, reference: v.reference, note: v.note, warning: f.warning, expenseId, createdBy: user,
+        // H2b slice 3 (migration 048): which of Sulimha's banks sent the café's card money; empty = the machine's own bank
+        sulimhaAccount: viaSulimha && ["S1200", "S1210"].includes(String(req.body?.sulimhaAccount)) ? String(req.body.sulimhaAccount) : null,
       }).returning();
       return row.id;
     });

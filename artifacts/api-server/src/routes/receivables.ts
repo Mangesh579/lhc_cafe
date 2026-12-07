@@ -3,7 +3,7 @@ import { ledgerSettings } from "../lib/ledger";
 import { feeAllocationsTable, feeInvoicesTable, feeCreditNotesTable, feeRefundsTable } from "@workspace/db";
 import { feeInvoices, validateFeeAllocations } from "../lib/school";
 import type { Response } from "express";
-import { db, customerReceiptsTable, receiptAllocationsTable, loyaltyCustomersTable, ordersTable, orderItemsTable, menuItemsTable, creditNotesTable, creditNoteItemsTable, creditSettingsTable, orderPaymentsTable, roomStaysTable } from "@workspace/db";
+import { db, customerReceiptsTable, receiptAllocationsTable, loyaltyCustomersTable, ordersTable, orderItemsTable, menuItemsTable, creditNotesTable, creditNoteItemsTable, creditSettingsTable, orderPaymentsTable, roomStaysTable, hotelSettingsTable } from "@workspace/db";
 import { and, eq, gte, lte, desc, inArray, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { isDay, nepalDay, isDrawerClosed } from "../lib/ledgerData";
@@ -235,6 +235,12 @@ router.post("/receipts", authenticate, async (req: AuthRequest, res: Response): 
   const tds = b.tdsAmount === undefined || b.tdsAmount === null || b.tdsAmount === "" ? 0 : round2(num(b.tdsAmount));
   if (tds !== 0 && !ADMIN_ROLES.includes(roleOf(req))) { res.status(403).json({ error: "Only the admin or the accountant can record TDS withheld by a customer." }); return; }
   const tdsReference = tds > 0 ? clean(b.tdsReference, 80) : null;
+  // H2b slice 3 (migration 048): from Sulimha's books start, a receipt from Sulimha Durbar says which of Sulimha's accounts
+  // paid, so Sulimha's book can mirror it (its cash box S1100, its Nabil bank S1200 or its HBL bank S1210)
+  const [hs] = await db.select({ id: hotelSettingsTable.sulimhaCustomerId, start: hotelSettingsTable.sulimhaBooksStart }).from(hotelSettingsTable).where(eq(hotelSettingsTable.id, 1));
+  const fromSulimha = !!hs?.id && hs.id === customerId;
+  const sulimhaAccount = fromSulimha && ["S1100", "S1200", "S1210"].includes(String(b.sulimhaAccount)) ? String(b.sulimhaAccount) : null;
+  if (fromSulimha && date >= String(hs!.start) && !sulimhaAccount) { res.status(400).json({ error: "Say which of Sulimha Durbar's accounts paid: its cash box, its Nabil bank or its HBL bank." }); return; }
   const user = req.user?.username ?? "user";
   try {
     const id = await db.transaction(async (tx) => {
@@ -257,7 +263,7 @@ router.post("/receipts", authenticate, async (req: AuthRequest, res: Response): 
       const [row] = await tx.insert(customerReceiptsTable).values({
         voucherNo, customerId, receiptDate: date, mode, amount: String(amount), bankAccount,
         reference: clean(b.reference, 80), notes: clean(b.notes, 300), createdBy: user,
-        tdsAmount: String(tds), tdsReference, ...(tdsReference ? { tdsReferenceBy: user, tdsReferenceAt: new Date() } : {}),
+        tdsAmount: String(tds), tdsReference, ...(tdsReference ? { tdsReferenceBy: user, tdsReferenceAt: new Date() } : {}), sulimhaAccount,
       }).returning();
       for (const a of v.allocations) await tx.insert(receiptAllocationsTable).values({ receiptId: row.id, orderId: a.orderId, amount: String(a.amount), createdBy: user });
       for (const a of v.allocations) await syncLoyaltyForOrder(tx, a.orderId, `Points for Rs. ${a.amount.toFixed(2)} paid by ${voucherNo}`, user);

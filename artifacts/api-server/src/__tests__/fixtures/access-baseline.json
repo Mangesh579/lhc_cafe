@@ -2389,6 +2389,14 @@
   "reception",
   "housekeeping"
  ],
+ "POST /hotel/books/lhc-links/:id/journal": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "POST /hotel/books/opening/confirm": [
   "supervisor",
   "staff",

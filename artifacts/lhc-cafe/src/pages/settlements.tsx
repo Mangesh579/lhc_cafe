@@ -37,6 +37,7 @@ export default function Settlements() {
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
   const [account, setAccount] = useState(""); // Sulimha machines: the LHC account Sulimha transferred into
+  const [sulBank, setSulBank] = useState(""); // H2b slice 3: Sulimha's bank that sent it (empty: the machine's own bank)
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settings, setSettings] = useState<any>(null);
@@ -88,7 +89,7 @@ export default function Settlements() {
     if (preview.warning && !confirm(`${preview.warning}\n\nRecord this settlement anyway?`)) return;
     setBusy(true);
     try {
-      const r = await apiJson("/settlements", "POST", { machine: settle.machine, day: settle.day, received: parseFloat(received), settledOn, reference, note, expectedGross: settle.gross, bankAccount: settle.collectedBy === "sulimha" ? account : undefined });
+      const r = await apiJson("/settlements", "POST", { machine: settle.machine, day: settle.day, received: parseFloat(received), settledOn, reference, note, expectedGross: settle.gross, bankAccount: settle.collectedBy === "sulimha" ? account : undefined, ...(settle.collectedBy === "sulimha" && sulBank ? { sulimhaAccount: sulBank } : {}) });
       toast({ title: `${settle.label} for ${settle.day} settled`, description: parseFloat(r.charge) > 0 ? `Bank charge ${rs(parseFloat(r.charge))} booked as an expense.` : "No bank charge." });
       setSettle(null);
       await load();
@@ -206,6 +207,9 @@ export default function Settlements() {
                 <div className="space-y-1"><Label>Date it reached the bank</Label><Input type="date" value={settledOn} min={settle.day} max={nepalToday()} onChange={e => setSettledOn(e.target.value)} /></div>
                 {settle.collectedBy === "sulimha" && <div className="space-y-1 col-span-2"><Label>LHC account Sulimha transferred into *</Label>
                   <select className="h-9 rounded-md border border-input bg-background px-2 text-sm w-full" value={account} onChange={e => setAccount(e.target.value)}><option value="">Choose…</option><option value="nabil">Nabil Bank</option><option value="hbl">HBL</option></select></div>}
+                {/* H2b slice 3: Sulimha's book mirrors the transfer from the bank that sent it (the machine's own bank unless chosen) */}
+                {settle.collectedBy === "sulimha" && <div className="space-y-1 col-span-2"><Label htmlFor="st-sul">Sent from Sulimha's bank</Label>
+                  <select id="st-sul" className="h-9 rounded-md border border-input bg-background px-2 text-sm w-full" value={sulBank} onChange={e => setSulBank(e.target.value)}><option value="">The machine's own bank</option><option value="S1200">Sulimha's Nabil bank</option><option value="S1210">Sulimha's HBL bank</option></select></div>}
                 <div className="space-y-1 col-span-2"><Label>Bank statement / settlement reference *</Label><Input value={reference} onChange={e => setReference(e.target.value)} placeholder="e.g. batch no. or statement line" /></div>
                 <div className="space-y-1 col-span-2"><Label>Note</Label><Input value={note} onChange={e => setNote(e.target.value)} /></div>
               </div>

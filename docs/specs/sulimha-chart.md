@@ -86,7 +86,12 @@ Codes start with **S**. Groups are headings: they total their accounts and are n
 | Device settlement (new) | Dr bank (net) + Dr **S7000** (fee) · Cr S1250 / S1260 / S1270 / S1275 (gross) |
 | Cash box count (new) | a difference: Dr **S7050** · Cr S1100 (short), or the other way (over) |
 | Month end (A2 = yes) | nights slept but not invoiced: Dr **S1320** · Cr **S4000**; reversed on the 1st of the next month |
-| Opening balances (as at 2027-01-14) | prefilled from the app: deposits held → S2360 by guest; guests' unpaid invoices → S1300; platforms' unpaid shares → S1310 by channel; open commission → S2150; banks, cash, fixed assets and equity typed in; the difference to **S3050** |
+| **LHCs breakfast invoice to Sulimha** (slice 3, mirrored) | Dr **S5100** · Cr **S2400** (other café charges moved to Sulimha: **S5110**); an LHC credit note on it: the reverse |
+| **Café bill paid on Sulimhas machine** (slice 3, mirrored) | Dr **S1250** / **S1260** (the machine) · Cr **S2410** |
+| **Sulimha pays LHC** (LHCs receipt, slice 3, mirrored) | Dr **S2400** · Cr the account that paid (S1100, S1200, S1210, named on LHCs receipt) and Cr **S2250** any TDS Sulimha withheld |
+| **Sulimha transfers the café card money** (LHCs settlement, slice 3, mirrored) | Dr **S2410** · Cr the bank that sent it (named on LHCs settlement, else the machines own) and Cr **S7000** the fee |
+| An LHC entry that cannot be mirrored (an LHC journal by hand) | a lasting warning on the Days screen until the accountant posts a Sulimha journal linked to it |
+| Opening balances (as at 2027-01-14) | prefilled from the app: deposits held → S2360 by guest; guests' unpaid invoices → S1300; platforms' unpaid shares → S1310 by channel; open commission → S2150; S2400 and S2410 from LHC's ledger as posted to that day (Sulimha's confirm waits for LHC's day); banks, cash, fixed assets and equity typed in; the difference to **S3050** |
 
 Rules: nothing dated before 2027-01-15 is posted; a document changed after its day is posted is reversed and re-posted on the day of the change; a posted day locks after 3 days (Sulimha's own setting); Sulimha's months are closed separately from LHC's.
 

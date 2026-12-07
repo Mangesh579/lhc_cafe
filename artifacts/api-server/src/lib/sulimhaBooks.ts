@@ -20,6 +20,7 @@ import { addDays } from "./ledgerData";
 import { bsYearMonthOf, bsMonthRange, bsLabel } from "./fiscal";
 import { lockStatusOf } from "./periodLock";
 import { trialBalancePeriod } from "./reports/books";
+import { mirrorsFor, lhcLive, lhcPosted, lhcReceivableAt, lhcSplitAt } from "./sulimhaMirror";
 
 type Ex = any;
 const B = SULIMHA;
@@ -77,7 +78,12 @@ export async function devicesOpenAt(ex: Ex, day: string): Promise<Map<string, nu
   const xs = await rows(ex, sql`SELECT dev, SUM(n) AS n FROM (
       SELECT p.mode AS dev, CASE WHEN p.kind = 'refund' THEN -p.amount ELSE p.amount END AS n FROM hotel_payments p
         WHERE p.mode IN ('nabil_pos','hbl_pos','nabil_qr','hbl_qr') AND p.kind IN ('deposit','payment','refund') AND p.day <= ${day} AND ${activeAt("p", day)}
-      UNION ALL SELECT d.device, -d.gross FROM hotel_device_settlements d WHERE d.received_day <= ${day} AND ${activeAt("d", day)}) t GROUP BY dev`);
+      UNION ALL SELECT d.device, -d.gross FROM hotel_device_settlements d WHERE d.received_day <= ${day} AND ${activeAt("d", day)}
+      -- slice 3: café bills paid on Sulimha's machines from the books' start (the bank batch holds them too; mirrored from LHC)
+      UNION ALL SELECT CASE p.mode WHEN 'card_sulimha_nabil' THEN 'nabil_pos' ELSE 'hbl_pos' END, p.amount FROM order_payments p JOIN orders o ON o.id = p.order_id
+        WHERE p.mode IN ('card_sulimha_nabil', 'card_sulimha_hbl') AND o.payment_status = 'paid' AND (o.paid_at + interval '345 minutes')::date BETWEEN (SELECT start_date FROM ledger_settings WHERE book = ${B}) AND ${day}
+      UNION ALL SELECT CASE r.mode WHEN 'card_sulimha_nabil' THEN 'nabil_pos' ELSE 'hbl_pos' END, r.amount FROM customer_receipts r
+        WHERE r.mode IN ('card_sulimha_nabil', 'card_sulimha_hbl') AND r.status = 'active' AND r.receipt_date BETWEEN (SELECT start_date FROM ledger_settings WHERE book = ${B}) AND ${day}) t GROUP BY dev`);
   return new Map(xs.filter(x => Math.abs(num(x.n)) > 0.004).map(x => [MONEY_ACCOUNT[x.dev], r2(num(x.n))]));
 }
 
@@ -214,6 +220,11 @@ export async function draftsFor(ex: Ex, day: string): Promise<{ drafts: Draft[];
     post({ voucherType: "SJV", narration: `Nights slept to ${day} (${range.label}), not invoiced yet: accrued`, sourceType: "hotel_accrual", sourceId: dayKey(day), sourceRef: null,
       lines: [dr("S1320", r2(total)), cr("S4000", r2(total))] });
   }
+  // slice 3: the mirror of LHC's entries on what Sulimha owes LHC (lib/sulimhaMirror.ts)
+  const st = await bookState(ex);
+  const mm = await mirrorsFor(ex, st.startDate, day);
+  for (const d of mm.drafts) post(d);
+  problems.push(...mm.problems);
   return { drafts, problems };
 }
 
@@ -247,6 +258,9 @@ export async function checksAt(ex: Ex, day: string) {
   // S1100 = the cash box count of the day (when counted)
   const [cc] = await rows(ex, sql`SELECT c.counted FROM hotel_cash_counts c WHERE c.day = ${day} AND ${activeAt("c", day)}`);
   if (cc) add("S1100", "Cash - front desk = the cash box count", sumOf("S1100"), r2(num(cc.counted)));
+  // slice 3: what Sulimha owes LHC in its own book (S2400 + S2410) against LHC's receivable from Sulimha (1300 + 1280), as
+  // posted: the only LHC figure Sulimha's screens show, never added to anything
+  add("S2400+S2410", "Payable to LHC (S2400 + S2410) = LHC's receivable from Sulimha (its 1300 and 1280, as posted)", r2(-(sumOf("S2400") + sumOf("S2410"))), await lhcReceivableAt(ex, day));
   return checks;
 }
 
@@ -265,6 +279,8 @@ export async function reviewDay(ex: Ex, day: string, today: string) {
     if (!prev) blockers.push(`Days post in date order: post ${addDays(day, -1)} first.`);
   }
   if ((await lockStatusOf(day, ex, B)).locked) blockers.push("This day is locked.");
+  // slice 3: the day mirrors LHC's entries of the day, so LHC posts it first (once LHC's ledger is live)
+  if (day >= st.startDate && await lhcLive(ex) && !(await lhcPosted(ex, day))) blockers.push(`LHC has not posted ${day} yet: Sulimha's day mirrors LHC's breakfasts, café card money and Sulimha's payments of that day. Post LHC's day first.`);
   const { drafts, problems } = blockers.length ? { drafts: [], problems: [] } : await draftsFor(ex, day);
   return { day, dayBs: bsLabel(day), startDate: st.startDate, blockers, problems, drafts, canPost: !blockers.length && !problems.some(p => p.level === "fix") };
 }
@@ -302,6 +318,10 @@ export async function fillOpening(tx: Ex, user: string) {
   for (const [ch, n] of await channelOwedAt(tx, at)) side("S1310", n, { channelId: ch }, "owed by the platform");
   for (const [ch, n] of await commissionOpenAt(tx, at)) side("S2150", -n, { channelId: ch }, "commission billed, not paid");
   for (const [code, n] of await devicesOpenAt(tx, at)) side(code, n, {}, "device takings not settled");
+  // slice 3: what Sulimha owes LHC at the start, from LHC's ledger as posted to the day before (confirm waits for that day)
+  const lhc = await lhcSplitAt(tx, at);
+  side("S2400", -lhc.s2400, {}, `payable to LHC: LHC's 1300 for Sulimha as posted to ${at}`);
+  side("S2410", -lhc.s2410, {}, `café card money collected for LHC: LHC's 1280 as posted to ${at}`);
   await tx.execute(sql`DELETE FROM opening_balance_lines WHERE book = ${B} AND source = 'system'`);
   for (const l of lines) await tx.execute(sql`INSERT INTO opening_balance_lines (book, account_code, customer_id, channel_id, debit, credit, source, memo, updated_by)
     VALUES (${B}, ${l.accountCode}, ${l.customerId ?? null}, ${l.channelId ?? null}, ${l.debit}, ${l.credit}, 'system', ${l.memo}, ${user})`);
@@ -343,6 +363,9 @@ export async function confirmOpening(tx: Ex, user: string) {
   const st = await bookState(tx);
   if (!st.chartApprovedBy) throw new LedgerError(400, "The accountant approves Sulimha's chart of accounts first.");
   if (st.openingStatus === "confirmed") throw new LedgerError(400, "Sulimha's opening balances are confirmed already.");
+  // slice 3: S2400 and S2410 come from LHC's ledger as at the day before the start; LHC must have posted that day
+  const at = addDays(st.startDate, -1);
+  if (await lhcLive(tx) && !(await lhcPosted(tx, at))) throw new LedgerError(400, `LHC has not posted ${at} yet: what Sulimha owes LHC at the start (S2400, S2410) comes from LHC's ledger as at that day. Post LHC's day, fill again, then confirm.`);
   const dft = await openingDraft(tx);
   const lines: Line[] = dft.lines.map(l => ({ accountCode: l.accountCode, debit: l.debit, credit: l.credit, customerId: l.customerId, channelId: l.channelId, memo: l.memo }));
   if (Math.abs(dft.balancer) > 0.004) lines.push(dr("S3050", -dft.balancer, { memo: "opening balance equity" }));

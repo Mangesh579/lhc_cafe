@@ -40,6 +40,7 @@ export const settlementsTable = pgTable("settlements", {
   reference: text("reference").notNull(),
   note: text("note"),
   warning: text("warning"),
+  sulimhaAccount: text("sulimha_account"), // H2b slice 3 (migration 048): Sulimha's bank that sent the café's card money
   expenseId: integer("expense_id"),
   status: text("status").notNull().default("active"),
   voidReason: text("void_reason"),
