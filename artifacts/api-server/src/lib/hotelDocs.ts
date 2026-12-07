@@ -1,6 +1,9 @@
 // Step 10 H2a: Sulimha's A4 PDFs (owner, 2026-12-02): invoice / tax invoice, credit note, receipt and the guest statement.
 // The original is copy 0; a reprint says "COPY OF ORIGINAL - n" like LHC's bills. Built with the same pdfmake fonts as the
 // report exports (Latin text only).
+// Layout (owner, 2026-12-07, "less congested"): a header band (seller left; title, number, date and copy label right), two
+// boxes side by side (who / what), an items table with 6pt padding and light rules whose heading repeats on a new page, a
+// totals box on the right (Total on a heavier rule), "In words" on its own line, 8pt notes, and the signature 40pt below.
 import PdfPrinter from "pdfmake";
 import { FONTS } from "./reportExport";
 import { bsWithAd, nepalStamp, pdfDrawable } from "./reportFormat";
@@ -9,28 +12,86 @@ import { fmt, rupeesInWords, MODE_LABEL, ID_LABEL, type Folio } from "./hotelFol
 const t = (s: unknown) => { const v = String(s ?? ""); return pdfDrawable(v) ? v : v.replace(/[^\x00-\xFF]+/g, "?"); };
 const copyLabel = (copyNo: number) => (copyNo > 0 ? `COPY OF ORIGINAL - ${copyNo}` : "");
 type Seller = { name: string; address: string; pan: string | null };
+const INK = "#0f172a", MUTED = "#64748b", RULE = "#e2e8f0", BAND = "#f8fafc", RED = "#b91c1c";
+const rs = (n: number) => `Rs. ${fmt(n)}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-function head(seller: Seller, title: string, copyNo: number, vatNo: boolean) {
-  return [
-    { text: t(seller.name), fontSize: 16, bold: true, alignment: "center" },
-    { text: t(seller.address), fontSize: 9, alignment: "center" },
-    { text: `${vatNo ? "PAN / VAT No." : "PAN"}: ${t(seller.pan ?? "-")}`, fontSize: 9, alignment: "center", margin: [0, 0, 0, 6] },
-    { text: title, fontSize: 13, bold: true, alignment: "center" },
-    ...(copyNo > 0 ? [{ text: copyLabel(copyNo), fontSize: 10, bold: true, alignment: "center", color: "#b91c1c" }] : []),
-    { text: " ", fontSize: 4 },
-  ];
+// The header band. meta: the number and date lines under the title (right column).
+function head(seller: Seller, title: string, copyNo: number, vatNo: boolean, meta: [string, string][] = []) {
+  return [{
+    table: { widths: ["*", "auto"], body: [[
+      { stack: [
+        { text: t(seller.name), fontSize: 18, bold: true, color: INK },
+        { text: t(seller.address), fontSize: 9, color: MUTED, margin: [0, 3, 0, 0] },
+        { text: `${vatNo ? "PAN / VAT No." : "PAN"} ${t(seller.pan ?? "-")}`, fontSize: 9, color: MUTED, margin: [0, 1, 0, 0] },
+      ] },
+      { stack: [
+        { text: title, fontSize: 14, bold: true, color: INK, alignment: "right" },
+        ...meta.map(([k, v]) => ({ text: [{ text: `${k}  `, color: MUTED }, { text: t(v), bold: k === "No." }], fontSize: 9, alignment: "right", margin: [0, 2, 0, 0] })),
+        ...(copyNo > 0 ? [{ text: copyLabel(copyNo), fontSize: 10, bold: true, color: RED, alignment: "right", margin: [0, 4, 0, 0] }] : []),
+      ] },
+    ]] },
+    layout: { fillColor: () => BAND, hLineWidth: (i: number) => (i === 1 ? 1 : 0), vLineWidth: () => 0, hLineColor: () => "#cbd5e1",
+      paddingLeft: () => 12, paddingRight: () => 12, paddingTop: () => 12, paddingBottom: () => 12 },
+    margin: [0, 0, 0, 14],
+  }];
 }
-const pairs = (rows: [string, string][]) => ({ table: { widths: [110, "*"], body: rows.map(([a, b]) => [{ text: a, color: "#475569" }, { text: t(b) }]) }, layout: "noBorders", fontSize: 9, margin: [0, 0, 0, 6] });
-const grid = (widths: any[], header: string[], body: any[][], right: number[]) => ({
-  table: { headerRows: 1, widths, body: [header.map((h, i) => ({ text: h, bold: true, fillColor: "#f1f5f9", alignment: right.includes(i) ? "right" : "left" })), ...body.map(r => r.map((c, i) => (typeof c === "object" && c !== null ? c : { text: t(c), alignment: right.includes(i) ? "right" : "left" })))] },
-  layout: { hLineWidth: (i: number, n: any) => (i <= 1 || i === n.table.body.length ? 0.6 : 0.2), vLineWidth: () => 0, hLineColor: () => "#cbd5e1", paddingTop: () => 3, paddingBottom: () => 3 }, fontSize: 9,
+
+// Two boxes side by side, always the same height (one table: box, gap, box). Each line is "Label value" in one run, so a
+// long value wraps under itself, never in a label column.
+type Line = [string, string] | null | undefined | false;
+const box = (title: string, lines: Line[]) => ({ stack: [
+  { text: title.toUpperCase(), fontSize: 7.5, bold: true, color: MUTED, characterSpacing: 0.5, margin: [0, 0, 0, 5] },
+  ...(lines.filter(Boolean) as [string, string][]).map(([k, v], i) => k
+    ? { text: [{ text: `${k}  `, color: MUTED }, { text: t(v) }], fontSize: 9, margin: [0, i ? 3 : 0, 0, 0] }
+    : { text: t(v), fontSize: 10.5, bold: true, margin: [0, i ? 3 : 0, 0, 0] }),
+] });
+const boxes = (a: any, b: any) => {
+  const all = [true, true, true, true], none = [false, false, false, false];
+  return {
+    table: { widths: ["*", 12, "*"], body: [[{ ...a, border: all }, { text: "", border: none }, { ...b, border: all }]] },
+    layout: { hLineWidth: () => 0.6, vLineWidth: () => 0.6, hLineColor: () => RULE, vLineColor: () => RULE,
+      paddingLeft: (i: number) => (i === 1 ? 0 : 10), paddingRight: (i: number) => (i === 1 ? 0 : 10), paddingTop: () => 9, paddingBottom: () => 9 },
+    margin: [0, 0, 0, 14],
+  };
+};
+
+// The items table: 6pt padding, light rules, the heading row repeats on every page; `right` = right-aligned columns
+const items = (widths: any[], header: string[], body: any[][], right: number[]) => ({
+  table: { headerRows: 1, dontBreakRows: true, widths, body: [
+    header.map((h, i) => ({ text: h, bold: true, fontSize: 8, color: MUTED, alignment: right.includes(i) ? "right" : "left" })),
+    ...body.map(r => r.map((c, i) => (typeof c === "object" && c !== null ? { alignment: right.includes(i) ? "right" : "left", ...c } : { text: t(c), alignment: right.includes(i) ? "right" : "left" }))),
+  ] },
+  layout: { hLineWidth: (i: number, n: any) => (i === 0 ? 0 : i === 1 ? 0.8 : i === n.table.body.length ? 0.8 : 0.4), vLineWidth: () => 0,
+    hLineColor: (i: number) => (i === 1 ? "#94a3b8" : RULE), paddingLeft: () => 6, paddingRight: () => 6, paddingTop: () => 6, paddingBottom: () => 6 },
+  fontSize: 9, margin: [0, 0, 0, 10],
 });
-const sign = (who: string) => ({ columns: [{ text: `Prepared by: ${t(who)}`, fontSize: 9 }, { text: "Authorised signature ____________________", fontSize: 9, alignment: "right" }], margin: [0, 36, 0, 0] });
+
+// The totals box on the right: rows above the total, the total on a heavier rule, rows below it (paid, balance)
+const totalsBox = (above: [string, number][], total: [string, number], below: [string, string, boolean?][] = []) => ({
+  columns: [{ width: "*", text: "" }, { width: 250, table: { widths: ["*", "auto"], body: [
+    ...above.map(([k, v]) => [{ text: k, color: MUTED }, { text: fmt(v), alignment: "right" }]),
+    [{ text: total[0], bold: true, fontSize: 11 }, { text: rs(total[1]), bold: true, fontSize: 11, alignment: "right" }],
+    ...below.map(([k, v, strong]) => [{ text: k, color: strong ? INK : MUTED, bold: !!strong }, { text: v, alignment: "right", bold: !!strong }]),
+  ] }, layout: { hLineWidth: (i: number) => (i === above.length ? 1.4 : i === above.length + 1 && below.length ? 0.6 : 0), vLineWidth: () => 0,
+    hLineColor: (i: number) => (i === above.length ? INK : RULE), paddingLeft: () => 6, paddingRight: () => 6, paddingTop: () => 5, paddingBottom: () => 5 }, fontSize: 9.5 }],
+  margin: [0, 0, 0, 12],
+});
+const words = (n: number) => ({ text: [{ text: "In words  ", color: MUTED, italics: false }, { text: rupeesInWords(n) }], fontSize: 9, italics: true, margin: [0, 0, 0, 10] });
+const note = (text: string) => ({ text: t(text), fontSize: 8, color: "#475569", lineHeight: 1.25, margin: [0, 0, 0, 6] });
+const sign = (who: string) => ({ columns: [{ text: [{ text: "Prepared by  ", color: MUTED }, { text: t(who) }], fontSize: 9 },
+  { stack: [{ canvas: [{ type: "line", x1: 0, y1: 0, x2: 170, y2: 0, lineWidth: 0.6, lineColor: "#94a3b8" }] }, { text: "Authorised signature", fontSize: 8, color: MUTED, margin: [0, 3, 0, 0] }], width: 170 }],
+  margin: [0, 40, 0, 0], unbreakable: true });
+
+// kept for the vouchers built on the same header (H2b): label / value pairs and a plain grid
+const pairs = (rows: [string, string][]) => box("Details", rows);
+const grid = items;
+void pairs; void grid;
 
 async function render(content: any[], title: string, printedBy: string): Promise<Buffer> {
   const def: any = {
-    pageSize: "A4", pageMargins: [40, 36, 40, 44], info: { title, author: "Cafe Nexus" }, defaultStyle: { font: "Helvetica", fontSize: 9 },
-    footer: (page: number, pages: number) => ({ text: `Printed ${nepalStamp(new Date())} (Nepal time) by ${t(printedBy)} · Page ${page} of ${pages}`, alignment: "right", fontSize: 7.5, margin: [40, 12, 40, 0], color: "#475569" }),
+    pageSize: "A4", pageMargins: [40, 36, 40, 44], info: { title, author: "Cafe Nexus" }, defaultStyle: { font: "Helvetica", fontSize: 9, color: INK, lineHeight: 1.2 },
+    footer: (page: number, pages: number) => ({ text: `Printed ${nepalStamp(new Date())} (Nepal time) by ${t(printedBy)} · Page ${page} of ${pages}`, alignment: "right", fontSize: 7.5, margin: [40, 12, 40, 0], color: MUTED }),
     content,
   };
   const pdf = new (PdfPrinter as any)(FONTS).createPdfKitDocument(def);
@@ -38,52 +99,101 @@ async function render(content: any[], title: string, printedBy: string): Promise
   return new Promise((resolve, reject) => { pdf.on("data", (c: Buffer) => chunks.push(c)); pdf.on("end", () => resolve(Buffer.concat(chunks))); pdf.on("error", reject); pdf.end(); });
 }
 
-export async function invoicePdf(inv: any, copyNo: number, printedBy: string) {
+const short = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const nextDay = (day: string) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
+
+// Room nights in a row at the same rate become one line ("3 nights, 5 Dec to 8 Dec 2026"); charges stay one line each
+export function itemRows(lines: any[]) {
+  const out: { description: string; dates: string | null; qty: number; rate: number; amount: number; usd: number | null }[] = [];
+  let run: any = null;
+  const flush = () => {
+    if (!run) return;
+    const n = run.nights.length;
+    out.push({ description: `${run.room}, ${plural(n, "night")}`, dates: `${short(run.nights[0])} to ${short(nextDay(run.nights[n - 1]))}`, qty: n, rate: run.rate, amount: run.amount, usd: run.usd });
+    run = null;
+  };
+  for (const l of lines) {
+    if (l.kind === "night") {
+      const room = String(l.description).split(",")[0];
+      const usd = l.foreignAmount == null ? null : Number(l.foreignAmount);
+      if (run && run.room === room && run.rate === Number(l.amount) && run.usdEach === usd && nextDay(run.nights[run.nights.length - 1]) === l.night) {
+        run.nights.push(l.night); run.amount += Number(l.amount); if (usd != null) run.usd += usd;
+      } else { flush(); run = { room, nights: [l.night], rate: Number(l.amount), amount: Number(l.amount), usdEach: usd, usd }; }
+    } else {
+      flush();
+      const qty = Number(l.quantity) || 1;
+      out.push({ description: l.description, dates: null, qty, rate: Number(l.amount) / qty, amount: Number(l.amount), usd: null });
+    }
+  }
+  flush();
+  return out.map(r => ({ ...r, amount: Math.round(r.amount * 100) / 100, usd: r.usd == null ? null : Math.round(r.usd * 100) / 100 }));
+}
+
+// The invoice. pay (optional, from the folio when printed): what was paid on it, what a platform still owes, the balance due.
+export type InvoicePay = { paid: number; owedBy: { payerName: string; owed: number }[]; balance: number; guests?: string | null };
+export async function invoicePdf(inv: any, copyNo: number, printedBy: string, pay?: InvoicePay) {
   const tax = inv.kind === "tax_invoice";
-  const rows: [string, string][] = [["Invoice number", inv.invoiceNo], ["Invoice date", bsWithAd(inv.invoiceDate)], ["Buyer", inv.buyerName], ...(inv.buyerPan ? [["Buyer's PAN", inv.buyerPan] as [string, string]] : []),
-    ...(inv.buyerAddress ? [["Buyer's address", inv.buyerAddress] as [string, string]] : []), ["Room", `${inv.room ?? "-"}${inv.arrival ? `, ${inv.arrival} to ${inv.departure}` : ""}`],
-    ...(inv.channelName ? [["Booked through", `${inv.channelName}${inv.bookingRef ? `, reference ${inv.bookingRef}` : ""}`] as [string, string]] : [])];
-  const body = inv.lines.map((l: any) => [l.description + (l.foreignAmount != null ? ` (US$ ${fmt(l.foreignAmount)})` : ""), fmt(l.quantity).replace(/\.00$/, ""), fmt(l.amount)]);
-  const totals: [string, string][] = tax ? [["Taxable amount", fmt(inv.net)], ["VAT 13%", fmt(inv.vat)], ["Total (Rs.)", fmt(inv.total)]] : [["Total (Rs.)", fmt(inv.total)]];
+  const nights = inv.arrival && inv.departure ? Math.round((Date.parse(inv.departure) - Date.parse(inv.arrival)) / 86400000) : null;
+  const rows = itemRows(inv.lines).map(r => [
+    { stack: [{ text: t(r.description) }, ...(r.dates ? [{ text: r.dates, fontSize: 8, color: MUTED, margin: [0, 2, 0, 0] }] : []), ...(r.usd != null ? [{ text: `US$ ${fmt(r.usd)}`, fontSize: 8, color: MUTED }] : [])] },
+    fmt(r.qty).replace(/\.00$/, ""), fmt(r.rate), fmt(r.amount)]);
+  const owed = (pay?.owedBy ?? []).filter(o => o.owed > 0.005);
+  const credited = (inv.creditNotes ?? []).reduce((t: number, n: any) => t + Number(n.total), 0);
+  const below: [string, string, boolean?][] = [
+    ...(credited > 0.005 ? [["Less credit notes", `- ${rs(credited)}`] as [string, string]] : []),
+  ];
+  if (pay) below.push(
+    ...(pay.paid > 0.005 ? [["Paid", rs(pay.paid)] as [string, string]] : []),
+    ...owed.map(o => [`Owed by ${o.payerName}`, rs(o.owed), true] as [string, string, boolean]),
+    ...(owed.length && pay.balance < 0.005 ? [] : [["Balance due", rs(Math.max(0, pay.balance)), true] as [string, string, boolean]]));
   const content = [
-    ...head({ name: inv.sellerName, address: inv.sellerAddress, pan: inv.sellerPan }, tax ? "TAX INVOICE" : "INVOICE", copyNo, tax),
-    pairs(rows),
-    grid(["*", 40, 90], ["Particulars", "Qty", "Amount (Rs.)"], body, [1, 2]),
-    { table: { widths: ["*", 90], body: totals.map(([a, b], i) => [{ text: a, alignment: "right", bold: i === totals.length - 1 }, { text: b, alignment: "right", bold: i === totals.length - 1 }]) }, layout: "noBorders", fontSize: 9.5, margin: [0, 4, 0, 4] },
-    { text: `In words: ${rupeesInWords(inv.total)}`, fontSize: 9, italics: true },
-    ...(tax ? [{ text: "Prices include VAT 13% (VAT = amount x 13/113), except lines marked otherwise at booking.", fontSize: 7.5, color: "#475569" }] : [{ text: "Sulimha Durbar is not VAT-registered on this date: no VAT is charged.", fontSize: 7.5, color: "#475569" }]),
+    ...head({ name: inv.sellerName, address: inv.sellerAddress, pan: inv.sellerPan }, tax ? "TAX INVOICE" : "INVOICE", copyNo, tax, [["No.", inv.invoiceNo], ["Date", bsWithAd(inv.invoiceDate)]]),
+    boxes(
+      box("Billed to", [["", inv.buyerName], inv.buyerPan && ["PAN", inv.buyerPan], inv.buyerAddress && ["Address", inv.buyerAddress]]),
+      box("Stay", [["Room", inv.room ?? "-"], inv.arrival && ["Arrival", bsWithAd(inv.arrival)], inv.departure && ["Departure", bsWithAd(inv.departure)],
+        nights != null && ["Nights", String(nights)], pay?.guests && ["Guests", pay.guests],
+        inv.channelName && ["Booked through", `${inv.channelName}${inv.bookingRef ? `, ref. ${inv.bookingRef}` : ""}`]]),
+    ),
+    items(["*", 34, 78, 84], ["Description", "Qty", "Rate (Rs.)", "Amount (Rs.)"], rows, [1, 2, 3]),
+    totalsBox(tax ? [["Taxable amount", Number(inv.net)], ["VAT 13%", Number(inv.vat)]] : [], ["Total", Number(inv.total)], below),
+    words(Number(inv.total)),
+    note(tax ? "Prices include VAT 13% (VAT = amount x 13/113), except lines marked otherwise at booking." : "Sulimha Durbar is not VAT-registered on this date: no VAT is charged."),
     // D5 (owner): only a booking priced in US dollars (a USD night on the invoice); also hides it on invoices issued before
-    ...(inv.usdRate && (inv.lines ?? []).some((l: any) => l.currency === "USD") ? [{ text: `For information: US$ ${fmt(inv.usdTotal)} at NRB's selling rate of Rs. ${inv.usdRate} per US$ (${inv.usdCarriedFrom ? `rate of ${inv.usdCarriedFrom}, carried to ${inv.invoiceDate}` : inv.usdRateDay}). The amount due is in Nepali rupees.`, fontSize: 7.5, color: "#475569", margin: [0, 2, 0, 0] }] : []),
-    ...(inv.creditNotes?.length ? [{ text: `Credit notes against this invoice: ${inv.creditNotes.map((n: any) => `${n.noteNo} (Rs. ${fmt(n.total)})`).join(", ")}.`, fontSize: 8, margin: [0, 4, 0, 0] }] : []),
+    ...(inv.usdRate && (inv.lines ?? []).some((l: any) => l.currency === "USD") ? [note(`For information: US$ ${fmt(inv.usdTotal)} at NRB's selling rate of Rs. ${inv.usdRate} per US$ (${inv.usdCarriedFrom ? `rate of ${inv.usdCarriedFrom}, carried to ${inv.invoiceDate}` : inv.usdRateDay}). The amount due is in Nepali rupees.`)] : []),
+    ...(inv.creditNotes?.length ? [note(`Credit notes against this invoice: ${inv.creditNotes.map((n: any) => `${n.noteNo} (Rs. ${fmt(n.total)})`).join(", ")}. Open after credit notes: Rs. ${fmt(inv.open ?? inv.total)}.`)] : []),
     sign(inv.createdBy),
   ];
   return render(content, `${inv.invoiceNo}`, printedBy);
 }
 
-export async function creditNotePdf(note: any, inv: any, lines: any[], copyNo: number, printedBy: string) {
+export async function creditNotePdf(note_: any, inv: any, lines: any[], copyNo: number, printedBy: string) {
   const tax = inv.kind === "tax_invoice";
   const content = [
-    ...head({ name: inv.sellerName, address: inv.sellerAddress, pan: inv.sellerPan }, "CREDIT NOTE", copyNo, tax),
-    pairs([["Credit note number", note.noteNo], ["Date", bsWithAd(note.noteDate)], ["Against invoice", `${inv.invoiceNo} of ${bsWithAd(inv.invoiceDate)}`], ["Buyer", inv.buyerName],
-      ...(inv.buyerPan ? [["Buyer's PAN", inv.buyerPan] as [string, string]] : []), ["Reason", note.reason]]),
-    grid(["*", 90, 90], ["Particulars", "Invoiced (Rs.)", "Credited (Rs.)"], lines.map((l: any) => [l.description, fmt(l.invoiced), fmt(l.amount)]), [1, 2]),
-    { table: { widths: ["*", 90], body: (tax ? [["Taxable amount", fmt(Number(note.net))], ["VAT 13%", fmt(Number(note.vat))], ["Total credited (Rs.)", fmt(Number(note.total))]] : [["Total credited (Rs.)", fmt(Number(note.total))]])
-      .map(([a, b], i, all) => [{ text: a, alignment: "right", bold: i === all.length - 1 }, { text: b, alignment: "right", bold: i === all.length - 1 }]) }, layout: "noBorders", fontSize: 9.5, margin: [0, 4, 0, 4] },
-    { text: `In words: ${rupeesInWords(Number(note.total))}`, fontSize: 9, italics: true },
-    sign(note.createdBy),
+    ...head({ name: inv.sellerName, address: inv.sellerAddress, pan: inv.sellerPan }, "CREDIT NOTE", copyNo, tax, [["No.", note_.noteNo], ["Date", bsWithAd(note_.noteDate)]]),
+    boxes(
+      box("Credited to", [["", inv.buyerName], inv.buyerPan && ["PAN", inv.buyerPan], inv.buyerAddress && ["Address", inv.buyerAddress]]),
+      box("Against", [["Invoice", inv.invoiceNo], ["Invoice date", bsWithAd(inv.invoiceDate)], ["Room", inv.room ?? "-"], ["Reason", note_.reason]]),
+    ),
+    items(["*", 90, 90], ["Description", "Invoiced (Rs.)", "Credited (Rs.)"], lines.map((l: any) => [l.description, fmt(l.invoiced), fmt(l.amount)]), [1, 2]),
+    totalsBox(tax ? [["Taxable amount", Number(note_.net)], ["VAT 13%", Number(note_.vat)]] : [], ["Total credited", Number(note_.total)]),
+    words(Number(note_.total)),
+    sign(note_.createdBy),
   ];
-  return render(content, note.noteNo, printedBy);
+  return render(content, note_.noteNo, printedBy);
 }
 
 export async function receiptPdf(p: any, seller: Seller, guest: string, room: string | null, copyNo: number, printedBy: string) {
   const kind = p.kind === "deposit" ? "Advance deposit" : "Payment";
   const content = [
-    ...head(seller, "RECEIPT", copyNo, false),
-    pairs([["Receipt number", p.receiptNo], ["Date", bsWithAd(p.day)], ["Received from", guest], ["For", `${kind}${room ? `, Room ${room}` : ""}, booking #${p.reservationId}`],
-      ["Paid by", `${MODE_LABEL[p.mode] ?? p.mode}${p.bank ? ` (${p.bank === "nabil" ? "Nabil Bank" : "HBL"})` : ""}`], ...(p.reference ? [["Reference", p.reference] as [string, string]] : []),
-      ["Amount", `Rs. ${fmt(Number(p.amount))}`], ...(p.status === "void" ? [["Status", `VOID: ${p.voidReason ?? ""}`] as [string, string]] : [])]),
-    { text: `In words: ${rupeesInWords(Number(p.amount))}`, fontSize: 9, italics: true },
-    { text: "This receipt is not a tax invoice. The invoice is issued at check-out.", fontSize: 7.5, color: "#475569", margin: [0, 4, 0, 0] },
+    ...head(seller, "RECEIPT", copyNo, false, [["No.", p.receiptNo], ["Date", bsWithAd(p.day)]]),
+    boxes(
+      box("Received from", [["", guest]]),
+      box("For", [["", `${kind}, booking #${p.reservationId}`], room && ["Room", room], ["Paid by", `${MODE_LABEL[p.mode] ?? p.mode}${p.bank ? ` (${p.bank === "nabil" ? "Nabil Bank" : "HBL"})` : ""}`], p.reference && ["Reference", p.reference],
+        p.status === "void" && ["Status", `VOID: ${p.voidReason ?? ""}`]]),
+    ),
+    totalsBox([], ["Amount received", Number(p.amount)]),
+    words(Number(p.amount)),
+    note("This receipt is not a tax invoice. The invoice is issued at check-out."),
     sign(p.createdBy),
   ];
   return render(content, p.receiptNo, printedBy);
@@ -92,18 +202,23 @@ export async function receiptPdf(p: any, seller: Seller, guest: string, room: st
 // R4 (owner, 2026-12-07): each amount on the statement says its own currency (a USD booking's nights in US$, the rest in Rs.)
 export const stmtMoney = (currency: string | null | undefined, n: number) => `${currency === "USD" ? "US$" : "Rs."} ${fmt(n)}`;
 export async function statementPdf(f: Folio, seller: Seller, copyNo: number, printedBy: string) {
+  const today = new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
   const rows: any[][] = [];
   for (const n of f.nights) rows.push([n.night, `Room ${f.room ?? ""}, night`, n.rate == null ? "no rate yet" : stmtMoney(n.currency, n.rate), n.invoiced ? "invoiced" : "not invoiced"]);
   for (const l of f.lines) rows.push([l.day, `${l.description}${l.reversesId ? " (reversal)" : ""}`, stmtMoney("NPR", l.amount), l.invoiced ? "invoiced" : l.reversed || l.reversesId ? "reversed" : "not invoiced"]);
   for (const i of f.invoices) rows.push([i.invoiceDate, `Invoice ${i.invoiceNo}`, stmtMoney("NPR", i.total), i.credited ? `credited Rs. ${fmt(i.credited)}` : ""]);
   for (const p of f.payments) rows.push([p.day, `${p.kind === "deposit" ? "Deposit" : p.kind === "payment" ? "Payment" : p.kind === "refund" ? "Refund" : "Deposit kept"}${p.receiptNo ? ` ${p.receiptNo}` : ""} · ${MODE_LABEL[p.mode] ?? p.mode ?? ""}${p.bank ? ` (${p.bank === "nabil" ? "Nabil" : "HBL"})` : ""}`, stmtMoney("NPR", p.kind === "refund" || p.kind === "forfeit" ? -p.amount : p.amount), p.status === "void" ? "VOID" : ""]);
   const content = [
-    ...head(seller, "GUEST STATEMENT", copyNo, false),
-    pairs([["Guest", f.guestName ?? "-"], ["Room", f.room ?? "-"], ["Booking", `#${f.reservationId}${f.channelName ? `, ${f.channelName}` : ""}`], ...(f.idType ? [["ID", `${ID_LABEL[f.idType] ?? f.idType} ${f.idNo ?? ""}`] as [string, string]] : []), ["Date", bsWithAd(new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10))]]),
-    grid([70, "*", 90, 90], ["Date", "Item", "Amount", "State"], rows, [2]),
-    pairs([["Invoiced (open)", `Rs. ${fmt(f.invoiced)}`], ["Not invoiced yet", `Rs. ${fmt(f.pending)}${f.usdEstimate ? " (USD at an estimated rate)" : ""}`], ["Paid", `Rs. ${fmt(f.paid)}`], ["Balance", `Rs. ${fmt(f.balance)}`]]),
-    ...(f.cafeExtras.length ? [{ text: `Café bills charged to the room (paid at the café, not part of this balance): ${f.cafeExtras.map((c: any) => `${c.invoiceNumber ?? `order ${c.orderId}`} Rs. ${fmt(c.total)}${c.outstanding > 0 ? " unpaid" : ""}`).join(", ")}.`, fontSize: 8 }] : []),
-    { text: "This statement is not a tax invoice.", fontSize: 7.5, color: "#475569", margin: [0, 6, 0, 0] },
+    ...head(seller, "GUEST STATEMENT", copyNo, false, [["Booking", `#${f.reservationId}`], ["Date", bsWithAd(today)]]),
+    boxes(
+      box("Guest", [["", f.guestName ?? "-"], f.idType && ["ID", `${ID_LABEL[f.idType] ?? f.idType} ${f.idNo ?? ""}`]]),
+      box("Stay", [["Room", f.room ?? "-"], f.channelName && ["Booked through", f.channelName]]),
+    ),
+    items([64, "*", 84, 84], ["Date", "Item", "Amount", "State"], rows, [2]),
+    totalsBox([["Invoiced (open)", f.invoiced], ["Not invoiced yet", f.pending], ["Paid", f.paid]], ["Balance", f.balance]),
+    ...(f.usdEstimate && f.pending > 0 ? [note(`Not invoiced yet includes US dollar nights at an estimated rate (Rs. ${f.usdEstimate.sell}, NRB selling, ${f.usdEstimate.day}).`)] : []),
+    ...(f.cafeExtras.length ? [note(`Café bills charged to the room (paid at the café, not part of this balance): ${f.cafeExtras.map((c: any) => `${c.invoiceNumber ?? `order ${c.orderId}`} Rs. ${fmt(c.total)}${c.outstanding > 0 ? " unpaid" : ""}`).join(", ")}.`)] : []),
+    note("This statement is not a tax invoice."),
   ];
   return render(content, `Statement ${f.reservationId}`, printedBy);
 }

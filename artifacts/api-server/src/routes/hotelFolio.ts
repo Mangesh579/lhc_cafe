@@ -4,7 +4,7 @@
 import { Router } from "express";
 import type { Response } from "express";
 import { db, hotelChargeItemsTable, hotelFolioLinesTable, hotelPaymentsTable, hotelInvoicesTable, hotelCreditNotesTable, hotelCreditNoteLinesTable, hotelInvoiceLinesTable,
-  hotelChannelsTable, HOTEL_PAY_MODES } from "@workspace/db";
+  hotelChannelsTable, hotelReservationsTable, HOTEL_PAY_MODES } from "@workspace/db";
 import { eq, asc } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { nepalDay } from "../lib/ledgerData";
@@ -12,7 +12,7 @@ import { nextVoucherNumber } from "../lib/fiscal";
 import { HotelError, uniqueViolation, resEvent } from "../lib/hotel";
 import { folioOf, issueInvoice, invoiceView, prefetchInvoiceRate, createCreditNote, logPrint, lockRes, sulimha, r2, fmt, PLATFORM_MODES } from "../lib/hotelFolio";
 import { owedLines, paymentState, refuseVoidOfSettled } from "../lib/hotelSettle";
-import { invoicePdf, creditNotePdf, receiptPdf, statementPdf } from "../lib/hotelDocs";
+import { invoicePdf, creditNotePdf, receiptPdf, statementPdf, type InvoicePay } from "../lib/hotelDocs";
 
 const router = Router();
 const MONEY = ["admin", "supervisor", "reception", "accountant"];   // the folio, charges, deposits, payments, invoices, the first print
@@ -193,6 +193,24 @@ router.post("/hotel/payments/:id/void", authenticate, async (req: AuthRequest, r
   }));
 });
 
+// What the invoice print shows under its total (owner, 2026-12-07): the booking's payments applied to its open invoices oldest
+// first; of what is covered, the part a platform or payer still owes is "Owed by X"; the rest is "Paid".
+async function invoicePay(tx: any, inv: any): Promise<InvoicePay> {
+  const f = await folioOf(tx, inv.reservationId, { today: today() });
+  const [r] = await tx.select({ adults: hotelReservationsTable.adults, children: hotelReservationsTable.children }).from(hotelReservationsTable).where(eq(hotelReservationsTable.id, inv.reservationId));
+  let pool = Math.max(0, f.paid), covered = 0;
+  for (const i of [...f.invoices].sort((a: any, b: any) => a.id - b.id)) {
+    const take = Math.min(Math.max(0, i.open), pool);
+    pool = r2(pool - take);
+    if (i.id === inv.id) { covered = take; break; }
+  }
+  let left = covered;
+  const owedBy = (await owedLines(tx, today(), [inv.reservationId])).filter(o => o.owed > 0.005).map(o => { const owed = Math.min(o.owed, left); left = r2(left - owed); return { payerName: o.payerName, owed }; });
+  const owedHere = r2(owedBy.reduce((t, o) => t + o.owed, 0));
+  const guests = r ? `${r.adults} adult${r.adults === 1 ? "" : "s"}${r.children ? `, ${r.children} child${r.children === 1 ? "" : "ren"}` : ""}` : null;
+  return { paid: r2(covered - owedHere), owedBy, balance: r2(Math.max(0, inv.open) - covered), guests };
+}
+
 // ── invoices and credit notes ──
 router.post("/hotel/reservations/:id/invoice", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => {
@@ -232,7 +250,7 @@ router.post("/hotel/invoices/:id/print", authenticate, async (req: AuthRequest, 
       if (!inv) throw new HotelError(404, "Invoice not found.");
       const copyNo = await logPrint(tx, "invoice", id, roleOf(req), userOf(req), clean(req.body?.reason, 300));
       const view = await invoiceView(tx, id);
-      return { pdf: await invoicePdf(view, copyNo, userOf(req)), name: view.invoiceNo };
+      return { pdf: await invoicePdf(view, copyNo, userOf(req), await invoicePay(tx, view)), name: view.invoiceNo };
     });
   });
 });

@@ -3751,6 +3751,13 @@ Owner, 2026-12-07 (047 approved with S3100 Drawings and chart change requests; t
 - Changed: the code default (routes/hotel.ts, lib/db/src/schema/stays.ts), comments (lib/sulimhaBooks.ts, schema/ledger.ts), CLAUDE.md, docs/specs/step10-hotel.md (5.4, the decisions table, 5.3's opening row, 7's columns), docs/specs/sulimha-chart.md, the IRD pack's schema overview, hotel1.test.ts. GO-LIVE's "Poush ends 2027-01-14" is LHC's month close and was already right.
 - The stored setting and the column default move to 2027-01-15 in migration 048 (slice 3, waiting for the owner's approval); migrations 032 and 046 are not edited (032 has run; 046 was approved as written). Until 048 runs, Hotel > Settings > Books start can be set by hand while Sulimha's book is empty.
 - Tests run: hotel1.test.ts and sulimhaBooks.test.ts (43 passed).
+
+## 2026-12-07 (bd): Sulimha's invoice, credit note, receipt and statement PDFs redesigned (no migration)
+Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VAT rules and BS/AD dates.
+- A header band (Sulimha's name, address and PAN left; title, number, date and the COPY label right); two equal boxes side by side (Billed to / Stay; Credited to / Against; Received from / For; Guest / Stay), each line "Label value" so a long value wraps under itself; the items table with 6pt padding and light rules, its heading repeated on a new page; room nights in a row at the same rate are one line with their dates and nightly rate; the totals box on the right (Taxable amount, VAT 13%, Total on a heavier rule; then Less credit notes, Paid, Owed by <platform or payer>, Balance due); "In words" on its own line; 8pt notes; the signature 40pt below.
+- The invoice print shows the booking's payments applied to its open invoices oldest first, and the part a platform or payer still owes (lib/hotelSettle owedLines) as "Owed by X".
+- Files: api lib/hotelDocs.ts, routes/hotelFolio.ts (invoicePay). Test hotelDocs.test.ts (night grouping; long names, a 12-line and a 40-line invoice, USD, credit-noted with COPY, credit note, receipt, statement); the PDFs were rendered to PNG and checked by eye, and two real invoices were printed from the production copy.
+
 ## 2026-12-07 (rh1): Rehearsal 1 (GO-LIVE part 3, steps 1 to 9) and its fixes (branch rehearsal1-fixes, from main)
 - Run by Claude as the accountant on a local copy of production (prod_at_033 + 034-044 from main; ledger start 2026-11-17), with 20 café days generated through the real API with its clock set to each day (the dump has no trading after August). Report, SQL and CSVs: docs/golive/rehearsal-1/.
 - Steps 1 to 9 pass after one blocker. The independent checks (journal and source tables against screens and exports) found no difference.
