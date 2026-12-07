@@ -154,14 +154,15 @@ describe("slice 3: Sulimha's book mirrors LHC's entries on what Sulimha owes LHC
     const s11 = await q(`SELECT md5(string_agg(e.entry_no || l.account_code || l.debit || l.credit, ',' ORDER BY e.id, l.id)) AS f FROM journal_entries e JOIN journal_lines l ON l.entry_id = e.id WHERE e.book = 'sulimha' AND e.entry_date = '2027-01-11'`);
     expect((await api("acct", "GET", "/gl/days")).body.days.find((d: any) => d.day === "2027-01-11").locked).toBe(true);
     await ok("admin", "POST", "/gl/days/2027-01-11/reopen", { reason: "the café bill paid on Sulimha's machine was a mistake" });
-    await ok("admin", "PATCH", `/orders/${ids.card11}/cancel`, { reason: "charged on the wrong bill" });
+    // G1: nothing was taken on Sulimha's HBL machine today, so the guest is refunded by LHC's bank; Sulimha's machine still holds the 400
+    await ok("admin", "PATCH", `/orders/${ids.card11}/cancel`, { reason: "charged on the wrong bill", refundMethod: "bank", refundBank: "nabil" });
     await at("2027-01-17", "03:00");
     await postLhc("2027-01-16");    // LHC's reversal of the café bill lands on 16 Jan
     await postSulimha("2027-01-16"); // and its mirror on Sulimha's 16 Jan
     const m = (await q(`SELECT e.entry_date::text AS d, string_agg(l.account_code || ':' || (l.debit - l.credit), ' ' ORDER BY l.account_code) AS ls FROM journal_entries e JOIN journal_lines l ON l.entry_id = e.id
       WHERE e.book = 'sulimha' AND e.source_type = 'lhc_entry' AND e.entry_date = '2027-01-16' GROUP BY e.id`)).map((r: any) => `${r.d} ${r.ls}`);
-    expect(m).toEqual(["2027-01-16 S1260:-400.00 S2410:400.00"]);
-    expect(await checkOf("2027-01-16")).toMatchObject({ ledger: 1600, operational: 1600, agrees: true });
+    expect(m.sort()).toEqual(["2027-01-16 S1260:-400.00 S2410:400.00", "2027-01-16 S1260:400.00 S2410:-400.00"].sort()); // the reversal, and the bank refund (still owed)
+    expect(await checkOf("2027-01-16")).toMatchObject({ ledger: 2000, operational: 2000, agrees: true });
     expect(await q(`SELECT md5(string_agg(e.entry_no || l.account_code || l.debit || l.credit, ',' ORDER BY e.id, l.id)) AS f FROM journal_entries e JOIN journal_lines l ON l.entry_id = e.id WHERE e.book = 'sulimha' AND e.entry_date = '2027-01-11'`)).toEqual(s11); // Sulimha's locked 11 Jan is untouched
   });
 
@@ -177,14 +178,14 @@ describe("slice 3: Sulimha's book mirrors LHC's entries on what Sulimha owes LHC
     const rv = (await ok("acct", "GET", "/hotel/books/days/2027-01-17"));
     expect(rv.problems.map((p: any) => p.message).join(" ")).toMatch(/cannot be mirrored: an LHC journal the accountant made by hand\. Post a matching Sulimha journal linked to it/);
     await postSulimha("2027-01-17"); // it can post (acknowledged); the warning stays
-    expect((await checkOf("2027-01-17"))).toMatchObject({ ledger: 1600, operational: 2100, agrees: false });
+    expect((await checkOf("2027-01-17"))).toMatchObject({ ledger: 2000, operational: 2500, agrees: false }); // G1: the 400 refunded by bank in (1) is still owed
     expect((await ok("acct", "GET", "/hotel/books/days")).lhcUnmirrored).toHaveLength(1);
     expect((await api("rec", "POST", `/hotel/books/lhc-links/${lhcId}/journal`, {})).status).toBe(403);
     await ok("acct", "POST", `/hotel/books/lhc-links/${lhcId}/journal`, { date: "2027-01-18", narration: "late breakfast charge", lines: [{ accountCode: "S5100", debit: 500 }, { accountCode: "S2400", credit: 500 }] });
     expect((await api("acct", "POST", `/hotel/books/lhc-links/${lhcId}/journal`, { date: "2027-01-18", lines: [{ accountCode: "S5100", debit: 1 }, { accountCode: "S2400", credit: 1 }] })).status).toBe(409);
     days = (await ok("acct", "GET", "/hotel/books/days")).lhcUnmirrored;
     expect(days).toEqual([]);
-    expect(await checkOf("2027-01-18")).toMatchObject({ ledger: 2100, operational: 2100, agrees: true });
+    expect(await checkOf("2027-01-18")).toMatchObject({ ledger: 2500, operational: 2500, agrees: true });
   });
 
   it("(3) no screen, export or total adds the two books: Sulimha's statements are Sulimha's only; LHC's are LHC's only; one LHC figure on Sulimha's side", async () => {
@@ -269,5 +270,27 @@ describe("reports piece: Sulimha's exports under Sulimha's header; the device se
     // the voucher's figures: the café part shown apart, owed to LHC
     const { deviceSettlementPdf } = await import("../lib/hotelDocs");
     expect((await deviceSettlementPdf((await q(`SELECT * FROM hotel_device_settlements WHERE id = ${s.id}`))[0], 300, { name: "Sulimha Durbar", address: "Patan", pan: "108826304" }, 1, "admin")).subarray(0, 4).toString()).toBe("%PDF");
+  });
+});
+
+
+describe("G1 on Sulimha's machines: a café bill credited on the machine nets Sulimha's device settlement and mirrors back", () => {
+  it("21 Jan: Rs 500 on Sulimha's Nabil POS, Rs 100 credited on the machine; the device settles 400; both books agree", async () => {
+    await at("2027-01-21", "04:00");
+    const bill = await cafe("t1", [[ids.latte, 5]], [{ mode: "card_sulimha_nabil", amount: 500 }]);
+    await ok("admin", "POST", `/orders/${bill}/corrections`, { correctionType: "credit", amount: 100, reason: "one latte cold", refundMethod: "machine" });
+    await at("2027-01-22", "03:00");
+    const list = await ok("acct", "GET", "/hotel/device-settlements?from=2027-01-21&to=2027-01-21");
+    expect(list.toSettle).toContainEqual({ device: "nabil_pos", salesDay: "2027-01-21", gross: 400 }); // the refund nets the batch
+    await ok("acct", "POST", "/hotel/device-settlements", { device: "nabil_pos", salesDay: "2027-01-21", fee: 11, bank: "nabil", receivedDay: "2027-01-22" });
+    await postLhc("2027-01-21");
+    await postSulimha("2027-01-21");
+    const m = (await q(`SELECT string_agg(l.account_code || ':' || (l.debit - l.credit), ' ' ORDER BY l.account_code) AS ls FROM journal_entries e JOIN journal_lines l ON l.entry_id = e.id
+      WHERE e.book = 'sulimha' AND e.source_type = 'lhc_entry' AND e.entry_date = '2027-01-21' GROUP BY e.id ORDER BY e.id`)).map((r: any) => r.ls);
+    expect(m).toEqual(["S1250:500.00 S2410:-500.00", "S1250:-100.00 S2410:100.00"]); // takings, then the credit given back on the machine
+    const { checksAt } = await import("../lib/sulimhaBooks");
+    const checks = await checksAt(ctx.db, "2027-01-21");
+    expect(checks.find((c: any) => c.code === "S2400+S2410")).toMatchObject({ agrees: true });
+    expect(checks.find((c: any) => c.code === "S1250")).toMatchObject({ agrees: true });
   });
 });
