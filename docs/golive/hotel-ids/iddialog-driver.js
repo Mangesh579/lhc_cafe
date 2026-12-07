@@ -18,7 +18,7 @@ const log = (...a) => console.log(a.map(x => typeof x === "string" ? x : JSON.st
   const b = await chromium.launch({ executablePath: path.join(process.env.LOCALAPPDATA, "ms-playwright/chromium-1234/chrome-win64/chrome.exe") });
   const p = await b.newPage({ viewport: { width: 1280, height: 900 } });
   const errors = []; p.on("pageerror", e => errors.push(e.message)); p.on("console", m => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
-  await p.goto(WEB + "/login"); await p.fill('input[placeholder="Enter your username"]', "qa_reception"); await p.fill('input[placeholder="Enter your password"]', "Password#1");
+  await p.goto(WEB + "/login"); await p.fill('input[placeholder="Enter your username"]', "qa_reception"); await p.fill('input[placeholder="Enter your password"]', process.env.QA_PASSWORD ?? "");
   await p.click('button[type="submit"]'); await p.waitForURL(u => !u.pathname.startsWith("/login"), { timeout: 15000 });
   // 1. Today tab
   await p.goto(WEB + "/hotel"); await p.waitForTimeout(2000);
