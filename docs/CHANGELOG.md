@@ -3732,3 +3732,10 @@ Owner, 2026-12-06. Branch hotel-platform-pay.
 - **D3 (owner):** the period Trial Balance shows the opening entry (kind opening) in the Opening columns, not as movement; closings and balance unchanged (lib/reports/books.ts trialBalancePeriod; the Excel and PDF follow). Tests: reports4a.test.ts (new, red without the change; the Day Book total now equals movement plus the opening entry).
 - **GO-LIVE:** the opening is confirmed on Dec 16 before the first bill, with Fill from the app or typed figures; after the first sale only typed figures as at 2026-12-15; the accountant's final figures by Dec 15; the owner (admin) confirms, not the accountant (GO-LIVE.md, golive/opening-balances.md, golive/training-accountant.md).
 - No migration. Nothing run on the server.
+
+## 2026-12-07 (rh1b-b): Rehearsal 1B and its fixes (branch main-1b)
+- Rehearsal 1B on a fresh copy (rehearsal 1's 20 days): Mangsir and Poush payroll, school fees (instalments, a sponsor's receipt with TDS, a withdrawal credit note, a refund), VAT switched on (abbreviated and full tax invoices, a credit note, a VAT bill, the VAT return filed), TDS deposits, emails captured, two users at once, every PDF and print rendered and looked at. Report and evidence: docs/golive/rehearsal-1b/.
+- **B2 (blocker, fixed):** two KOTs on one open bill at the same moment lost one amount (a Rs 1,200 bill showed Rs 800) and repeated KOT numbers. routes/orders.ts and routes/public.ts: a table's KOTs go one at a time (pg_advisory_xact_lock on the table, the open bill FOR UPDATE), the total is raised in SQL, the items are written in the same transaction. Proven on PostgreSQL (PGlite cannot show the race; d1Refunds.test.ts keeps the behaviour).
+- **F6 (fixed):** two first orders on a table at once made two bills (the same lock). **F7 (fixed):** the same day posted twice at once answered 500; now 409 (lib/glPosting.ts). **F8 (fixed):** a document number split across two lines in a narrow PDF column (lib/reportExport.ts: one word with digits never wraps).
+- For the owner: D5, the USD line on a rupee guest's hotel invoice.
+- No migration. Nothing run on the server.

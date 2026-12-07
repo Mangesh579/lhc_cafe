@@ -102,6 +102,9 @@ export async function toPdf(doc: ReportDoc, by: { user: string; at: Date }, opts
         }
         if (r.style === "heading" && c.type === "date") text = "";
         const cell: any = { text, bold, alignment: c.type === "money" || c.type === "pct" ? "right" : "left" };
+        // rehearsal 1B: a document number (SD-RC-2083/84-00001, ER-VAT-601) was split across two lines in a narrow column;
+        // one word with digits stays on one line, and the wide text columns give up the room instead
+        if (c.type === "text" && /\d/.test(text) && !/\s/.test(text) && text.length <= 26) cell.noWrap = true;
         if (c.toned && r.tone) cell.fillColor = r.tone === "good" ? "#dcfce7" : "#fee2e2";
         if (r.style === "heading") cell.fillColor = "#f8fafc";
         if (r.style === "total") cell.border = [false, true, false, false];

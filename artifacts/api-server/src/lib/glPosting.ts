@@ -584,6 +584,10 @@ export async function postDay(day: string, note: string | null, user: string) {
       if (l.draft) await postEntry(tx, { entryDate: day, voucherType: l.draft.voucherType, narration: `${l.draft.narration} (${l.action === "repost" ? "corrected" : "late"}: ${l.reason})`, kind: "post", sourceType: l.draft.sourceType, sourceId: l.draft.sourceId, sourceRef: l.draft.sourceRef, lines: l.draft.lines, user });
     }
     for (const e of r.entries as Draft[]) await postEntry(tx, { entryDate: day, voucherType: e.voucherType, narration: e.narration, kind: "post", sourceType: e.sourceType, sourceId: e.sourceId, sourceRef: e.sourceRef, lines: e.lines, user });
+  }).catch((e: any) => {
+    // rehearsal 1B: two people posting the same day at once; the key stopped the second (nothing doubled) but it answered 500
+    if (String(e?.cause?.code ?? e?.code) === "23505" && /posting_days_pkey/.test(String(e?.cause?.constraint ?? e?.constraint ?? e?.cause?.message ?? e?.message))) throw new LedgerError(409, `${day} was posted a moment ago by someone else. Refresh the list.`);
+    throw e;
   });
   return { day, entries: count };
 }

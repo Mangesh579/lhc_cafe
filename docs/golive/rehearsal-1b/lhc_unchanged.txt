@@ -1,0 +1,8 @@
+D3 and the other changes, against the 23 LHC views (as in H2b slice 1's proof), on the rehearsal-1 copy (every day posted,
+Mangsir closed), the same app clock (2026-12-20), main 82ae42f (before) and main-1b (after):
+  21 views identical byte for byte.
+  /reports/audit-trail: 407 lines each once the snapshot's own logins are left out (each run logs in): identical.
+  /reports/trial-balance?from=2026-11-17&to=2026-12-15 (the period form): only openingDr, openingCr, periodDr, periodCr
+    changed (the opening entry moved from the movement to the Opening columns, D3).
+    Totals before: opening 0 / 0, period 27,07,444.40 / 27,07,444.40, closing 23,00,030 / 23,00,030
+    Totals after:  opening 20,48,350 / 20,48,350, period 6,59,094.40 / 6,59,094.40, closing 23,00,030 / 23,00,030 (unchanged)

@@ -149,3 +149,22 @@ describe("D1: a refund of a paid cash bill says where it came from, and the draw
     void closeMonth;
   });
 });
+
+// Rehearsal 1B (blocker): two KOTs on one table at the same moment lost one amount (the bill showed Rs 800 for Rs 1,200 of
+// items) and repeated KOT numbers. PGlite (one connection) cannot reproduce that race: this test keeps the behaviour (every
+// amount counts, every KOT is new); the race itself is proven on PostgreSQL (docs/golive/rehearsal-1b: before and after).
+describe("KOTs on one table at the same moment", () => {
+  it("five pairs of simultaneous KOTs on an open bill: its total equals its items, and the KOT numbers are 1 to 11", async () => {
+    setNow("2027-01-21", "04:00");
+    const first = (await api("staff", "POST", "/orders", { tableId: ids.t1, items: [{ menuItemId: ids.latte, quantity: 1 }] })).body;
+    for (let i = 0; i < 5; i++) {
+      const pair = await Promise.all([1, 2].map(q => api(q === 1 ? "staff" : "supervisor", "POST", "/orders", { tableId: ids.t1, items: [{ menuItemId: ids.latte, quantity: q }] })));
+      for (const r of pair) { expect(r.status).toBe(201); expect(r.body.id).toBe(first.id); }
+    }
+    const row = (await ctx.client.query(`SELECT o.total_amount AS total, (SELECT SUM(subtotal) FROM order_items i WHERE i.order_id = o.id) AS items,
+      (SELECT array_agg(DISTINCT kot_number ORDER BY kot_number) FROM order_items i WHERE i.order_id = o.id) AS kots FROM orders o WHERE o.id = ${first.id}`)).rows[0] as any;
+    expect(Number(row.items)).toBe(1600); // 1 + 5 x (1 + 2) lattes at Rs 100
+    expect(Number(row.total)).toBe(1600);
+    expect(row.kots).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  });
+});

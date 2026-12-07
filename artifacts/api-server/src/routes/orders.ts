@@ -327,48 +327,55 @@ router.post("/orders", authenticate, async (req, res): Promise<void> => {
 
   // ── One bill per table visit: join the table's open unpaid bill as a new KOT ──
   // (Monthly-account bills were retired on 2026-11-24: a customer's pays_monthly flag no longer changes where an order goes.)
-  let openBill: typeof ordersTable.$inferSelect | undefined;
-  if (tableId && !isNc && !backdatedAt) {
-    [openBill] = await db.select().from(ordersTable)
-      .where(and(eq(ordersTable.tableId, tableId), eq(ordersTable.paymentStatus, "pending"), eq(ordersTable.isNc, false), eq(ordersTable.accountBill, false), sql`${ordersTable.orderStatus} <> 'cancelled'`))
-      .orderBy(desc(ordersTable.createdAt)).limit(1);
-  }
-  let kotNo = 1;
-  if (openBill) {
-    const [m] = await db.select({ maxKot: sql<number>`COALESCE(MAX(${orderItemsTable.kotNumber}), 0)` }).from(orderItemsTable).where(eq(orderItemsTable.orderId, openBill.id));
-    const [c] = await db.select({ maxKot: sql<number>`COALESCE(MAX(${orderKotCancellationsTable.kotNumber}), 0)` }).from(orderKotCancellationsTable).where(eq(orderKotCancellationsTable.orderId, openBill.id));
-    kotNo = Math.max(Number(m?.maxKot ?? 0), Number(c?.maxKot ?? 0)) + 1;
-  }
+  // Rehearsal 1B (blocker): two KOTs on one table at the same moment both read the bill's old total, so one amount was lost
+  // (a Rs 1,200 bill showed Rs 800) and KOT numbers repeated. A table's KOTs now go one at a time (lock on the table, the
+  // open bill locked against a payment), the total is raised in SQL, and the items are written in the same transaction.
+  const costs: Record<string, unknown>[] = [];
+  for (const item of resolvedItems) costs.push(await itemCostFields(item.menuItemId)); // read before the transaction
+  const { order, openBill, kotNo } = await db.transaction(async (tx) => {
+    let openBill: typeof ordersTable.$inferSelect | undefined;
+    if (tableId && !isNc && !backdatedAt) {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('table-bill'), ${Number(tableId)})`);
+      [openBill] = await tx.select().from(ordersTable)
+        .where(and(eq(ordersTable.tableId, tableId), eq(ordersTable.paymentStatus, "pending"), eq(ordersTable.isNc, false), eq(ordersTable.accountBill, false), sql`${ordersTable.orderStatus} <> 'cancelled'`))
+        .orderBy(desc(ordersTable.createdAt)).limit(1).for("update");
+    }
+    let kotNo = 1;
+    if (openBill) {
+      const [m] = await tx.select({ maxKot: sql<number>`COALESCE(MAX(${orderItemsTable.kotNumber}), 0)` }).from(orderItemsTable).where(eq(orderItemsTable.orderId, openBill.id));
+      const [c] = await tx.select({ maxKot: sql<number>`COALESCE(MAX(${orderKotCancellationsTable.kotNumber}), 0)` }).from(orderKotCancellationsTable).where(eq(orderKotCancellationsTable.orderId, openBill.id));
+      kotNo = Math.max(Number(m?.maxKot ?? 0), Number(c?.maxKot ?? 0)) + 1;
+    }
 
-  const [order] = openBill ? await db.update(ordersTable).set({
-    totalAmount: String(parseFloat(String(openBill.totalAmount)) + finalTotal),
-    discountAmount: String(parseFloat(String(openBill.discountAmount ?? 0)) + discountValue),
-    notes: [openBill.notes, notes].filter(Boolean).join(" | ") || null,
-    orderStatus: "pending",
-    loyaltyCustomerId: openBill.loyaltyCustomerId ?? loyaltyCustomerId ?? null,
-    ...(backdatedAt ? { orderStatus: openBill.orderStatus } : {}),
-    ...(backdatedAt && new Date(backdatedAt) < new Date(openBill.createdAt) ? { createdAt: new Date(backdatedAt) } : {}),
-  }).where(eq(ordersTable.id, openBill.id)).returning() : await db.insert(ordersTable).values({
-    tableId: tableId ?? null,
-    totalAmount: isNc ? String(Math.round(ncCostTotal * 100) / 100) : String(finalTotal),
-    accountBill: false,
-    paymentMethod: isNc ? "nc" : (paymentMethod ?? "cash"),
-    paymentStatus: isNc ? "paid" : "pending",
-    orderStatus: "pending",
-    loyaltyCustomerId: loyaltyCustomerId ?? null,
-    notes: notes ?? null,
-    discountAmount: String(discountValue),
-    createdBy: (req as any).user?.username ?? null,
-    backdatedAt: backdatedAt ? new Date(backdatedAt) : null,
-    isNc: !!isNc,
-    ncPersonName: isNc ? ncPersonName.trim() : null,
-    ncReason: isNc ? (ncReason?.trim() || null) : null,
-    invoiceNumber: ncInvoiceNumber ?? null,
-  }).returning();
+    const [order] = openBill ? await tx.update(ordersTable).set({
+      totalAmount: sql`${ordersTable.totalAmount} + ${String(finalTotal)}::numeric`,
+      discountAmount: sql`COALESCE(${ordersTable.discountAmount}, 0) + ${String(discountValue)}::numeric`,
+      notes: [openBill.notes, notes].filter(Boolean).join(" | ") || null,
+      orderStatus: "pending",
+      loyaltyCustomerId: openBill.loyaltyCustomerId ?? loyaltyCustomerId ?? null,
+    }).where(eq(ordersTable.id, openBill.id)).returning() : await tx.insert(ordersTable).values({
+      tableId: tableId ?? null,
+      totalAmount: isNc ? String(Math.round(ncCostTotal * 100) / 100) : String(finalTotal),
+      accountBill: false,
+      paymentMethod: isNc ? "nc" : (paymentMethod ?? "cash"),
+      paymentStatus: isNc ? "paid" : "pending",
+      orderStatus: "pending",
+      loyaltyCustomerId: loyaltyCustomerId ?? null,
+      notes: notes ?? null,
+      discountAmount: String(discountValue),
+      createdBy: (req as any).user?.username ?? null,
+      backdatedAt: backdatedAt ? new Date(backdatedAt) : null,
+      isNc: !!isNc,
+      ncPersonName: isNc ? ncPersonName.trim() : null,
+      ncReason: isNc ? (ncReason?.trim() || null) : null,
+      invoiceNumber: ncInvoiceNumber ?? null,
+    }).returning();
 
-  for (const item of resolvedItems) {
-    await db.insert(orderItemsTable).values({ orderId: order.id, menuItemId: item.menuItemId, quantity: item.quantity, unitPrice: String(item.unitPrice), subtotal: String(item.subtotal), notes: item.notes ?? null, kotNumber: kotNo, kotAt: backdatedAt ? new Date(backdatedAt) : new Date(), kotNote: notes ?? null, kotBy: (req as any).user?.username ?? null, kotTable: null, ...(await itemCostFields(item.menuItemId)) });
-  }
+    for (const [i, item] of resolvedItems.entries()) {
+      await tx.insert(orderItemsTable).values({ orderId: order.id, menuItemId: item.menuItemId, quantity: item.quantity, unitPrice: String(item.unitPrice), subtotal: String(item.subtotal), notes: item.notes ?? null, kotNumber: kotNo, kotAt: backdatedAt ? new Date(backdatedAt) : new Date(), kotNote: notes ?? null, kotBy: (req as any).user?.username ?? null, kotTable: null, ...costs[i] });
+    }
+    return { order, openBill, kotNo };
+  });
 
   for (const item of resolvedItems) {
     const recipes = await expandRecipeLines(item.menuItemId);
