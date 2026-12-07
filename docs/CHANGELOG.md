@@ -3814,3 +3814,8 @@ Owner, 2026-12-07 (047 approved with S3100 Drawings and chart change requests; t
 - Rehearsal 1D (docs/golive/rehearsal-1d/): main alone and main + hotel-h2b on two fresh copies of production, the same LHC steps of rehearsals 1, 1B and 1C and Sulimha's week; 80 of 81 LHC views identical, the Audit trail has three rows without amounts (two written by 045, Sulimha's chart approval). Independent SQL for both books agrees. Every new PDF rendered and read. No blocker. Findings R1 to R4 in the report.
 - docs/golive/rehearsal-1d/SERVER-PLAN.md: why the old code cannot run on 046's schema (with evidence), the backup, pre-flight, 045 to 049 in order, post-checks, deploy, the restore-and-swap; dry-run on a fresh copy.
 - Migrations 045 to 049: none run on the server.
+
+## 2026-12-07 (bm): release review fix: the double-post guard recognises 046's key name (branch hotel-h2b)
+- lib/glPosting.ts postedTwice(): the same LHC day posted twice at once answered 500 after migration 046, because the guard looked for the key name posting_days_pkey and 046 renamed it posting_days_book_day_pkey. Both names are recognised now (409 "was posted a moment ago by someone else").
+- Grep of every check that reads a constraint or index name: only this one depended on a name 046 to 049 change (taxes.ts reads tax_payments_vat_month_key, which none of them touch; the others match the error code only; the one ON CONFLICT target on a re-keyed table, ledger_settings.id, is still its key). Sulimha's posting takes an advisory lock and re-checks inside it (a clean 400).
+- Test: postedTwice.test.ts raises the real duplicate-key error with the key before 046 and after it, red with the old guard. The race itself on real PostgreSQL: docs/golive/release-dec9/.
