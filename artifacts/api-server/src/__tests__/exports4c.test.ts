@@ -211,6 +211,10 @@ describe("Excel: the same numbers as the screen, as numbers", () => {
       n++;
     }
     expect(n).toBeGreaterThan(20);
+    // rehearsal 1C: a long label wraps (it was cut off by the next column when printed), its figures start on its first line
+    const longRows: any[] = []; ws.eachRow(r => { const v = r.getCell(1).value; if (r.number > t.headerRow && typeof v === "string" && v.length > (ws.getColumn(1).width ?? 18) && r.getCell(cur).value != null) longRows.push(r); });
+    expect(longRows.length).toBeGreaterThan(0);
+    for (const r of longRows) { expect(r.getCell(1).alignment?.wrapText, String(r.getCell(1).value)).toBe(true); expect(r.getCell(cur).alignment?.vertical).toBe("top"); }
     // 2,24,750 in the 4b worked ledger, plus Ram's 700 invoice of 22 Dec in this file
     expect(findRow(ws, t.headerRow, "Total assets")!.getCell(cur).value).toBe(225450);
   });

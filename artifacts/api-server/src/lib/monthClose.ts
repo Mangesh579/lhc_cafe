@@ -57,6 +57,14 @@ export async function reviewMonth(year: number, month: number) {
   if (closed) blockers.push(`${r.label} is already closed (by ${closed.closedBy}).`);
   if (r.toDay < settings.startDate) blockers.push(`${r.label} is before the ledger start (${bsLabel(settings.startDate)}).`);
   if (r.toDay >= today) blockers.push(`${r.label} has not ended yet: it ends on ${r.toDay}.`);
+  // D6 (owner, 2026-12-07): months close in order; every earlier month since the ledger start must be closed first
+  if (!closed && r.toDay >= settings.startDate) {
+    const done = new Set((await db.select({ y: periodClosesTable.bsYear, m: periodClosesTable.bsMonth }).from(periodClosesTable).where(and(eq(periodClosesTable.book, LHC), eq(periodClosesTable.status, "closed")))).map(c => c.y * 100 + c.m));
+    const open: string[] = [];
+    for (let { year: y, month: m } = bsYearMonthOf(settings.startDate); y * 100 + m < year * 100 + month; m === 12 ? (y++, m = 1) : m++)
+      if (!done.has(y * 100 + m)) open.push(bsMonthRange(y, m).label);
+    if (open.length) blockers.push(`Close ${open[0]} first: months close in order${open.length > 1 ? ` (${open.length} earlier months are still open: ${open.slice(0, 4).join(", ")}${open.length > 4 ? "…" : ""})` : ""}.`);
+  }
   const from = r.fromDay < settings.startDate ? settings.startDate : r.fromDay;
   const notPosted: string[] = [], notLocked: string[] = [];
   for (let d = from; d <= r.toDay && d < today; d = addDays(d, 1)) {

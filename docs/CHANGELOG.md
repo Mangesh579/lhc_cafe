@@ -3789,3 +3789,21 @@ Owner, 2026-12-07 (047 approved with S3100 Drawings and chart change requests; t
 - The "to settle" list and the settlement's takings include café bills paid on Sulimha's card machines from Sulimha's books start (slice 3: LHC's money, owed through S2410); the voucher shows that part apart.
 - Tests: sulimhaMirror.test.ts gains two (exports: header, PAN, the screen's figures, no book column, no LHC header, hotel_books only; the device settlement: café takings listed, SD-DS- numbering, print and reprint rules), both red with the header or the numbering removed. Access baseline (one new route) and page map regenerated.
 - Tables touched: hotel_device_settlements (settlement_no now filled), hotel_print_log. Migrations: none new; 045 to 048 not run on the server.
+
+## 2026-12-07 (rh1c): D5 and Rehearsal 1C (branch main-1c)
+- **D5 (owner):** the hotel invoice prints "For information: US$" only for a booking priced in US dollars (lib/hotelFolio.ts stores no rate for a rupee booking; lib/hotelDocs.ts hides it on older ones). Test: hotelUsdLine.test.ts.
+- Rehearsal 1C on a copy of 1B's end: card and QR refunds, payroll with an advance, a fine and overtime, a VAT credit carried over three months, iCal emails, Excel under English (India). Report and evidence: docs/golive/rehearsal-1c/.
+- **B3 (blocker once VAT is on, fixed):** a paid VAT bill cancelled from Orders stayed in the VAT sales book while the ledger reversed it, so the month could not close or file its return. lib/reports/vatReturn.ts: such a cancel is nil in its month and negative in a later one; a D1 part refund is a negative line with its VAT share; routes/orders.ts stamps the cancel's correction with the app's clock. Test: d1Refunds.test.ts.
+- **F11 (fixed):** the day's cash movement check counts a cancelled bill's late reversal with its refund (lib/glPosting.ts). **F10 (fixed):** long labels wrap in the Excel files (lib/reportExport.ts). hotelIcal.test.ts can write its emails to a file (ICAL_MAIL_DUMP).
+- For the owner: G1 (how card and QR refunds are paid back), D6 (months closed out of order).
+- No migration. Nothing run on the server.
+
+## 2026-12-07 (rh1d-a): G1 card and QR refunds, D6 month order, GO-LIVE region line (branch main-1d, from main a5329e3)
+- **G1:** cancelling or crediting a paid bill's card or QR part asks how it went back: on the card machine (or QR), or by bank transfer from Nabil or HBL (Orders: one dialog with the cash question; Credit: one list). New lib/cardRefund.ts and table card_refunds (migration 049, insert-only).
+  - Machine: no entry for a cancel (the sale's reversal credits the machine's receivable); a credit Dr 4900 + its VAT share / Cr the machine's receivable. The refund nets that machine's settlement of the refund day: Settlements shows "refunds to net" and the fee is worked out on the net. Allowed only while today's takings on the machine cover it (a same-day cancel always); otherwise the screen says to refund by bank. Claude's rule, for the owner to confirm.
+  - Bank: a cancel Dr the machine's receivable / Cr the bank (the machine still pays the bill); a credit Dr 4900 + VAT share / Cr the bank.
+  - A bill cancelled with a card refund still counts in its paid day's machine takings (the machine took the money); Settlements, the ledger's unsettled-machine check and the owner's view use one helper (machineCellsBetween). Card credits are negative lines in the VAT sales book ("Card refund #n"). The report drill-down shows a card refund.
+- **D6:** lib/monthClose.ts: a month closes only after every earlier month since the ledger start is closed ("Close Poush 2083 first: months close in order").
+- **GO-LIVE:** the accountant's setup list says the PC region must be English (India), not only the digit grouping.
+- Tests: g1CardRefunds.test.ts (cancel on the machine the same day; machine refund refused beyond today's takings; bank refunds; credits by machine and bank; independent SQL of card_refunds and the bank and receivable balances; settlements net the refunds with the fee on the net; VAT share in the posting and the VAT book; D6 order), red with the netting or the order rule removed.
+- Migration 049_card_refunds.sql: new, NOT run on the server (needs the owner's approval). Tables touched: card_refunds (new); journal entries of source card_refund (voucher CR).

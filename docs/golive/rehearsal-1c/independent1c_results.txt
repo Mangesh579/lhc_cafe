@@ -1,0 +1,72 @@
+A. The books: trial balance difference; unbalanced entries
+ difference 
+------------
+       0.00
+
+ entry_no 
+----------
+
+R1. The refunds on 22 Jan: every entry of the day (the card bill cancelled, the QR bill credited, the split bill cancelled)
+     entry_no     |  kind   | source_type |    source_ref    |                             lines                              
+------------------+---------+-------------+------------------+----------------------------------------------------------------
+ JV-2083/84-00002 | reverse | order       | TI-2083/84-00008 | 1100 Cr 300.00; 1260 Cr 604.00; 4010 Dr 800.00; 2200 Dr 104.00
+ JV-2083/84-00003 | reverse | order       | TI-2083/84-00006 | 1250 Cr 452.00; 4010 Dr 400.00; 2200 Dr 52.00
+ ST-2083/84-00066 | post    | settlement  | NBL-0121         | 1200 Dr 769.25; 7000 Dr 21.75; 1250 Cr 791.00
+ ST-2083/84-00067 | post    | settlement  | HBL-0121         | 1210 Dr 585.88; 7000 Dr 18.12; 1260 Cr 604.00
+ ST-2083/84-00068 | post    | settlement  | QR-0121          | 1200 Dr 678.00; 1270 Cr 678.00
+
+R2. The QR bill's credit: the correction recorded, and what the ledger has for it (4900, 2200, 1270, bank)
+ id | original_order_id | correction_type | amount | refund_movements | reversals 
+----+-------------------+-----------------+--------+------------------+-----------
+ 13 |               757 | credit          | 226.00 |                0 |         0
+
+R3. Machines after the card refund: 1250 / 1260 / 1270 against takings less settlements (cancelled bills out)
+ ledger_1250 | ledger_1260 | ledger_1270 
+-------------+-------------+-------------
+   146038.00 |      416.00 |     1680.00
+
+R4. The drawer and 1100 at the last close
+ last_close | counted  | ledger_1100 
+------------+----------+-------------
+ 2027-03-20 | 18480.00 |    18480.00
+
+P1. Magh payroll: payslips (gross with overtime, TDS, gratuity, advance recovery, fine, net) against its PY entry
+ employee_id |  gross   | ot_amount |  tds   | gratuity | advance_recovery |  fine  |   net    
+-------------+----------+-----------+--------+----------+------------------+--------+----------
+           1 | 25000.00 |      0.00 | 250.00 |  1832.60 |          2000.00 | 300.00 | 22450.00
+           2 | 33200.00 |   1200.00 | 332.00 |  2665.60 |             0.00 |   0.00 | 32868.00
+           3 | 37000.00 |      0.00 | 350.00 |  2915.50 |             0.00 |   0.00 | 36650.00
+
+ account_code |    dr    |    cr    
+--------------+----------+----------
+ 1350         |     0.00 |  2000.00
+ 2250         |     0.00 |   932.00
+ 2300         |     0.00 | 91968.00
+ 2330         |     0.00 |  7413.70
+ 4200         |     0.00 |   300.00
+ 6000         | 58200.00 |     0.00
+ 6010         | 37000.00 |     0.00
+ 6060         |  7413.70 |     0.00
+
+P2. The advance: 5,000 paid, 2,000 recovered = 1350 (staff advances) by employee
+ advanced | recovered | ledger_1350 
+----------+-----------+-------------
+  5000.00 |   2000.00 |     3000.00
+
+V1. The VAT returns: output, input, the credit in and out, paid; 2200 and 1450 after the payments
+    voucher_no    | bs_month | vat_output | vat_input | amount  
+------------------+----------+------------+-----------+---------
+ TX-2083/84-00001 |        9 |    1352.00 |    676.00 |  676.00
+ TX-2083/84-00004 |       10 |     143.00 |  13000.00 |    0.00
+ TX-2083/84-00005 |       11 |       0.00 |      0.00 |    0.00
+ TX-2083/84-00006 |       12 |   15600.00 |      0.00 | 2743.00
+
+ bal_2200 | bal_1450 
+----------+----------
+     0.00 |     0.00
+
+V2. Magh by hand: tax invoices of Magh less those cancelled in Magh, against the 2200 movement of Magh
+ vat_invoiced | vat_cancelled | ledger_2200 
+--------------+---------------+-------------
+       299.00 |        156.00 |      143.00
+

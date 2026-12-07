@@ -124,7 +124,8 @@ async function cafeTakings(ex: any, device: string, day: string) {
   const mode = CAFE_MODE[device];
   if (!mode) return 0;
   const [t] = await rows(ex, sql`SELECT
-      COALESCE((SELECT SUM(p.amount) FROM order_payments p JOIN orders o ON o.id = p.order_id WHERE p.mode = ${mode} AND o.payment_status = 'paid' AND (o.paid_at + interval '345 minutes')::date = ${day}::date), 0)
+      COALESCE((SELECT SUM(p.amount) FROM order_payments p JOIN orders o ON o.id = p.order_id WHERE p.mode = ${mode} AND (o.payment_status = 'paid' OR (o.payment_status = 'cancelled' AND EXISTS (SELECT 1 FROM card_refunds c WHERE c.order_id = o.id AND c.kind = 'cancel'))) AND (o.paid_at + interval '345 minutes')::date = ${day}::date), 0)
+    - COALESCE((SELECT SUM(c.amount) FROM card_refunds c WHERE c.mode = ${mode} AND c.method = 'machine' AND c.day = ${day}), 0) -- G1: refunds to net
     + COALESCE((SELECT SUM(r.amount) FROM customer_receipts r WHERE r.mode = ${mode} AND r.status = 'active' AND r.receipt_date = ${day}), 0) AS n
     WHERE ${day}::date >= (SELECT start_date FROM ledger_settings WHERE book = ${SULIMHA})`);
   return r2(Number(t?.n ?? 0));
@@ -143,9 +144,11 @@ router.get("/hotel/device-settlements", authenticate, async (req: AuthRequest, r
         SELECT mode AS device, day, CASE WHEN kind = 'refund' THEN -amount ELSE amount END AS n FROM hotel_payments
           WHERE mode IN ('nabil_pos','hbl_pos','nabil_qr','hbl_qr') AND status = 'active' AND kind IN ('deposit','payment','refund')
         UNION ALL SELECT CASE p.mode WHEN 'card_sulimha_nabil' THEN 'nabil_pos' ELSE 'hbl_pos' END, (o.paid_at + interval '345 minutes')::date, p.amount
-          FROM order_payments p JOIN orders o ON o.id = p.order_id WHERE p.mode IN ('card_sulimha_nabil','card_sulimha_hbl') AND o.payment_status = 'paid' AND (o.paid_at + interval '345 minutes')::date >= (SELECT start_date FROM ledger_settings WHERE book = ${SULIMHA})
+          FROM order_payments p JOIN orders o ON o.id = p.order_id WHERE p.mode IN ('card_sulimha_nabil','card_sulimha_hbl') AND (o.payment_status = 'paid' OR (o.payment_status = 'cancelled' AND EXISTS (SELECT 1 FROM card_refunds c WHERE c.order_id = o.id AND c.kind = 'cancel'))) AND (o.paid_at + interval '345 minutes')::date >= (SELECT start_date FROM ledger_settings WHERE book = ${SULIMHA})
         UNION ALL SELECT CASE r.mode WHEN 'card_sulimha_nabil' THEN 'nabil_pos' ELSE 'hbl_pos' END, r.receipt_date, r.amount
           FROM customer_receipts r WHERE r.mode IN ('card_sulimha_nabil','card_sulimha_hbl') AND r.status = 'active' AND r.receipt_date >= (SELECT start_date FROM ledger_settings WHERE book = ${SULIMHA})
+        UNION ALL SELECT CASE c.mode WHEN 'card_sulimha_nabil' THEN 'nabil_pos' ELSE 'hbl_pos' END, c.day, -c.amount
+          FROM card_refunds c WHERE c.mode IN ('card_sulimha_nabil','card_sulimha_hbl') AND c.method = 'machine' AND c.day >= (SELECT start_date FROM ledger_settings WHERE book = ${SULIMHA})
       ) t
       WHERE day BETWEEN ${from} AND ${to} AND day < ${today()}
         AND NOT EXISTS (SELECT 1 FROM hotel_device_settlements d WHERE d.device = t.device AND d.sales_day = t.day AND d.status = 'active')

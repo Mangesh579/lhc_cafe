@@ -49,6 +49,7 @@ Tick each box ☐ → ☑ as it is done, and write the date beside it.
 | ☐ | Default credit limit | Receivables > Change defaults | Owner | Dec 14 |
 | ☐ | Sulimha Durbar: customer record, PAN, breakfast price Rs 800 | Hotel > Settings; Receivables | Owner | Dec 14 |
 | ☐ | Card fees: Nabil 2.75%, HBL 3%; settlement start date Dec 16 | Settlements > Settings | Accountant | Dec 14 |
+| ☐ | The accountant's PC region is **English (India)** (Windows Settings > Time & language > Language & region > Regional format), not only the digit grouping: Excel's lakh commas need the whole India format (rehearsal 1C). Open one Excel download and check 1,00,000 | Windows on the accountant's PC | Accountant (owner checks) | Dec 14 |
 | ☐ | Employees and salaries before the Poush payroll | Payroll > Employees | Owner | Dec 31 |
 | ☐ | Migrations 001 to 038 recorded as run (HANDOFF.md). No new migration before go-live | — | Owner | done |
 

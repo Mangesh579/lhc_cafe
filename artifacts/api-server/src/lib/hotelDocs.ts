@@ -52,7 +52,8 @@ export async function invoicePdf(inv: any, copyNo: number, printedBy: string) {
     { table: { widths: ["*", 90], body: totals.map(([a, b], i) => [{ text: a, alignment: "right", bold: i === totals.length - 1 }, { text: b, alignment: "right", bold: i === totals.length - 1 }]) }, layout: "noBorders", fontSize: 9.5, margin: [0, 4, 0, 4] },
     { text: `In words: ${rupeesInWords(inv.total)}`, fontSize: 9, italics: true },
     ...(tax ? [{ text: "Prices include VAT 13% (VAT = amount x 13/113), except lines marked otherwise at booking.", fontSize: 7.5, color: "#475569" }] : [{ text: "Sulimha Durbar is not VAT-registered on this date: no VAT is charged.", fontSize: 7.5, color: "#475569" }]),
-    ...(inv.usdRate ? [{ text: `For information: US$ ${fmt(inv.usdTotal)} at NRB's selling rate of Rs. ${inv.usdRate} per US$ (${inv.usdCarriedFrom ? `rate of ${inv.usdCarriedFrom}, carried to ${inv.invoiceDate}` : inv.usdRateDay}). The amount due is in Nepali rupees.`, fontSize: 7.5, color: "#475569", margin: [0, 2, 0, 0] }] : []),
+    // D5 (owner): only a booking priced in US dollars (a USD night on the invoice); also hides it on invoices issued before
+    ...(inv.usdRate && (inv.lines ?? []).some((l: any) => l.currency === "USD") ? [{ text: `For information: US$ ${fmt(inv.usdTotal)} at NRB's selling rate of Rs. ${inv.usdRate} per US$ (${inv.usdCarriedFrom ? `rate of ${inv.usdCarriedFrom}, carried to ${inv.invoiceDate}` : inv.usdRateDay}). The amount due is in Nepali rupees.`, fontSize: 7.5, color: "#475569", margin: [0, 2, 0, 0] }] : []),
     ...(inv.creditNotes?.length ? [{ text: `Credit notes against this invoice: ${inv.creditNotes.map((n: any) => `${n.noteNo} (Rs. ${fmt(n.total)})`).join(", ")}.`, fontSize: 8, margin: [0, 4, 0, 0] }] : []),
     sign(inv.createdBy),
   ];

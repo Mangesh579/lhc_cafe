@@ -81,9 +81,12 @@ export async function devicesOpenAt(ex: Ex, day: string): Promise<Map<string, nu
       UNION ALL SELECT d.device, -d.gross FROM hotel_device_settlements d WHERE d.received_day <= ${day} AND ${activeAt("d", day)}
       -- slice 3: café bills paid on Sulimha's machines from the books' start (the bank batch holds them too; mirrored from LHC)
       UNION ALL SELECT CASE p.mode WHEN 'card_sulimha_nabil' THEN 'nabil_pos' ELSE 'hbl_pos' END, p.amount FROM order_payments p JOIN orders o ON o.id = p.order_id
-        WHERE p.mode IN ('card_sulimha_nabil', 'card_sulimha_hbl') AND o.payment_status = 'paid' AND (o.paid_at + interval '345 minutes')::date BETWEEN (SELECT start_date FROM ledger_settings WHERE book = ${B}) AND ${day}
+        WHERE p.mode IN ('card_sulimha_nabil', 'card_sulimha_hbl') AND (o.payment_status = 'paid' OR (o.payment_status = 'cancelled' AND EXISTS (SELECT 1 FROM card_refunds c WHERE c.order_id = o.id AND c.kind = 'cancel'))) AND (o.paid_at + interval '345 minutes')::date BETWEEN (SELECT start_date FROM ledger_settings WHERE book = ${B}) AND ${day}
       UNION ALL SELECT CASE r.mode WHEN 'card_sulimha_nabil' THEN 'nabil_pos' ELSE 'hbl_pos' END, r.amount FROM customer_receipts r
-        WHERE r.mode IN ('card_sulimha_nabil', 'card_sulimha_hbl') AND r.status = 'active' AND r.receipt_date BETWEEN (SELECT start_date FROM ledger_settings WHERE book = ${B}) AND ${day}) t GROUP BY dev`);
+        WHERE r.mode IN ('card_sulimha_nabil', 'card_sulimha_hbl') AND r.status = 'active' AND r.receipt_date BETWEEN (SELECT start_date FROM ledger_settings WHERE book = ${B}) AND ${day}
+      -- G1: a refund made on Sulimha's machine nets its takings (a bill cancelled with a card refund still counts on its paid day)
+      UNION ALL SELECT CASE c.mode WHEN 'card_sulimha_nabil' THEN 'nabil_pos' ELSE 'hbl_pos' END, -c.amount FROM card_refunds c
+        WHERE c.mode IN ('card_sulimha_nabil', 'card_sulimha_hbl') AND c.method = 'machine' AND c.day BETWEEN (SELECT start_date FROM ledger_settings WHERE book = ${B}) AND ${day}) t GROUP BY dev`);
   return new Map(xs.filter(x => Math.abs(num(x.n)) > 0.004).map(x => [MONEY_ACCOUNT[x.dev], r2(num(x.n))]));
 }
 

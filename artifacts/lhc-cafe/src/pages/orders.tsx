@@ -76,8 +76,12 @@ export default function Orders() {
   const [correctionReason, setCorrectionReason] = useState("");
   const [correctionSaving, setCorrectionSaving] = useState(false);
   // D1: a refund of a bill paid in cash says where it came from (today's drawer, or the owner's pocket)
-  const [correctionRefundFrom, setCorrectionRefundFrom] = useState<"" | "drawer" | "owner">("");
-  const [refundAsk, setRefundAsk] = useState<{ id: number; cash: number } | null>(null);
+  // G1: or, for a card or QR part, how it went back: on the machine, or by bank transfer from Nabil or HBL
+  const [correctionRefundFrom, setCorrectionRefundFrom] = useState<"" | "drawer" | "owner" | "machine" | "bank:nabil" | "bank:hbl">("");
+  const [correctionCardParts, setCorrectionCardParts] = useState<{ mode: string; label: string; left: number }[]>([]);
+  const [correctionMode, setCorrectionMode] = useState("");
+  const [refundAsk, setRefundAsk] = useState<{ id: number; cash: number; cardParts: { mode: string; label: string; left: number }[]; from: "" | "drawer" | "owner"; card: "" | "machine" | "bank:nabil" | "bank:hbl" } | null>(null);
+  const refundBody = (v: string) => v === "drawer" || v === "owner" ? { refundFrom: v } : v === "machine" ? { refundMethod: "machine" } : v.startsWith("bank:") ? { refundMethod: "bank", refundBank: v.slice(5) } : {};
 
   const handleAddCorrection = async () => {
     if (!correctionOrder || !correctionAmount || !correctionReason) return;
@@ -86,12 +90,12 @@ export default function Orders() {
       const r = await fetch(`${API_BASE}/api/orders/${correctionOrder.id}/corrections`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` },
-        body: JSON.stringify({ correctionType, amount: parseFloat(correctionAmount), reason: correctionReason, ...(correctionRefundFrom ? { refundFrom: correctionRefundFrom } : {}) }),
+        body: JSON.stringify({ correctionType, amount: parseFloat(correctionAmount), reason: correctionReason, ...refundBody(correctionRefundFrom), ...(correctionMode ? { refundMode: correctionMode } : {}) }),
       });
       const data = await r.json().catch(() => null);
-      if (!r.ok) { toast({ title: "Correction not recorded", description: data?.error, variant: "destructive" }); return; }
-      toast({ title: "Correction recorded", description: data?.refundMovementId ? "The refund is on today's cash drawer." : undefined });
-      setCorrectionOrder(null); setCorrectionAmount(""); setCorrectionReason(""); setCorrectionRefundFrom("");
+      if (!r.ok) { if (Array.isArray(data?.cardParts)) setCorrectionCardParts(data.cardParts); toast({ title: "Correction not recorded", description: data?.error, variant: "destructive" }); return; }
+      toast({ title: "Correction recorded", description: data?.refundMovementId ? "The refund is on today's cash drawer." : data?.cardRefundIds?.length ? "The card or QR refund is recorded." : undefined });
+      setCorrectionOrder(null); setCorrectionAmount(""); setCorrectionReason(""); setCorrectionRefundFrom(""); setCorrectionCardParts([]); setCorrectionMode("");
     } catch { toast({ title: "Failed to record correction", variant: "destructive" }); }
     finally { setCorrectionSaving(false); }
   };
@@ -597,18 +601,24 @@ export default function Orders() {
 
   // rehearsal 1B: the answer was never checked, so a refused cancel said "Order cancelled"; D1: a paid cash bill asks
   // where the refund came from, then sends the cancel again with the answer
-  const handleCancelOrder = async (id: number, refundFrom?: "drawer" | "owner") => {
-    if (!refundFrom && !confirm("Cancel this order?")) return;
+  // G1: and how the card or QR part went back (the server says which it needs; both are asked in one dialog)
+  const handleCancelOrder = async (id: number, answers?: { from: string; card: string }) => {
+    if (!answers && !confirm("Cancel this order?")) return;
     try {
-      const r = await fetch(`${API_BASE}/api/orders/${id}/cancel`, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` }, body: JSON.stringify(refundFrom ? { refundFrom } : {}) });
+      const body = answers ? { ...refundBody(answers.from), ...refundBody(answers.card) } : {};
+      const r = await fetch(`${API_BASE}/api/orders/${id}/cancel`, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` }, body: JSON.stringify(body) });
       const data = await r.json().catch(() => null);
       if (!r.ok) {
-        if (data?.needsRefundFrom) { setRefundAsk({ id, cash: Number(data.cash) || 0 }); return; }
+        if (data?.needsRefundFrom || data?.needsRefundMethod) {
+          setRefundAsk(prev => ({ id, cash: data.needsRefundFrom ? Number(data.cash) || 0 : prev?.cash ?? 0, cardParts: data.cardParts ?? prev?.cardParts ?? [], from: prev?.from ?? "", card: prev?.card ?? "" }));
+          if (answers) toast({ title: "Not cancelled", description: data?.error, variant: "destructive" });
+          return;
+        }
         toast({ title: "Not cancelled", description: data?.error, variant: "destructive" }); return;
       }
       setRefundAsk(null);
       queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-      toast({ title: "Order cancelled", description: refundFrom ? "The refund is on today's cash drawer." : undefined });
+      toast({ title: "Order cancelled", description: answers?.from ? "The cash refund is on today's cash drawer." : answers?.card ? "The card or QR refund is recorded." : undefined });
     } catch {
       toast({ title: "Failed to cancel", variant: "destructive" });
     }
@@ -1398,12 +1408,26 @@ export default function Orders() {
               <Input value={correctionReason} onChange={e => setCorrectionReason(e.target.value)} placeholder="e.g. Item was wrong, customer complaint..." />
             </div>
             {correctionType === "credit" && <div className="space-y-1">
-              <Label htmlFor="corr-refund" className="text-xs">Refund came from (a bill paid in cash)</Label>
-              <select id="corr-refund" className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={correctionRefundFrom} onChange={e => setCorrectionRefundFrom(e.target.value as "" | "drawer" | "owner")}>
-                <option value="">Not paid in cash</option>
-                <option value="drawer">Today's cash drawer</option>
-                <option value="owner">The owner's pocket</option>
+              <Label htmlFor="corr-refund" className="text-xs">How the refund went back</Label>
+              <select id="corr-refund" className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={correctionRefundFrom} onChange={e => setCorrectionRefundFrom(e.target.value as any)}>
+                <option value="">No money refunded (bill on credit)</option>
+                <optgroup label="Paid in cash">
+                  <option value="drawer">Cash from today's drawer</option>
+                  <option value="owner">Cash from the owner's pocket</option>
+                </optgroup>
+                <optgroup label="Paid by card or QR">
+                  <option value="machine">On the card machine (or QR)</option>
+                  <option value="bank:nabil">Bank transfer from Nabil</option>
+                  <option value="bank:hbl">Bank transfer from HBL</option>
+                </optgroup>
               </select>
+              {correctionCardParts.length > 1 && (correctionRefundFrom === "machine" || correctionRefundFrom.startsWith("bank:")) && <>
+                <Label htmlFor="corr-mode" className="text-xs">The bill's card or QR payment it goes back to</Label>
+                <select id="corr-mode" className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={correctionMode} onChange={e => setCorrectionMode(e.target.value)}>
+                  <option value="">Choose…</option>
+                  {correctionCardParts.map(p => <option key={p.mode} value={p.mode}>{p.label} (Rs. {p.left.toFixed(2)} left)</option>)}
+                </select>
+              </>}
             </div>}
           </div>
           <DialogFooter>
@@ -1415,11 +1439,18 @@ export default function Orders() {
 
       <Dialog open={!!refundAsk} onOpenChange={o => !o && setRefundAsk(null)}>
         <DialogContent className="sm:max-w-sm">
-          <DialogHeader><DialogTitle>Where did the refund come from?</DialogTitle></DialogHeader>
-          <p className="text-sm">This bill was paid Rs. {refundAsk?.cash.toFixed(2)} in cash. The refund is recorded on today's cash drawer.</p>
+          <DialogHeader><DialogTitle>How was the bill refunded?</DialogTitle></DialogHeader>
+          {refundAsk && refundAsk.cash > 0 && <fieldset className="space-y-1 text-sm">
+            <legend className="font-medium">Rs. {refundAsk.cash.toFixed(2)} paid in cash came from</legend>
+            {([["drawer", "Today's cash drawer"], ["owner", "The owner's pocket"]] as const).map(([v, l]) => <label key={v} className="flex items-center gap-2"><input type="radio" name="cash-from" checked={refundAsk.from === v} onChange={() => setRefundAsk({ ...refundAsk, from: v })} />{l}</label>)}
+          </fieldset>}
+          {refundAsk && refundAsk.cardParts.length > 0 && <fieldset className="space-y-1 text-sm">
+            <legend className="font-medium">{refundAsk.cardParts.map(p => `Rs. ${p.left.toFixed(2)} on ${p.label}`).join(" and ")} went back</legend>
+            {([["machine", "On the card machine (or QR)"], ["bank:nabil", "By bank transfer from Nabil"], ["bank:hbl", "By bank transfer from HBL"]] as const).map(([v, l]) => <label key={v} className="flex items-center gap-2"><input type="radio" name="card-how" checked={refundAsk.card === v} onChange={() => setRefundAsk({ ...refundAsk, card: v })} />{l}</label>)}
+          </fieldset>}
           <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => refundAsk && handleCancelOrder(refundAsk.id, "owner")}>The owner's pocket</Button>
-            <Button onClick={() => refundAsk && handleCancelOrder(refundAsk.id, "drawer")}>Today's cash drawer</Button>
+            <Button variant="outline" onClick={() => setRefundAsk(null)}>Back</Button>
+            <Button disabled={!refundAsk || (refundAsk.cash > 0 && !refundAsk.from) || (refundAsk.cardParts.length > 0 && !refundAsk.card)} onClick={() => refundAsk && handleCancelOrder(refundAsk.id, { from: refundAsk.from, card: refundAsk.card })}>Cancel the bill</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

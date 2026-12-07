@@ -102,6 +102,12 @@ async function mirrorOf(ex: Ex, e: any, sul: number | null): Promise<{ lines: Li
       let left = b;
       pays.forEach((p, i) => { const part = i === pays.length - 1 ? r2(left) : r2(b * num(p.amount) / total); left = r2(left - part); out.push(dr(MACHINE_DEVICE[p.mode], part)); });
       out.push(cr("S2410", b));
+    } else if (type === "card_refund") {
+      // G1: a café bill on Sulimha's machine refunded by LHC's bank (Dr 1280: Sulimha's machine still holds the money, Sulimha
+      // still owes it) mirrors as takings; credited on the machine (Cr 1280) as takings given back
+      const [c] = await rows(ex, sql`SELECT mode FROM card_refunds WHERE id = ${id}`);
+      if (!MACHINE_DEVICE[c?.mode]) return { why: "a card refund on a machine that is not Sulimha's" };
+      out.push(dr(MACHINE_DEVICE[c.mode], b), cr("S2410", b));
     } else return { why: "an LHC journal the accountant made by hand" };
   }
   const merged = new Map<string, number>();

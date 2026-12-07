@@ -28,6 +28,7 @@ export const SOURCE_LINKS: Record<string, { page: string; label: string; path: (
   expense: { page: "Expenses", label: "Expense", path: () => "/expenses" },
   cash_movement: { page: "Cash Drawer", label: "Drawer movement", path: () => "/cash-drawer" },
   cash_close: { page: "Cash Drawer", label: "Drawer close", path: () => "/cash-drawer" },
+  card_refund: { page: "Order Log", label: "Card or QR refund", path: () => "/order-log" },
   consumption: { page: "Reports", label: "Consumption of the day", path: (id) => `/reports?consumption=${keyDay(id)}` },
   stock_adjustment: { page: "Inventory", label: "Stock adjustment (Stock Log)", path: () => "/inventory" },
   opening: { page: "Chart of Accounts", label: "Opening balances", path: () => "/chart-of-accounts" },
@@ -168,6 +169,11 @@ export async function sourceDocument(type: string, id: number): Promise<Doc | nu
       const p = await one(sql`SELECT p.*, e.name FROM salary_payments p LEFT JOIN employees e ON e.id = p.employee_id WHERE p.id = ${id}`);
       return p ? { title: `Salary payment ${p.voucher_no}`, fields: [["Date", dayOf(p.payment_date)], ["Employee", p.name], ["Amount", rs(p.amount)], ["Paid", p.paid_via === "drawer" ? "From the drawer" : `${p.paid_via} (${p.bank_account ?? ""})`],
         ["Reference", p.reference], ["By", p.created_by], ["Status", p.status], ["Void reason", p.void_reason]] } : null;
+    }
+    case "card_refund": {
+      const r = await one(sql`SELECT c.*, o.invoice_number, o.tax_invoice_no FROM card_refunds c JOIN orders o ON o.id = c.order_id WHERE c.id = ${id}`);
+      return r ? { title: `Card or QR refund #${id}`, fields: [["Date", dayOf(r.day)], ["Bill", r.tax_invoice_no ?? r.invoice_number ?? `order #${r.order_id}`], ["Kind", r.kind === "cancel" ? "Bill cancelled" : "Bill credited"],
+        ["Paid by", r.mode], ["Refunded", r.method === "bank" ? `By bank transfer (${r.bank_account})` : "On the machine (nets that day's settlement)"], ["Amount", rs(r.amount)], ["Reason", r.reason], ["By", r.created_by]] } : null;
     }
     case "staff_advance": {
       const a = await one(sql`SELECT a.*, e.name FROM staff_advances a LEFT JOIN employees e ON e.id = a.employee_id WHERE a.id = ${id}`);

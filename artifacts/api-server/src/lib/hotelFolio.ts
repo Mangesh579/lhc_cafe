@@ -271,7 +271,8 @@ export async function issueInvoice(tx: any, reservationId: number, b: any, user:
     invoiceNo, kind: vatOn ? "tax_invoice" : "invoice", reservationId, stayId: r.stayId, invoiceDate: today, buyerName, buyerPan, buyerAddress,
     sellerName: s.name, sellerAddress: s.address, sellerPan: s.pan, channelName: f.channelKind === "ota" || f.channelKind === "agency" ? f.channelName : null, bookingRef: r.bookingRef,
     room: f.room, arrival: r.arrival, departure: r.departure, net: String(r2(total - vat)), vat: String(vat), total: String(total),
-    usdRate: fx ? String(fx.sell) : null, usdRateDay: fx ? (fx.carriedFrom ?? fx.day) : null, usdTotal: fx ? String(r2(total / fx.sell)) : null, createdBy: user,
+    // D5 (owner): the USD figure is information for a booking priced in US dollars only
+    ...(needUsd || r.currency === "USD" ? { usdRate: fx ? String(fx.sell) : null, usdRateDay: fx ? (fx.carriedFrom ?? fx.day) : null, usdTotal: fx ? String(r2(total / fx.sell)) : null } : { usdRate: null, usdRateDay: null, usdTotal: null }), createdBy: user,
   }).returning();
   await tx.insert(hotelInvoiceLinesTable).values(lines.map(l => ({ invoiceId: inv.id, kind: l.kind, night: l.night, folioLineId: l.folioLineId, description: l.description, quantity: String(l.quantity),
     currency: l.currency, foreignAmount: l.foreignAmount == null ? null : String(l.foreignAmount), includesVat: l.includesVat, amount: String(l.amount), net: String(l.net), vat: String(l.vat) })));
