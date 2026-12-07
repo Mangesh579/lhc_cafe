@@ -3739,3 +3739,11 @@ Owner, 2026-12-06. Branch hotel-platform-pay.
 - **F6 (fixed):** two first orders on a table at once made two bills (the same lock). **F7 (fixed):** the same day posted twice at once answered 500; now 409 (lib/glPosting.ts). **F8 (fixed):** a document number split across two lines in a narrow PDF column (lib/reportExport.ts: one word with digits never wraps).
 - For the owner: D5, the USD line on a rupee guest's hotel invoice.
 - No migration. Nothing run on the server.
+
+## 2026-12-07 (rh1c): D5 and Rehearsal 1C (branch main-1c)
+- **D5 (owner):** the hotel invoice prints "For information: US$" only for a booking priced in US dollars (lib/hotelFolio.ts stores no rate for a rupee booking; lib/hotelDocs.ts hides it on older ones). Test: hotelUsdLine.test.ts.
+- Rehearsal 1C on a copy of 1B's end: card and QR refunds, payroll with an advance, a fine and overtime, a VAT credit carried over three months, iCal emails, Excel under English (India). Report and evidence: docs/golive/rehearsal-1c/.
+- **B3 (blocker once VAT is on, fixed):** a paid VAT bill cancelled from Orders stayed in the VAT sales book while the ledger reversed it, so the month could not close or file its return. lib/reports/vatReturn.ts: such a cancel is nil in its month and negative in a later one; a D1 part refund is a negative line with its VAT share; routes/orders.ts stamps the cancel's correction with the app's clock. Test: d1Refunds.test.ts.
+- **F11 (fixed):** the day's cash movement check counts a cancelled bill's late reversal with its refund (lib/glPosting.ts). **F10 (fixed):** long labels wrap in the Excel files (lib/reportExport.ts). hotelIcal.test.ts can write its emails to a file (ICAL_MAIL_DUMP).
+- For the owner: G1 (how card and QR refunds are paid back), D6 (months closed out of order).
+- No migration. Nothing run on the server.

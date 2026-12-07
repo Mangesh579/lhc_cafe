@@ -58,8 +58,11 @@ export async function toXlsx(doc: ReportDoc, out: Writable, by: { user: string; 
         if (c.type === "money") cell.numFmt = moneyFmt;
         if (c.type === "pct") cell.numFmt = '0.0%;(0.0%);"-"';
         if (c.type === "date" && c.part === "ad") cell.numFmt = "dd mmm yyyy";
+        // rehearsal 1C: a long label was cut off by the next column when printed; it wraps instead (the row grows on open)
+        if (c.type === "text" && typeof values[i] === "string" && (values[i] as string).length > (c.width ?? 18)) cell.alignment = { wrapText: true, vertical: "top" };
         if (c.toned && row.tone) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: row.tone === "good" ? GOOD : BAD } };
       });
+      if (cols.some((c, i) => c.type === "text" && typeof values[i] === "string" && (values[i] as string).length > (c.width ?? 18))) r.eachCell(c => { c.alignment = { ...(c.alignment ?? {}), vertical: "top" }; }); // figures beside a wrapped label start on its first line
       if (row.style === "heading" || row.style === "subtotal" || row.style === "total") r.font = { bold: true };
       if (row.style === "heading") r.eachCell(c => { c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } }; });
       if (row.style === "total") r.eachCell({ includeEmpty: true }, c => { c.border = { top: { style: "thin" } }; });

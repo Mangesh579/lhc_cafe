@@ -1,0 +1,162 @@
+==== phase A
+ok   201 open drawer 2027-01-21 (23480) 
+ok   200 sale #756 total 452 TI TI-2083/84-00006 VAT 52.00
+ok   200 sale #757 total 678 TI TI-2083/84-00007 VAT 78.00
+ok   200 sale #758 total 904 TI TI-2083/84-00008 VAT 104.00
+ok   200 sale #759 total 339 TI TI-2083/84-00009 VAT 39.00
+ok   201 advance 5,000 to Anita from the drawer, 2,000 a month 
+ok   201 VAT purchase bill 1,00,000 + VAT 13,000 (a Magh credit) 
+ok   200 close drawer 2027-01-21 counted 18780 (refunds 0) 
+==== phase B
+ok   201 post 2027-01-21   
+ok   201 Nabil POS 791 less 2.75% 
+ok   201 HBL POS 604 less 3% 
+ok   201 QR 678 
+ok   201 open drawer 2027-01-22 (18780) 
+ok   200 cancel the card bill (paid and settled): no refund question expected "cancelled"
+ok   201 credit 226 on the QR bill: observe {"id":13,"originalOrderId":757,"correctionType":"credit","amount":"226.00","reason":"QR bill: one latte refunded","createdBy":"qa_admin","createdAt":"2026-12-07T06:43:47.543Z","refundMovementId":null}
+ok   400 cancel the split bill: asks for the cash part only {"error":"This bill was paid Rs. 300.00 in cash. Say where the refund came from: today's drawer or the owner's pocket.","needsRefundFrom":true,"cash":300}
+ok   200 cancel the split bill, the cash part from the drawer 
+ok   400 a cancelled bill cannot be cancelled again (expect 400) {"error":"This order is already cancelled."}
+  drawer 22 Jan: expected before the refunds 18780 after 18480 refunds -300 movements [["refund","300.00",null]]
+ok   400 a refund cannot be voided on its own (expect 400) {"error":"This refund belongs to a cancelled or credited bill and cannot be voided on its own."}
+ok   200 close drawer 2027-01-22 counted 18480 (refunds -300) 
+==== phase C
+ok   201 post 2027-01-22  RECON Cash movement for the day (1100): 0 vs -300 PROBLEMS ack:Cash movement for the day (1100): ledger Rs. 0.00, Cash Drawer: expected change in the day Rs. -300.00 (difference Rs. 300.00).
+ok   201 Magh payroll draft 
+  slips: []
+FAIL 400 overtime 6 hours for Ramesh at Rs 200 {"error":"A number in the request is not valid."}
+FAIL 400 the accountant cannot fine (expect 403) {"error":"A number in the request is not valid."}
+ok   400 a fine without a reason (expect 400) {"error":"A number in the request is not valid."}
+FAIL 400 the admin fines Anita 300, with a reason {"error":"A number in the request is not valid."}
+ok   200 the admin approves Magh payroll 
+  register: [["Anita Tamang",25000,0,2000,0,250,22750],["Ramesh Bista",32000,0,0,0,320,31680],["Sagar Lama",37000,0,0,0,350,36650]]
+==== phase C2
+ok   200 the admin reopens Magh payroll 
+ok   200 overtime 6 hours for Ramesh at Rs 200 
+ok   403 the accountant cannot fine (expect 403) {"error":"Only the admin can set a fine."}
+ok   400 a fine without a reason (expect 400) {"error":"Give the reason for the fine."}
+ok   200 the admin fines Anita 300, with a reason 
+ok   200 the admin approves Magh payroll again 
+  register (name, gross, OT, advance recovery, fine, TDS, net): [["Anita Tamang",25000,0,2000,300,250,22450],["Ramesh Bista",33200,1200,0,0,332,32868],["Sagar Lama",37000,0,0,0,350,36650]]
+==== phase D
+ok   201 post 2027-01-23   
+ok   201 post 2027-01-24   
+ok   201 post 2027-01-25   
+ok   201 post 2027-01-26   
+ok   201 post 2027-01-27   
+ok   201 post 2027-01-28   
+ok   201 post 2027-01-29   
+ok   201 post 2027-01-30   
+ok   201 post 2027-01-31   
+ok   201 post 2027-02-01   
+ok   201 post 2027-02-02   
+ok   201 post 2027-02-03   
+ok   201 post 2027-02-04   
+ok   201 post 2027-02-05   
+ok   201 post 2027-02-06   
+ok   201 post 2027-02-07   
+ok   201 post 2027-02-08   
+ok   201 post 2027-02-09   
+ok   201 post 2027-02-10   
+ok   201 post 2027-02-11   
+ok   201 post 2027-02-12   
+  Magh review: blockers ["VAT return: the sales book's VAT (Rs. 299.00) does not equal the 2200 movement (Rs. 143.00)."] failing 0 []
+FAIL 400 close Magh {"error":"VAT return: the sales book's VAT (Rs. 299.00) does not equal the 2200 movement (Rs. 143.00)."}
+  VAT return Magh: {"output":299,"input":13000,"creditIn":0,"payable":0,"carryOut":12701}
+FAIL 400 Magh VAT return filed (a credit, Rs 0) {"error":"Close Magh 2083 first (Chart of Accounts > Month close): a VAT return is filed for a closed month. The VAT books do not agree with the ledger (2200 / 1450). See Reports > VAT return."}
+ok   201 open drawer 2027-02-20 (18480) 
+FAIL 400 sale #undefined total NaN {"error":"The order number must be a whole number."}
+ok   200 close drawer 2027-02-20 counted 18480 (refunds 0) 
+ok   200 Falgun marked no payroll (rehearsal only) 
+ok   201 post 2027-02-13   
+ok   201 post 2027-02-14   
+ok   201 post 2027-02-15   
+ok   201 post 2027-02-16   
+ok   201 post 2027-02-17   
+ok   201 post 2027-02-18   
+ok   201 post 2027-02-19   
+ok   201 post 2027-02-20   
+ok   201 post 2027-02-21   
+ok   201 post 2027-02-22   
+ok   201 post 2027-02-23   
+ok   201 post 2027-02-24   
+ok   201 post 2027-02-25   
+ok   201 post 2027-02-26   
+ok   201 post 2027-02-27   
+ok   201 post 2027-02-28   
+ok   201 post 2027-03-01   
+ok   201 post 2027-03-02   
+ok   201 post 2027-03-03   
+ok   201 post 2027-03-04   
+ok   201 post 2027-03-05   
+ok   201 post 2027-03-06   
+ok   201 post 2027-03-07   
+ok   201 post 2027-03-08   
+ok   201 post 2027-03-09   
+ok   201 post 2027-03-10   
+ok   201 post 2027-03-11   
+ok   201 post 2027-03-12   
+ok   201 post 2027-03-13   
+ok   201 post 2027-03-14   
+  Falgun review: blockers [] failing 0
+ok   201 close Falgun 
+  VAT return Falgun: {"output":0,"input":0,"creditIn":0,"payable":0,"carryOut":0}
+FAIL 400 Falgun VAT return filed: payable less the credit brought forward {"error":"File the earlier months first: Magh 2083."}
+ok   201 post 2027-03-15   
+ok   201 post 2027-03-16   
+ok   201 post 2027-03-17   
+ok   201 post 2027-03-18   
+==== phase D2
+  Magh review: blockers ["VAT return: the sales book's VAT (Rs. 299.00) does not equal the 2200 movement (Rs. 143.00)."] failing 0
+FAIL 400 close Magh {"error":"VAT return: the sales book's VAT (Rs. 299.00) does not equal the 2200 movement (Rs. 143.00)."}
+  VAT return Magh: {"output":299,"input":13000,"creditIn":0,"payable":0,"carryOut":12701}
+FAIL 400 Magh VAT return filed: a credit, Rs 0 paid {"error":"This VAT payment is dated 2027-02-16 (4 Falgun 2083), which is locked (its month is closed). Enter it on today's date or ask the admin to reopen the month.","locked":true}
+  VAT return Falgun: {"output":0,"input":0,"creditIn":0,"payable":0,"carryOut":0}
+FAIL 400 Falgun VAT return filed: nil, the credit carried on {"error":"File the earlier months first: Magh 2083."}
+ok   201 open drawer 2027-03-20 (18480) 
+ok   200 sale #760 total 135600 TI TI-2083/84-00010 VAT 15600.00
+ok   200 close drawer 2027-03-20 counted 18480 (refunds 0) 
+ok   200 Chaitra marked no payroll (rehearsal only) 
+ok   201 post 2027-03-19   
+ok   201 post 2027-03-20   
+ok   201 post 2027-03-21   
+ok   201 post 2027-03-22   
+ok   201 post 2027-03-23   
+ok   201 post 2027-03-24   
+ok   201 post 2027-03-25   
+ok   201 post 2027-03-26   
+ok   201 post 2027-03-27   
+ok   201 post 2027-03-28   
+ok   201 post 2027-03-29   
+ok   201 post 2027-03-30   
+ok   201 post 2027-03-31   
+ok   201 post 2027-04-01   
+ok   201 post 2027-04-02   
+ok   201 post 2027-04-03   
+ok   201 post 2027-04-04   
+ok   201 post 2027-04-05   
+ok   201 post 2027-04-06   
+ok   201 post 2027-04-07   
+ok   201 post 2027-04-08   
+ok   201 post 2027-04-09   
+ok   201 post 2027-04-10   
+ok   201 post 2027-04-11   
+ok   201 post 2027-04-12   
+ok   201 post 2027-04-13   
+ok   201 close Chaitra 
+  VAT return Chaitra: {"output":15600,"input":0,"creditIn":0,"payable":15600,"carryOut":0}
+FAIL 400 Chaitra VAT return filed: output less the credit brought forward {"error":"File the earlier months first: Magh 2083, Falgun 2083."}
+ok   201 post 2027-04-14   
+ok   201 post 2027-04-15   
+ok   201 post 2027-04-16   
+ok   201 post 2027-04-17   
+  Magh review: blockers [] failing 0
+201 close Magh 
+  VAT return 2083-10 {"output":143,"input":13000,"creditIn":0,"payable":0,"carryOut":12857}
+201 VAT return filed 2083-10 {"id":4,"voucherNo":"TX-2083/84-00004","kind":"vat_payment","bsYear":2083,"bsMonth":10,"paymentDate":"2027-04-17","amount":"0.00","vatOutput":"143.00","vatInput":"13000.00","bankAccount":"nabil","reference":null,"notes":null,"status":"active","voidReason":null,"voidedBy":null,"voidedAt":null,"create
+  VAT return 2083-11 {"output":0,"input":0,"creditIn":12857,"payable":0,"carryOut":12857}
+201 VAT return filed 2083-11 {"id":5,"voucherNo":"TX-2083/84-00005","kind":"vat_payment","bsYear":2083,"bsMonth":11,"paymentDate":"2027-04-17","amount":"0.00","vatOutput":"0.00","vatInput":"0.00","bankAccount":"nabil","reference":null,"notes":null,"status":"active","voidReason":null,"voidedBy":null,"voidedAt":null,"createdBy":"
+  VAT return 2083-12 {"output":15600,"input":0,"creditIn":12857,"payable":2743,"carryOut":0}
+201 VAT return filed 2083-12 {"id":6,"voucherNo":"TX-2083/84-00006","kind":"vat_payment","bsYear":2083,"bsMonth":12,"paymentDate":"2027-04-17","amount":"2743.00","vatOutput":"15600.00","vatInput":"0.00","bankAccount":"nabil","reference":null,"notes":null,"status":"active","voidReason":null,"voidedBy":null,"voidedAt":null,"creat
+  posted 0 days to 2027-04-17
