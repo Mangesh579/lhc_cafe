@@ -75,6 +75,9 @@ export default function Orders() {
   const [correctionAmount, setCorrectionAmount] = useState("");
   const [correctionReason, setCorrectionReason] = useState("");
   const [correctionSaving, setCorrectionSaving] = useState(false);
+  // D1: a refund of a bill paid in cash says where it came from (today's drawer, or the owner's pocket)
+  const [correctionRefundFrom, setCorrectionRefundFrom] = useState<"" | "drawer" | "owner">("");
+  const [refundAsk, setRefundAsk] = useState<{ id: number; cash: number } | null>(null);
 
   const handleAddCorrection = async () => {
     if (!correctionOrder || !correctionAmount || !correctionReason) return;
@@ -83,11 +86,12 @@ export default function Orders() {
       const r = await fetch(`${API_BASE}/api/orders/${correctionOrder.id}/corrections`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` },
-        body: JSON.stringify({ correctionType, amount: parseFloat(correctionAmount), reason: correctionReason }),
+        body: JSON.stringify({ correctionType, amount: parseFloat(correctionAmount), reason: correctionReason, ...(correctionRefundFrom ? { refundFrom: correctionRefundFrom } : {}) }),
       });
-      if (!r.ok) throw new Error();
-      toast({ title: "Correction recorded" });
-      setCorrectionOrder(null); setCorrectionAmount(""); setCorrectionReason("");
+      const data = await r.json().catch(() => null);
+      if (!r.ok) { toast({ title: "Correction not recorded", description: data?.error, variant: "destructive" }); return; }
+      toast({ title: "Correction recorded", description: data?.refundMovementId ? "The refund is on today's cash drawer." : undefined });
+      setCorrectionOrder(null); setCorrectionAmount(""); setCorrectionReason(""); setCorrectionRefundFrom("");
     } catch { toast({ title: "Failed to record correction", variant: "destructive" }); }
     finally { setCorrectionSaving(false); }
   };
@@ -591,12 +595,20 @@ export default function Orders() {
     `;
   };
 
-  const handleCancelOrder = async (id: number) => {
-    if (!confirm("Cancel this order?")) return;
+  // rehearsal 1B: the answer was never checked, so a refused cancel said "Order cancelled"; D1: a paid cash bill asks
+  // where the refund came from, then sends the cancel again with the answer
+  const handleCancelOrder = async (id: number, refundFrom?: "drawer" | "owner") => {
+    if (!refundFrom && !confirm("Cancel this order?")) return;
     try {
-      await fetch(`${API_BASE}/api/orders/${id}/cancel`, { method: "PATCH", headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}` } });
+      const r = await fetch(`${API_BASE}/api/orders/${id}/cancel`, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` }, body: JSON.stringify(refundFrom ? { refundFrom } : {}) });
+      const data = await r.json().catch(() => null);
+      if (!r.ok) {
+        if (data?.needsRefundFrom) { setRefundAsk({ id, cash: Number(data.cash) || 0 }); return; }
+        toast({ title: "Not cancelled", description: data?.error, variant: "destructive" }); return;
+      }
+      setRefundAsk(null);
       queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-      toast({ title: "Order cancelled" });
+      toast({ title: "Order cancelled", description: refundFrom ? "The refund is on today's cash drawer." : undefined });
     } catch {
       toast({ title: "Failed to cancel", variant: "destructive" });
     }
@@ -1385,10 +1397,29 @@ export default function Orders() {
               <Label className="text-xs">Reason *</Label>
               <Input value={correctionReason} onChange={e => setCorrectionReason(e.target.value)} placeholder="e.g. Item was wrong, customer complaint..." />
             </div>
+            {correctionType === "credit" && <div className="space-y-1">
+              <Label htmlFor="corr-refund" className="text-xs">Refund came from (a bill paid in cash)</Label>
+              <select id="corr-refund" className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={correctionRefundFrom} onChange={e => setCorrectionRefundFrom(e.target.value as "" | "drawer" | "owner")}>
+                <option value="">Not paid in cash</option>
+                <option value="drawer">Today's cash drawer</option>
+                <option value="owner">The owner's pocket</option>
+              </select>
+            </div>}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCorrectionOrder(null)}>Cancel</Button>
             <Button onClick={handleAddCorrection} disabled={correctionSaving || !correctionAmount || !correctionReason}>Save Correction</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!refundAsk} onOpenChange={o => !o && setRefundAsk(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader><DialogTitle>Where did the refund come from?</DialogTitle></DialogHeader>
+          <p className="text-sm">This bill was paid Rs. {refundAsk?.cash.toFixed(2)} in cash. The refund is recorded on today's cash drawer.</p>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" onClick={() => refundAsk && handleCancelOrder(refundAsk.id, "owner")}>The owner's pocket</Button>
+            <Button onClick={() => refundAsk && handleCancelOrder(refundAsk.id, "drawer")}>Today's cash drawer</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

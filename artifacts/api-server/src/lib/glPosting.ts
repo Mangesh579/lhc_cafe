@@ -176,8 +176,16 @@ async function staffAdvanceSources(where: any) {
     built: staffAdvanceEntry({ advanceId: a.id, ref: a.voucherNo ?? `Opening advance #${a.id}`, day: a.advanceDate, employeeId: a.employeeId, employee: name ?? `employee #${a.employeeId}`, amount: round2(num(a.amount)), kind: a.kind, paidVia: a.paidVia ?? null, bankAccount: a.bankAccount ?? null }) }));
 }
 async function movementSources(where: any) {
-  return (await db.select().from(cashMovementsTable).where(where)).map(m => ({ id: m.id, day: m.day, postable: m.status === "active",
-    built: cashMovementEntry({ movementId: m.id, day: m.day, kind: m.kind, amount: round2(num(m.amount)), bankAccount: (m as any).bankAccount ?? null, accountCode: (m as any).accountCode ?? null, reference: m.reference }) }));
+  const moves = await db.select().from(cashMovementsTable).where(where);
+  // D1: a credit's refund returns its share of the bill's VAT (VAT x refund / bill total)
+  const orderIds = moves.filter(m => m.accountCode === "4900" && /^order:\d+$/.test(m.reference ?? "")).map(m => Number(m.reference!.slice(6)));
+  const bills = new Map((orderIds.length ? await db.select({ id: ordersTable.id, vat: ordersTable.vatAmount, total: ordersTable.totalAmount }).from(ordersTable).where(inArray(ordersTable.id, orderIds)) : []).map(o => [o.id, o]));
+  return moves.map(m => {
+    const o = /^order:\d+$/.test(m.reference ?? "") ? bills.get(Number(m.reference!.slice(6))) : undefined;
+    const vatShare = o && num(o.total) > 0 ? round2(num(m.amount) * num(o.vat ?? 0) / num(o.total)) : 0;
+    return { id: m.id, day: m.day, postable: m.status === "active",
+      built: cashMovementEntry({ movementId: m.id, day: m.day, kind: m.kind, amount: round2(num(m.amount)), bankAccount: (m as any).bankAccount ?? null, accountCode: (m as any).accountCode ?? null, reference: m.reference, vatShare }) };
+  });
 }
 async function closeSources(where: any) {
   return (await db.select().from(cashDaysTable).where(where)).map(c => ({ id: dayKey(c.day), day: c.day, postable: c.status === "closed",
@@ -576,6 +584,10 @@ export async function postDay(day: string, note: string | null, user: string) {
       if (l.draft) await postEntry(tx, { entryDate: day, voucherType: l.draft.voucherType, narration: `${l.draft.narration} (${l.action === "repost" ? "corrected" : "late"}: ${l.reason})`, kind: "post", sourceType: l.draft.sourceType, sourceId: l.draft.sourceId, sourceRef: l.draft.sourceRef, lines: l.draft.lines, user });
     }
     for (const e of r.entries as Draft[]) await postEntry(tx, { entryDate: day, voucherType: e.voucherType, narration: e.narration, kind: "post", sourceType: e.sourceType, sourceId: e.sourceId, sourceRef: e.sourceRef, lines: e.lines, user });
+  }).catch((e: any) => {
+    // rehearsal 1B: two people posting the same day at once; the key stopped the second (nothing doubled) but it answered 500
+    if (String(e?.cause?.code ?? e?.code) === "23505" && /posting_days_pkey/.test(String(e?.cause?.constraint ?? e?.constraint ?? e?.cause?.message ?? e?.message))) throw new LedgerError(409, `${day} was posted a moment ago by someone else. Refresh the list.`);
+    throw e;
   });
   return { day, entries: count };
 }

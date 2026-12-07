@@ -155,13 +155,33 @@ describe("periods and the Posted up to line", () => {
   });
 });
 
+// D3 (owner, rehearsal 1): the opening entry, dated the start day, shows in the Opening columns, not as the period's movement;
+// no closing balance or total changes
+describe("Trial Balance: the opening entry in the Opening columns", () => {
+  it("from the start day: opening = the opening entry; movement leaves it out; every closing equals the balance as at the end", async () => {
+    const tb = (await api("GET", `/reports/trial-balance?${POUSH}&hideZero=false`)).body;
+    const asAt = (await api("GET", `/reports/trial-balance?to=2027-01-14&hideZero=false`)).body;
+    const close = new Map<string, number>(asAt.rows.map((r: any) => [r.code, Math.round((r.debit - r.credit) * 100) / 100]));
+    const rows = tb.groups.flatMap((g: any) => g.rows);
+    for (const r of rows) expect(Math.round((r.closingDr - r.closingCr) * 100) / 100, r.code).toBe(close.get(r.code) ?? 0);
+    const op = (await ctx.client.query(`SELECT l.account_code, SUM(l.debit - l.credit) AS n FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id WHERE e.kind = 'opening' GROUP BY 1`)).rows as any[];
+    for (const o of op) expect(Math.round((rows.find((r: any) => r.code === o.account_code).openingDr - rows.find((r: any) => r.code === o.account_code).openingCr) * 100) / 100, o.account_code).toBe(Number(o.n));
+    expect(tb.balanced).toBe(true);
+    expect(tb.totals.openingDr).toBeGreaterThan(0);
+  });
+});
+
 describe("Day Book", () => {
-  it("its totals for a period equal the Trial Balance movement for that period", async () => {
+  it("its totals for a period equal the Trial Balance movement for that period, plus the opening entry the Trial Balance shows as opening (D3)", async () => {
     const db_ = (await api("GET", `/reports/day-book?${POUSH}`)).body;
     const tb = (await api("GET", `/reports/trial-balance?${POUSH}`)).body;
     expect(db_.totals.debit).toBe(db_.totals.credit);
-    expect(db_.totals.debit).toBe(tb.totals.periodDr);
-    expect(db_.totals.credit).toBe(tb.totals.periodCr);
+    // Poush starts on the ledger start: the Trial Balance's opening columns are exactly the opening entry, still a voucher in the Day Book
+    const opening = sum(db_.days.flatMap((d: any) => d.entries.filter((e: any) => e.voucherType === "OPEN").flatMap((e: any) => e.lines.map((l: any) => l.debit))));
+    expect(opening).toBeGreaterThan(0);
+    expect(tb.totals.openingDr).toBe(opening);
+    expect(db_.totals.debit).toBe(Math.round((tb.totals.periodDr + opening) * 100) / 100);
+    expect(db_.totals.credit).toBe(Math.round((tb.totals.periodCr + opening) * 100) / 100);
     expect(db_.days.map((d: any) => d.day)).toEqual(["2026-12-16", "2026-12-17"]);
     for (const d of db_.days) expect(sum(d.entries.flatMap((e: any) => e.lines.map((l: any) => l.debit)))).toBe(d.debit);
   });

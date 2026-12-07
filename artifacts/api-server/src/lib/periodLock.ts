@@ -41,7 +41,8 @@ export async function assertOpenPeriod(day: unknown, what: string, opts: { alt?:
   const s = await lockStatusOf(day, opts.ex);
   if (!s.locked) return;
   if (s.beforeStart) throw new PeriodLockedError(`${what} is dated ${day} (${bsLabel(day)}), which is before the ledger start (the opening balances are confirmed); ${opts.alt ? opts.alt : "enter it on today's date or ask the admin."}`);
-  const fix = opts.alt ?? `Enter it on today's date or ask the admin to reopen the ${s.monthClosed ? "month" : "day"}.`;
+  // F4 (rehearsal 1): in a closed month the admin reopens the month, so a route's own advice says so too
+  const fix = (opts.alt ?? `Enter it on today's date or ask the admin to reopen the day.`).replace(/reopen the day\b/, s.monthClosed ? "reopen the month" : "reopen the day");
   throw new PeriodLockedError(`${what} is dated ${day} (${bsLabel(day)}), which is locked${s.monthClosed ? " (its month is closed)" : ""}. ${fix}`);
 }
 

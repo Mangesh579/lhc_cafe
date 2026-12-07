@@ -130,3 +130,20 @@ describe("opening balances filled after the ledger start are flagged", () => {
     expect(ok.body.status).toBe("confirmed");
   });
 });
+
+// F5 (rehearsal 1): "Electricity and water" was accepted as free text and then blocked the day's posting
+describe("an expense category must be on the list", () => {
+  it("an unknown category is refused; a listed one, or one the accountant mapped, is accepted; a changed category is checked too", async () => {
+    const e = (category: string) => ({ expenseDate: "2026-12-06", type: "indirect", category, amount: 10, paymentMethod: "cheque", bankAccount: "hbl", billNumber: "NEA-1", billType: "pan", supplierPan: "500012345" });
+    await ctx.client.exec(`UPDATE ledger_settings SET opening_status = 'draft', opening_entry_id = NULL`); // an earlier test confirmed an opening
+    const bad = await api("admin", "POST", "/expenses", e("Electricity and water"));
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toMatch(/"Electricity and water" is not an expense category\. Choose one from the list, or ask the accountant to add it/);
+    const ok = await api("admin", "POST", "/expenses", e("Electricity"));
+    expect(ok.status).toBe(201);
+    expect((await api("admin", "PATCH", `/expenses/${ok.body.id}`, { category: "Electric bill" })).body.error).toMatch(/not an expense category/);
+    await ctx.client.exec(`INSERT INTO expense_account_map (category, account_code, updated_by) VALUES ('Electricity and water', '6200', 'acct') ON CONFLICT DO NOTHING`);
+    expect((await api("admin", "POST", "/expenses", e("Electricity and water"))).status).toBe(201);
+    expect((await api("admin", "PATCH", `/expenses/${ok.body.id}`, { category: "Electricity and water" })).status).toBe(200);
+  });
+});

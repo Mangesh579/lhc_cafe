@@ -385,42 +385,48 @@ router.post("/order", requireCafeWifi, publicOrderRateLimiter, async (req, res):
     }
 
     // ── One bill per table visit: join the table's open unpaid bill as a new KOT ──
-    let [openBill] = await db.select().from(ordersTable)
-      .where(and(eq(ordersTable.tableId, table.id), eq(ordersTable.paymentStatus, "pending"), eq(ordersTable.isNc, false), eq(ordersTable.accountBill, false), sql`${ordersTable.orderStatus} <> 'cancelled'`))
-      .orderBy(desc(ordersTable.createdAt)).limit(1);
-    let kotNo = 1;
-    if (openBill) {
-      const [m] = await db.select({ maxKot: sql<number>`COALESCE(MAX(${orderItemsTable.kotNumber}), 0)` }).from(orderItemsTable).where(eq(orderItemsTable.orderId, openBill.id));
-      const [c] = await db.select({ maxKot: sql<number>`COALESCE(MAX(${orderKotCancellationsTable.kotNumber}), 0)` }).from(orderKotCancellationsTable).where(eq(orderKotCancellationsTable.orderId, openBill.id));
-      kotNo = Math.max(Number(m?.maxKot ?? 0), Number(c?.maxKot ?? 0)) + 1;
-    }
-
-    const [order] = openBill ? await db.update(ordersTable).set({
-      totalAmount: String(parseFloat(String(openBill.totalAmount)) + totalAmount),
-      notes: [openBill.notes, customerNote].filter(Boolean).join(" | ") || null,
-      orderStatus: "pending",
-    }).where(eq(ordersTable.id, openBill.id)).returning() : await db.insert(ordersTable).values({
+    // Rehearsal 1B (blocker): the same lock as the staff route (routes/orders.ts): a table's KOTs go one at a time, the
+    // total is raised in SQL and the items are written in the same transaction, so no amount is lost and no KOT repeats.
+    const costs: Record<string, unknown>[] = [];
+    for (const item of resolvedItems) costs.push(await itemCostFields(item.menuItemId));
+    const { order, openBill, kotNo } = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('table-bill'), ${Number(table.id)})`);
+      const [openBill] = await tx.select().from(ordersTable)
+        .where(and(eq(ordersTable.tableId, table.id), eq(ordersTable.paymentStatus, "pending"), eq(ordersTable.isNc, false), eq(ordersTable.accountBill, false), sql`${ordersTable.orderStatus} <> 'cancelled'`))
+        .orderBy(desc(ordersTable.createdAt)).limit(1).for("update");
+      let kotNo = 1;
+      if (openBill) {
+        const [m] = await tx.select({ maxKot: sql<number>`COALESCE(MAX(${orderItemsTable.kotNumber}), 0)` }).from(orderItemsTable).where(eq(orderItemsTable.orderId, openBill.id));
+        const [c] = await tx.select({ maxKot: sql<number>`COALESCE(MAX(${orderKotCancellationsTable.kotNumber}), 0)` }).from(orderKotCancellationsTable).where(eq(orderKotCancellationsTable.orderId, openBill.id));
+        kotNo = Math.max(Number(m?.maxKot ?? 0), Number(c?.maxKot ?? 0)) + 1;
+      }
+      const [order] = openBill ? await tx.update(ordersTable).set({
+        totalAmount: sql`${ordersTable.totalAmount} + ${String(totalAmount)}::numeric`,
+        notes: [openBill.notes, customerNote].filter(Boolean).join(" | ") || null,
+        orderStatus: "pending",
+      }).where(eq(ordersTable.id, openBill.id)).returning() : await tx.insert(ordersTable).values({
         accountBill: false,
-      tableId: table.id,
-      totalAmount: String(totalAmount),
-      paymentMethod: paymentMethod ?? "cash",
-      paymentStatus: "pending",
-      orderStatus: "pending",
-      notes: customerNote ?? null,
-    }).returning();
-
-    for (const item of resolvedItems) {
-      await db.insert(orderItemsTable).values({
-        orderId: order.id,
-        menuItemId: item.menuItemId,
-        quantity: item.quantity,
-        unitPrice: String(item.unitPrice),
-        subtotal: String(item.subtotal),
-        notes: item.notes ?? null,
-        kotNumber: kotNo, kotAt: new Date(), kotNote: customerNote ?? null, kotBy: null, kotTable: null,
-        ...(await itemCostFields(item.menuItemId)),
-      });
-    }
+        tableId: table.id,
+        totalAmount: String(totalAmount),
+        paymentMethod: paymentMethod ?? "cash",
+        paymentStatus: "pending",
+        orderStatus: "pending",
+        notes: customerNote ?? null,
+      }).returning();
+      for (const [i, item] of resolvedItems.entries()) {
+        await tx.insert(orderItemsTable).values({
+          orderId: order.id,
+          menuItemId: item.menuItemId,
+          quantity: item.quantity,
+          unitPrice: String(item.unitPrice),
+          subtotal: String(item.subtotal),
+          notes: item.notes ?? null,
+          kotNumber: kotNo, kotAt: new Date(), kotNote: customerNote ?? null, kotBy: null, kotTable: null,
+          ...costs[i],
+        });
+      }
+      return { order, openBill, kotNo };
+    });
 
     for (const item of resolvedItems) {
       const recipes = await expandRecipeLines(item.menuItemId);
