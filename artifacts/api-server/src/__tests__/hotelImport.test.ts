@@ -179,7 +179,7 @@ describe("dry run, review and confirm", () => {
       FROM hotel_reservations r JOIN loyalty_customers c ON c.id = r.customer_id JOIN cafe_tables t ON t.id = r.table_id ORDER BY r.import_row, t.name`);
     expect(res.every(x => x.source === "import")).toBe(true);
     expect(res.find(x => x.import_row === 168)).toMatchObject({ status: "confirmed", room: "103", currency: "USD", collect_model: "ota_collects", breakfast_included: true, booking_ref: "BK111", guest: "Bina Sample" });
-    expect(res.filter(x => x.import_row === 171).map(x => [x.room, x.group_ref, x.booking_ref])).toEqual([["201", `IMP${batch}-R171`, "sheet row 171/201"], ["203", `IMP${batch}-R171`, "sheet row 171/203"]]);
+    expect(res.filter(x => x.import_row === 171).map(x => [x.room, x.group_ref, x.booking_ref])).toEqual([["201", `IMP${batch}-R171`, null], ["203", `IMP${batch}-R171`, null]]); // no reference in the sheet: none invented (owner, 2026-12-07);
     expect(res.find(x => x.import_row === 175)).toMatchObject({ status: "cancelled", booking_ref: "AG2 (cancelled)" });
     const nights = await q(`SELECT r.import_row, count(*)::int AS n, min(n.rate)::text AS rate FROM hotel_room_nights n JOIN hotel_reservations r ON r.id = n.reservation_id GROUP BY r.import_row ORDER BY 1`);
     expect(nights).toEqual([{ import_row: 168, n: 2, rate: "65.00" }, { import_row: 171, n: 4, rate: "100.00" }, { import_row: 173, n: 2, rate: "45.00" }, { import_row: 174, n: 2, rate: "65.00" }, { import_row: 176, n: 3, rate: "30.00" }]);

@@ -127,10 +127,10 @@ router.post("/hotel/import/:id/confirm", authenticate, requireAdmin, async (req:
             const group = p.reservations.length > 1 ? `IMP${b.id}-R${p.row}` : null;
             const notes = p.notes ?? `Imported from the sheet, row ${p.row}`; // exactly what the dry run showed
             for (const x of p.reservations) {
-              // the platform reference (unique per channel): the sheet's, or "sheet row N" for a platform booking without one;
-              // each room of a group gets "/<room>"; cancelled history gets " (cancelled)" so it never blocks a live booking
-              const kind = plan.channels.find((c: any) => c.id === p.channelId)?.kind;
-              const base = p.ref ?? (kind === "ota" || kind === "agency" ? `sheet row ${p.row}` : null);
+              // the platform reference (unique per channel) when the sheet has one, else none (owner, 2026-12-07: optional; an
+              // OTA or agency booking without one is flagged); each room of a group gets "/<room>"; cancelled history gets
+              // " (cancelled)" so it never blocks a live booking
+              const base = p.ref ?? null;
               const ref = base ? `${base}${group ? `/${x.room}` : ""}${p.status === "cancelled" ? " (cancelled)" : ""}`.slice(0, 60) : null;
               const fields = { tableId: x.tableId, customerId: guest.id, channelId: p.channelId!, bookingRef: ref,
                 platformRoomName: p.roomText.slice(0, 80) || null, collectModel: p.collectModel ?? "hotel_collects", commissionPct: null, arrival: x.arrival, departure: x.departure, adults: x.adults ?? p.adults ?? 1, children: 0, nationality: p.nationality ?? null,

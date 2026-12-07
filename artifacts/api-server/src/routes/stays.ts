@@ -199,7 +199,7 @@ router.post("/stays", authenticate, async (req: AuthRequest, res: Response): Pro
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
   const user = req.user?.username ?? "user";
   try {
-    // H2a (owner, 2026-12-02): nationality and ID; every foreign guest needs an ID type and number at check-in
+    // owner, 2026-12-07: the main guest's ID (type and number) for every guest at check-in; nationality optional
     const gid = readGuestId(req.body ?? {});
     const idErr = idProblem(gid);
     if (idErr) throw new StayError(400, idErr, { needsId: true });

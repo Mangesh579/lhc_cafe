@@ -49,7 +49,7 @@ function Block({ title, children, right }: { title: string; children: ReactNode;
   return <section className="space-y-1.5"><div className="flex items-center justify-between gap-2"><h3 className="text-xs font-semibold uppercase text-muted-foreground">{title}</h3>{right}</div>{children}</section>;
 }
 
-export function FolioDialog({ id, role, onClose, onChanged }: { id: number; role: string; onClose: () => void; onChanged: () => void }) {
+export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: number; role: string; onClose: () => void; onChanged: () => void; onCheckIn?: (id: number) => Promise<boolean> }) {
   const { toast } = useToast();
   const [f, setF] = useState<any>(null);
   const [items, setItems] = useState<any[]>([]);
@@ -239,6 +239,7 @@ export function FolioDialog({ id, role, onClose, onChanged }: { id: number; role
         <DialogFooter className="flex-wrap gap-2 sm:justify-between">
           <div className="flex flex-wrap gap-1.5">
             {money && <Button size="sm" variant="outline" onClick={() => openPdf(`/hotel/reservations/${id}/statement`, {}).catch((e: any) => toast({ title: "Not printed", description: e.error, variant: "destructive" }))}>Guest statement</Button>}
+            {desk && f.status === "confirmed" && onCheckIn && <Button size="sm" onClick={async () => { if (await onCheckIn(f.reservationId)) { await load(); onChanged(); } }}>Check in</Button>}
             {desk && f.status === "checked_in" && f.stayId && <Button size="sm" onClick={checkOut}>Check out</Button>}
           </div>
           <Button variant="outline" onClick={onClose}>Close</Button>

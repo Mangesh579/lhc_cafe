@@ -136,7 +136,7 @@ export function HotelReceivables({ role }: { role: string }) {
             <thead className="text-xs text-muted-foreground"><tr className="text-left"><th className="px-3 py-1.5">Booking</th><th className="px-3 py-1.5">Guest</th><th className="px-3 py-1.5">Check-out</th><th className="px-3 py-1.5">Due</th><th className="px-3 py-1.5 text-right">Owed</th></tr></thead>
             <tbody className="divide-y">{g.lines.map((l: any) => (
               <tr key={l.reservationId} className={l.daysOverdue > 0 ? "bg-red-50/60 dark:bg-red-950/20" : ""}>
-                <td className="px-3 py-1.5 whitespace-nowrap">#{l.reservationId}{l.bookingRef ? <span className="text-xs text-muted-foreground"> {l.bookingRef}</span> : null}{l.onAccount && <span className="block text-xs text-red-700 dark:text-red-400">Unpaid at check-out</span>}</td>
+                <td className="px-3 py-1.5 whitespace-nowrap">#{l.reservationId}{l.bookingRef ? <span className="text-xs text-muted-foreground"> {l.bookingRef}</span> : l.channelId ? <Badge variant="outline" className="ml-1 text-[10px] text-amber-800 border-amber-300 dark:text-amber-300">no booking reference</Badge> : null}{l.onAccount && <span className="block text-xs text-red-700 dark:text-red-400">Unpaid at check-out</span>}</td>
                 <td className="px-3 py-1.5">{l.guest}{l.room ? <span className="text-xs text-muted-foreground"> · {l.room}</span> : null}</td>
                 <td className="px-3 py-1.5 whitespace-nowrap"><When day={l.departure} /></td>
                 <td className={`px-3 py-1.5 whitespace-nowrap ${l.daysOverdue > 0 ? "text-red-700 dark:text-red-400 font-medium" : ""}`}><When day={l.dueDay} />{l.daysOverdue > 0 ? ` (${dayCount(l.daysOverdue)} late)` : ""}</td>

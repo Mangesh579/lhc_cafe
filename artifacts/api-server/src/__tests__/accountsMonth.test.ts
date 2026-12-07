@@ -177,7 +177,7 @@ describe("Poush 2083 on the real routes", { timeout: 600000 }, () => {
     await ok("accountant", "POST", "/credit-notes", { orderId: orders.credit1?.id, reason: "one plate was cold", lines: [{ orderItemId: momo?.orderItemId ?? momo?.id, quantity: 1 }] });
     expect(c1).toBeGreaterThan(1000);
     // a room stay: breakfast billed to Sulimha, an extra on the guest, paid at check-out in cash
-    const stay = await ok("reception", "POST", "/stays", { tableId: ids.room, guestName: "Emma Clarke", phone: "9812345678", adults: 2, children: 0, breakfastIncluded: true, checkIn: D(1), checkOut: D(2) });
+    const stay = await ok("reception", "POST", "/stays", { idType: "citizenship", idNo: "CZ-1", tableId: ids.room, guestName: "Emma Clarke", phone: "9812345678", adults: 2, children: 0, breakfastIncluded: true, checkIn: D(1), checkOut: D(2) });
     const bo = await ok("staff", "POST", "/orders", { tableId: ids.room, items: [{ menuItemId: menu["Continental Breakfast"], quantity: 2 }] });
     await ok("staff", "PATCH", `/orders/${bo?.id}/payment`, { paymentStatus: "paid", roomCharge: { stayId: stay?.id, kind: "breakfast", breakfasts: 2 } });
     const eo = await ok("staff", "POST", "/orders", { tableId: ids.room, items: [{ menuItemId: menu["Club Sandwich"], quantity: 1 }] });

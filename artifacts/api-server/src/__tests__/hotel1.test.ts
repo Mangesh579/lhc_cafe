@@ -33,7 +33,7 @@ async function api(who: string, method: string, path: string, body?: unknown) {
 const book = (who: string, name: string, arrival: string, departure: string, extra: Record<string, unknown> = {}) =>
   api(who, "POST", "/hotel/reservations", { tableId: room[name], guestName: `Guest ${name} ${arrival}`, arrival, departure, adults: 1, ...extra });
 const walkIn = (who: string, name: string, extra: Record<string, unknown> = {}) =>
-  api(who, "POST", "/stays", { tableId: room[name], guestName: `Walk-in ${name}`, adults: 1, children: 0, breakfastIncluded: true, checkIn: "2026-12-05", checkOut: "2026-12-07", ...extra });
+  api(who, "POST", "/stays", { idType: "citizenship", idNo: "CZ-1", tableId: room[name], guestName: `Walk-in ${name}`, adults: 1, children: 0, breakfastIncluded: true, checkIn: "2026-12-05", checkOut: "2026-12-07", ...extra });
 const nightsOfRes = async (id: number) => (await ctx.db.select().from(hotelRoomNightsTable).where(eq(hotelRoomNightsTable.reservationId, id)).orderBy(hotelRoomNightsTable.night)) as any[];
 const status = async (name: string) => (await ctx.db.select().from(hotelRoomsTable).where(eq(hotelRoomsTable.tableId, room[name])))[0]?.status;
 const count = async (q: any) => Number(((await ctx.db.execute(q)) as any).rows[0].n);
@@ -222,7 +222,7 @@ describe("check-in and check-out through the existing stay; housekeeping by rece
     const r = await book("rec", "301", "2026-12-05", "2026-12-07", { adults: 2, breakfastIncluded: true, phone: "9812345678" });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     resId = r.body.id;
-    const c = await api("rec", "POST", `/hotel/reservations/${resId}/check-in`);
+    const c = await api("rec", "POST", `/hotel/reservations/${resId}/check-in`, { idType: "citizenship", idNo: "CZ-1" });
     expect(c.status, JSON.stringify(c.body)).toBe(200);
     stayId = c.body.stayId;
     expect(c.body.status).toBe("checked_in");
@@ -296,7 +296,7 @@ describe("check-in and check-out through the existing stay; housekeeping by rece
 
   it("a booking checked in by mistake goes back to Confirmed with its nights", async () => {
     const r = await book("rec", "401", "2026-12-05", "2026-12-07");
-    const c = await api("rec", "POST", `/hotel/reservations/${r.body.id}/check-in`);
+    const c = await api("rec", "POST", `/hotel/reservations/${r.body.id}/check-in`, { idType: "citizenship", idNo: "CZ-1" });
     expect(c.status).toBe(200);
     expect((await api("rec", "POST", `/stays/${c.body.stayId}/cancel`, { reason: "guest is in 402 actually" })).status).toBe(200);
     const after = await api("rec", "GET", `/hotel/reservations/${r.body.id}`);
@@ -339,10 +339,12 @@ describe("walk-ins", () => {
 });
 
 describe("channels, rates, cancel and no-show", () => {
-  it("an OTA booking needs its reference, unique per channel", async () => {
+  it("an OTA booking's reference is optional (owner, 2026-12-07); one that is entered is unique per channel", async () => {
     const setup = (await api("rec", "GET", "/hotel/setup")).body;
     const agoda = setup.channels.find((c: any) => c.code === "agoda").id, booking = setup.channels.find((c: any) => c.code === "booking").id;
-    expect((await book("rec", "402", "2026-12-20", "2026-12-21", { channelId: agoda })).status).toBe(400);
+    const none = await book("rec", "402", "2026-12-28", "2026-12-29", { channelId: agoda });
+    expect(none.status, JSON.stringify(none.body)).toBe(201);
+    expect(none.body.bookingRef).toBeNull();
     const a = await book("rec", "402", "2026-12-20", "2026-12-21", { channelId: agoda, bookingRef: "AG-1001", rate: 4200 });
     expect(a.status, JSON.stringify(a.body)).toBe(201);
     expect(a.body).toMatchObject({ channelName: "Agoda", bookingRef: "AG-1001", collectModel: "hotel_collects" });
