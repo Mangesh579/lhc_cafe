@@ -10,6 +10,7 @@ import { authenticate, requireAdminOrAccountant, type AuthRequest } from "../mid
 import { isDrawerClosed, nepalDay } from "../lib/ledgerData";
 import { nextVoucherNumber } from "../lib/fiscal";
 import { lockGuard } from "../lib/periodLock";
+import { unknownExpenseCategory } from "./gl";
 import { expenseTaxFields, claimsInputVat } from "../lib/taxes";
 import { expenseTds, TdsError, type TdsResult } from "../lib/tds";
 const tdsOut = (t: TdsResult) => ({ tdsWarning: t.warning, tdsAggregate: t.aggregate, tdsBelowThreshold: t.belowThreshold, tdsBase: t.base });
@@ -171,6 +172,7 @@ router.post("/expenses", authenticate, async (req: AuthRequest, res: Response): 
   const amount = num(b.amount);
   if (!TYPES.includes(b.type)) { res.status(400).json({ error: "Choose Direct or Indirect." }); return; }
   if (!clean(b.category, 80)) { res.status(400).json({ error: "A category is required." }); return; }
+  { const bad = await unknownExpenseCategory(clean(b.category, 80)!); if (bad) { res.status(400).json({ error: bad }); return; } }
   if (!(amount > 0)) { res.status(400).json({ error: "Enter an amount above 0." }); return; }
   if (!isDate(b.expenseDate)) { res.status(400).json({ error: "A valid date is required." }); return; }
   if (!(await lockGuard(res, b.expenseDate, "This expense"))) return;
@@ -248,6 +250,7 @@ router.patch("/expenses/:id", authenticate, async (req: AuthRequest, res: Respon
 
   if (!linked) {
     if (TYPES.includes(b.type)) { track("type", ex.type, b.type); set.type = b.type; }
+    if (clean(b.category, 80) && clean(b.category, 80) !== ex.category) { const bad = await unknownExpenseCategory(clean(b.category, 80)!); if (bad) { res.status(400).json({ error: bad }); return; } }
     if (clean(b.category, 80)) { track("category", ex.category, clean(b.category, 80)); set.category = clean(b.category, 80); }
     if (b.subcategory !== undefined) { const v = clean(b.subcategory, 80); track("subcategory", ex.subcategory, v); set.subcategory = v; }
     const amt = num(b.amount);

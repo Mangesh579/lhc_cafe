@@ -23,7 +23,7 @@ async function api(who: string, method: string, path: string, body?: unknown) {
   const r = await fetch(base + path, { method, headers: { "content-type": "application/json", Authorization: `Bearer ${tokens[who]}` }, body: body ? JSON.stringify(body) : undefined });
   return { status: r.status, body: await r.json().catch(() => null) as any };
 }
-const payout = (o: Record<string, unknown> = {}) => ({ date: DAY, type: "direct", category: "Vegetables", vendor: "Street vendor", description: "coriander", amount: 60, ...o });
+const payout = (o: Record<string, unknown> = {}) => ({ date: DAY, type: "direct", category: "Food ingredients (meat, vegetables, fruits)", vendor: "Street vendor", description: "coriander", amount: 60, ...o });
 
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -63,10 +63,10 @@ describe("petty cash payout", () => {
   });
 
   it("a cash expense paid from the drawer on the Expenses page also gets a CV; other expenses do not", async () => {
-    const drawer = await api("acct", "POST", "/expenses", { expenseDate: DAY, type: "indirect", category: "Stationery", amount: 50, paymentMethod: "cash", paidFromDrawer: true, billNumber: " 12 " });
+    const drawer = await api("acct", "POST", "/expenses", { expenseDate: DAY, type: "indirect", category: "Other administrative and operational", amount: 50, paymentMethod: "cash", paidFromDrawer: true, billNumber: " 12 " });
     expect(drawer.status).toBe(201);
     expect(drawer.body).toMatchObject({ voucherNo: "CV-2083/84-00004", billNumber: "12" });
-    const bank = await api("acct", "POST", "/expenses", { expenseDate: DAY, type: "indirect", category: "Rent", amount: 5000, paymentMethod: "bank_transfer", bankAccount: "nabil" });
+    const bank = await api("acct", "POST", "/expenses", { expenseDate: DAY, type: "indirect", category: "Rent and property maintenance", amount: 5000, paymentMethod: "bank_transfer", bankAccount: "nabil" });
     expect(bank.body.voucherNo).toBeNull();
   });
 });

@@ -176,8 +176,16 @@ async function staffAdvanceSources(where: any) {
     built: staffAdvanceEntry({ advanceId: a.id, ref: a.voucherNo ?? `Opening advance #${a.id}`, day: a.advanceDate, employeeId: a.employeeId, employee: name ?? `employee #${a.employeeId}`, amount: round2(num(a.amount)), kind: a.kind, paidVia: a.paidVia ?? null, bankAccount: a.bankAccount ?? null }) }));
 }
 async function movementSources(where: any) {
-  return (await db.select().from(cashMovementsTable).where(where)).map(m => ({ id: m.id, day: m.day, postable: m.status === "active",
-    built: cashMovementEntry({ movementId: m.id, day: m.day, kind: m.kind, amount: round2(num(m.amount)), bankAccount: (m as any).bankAccount ?? null, accountCode: (m as any).accountCode ?? null, reference: m.reference }) }));
+  const moves = await db.select().from(cashMovementsTable).where(where);
+  // D1: a credit's refund returns its share of the bill's VAT (VAT x refund / bill total)
+  const orderIds = moves.filter(m => m.accountCode === "4900" && /^order:\d+$/.test(m.reference ?? "")).map(m => Number(m.reference!.slice(6)));
+  const bills = new Map((orderIds.length ? await db.select({ id: ordersTable.id, vat: ordersTable.vatAmount, total: ordersTable.totalAmount }).from(ordersTable).where(inArray(ordersTable.id, orderIds)) : []).map(o => [o.id, o]));
+  return moves.map(m => {
+    const o = /^order:\d+$/.test(m.reference ?? "") ? bills.get(Number(m.reference!.slice(6))) : undefined;
+    const vatShare = o && num(o.total) > 0 ? round2(num(m.amount) * num(o.vat ?? 0) / num(o.total)) : 0;
+    return { id: m.id, day: m.day, postable: m.status === "active",
+      built: cashMovementEntry({ movementId: m.id, day: m.day, kind: m.kind, amount: round2(num(m.amount)), bankAccount: (m as any).bankAccount ?? null, accountCode: (m as any).accountCode ?? null, reference: m.reference, vatShare }) };
+  });
 }
 async function closeSources(where: any) {
   return (await db.select().from(cashDaysTable).where(where)).map(c => ({ id: dayKey(c.day), day: c.day, postable: c.status === "closed",

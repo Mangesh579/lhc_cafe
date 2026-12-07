@@ -28,8 +28,8 @@ Tick each box ☐ → ☑ as it is done, and write the date beside it.
 | Sun Dec 13, 11:00–12:30 | Training: reception | Reception lead | ☐ |
 | Mon Dec 14, 10:00–12:00 | Training: accountant. Then the accountant confirms the 21 expense mappings and every rate in part 5 | Accountant | ☐ |
 | **Tue Dec 15** | The café **closes early**. Drawer counted and signed by two people. Physical stock count. Bank statements at close. An extra backup after closing | Supervisor, head chef, head barista; owner | ☐ |
-| **Wed Dec 16** | The ledger starts. Opening balances typed (as at Dec 15) | Owner types; accountant checks | ☐ |
-| Thu Dec 17 | Opening balances **confirmed**; Dec 16 posted | Accountant | ☐ |
+| **Wed Dec 16, before the first bill** | The ledger starts. Opening balances entered as at the close of Dec 15 (Fill from the app, then the typed rows) and **confirmed before the first bill**. If a bill has already been made, use only typed figures as at 2026-12-15: a fill after the first sale is refused | Owner enters and confirms (admin); accountant beside him | ☐ |
+| Thu Dec 17 | Dec 16 posted | Accountant | ☐ |
 | Dec 16–23 | First-week monitoring (part 8) | Owner daily; developer on call | ☐ |
 | Sat Dec 19 | Dec 16 locks: check the lock and that no day is waiting to be posted | Accountant | ☐ |
 | about Jan 18 | First month close (Poush ends 2027-01-14) | Accountant | ☐ |
@@ -38,7 +38,8 @@ Tick each box ☐ → ☑ as it is done, and write the date beside it.
 
 | ☐ | What | Where | Who | By |
 |---|---|---|---|---|
-| ☐ | Opening balances typed, checked, confirmed (sheet: [golive/opening-balances.md](golive/opening-balances.md)) | CoA > Opening balances | Owner types; accountant confirms | Dec 17 |
+| ☐ | The accountant's **final** opening figures (sheet: [golive/opening-balances.md](golive/opening-balances.md)) | Paper | Accountant | **Dec 15** |
+| ☐ | Opening balances entered and confirmed before the first bill | CoA > Opening balances | Owner (admin), accountant beside him | Dec 16, before opening |
 | ☐ | Opening supplier bills still owed, one by one | Suppliers > Opening bill | Accountant | Dec 16 |
 | ☐ | Opening staff advances | Payroll > Advances > Opening advance | Accountant | Dec 16 |
 | ☐ | Menu categories: each one Food or Beverage | CoA > Menu categories | Accountant | Dec 14 |

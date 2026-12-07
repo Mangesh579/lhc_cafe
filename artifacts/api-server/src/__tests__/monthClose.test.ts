@@ -123,7 +123,10 @@ describe("closing Poush 2083", { timeout: 120000 }, () => {
   it("after the close a late edit dated in the month is refused, and the admin cannot reopen a day in it", async () => {
     const r = await api("POST", "/expenses", { expenseDate: "2026-12-18", type: "indirect", category: "Rent and property maintenance", amount: 10, paymentMethod: "cheque", bankAccount: "hbl" });
     expect(r.status).toBe(400); expect(r.body.locked).toBe(true);
-    expect(r.body.error).toMatch(/its month is closed/);
+    expect(r.body.error).toMatch(/its month is closed\)\. Enter it on today's date or ask the admin to reopen the month\.$/);
+    // F4 (rehearsal 1): a route's own advice (a paid bill's) says the month too, never "the day"
+    const { assertOpenPeriod, PAID_ORDER_ALT } = await import("../lib/periodLock");
+    await expect(assertOpenPeriod("2026-12-18", "This bill", { alt: PAID_ORDER_ALT })).rejects.toThrow(/its month is closed\)\. For a credit invoice use Cancel invoice \(a credit note dated today\); otherwise ask the admin to reopen the month\.$/);
     const d = await api("POST", "/gl/days/2026-12-18/reopen", { reason: "fix" });
     expect(d.status).toBe(400); expect(d.body.error).toMatch(/Reopen the month first/);
     expect((await api("GET", "/gl/days")).body.days.find((x: any) => x.day === "2026-12-18")).toMatchObject({ locked: true, monthClosed: true });

@@ -55,6 +55,6 @@ The totals on screen and in the files must match. Tell the developer if they don
 | Drawer short by Rs 50 | 7050 50 | 1100 50 |
 
 ## Opening balances
-See [opening-balances.md](opening-balances.md). Confirm by **Thu Dec 17**; no day posts before that.
+See [opening-balances.md](opening-balances.md). Your final figures by **Tue Dec 15**. The owner enters and confirms them on **Wed Dec 16 before the first bill** (Fill from the app, or typed); after the first sale only typed figures as at 2026-12-15. No day posts before that.
 
 Signed (trained): ____________________  Date: ________

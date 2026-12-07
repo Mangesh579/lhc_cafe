@@ -20,6 +20,7 @@ import { breakfastBill, breakfastCost, allocateTotal, stayText, breakfastWarning
 import { stayInfoByOrder } from "../lib/stayInfo";
 import { ledgerSettings } from "../lib/ledger";
 import { lockGuard, orderDay, PAID_ORDER_ALT } from "../lib/periodLock";
+import { cashLeftToRefund, refundFromOf, drawerOpenError, recordRefund } from "../lib/cashRefund";
 import { creditNotesBetween, creditNoteEffect, reissuedOrderIds, nepalDay, dayRangeUtc, isDay } from "../lib/ledgerData";
 import { hotelSettings } from "./stays";
 import { saleVat, saleVatOn, nextTaxInvoiceNumber, SaleVatError, taxInvoiceKind } from "../lib/salesVat";
@@ -675,6 +676,19 @@ router.patch("/orders/:id/cancel", authenticate, requireAdmin, async (req: any, 
   if (allocated > 0) { res.status(400).json({ error: `Receipts of Rs. ${allocated.toFixed(2)} are allocated to this credit invoice. Void those receipt vouchers first.` }); return; }
   const cnTotal = (await creditNotesByOrder([id])).get(id) ?? 0;
   if (cnTotal > 0) { res.status(400).json({ error: "This invoice has credit notes. Void them first." }); return; }
+  // D1: a bill paid in cash says where the refund came from, recorded on today's drawer (lib/cashRefund.ts)
+  let refund: { from: "drawer" | "owner"; amount: number; today: string; paidToday: boolean } | null = null;
+  if (orderBeforeCancel.paymentStatus === "paid") {
+    const { left } = await cashLeftToRefund(db, id);
+    if (left > 0) {
+      const from = refundFromOf(req.body?.refundFrom);
+      if (!from) { res.status(400).json({ error: `This bill was paid Rs. ${left.toFixed(2)} in cash. Say where the refund came from: today's drawer or the owner's pocket.`, needsRefundFrom: true, cash: left }); return; }
+      const today = nepalDay(new Date());
+      const closed = await drawerOpenError(db, today);
+      if (closed) { res.status(400).json({ error: closed }); return; }
+      refund = { from, amount: left, today, paidToday: orderDay(orderBeforeCancel) === today };
+    }
+  }
   if (orderBeforeCancel.paymentStatus === "paid") {
     await db.insert(orderCorrectionsTable).values({
       originalOrderId: id,
@@ -727,6 +741,7 @@ router.patch("/orders/:id/cancel", authenticate, requireAdmin, async (req: any, 
   await db.delete(loyaltyRedemptionsTable).where(eq(loyaltyRedemptionsTable.orderId, id));
 
   await db.update(ordersTable).set({ orderStatus: "cancelled", paymentStatus: "cancelled" }).where(eq(ordersTable.id, id));
+  if (refund) await recordRefund(db, { day: refund.today, orderId: id, invoice: orderBeforeCancel.invoiceNumber ?? null, mode: "cancel", from: refund.from, paidToday: refund.paidToday, amount: refund.amount, reason: String(req.body?.reason ?? "").slice(0, 200), user: req.user?.username ?? "admin" });
   const result = await getOrderWithItems(id);
   if (!result) { res.status(404).json({ error: "Order not found" }); return; }
   res.json(result);
@@ -1048,6 +1063,23 @@ router.post("/orders/:id/corrections", authenticate, requireAdmin, async (req: a
   if (!order) { res.status(404).json({ error: "Order not found" }); return; }
   if (!(await lockGuard(res, orderDay(order), "This bill", { alt: PAID_ORDER_ALT }))) return;
   if (order.paymentStatus === "converted") { res.status(400).json({ error: CONVERTED_MSG }); return; }
+  // D1: a credit on a bill paid in cash is a cash refund: where it came from, recorded on today's drawer and posted
+  // (Dr 4900 and its VAT share / Cr 1100 or 3000); never more than the bill's cash not yet refunded
+  let refund: { from: "drawer" | "owner"; today: string } | null = null;
+  const amt = Math.round(Number(amount) * 100) / 100;
+  if (correctionType === "credit" && order.paymentStatus === "paid") {
+    const { left } = await cashLeftToRefund(db, id);
+    if (left > 0) {
+      if (!(amt > 0)) { res.status(400).json({ error: "Enter the amount refunded." }); return; }
+      if (amt > left + 0.004) { res.status(400).json({ error: `Only Rs. ${left.toFixed(2)} of this bill's cash is left to refund.` }); return; }
+      const from = refundFromOf(req.body?.refundFrom);
+      if (!from) { res.status(400).json({ error: `This bill was paid in cash. Say where the refund of Rs. ${amt.toFixed(2)} came from: today's drawer or the owner's pocket.`, needsRefundFrom: true, cash: left }); return; }
+      const today = nepalDay(new Date());
+      const closed = await drawerOpenError(db, today);
+      if (closed) { res.status(400).json({ error: closed }); return; }
+      refund = { from, today };
+    }
+  }
 
   const [correction] = await db.insert(orderCorrectionsTable).values({
     originalOrderId: id,
@@ -1056,8 +1088,9 @@ router.post("/orders/:id/corrections", authenticate, requireAdmin, async (req: a
     reason,
     createdBy: req.user?.username ?? "admin",
   }).returning();
+  const movement = refund ? await recordRefund(db, { day: refund.today, orderId: id, invoice: order.invoiceNumber ?? null, mode: "credit", from: refund.from, paidToday: false, amount: amt, reason: String(reason).slice(0, 200), user: req.user?.username ?? "admin" }) : null;
 
-  res.status(201).json(correction);
+  res.status(201).json({ ...correction, refundMovementId: movement?.id ?? null });
 });
 
 router.get("/orders/:id/corrections", authenticate, async (req, res): Promise<void> => {

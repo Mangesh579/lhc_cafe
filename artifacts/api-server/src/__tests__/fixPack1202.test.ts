@@ -104,7 +104,7 @@ describe("the Audit Trail: every source on the right Nepal day and time", () => 
 
 describe("Purchase Register: an expense's amount includes its VAT", () => {
   it("an expense entered on the Expenses screen splits into taxable and VAT", async () => {
-    const e = await api("acct", "POST", "/expenses", { expenseDate: "2026-12-22", type: "indirect", category: "Cleaning supplies", vendor: "Clean Co", amount: 1130, paymentMethod: "bank_transfer", bankAccount: "nabil",
+    const e = await api("acct", "POST", "/expenses", { expenseDate: "2026-12-22", type: "indirect", category: "Dishwashing and cleaning supplies", vendor: "Clean Co", amount: 1130, paymentMethod: "bank_transfer", bankAccount: "nabil",
       billNumber: "B-88", billType: "vat", vatAmount: 130, supplierPan: "609876543" });
     expect(e.status, JSON.stringify(e.body)).toBeLessThan(300);
     const r = await api("acct", "GET", "/reports/purchase-register?from=2026-12-22&to=2026-12-22");
