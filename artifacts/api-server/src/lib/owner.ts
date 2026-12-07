@@ -273,12 +273,12 @@ export function backupStamp(): { at: Date | null } {
 
 // Card and QR sales days with no settlement yet: LHC's machines older than 2 days, Sulimha's older than 7 (last 30 days only)
 async function unsettled(today: string) {
-  const { salesByMachineDay } = await import("./settlementRules");
+  const { machineCellsBetween } = await import("./cardRefund");
   const [set] = await rows(sql`SELECT start_date FROM settlement_settings WHERE id = 1`);
   const from = [addDays(today, -30), set?.start_date ? dayOf(set.start_date) : addDays(today, -30)].sort().at(-1)!;
   const to = addDays(today, -3);
   if (from > to) return { own: 0, sulimha: 0 };
-  const cells = salesByMachineDay(await paidOrdersBetween(dayRangeUtc(from).from, dayRangeUtc(to).to), await receiptsBetween(from, to));
+  const cells = await machineCellsBetween(from, to); // G1: net of machine refunds
   const done = new Set((await rows(sql`SELECT machine, sales_day FROM settlements WHERE status = 'active' AND sales_day BETWEEN ${from} AND ${to}`)).map(r => `${r.machine}|${dayOf(r.sales_day)}`));
   let own = 0, sulimha = 0;
   for (const c of cells) {

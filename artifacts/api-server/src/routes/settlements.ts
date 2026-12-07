@@ -4,9 +4,10 @@ import type { Response } from "express";
 import { db, settlementsTable, settlementMachinesTable, settlementSettingsTable, expensesTable, expenseChangesTable } from "@workspace/db";
 import { and, eq, gte, lte, desc } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
-import { isDay, nepalDay, addDays, dayRangeUtc, paidOrdersBetween, receiptsBetween } from "../lib/ledgerData";
-import { salesByMachineDay, settlementFigures, validateSettlementInput, MACHINES, type Machine, type FeeRule } from "../lib/settlementRules";
+import { isDay, nepalDay, addDays } from "../lib/ledgerData";
+import { settlementFigures, validateSettlementInput, MACHINES, type Machine, type FeeRule } from "../lib/settlementRules";
 import { round2 } from "../lib/payments";
+import { machineCellsBetween } from "../lib/cardRefund";
 
 const router = Router();
 const VIEW_ROLES = ["admin", "accountant", "supervisor"];
@@ -40,10 +41,9 @@ async function loadConfig() {
 }
 
 // Current sales per machine and Nepal day between two days (inclusive)
+// (QR and card receipts count; cash and bank are skipped by machineOfMode; G1: machine refunds net their day)
 async function salesBetween(from: string, to: string) {
-  const orders = await paidOrdersBetween(dayRangeUtc(from).from, dayRangeUtc(to).to);
-  const receipts = await receiptsBetween(from, to); // QR and card receipts count; cash and bank are skipped by machineOfMode
-  return salesByMachineDay(orders, receipts);
+  return machineCellsBetween(from, to);
 }
 
 // ── Overview: every machine and day with sales, settled or not ──
@@ -73,7 +73,7 @@ router.get("/settlements", authenticate, async (req: AuthRequest, res: Response)
     const gross = c?.gross ?? 0;
     rows.push({
       day, machine, label: rule?.label ?? machine, bankAccount: rule?.bankAccount ?? null, collectedBy: rule?.collectedBy ?? "lhc",
-      bills: c?.bills ?? 0, gross,
+      bills: c?.bills ?? 0, gross, refunds: c?.refunds ?? 0, // G1: refunds to net (made on the machine that day)
       status: s ? "settled" : "unsettled",
       settlement: s ? {
         id: s.id, bankAccount: s.bankAccount, gross: num(s.gross), received: num(s.received), charge: num(s.charge), chargePct: num(s.chargePct),
@@ -105,7 +105,7 @@ router.get("/settlements/preview", authenticate, async (req: AuthRequest, res: R
   if (!rule || !isDay(day)) { res.status(400).json({ error: "Choose a machine and a day." }); return; }
   const cell = (await salesBetween(day, day)).find(c => c.machine === machine && c.day === day);
   const f = settlementFigures(cell?.gross ?? 0, num(req.query.received), rule, cfg.tolerance);
-  res.json({ gross: cell?.gross ?? 0, bills: cell?.bills ?? 0, ...f });
+  res.json({ gross: cell?.gross ?? 0, bills: cell?.bills ?? 0, refunds: cell?.refunds ?? 0, ...f });
 });
 
 router.post("/settlements", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {

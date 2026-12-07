@@ -12,15 +12,15 @@ import {
   db, ordersTable, orderItemsTable, menuItemsTable, menuCategoriesTable, creditNotesTable, customerReceiptsTable, settlementsTable,
   settlementSettingsTable, journalEntriesTable, journalLinesTable, postingDaysTable, periodClosesTable, cashDaysTable,
   purchaseBillsTable, purchaseBillItemsTable, supplierPaymentsTable, debitNotesTable, debitNoteItemsTable, expensesTable, expenseAccountMapTable,
-  cashMovementsTable, wasteLogsTable, inventoryItemsTable, creditNoteItemsTable, inventoryLogsTable, taxPaymentsTable, suppliersTable,
+  cashMovementsTable, cardRefundsTable, wasteLogsTable, inventoryItemsTable, creditNoteItemsTable, inventoryLogsTable, taxPaymentsTable, suppliersTable,
 } from "@workspace/db";
 import { and, eq, gte, lte, lt, inArray, sql, asc } from "drizzle-orm";
 import { dayRangeUtc, addDays, nepalDay, paidOrdersBetween, paymentRowsFor, receiptsBetween, creditNotesBetween, reissuedOrderIds, collectionsByDay } from "./ledgerData";
 import { partsFor, round2 } from "./payments";
-import { salesByMachineDay } from "./settlementRules";
+import { machineCellsBetween } from "./cardRefund";
 import { creditInvoices } from "./receivables";
 import { saleEntry, creditNoteEntry, receiptEntry, settlementEntry, sameLines, MACHINE_ACCOUNT, type Draft, type Problem, type Line, type SaleSource,
-  purchaseBillEntry, supplierPaymentEntry, debitNoteEntry, expenseEntry, cashMovementEntry, cashCloseEntry, consumptionEntry, stockAdjustmentEntry, taxPaymentEntry, dayKey, type Built } from "./postingRules";
+  purchaseBillEntry, supplierPaymentEntry, debitNoteEntry, expenseEntry, cashMovementEntry, cardRefundEntry, cashCloseEntry, consumptionEntry, stockAdjustmentEntry, taxPaymentEntry, dayKey, type Built } from "./postingRules";
 import { menuItemCosting } from "./costing";
 import { computeDay } from "../routes/cash";
 import { ledgerSettings, postEntry, reverseEntry, LedgerError } from "./ledger";
@@ -29,7 +29,7 @@ import { bsLabel } from "./fiscal";
 
 import { lockOnDay } from "./periodLock";
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
-type SourceType = "order" | "credit_note" | "receipt" | "settlement" | "purchase_bill" | "supplier_payment" | "debit_note" | "expense" | "cash_movement" | "cash_close" | "consumption" | "stock_adjustment" | "tax_payment" | "fee_invoice" | "fee_recognition" | "fee_credit_note" | "fee_refund" | "payroll_run" | "salary_payment" | "staff_advance";
+type SourceType = "order" | "credit_note" | "receipt" | "settlement" | "purchase_bill" | "supplier_payment" | "debit_note" | "expense" | "cash_movement" | "cash_close" | "consumption" | "stock_adjustment" | "tax_payment" | "fee_invoice" | "fee_recognition" | "fee_credit_note" | "fee_refund" | "payroll_run" | "salary_payment" | "staff_advance" | "card_refund";
 const keyDay = (k: number) => `${String(k).slice(0, 4)}-${String(k).slice(4, 6)}-${String(k).slice(6, 8)}`;
 export type LateItem = { action: "reverse" | "repost" | "add"; sourceType: string; sourceId: number; sourceRef: string | null; entryId?: number; entryNo?: string; oldLines?: Line[]; draft?: Draft; reason: string };
 
@@ -187,6 +187,18 @@ async function movementSources(where: any) {
       built: cashMovementEntry({ movementId: m.id, day: m.day, kind: m.kind, amount: round2(num(m.amount)), bankAccount: (m as any).bankAccount ?? null, accountCode: (m as any).accountCode ?? null, reference: m.reference, vatShare }) };
   });
 }
+// G1: card and QR refunds (migration 049); a credit returns its share of the bill's VAT, like D1
+async function cardRefundSources(where: any) {
+  const refunds = await db.select().from(cardRefundsTable).where(where);
+  const ids = [...new Set(refunds.map(r => r.orderId))];
+  const bills = new Map((ids.length ? await db.select({ id: ordersTable.id, vat: ordersTable.vatAmount, total: ordersTable.totalAmount, inv: ordersTable.taxInvoiceNo, no: ordersTable.invoiceNumber }).from(ordersTable).where(inArray(ordersTable.id, ids)) : []).map(o => [o.id, o]));
+  return refunds.map(r => {
+    const o = bills.get(r.orderId);
+    const vatShare = r.kind === "credit" && o && num(o.total) > 0 ? round2(num(r.amount) * num(o.vat ?? 0) / num(o.total)) : 0;
+    return { id: r.id, day: r.day, postable: true,
+      built: cardRefundEntry({ refundId: r.id, orderId: r.orderId, day: r.day, kind: r.kind, mode: r.mode, method: r.method, bankAccount: r.bankAccount, amount: round2(num(r.amount)), vatShare, invoice: o?.inv ?? o?.no ?? null }) };
+  });
+}
 async function closeSources(where: any) {
   return (await db.select().from(cashDaysTable).where(where)).map(c => ({ id: dayKey(c.day), day: c.day, postable: c.status === "closed",
     built: cashCloseEntry({ day: c.day, difference: c.status === "closed" ? num(c.difference) : 0 }) }));
@@ -302,6 +314,7 @@ async function docs3c(fromDay: string, toDay: string, onlyUnposted: boolean) {
   for (const n of await debitNoteSources(and(eq(debitNotesTable.status, "active"), gte(debitNotesTable.noteDate, fromDay), lte(debitNotesTable.noteDate, toDay), ne("debit_note", debitNotesTable.id)))) out.push({ type: "debit_note", ...n });
   for (const e of await expenseSources(and(eq(expensesTable.status, "active"), gte(expensesTable.expenseDate, fromDay), lte(expensesTable.expenseDate, toDay), ne("expense", expensesTable.id)))) out.push({ type: "expense", ...e });
   for (const m of await movementSources(and(eq(cashMovementsTable.status, "active"), gte(cashMovementsTable.day, fromDay), lte(cashMovementsTable.day, toDay), ne("cash_movement", cashMovementsTable.id)))) out.push({ type: "cash_movement", ...m });
+  for (const r of await cardRefundSources(and(gte(cardRefundsTable.day, fromDay), lte(cardRefundsTable.day, toDay), ne("card_refund", cardRefundsTable.id)))) out.push({ type: "card_refund", ...r });
   // the drawer close only: a reversed entry does not count (a drawer reopened and closed again must post its new difference)
   const closeKey = sql`to_char(${cashDaysTable.day}, 'YYYYMMDD')::int`;
   const noCloseInForce = onlyUnposted ? sql`NOT EXISTS (SELECT 1 FROM journal_entries je WHERE je.source_type = 'cash_close' AND je.source_id = ${closeKey} AND je.kind = 'post'
@@ -352,6 +365,7 @@ async function currentOf(keys: { type: string; id: number }[], opts: { vatEnable
   const dn = ids("debit_note"); if (dn.length) for (const s of await debitNoteSources(inArray(debitNotesTable.id, dn))) out.set(`debit_note:${s.id}`, s);
   const ex = ids("expense"); if (ex.length) for (const s of await expenseSources(inArray(expensesTable.id, ex))) out.set(`expense:${s.id}`, s);
   const cm = ids("cash_movement"); if (cm.length) for (const s of await movementSources(inArray(cashMovementsTable.id, cm))) out.set(`cash_movement:${s.id}`, s);
+  const cr = ids("card_refund"); if (cr.length) for (const s of await cardRefundSources(inArray(cardRefundsTable.id, cr))) out.set(`card_refund:${s.id}`, s);
   const cc = ids("cash_close"); if (cc.length) for (const s of await closeSources(inArray(cashDaysTable.day, cc.map(keyDay)))) out.set(`cash_close:${s.id}`, s);
   const tp = ids("tax_payment"); if (tp.length) for (const s of await taxPaymentSources(inArray(taxPaymentsTable.id, tp))) out.set(`tax_payment:${s.id}`, s);
   const fi = ids("fee_invoice"); if (fi.length) for (const s of await feeInvoiceSources(inArray(feeInvoicesTable.id, fi))) out.set(`fee_invoice:${s.id}`, s);
@@ -413,7 +427,7 @@ async function machinesAsOf(day: string) {
   const start = s?.startDate ?? day;
   const m = new Map<string, number>();
   if (start > day) return m;
-  const cells = salesByMachineDay(await paidOrdersBetween(dayRangeUtc(start).from, dayRangeUtc(day).to), await receiptsBetween(start, day));
+  const cells = await machineCellsBetween(start, day); // G1: net of machine refunds
   for (const c of cells) { const a = c.machine === "card_unknown" ? "1250" : MACHINE_ACCOUNT[c.machine]; if (a) m.set(a, round2((m.get(a) ?? 0) + c.gross)); }
   for (const st of await db.select().from(settlementsTable).where(and(eq(settlementsTable.status, "active"), gte(settlementsTable.salesDay, start), lte(settlementsTable.settledOn, day)))) {
     const a = MACHINE_ACCOUNT[st.machine]; if (a) m.set(a, round2((m.get(a) ?? 0) - num(st.gross)));

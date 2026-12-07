@@ -80,10 +80,14 @@ export async function salesBook(fromDay: string, toDay: string): Promise<BookLin
   }
   const refunds = await rows(sql`SELECT m.id, m.day, m.amount, o.tax_invoice_no, o.vat_amount, o.total_amount, COALESCE(o.other_party_name, c.name) AS buyer, COALESCE(o.other_party_pan, c.pan) AS pan
     FROM cash_movements m JOIN orders o ON m.reference = 'order:' || o.id LEFT JOIN loyalty_customers c ON c.id = o.loyalty_customer_id
-    WHERE m.status = 'active' AND m.account_code = '4900' AND o.tax_invoice_no IS NOT NULL AND m.day BETWEEN ${fromDay} AND ${toDay}`);
+    WHERE m.status = 'active' AND m.account_code = '4900' AND o.tax_invoice_no IS NOT NULL AND m.day BETWEEN ${fromDay} AND ${toDay}
+    UNION ALL -- G1: a part refund on a card or QR part (card_refunds, kind credit); "Refund #c<id>" keeps the two series apart
+    SELECT -r.id, r.day, r.amount, o.tax_invoice_no, o.vat_amount, o.total_amount, COALESCE(o.other_party_name, c.name), COALESCE(o.other_party_pan, c.pan)
+    FROM card_refunds r JOIN orders o ON o.id = r.order_id LEFT JOIN loyalty_customers c ON c.id = o.loyalty_customer_id
+    WHERE r.kind = 'credit' AND o.tax_invoice_no IS NOT NULL AND r.day BETWEEN ${fromDay} AND ${toDay}`);
   for (const f of refunds) {
     const a = num(f.amount), vat = num(f.total_amount) > 0 ? paisa(a * num(f.vat_amount) / num(f.total_amount)) : 0; // the same share as the posting
-    out.push(line({ kind: "refund", ref: `Refund #${f.id}`, against: f.tax_invoice_no, day: dayOf(f.day), party: f.buyer ?? null, pan: f.pan ?? null,
+    out.push(line({ kind: "refund", ref: Number(f.id) < 0 ? `Card refund #${-Number(f.id)}` : `Refund #${f.id}`, against: f.tax_invoice_no, day: dayOf(f.day), party: f.buyer ?? null, pan: f.pan ?? null,
       taxable: -(a - vat), vat: -vat, total: -a, note: `part refund on ${f.tax_invoice_no}` }));
   }
   // credit notes in the month on tax invoices: item notes always; a cancel only when its invoice is in an earlier month

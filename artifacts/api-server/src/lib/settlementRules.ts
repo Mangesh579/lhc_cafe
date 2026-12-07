@@ -17,12 +17,13 @@ export function machineOfMode(mode: string | null | undefined): Machine | "card_
   return null;
 }
 
-export type SalesCell = { day: string; machine: Machine | "card_unknown"; bills: number; gross: number };
+export type SalesCell = { day: string; machine: Machine | "card_unknown"; bills: number; gross: number; refunds?: number }; // gross is net of refunds (G1)
 
 // Sales per Nepal day and machine, from order payment parts (order_payments, or payment_method for older orders).
 // A split bill counts each part on its own machine. NC, credit, cash and unpaid bills never count.
 // Customer receipts taken by QR (receipt vouchers) are QR money too, on their receipt date.
-export function salesByMachineDay(orders: LedgerOrder[], receipts: Pick<LedgerReceipt, "receiptDate" | "mode" | "amount">[] = []): SalesCell[] {
+// G1: refunds made on a machine (card_refunds, method machine) net that machine's cell of the refund day ("refunds to net")
+export function salesByMachineDay(orders: LedgerOrder[], receipts: Pick<LedgerReceipt, "receiptDate" | "mode" | "amount">[] = [], refunds: { day: string; mode: string; amount: number }[] = []): SalesCell[] {
   const cells = new Map<string, SalesCell>();
   const cell = (day: string, machine: SalesCell["machine"]) => {
     const k = `${day}|${machine}`;
@@ -50,9 +51,16 @@ export function salesByMachineDay(orders: LedgerOrder[], receipts: Pick<LedgerRe
     c.gross += r.amount;
     c.bills++;
   }
+  for (const r of refunds) {
+    const m = machineOfMode(r.mode);
+    if (!m) continue;
+    const c = cell(r.day, m);
+    c.gross -= r.amount;
+    c.refunds = (c.refunds ?? 0) + r.amount;
+  }
   return Array.from(cells.values())
-    .map(c => ({ ...c, gross: round2(c.gross) }))
-    .filter(c => c.gross > 0)
+    .map(c => ({ ...c, gross: round2(c.gross), ...(c.refunds ? { refunds: round2(c.refunds) } : {}) }))
+    .filter(c => c.gross > 0 || (c.refunds ?? 0) > 0)
     .sort((a, b) => a.day.localeCompare(b.day) || a.machine.localeCompare(b.machine));
 }
 

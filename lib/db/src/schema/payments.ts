@@ -17,6 +17,25 @@ export const orderPaymentsTable = pgTable("order_payments", {
   byPaidAt: index("order_payments_paid_at_idx").on(t.paidAt),
 }));
 
+// G1 (migration 049): a card or QR part of a bill refunded on the machine (nets that machine's settlement of the refund
+// day) or by bank transfer from LHC's bank. Insert-only. Cash parts stay with D1 (cash_movements).
+export const cardRefundsTable = pgTable("card_refunds", {
+  id: serial("id").primaryKey(),
+  orderId: integer("order_id").notNull(),
+  day: date("day").notNull(),
+  kind: text("kind").notNull(), // cancel | credit
+  mode: text("mode").notNull(), // card_nabil | card_hbl | nabil_qr | card_sulimha_nabil | card_sulimha_hbl
+  method: text("method").notNull(), // machine | bank
+  bankAccount: text("bank_account"), // nabil | hbl (method bank only)
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  reason: text("reason"),
+  createdBy: text("created_by").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({
+  byOrder: index("card_refunds_order_idx").on(t.orderId),
+  byDay: index("card_refunds_day_idx").on(t.day),
+}));
+
 // Receipt voucher (RV): money a credit customer pays against their receivable.
 // mode: cash | nabil_qr | bank. Never deleted; voided with a reason.
 export const customerReceiptsTable = pgTable("customer_receipts", {

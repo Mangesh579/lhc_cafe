@@ -317,7 +317,7 @@
 - 033_ird_pack.sql (recorded 2026-12-02, by the owner; IRD pack): bill_print_logs.copy_no (reprints numbered, insert-only trigger), orders.tax_invoice_kind (abbreviated or full), ledger_settings.abbreviated_invoice_limit (Rs 10,000), the insert-only audit_log.
 
 # Not yet applied on the server
-- None. (044_hotel_platform_settlements.sql was run by the owner and deployed, recorded 2026-12-06.)
+- **049_card_refunds.sql** (G1, branch main-1d, 2026-12-07; shown to the owner for approval): card_refunds (a card or QR part refunded on the machine or by bank; insert-only trigger). Only adds; independent of 045 to 048. Run after a backup, before deploy.sh.
 
 # Known limits
 - **Hotel platform money (044, 2026-12-06):**

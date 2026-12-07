@@ -171,6 +171,7 @@ export default function Settlements() {
                   <td className="px-3 py-2">{r.label}<span className="block text-[11px] text-muted-foreground">{r.collectedBy === "sulimha" ? `via Sulimha Durbar${r.settlement ? ` to ${BANK[r.settlement.bankAccount] ?? r.settlement.bankAccount}` : ""}` : `to ${BANK[r.bankAccount] ?? r.bankAccount}`}</span></td>
                   <td className="px-3 py-2 text-right">{r.bills}</td>
                   <td className="px-3 py-2 text-right font-medium">{rs(s ? s.gross : r.gross)}
+                    {r.refunds > 0 && <span className="block text-[11px] text-muted-foreground font-normal">after {rs(r.refunds)} refunds to net</span>}
                     {s && r.changedAfterSettlement !== 0 && <span className="block text-[11px] text-red-600 font-normal">now {rs(r.gross)} ({r.changedAfterSettlement > 0 ? "+" : ""}{rs(r.changedAfterSettlement)} after settling)</span>}
                   </td>
                   <td className="px-3 py-2 text-right">{s ? rs(s.received) : "—"}</td>
@@ -200,7 +201,7 @@ export default function Settlements() {
           <DialogHeader><DialogTitle>Settle {settle?.label}: {settle?.day}</DialogTitle></DialogHeader>
           {settle && (
             <div className="space-y-3 py-1 text-sm">
-              <p>Sales on {settle.day}: <strong>{rs(settle.gross)}</strong> ({settle.bills} bill{settle.bills === 1 ? "" : "s"}) · {settle.collectedBy === "sulimha" ? "taken on Sulimha Durbar's machine; Sulimha transfers it to LHC" : `into ${BANK[settle.bankAccount] ?? settle.bankAccount}`} · fee {feeText(machineOf(settle.machine))}</p>
+              <p>{settle.refunds > 0 ? <>Sales on {settle.day}: {rs(round2(settle.gross + settle.refunds))}, less refunds to net {rs(settle.refunds)} (made on the machine that day) = <strong>{rs(settle.gross)}</strong></> : <>Sales on {settle.day}: <strong>{rs(settle.gross)}</strong></>} ({settle.bills} bill{settle.bills === 1 ? "" : "s"}) · {settle.collectedBy === "sulimha" ? "taken on Sulimha Durbar's machine; Sulimha transfers it to LHC" : `into ${BANK[settle.bankAccount] ?? settle.bankAccount}`} · fee {feeText(machineOf(settle.machine))}</p>
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1"><Label>Amount that reached the bank *</Label><Input type="number" min="0" step="0.01" autoFocus value={received} onChange={e => setReceived(e.target.value)} /></div>
                 <div className="space-y-1"><Label>Date it reached the bank</Label><Input type="date" value={settledOn} min={settle.day} max={nepalToday()} onChange={e => setSettledOn(e.target.value)} /></div>

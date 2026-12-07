@@ -3747,3 +3747,13 @@ Owner, 2026-12-06. Branch hotel-platform-pay.
 - **F11 (fixed):** the day's cash movement check counts a cancelled bill's late reversal with its refund (lib/glPosting.ts). **F10 (fixed):** long labels wrap in the Excel files (lib/reportExport.ts). hotelIcal.test.ts can write its emails to a file (ICAL_MAIL_DUMP).
 - For the owner: G1 (how card and QR refunds are paid back), D6 (months closed out of order).
 - No migration. Nothing run on the server.
+
+## 2026-12-07 (rh1d-a): G1 card and QR refunds, D6 month order, GO-LIVE region line (branch main-1d, from main a5329e3)
+- **G1:** cancelling or crediting a paid bill's card or QR part asks how it went back: on the card machine (or QR), or by bank transfer from Nabil or HBL (Orders: one dialog with the cash question; Credit: one list). New lib/cardRefund.ts and table card_refunds (migration 049, insert-only).
+  - Machine: no entry for a cancel (the sale's reversal credits the machine's receivable); a credit Dr 4900 + its VAT share / Cr the machine's receivable. The refund nets that machine's settlement of the refund day: Settlements shows "refunds to net" and the fee is worked out on the net. Allowed only while today's takings on the machine cover it (a same-day cancel always); otherwise the screen says to refund by bank. Claude's rule, for the owner to confirm.
+  - Bank: a cancel Dr the machine's receivable / Cr the bank (the machine still pays the bill); a credit Dr 4900 + VAT share / Cr the bank.
+  - A bill cancelled with a card refund still counts in its paid day's machine takings (the machine took the money); Settlements, the ledger's unsettled-machine check and the owner's view use one helper (machineCellsBetween). Card credits are negative lines in the VAT sales book ("Card refund #n"). The report drill-down shows a card refund.
+- **D6:** lib/monthClose.ts: a month closes only after every earlier month since the ledger start is closed ("Close Poush 2083 first: months close in order").
+- **GO-LIVE:** the accountant's setup list says the PC region must be English (India), not only the digit grouping.
+- Tests: g1CardRefunds.test.ts (cancel on the machine the same day; machine refund refused beyond today's takings; bank refunds; credits by machine and bank; independent SQL of card_refunds and the bank and receivable balances; settlements net the refunds with the fee on the net; VAT share in the posting and the VAT book; D6 order), red with the netting or the order rule removed.
+- Migration 049_card_refunds.sql: new, NOT run on the server (needs the owner's approval). Tables touched: card_refunds (new); journal entries of source card_refund (voucher CR).
