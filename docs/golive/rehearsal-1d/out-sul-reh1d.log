@@ -1,0 +1,79 @@
+==== sulimha phase A
+ok   200 the accountant approves Sulimha's chart 
+ok   200 opening filled: S2400 / S2410 from LHC's ledger as at 14 Jan 
+ok   201 opening S1100 
+ok   201 opening S1200 
+ok   201 opening S1210 
+  Sulimha opening draft: {"lines":[["S1100",25000,0,"typed"],["S1200",640000,0,"typed"],["S1210",210000,0,"typed"],["S2400",0,1600,"system"],["S2410",0,2300,"system"]],"totalDebit":875000,"totalCredit":3900,"balancer":871100}
+ok   200 the admin confirms Sulimha's opening 
+ok   LHC posted through 2027-04-17
+ok   Sulimha posted through 2027-04-17 (93 days)
+==== sulimha phase B
+ok   LHC posted through 2027-05-10
+ok   Sulimha posted through 2027-05-10 (23 days)
+ok   200 USD rate typed for 2027-05-11 (later days carry it) 
+ok   200 commission airbnb 15% 
+ok   200 commission booking 15% 
+ok   200 commission royal_mountain 10% 
+ok   201 book A (direct, room 103, 2 nights at Rs 5000) 
+ok   201 book B (airbnb, room 301, 2 nights at Rs 6000) 
+ok   201 book C (direct, room 402, 3 nights at US$ 80) 
+ok   201 book D (royal_mountain, room 202, 1 nights at Rs 4500) 
+ok   201 book F (booking, room 303, 1 nights at Rs 5000) 
+ok   201 book G (direct, room 105, 4 nights at Rs 4000) 
+ok   201 A: deposit 3,000 on Sulimha's Nabil POS 
+ok   201 G: deposit 2,000 cash at the desk 
+ok   201 G: a payment typed wrong (9,999) 
+ok   200 A check-in 
+ok   200 B check-in 
+ok   200 C check-in 
+ok   200 D check-in 
+ok   200 F check-in 
+ok   200 G check-in 
+ok   200 breakfast for two (A) billed to Sulimha 
+ok   200 breakfast for two (C) billed to Sulimha 
+ok   201 LHC drawer 2027-05-11 
+ok   200 café bill paid on Sulimha's HBL POS: 1356 
+ok   200 café bill paid on Sulimha's Nabil POS: 904 
+ok   201 credit 100 on the Sulimha Nabil café bill, on the machine (G1) 
+ok   200 LHC drawer closed 2027-05-11 
+ok   403 the accountant cannot void a payment (expect 403) 
+ok   200 the admin voids the wrong payment 
+ok   200 D invoice 
+ok   201 D pays 4500 (agency_credit) 
+ok   200 D checks out 
+ok   200 F invoice 
+ok   201 F pays 5000 (nabil_qr) 
+ok   200 F checks out 
+  cash expected for 2027-05-11 {"day":"2027-05-11","expected":27000,"counts":[]}
+ok   201 desk cash counted for 2027-05-11 
+ok   201 Sulimha Nabil POS settles the deposit and the café bill, less the café credit 
+ok   200 A invoice 
+ok   200 B invoice 
+ok   201 credit note 1,000 on A's invoice 
+ok   201 A pays the balance 6000 cash 
+ok   201 B: Airbnb collected 12,000 
+ok   200 A checks out 
+ok   200 B checks out 
+ok   201 Airbnb pays B net: US$ 74.86 (12,000 less 15%) 
+ok   201 Royal Mountain pays D in full by HBL 
+ok   400 a receipt from Sulimha without the paying account (H2b asks for it) (expect 400) 
+ok   201 Sulimha pays LHC 3616 for the breakfasts (from S1200) 
+ok   201 Sulimha transfers the HBL café money 1356 less 3% (from S1210) 
+ok   200 C invoice (USD booking) 
+ok   201 C pays 32700 by transfer to Sulimha's HBL 
+ok   200 C checks out 
+ok   200 F's commission 750 paid in USD on a third party's card 
+ok   201 Sulimha Nabil QR settles F's payment 
+ok   200 Baisakh marked no payroll (rehearsal only) 
+ok   LHC posted through 2027-05-15
+WARN 201 Sulimha post 2027-05-11  S1100: 36999 vs 27000
+ok   Sulimha posted through 2027-05-15 (5 days)
+  Sulimha's day E (accrual): []
+ok   200 export sulimha-trial-balance xlsx: 8574 bytes
+ok   200 export sulimha-trial-balance pdf: 7505 bytes
+ok   200 export sulimha-profit-loss xlsx: 7054 bytes
+ok   200 export sulimha-profit-loss pdf: 3674 bytes
+ok   200 export sulimha-balance-sheet xlsx: 7324 bytes
+ok   200 export sulimha-balance-sheet pdf: 4189 bytes
+  Sulimha books days: []
