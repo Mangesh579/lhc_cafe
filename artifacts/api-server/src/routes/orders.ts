@@ -21,6 +21,7 @@ import { stayInfoByOrder } from "../lib/stayInfo";
 import { ledgerSettings } from "../lib/ledger";
 import { lockGuard, orderDay, PAID_ORDER_ALT } from "../lib/periodLock";
 import { cashLeftToRefund, refundFromOf, drawerOpenError, recordRefund } from "../lib/cashRefund";
+import { CANCEL_REASON } from "../lib/reports/vatReturn";
 import { creditNotesBetween, creditNoteEffect, reissuedOrderIds, nepalDay, dayRangeUtc, isDay } from "../lib/ledgerData";
 import { hotelSettings } from "./stays";
 import { saleVat, saleVatOn, nextTaxInvoiceNumber, SaleVatError, taxInvoiceKind } from "../lib/salesVat";
@@ -701,7 +702,8 @@ router.patch("/orders/:id/cancel", authenticate, requireAdmin, async (req: any, 
       originalOrderId: id,
       correctionType: "credit",
       amount: orderBeforeCancel.totalAmount,
-      reason: "Order cancelled after payment — full refund",
+      reason: `${CANCEL_REASON} — full refund`, // the VAT sales book finds the cancel by this reason (lib/reports/vatReturn.ts)
+      createdAt: new Date(), // the cancel day in the VAT sales book: the app's clock, like every other date it stamps
       createdBy: req.user?.username ?? "admin",
     });
   }
@@ -1090,6 +1092,7 @@ router.post("/orders/:id/corrections", authenticate, requireAdmin, async (req: a
 
   const [correction] = await db.insert(orderCorrectionsTable).values({
     originalOrderId: id,
+    createdAt: new Date(),
     correctionType,
     amount: String(amount),
     reason,

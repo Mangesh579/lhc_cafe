@@ -1,0 +1,10 @@
+The app's Excel files under the PC's region setting (rehearsal 1C, Excel 365 on this PC, exported to PDF by Excel itself)
+Cells use the standard format #,##0.00;(#,##0.00);"-" (the grouping comes from Windows, not the file).
+
+1. Region English (United States), grouping 3;0:          4,43,645.83 shows as 443,645.83 (expected)
+2. Digit grouping alone changed to 3;2;0 (region still US): 443,645.83 (Excel ignores the grouping on its own)
+3. Region English (India) (Set-Culture en-IN):              4,43,645.83 ; 1,35,600.00 ; 13,85,000.00  -> lakh commas
+The decision "Excel's lakh commas come from the PC's region setting: the accountant's PC is set to English (India)" holds,
+with one precision: the whole region must be English (India); changing only the digit grouping is not enough.
+The user's region settings were backed up first and restored after each try (verified: en-US, 3;0, $, M/d/yyyy).
+Scripts: xllakh.ps1 (grouping only), xlinr.ps1 (the whole region).

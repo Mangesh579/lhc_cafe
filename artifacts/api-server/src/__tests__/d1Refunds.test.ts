@@ -110,6 +110,8 @@ describe("D1: a refund of a paid cash bill says where it came from, and the draw
     const rv = (await api("accountant", "GET", "/gl/days/2026-12-17")).body;
     const cashCheck = rv.reconciliation.find((c: any) => c.check === "Cash at the close (1100)");
     expect(cashCheck).toMatchObject({ ledger: 5900, operational: 5900, ok: true });
+    // rehearsal 1C: the day's own cash movement agrees too (the cancels' reversals are late items, their refunds today's)
+    expect(rv.reconciliation.find((c: any) => c.check === "Cash movement for the day (1100)")).toMatchObject({ ledger: -500, operational: -500, ok: true });
     await post("2026-12-17");
     expect(await cash1100("2026-12-17")).toBe(5900);
     const lines = (await ctx.client.query(`SELECT e.kind, e.source_type, string_agg(l.account_code || ':' || (l.debit - l.credit), ' ' ORDER BY l.account_code) AS ls FROM journal_entries e JOIN journal_lines l ON l.entry_id = e.id
@@ -166,5 +168,45 @@ describe("KOTs on one table at the same moment", () => {
     expect(Number(row.items)).toBe(1600); // 1 + 5 x (1 + 2) lattes at Rs 100
     expect(Number(row.total)).toBe(1600);
     expect(row.kots).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  });
+});
+
+// Rehearsal 1C (blocker): with VAT on, a paid tax invoice cancelled from Orders (and a part refund with its VAT share) left the
+// VAT sales book above the 2200 movement, so the month could not close and its VAT return could not be filed.
+describe("VAT on: cancels and part refunds in the VAT sales book", () => {
+  it("a same-day cancel is a nil line, a part refund a negative line; the book's VAT equals the 2200 movement", async () => {
+    setNow("2027-01-21", "05:00");
+    await api("admin", "PATCH", "/gl/settings", { vatNumber: "194139113", vatStartDate: "2027-01-22" });
+    const rate = (await api("accountant", "GET", "/gl/tax-rates")).body.find((r: any) => r.tax === "vat");
+    await api("accountant", "POST", `/gl/tax-rates/${rate.id}/confirm`);
+    expect((await api("admin", "PATCH", "/gl/settings", { vatEnabled: true, confirmText: "SWITCH ON VAT" })).status).toBe(200);
+    setNow("2027-01-22", "04:00");
+    // the bill paid on the 21st is still open on table 1 (the KOT test): it is paid in full first
+    const open = (await ctx.client.query(`SELECT id FROM orders WHERE payment_status = 'pending'`)).rows as any[];
+    for (const o of open) await api("admin", "PATCH", `/orders/${o.id}/cancel`, { reason: "test bill" });
+    await api("supervisor", "POST", "/cash/open", { date: "2027-01-22", openingBalance: 5900 });
+    const vatSale = async (qty: number) => {
+      const o = (await api("staff", "POST", "/orders", { tableId: ids.t1, items: [{ menuItemId: ids.latte, quantity: qty }] })).body;
+      const total = Math.round(qty * 100 * 1.13 * 100) / 100;
+      const p = await api("staff", "PATCH", `/orders/${o.id}/payment`, { paymentStatus: "paid", payments: [{ mode: "cash", amount: total }] });
+      expect(p.status, JSON.stringify(p.body)).toBe(200);
+      return o.id as number;
+    };
+    const keep = await vatSale(2), cancel = await vatSale(3), part = await vatSale(4);
+    expect((await api("admin", "PATCH", `/orders/${cancel}/cancel`, { refundFrom: "drawer" })).status).toBe(200);
+    expect((await api("admin", "POST", `/orders/${part}/corrections`, { correctionType: "credit", amount: 113, reason: "one latte", refundFrom: "drawer" })).status).toBe(201);
+    const d = (await api("supervisor", "GET", "/cash/day?date=2027-01-22")).body;
+    await api("supervisor", "POST", "/cash/close", { date: "2027-01-22", counted: d.expected });
+    setNow("2027-01-23", "03:00");
+    for (const d of (await api("accountant", "GET", "/gl/days")).body.days.filter((x: any) => x.status === "not posted" && x.day <= "2027-01-22").map((x: any) => x.day).sort()) await post(d);
+    const { salesBook } = await import("../lib/reports/vatReturn");
+    const book = await salesBook("2027-01-15", "2027-02-12");
+    const bookVat = Math.round(book.reduce((t, l) => t + l.vat, 0) * 100) / 100;
+    const led = Number(((await ctx.client.query(`SELECT COALESCE(SUM(l.credit - l.debit), 0) AS n FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id WHERE l.account_code = '2200' AND e.entry_date BETWEEN '2027-01-15' AND '2027-02-12'`)).rows[0] as any).n);
+    expect(book.find(l => l.note === "cancelled")?.vat).toBe(0);       // the cancelled invoice: nil
+    expect(book.find(l => l.kind === "refund")).toMatchObject({ vat: -13, taxable: -100, total: -113 });
+    expect(bookVat).toBe(26 + 52 - 13);                                 // the kept bill, the part-refunded bill less its refund
+    expect(bookVat).toBe(led);
+    void keep;
   });
 });

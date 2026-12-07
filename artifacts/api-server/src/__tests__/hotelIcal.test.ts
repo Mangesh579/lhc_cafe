@@ -3,7 +3,7 @@
 // double bookings, the export feed, roles and the poller. PGlite + migrations 019, 032-034, 038 and the real routes.
 // Today is 2026-12-06 (Nepal). The platform samples are illustrative where the platform does not document its text.
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
 
@@ -38,6 +38,7 @@ const nightsOf = async (tableId: number) => (await q(`SELECT night::text AS n, k
 // ── the feeds the fake platform serves (by URL) ──
 const feeds: Record<string, { status: number; body?: string; etag?: string } | Error> = {};
 const mails: { to: string[]; subject: string; html: string }[] = [];
+const allMails: { to: string[]; subject: string; html: string }[] = []; // every email of the run (rehearsal 1C evidence: ICAL_MAIL_DUMP=<file>)
 const cal = (...events: string[]) => ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Test//EN", ...events, "END:VCALENDAR"].join("\r\n") + "\r\n";
 const ev = (uid: string, start: string, end: string, summary: string, extra: string[] = []) =>
   ["BEGIN:VEVENT", `UID:${uid}`, `DTSTAMP:20261201T000000Z`, `DTSTART;VALUE=DATE:${start.replace(/-/g, "")}`, `DTEND;VALUE=DATE:${end.replace(/-/g, "")}`, `SUMMARY:${summary}`, ...extra, "END:VEVENT"].join("\r\n");
@@ -76,13 +77,16 @@ beforeAll(async () => {
     if (f.status !== 200) throw new IcalFetchError(`The platform answered HTTP ${f.status}.`);
     return { status: 200, body: f.body!, etag: f.etag ?? null, lastModified: null };
   };
-  icalDeps.mail = async (to: string[], subject: string, html: string) => { mails.push({ to, subject, html }); };
+  icalDeps.mail = async (to: string[], subject: string, html: string) => { mails.push({ to, subject, html }); allMails.push({ to, subject, html }); };
   process.env.ADMIN_ALERT_EMAIL = "owner@example.com";
   const { default: app } = await import("../app");
   await new Promise<void>(resolve => { server = app.listen(0, "127.0.0.1", () => resolve()); });
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
 }, 180000);
-afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); vi.useRealTimers(); });
+afterAll(async () => {
+  if (process.env.ICAL_MAIL_DUMP) writeFileSync(process.env.ICAL_MAIL_DUMP, allMails.map(m => JSON.stringify(m)).join(String.fromCharCode(10)));
+  await new Promise(r => server?.close(r)); await ctx?.client.close(); vi.useRealTimers();
+});
 
 // ─────────────────────────────── the parser ───────────────────────────────
 describe("parseIcs", () => {

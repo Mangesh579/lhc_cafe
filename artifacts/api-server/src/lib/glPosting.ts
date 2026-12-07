@@ -518,7 +518,11 @@ export async function reviewDay(day: string, opts_: { preview?: boolean } = {}) 
   push("VAT for the day (2200)", -(reg.get("2200") ?? 0), row?.vat ?? 0, "Collections: VAT after credit notes");
   // cash: the day's own movement (without the close's short/over) against the drawer's expected change, and the balance at the close
   const drawer = await computeDay(day);
-  const cashMove = pendingNet(regular.filter(r => r.sourceType !== "cash_close").map(r => r.lines), ["1100"]).get("1100") ?? 0;
+  // rehearsal 1C: a cancelled bill's reversal is a late item, and its refund is on today's drawer (D1): both count today
+  const refundedToday = new Set((await db.select({ ref: cashMovementsTable.reference }).from(cashMovementsTable)
+    .where(and(eq(cashMovementsTable.day, day), eq(cashMovementsTable.status, "active")))).map(m => m.ref ?? ""));
+  const lateOrderLines = late.filter(l => l.sourceType === "order" && refundedToday.has(`order:${l.sourceId}`)).flatMap(l => [...(l.oldLines ? [mirrorLines(l.oldLines.map(x => ({ ...x, customerId: x.customerId ?? null, supplierId: x.supplierId ?? null, memo: x.memo ?? null })))] : []), ...(l.draft ? [l.draft.lines] : [])]);
+  const cashMove = pendingNet([...regular.filter(r => r.sourceType !== "cash_close").map(r => r.lines), ...lateOrderLines], ["1100"]).get("1100") ?? 0;
   push("Cash movement for the day (1100)", cashMove, round2(drawer.expected - drawer.opening), "Cash Drawer: expected change in the day");
   if (drawer.record?.status === "closed" && drawer.record.countedClosing != null) {
     const cashAt = (await ledgerNet(["1100"], day)).get("1100") ?? 0;
