@@ -584,6 +584,12 @@ export async function reviewDay(day: string, opts_: { preview?: boolean } = {}) 
 }
 
 // ── Posting a day: everything in one transaction ──
+// The same day posted twice at once: the posting_days key stops the second. Its name changed with migration 046
+// (posting_days_pkey -> posting_days_book_day_pkey); both are recognised, so the second poster gets the 409 either side of it.
+export function postedTwice(e: any): boolean {
+  return String(e?.cause?.code ?? e?.code) === "23505" && /posting_days_(book_day_)?pkey/.test(String(e?.cause?.constraint ?? e?.constraint ?? e?.cause?.message ?? e?.message));
+}
+
 export async function postDay(day: string, note: string | null, user: string) {
   const r: any = await reviewDay(day);
   if (r.status === "posted") throw new LedgerError(400, `${day} is already posted.`);
@@ -605,7 +611,7 @@ export async function postDay(day: string, note: string | null, user: string) {
     for (const e of r.entries as Draft[]) await postEntry(tx, { entryDate: day, voucherType: e.voucherType, narration: e.narration, kind: "post", sourceType: e.sourceType, sourceId: e.sourceId, sourceRef: e.sourceRef, lines: e.lines, user });
   }).catch((e: any) => {
     // rehearsal 1B: two people posting the same day at once; the key stopped the second (nothing doubled) but it answered 500
-    if (String(e?.cause?.code ?? e?.code) === "23505" && /posting_days_pkey/.test(String(e?.cause?.constraint ?? e?.constraint ?? e?.cause?.message ?? e?.message))) throw new LedgerError(409, `${day} was posted a moment ago by someone else. Refresh the list.`);
+    if (postedTwice(e)) throw new LedgerError(409, `${day} was posted a moment ago by someone else. Refresh the list.`);
     throw e;
   });
   return { day, entries: count };
