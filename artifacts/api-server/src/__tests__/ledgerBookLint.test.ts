@@ -87,3 +87,17 @@ describe("every ledger query names its book", () => {
     expect(scan("x.ts", "const r = await rows(sql`SELECT count(*) FROM journal_lines WHERE customer_id = ${id} -- book: both books`);")).toEqual([]);
   });
 });
+
+// H2b slice 2 (owner, 2026-12-07): the book is internal: it never appears in an export or a PDF. Excel and PDF draw only the
+// columns a report declares (lib/reportExport.ts renders cells by its column keys), so no report may declare a book column,
+// and the hotel PDFs (lib/hotelDocs.ts) never print one.
+describe("the book never appears in an export or a PDF", () => {
+  it("no report, register or hotel PDF declares or prints a book column", () => {
+    const outFiles = [...files(join(SRC, "lib", "reports")), join(SRC, "lib", "reportExport.ts"), join(SRC, "lib", "hotelDocs.ts")];
+    const bad = /key:\s*"book"|label:\s*"Book"|text:\s*[^,}]*\.book\b/; // a declared column, or a PDF text drawn from a book field
+    const hits = outFiles.flatMap(f => readFileSync(f, "utf8").split(NL).map((l, i) => [relative(SRC, f), i + 1, l] as const))
+      .filter(([f, , l]) => bad.test(l) && !(f.endsWith("books.ts") && /book\s*=|book:\s*Book|ledgerBook|opts\.book|f\.book/.test(l)))
+      .map(([f, n, l]) => `${f}:${n} ${l.trim().slice(0, 100)}`);
+    expect(hits).toEqual([]);
+  });
+});

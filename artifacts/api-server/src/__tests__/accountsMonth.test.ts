@@ -357,7 +357,7 @@ describe("Poush 2083 on the real routes", { timeout: 600000 }, () => {
     await ctx.client.exec(`BEGIN;
       INSERT INTO ledger_settings (id, book, start_date, lock_after_days, opening_status) VALUES (2, 'sulimha', '${POUSH.fromDay}', 3, 'draft') ON CONFLICT (id) DO UPDATE SET start_date = EXCLUDED.start_date;
       INSERT INTO accounts (code, book, name, type, normal_side) VALUES ('S1100', 'sulimha', 'Cash - front desk', 'asset', 'debit'), ('S1300', 'sulimha', 'Guests receivable', 'asset', 'debit'),
-        ('S4000', 'sulimha', 'Room revenue', 'income', 'credit'), ('S2200', 'sulimha', 'Output VAT payable', 'liability', 'credit'), ('S6900', 'sulimha', 'OTA and agency commission', 'expense', 'debit');
+        ('S4000', 'sulimha', 'Room revenue', 'income', 'credit'), ('S2200', 'sulimha', 'Output VAT payable', 'liability', 'credit'), ('S6900', 'sulimha', 'OTA and agency commission', 'expense', 'debit') ON CONFLICT (code) DO NOTHING; -- 047 may have made Sulimha's chart already
       INSERT INTO journal_entries (book, entry_no, voucher_type, entry_date, fiscal_year, narration, source_type, source_id, kind, created_by) VALUES
         ('sulimha', 'S-T-1', 'SSJ', '${POUSH.fromDay}', '2083/84', 'Sulimha: same document reference as LHC', '${lhc.source_type}', ${lhc.source_id}, 'post', 'test'),
         ('sulimha', 'S-T-2', 'SSJ', '${to}', '2083/84', 'Sulimha: month end', 'hotel_invoice', 1, 'post', 'test'),

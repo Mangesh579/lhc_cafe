@@ -753,6 +753,13 @@ router.patch("/hotel/settings", authenticate, async (req: AuthRequest, res: Resp
       vatAudit = on ? `Sulimha VAT on from ${start}` : "Sulimha VAT off";
     }
     if (!Object.keys(set).length) throw new HotelError(400, "Nothing to change.");
+    // H2b slice 2: the start of Sulimha's books lives in its ledger settings too; it moves only while nothing is posted there
+    if (set.sulimhaBooksStart) {
+      const r = await db.execute(sql`SELECT (SELECT count(*)::int FROM journal_entries WHERE book = 'sulimha') AS e, (SELECT count(*)::int FROM period_closes WHERE book = 'sulimha' AND status = 'closed') AS m`);
+      const x: any = ((r as any).rows ?? r)[0];
+      if (Number(x?.e) || Number(x?.m)) throw new HotelError(400, "Sulimha's books have entries: their start date can no longer change here.");
+      await db.execute(sql`UPDATE ledger_settings SET start_date = ${set.sulimhaBooksStart as string}, updated_by = ${userOf(req)}, updated_at = now() WHERE book = 'sulimha'`);
+    }
     const full = { ...set, updatedBy: userOf(req), updatedAt: new Date() };
     await db.insert(hotelSettingsTable).values({ id: 1, ...full } as any).onConflictDoUpdate({ target: hotelSettingsTable.id, set: full });
     if (vatAudit) await audit({ username: userOf(req), action: "Sulimha VAT switch", detail: vatAudit, ip: req.ip ?? null });

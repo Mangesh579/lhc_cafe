@@ -31,6 +31,7 @@ export const AREAS: AreaDef[] = [
   { key: "housekeeping", label: "Hotel: housekeeping", group: "Hotel", levels: ["view"], view: [AC, S, R, HK], edit: [], hint: "Who may press Start, Done and Ready stays fixed (reception, supervisor, admin, housekeeping)." },
   { key: "hotel_money", label: "Hotel: folio, payments and invoices", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC, S, R] },
   { key: "hotel_platform", label: "Hotel: platform receivables, settlements and commissions", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC], hint: "Voids stay with the admin and the accountant." },
+  { key: "hotel_books", label: "Hotel: Accounts (Sulimha's books)", group: "Hotel", levels: ["view", "edit"], view: [AC], edit: [AC], hint: "Sulimha Durbar's own books, separate from LHC's. Voids, the chart approval and chart decisions stay fixed rules." },
   { key: "hotel_refunds", label: "Hotel: refunds and kept deposits", group: "Hotel", levels: ["edit"], view: [], edit: [S] },
   { key: "hotel_setup", label: "Hotel: settings, rates, channels, charges, blocks", group: "Hotel", levels: ["edit"], view: [], edit: [], hint: "Sulimha's VAT switch stays the admin's." },
   { key: "usd_rate", label: "Hotel: USD rate", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC] },
@@ -140,6 +141,15 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "POST /hotel/platform-settlements/:id/print": e("hotel_platform"), "POST /hotel/commissions/:id/print": e("hotel_platform"),
   "POST /hotel/platform-settlements/:id/void": "fixed", "POST /hotel/commissions/:id/void": "fixed",
   "GET /hotel/payment-states": v("hotel_desk", "hotel_money", "hotel_platform"),
+  // H2b slice 2: Sulimha's books (Hotel > Accounts), and the front desk's device settlements and cash counts
+  "GET /hotel/books/settings": v("hotel_books"), "GET /hotel/books/days": v("hotel_books"), "GET /hotel/books/days/:day": v("hotel_books"),
+  "POST /hotel/books/days/:day/post": e("hotel_books"), "GET /hotel/books/trial-balance": v("hotel_books"), "GET /hotel/books/profit-loss": v("hotel_books"), "GET /hotel/books/balance-sheet": v("hotel_books"),
+  "GET /hotel/books/accounts": v("hotel_books"), "POST /hotel/books/accounts": e("hotel_books"), "PATCH /hotel/books/accounts/:code": e("hotel_books"), "DELETE /hotel/books/accounts/:code": e("hotel_books"),
+  "POST /hotel/books/accounts/:code/requests": e("hotel_books"), "POST /hotel/books/requests/:id/decide": "fixed", "POST /hotel/books/chart/approve": "fixed",
+  "GET /hotel/books/opening": v("hotel_books"), "POST /hotel/books/opening/fill": e("hotel_books"), "POST /hotel/books/opening/lines": e("hotel_books"), "DELETE /hotel/books/opening/lines/:id": e("hotel_books"),
+  "POST /hotel/books/opening/confirm": "fixed",
+  "GET /hotel/device-settlements": v("hotel_money", "hotel_books"), "POST /hotel/device-settlements": e("hotel_money"), "POST /hotel/device-settlements/:id/void": "fixed",
+  "GET /hotel/cash-counts": v("hotel_money", "hotel_books"), "POST /hotel/cash-counts": e("hotel_money"), "POST /hotel/cash-counts/:id/void": "fixed",
   "POST /hotel/folio-lines/:id/reverse": "fixed", "POST /hotel/invoices/:id/credit-notes": "fixed", "POST /hotel/payments/:id/void": "fixed",
   // stock and menu
   "GET /menu-items": v("pos", "menu", "inventory", "order_log"), "GET /menu-items/:id": v("pos", "menu", "inventory", "order_log"), "GET /menu-items/:id/recipes": v("pos", "menu", "inventory", "order_log"), "GET /menu-categories": v("pos", "menu", "inventory", "order_log"), "GET /menu-changelog": v("pos", "menu", "inventory", "order_log"), "GET /menu-gaps/no-ingredients": v("pos", "menu", "inventory", "order_log"),
@@ -327,7 +337,7 @@ export async function can(role: string, area: string, level: Level): Promise<boo
 
 // Reception and housekeeping are confined to their screens (a fixed rule in authenticate): only these areas work for them
 export const CONFINED: Record<string, string[]> = {
-  reception: ["hotel_rooms", "hotel_desk", "housekeeping", "hotel_money", "hotel_platform", "hotel_refunds", "hotel_setup", "usd_rate", "sulimha_registers"],
+  reception: ["hotel_rooms", "hotel_desk", "housekeeping", "hotel_money", "hotel_platform", "hotel_books", "hotel_refunds", "hotel_setup", "usd_rate", "sulimha_registers"],
   housekeeping: ["housekeeping"],
 };
 

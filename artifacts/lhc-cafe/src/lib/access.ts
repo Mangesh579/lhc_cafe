@@ -26,7 +26,7 @@ export const PAGE_GATE: Record<string, Gate> = {
   "/payroll": { roles: ["admin", "accountant"] },
   "/chart-of-accounts": { areas: ["accounts"] },
   "/reports": { areas: ["reports"] },
-  "/hotel": { areas: ["hotel_rooms", "hotel_desk", "housekeeping", "hotel_money", "hotel_platform", "usd_rate", "sulimha_registers", "hotel_setup"] },
+  "/hotel": { areas: ["hotel_rooms", "hotel_desk", "housekeeping", "hotel_money", "hotel_platform", "hotel_books", "usd_rate", "sulimha_registers", "hotel_setup"] },
   "/stays": { areas: ["hotel_rooms", "hotel_desk", "pos"] },
   "/settlements": { areas: ["settlements"] },
   "/suppliers": { areas: ["suppliers", "purchases"] },

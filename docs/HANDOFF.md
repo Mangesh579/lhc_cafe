@@ -317,6 +317,7 @@
 - 033_ird_pack.sql (recorded 2026-12-02, by the owner; IRD pack): bill_print_logs.copy_no (reprints numbered, insert-only trigger), orders.tax_invoice_kind (abbreviated or full), ledger_settings.abbreviated_invoice_limit (Rs 10,000), the insert-only audit_log.
 
 # Not yet applied on the server
+- **047_sulimha_chart.sql** (H2b slice 2: Sulimha's chart, the channel sub-ledger, the chart approval, device settlements, cash counts, chart change requests; approved 2026-12-07; the live hotel_print_log constraint name was confirmed by the owner). Needs 044, 045 and 046 first (it uses 045's trigger function). Branch hotel-h2b: NOT to be merged or run until the owner says so.
 - **046_ledger_books.sql** (H2b slice 1: the book dimension; approved by the owner 2026-12-07). Branch hotel-h2b, with 045: NOT to be merged or run until the owner says so. Run after 045, after a backup, before deploy.sh.
 - **045_hotel_usd_numbers_bundles.sql** (H2b slice 0: USD settlements and commission payments, SD-ST / SD-CP numbers and vouchers, the hotel bundles; approved by the owner 2026-12-06). Branch hotel-h2b: NOT to be merged or run until the owner says so (after LHC's go-live week). Run after a backup, before deploy.sh.
 

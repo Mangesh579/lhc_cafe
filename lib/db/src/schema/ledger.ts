@@ -73,6 +73,7 @@ export const journalLinesTable = pgTable("journal_lines", {
   customerId: integer("customer_id"), // the receivables sub-ledger (1300)
   supplierId: integer("supplier_id"), // the payables sub-ledger (2100)
   employeeId: integer("employee_id"), // step 7: the staff sub-ledger (2300, 1350, 2250, 2330)
+  channelId: integer("channel_id"), // migration 047: Sulimha's OTA / agency sub-ledger (S1310, S2150)
   memo: text("memo"),
 }, (t) => ({
   byEntry: index("journal_lines_entry_idx").on(t.entryId),
@@ -99,6 +100,8 @@ export const ledgerSettingsTable = pgTable("ledger_settings", {
   tdsReceivableRate: numeric("tds_receivable_rate", { precision: 5, scale: 2 }).notNull().default("15.00"),
   tdsReceivableRateConfirmedBy: text("tds_receivable_rate_confirmed_by"),
   tdsReceivableRateConfirmedAt: timestamp("tds_receivable_rate_confirmed_at"),
+  chartApprovedBy: text("chart_approved_by"), // migration 047: the accountant approved this book's chart (Sulimha's posting waits)
+  chartApprovedAt: timestamp("chart_approved_at"),
   abbreviatedInvoiceLimit: numeric("abbreviated_invoice_limit", { precision: 12, scale: 2 }).notNull().default("10000"), // IRD (migration 033)
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at"),
@@ -111,6 +114,7 @@ export const openingBalanceLinesTable = pgTable("opening_balance_lines", {
   accountCode: text("account_code").notNull(),
   customerId: integer("customer_id"),
   supplierId: integer("supplier_id"),
+  channelId: integer("channel_id"), // migration 047
   debit: numeric("debit", { precision: 14, scale: 2 }).notNull().default("0"),
   credit: numeric("credit", { precision: 14, scale: 2 }).notNull().default("0"),
   source: text("source").notNull().default("typed"), // system (filled from the app's figures) | typed
@@ -234,3 +238,21 @@ export const taxPaymentsTable = pgTable("tax_payments", {
   createdBy: text("created_by").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+// Migration 047: chart changes that need the accountant's approval (a move to another group, a deactivation); decided once,
+// never by the person who asked
+export const accountChangeRequestsTable = pgTable("account_change_requests", {
+  id: serial("id").primaryKey(),
+  book: text("book").notNull(),
+  accountCode: text("account_code").notNull(),
+  kind: text("kind").notNull(), // move | deactivate
+  oldParent: text("old_parent"),
+  newParent: text("new_parent"),
+  reason: text("reason").notNull(),
+  status: text("status").notNull().default("pending"), // pending | approved | rejected | cancelled
+  requestedBy: text("requested_by").notNull(),
+  requestedAt: timestamp("requested_at").notNull().defaultNow(),
+  decidedBy: text("decided_by"),
+  decidedAt: timestamp("decided_at"),
+  decisionNote: text("decision_note"),
+}, (t) => ({ onePending: uniqueIndex("account_change_requests_one_pending_idx").on(t.accountCode).where(sql`status = 'pending'`) }));

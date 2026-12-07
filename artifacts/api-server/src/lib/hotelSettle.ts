@@ -150,7 +150,7 @@ export async function commissionAtCheckout(tx: any, reservationId: number, check
   if (!(amount > 0) || (await liveCommissions(tx, [reservationId])).length) return null;
   const s = await commissionSettings(tx);
   const due = commissionDue(checkoutDay, s.basis, s.dueDom);
-  const [c] = await tx.insert(hotelCommissionsTable).values({ reservationId, channelId: ch.id, month: due.month, pct: String(pct), amount: String(amount), mode: "full_pay_bill_later", dueDay: due.dueDay, createdBy: user }).returning();
+  const [c] = await tx.insert(hotelCommissionsTable).values({ reservationId, channelId: ch.id, month: due.month, pct: String(pct), amount: String(amount), mode: "full_pay_bill_later", dueDay: due.dueDay, createdBy: user, createdAt: new Date() }).returning();
   await resEvent(tx, reservationId, "commission_recorded", { amount, pct, dueDay: due.dueDay }, user);
   return c;
 }
@@ -167,7 +167,7 @@ export async function addCommission(tx: any, b: any, user: string) {
   if (!reason) throw new HotelError(400, "Give the reason for entering the commission by hand (for example, the platform's commission invoice number).");
   const s = await commissionSettings(tx);
   const due = commissionDue(r.departure, s.basis, s.dueDom);
-  const [c] = await tx.insert(hotelCommissionsTable).values({ reservationId: r.id, channelId: ch.id, month: due.month, pct: null, amount: String(amount), overrideReason: reason, mode: "full_pay_bill_later", dueDay: due.dueDay, createdBy: user }).returning();
+  const [c] = await tx.insert(hotelCommissionsTable).values({ reservationId: r.id, channelId: ch.id, month: due.month, pct: null, amount: String(amount), overrideReason: reason, mode: "full_pay_bill_later", dueDay: due.dueDay, createdBy: user, createdAt: new Date() }).returning();
   await resEvent(tx, r.id, "commission_recorded", { amount, reason, dueDay: due.dueDay }, user);
   return c;
 }
@@ -312,7 +312,7 @@ export async function createSettlement(tx: any, b: any, user: string, today: str
     if (amount > 0) {
       const due = commissionDue(r.departure, cs.basis, cs.dueDom);
       await tx.insert(hotelCommissionsTable).values({ reservationId: l.reservationId, channelId: channelId!, settlementId: s.id, month: due.month, pct: l.pct == null ? null : String(l.pct), amount: String(amount),
-        overrideReason: l.typed ? reason : null, mode: l.commission > 0 ? "deducted" : "full_pay_bill_later", dueDay: due.dueDay, createdBy: user,
+        overrideReason: l.typed ? reason : null, mode: l.commission > 0 ? "deducted" : "full_pay_bill_later", dueDay: due.dueDay, createdBy: user, createdAt: new Date(),
         ...(l.commission > 0 ? { status: "paid", paidDay: day, paidBy: user, paidAt: new Date() } : {}) });
     }
     await resEvent(tx, l.reservationId, "platform_settled", { settlementId: s.id, bookingAmount: l.bookingAmount, commission: l.commission || null, commissionToBill: l.billLater || null, bank, day }, user);

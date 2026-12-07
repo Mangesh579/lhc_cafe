@@ -15,7 +15,9 @@ const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
 export class LedgerError extends Error { constructor(public status: number, message: string) { super(message); } }
 
 // Number prefixes per voucher type (OB is taken by opening supplier bills, so the opening entry uses OPEN / "OP")
-const PREFIX: Record<string, string> = { JV: "JV", OPEN: "OP" };
+const PREFIX: Record<string, string> = { JV: "JV", OPEN: "OP",
+  // H2b slice 2: Sulimha's series (its own voucher types, so LHC's numbers never have gaps)
+  SRV: "S-RV", SPV: "S-PV", SSJ: "S-SJ", SCN: "S-CN", SJV: "S-JV", SCT: "S-CT", SOPEN: "S-OP" };
 
 // H2b slice 1: each book has its own settings row (lhc = id 1, sulimha = id 2); LHC's callers keep the default
 export async function ledgerSettings(ex: Db, book: Book = LHC) {
@@ -70,7 +72,7 @@ export async function postEntry(tx: Db, e: NewEntry): Promise<{ id: number; entr
     sourceType: e.sourceType ?? null, sourceId: e.sourceId ?? null, sourceRef: e.sourceRef ?? null, reversesEntryId: e.reversesEntryId ?? null, revision, createdBy: e.user,
   }).returning();
   for (const [i, l] of v.lines.entries()) {
-    await tx.insert(journalLinesTable).values({ entryId: row.id, lineNo: i + 1, accountCode: l.accountCode, debit: String(l.debit), credit: String(l.credit), customerId: l.customerId, supplierId: l.supplierId, employeeId: l.employeeId ?? null, memo: l.memo });
+    await tx.insert(journalLinesTable).values({ entryId: row.id, lineNo: i + 1, accountCode: l.accountCode, debit: String(l.debit), credit: String(l.credit), customerId: l.customerId, supplierId: l.supplierId, employeeId: l.employeeId ?? null, channelId: l.channelId ?? null, memo: l.memo });
   }
   return { id: row.id, entryNo, revision };
 }
@@ -93,8 +95,9 @@ export async function reverseEntry(tx: Db, id: number, date: string, reason: str
   if (e.kind === "reverse") throw new LedgerError(400, "A reversing entry cannot be reversed. Post a new entry instead.");
   const [done] = await tx.select({ id: journalEntriesTable.id, no: journalEntriesTable.entryNo }).from(journalEntriesTable).where(eq(journalEntriesTable.reversesEntryId, id)); // book: of this entry
   if (done) throw new LedgerError(400, `${e.entryNo} is already reversed by ${done.no}.`);
-  const lines: EntryLine[] = e.lines.map((l: any) => ({ accountCode: l.accountCode, debit: l.debit, credit: l.credit, customerId: l.customerId, supplierId: l.supplierId, employeeId: l.employeeId ?? null, memo: l.memo }));
-  return postEntry(tx, { entryDate: date, voucherType: "JV", narration: `Reversal of ${e.entryNo}: ${reason_}`, kind: "reverse", reversesEntryId: id, revision: e.revision, sourceType: e.sourceType, sourceId: e.sourceId, sourceRef: e.sourceRef, lines: mirrorLines(lines), user, book: e.book }); // the reversal is in the entry's own book
+  const lines: EntryLine[] = e.lines.map((l: any) => ({ accountCode: l.accountCode, debit: l.debit, credit: l.credit, customerId: l.customerId, supplierId: l.supplierId, employeeId: l.employeeId ?? null, channelId: l.channelId ?? null, memo: l.memo }));
+  // each book keeps its own series: a Sulimha reversal never takes a number from LHC's JV series
+  return postEntry(tx, { entryDate: date, voucherType: book === LHC ? "JV" : "SJV", narration: `Reversal of ${e.entryNo}: ${reason_}`, kind: "reverse", reversesEntryId: id, revision: e.revision, sourceType: e.sourceType, sourceId: e.sourceId, sourceRef: e.sourceRef, lines: mirrorLines(lines), user, book: e.book }); // the reversal is in the entry's own book
 }
 
 // Trial balance up to a day (inclusive): every account with movements, its debit and credit totals and its balance

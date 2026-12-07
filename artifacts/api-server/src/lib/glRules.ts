@@ -2,7 +2,10 @@
 import { round2 } from "./payments";
 
 export type AccountInfo = { code: string; name: string; isPostable: boolean; active: boolean; normalSide: string };
-export type EntryLine = { accountCode: string; debit: number; credit: number; customerId: number | null; supplierId: number | null; employeeId?: number | null; memo: string | null };
+export type EntryLine = { accountCode: string; debit: number; credit: number; customerId: number | null; supplierId: number | null; employeeId?: number | null; channelId?: number | null; memo: string | null };
+// H2b slice 2: Sulimha's sub-ledgers (S-codes): the guest (customer) on S1300 and S2360, the OTA / agency (channel) on S1310
+// and S2150, the supplier on S2100. LHC's rules below are unchanged.
+const S_CUSTOMER = ["S1300", "S2360"], S_CHANNEL = ["S1310", "S2150"], S_SUPPLIER = ["S2100"];
 // Step 7: the staff sub-ledger accounts (an employee sits only on these)
 export const EMPLOYEE_ACCOUNTS = ["2300", "1350", "2250", "2330", "2310"];
 
@@ -29,6 +32,17 @@ export function checkEntryLines(raw: unknown, accounts: Map<string, AccountInfo>
     if ((debit > 0) === (credit > 0)) return { error: `Line ${n}: enter a debit or a credit (one, above 0).` };
     const customerId = r?.customerId ? Number(r.customerId) : null;
     const supplierId = r?.supplierId ? Number(r.supplierId) : null;
+    const channelId = r?.channelId ? Number(r.channelId) : null;
+    if (accountCode.startsWith("S")) {
+      if (S_CUSTOMER.includes(accountCode) !== !!customerId) return { error: customerId ? `Line ${n}: a guest belongs only on ${S_CUSTOMER.join(" or ")}.` : `Line ${n}: choose the guest for ${accountCode}.` };
+      if (S_CHANNEL.includes(accountCode) !== !!channelId) return { error: channelId ? `Line ${n}: an OTA or agency belongs only on ${S_CHANNEL.join(" or ")}.` : `Line ${n}: choose the OTA or agency for ${accountCode}.` };
+      if (supplierId && !S_SUPPLIER.includes(accountCode)) return { error: `Line ${n}: a supplier belongs only on S2100.` };
+      if (S_SUPPLIER.includes(accountCode) && !supplierId) return { error: `Line ${n}: choose the supplier for S2100.` };
+      const memo = String(r?.memo ?? "").trim().slice(0, 200) || null;
+      lines.push({ accountCode, debit, credit, customerId, supplierId, ...(channelId ? { channelId } : {}), memo });
+      continue;
+    }
+    if (channelId) return { error: `Line ${n}: an OTA or agency belongs only on Sulimha's S1310 or S2150.` };
     if (accountCode === RECEIVABLE && !customerId) return { error: `Line ${n}: choose the customer for 1300 Accounts Receivable.` };
     if (accountCode === PAYABLE && !supplierId) return { error: `Line ${n}: choose the supplier for 2100 Accounts Payable.` };
     // 5b: the payee also sits on a TDS line (supplier on 2250); 5c: the customer on 1460 (TDS the customer withheld)
