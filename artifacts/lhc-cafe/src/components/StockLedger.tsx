@@ -70,7 +70,7 @@ export function StockByDate() {
         <div className="space-y-1"><Label htmlFor="sd-item">Ingredient</Label><select id="sd-item" className={`${SELECT} w-full`} value={f.itemId} onChange={e => setF({ ...f, itemId: e.target.value })}>
           <option value="">All ingredients</option>{items.filter(i => !f.department || i.department === f.department).map(i => <option key={i.id} value={i.id}>{i.name}</option>)}</select></div>
         <div className="grid grid-cols-2 gap-2">
-          <div className="space-y-1"><Label htmlFor="sd-dept">Department</Label><select id="sd-dept" className={`${SELECT} w-full`} value={f.department} onChange={e => setF({ ...f, department: e.target.value, category: "" })}><option value="">All</option><option value="kitchen">Kitchen</option><option value="bar">Bar</option></select></div>
+          <div className="space-y-1"><Label htmlFor="sd-dept">Department</Label><select id="sd-dept" className={`${SELECT} w-full`} value={f.department} onChange={e => { const dep = e.target.value; setF({ ...f, department: dep, category: "", itemId: !dep || items.find(i => String(i.id) === String(f.itemId))?.department === dep ? f.itemId : "" }); }}><option value="">All</option><option value="kitchen">Kitchen</option><option value="drink">Drink</option></select></div>
           <div className="space-y-1"><Label htmlFor="sd-cat">Category</Label><select id="sd-cat" className={`${SELECT} w-full`} value={f.category} onChange={e => setF({ ...f, category: e.target.value })}><option value="">All</option>{cats.map(c => <option key={c} value={c}>{c}</option>)}</select></div>
         </div>
         <div className="space-y-1"><Label htmlFor="sd-user">Staff member</Label><Input id="sd-user" value={f.user} onChange={e => setF({ ...f, user: e.target.value })} placeholder="username" /></div>
@@ -88,6 +88,7 @@ export function StockByDate() {
         {Math.abs(it.unexplained) > 0.0005 && <span className="text-red-700 font-medium">Unexplained {signed(it.unexplained)} (see the red rows)</span>}
         {!d.rows.length && <span className="text-muted-foreground">No movement: the last closing carries forward.</span>}
       </CardContent></Card>}
+      {d?.truncated && <p className="text-sm text-amber-800 dark:text-amber-300">Only the first {d.rows.length.toLocaleString("en-IN")} rows are shown. Choose fewer days or a filter to see the rest.</p>}
       {d && d.chainBreaks > 0 && <p className="text-sm text-red-700">{d.chainBreaks} row{d.chainBreaks === 1 ? "" : "s"} where the stock before is not the previous row's stock after (a chain break).</p>}
       {d && <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[720px]">
         <thead className="bg-muted/40 text-xs text-muted-foreground text-left"><tr><th className="px-3 py-2">Day, time</th><th className="px-2 py-2">Ingredient</th><th className="px-2 py-2">Type</th><th className="px-2 py-2 text-right">Change</th><th className="px-2 py-2 text-right">Before → after</th><th className="px-3 py-2">Reason</th></tr></thead>
@@ -115,7 +116,7 @@ export function StockSummary() {
       <div className="flex flex-wrap gap-2 items-end text-sm">
         <div className="space-y-1"><Label htmlFor="ss-from">From</Label><Input id="ss-from" type="date" value={from} onChange={e => setFrom(e.target.value)} /></div>
         <div className="space-y-1"><Label htmlFor="ss-to">To</Label><Input id="ss-to" type="date" value={to} onChange={e => setTo(e.target.value)} /></div>
-        <div className="space-y-1"><Label htmlFor="ss-dept">Department</Label><select id="ss-dept" className={SELECT} value={dept} onChange={e => setDept(e.target.value)}><option value="">All</option><option value="kitchen">Kitchen</option><option value="bar">Bar</option></select></div>
+        <div className="space-y-1"><Label htmlFor="ss-dept">Department</Label><select id="ss-dept" className={SELECT} value={dept} onChange={e => setDept(e.target.value)}><option value="">All</option><option value="kitchen">Kitchen</option><option value="drink">Drink</option></select></div>
         <Button onClick={load}>Show</Button>
       </div>
       <p className="text-xs text-muted-foreground">Opening + purchases − sales − waste ± adjustments and counts = closing. "Unexplained" is what the Stock Log rows do not account for: 0 wherever the chain is whole.</p>
