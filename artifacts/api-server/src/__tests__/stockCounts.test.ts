@@ -51,7 +51,7 @@ beforeAll(async () => {
     const [u] = await ctx.db.insert(usersTable).values({ username, passwordHash: "x", role }).returning();
     tokens[username] = signToken({ id: u.id, username, role, tokenVersion: 0 });
   }
-  for (const [k, name, unit, dept, cat, cost, stock] of [["milk", "Milk", "ml", "bar", "Dairy", "0.2", "5000"], ["beans", "Coffee beans", "grams", "bar", "Coffee", "2.5", "3000"],
+  for (const [k, name, unit, dept, cat, cost, stock] of [["milk", "Milk", "ml", "drink", "Dairy", "0.2", "5000"], ["beans", "Coffee beans", "grams", "drink", "Coffee", "2.5", "3000"],
     ["croissant", "Croissant", "pieces", "kitchen", "Bakery", "60", "40"], ["saffron", "Saffron", "grams", "kitchen", "Spices", "300", "100"], ["eggs", "Eggs", "pieces", "kitchen", "Dairy", "15", "0"]] as const) {
     const [r] = await ctx.db.insert(inventoryItemsTable).values({ name, unit, department: dept, category: cat, costPerUnit: cost, currentStock: stock }).returning();
     item[k] = r.id;
@@ -173,8 +173,32 @@ describe("filters and the Excel", () => {
     expect(await f("category=Bakery&types=purchase,waste")).toEqual([20, -2]);
     expect(await f("user=staff2")).toEqual([-3]);
     expect(await f("orderId=%23501")).toEqual([-5]);
-    expect(await f("department=bar")).toEqual([]);
     expect(await f("manual=1")).toEqual([]);
+  });
+  // 2026-12-08: Stock by date sent department=bar while ingredients are stored "drink", so Bar always showed nothing
+  it("the drink department (as stored) lists its rows; an unknown department is refused, not silently empty", async () => {
+    await logRow(item.milk, "2026-12-02T05:00:00Z", -200, 5000, 4800, "sale", { by: "staff1" });
+    const f = async (qs: string) => api("staff", "GET", `/inventory/stock-log?from=2026-12-01&to=2026-12-04&${qs}`);
+    expect((await f("department=drink")).body.rows.map((x: any) => [x.ingredientName, x.changeAmount])).toEqual([["Milk", -200]]);
+    expect((await api("staff", "GET", `/inventory/summary?from=2026-12-01&to=2026-12-04&department=drink`)).body.rows.map((x: any) => x.name)).toEqual(["Coffee beans", "Milk"]);
+    const bar = await f("department=bar");
+    expect(bar.status).toBe(400);
+    expect(bar.body.error).toMatch(/Kitchen or Drink/);
+    await q(`DELETE FROM inventory_logs WHERE inventory_item_id = ${item.milk} AND change_amount = -200`);
+  });
+  it("the staff member matches whatever the case; an order number that is not a number is refused", async () => {
+    const f = async (qs: string) => api("staff", "GET", `/inventory/stock-log?from=2026-12-01&to=2026-12-04&${qs}`);
+    expect((await f("user=%20STAFF2%20")).body.rows.map((x: any) => x.changeAmount)).toEqual([-3]);
+    const bad = await f("orderId=abc");
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toMatch(/order number/);
+  });
+  it("a range with more rows than the page shows says so (truncated), instead of cutting the list silently", async () => {
+    const { stockLog } = await import("../lib/stockLedger");
+    const cut = await stockLog(ctx.db, { from: "2026-12-01", to: "2026-12-04" }, { limit: 2 });
+    expect(cut.rows).toHaveLength(2);
+    expect(cut.truncated).toBe(true);
+    expect((await stockLog(ctx.db, { from: "2026-12-01", to: "2026-12-04" })).truncated).toBe(false);
   });
   it("the Excel holds exactly the filtered rows", async () => {
     const r = await api("staff", "GET", `/inventory/stock-log/export?from=2026-12-01&to=2026-12-04&department=kitchen&types=sale`);

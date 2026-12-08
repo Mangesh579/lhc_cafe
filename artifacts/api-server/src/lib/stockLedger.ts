@@ -98,7 +98,7 @@ export async function stockLog(ex: any, f: LogFilter, opts: { limit?: number } =
   if (f.department) conds.push(eq(inventoryItemsTable.department, f.department));
   if (f.category) conds.push(eq(inventoryItemsTable.category, f.category));
   if (f.types?.length) conds.push(inArray(inventoryLogsTable.movementType, f.types));
-  if (f.user) conds.push(eq(inventoryLogsTable.changedBy, f.user));
+  if (f.user) conds.push(sql`lower(${inventoryLogsTable.changedBy}) = lower(${f.user})`); // "Rojal" and "rojal" are one person
   if (f.orderId) conds.push(eq(inventoryLogsTable.orderId, f.orderId));
   if (f.manualOnly) conds.push(inArray(inventoryLogsTable.movementType, ["adjustment", "count"]));
   if (f.outsideOnly) conds.push(sql`EXISTS (SELECT 1 FROM stock_counts c WHERE c.id = ${inventoryLogsTable.countId} AND c.outside)`);
@@ -107,12 +107,15 @@ export async function stockLog(ex: any, f: LogFilter, opts: { limit?: number } =
     stockAfter: inventoryLogsTable.stockAfter, reason: inventoryLogsTable.reason, movementType: inventoryLogsTable.movementType, orderId: inventoryLogsTable.orderId,
     changedBy: inventoryLogsTable.changedBy, countId: inventoryLogsTable.countId, createdAt: inventoryLogsTable.createdAt, day: nepalDayOf })
     .from(inventoryLogsTable).leftJoin(inventoryItemsTable, eq(inventoryItemsTable.id, inventoryLogsTable.inventoryItemId))
-    .where(and(...conds)).orderBy(asc(inventoryLogsTable.id)).limit(Math.min(opts.limit ?? 5000, 20000));
+    .where(and(...conds)).orderBy(asc(inventoryLogsTable.id)).limit(Math.min(opts.limit ?? 5000, 20000) + 1);
+  // one row past the page tells the screen (and the Excel) that the list is cut, instead of cutting it silently
+  const truncated = rows.length > Math.min(opts.limit ?? 5000, 20000);
+  if (truncated) rows.pop();
   const ids = [...new Set(rows.map((r: any) => r.inventoryItemId))] as number[];
   const breaks = chainBreaks(ids.length ? await chainRows(ex, ids, "9999-12-31") : []);
   const out = rows.map((r: any) => ({ ...r, changeAmount: num(r.changeAmount), stockBefore: num(r.stockBefore), stockAfter: num(r.stockAfter), typeLabel: TYPE_LABEL[r.movementType as MovementType] ?? r.movementType, chainBreak: breaks.get(r.id) ?? null }));
   const one = f.itemId ? (await summary(ex, { from: f.from, to: f.to, itemId: f.itemId }))[0] ?? null : null;
-  return { from: f.from, to: f.to, rows: out, item: one, chainBreaks: out.filter((r: any) => r.chainBreak).length };
+  return { from: f.from, to: f.to, rows: out, item: one, chainBreaks: out.filter((r: any) => r.chainBreak).length, truncated };
 }
 
 // ── counts: what the dashboard shows ──

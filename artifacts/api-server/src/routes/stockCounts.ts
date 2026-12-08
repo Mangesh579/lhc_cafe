@@ -33,9 +33,14 @@ function readFilter(q: any): LogFilter {
   const from = String(q.from ?? ""), to = q.to ? String(q.to) : from;
   if (!isDay(from) || !isDay(to)) throw new CountError("Choose the date (and, if you like, a second date).");
   if (to < from) throw new CountError("The second date is before the first.");
+  // ingredients are stored "kitchen" or "drink"; anything else would only ever show an empty list
+  const department = q.department ? String(q.department) : undefined;
+  if (department && !["kitchen", "drink"].includes(department)) throw new CountError("Choose the department: Kitchen or Drink.");
+  const orderId = q.orderId ? Number(String(q.orderId).trim().replace(/^#/, "")) : undefined;
+  if (orderId !== undefined && !(Number.isInteger(orderId) && orderId > 0)) throw new CountError("Enter the order number as digits, e.g. 123 or #123.");
   const types = q.types ? String(q.types).split(",").map(s => s.trim()).filter(t => (MOVEMENT_TYPES as readonly string[]).includes(t)) : undefined;
-  return { from, to, itemId: q.itemId ? Number(q.itemId) : undefined, department: q.department ? String(q.department) : undefined, category: q.category ? String(q.category) : undefined,
-    types, user: q.user ? String(q.user).slice(0, 60) : undefined, orderId: q.orderId ? Number(String(q.orderId).replace(/^#/, "")) : undefined,
+  return { from, to, itemId: q.itemId ? Number(q.itemId) : undefined, department, category: q.category ? String(q.category) : undefined,
+    types, user: String(q.user ?? "").trim().slice(0, 60) || undefined, orderId,
     manualOnly: q.manual === "1" || q.manual === "true", outsideOnly: q.outside === "1" || q.outside === "true" };
 }
 
@@ -52,6 +57,7 @@ router.get("/inventory/stock-log/export", authenticate, async (req: AuthRequest,
     ws.addRow([`Stock Log ${f.from}${f.to !== f.from ? ` to ${f.to}` : ""}`]);
     ws.addRow([`Filters: ${Object.entries(f).filter(([k, v]) => v !== undefined && v !== false && !["from", "to"].includes(k)).map(([k, v]) => `${k} = ${Array.isArray(v) ? v.join("/") : v}`).join(", ") || "none"}`]);
     if (d.item) ws.addRow([`${d.item.name}: opening ${d.item.opening} ${d.item.unit}, closing ${d.item.closing} ${d.item.unit}`]);
+    if (d.truncated) ws.addRow([`Only the first ${d.rows.length.toLocaleString("en-IN")} rows: choose fewer days or a filter for the rest.`]);
     ws.addRow([]);
     ws.addRow(["Day", "Time", "Ingredient", "Department", "Type", "Change", "Stock before", "Stock after", "Unit", "Reason", "Order", "By", "Chain"]).font = { bold: true };
     for (const r of d.rows as any[]) ws.addRow([r.day, new Date(r.createdAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit" }), r.ingredientName, r.department, r.typeLabel,

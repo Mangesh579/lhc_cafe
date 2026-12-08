@@ -3860,3 +3860,11 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - "Who collects = the OTA" is refused on a booking whose channel is neither an OTA nor an agency, at booking and on a change ("Only a booking made through an OTA or an agency can be collected by the OTA..."); a direct or walk-in booking with no choice given is always "the hotel collects". Test in hotelSettle.test.ts.
 - Fix found in the browser: Hotel > Rooms showed a "Stay closed" toast when check-out was refused and the balance dialog opened (or a reason prompt was cancelled). It now shows only when the stay really closed.
 - Browser walkthrough on a test copy: the admin records "owed by" a company and checks out (the line on Hotel > Receivables); the receptionist sees "Record as owed by" as admin-only and is refused; an OTA-collects booking is invoiced and checked out by the receptionist, its share under the OTA on Receivables.
+
+## 2026-12-08 (bq): Inventory > Stock by date and Summary fixes (branch stock-by-date-fixes)
+- **Bar showed nothing:** the Department list sent "bar", but ingredients are stored "kitchen" or "drink", so the drink side always came back empty (Stock by date, its Excel and Summary). The list now offers Kitchen and Drink; the server refuses any other department with a message instead of an empty list. The test fixture had used "bar" too, which hid it.
+- Choosing a department now clears an ingredient from the other department (it left the list empty).
+- Staff member matches whatever the case ("Rojal" = "rojal"); an order number that is not a number is refused with a message (it was ignored, showing every order).
+- A range with more than 5,000 rows (20,000 in Excel) now says the list is cut, instead of cutting it silently.
+- Tests: stockCounts.test.ts (drink rows and Summary; "bar" refused; staff case; bad order number; truncated). Browser check at 1280px and 390px.
+- No migration.
