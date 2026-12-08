@@ -300,6 +300,7 @@ Step 5 decisions (owner, 2026-11-28, docs/specs/step5-vat-tds.md section 11; VAT
   - ready-made job bundles (migration 037: Cashier, Kitchen and stock, Hotel front desk, Hotel manager, Bookkeeping, Owner view) are ordinary editable bundles, given to no role;
   - the loyalty email stays required (owner, 2026-12-02);
   - adding and editing ingredients, waste and equipment follows the grid (owner, 2026-12-08): its own edit-only area "Ingredients, waste and equipment: add and edit" (inventory_items; default the supervisor, head chef and head barista, as before); "Inventory" edit is for counts and stock requests; the head chef stays on kitchen stock and the head barista on drinks; removing stays the admin's; a role on a custom bundle needs the new box ticked;
+  - an ingredient filed under the wrong department (Black tea, Caramel syrup under kitchen) is moved by the admin only, in its edit dialog; the K/D name prefix and the category follow, the stock and its history stay (owner, 2026-12-08);
   - later: per-user exceptions (with a reason and an expiry), then custom roles.
 - **IRD registration pack (owner, 2026-12-02):**
   - documents in English; the signature and stamp are added by hand on every printed page;

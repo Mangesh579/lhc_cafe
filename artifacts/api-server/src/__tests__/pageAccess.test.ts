@@ -160,6 +160,22 @@ describe("ingredients, waste and equipment follow the grid", () => {
     await api("admin", "PUT", "/auth/roles/staff/bundles", { bundleIds: [await bundleId("Staff (standard)")] });
     expect((await add("staff", "kitchen")).status).toBe(403);
   });
+  it("the admin moves an ingredient to the other department (Black tea filed under kitchen by mistake); no one else can", async () => {
+    const t = await api("admin", "POST", "/inventory", { name: "Black tea", unit: "grams", department: "kitchen", category: "Tea", currentStock: 50 });
+    expect(t.body).toMatchObject({ name: "K Black tea", department: "kitchen" });
+    const sup = await api("supervisor", "PATCH", `/inventory/${t.body.id}`, { name: "Black tea", department: "drink" });
+    expect(sup.status).toBe(403);
+    expect(sup.body.error).toMatch(/Only the admin can move/);
+    expect((await api("supervisor", "PATCH", `/inventory/${t.body.id}`, { name: "K Black tea", unit: "grams", department: "kitchen" })).status).toBe(200); // same department: an ordinary edit
+    const mv = await api("admin", "PATCH", `/inventory/${t.body.id}`, { name: "K Black tea", department: "drink" });
+    expect(mv.status, JSON.stringify(mv.body)).toBe(200);
+    expect(mv.body).toMatchObject({ name: "D Black tea", department: "drink", category: "Tea", currentStock: "50.0000" });
+    expect((await api("admin", "PATCH", `/inventory/${t.body.id}`, { department: "bar" })).status).toBe(400);
+    expect((await api("head_chef", "PATCH", `/inventory/${t.body.id}`, { minStockLevel: 10 })).status).toBe(403); // now the head barista's
+    expect((await api("head_barista", "PATCH", `/inventory/${t.body.id}`, { minStockLevel: 10 })).status).toBe(200);
+    const logs = await q(`SELECT count(*)::int AS n FROM inventory_logs WHERE inventory_item_id = ${t.body.id}`);
+    expect(logs[0].n).toBe(1); // the move is not a stock movement
+  });
 });
 
 describe("recommendations and separation of duties", () => {

@@ -3876,3 +3876,9 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - Access baseline re-recorded: 8 write routes now refuse the accountant and staff at the grid (they were refused before by the role check, which the empty-body matrix did not reach).
 - Tests: pageAccess.test.ts (defaults as before; staff given the area add and edit in both departments; removing refused; the head chef refused on drinks). Browser check.
 - No migration. A role on a custom bundle (not a "(standard)" one) needs the new box ticked in Users > Page access.
+
+## 2026-12-08 (bs): the admin moves an ingredient to the other department (branch inventory-grid-edit)
+- Owner, 2026-12-08: Black tea and Caramel syrup belong under Drink / Coffee. The edit dialog had no department and the server dropped one if sent, so a misfiled ingredient could not be moved. Now the admin sees a Department field when editing (with a confirmation); PATCH /inventory/:id moves it (admin only, 403 for anyone else; an unknown department 400). The K/D name prefix and the category follow; the stock and its history stay (no stock movement). The head barista then edits it, the head chef no longer.
+- The "Will be saved as" hint follows the chosen department.
+- Tests: pageAccess.test.ts (supervisor refused; same-department edit unchanged; the admin's move; prefix, category and stock; no log row). Browser check.
+- No migration.

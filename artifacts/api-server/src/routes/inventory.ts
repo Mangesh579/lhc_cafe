@@ -69,8 +69,18 @@ router.patch("/inventory/:id", authenticate, async (req: AuthRequest, res: Respo
   if (deptErr) { res.status(403).json({ error: deptErr }); return; }
 
   const { name, currentStock, unit, minStockLevel, caloriesPerUnit, category, costPerUnit } = req.body;
+  // owner, 2026-12-08: an ingredient filed under the wrong department (Black tea under kitchen) is moved by the admin; the
+  // name prefix and the category follow, the stock and its history stay as they are
+  const dept = req.body.department === undefined ? existing.department : String(req.body.department);
+  if (!["kitchen", "drink"].includes(dept)) { res.status(400).json({ error: "Choose the department: Kitchen or Drink / Coffee." }); return; }
+  if (dept !== existing.department && req.user?.role !== "admin") { res.status(403).json({ error: "Only the admin can move an ingredient to the other department." }); return; }
   const updateData: Record<string, unknown> = {};
-  if (name !== undefined) updateData.name = withDeptPrefix(name, existing.department);
+  if (dept !== existing.department) {
+    updateData.department = dept;
+    updateData.name = withDeptPrefix(name ?? existing.name, dept);
+    updateData.category = await normalizeCategory(dept, category ?? existing.category);
+  }
+  if (name !== undefined && dept === existing.department) updateData.name = withDeptPrefix(name, existing.department);
     if (currentStock !== undefined && parseFloat(String(currentStock)) !== parseFloat(String(existing.currentStock))) {
     if (req.user?.role !== "admin") {
       res.status(400).json({ error: "Stock can't be edited directly. Use \"Request change\" so the admin can approve it." });
@@ -79,7 +89,7 @@ router.patch("/inventory/:id", authenticate, async (req: AuthRequest, res: Respo
     updateData.currentStock = String(currentStock);
   }
   if (unit !== undefined) updateData.unit = unit;
-  if (category !== undefined) updateData.category = await normalizeCategory(existing.department, category);
+  if (category !== undefined && dept === existing.department) updateData.category = await normalizeCategory(existing.department, category);
   if (costPerUnit !== undefined && req.user?.role === "admin") updateData.costPerUnit = costPerUnit === null || costPerUnit === "" ? null : String(costPerUnit);
   if (minStockLevel !== undefined) updateData.minStockLevel = minStockLevel != null ? String(minStockLevel) : null;
   if (caloriesPerUnit !== undefined) updateData.caloriesPerUnit = caloriesPerUnit != null ? String(caloriesPerUnit) : null;
