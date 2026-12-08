@@ -421,6 +421,7 @@ export async function syncOtaShare(tx: any, reservationId: number, user: string,
 //                           agency credit lines are voided (the guest owes the nights again). A checked-out booking then gets
 //                           its commission line, like any check-out where the hotel collected.
 // Invoices are not touched: Sulimha invoices the guest either way.
+export const NOT_PLATFORM = "Only a booking made through an OTA or an agency can be collected by the OTA. Change the channel first, or keep \"the hotel collects\".";
 export async function changeCollectModel(tx: any, reservationId: number, to: string, role: string, reason: string | null, user: string, today: string) {
   if (!["ota_collects", "hotel_collects"].includes(to)) throw new HotelError(400, "Choose who collects the money.");
   const r = await lockRes(tx, reservationId);
@@ -438,6 +439,7 @@ export async function changeCollectModel(tx: any, reservationId: number, to: str
   const [ch] = await tx.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, r.channelId));
   let voided: number[] = [];
   if (to === "ota_collects") {
+    if (!ch || !["ota", "agency"].includes(ch.kind)) throw new HotelError(400, NOT_PLATFORM);
     const realNet = r2(f.received - f.refunded - f.forfeited);
     if (realNet > 0.005) throw new HotelError(409, `The guest has paid Sulimha Rs. ${fmt(realNet)} on this booking, so the hotel collected. Refund it first, or keep "the hotel collects".`);
   } else {

@@ -21,6 +21,8 @@ import { useLocation } from "wouter";
 import { printGuestBill } from "@/lib/guestBill";
 import { StatusBadge } from "@/lib/hotelStatus";
 import { RequestsPanel } from "@/components/hotel/RoomService";
+// a step that opened a dialog or was cancelled instead of finishing: no "done" toast
+const NOT_DONE = Symbol("not done");
 import { PayBadge, usePayStates, BalanceDueDialog, BALANCE_DUE } from "@/components/hotel/PlatformMoney";
 
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
@@ -58,7 +60,7 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
 
   const act = async (fn: () => Promise<any>, ok: string) => {
     setBusy(true);
-    try { const r = await fn(); toast({ title: ok }); await load(); return r; } catch (e: any) { fail(e); } finally { setBusy(false); }
+    try { const r = await fn(); if (r !== NOT_DONE) toast({ title: ok }); await load(); return r; } catch (e: any) { fail(e); } finally { setBusy(false); }
   };
 
   const saveForm = () => act(async () => {
@@ -101,8 +103,8 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
       try { return await apiJson(`/stays/${s.id}/close`, "POST", { reason }); }
       catch (e: any) {
         // owner, 2026-12-08: the guest owes on Sulimha's invoice: take the payment, or the admin records who owes it
-        if (BALANCE_DUE.test(e?.error ?? "")) { setLeave({ s, message: e.error, reason }); return null; }
-        if (isAdmin && !reason && /Give a reason/.test(e?.error ?? "")) { const why = window.prompt(`${e.error}\n\nReason:`); if (why?.trim()) return apiJson(`/stays/${s.id}/close`, "POST", { reason: why.trim() }); }
+        if (BALANCE_DUE.test(e?.error ?? "")) { setLeave({ s, message: e.error, reason }); return NOT_DONE; }
+        if (isAdmin && !reason && /Give a reason/.test(e?.error ?? "")) { const why = window.prompt(`${e.error}\n\nReason:`); if (why?.trim()) return apiJson(`/stays/${s.id}/close`, "POST", { reason: why.trim() }); return NOT_DONE; }
         throw e;
       }
     }, "Stay closed");

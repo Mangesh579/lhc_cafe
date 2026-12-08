@@ -459,6 +459,16 @@ describe("the OTA collects: its share at check-out, and changing who collects", 
     expect((await patch("rec", id, { collectModel: "ota_collects" })).status).toBe(200);
     expect(await folio(id)).toMatchObject({ collectModel: "ota_collects", platformOwes: 2000, received: 0, due: 0 });
   });
+  it("only an OTA or agency booking can be collected by the OTA: refused on a direct booking, at booking and on a change", async () => {
+    const make = await api("admin", "POST", "/hotel/reservations", { tableId: room["112"], guestName: "Guest D2", arrival: "2026-12-24", departure: "2026-12-25", adults: 1, rate: 2000, channelId: ch.direct, collectModel: "ota_collects" });
+    expect(make.status).toBe(400);
+    expect(make.body.error).toMatch(/Only a booking made through an OTA or an agency/);
+    const id = await book("112", ch.direct, 2000, "2026-12-24", "2026-12-25");
+    const p = await patch("rec", id, { collectModel: "ota_collects" });
+    expect(p.status).toBe(400);
+    expect(p.body.error).toMatch(/Only a booking made through an OTA or an agency/);
+    expect((await q(`SELECT collect_model FROM hotel_reservations WHERE id = ${id}`))[0].collect_model).toBe("hotel_collects");
+  });
   it("checked out: the admin only, with a reason, and never once a settlement or a commission is recorded", async () => {
     expect((await patch("rec", plain, { collectModel: "hotel_collects" })).status).toBe(403);
     expect((await patch("admin", plain, { collectModel: "hotel_collects" })).body.error).toMatch(/reason/);

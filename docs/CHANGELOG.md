@@ -3855,3 +3855,8 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - **Hotel tabs** wrap onto more rows (no sideways scroll); all 14 visible at 1366px (2 rows) and 390px (5 rows).
 - Tests: hotelSettle.test.ts (receptionist and admin blocked; empty payer name refused; owed-by then check-out, line in Receivables; OTA booking with and without extras; who collects on confirmed, checked-in and checked-out bookings with payments, settlements and commissions); hotel2a, fixPack1203, sulimhaBooks updated for the automatic OTA line.
 - No migration.
+
+## 2026-12-08 (bp): browser check of the check-out dialog; "the OTA collects" only on an OTA or agency booking (branch hotel-checkout-rules)
+- "Who collects = the OTA" is refused on a booking whose channel is neither an OTA nor an agency, at booking and on a change ("Only a booking made through an OTA or an agency can be collected by the OTA..."); a direct or walk-in booking with no choice given is always "the hotel collects". Test in hotelSettle.test.ts.
+- Fix found in the browser: Hotel > Rooms showed a "Stay closed" toast when check-out was refused and the balance dialog opened (or a reason prompt was cancelled). It now shows only when the stay really closed.
+- Browser walkthrough on a test copy: the admin records "owed by" a company and checks out (the line on Hotel > Receivables); the receptionist sees "Record as owed by" as admin-only and is refused; an OTA-collects booking is invoiced and checked out by the receptionist, its share under the OTA on Receivables.

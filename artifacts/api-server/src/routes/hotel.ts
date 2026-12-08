@@ -10,7 +10,7 @@ import { and, eq, ne, gte, lt, lte, inArray, asc, desc, sql, or, ilike } from "d
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { nepalDay } from "../lib/ledgerData";
 import { stayEvent } from "../lib/stayEvents";
-import { changeCollectModel } from "../lib/hotelSettle";
+import { changeCollectModel, NOT_PLATFORM } from "../lib/hotelSettle";
 import { HotelError, addDays, nightsOf, realDay, paxProblem, statusChange, HK_ROLES, STATUS_LABEL, uniqueViolation, resEvent, roomRow, setRoomStatus,
   hotelRoom, openStayConflict, claimNights, tableRates, channelByCode, releaseNights, setDeparture, invoicedNightsFrom, invoicedNightsError, stillDue, cutoffText, type RoomStatus } from "../lib/hotel";
 import { readGuestId, idProblem } from "../lib/hotelFolio";
@@ -99,7 +99,10 @@ async function readBooking(tx: any, b: any, role: string, forToday: string, gues
   const bookingRef = clean(b?.bookingRef, 60);
   // owner, 2026-12-07: the reference is optional for every channel (an OTA or agency booking without one is flagged, not refused)
   const currency = b?.currency === "USD" ? "USD" : "NPR";
-  const collectModel = ["ota_collects", "hotel_collects"].includes(b?.collectModel) ? b.collectModel : channel.collectModel;
+  // owner, 2026-12-08: only an OTA or an agency can collect; a direct or walk-in booking is always collected by the hotel
+  const platform = ["ota", "agency"].includes(channel.kind);
+  if (b?.collectModel === "ota_collects" && !platform) throw new HotelError(400, NOT_PLATFORM);
+  const collectModel = ["ota_collects", "hotel_collects"].includes(b?.collectModel) ? b.collectModel : platform ? channel.collectModel : "hotel_collects";
   const pct = b?.commissionPct === undefined || b?.commissionPct === null || b?.commissionPct === "" ? channel.commissionPct : Number(b.commissionPct);
   if (pct != null && !(Number(pct) >= 0 && Number(pct) <= 100)) throw new HotelError(400, "The commission is a % from 0 to 100.");
   const rate = b?.rate === undefined || b?.rate === null || b?.rate === "" ? null : Number(b.rate);
