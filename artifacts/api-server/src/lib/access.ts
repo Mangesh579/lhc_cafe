@@ -111,7 +111,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /hotel/setup": v("hotel_desk", "housekeeping", "hotel_money"), "GET /hotel/today": v("hotel_desk"), "GET /hotel/calendar": v("hotel_desk"), "GET /hotel/availability": v("hotel_desk"),
   "GET /hotel/reservations": v("hotel_desk"), "GET /hotel/reservations/:id": v("hotel_desk"),
   "POST /hotel/reservations": e("hotel_desk"), "PATCH /hotel/reservations/:id": e("hotel_desk"), "POST /hotel/reservations/:id/dates": e("hotel_desk"), "POST /hotel/reservations/:id/move": e("hotel_desk"),
-  "POST /hotel/reservations/:id/check-in": e("hotel_desk"), "POST /hotel/reservations/:id/cancel": e("hotel_desk"), "POST /hotel/reservations/:id/no-show": e("hotel_desk"), "POST /hotel/reservations/:id/rate": e("hotel_desk"),
+  "POST /hotel/reservations/:id/check-in": e("hotel_desk"), "POST /hotel/reservations/:id/cancel": e("hotel_desk"), "POST /hotel/reservations/:id/no-show": e("hotel_desk"), "POST /hotel/reservations/:id/reinstate": e("hotel_desk"), "POST /hotel/reservations/:id/rate": e("hotel_desk"),
   "GET /hotel/housekeeping": v("housekeeping"), "POST /hotel/rooms/:tableId/status": "fixed",
   "POST /hotel/blocks": e("hotel_setup"), "POST /hotel/blocks/:id/release": e("hotel_setup"), "POST /hotel/room-types": e("hotel_setup"), "PATCH /hotel/room-types/:id": e("hotel_setup"),
   "PATCH /hotel/rooms/:tableId": e("hotel_setup"), "POST /hotel/seasons": e("hotel_setup"), "PATCH /hotel/seasons/:id": e("hotel_setup"), "POST /hotel/rates": e("hotel_setup"), "DELETE /hotel/rates/:id": e("hotel_setup"),

@@ -29,6 +29,43 @@ async function account(ex: Ex, code: string) {
 }
 const used = (a: any) => num(a.lines) > 0 || num(a.opening_lines) > 0;
 
+// Owner, 2026-12-07 ("interlinking"): where each account is used. The posting rules are fixed in the app (lib/sulimhaBooks.ts,
+// lib/sulimhaMirror.ts): an account they post to can be renamed (the name lives in one place, so every screen and report
+// shows the new name at once) but not moved to another group or deactivated, because the rules cannot be re-pointed from
+// the screen. Keep this list in step with the rules; chartUses.test.ts checks every code the rules post to is listed.
+export const RULE_USES: Record<string, string[]> = {
+  S1100: ["cash payments, deposits and refunds at the desk", "cash count differences", "a receipt or payout in cash"],
+  S1200: ["Nabil bank: transfers, settlements and device settlements received", "commissions paid from Nabil", "Sulimha paying LHC (mirror)"],
+  S1210: ["HBL bank: transfers, settlements and device settlements received", "commissions paid from HBL", "Sulimha paying LHC (mirror)"],
+  S1250: ["Nabil POS takings until settled (hotel and café)"], S1260: ["HBL POS takings until settled (hotel and café)"],
+  S1270: ["Nabil QR takings until settled"], S1275: ["HBL QR takings until settled"],
+  S1300: ["guests' invoices and what they still owe", "credit notes", "deposits applied to invoices", "settlements from a payer"],
+  S1310: ["what each OTA or agency owes (platform-collected payments)", "platform settlements"],
+  S1320: ["nights slept but not invoiced at a month end (accrual, reversed on the 1st)"],
+  S2150: ["commission billed by a platform until paid"], S2160: ["commission paid on a third party's card"],
+  S2200: ["VAT on invoices and credit notes"], S2250: ["TDS Sulimha withholds when it pays LHC (mirror)"],
+  S2360: ["deposits held for a booking", "deposits kept or refunded"],
+  S2400: ["payable to LHC: breakfasts and café charges billed to Sulimha, Sulimha's payments (mirror)"],
+  S2410: ["café card money taken on Sulimha's machines, owed to LHC until transferred (mirror)"],
+  S3050: ["the opening balance difference"], S4000: ["room nights invoiced", "the month-end accrual"],
+  S4100: ["other charges on an invoice"], S4150: ["deposits kept (cancellations and no-shows)"], S4900: ["credit notes (room returns)"],
+  S4950: ["discounts on an invoice"], S5100: ["breakfast billed by LHC (mirror)"], S5110: ["café charges billed by LHC (mirror)"],
+  S6900: ["platform commission"], S7000: ["bank and card fees (device settlements; LHC's fee on café money, mirror)"],
+  S7050: ["cash count short or over"], S7200: ["exchange difference on USD settlements and commissions"],
+};
+const DEVICE_LABEL: Record<string, string> = { cash: "the desk cash box", nabil_pos: "Sulimha Nabil POS", hbl_pos: "Sulimha HBL POS", nabil_qr: "Sulimha Nabil QR", hbl_qr: "Sulimha HBL QR" };
+
+// the postings a change touches: the entries with a line on the account (for the audit entry)
+async function postingsOf(ex: Ex, code: string) {
+  const [t] = await rows(ex, sql`SELECT count(*)::int AS lines, count(DISTINCT je.id)::int AS entries, min(je.entry_no) AS first, max(je.entry_no) AS last
+    FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id WHERE je.book = ${B} AND jl.account_code = ${code}`);
+  return { lines: num(t?.lines), entries: num(t?.entries), firstEntry: t?.first ?? null, lastEntry: t?.last ?? null };
+}
+function ruleRefusal(code: string, what: string): string | null {
+  const r = RULE_USES[code];
+  return r ? `${code} is used by Sulimha's posting rules (${r.join("; ")}): it cannot be ${what}, because the rules are fixed in the app and cannot be pointed at another account here. Rename it if only the name is wrong.` : null;
+}
+
 export async function chartList(ex: Ex) {
   const accs = await rows(ex, sql`SELECT a.code, a.name, a.type, a.normal_side, a.parent_code, a.is_header, a.is_postable, a.active, a.sort_order,
       COALESCE(t.lines, 0) AS lines, COALESCE(t.balance, 0) AS balance
@@ -37,10 +74,22 @@ export async function chartList(ex: Ex) {
     WHERE a.book = ${B} ORDER BY a.sort_order, a.code`);
   const reqs = await rows(ex, sql`SELECT * FROM account_change_requests WHERE book = ${B} ORDER BY id DESC LIMIT 200`);
   const [st] = await rows(ex, sql`SELECT chart_approved_by, chart_approved_at FROM ledger_settings WHERE book = ${B}`);
+  const opening = new Map((await rows(ex, sql`SELECT account_code AS c, count(*)::int AS n FROM opening_balance_lines WHERE book = ${B} GROUP BY 1`)).map(r => [r.c, num(r.n)]));
+  // LHC's records that name one of Sulimha's accounts as the one that paid LHC (migration 048); read only, for "where used"
+  const lhcRefs = new Map<string, string[]>();
+  for (const r of await rows(ex, sql`SELECT sulimha_account AS c, count(*)::int AS n FROM customer_receipts WHERE sulimha_account IS NOT NULL GROUP BY 1`)) lhcRefs.set(r.c, [...(lhcRefs.get(r.c) ?? []), `${r.n} LHC receipt(s) from Sulimha paid from it`]);
+  for (const r of await rows(ex, sql`SELECT sulimha_account AS c, count(*)::int AS n FROM settlements WHERE sulimha_account IS NOT NULL GROUP BY 1`)) lhcRefs.set(r.c, [...(lhcRefs.get(r.c) ?? []), `${r.n} transfer(s) of café card money to LHC sent from it`]);
+  const { MONEY_ACCOUNT, BANK_ACCOUNT } = await import("./sulimhaBooks"); // lazy: sulimhaBooks imports this file
+  const refs = (code: string) => [
+    ...Object.entries(MONEY_ACCOUNT).filter(([, c]) => c === code).map(([d]) => `device: ${DEVICE_LABEL[d] ?? d}`),
+    ...Object.entries(BANK_ACCOUNT).filter(([k, c]) => c === code && k !== "cash").map(([k]) => `bank or payer: ${k === "third_party" ? "a third party's card" : k.toUpperCase()}`),
+    ...(lhcRefs.get(code) ?? []),
+  ];
   return {
     approvedBy: st?.chart_approved_by ?? null, approvedAt: st?.chart_approved_at ?? null,
     accounts: accs.map(a => ({ code: a.code, name: a.name, type: a.type, normalSide: a.normal_side, parentCode: a.parent_code, isHeader: !!a.is_header, active: !!a.active,
-      lines: num(a.lines), balance: Math.round(num(a.balance) * 100) / 100 })),
+      lines: num(a.lines), balance: Math.round(num(a.balance) * 100) / 100,
+      uses: { rules: RULE_USES[a.code] ?? [], openingLines: opening.get(a.code) ?? 0, entryLines: num(a.lines), references: refs(a.code) } })),
     requests: reqs.map(r => ({ id: r.id, accountCode: r.account_code, kind: r.kind, oldParent: r.old_parent, newParent: r.new_parent, reason: r.reason, status: r.status,
       requestedBy: r.requested_by, requestedAt: r.requested_at, decidedBy: r.decided_by, decidedAt: r.decided_at, decisionNote: r.decision_note })),
   };
@@ -96,7 +145,7 @@ export async function editAccount(tx: Ex, code: string, b: any, user: string, ip
   if (set.type) await tx.execute(sql`UPDATE accounts SET type = ${set.type as string}, normal_side = ${set.normal_side as string}, parent_code = ${set.parent_code as string}, updated_by = ${user}, updated_at = now() WHERE book = ${B} AND code = ${code}`);
   if (newCode) await tx.execute(sql`UPDATE accounts SET code = ${newCode}, sort_order = ${Number(newCode.slice(1))}, updated_by = ${user}, updated_at = now() WHERE book = ${B} AND code = ${code}`);
   const now = await account(tx, newCode ?? code);
-  log.push({ username: user, action: "sulimha account changed", ref: `accounts#${code}`, detail: JSON.stringify({ old, new: { code: now.code, name: now.name, type: now.type, parent: now.parent_code } }), ip });
+  log.push({ username: user, action: "sulimha account changed", ref: `accounts#${code}`, detail: JSON.stringify({ old, new: { code: now.code, name: now.name, type: now.type, parent: now.parent_code }, postings: await postingsOf(tx, now.code), usedByRules: RULE_USES[now.code] ?? [] }), ip });
   return now;
 }
 
@@ -126,6 +175,8 @@ export async function requestChange(tx: Ex, code: string, b: any, user: string, 
   if (!kind) throw new LedgerError(400, "Choose the change: move to another group, or deactivate.");
   const reason = clean(b?.reason, 300);
   if (!reason) throw new LedgerError(400, "Give the reason.");
+  const ruled = ruleRefusal(code, kind === "move" ? "moved to another group" : "deactivated");
+  if (ruled) throw new LedgerError(400, ruled);
   let newParent: string | null = null;
   if (kind === "move") {
     newParent = await group(tx, b?.newParent, a.type);
@@ -157,18 +208,21 @@ export async function decideChange(tx: Ex, id: number, b: any, user: string, rol
   if (!approve && !note) throw new LedgerError(400, "Give the reason for refusing.");
   const a = await account(tx, r.account_code);
   if (approve) {
+    const ruled = ruleRefusal(r.account_code, r.kind === "move" ? "moved to another group" : "deactivated");
+    if (ruled) throw new LedgerError(400, ruled);
     if (r.kind === "move") { await group(tx, r.new_parent, a.type); await tx.execute(sql`UPDATE accounts SET parent_code = ${r.new_parent}, updated_by = ${user}, updated_at = now() WHERE book = ${B} AND code = ${r.account_code}`); }
     else { const why = await deactivationProblem(tx, a); if (why) throw new LedgerError(400, why); await tx.execute(sql`UPDATE accounts SET active = false, updated_by = ${user}, updated_at = now() WHERE book = ${B} AND code = ${r.account_code}`); }
   }
   await tx.execute(sql`UPDATE account_change_requests SET status = ${approve ? "approved" : "rejected"}, decided_by = ${user}, decided_at = now(), decision_note = ${note} WHERE book = ${B} AND id = ${id}`);
   log.push({ username: user, action: `sulimha account ${r.kind} ${approve ? "approved" : "refused"}`, ref: `account_change_requests#${id}`,
-    detail: JSON.stringify({ code: r.account_code, old: { parent: r.old_parent, active: !!a.active }, new: approve ? (r.kind === "move" ? { parent: r.new_parent } : { active: false }) : null, asker: r.requested_by, note }), ip });
+    detail: JSON.stringify({ code: r.account_code, old: { parent: r.old_parent, active: !!a.active }, new: approve ? (r.kind === "move" ? { parent: r.new_parent } : { active: false }) : null, asker: r.requested_by, note, postings: await postingsOf(tx, r.account_code) }), ip });
   return { status: approve ? "approved" : "rejected" };
 }
 
 // the accountant (or the admin) approves the chart: Sulimha's posting waits for it
 export async function approveChart(tx: Ex, user: string, role: string, ip: string | null, log: AuditRow[]) {
-  if (!["accountant", "admin"].includes(role)) throw new LedgerError(403, "The accountant approves Sulimha's chart.");
+  // owner, 2026-12-07: the admin may approve it while the accountant is unavailable; who and when are recorded either way
+  if (!["accountant", "admin"].includes(role)) throw new LedgerError(403, "The accountant or the admin approves Sulimha's chart.");
   const [st] = await rows(tx, sql`SELECT chart_approved_by FROM ledger_settings WHERE book = ${B}`);
   if (st?.chart_approved_by) throw new LedgerError(400, `Sulimha's chart was approved by ${st.chart_approved_by} already.`);
   await tx.execute(sql`UPDATE ledger_settings SET chart_approved_by = ${user}, chart_approved_at = now(), updated_by = ${user}, updated_at = now() WHERE book = ${B}`);

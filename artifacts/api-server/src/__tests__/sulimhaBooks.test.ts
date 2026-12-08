@@ -251,3 +251,30 @@ describe("R3: one audit log, two trails (owner, 2026-12-07)", () => {
     expect((await api("rec", "GET", "/hotel/books/audit-trail")).status).toBe(403); // reception: no hotel_books
   });
 });
+
+
+describe("the chart's where-used and the posting rules (owner, 2026-12-07)", () => {
+  it("each account says where it is used; a rule account is not moved or deactivated; a rename names the postings it touches", async () => {
+    const c = await ok("acct", "GET", "/hotel/books/accounts");
+    const s1100 = c.accounts.find((a: any) => a.code === "S1100");
+    expect(s1100.uses.rules.length).toBeGreaterThan(0);
+    expect(s1100.uses.openingLines).toBe(1);
+    expect(s1100.uses.entryLines).toBeGreaterThan(0);
+    expect(s1100.uses.references).toContain("device: the desk cash box");
+    expect(c.accounts.find((a: any) => a.code === "S1250").uses.references).toContain("device: Sulimha Nabil POS");
+    const mv = await api("acct", "POST", "/hotel/books/accounts/S1100/requests", { kind: "move", newParent: "S1000", reason: "tidy" });
+    expect(mv.status).toBe(400);
+    expect(mv.body.error).toMatch(/S1100 is used by Sulimha's posting rules .*cannot be moved to another group/);
+    expect((await api("acct", "POST", "/hotel/books/accounts/S7050/requests", { kind: "deactivate", reason: "x" })).body.error).toMatch(/cannot be deactivated/);
+    await ok("admin", "PATCH", "/hotel/books/accounts/S1250", { name: "Card receivable - Sulimha Nabil POS (terminal 1)" });
+    const a = (await q(`SELECT detail FROM audit_log WHERE action = 'sulimha account changed' AND ref = 'accounts#S1250' ORDER BY id DESC LIMIT 1`))[0];
+    const d = JSON.parse(a.detail);
+    expect(d.new.name).toBe("Card receivable - Sulimha Nabil POS (terminal 1)");
+    expect(d.postings.lines).toBeGreaterThan(0);
+    expect(d.postings.firstEntry).toMatch(/^S-/);
+    expect(d.usedByRules.length).toBeGreaterThan(0);
+    // the new name shows wherever the account shows: the trial balance reads it from the one place it is kept
+    const tb = await ok("acct", "GET", "/hotel/books/trial-balance?from=2027-01-11&to=2027-01-17");
+    expect(tb.groups.flatMap((g: any) => g.rows).find((r: any) => r.code === "S1250")?.name).toBe("Card receivable - Sulimha Nabil POS (terminal 1)");
+  });
+});

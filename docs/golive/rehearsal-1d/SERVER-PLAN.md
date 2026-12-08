@@ -2,10 +2,11 @@
 
 For the owner. Written 2026-12-07 with Rehearsal 1D. Nothing here has been run on the server.
 
-What goes in: **one branch, `release-dec9`** (or `release-dec9-layout` if you approve the invoice PNGs; it is release-dec9
-plus the new hotel PDF layout). It contains everything: main-1d (G1, D6, migration 049), hotel-h2b (H2b slices 0 to 3,
-the reports piece, G1 on Sulimha's machines; migrations 045 to 048), hotel-ids (booking reference optional, the main
-guest's ID at check-in) and R2, R3, R4. Migrations: 045, 046, 047, 048, 049, in that order. Nothing else.
+What goes in: **one branch, `release-dec9-layout`**. It contains everything: main-1d (G1, D6, migration 049), hotel-h2b
+(H2b slices 0 to 3, the reports piece, G1 on Sulimha's machines; migrations 045 to 048), hotel-ids (booking reference
+optional, the main guest's ID at check-in), R2, R3, R4, the new hotel PDF layout, late check-in (migration 050) and
+Sulimha's chart rules (admin approval, where used). Migrations: 045, 046, 047, 048, 049, 050, in that order. Nothing else.
+(`release-dec9`, without the layout, late check-in and the chart rules, is no longer the candidate.)
 
 ## 1. Why the old code cannot run on the new schema
 
@@ -29,6 +30,7 @@ old code; 046 is not. Each change, and what the old code (main today) would do w
 | 047 | Sulimha's chart (S-accounts), journal_lines.channel_id, new tables (device settlements, cash counts, chart requests) with triggers, hotel_print_log types widened | S-accounts appear in the old chart (above); the rest is new tables the old code never reads. |
 | 048 | customer_receipts.sulimha_account, settlements.sulimha_account (nullable, CHECKs); Sulimha's start moves to 2027-01-15 | The old code never writes them: fine. |
 | 049 | card_refunds (new table, insert-only trigger) | The old code never reads it. But a card bill cancelled with a machine refund would then look, to the old Settlements, like a bill that was never taken: the machine's settlement would show the wrong gross. |
+| 050 | hotel_settings.arrivals_due_until (text, default '12:00', a CHECK on its format) | Nothing breaks: the old code never reads or writes it, and the default satisfies the CHECK. |
 
 **So:** if anything goes wrong after 046 has run, restore the backup. Until Sulimha's book posts its first day (not before
 15 Jan 2027) the old code would mostly work, but there is no reason to take that risk: the LHC ledger is empty until
@@ -42,13 +44,13 @@ cd C:\Users\user\Downloads\Cafe-Nexus\Cafe-Nexus
 git status
 git branch --show-current
 git fetch origin
-git log --oneline -1 release-dec9          # or release-dec9-layout
+git log --oneline -1 release-dec9-layout
 # check before merging: it contains main-1d, hotel-h2b and hotel-ids, and merges into main without conflicts
-foreach ($b in "main-1d", "hotel-h2b", "hotel-ids") { git merge-base --is-ancestor $b release-dec9; if ($?) { "contains $b" } else { "MISSING $b: stop" } }
-git merge-tree --write-tree --name-only main release-dec9    # one line (a tree id) = no conflicts
+foreach ($b in "main-1d", "hotel-h2b", "hotel-ids", "hotel-invoice-layout") { git merge-base --is-ancestor $b release-dec9-layout; if ($?) { "contains $b" } else { "MISSING $b: stop" } }
+git merge-tree --write-tree --name-only main release-dec9-layout    # one line (a tree id) = no conflicts
 git checkout main
 git pull origin main
-git merge --no-ff release-dec9            # or: git merge --no-ff release-dec9-layout
+git merge --no-ff release-dec9-layout
 cd artifacts\api-server; npx vitest run; cd ..\..
 git log --oneline -5                  # check, then (after the server's migrations, step 3.6) push:
 # git push origin main
@@ -91,6 +93,7 @@ SELECT to_regclass('hotel_platform_settlements') AS t044;                      -
 SELECT count(*) AS has_045 FROM information_schema.columns WHERE table_name = 'hotel_platform_settlements' AND column_name = 'settlement_no';   -- 0
 SELECT count(*) AS has_046 FROM information_schema.columns WHERE table_name = 'journal_entries' AND column_name = 'book';                     -- 0
 SELECT to_regclass('card_refunds') AS has_049;                                 -- empty (null)
+SELECT count(*) AS has_050 FROM information_schema.columns WHERE table_name = 'hotel_settings' AND column_name = 'arrivals_due_until';   -- 0
 SELECT count(*) AS s_accounts FROM accounts WHERE code LIKE 'S%';              -- 0
 SELECT conname FROM pg_constraint WHERE conname IN ('posting_days_pkey', 'day_reopens_day_fkey', 'hotel_print_log_doc_type_check') ORDER BY 1;  -- hotel_print_log_doc_type_check and posting_days_pkey (day_reopens_day_fkey may be missing: the production copy has none; 046 copes either way)
 SELECT indexname FROM pg_indexes WHERE indexname IN ('journal_entries_source_idx', 'period_closes_one_closed_idx', 'day_reopens_day_idx') ORDER BY 1;  -- 3 rows
@@ -103,22 +106,19 @@ If any answer differs, stop and send it to me before going on.
 ### 3.4 Copy the migration files
 
 Main is pushed only after the migrations have run (3.7), so take the files from the reviewed branch, already on GitHub:
-`release-dec9` (or `release-dec9-layout`, whichever you merge; their migration files are the same). The server's checkout
-stays on main; `git show` only reads the files.
+`release-dec9-layout`. The server's checkout stays on main; `git show` only reads the files.
 
 ```bash
-cd /mnt/e/lhc_cafe && git fetch origin release-dec9
-for f in 045_hotel_usd_numbers_bundles 046_ledger_books 047_sulimha_chart 048_sulimha_intercompany 049_card_refunds; do git show origin/release-dec9:db/migrations/$f.sql > /tmp/${f%%_*}.sql; done
-ls -l /tmp/04[5-9].sql             # five files, none empty
+cd /mnt/e/lhc_cafe && git fetch origin release-dec9-layout
+for f in 045_hotel_usd_numbers_bundles 046_ledger_books 047_sulimha_chart 048_sulimha_intercompany 049_card_refunds 050_late_arrival; do git show origin/release-dec9-layout:db/migrations/$f.sql > /tmp/${f%%_*}.sql; done
+ls -l /tmp/04[5-9].sql /tmp/050.sql   # six files, none empty
 head -3 /tmp/046.sql               # starts with "-- 046_ledger_books.sql"
 ```
 
-(For release-dec9-layout, write `origin/release-dec9-layout` in both places.)
-
-### 3.5 Run 045 to 049, in order, each in its own transaction
+### 3.5 Run 045 to 050, in order, each in its own transaction
 
 ```bash
-for n in 045 046 047 048 049; do
+for n in 045 046 047 048 049 050; do
   echo "== $n"; sudo -u postgres psql cafenexus -v ON_ERROR_STOP=1 < /tmp/$n.sql || { echo "STOPPED at $n"; break; }
 done
 ```
@@ -136,7 +136,7 @@ SELECT count(*) FROM journal_entries WHERE book <> 'lhc';                       
 SELECT conname FROM pg_constraint WHERE conname IN ('posting_days_book_day_pkey', 'day_reopens_book_day_fkey', 'accounts_book_code_chk', 'ledger_settings_book_row_chk') ORDER BY 1;  -- 4 rows
 SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'hotel_print_log_doc_type_check';   -- includes device_settlement
 SELECT count(*) FROM card_refunds;                                              -- 0
-SELECT sulimha_books_start FROM hotel_settings WHERE id = 1;                    -- 2027-01-15
+SELECT sulimha_books_start, arrivals_due_until FROM hotel_settings WHERE id = 1;   -- 2027-01-15 | 12:00
 ```
 
 ### 3.7 Deploy
@@ -159,7 +159,7 @@ curl -s https://api.sulimhadurbar.com/api/healthz
 
 ## 4. If something fails: restore
 
-Restore into a new database and swap the names, so nothing created by 045 to 049 is left behind:
+Restore into a new database and swap the names, so nothing created by 045 to 050 is left behind:
 
 ```bash
 pm2 stop cafe-nexus-api

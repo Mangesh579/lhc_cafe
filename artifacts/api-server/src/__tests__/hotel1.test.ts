@@ -368,17 +368,17 @@ describe("channels, rates, cancel and no-show", () => {
     expect(adm.body.events[0].detail).toMatchObject({ typedRate: 4500 });
   });
 
-  it("cancel releases every night (reason required); no-show only from the day after arrival, and releases too", async () => {
+  it("cancel releases every night (reason required); no-show only after the arrival's cut-off (noon the next day; owner 2026-12-08), and releases too", async () => {
     const r = await book("rec", "302", "2026-12-15", "2026-12-18");
     expect((await api("rec", "POST", `/hotel/reservations/${r.body.id}/cancel`, {})).status).toBe(400);
     const c = await api("rec", "POST", `/hotel/reservations/${r.body.id}/cancel`, { reason: "guest changed plans" });
     expect(c.body).toMatchObject({ status: "cancelled", cancelReason: "guest changed plans" });
     expect(c.body.nights).toEqual([]);
     const n = await book("rec", "106", "2026-12-05", "2026-12-07");
-    expect((await api("rec", "POST", `/hotel/reservations/${n.body.id}/no-show`)).body.error).toMatch(/from the day after arrival \(2026-12-06\)/); // arrival is today
-    // a booking that was due yesterday and never came (written directly: a booking cannot be made in the past)
-    const [late] = await ctx.db.insert(hotelReservationsTable).values({ tableId: room["104"], customerId: n.body.customerId, channelId: n.body.channelId, arrival: "2026-12-04", departure: "2026-12-06", createdBy: "rec" }).returning();
-    await ctx.db.insert(hotelRoomNightsTable).values([{ tableId: room["104"], night: "2026-12-04", kind: "reservation", reservationId: late.id }, { tableId: room["104"], night: "2026-12-05", kind: "reservation", reservationId: late.id }]);
+    expect((await api("rec", "POST", `/hotel/reservations/${n.body.id}/no-show`)).body.error).toMatch(/may still arrive: a no-show can be marked after 2026-12-06 12:00/); // arrival is today
+    // a booking due two days ago that never came, past its cut-off (written directly: a booking cannot be made in the past)
+    const [late] = await ctx.db.insert(hotelReservationsTable).values({ tableId: room["104"], customerId: n.body.customerId, channelId: n.body.channelId, arrival: "2026-12-03", departure: "2026-12-05", createdBy: "rec" }).returning();
+    await ctx.db.insert(hotelRoomNightsTable).values([{ tableId: room["104"], night: "2026-12-03", kind: "reservation", reservationId: late.id }, { tableId: room["104"], night: "2026-12-04", kind: "reservation", reservationId: late.id }]);
     const td = await api("rec", "GET", "/hotel/today");
     expect(td.body.overdueArrivals.map((x: any) => x.id)).toEqual([late.id]);
     const ns = await api("rec", "POST", `/hotel/reservations/${late.id}/no-show`);

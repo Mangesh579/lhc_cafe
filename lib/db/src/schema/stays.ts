@@ -51,6 +51,8 @@ export const hotelSettingsTable = pgTable("hotel_settings", {
   // migration 044: a month's OTA commission is due on this day of the next month; the month is AD ('ad') or BS ('bs')
   commissionDueDay: integer("commission_due_day").notNull().default(15),
   commissionMonthBasis: text("commission_month_basis").notNull().default("ad"),
+  // migration 050 (owner, 2026-12-08): a booking stays due for check-in until this time (Nepal) on the day after its arrival
+  arrivalsDueUntil: text("arrivals_due_until").notNull().default("12:00"),
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at"),
 });

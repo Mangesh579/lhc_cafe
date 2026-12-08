@@ -178,6 +178,14 @@ function Statement({ kind }: { kind: "tb" | "pl" | "bs" }) {
   );
 }
 
+// owner, 2026-12-07: where an account is used (posting rules, opening lines, entries, devices, banks, LHC's records)
+function WhereUsed({ u }: { u?: { rules: string[]; openingLines: number; entryLines: number; references: string[] } }) {
+  if (!u || (!u.rules.length && !u.openingLines && !u.entryLines && !u.references.length)) return null;
+  const bits = [...(u.rules.length ? [`posting rules: ${u.rules.join("; ")}`] : []), ...(u.openingLines ? [`${u.openingLines} opening line(s)`] : []),
+    ...(u.entryLines ? [`${u.entryLines} journal line(s)`] : []), ...u.references];
+  return <details className="text-[11px] text-muted-foreground font-normal"><summary className="cursor-pointer">Where used</summary><ul className="list-disc pl-4">{bits.map((b, i) => <li key={i}>{b}</li>)}</ul></details>;
+}
+
 function Chart({ role }: { role: string }) {
   const { toast } = useToast();
   const edit = useAccess().can("hotel_books", "edit");
@@ -192,7 +200,7 @@ function Chart({ role }: { role: string }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm">{d.approvedBy ? <>Approved by <strong>{d.approvedBy}</strong>.</> : <span className="text-amber-800 dark:text-amber-300">Not approved yet: nothing posts until the accountant approves the chart.</span>}</p>
+        <p className="text-sm">{d.approvedBy ? <>Approved by <strong>{d.approvedBy}</strong>{d.approvedAt ? ` on ${String(d.approvedAt).slice(0, 10)}` : ""}. A rename shows at once everywhere the account appears; an account a posting rule uses is not moved or deactivated.</> : <span className="text-amber-800 dark:text-amber-300">Not approved yet: nothing posts until the chart is approved (the accountant, or the admin while the accountant is away).</span>}</p>
         <div className="flex gap-2">
           {!d.approvedBy && ["admin", "accountant"].includes(role) && <Button size="sm" onClick={() => confirm("Approve Sulimha's chart of accounts? Posting can start once the opening balances are confirmed.") && act(() => call("/hotel/books/chart/approve", "POST", {}), "Chart approved")}>Approve the chart</Button>}
           {edit && <Button size="sm" variant="outline" onClick={() => setForm({ mode: "add", code: "S", name: "", type: "expense", parentCode: "S5999", isHeader: false })}>Add account</Button>}
@@ -223,7 +231,7 @@ function Chart({ role }: { role: string }) {
         <thead className="text-xs text-muted-foreground"><tr><th className={th}>Code</th><th className={th}>Account</th><th className={th}>Type</th><th className={th}>Group</th><th className={thr}>Balance</th><th className={th}></th></tr></thead>
         <tbody className="divide-y">{d.accounts.map((a: any) => (
           <tr key={a.code} className={`${a.isHeader ? "bg-muted/40 font-medium" : ""} ${a.active ? "" : "text-muted-foreground line-through"}`}>
-            <td className={td}>{a.code}</td><td className={td}>{a.name}</td><td className={`${td} text-xs`}>{a.type}</td><td className={`${td} text-xs`}>{a.parentCode ?? ""}</td>
+            <td className={td}>{a.code}</td><td className={td}>{a.name}<WhereUsed u={a.uses} /></td><td className={`${td} text-xs`}>{a.type}</td><td className={`${td} text-xs`}>{a.parentCode ?? ""}</td>
             <td className={tdr}>{a.isHeader ? "" : rs(a.balance)}</td>
             <td className={`${td} text-xs space-x-2 whitespace-nowrap`}>{edit && a.active && <>
               <button className="underline" onClick={() => setForm({ mode: "rename", code: a.code, name: a.name })}>Rename</button>

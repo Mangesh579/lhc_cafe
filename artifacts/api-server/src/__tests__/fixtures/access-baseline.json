@@ -2818,6 +2818,13 @@
   "reception",
   "housekeeping"
  ],
+ "POST /hotel/reservations/:id/reinstate": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
  "POST /hotel/reservations/:id/requests": [
   "accountant",
   "staff",
