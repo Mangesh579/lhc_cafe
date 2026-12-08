@@ -1,0 +1,38 @@
+Server plan dry run on a fresh copy (prod_at_033 + 034-044), PostgreSQL 18, 2026-12-07
+== pre-flight (before)
+(see plan-q1 answers below, run on the restored copy, identical to before the migrations)
+0
+0
+0
+0
+1|2026-12-16|draft
+hotel_platform_settlements
+0
+0
+
+0
+hotel_print_log_doc_type_check
+posting_days_pkey
+day_reopens_day_idx
+journal_entries_source_idx
+period_closes_one_closed_idx
+2027-01-14
+Hotel front desk
+Hotel manager
+== 045..049 in order: 045 ok 046 ok 047 ok 048 ok 049 ok; run again: 045 ok 046 ok 047 ok 048 ok 049 ok
+== post-checks (on the migrated copy, kept as plan_failed)
+lhc|Legendary House Cafe & Barista Coffee School
+sulimha|Sulimha Durbar
+1|lhc|2026-12-16|draft
+2|sulimha|2027-01-15|draft
+lhc|59
+sulimha|54
+0
+accounts_book_code_chk
+day_reopens_book_day_fkey
+ledger_settings_book_row_chk
+posting_days_book_day_pkey
+CHECK ((doc_type = ANY (ARRAY['invoice'::text, 'credit_note'::text, 'receipt'::text, 'statement'::text, 'settlement'::text, 'commission_payment'::text, 'device_settlement'::text])))
+0
+2027-01-15
+== restore: createdb, pg_restore, rename both: done; pre-flight on the restored copy = the answers above

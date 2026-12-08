@@ -18,10 +18,12 @@ import { useAccess } from "@/lib/access";
 import { FolioDialog } from "@/components/hotel/Folio";
 import { HotelRegisters } from "@/components/hotel/HotelRegisters";
 import { GuestIdFields, emptyGuestId, guestIdBody, ID_TYPES, type GuestId } from "@/components/hotel/GuestIdFields";
+import { askGuestId, GuestIdAskHost } from "@/components/hotel/GuestIdAsk";
 import { SyncToday, PlatformPanel, CalendarSyncSettings } from "@/components/hotel/CalendarSync";
 import { ServiceToday, ServiceHousekeeping, RequestsPanel } from "@/components/hotel/RoomService";
 import { SheetImport } from "@/components/hotel/SheetImport";
 import { HotelReceivables, HotelCommissions, PayBadge, usePayStates } from "@/components/hotel/PlatformMoney";
+import { SulimhaAccounts, DeskMoney } from "@/components/hotel/SulimhaAccounts";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
@@ -43,6 +45,7 @@ const RES_STATUS: Record<string, string> = { confirmed: "Confirmed", checked_in:
 
 export default function Hotel() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const role = (user?.role as string | undefined) ?? "";
   // page access: each tab follows its area in the admin's grid (Users > Page access); pressing Start, Done and Ready stays
   // the housekeeping roles' (a fixed rule)
@@ -52,7 +55,7 @@ export default function Hotel() {
   const tabs = role === "housekeeping" ? ["housekeeping"] : [
     ...(can("hotel_desk") ? ["today"] : []), ...(can("hotel_rooms") ? ["rooms"] : []), ...(can("hotel_desk") ? ["calendar", "reservations"] : []),
     ...(hk && can("housekeeping") ? ["housekeeping"] : []), ...(can("hotel_rooms") ? ["history"] : []), ...(can("hotel_desk") ? ["guests"] : []),
-    ...(can("hotel_platform") ? ["receivables", "commissions"] : []), ...(can("sulimha_registers") ? ["registers"] : []), ...(can("hotel_setup", "edit") ? ["settings"] : []), ...(can("usd_rate") ? ["fx"] : [])];
+    ...(can("hotel_platform") ? ["receivables", "commissions"] : []), ...(can("hotel_money") ? ["desk"] : []), ...(can("hotel_books") ? ["accounts"] : []), ...(can("sulimha_registers") ? ["registers"] : []), ...(can("hotel_setup", "edit") ? ["settings"] : []), ...(can("usd_rate") ? ["fx"] : [])];
   // the tab lives in the address (/hotel?tab=rooms): it survives a reload, the browser's Back, and a return from a folio; a tab
   // this role cannot see falls back to its first tab
   const [, navigate] = useLocation();
@@ -66,7 +69,7 @@ export default function Hotel() {
   const [folio, setFolio] = useState<number | null>(null);
   const [bump, setBump] = useState(0); // reload the open tab after a change
   const changed = () => setBump(b => b + 1);
-  const LABEL: Record<string, string> = { today: "Today", rooms: "Rooms", calendar: "Calendar", reservations: "Reservations", housekeeping: "Housekeeping", history: "History", guests: "Guests", receivables: "Receivables", commissions: "Commissions", registers: "Sulimha registers", settings: "Settings", fx: "USD rate" };
+  const LABEL: Record<string, string> = { today: "Today", rooms: "Rooms", calendar: "Calendar", reservations: "Reservations", housekeeping: "Housekeeping", history: "History", guests: "Guests", receivables: "Receivables", commissions: "Commissions", desk: "Cash & devices", accounts: "Accounts", registers: "Sulimha registers", settings: "Settings", fx: "USD rate" };
 
   return (
     <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-4">
@@ -86,6 +89,8 @@ export default function Hotel() {
         <TabsContent value="housekeeping">{tab === "housekeeping" && <HousekeepingTab role={role} />}</TabsContent>
         <TabsContent value="history">{tab === "history" && <Stays only="history" />}</TabsContent>
         <TabsContent value="guests">{tab === "guests" && <Stays only="guests" />}</TabsContent>
+        <TabsContent value="desk">{tab === "desk" && <DeskMoney key={bump} role={role} />}</TabsContent>
+        <TabsContent value="accounts">{tab === "accounts" && <SulimhaAccounts role={role} />}</TabsContent>
         <TabsContent value="receivables">{tab === "receivables" && <HotelReceivables key={bump} role={role} />}</TabsContent>
         <TabsContent value="commissions">{tab === "commissions" && <HotelCommissions key={bump} role={role} />}</TabsContent>
         <TabsContent value="registers">{tab === "registers" && <HotelRegisters />}</TabsContent>
@@ -94,20 +99,32 @@ export default function Hotel() {
       </Tabs>
       {newRes && <NewReservation preset={newRes} role={role} onClose={() => setNewRes(null)} onSaved={(id) => { setNewRes(null); changed(); setOpenRes(id); }} />}
       {openRes && <ReservationDialog id={openRes} role={role} onClose={() => setOpenRes(null)} onChanged={changed} onFolio={front ? (id) => setFolio(id) : undefined} />}
-      {folio && <FolioDialog id={folio} role={role} onClose={() => setFolio(null)} onChanged={changed} />}
+      {folio && <FolioDialog id={folio} role={role} onClose={() => setFolio(null)} onChanged={changed} onCheckIn={fid => checkInFlow(fid, role, toast)} />}
+      <GuestIdAskHost />
     </div>
   );
 }
 
-// Check in a reservation: asks for a reason when the room is not Ready (admin, supervisor), and once for a shared phone
-async function checkInFlow(id: number, role: string, toast: any) {
+// owner, 2026-12-07: an OTA or agency booking may have no reference; it is flagged, never refused
+const NoRef = ({ r }: { r: any }) => (r.channelKind === "ota" || r.channelKind === "agency") && !r.bookingRef ? <span className="ml-1 inline-block rounded-full border border-amber-300 px-1.5 text-[10px] font-medium text-amber-800 dark:text-amber-300">no booking reference</span> : null; // a span: it sits inside text lines
+
+// Check in a reservation: asks for a reason when the room is not Ready (admin, supervisor), once for a shared phone, and
+// (owner, 2026-12-07) for the main guest's ID in a dialog when it is missing; the ID goes with the check-in (one step).
+// Used by the Today tab, the booking dialog (bookings typed, from the calendar sync or the sheet import) and the folio.
+export async function checkInFlow(id: number, role: string, toast: any) {
   let body: any = {};
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     try { await hotelApi(`/hotel/reservations/${id}/check-in`, "POST", body); toast({ title: "Checked in" }); return true; }
     catch (e: any) {
       if (e.needsConfirm && confirm(e.error)) { body = { ...body, confirmShared: true }; continue; }
       if (e.needsOverride && ["admin", "supervisor"].includes(role)) { const why = window.prompt(`${e.error}\n\nReason:`); if (why?.trim()) { body = { ...body, overrideReason: why.trim() }; continue; } return false; }
-      toast({ title: "Not checked in", description: e.needsId ? `${e.error} Open the booking, press Edit and fill in the ID.` : e.error, variant: "destructive" }); return false;
+      if (e.needsId) {
+        const r = await hotelApi(`/hotel/reservations/${id}`).catch(() => null);
+        const gid = await askGuestId(`Check in ${r?.guestName ?? "the guest"}${r?.room ? `, room ${r.room}` : ""}`, { nationality: body.nationality ?? r?.nationality, idType: body.idType ?? r?.idType, idNo: body.idNo ?? r?.idNo });
+        if (!gid) return false;
+        body = { ...body, ...gid }; continue;
+      }
+      toast({ title: "Not checked in", description: e.error, variant: "destructive" }); return false;
     }
   }
   return false;
@@ -122,7 +139,7 @@ function TodayTab({ role, onOpen, onChanged }: { role: string; onOpen: (id: numb
   useEffect(() => { load(); }, [load]);
   if (!d) return <p className="text-sm text-muted-foreground py-6">Loading…</p>;
   const noShow = async (r: any) => {
-    if (!confirm(`Mark ${r.guestName} (room ${r.room}, due ${r.arrival}) as a no-show? The room's nights are released.`)) return;
+    if (!confirm(`Mark ${r.guestName} (room ${r.room}, due ${r.arrival}) as a no-show? Every night of this booking is released, so the room can be sold again. A no-show can be reinstated within 24 hours if the nights are still free.`)) return;
     try { await hotelApi(`/hotel/reservations/${r.id}/no-show`, "POST", {}); toast({ title: "Marked as no-show" }); onChanged(); }
     catch (e: any) { toast({ title: "Not changed", description: e.error, variant: "destructive" }); }
   };
@@ -130,7 +147,7 @@ function TodayTab({ role, onOpen, onChanged }: { role: string; onOpen: (id: numb
     <div className="flex items-center justify-between gap-2 py-2 border-b last:border-0">
       <button className="text-left min-w-0" onClick={() => onOpen(r.id)}>
         <p className="font-medium truncate">{r.room} · {r.guestName} <PayBadge s={pay[r.id]} /></p>
-        <p className="text-xs text-muted-foreground">{r.adults + r.children} guest{r.adults + r.children === 1 ? "" : "s"} · {shortDay(r.arrival)} → {shortDay(r.departure)} · {r.channelName}{r.bookingRef ? ` ${r.bookingRef}` : ""}{r.breakfastIncluded ? " · breakfast" : ""}</p>
+        <p className="text-xs text-muted-foreground">{r.adults + r.children} guest{r.adults + r.children === 1 ? "" : "s"} · {shortDay(r.arrival)} → {shortDay(r.departure)} · {r.channelName}{r.bookingRef ? ` ${r.bookingRef}` : ""}{r.breakfastIncluded ? " · breakfast" : ""}<NoRef r={r} />{r.late ? <span className="block text-amber-800 dark:text-amber-300">Late arrival: booked from {shortDay(r.arrival)}{r.dueUntil ? `, due until ${r.dueUntil.slice(11)} on ${shortDay(r.dueUntil.slice(0, 10))}` : ""}</span> : null}</p>
       </button>
       {action}
     </div>
@@ -145,10 +162,10 @@ function TodayTab({ role, onOpen, onChanged }: { role: string; onOpen: (id: numb
     <SyncToday sync={d.sync} canAct={canAct} onOpen={onOpen} onChanged={onChanged} />
     <ServiceToday service={d.service} canAct={canAct} onOpen={onOpen} onChanged={load} />
     <div className="grid gap-3 md:grid-cols-2 mt-3">
-      <Box title="Arriving today" n={d.arrivals.length}>{d.arrivals.map((r: any) => <Row key={r.id} r={r} action={canAct && <Button size="sm" onClick={async () => { if (await checkInFlow(r.id, role, toast)) onChanged(); }}>Check in</Button>} />)}</Box>
+      <Box title="Arriving tonight" n={d.arrivals.length}>{d.arrivals.map((r: any) => <Row key={r.id} r={r} action={canAct && <Button size="sm" onClick={async () => { if (await checkInFlow(r.id, role, toast)) onChanged(); }}>{r.late ? "Check in (late arrival)" : "Check in"}</Button>} />)}</Box>
       <Box title="Leaving today" n={d.departures.length}>{d.departures.map((r: any) => <Row key={r.id} r={r} />)}<p className="text-xs text-muted-foreground mt-1">Check out from the Rooms tab (the guest's extras must be paid at LHC first).</p></Box>
       {d.overstays.length > 0 && <Box title="Overstaying (room stays blocked)" n={d.overstays.length} tone="border-red-300">{d.overstays.map((r: any) => <Row key={r.id} r={r} />)}</Box>}
-      {d.overdueArrivals.length > 0 && <Box title="Did not arrive" n={d.overdueArrivals.length} tone="border-amber-300">{d.overdueArrivals.map((r: any) => <Row key={r.id} r={r} action={canAct && <Button size="sm" variant="outline" onClick={() => noShow(r)}>No-show</Button>} />)}</Box>}
+      {d.overdueArrivals.length > 0 && <Box title="Did not arrive" n={d.overdueArrivals.length} tone="border-amber-300">{d.overdueArrivals.map((r: any) => <Row key={r.id} r={r} action={canAct && <div className="flex flex-col gap-1 items-end sm:flex-row sm:items-center"><Button size="sm" onClick={async () => { if (await checkInFlow(r.id, role, toast)) onChanged(); }}>Check in (late arrival)</Button><Button size="sm" variant="outline" onClick={() => noShow(r)}>No-show</Button></div>} />)}</Box>}
       <Box title="Rooms to clean" n={d.roomsToClean.length}><div className="flex flex-wrap gap-2 pt-1">{d.roomsToClean.map((r: any) => <span key={r.id} className="text-sm">{r.name} <StatusBadge s={r.status} /></span>)}</div></Box>
       <Card><CardContent className="p-4 text-sm space-y-1">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Breakfast (included)</p>
@@ -246,7 +263,7 @@ function ReservationsTab({ onOpen }: { onOpen: (id: number) => void }) {
                 <td className="px-3 py-2 font-medium">{r.guestName}<span className="block text-xs text-muted-foreground font-normal">{r.guestPhone ?? ""}</span></td>
                 <td className="px-3 py-2">{r.room}</td>
                 <td className="px-3 py-2 whitespace-nowrap">{shortDay(r.arrival)} → {shortDay(r.departure)}</td>
-                <td className="px-3 py-2">{r.channelName}{r.bookingRef ? <span className="block text-xs text-muted-foreground">{r.bookingRef}</span> : null}</td>
+                <td className="px-3 py-2">{r.channelName}<NoRef r={r} />{r.bookingRef ? <span className="block text-xs text-muted-foreground">{r.bookingRef}</span> : null}</td>
                 <td className="px-3 py-2">{RES_STATUS[r.status]}{r.backfilled ? <span className="block text-xs text-muted-foreground">from before bookings</span> : null}</td>
               </tr>
             ))}
@@ -306,7 +323,7 @@ function NewReservation({ preset, role, onClose, onSaved }: { preset: { tableId?
               <select id="nr-ch" className={SELECT} value={f.channelId} onChange={e => { set("channelId", e.target.value); set("platformRoomName", ""); }}>
                 <option value="">Direct</option>{setup?.channels.filter((c: any) => c.active && c.kind !== "walk_in" && c.kind !== "direct").map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select></div>
-            {needsRef && <div className="space-y-1"><Label htmlFor="nr-ref">{channel.name} reference *</Label><Input id="nr-ref" value={f.bookingRef} onChange={e => set("bookingRef", e.target.value)} /></div>}
+            {needsRef && <div className="space-y-1"><Label htmlFor="nr-ref">{channel.name} reference (if you have it)</Label><Input id="nr-ref" value={f.bookingRef} onChange={e => set("bookingRef", e.target.value)} /></div>}
           </div>
           {mapped.length > 0 && <div className="space-y-1"><Label htmlFor="nr-prn">{channel?.name} room name</Label>
             <select id="nr-prn" className={SELECT} value={f.platformRoomName} onChange={e => set("platformRoomName", e.target.value)}><option value="">Any room</option>{mapped.map((m: any) => <option key={m.id} value={m.platformRoomName}>{m.platformRoomName}</option>)}</select></div>}
@@ -339,7 +356,7 @@ function NewReservation({ preset, role, onClose, onSaved }: { preset: { tableId?
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Close</Button>
-          <Button disabled={busy || !f.guestName.trim() || !f.tableId || (needsRef && !f.bookingRef.trim())} onClick={save}>{busy ? "Saving…" : "Book"}</Button>
+          <Button disabled={busy || !f.guestName.trim() || !f.tableId || false} onClick={save}>{busy ? "Saving…" : "Book"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -382,7 +399,7 @@ function ReservationDialog({ id, role, onClose, onChanged, onFolio }: { id: numb
             <span className="text-muted-foreground">Guests</span><span>{r.adults} adult{r.adults === 1 ? "" : "s"}{r.children ? `, ${r.children} child${r.children === 1 ? "" : "ren"}` : ""}{r.extraBed ? " + extra bed" : ""}</span>
             <span className="text-muted-foreground">Phone</span><span>{r.guestPhone ?? "—"}</span>
             <span className="text-muted-foreground">Nationality, ID</span><span>{r.nationality ?? "not asked yet"}{r.idNo ? ` · ${ID_TYPES.find(([v]) => v === r.idType)?.[1] ?? r.idType} ${r.idNo}` : ""}</span>
-            <span className="text-muted-foreground">Channel</span><span>{r.channelName}{r.bookingRef ? ` · ${r.bookingRef}` : ""}{r.platformRoomName ? ` · "${r.platformRoomName}"` : ""}</span>
+            <span className="text-muted-foreground">Channel</span><span>{r.channelName}{r.bookingRef ? ` · ${r.bookingRef}` : ""}{r.platformRoomName ? ` · "${r.platformRoomName}"` : ""}<NoRef r={r} /></span>
             <span className="text-muted-foreground">Who collects</span><span>{r.collectModel === "ota_collects" ? "The OTA collects" : "The hotel collects"}{r.commissionPct != null ? ` · commission ${Number(r.commissionPct)}%` : ""}</span>
             <span className="text-muted-foreground">Breakfast</span><span>{r.breakfastIncluded ? "Included" : "Not included"}</span>
             <span className="text-muted-foreground">Rate</span><span>{r.nights.length && r.nightsWithoutRate < r.nights.length ? `${money(r.total, r.currency)} for ${r.nights.length - r.nightsWithoutRate} night(s)` : "not set yet"}{r.nightsWithoutRate ? <span className="text-amber-700"> · {r.nightsWithoutRate} night(s) without a rate</span> : null}</span>
@@ -429,11 +446,12 @@ function ReservationDialog({ id, role, onClose, onChanged, onFolio }: { id: numb
         </div>
         <DialogFooter className="flex-wrap gap-2 sm:justify-between">
           {canAct && ["confirmed", "checked_in"].includes(r.status) ? <div className="flex flex-wrap gap-1.5">
-            {r.status === "confirmed" && r.arrival <= today && !r.toComplete && <Button size="sm" onClick={async () => { if (await checkInFlow(id, role, toast)) { await load(); onChanged(); } }}>Check in</Button>}
+            {r.status === "confirmed" && r.arrival <= today && !r.toComplete && <Button size="sm" onClick={async () => { if (await checkInFlow(id, role, toast)) { await load(); onChanged(); } }}>{r.arrival < today ? "Check in (late arrival)" : "Check in"}</Button>}
+            {r.status === "no_show" && r.canReinstate && <Button size="sm" variant="outline" onClick={() => confirm("Reinstate this booking? Its nights come back if the room is still free; then it can be checked in.") && act("/reinstate", {}, "Booking reinstated")}>Reinstate</Button>}
             <Button size="sm" variant="outline" onClick={() => { setForm({ arrival: r.arrival, departure: r.departure }); setMode(mode === "dates" ? "" : "dates"); }}>Change dates</Button>
             <Button size="sm" variant="outline" onClick={() => { setForm({}); setMode(mode === "move" ? "" : "move"); }}>Move</Button>
             <Button size="sm" variant="outline" onClick={() => { setForm({ adults: String(r.adults), children: String(r.children), bookingRef: r.bookingRef ?? "", collectModel: r.collectModel, commissionPct: r.commissionPct ?? "", breakfastIncluded: r.breakfastIncluded, notes: r.notes ?? "", gid: { nationality: r.nationality ?? "", idType: r.idType ?? "passport", idNo: r.idNo ?? "" } }); setMode(mode === "edit" ? "" : "edit"); }}>Edit</Button>
-            {r.status === "confirmed" && r.arrival < today && <Button size="sm" variant="outline" onClick={() => confirm("Mark as a no-show? The nights are released.") && act("/no-show", {}, "Marked as no-show")}>No-show</Button>}
+            {r.status === "confirmed" && r.arrival < today && !r.stillDue && <Button size="sm" variant="outline" onClick={() => confirm("Mark as a no-show? Every night of this booking is released, so the room can be sold again. It can be reinstated within 24 hours if the nights are still free.") && act("/no-show", {}, "Marked as no-show")}>No-show</Button>}
             {r.status === "confirmed" && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => { const why = window.prompt("Cancel this booking. Reason:"); if (why?.trim()) act("/cancel", { reason: why.trim() }, "Booking cancelled"); }}>Cancel booking</Button>}
           </div> : <span />}
           <div className="flex gap-1.5">
@@ -579,6 +597,8 @@ function SettingsTab() {
         <div className="grid grid-cols-2 gap-2">
           <div className="space-y-1"><Label htmlFor="hs-in">Check-in time</Label><Input id="hs-in" type="time" value={hs.checkInTime} onChange={e => setHs({ ...hs, checkInTime: e.target.value })} /></div>
           <div className="space-y-1"><Label htmlFor="hs-out">Check-out time</Label><Input id="hs-out" type="time" value={hs.checkOutTime} onChange={e => setHs({ ...hs, checkOutTime: e.target.value })} /></div>
+          <div className="space-y-1 col-span-2"><Label htmlFor="hs-due">Arrivals stay due until (the next day)</Label><Input id="hs-due" type="time" className="w-40" value={hs.arrivalsDueUntil ?? "12:00"} onChange={e => setHs({ ...hs, arrivalsDueUntil: e.target.value })} />
+            <p className="text-xs text-muted-foreground">Until then a booking stays under Arriving tonight with Check in (guests landing at 1 or 2 AM); after it, it shows as Did not arrive and a no-show can be marked.</p></div>
         </div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hs.cleanBeforeCheckIn} onChange={e => setHs({ ...hs, cleanBeforeCheckIn: e.target.checked })} /> A room must be Ready before check-in (a supervisor or the admin can override with a reason)</label>
         <div className="space-y-1"><Label htmlFor="hs-name">Sulimha's name</Label><Input id="hs-name" value={hs.sulimhaName} onChange={e => setHs({ ...hs, sulimhaName: e.target.value })} /></div>

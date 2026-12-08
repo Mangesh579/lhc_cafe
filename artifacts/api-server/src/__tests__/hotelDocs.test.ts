@@ -1,0 +1,73 @@
+// The hotel PDFs' layout (owner, 2026-12-07): long names, a 12-line invoice, a USD invoice, a credit-noted invoice, the COPY
+// label, the credit note, the receipt and the statement all render. Room nights at one rate are one line. With PDF_OUT set,
+// the files are written there for a visual check.
+import { describe, it, expect } from "vitest";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { invoicePdf, creditNotePdf, receiptPdf, statementPdf, itemRows } from "../lib/hotelDocs";
+
+const seller = { name: "Sulimha Durbar", address: "Sulimha-16, Pimbahal, Patan, Nepal", pan: "108826304" };
+const LONG = "Maximilian Alexander Konstantin von Hohenzollern-Sigmaringen-Wittelsbach";
+const night = (d: string, amount: number, usd: number | null = null) => ({ kind: "night", night: d, description: `Room 402, night of ${d}`, quantity: 1, amount, net: amount, vat: 0, foreignAmount: usd });
+const charge = (description: string, amount: number, quantity = 1) => ({ kind: "charge", night: null, description, quantity, amount, net: amount, vat: 0, foreignAmount: null });
+const base = { invoiceNo: "SD-TI-2083/84-00042", kind: "tax_invoice", invoiceDate: "2026-12-07", buyerName: "Guest", buyerPan: null, buyerAddress: null, sellerName: seller.name, sellerAddress: seller.address,
+  sellerPan: seller.pan, channelName: null, bookingRef: null, room: "402", arrival: "2026-12-04", departure: "2026-12-07", createdBy: "reception1", creditNotes: [], usdRate: null };
+const sum = (ls: any[]) => Math.round(ls.reduce((t, l) => t + l.amount, 0) * 100) / 100;
+const inv = (lines: any[], extra: any = {}) => { const total = sum(lines), vat = Math.round(total * 13 / 113 * 100) / 100; return { ...base, lines, total, vat, net: Math.round((total - vat) * 100) / 100, open: total, ...extra }; };
+const out = (name: string, pdf: Buffer) => { if (process.env.PDF_OUT) writeFileSync(join(process.env.PDF_OUT, `${name}.pdf`), pdf); return pdf; };
+const pages = (pdf: Buffer) => (pdf.toString("latin1").match(/\/Type \/Page\b/g) ?? []).length;
+
+describe("room nights are grouped", () => {
+  it("nights in a row at the same rate are one line; a rate change or a gap starts a new one; charges stay one each", () => {
+    const r = itemRows([night("2026-12-04", 4500), night("2026-12-05", 4500), night("2026-12-06", 5000), night("2026-12-08", 5000), charge("Airport pickup", 2000, 2)]);
+    expect(r.map(x => [x.description, x.dates, x.qty, x.rate, x.amount])).toEqual([
+      ["Room 402, 2 nights", "4 Dec 2026 to 6 Dec 2026", 2, 4500, 9000],
+      ["Room 402, 1 night", "6 Dec 2026 to 7 Dec 2026", 1, 5000, 5000],
+      ["Room 402, 1 night", "8 Dec 2026 to 9 Dec 2026", 1, 5000, 5000],
+      ["Airport pickup", null, 2, 1000, 2000]]);
+  });
+});
+
+describe("the documents render", () => {
+  it("a long guest name, PAN and address, booked through a platform, part owed by it", async () => {
+    const pdf = out("1-long-name", await invoicePdf(inv([night("2026-12-04", 4500), night("2026-12-05", 4500), night("2026-12-06", 4500)], {
+      buyerName: LONG, buyerPan: "601234567", buyerAddress: "Flat 12B, Very Long Street Name That Keeps Going, Lalitpur Metropolitan City Ward 16, Bagmati Province, Nepal",
+      channelName: "Booking.com", bookingRef: "4471298830-XYZ-LONGREFERENCE" }), 0, "reception1",
+      { paid: 4500, owedBy: [{ payerName: "Booking.com", owed: 9000 }], balance: 0, guests: "2 adults, 1 child" }));
+    expect(pages(pdf)).toBe(1);
+  });
+  it("a 12-line invoice, paid in part", async () => {
+    const lines = [night("2026-12-01", 4500), night("2026-12-02", 4500), night("2026-12-03", 4500), night("2026-12-04", 5200), night("2026-12-05", 5200),
+      ...["Airport pickup", "Laundry", "Extra bed", "Late check-out", "Minibar", "Damaged towel", "Room service: dinner for two with dessert and a bottle of wine", "Guided tour of Patan Durbar Square"].map((d, i) => charge(d, 500 + i * 250))];
+    const pdf = out("2-twelve-lines", await invoicePdf(inv(lines, { arrival: "2026-12-01", departure: "2026-12-06" }), 0, "reception1", { paid: 10000, owedBy: [], balance: sum(lines) - 10000, guests: "2 adults" }));
+    expect(pages(pdf)).toBeLessThanOrEqual(2);
+  });
+  it("a long invoice runs to a second page with the heading repeated", async () => {
+    const lines = Array.from({ length: 40 }, (_, i) => charge(`Charge number ${i + 1} with a description long enough to wrap onto a second line in the column`, 100 + i));
+    expect(pages(out("3-long", await invoicePdf(inv(lines), 0, "reception1")))).toBeGreaterThanOrEqual(2);
+  });
+  it("a USD invoice before VAT, with the rate note", async () => {
+    const lines = [night("2026-12-04", 13550, 100), night("2026-12-05", 13550, 100), night("2026-12-06", 13550, 100)];
+    const pdf = out("4-usd", await invoicePdf({ ...inv(lines), kind: "invoice", invoiceNo: "SD-2083/84-00007", vat: 0, net: sum(lines), usdRate: 135.5, usdRateDay: "2026-12-07", usdTotal: 300 }, 0, "reception1", { paid: 40650, owedBy: [], balance: 0, guests: "1 adult" }));
+    expect(pages(pdf)).toBe(1);
+  });
+  it("a credit-noted invoice reprinted as COPY OF ORIGINAL - 2", async () => {
+    const lines = [night("2026-12-04", 4500), night("2026-12-05", 4500)];
+    const pdf = out("5-credit-noted-copy", await invoicePdf(inv(lines, { creditNotes: [{ noteNo: "SD-CN-2083/84-00003", total: 4500 }], open: 4500 }), 2, "admin", { paid: 4500, owedBy: [], balance: 0, guests: "2 adults" }));
+    expect(pages(pdf)).toBe(1);
+    expect(pdf.toString("latin1")).not.toContain("NaN");
+  });
+  it("the credit note, the receipt and the statement", async () => {
+    const i = inv([night("2026-12-04", 4500), night("2026-12-05", 4500)], { buyerName: LONG });
+    expect(pages(out("6-credit-note", await creditNotePdf({ noteNo: "SD-CN-2083/84-00003", noteDate: "2026-12-07", reason: "Guest left a day early; the night of 5 Dec was not used", net: 3982.3, vat: 517.7, total: 4500, createdBy: "accountant" }, i,
+      [{ description: "Room 402, night of 2026-12-05", invoiced: 4500, amount: 4500 }], 1, "admin")))).toBe(1);
+    expect(pages(out("7-receipt", await receiptPdf({ receiptNo: "SD-RC-2083/84-00019", day: "2026-12-07", kind: "deposit", reservationId: 88, mode: "bank_transfer", bank: "nabil", reference: "NB-TRF-99812", amount: 9000, status: "active", createdBy: "reception1" },
+      seller, LONG, "402", 0, "reception1")))).toBe(1);
+    const f: any = { reservationId: 88, guestName: LONG, room: "402", channelName: "Agoda", idType: "passport", idNo: "X1234567",
+      nights: [{ night: "2026-12-04", rate: 4500, currency: "NPR", invoiced: true }, { night: "2026-12-05", rate: 4500, currency: "NPR", invoiced: false }],
+      lines: [{ day: "2026-12-05", description: "Laundry", amount: 600, invoiced: false }], invoices: [{ invoiceDate: "2026-12-05", invoiceNo: "SD-2083/84-00009", total: 4500, credited: 0 }],
+      payments: [{ day: "2026-12-04", kind: "deposit", receiptNo: "SD-RC-2083/84-00019", mode: "cash", amount: 3000, status: "active" }],
+      invoiced: 4500, pending: 5100, paid: 3000, balance: 6600, usdEstimate: null, cafeExtras: [{ invoiceNumber: "2083/84-01234", orderId: 1, total: 850, outstanding: 850 }] };
+    expect(pages(out("8-statement", await statementPdf(f, seller, 0, "reception1")))).toBe(1);
+  });
+});

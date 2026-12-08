@@ -1,0 +1,1 @@
+qa_head_chef menu: /dashboard /pos /orders /order-log /inventory /hotel /suppliers /loyalty /settings /staff

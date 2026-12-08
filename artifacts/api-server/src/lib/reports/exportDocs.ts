@@ -593,7 +593,7 @@ async function hotelCommissionsDoc(q: Record<string, any>): Promise<ReportDoc> {
     if (k !== key) { flush(); key = k; sub = 0; }
     if (l.status !== "void") sub = Math.round((sub + l.amount) * 100) / 100;
     rows.push({ cells: { month: l.month, channel: l.channel, booking: `#${l.reservationId}${l.bookingRef ? ` ${l.bookingRef}` : ""}`, guest: nameCell(l.guest, "customer", null), mode: MODE[l.mode] ?? l.mode,
-      due: l.dueBs, dueAd: l.dueDay, amount: l.amount, state: l.status === "paid" ? `paid ${l.paidBs ?? ""}${l.paidBank ? ` (${BANK[l.paidBank] ?? l.paidBank})` : ""}` : l.status === "void" ? `void: ${l.voidReason ?? ""}` : l.overdue ? `overdue ${dayCount(l.daysOverdue)}` : "open" } });
+      due: l.dueBs, dueAd: l.dueDay, amount: l.amount, state: l.status === "paid" ? `paid ${l.paidBs ?? ""}${l.paidBank ? ` (${BANK[l.paidBank] ?? l.paidBank})` : ""}${l.paymentNo ? ` ${l.paymentNo}` : ""}${l.paidCurrency === "USD" ? ` US$ ${l.paidUsdAmount} at ${l.paidUsdRate}` : ""}${l.paidFxDifference ? `, exch. diff. ${money(l.paidFxDifference)}` : ""}` : l.status === "void" ? `void: ${l.voidReason ?? ""}` : l.overdue ? `overdue ${dayCount(l.daysOverdue)}` : "open" } });
   }
   flush();
   rows.push({ style: "total" as const, cells: { month: "Open", amount: r.totals.open } }, { style: "total" as const, cells: { month: "Paid or deducted", amount: r.totals.paid } });
@@ -605,7 +605,55 @@ async function hotelCommissionsDoc(q: Record<string, any>): Promise<ReportDoc> {
       { key: "amount", label: "Commission", type: "money" }, { key: "state", label: "State", type: "text", width: 22 }] }] };
 }
 
+// ── H2b: Hotel > Accounts (Sulimha's own book), under Sulimha's header (its name, address and PAN) ──
+// The same functions as the Hotel > Accounts screens (lib/sulimhaBooks.ts); Sulimha's book only, never added to LHC's.
+async function sulimhaPeriod(q: Record<string, any>) {
+  const { bookState } = await import("../sulimhaBooks");
+  const { nepalDay } = await import("../ledgerData");
+  const st = await bookState(db);
+  const from = isDay(q.from) ? String(q.from) : st.startDate, to = isDay(q.to) ? String(q.to) : nepalDay(new Date());
+  if (from > to) throw new ExportError(400, "The period's start is after its end.");
+  const posted = ((await db.execute((await import("drizzle-orm")).sql`SELECT max(day)::text AS d FROM posting_days WHERE book = 'sulimha'`)) as any).rows?.[0]?.d ?? null;
+  return { from, to, periodText: `${bsWithAd(from)} to ${bsWithAd(to)}`, postedText: posted ? `Posted up to ${bsWithAd(posted)}` : "Nothing posted yet", warning: !posted || posted < to ? `Days after ${posted ?? "the start"} are not posted yet; their figures are not included.` : null };
+}
+async function sulimhaTrialBalanceDoc(q: Record<string, any>): Promise<ReportDoc> {
+  const { sulimhaTrialBalance } = await import("../sulimhaBooks");
+  const p = await sulimhaPeriod(q);
+  const tb: any = await sulimhaTrialBalance(db, p.from, p.to);
+  const rows: XRow[] = [];
+  for (const g of tb.groups) {
+    rows.push({ style: "heading", cells: { account: g.label } });
+    for (const r of g.rows) rows.push({ cells: { account: `${r.code} ${r.name}`, openingDr: r.openingDr, openingCr: r.openingCr, periodDr: r.periodDr, periodCr: r.periodCr, closingDr: r.closingDr, closingCr: r.closingCr } });
+    rows.push({ style: "subtotal", cells: { account: `${g.label} subtotal`, ...g.subtotal } });
+  }
+  rows.push({ style: "total", cells: { account: tb.balanced ? "Total (balanced)" : "Total (NOT balanced)", ...tb.totals } });
+  return { title: "Sulimha Durbar: Trial Balance", fileReport: "SulimhaTrialBalance", filePeriod: `${bsCompact(p.from)}_to_${bsCompact(p.to)}`, periodText: p.periodText, postedText: p.postedText, warning: p.warning,
+    orientation: "landscape", zero: "dash", pdfRows: rows.length, business: await sulimhaHeader(),
+    sections: [{ title: "Trial Balance for the period", rows, columns: [{ key: "account", label: "Account", type: "text", width: 40 },
+      ...["openingDr", "openingCr", "periodDr", "periodCr", "closingDr", "closingCr"].map(k => ({ key: k, label: k.replace(/(Dr|Cr)$/, " $1").replace(/^./, c => c.toUpperCase()), type: "money" as const }))] }] };
+}
+async function sulimhaStatementDocs(q: Record<string, any>, which: "pl" | "bs"): Promise<ReportDoc> {
+  const { sulimhaStatements } = await import("../sulimhaBooks");
+  const p = await sulimhaPeriod(q);
+  const s: any = await sulimhaStatements(db, p.from, p.to);
+  const lines = (title: string, ls: any[], total: number, totalLabel: string): XRow[] => [{ style: "heading", cells: { line: title } },
+    ...ls.map(l => ({ cells: { line: `${l.code} ${l.name}`, amount: l.amount } })), { style: "subtotal", cells: { line: totalLabel, amount: total } }];
+  const sum = (ls: any[]) => Math.round(ls.reduce((t, l) => t + l.amount, 0) * 100) / 100;
+  const rows: XRow[] = which === "pl"
+    ? [...lines("Income", s.profitLoss.income, s.profitLoss.totalIncome, "Total income"), ...lines("Expenses", s.profitLoss.expenses, s.profitLoss.totalExpenses, "Total expenses"),
+       { style: "total", cells: { line: s.profitLoss.netProfit >= 0 ? "Net profit" : "Net loss", amount: s.profitLoss.netProfit } }]
+    : [...lines("Assets", s.balanceSheet.assets, s.balanceSheet.totalAssets, "Total assets"), ...lines("Liabilities", s.balanceSheet.liabilities, sum(s.balanceSheet.liabilities), "Total liabilities"),
+       ...lines("Equity", s.balanceSheet.equity, sum(s.balanceSheet.equity), "Total equity"), { cells: { line: "Profit to date", amount: s.balanceSheet.profitToDate } },
+       { style: "total", cells: { line: s.balanceSheet.balanced ? "Total liabilities and equity (equals total assets)" : "Total liabilities and equity (DOES NOT equal total assets)", amount: s.balanceSheet.totalLiabilitiesEquity } }];
+  const pl = which === "pl";
+  return { title: `Sulimha Durbar: ${pl ? "Profit and Loss" : "Balance Sheet"}`, fileReport: pl ? "SulimhaProfitLoss" : "SulimhaBalanceSheet",
+    filePeriod: pl ? `${bsCompact(p.from)}_to_${bsCompact(p.to)}` : bsCompact(p.to), periodText: pl ? p.periodText : `As at ${bsWithAd(p.to)}`, postedText: p.postedText, warning: p.warning,
+    orientation: "portrait", zero: "dash", pdfRows: rows.length, business: await sulimhaHeader(),
+    sections: [{ title: pl ? "Profit and Loss" : "Balance Sheet", rows, columns: [{ key: "line", label: pl ? "Income and expenses" : "Assets, liabilities and equity", type: "text", width: 48 }, { key: "amount", label: "Amount (Rs.)", type: "money" }] }] };
+}
+
 export const EXPORTS: Record<string, (q: Record<string, any>) => Promise<ReportDoc>> = {
+  "sulimha-trial-balance": sulimhaTrialBalanceDoc, "sulimha-profit-loss": q => sulimhaStatementDocs(q, "pl"), "sulimha-balance-sheet": q => sulimhaStatementDocs(q, "bs"),
   "hotel-receivables": hotelReceivablesDoc, "hotel-commissions": hotelCommissionsDoc,
   "hotel-sales-register": hotelSalesRegisterDoc, "hotel-payments": hotelPaymentsDoc, "hotel-deposits": hotelDepositsDoc,
   "sales-register": salesRegisterDoc, "purchase-register": purchaseRegisterDoc, "audit-trail": auditTrailDoc,

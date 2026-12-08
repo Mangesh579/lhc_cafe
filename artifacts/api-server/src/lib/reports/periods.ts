@@ -1,10 +1,11 @@
 // Step 4a: report periods in BS (a day, a BS month, a BS fiscal year, a custom range) and the "Posted up to" line.
 // Fiscal years run Shrawan 1 to the end of Ashadh. Read-only.
 import { db, postingDaysTable } from "@workspace/db";
-import { and, gte, lte, sql } from "drizzle-orm";
+import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { ledgerSettings } from "../ledger";
 import { nepalDay, addDays, isDay } from "../ledgerData";
 import { bsLabel, adOfBs, bsYearMonthOf, bsMonthRange } from "../fiscal";
+import { LHC } from "../books"; // H2b slice 1: LHC's figures only
 
 export type PeriodKind = "day" | "month" | "fy" | "custom";
 export type Period = { from: string; to: string; label: string; fromBs: string; toBs: string; kind: PeriodKind; y?: number; m?: number };
@@ -86,13 +87,13 @@ export function asAt(q: Record<string, unknown>): string | { error: string } {
 export async function postedInfo(from: string, to: string) {
   const settings = await ledgerSettings(db);
   const today = nepalDay(new Date());
-  const [last] = await db.select({ d: sql<string | null>`max(${postingDaysTable.day})` }).from(postingDaysTable);
+  const [last] = await db.select({ d: sql<string | null>`max(${postingDaysTable.day})` }).from(postingDaysTable).where(eq(postingDaysTable.book, LHC));
   const postedUpTo = last?.d ? String(last.d).slice(0, 10) : null;
   const a = from < settings.startDate ? settings.startDate : from, b = to < today ? to : today;
   let unposted = 0;
   if (a <= b) {
     const span = Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000) + 1;
-    const [p] = await db.select({ n: sql<number>`count(*)::int` }).from(postingDaysTable).where(and(gte(postingDaysTable.day, a), lte(postingDaysTable.day, b)));
+    const [p] = await db.select({ n: sql<number>`count(*)::int` }).from(postingDaysTable).where(and(eq(postingDaysTable.book, LHC), gte(postingDaysTable.day, a), lte(postingDaysTable.day, b)));
     unposted = span - (p?.n ?? 0);
   }
   const beforeStart = to < settings.startDate;

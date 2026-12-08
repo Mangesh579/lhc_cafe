@@ -56,6 +56,7 @@ export function safePart(s: string, fallback: string): string {
   const out = String(s ?? "").normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, "-").replace(/[^A-Za-z0-9_-]+/g, "").replace(/-{2,}/g, "-").replace(/^[-_]+|[-_]+$/g, "").slice(0, 60);
   return out || fallback;
 }
-export const fileName = (report: string, period: string, ext: "xlsx" | "pdf") => `LHC_${safePart(report, "Report")}_${safePart(period, "period")}.${ext}`;
+// Sulimha's documents (report names starting "Sulimha") are not LHC's: no LHC_ prefix
+export const fileName = (report: string, period: string, ext: "xlsx" | "pdf") => `${/^Sulimha/.test(report) ? "" : "LHC_"}${safePart(report, "Report")}_${safePart(period, "period")}.${ext}`;
 // Text a standard PDF font (WinAnsi) can draw
 export const pdfDrawable = (s: string) => !/[^\x00-\xFF–—‘’“”…]/.test(s);

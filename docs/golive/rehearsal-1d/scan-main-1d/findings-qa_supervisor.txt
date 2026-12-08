@@ -1,0 +1,1 @@
+qa_supervisor menu: /owner /dashboard /pos /orders /order-log /menu /inventory /cash-drawer /ledgers /receivables /school /settlements /hotel /suppliers /tables /loyalty /settings /staff

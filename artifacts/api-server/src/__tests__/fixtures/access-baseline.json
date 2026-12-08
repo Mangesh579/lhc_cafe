@@ -58,6 +58,22 @@
   "reception",
   "housekeeping"
  ],
+ "DELETE /hotel/books/accounts/:code": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "DELETE /hotel/books/opening/lines/:id": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "DELETE /hotel/channel-room-map/:id": [
   "accountant",
   "supervisor",
@@ -536,7 +552,85 @@
   "head_barista",
   "housekeeping"
  ],
+ "GET /hotel/books/accounts": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /hotel/books/audit-trail": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /hotel/books/balance-sheet": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /hotel/books/days": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /hotel/books/days/:day": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /hotel/books/opening": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /hotel/books/profit-loss": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /hotel/books/settings": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /hotel/books/trial-balance": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "GET /hotel/calendar": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "GET /hotel/cash-counts": [
   "staff",
   "head_chef",
   "head_barista",
@@ -549,6 +643,12 @@
   "housekeeping"
  ],
  "GET /hotel/commissions": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "GET /hotel/device-settlements": [
   "staff",
   "head_chef",
   "head_barista",
@@ -1607,6 +1707,14 @@
   "reception",
   "housekeeping"
  ],
+ "PATCH /hotel/books/accounts/:code": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "PATCH /hotel/channels/:id": [
   "accountant",
   "supervisor",
@@ -2257,6 +2365,87 @@
   "reception",
   "housekeeping"
  ],
+ "POST /hotel/books/accounts": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/books/accounts/:code/requests": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/books/chart/approve": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/books/days/:day/post": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/books/lhc-links/:id/journal": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/books/opening/confirm": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/books/opening/fill": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/books/opening/lines": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/books/requests/:id/decide": [
+  "housekeeping"
+ ],
+ "POST /hotel/cash-counts": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/cash-counts/:id/void": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "POST /hotel/channel-room-map": [
   "accountant",
   "supervisor",
@@ -2300,6 +2489,14 @@
   "reception",
   "housekeeping"
  ],
+ "POST /hotel/commissions/:id/print": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "POST /hotel/commissions/:id/void": [
   "supervisor",
   "staff",
@@ -2312,6 +2509,26 @@
   "staff",
   "head_chef",
   "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/device-settlements": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/device-settlements/:id/print": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "POST /hotel/device-settlements/:id/void": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
   "housekeeping"
  ],
  "POST /hotel/folio-lines/:id/reverse": [
@@ -2458,6 +2675,14 @@
   "reception",
   "housekeeping"
  ],
+ "POST /hotel/platform-settlements/:id/print": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "POST /hotel/platform-settlements/:id/void": [
   "supervisor",
   "staff",
@@ -2591,6 +2816,13 @@
   "head_chef",
   "head_barista",
   "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/reservations/:id/reinstate": [
+  "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
   "housekeeping"
  ],
  "POST /hotel/reservations/:id/requests": [

@@ -11,6 +11,7 @@ import { nepalDay, addDays } from "./ledgerData";
 import { bsLabel, bsYearMonthOf, bsMonthRange } from "./fiscal";
 import { lockOnDay, closedMonthOf, lockStatusOf } from "./periodLock";
 import { balanceChecksAt } from "./glPosting";
+import { LHC } from "./books"; // H2b slice 1: LHC's month close (its VAT return and payroll checks); Sulimha's has its own
 import { audit } from "./audit";
 
 const clean = (v: unknown) => String(v ?? "").trim().slice(0, 500);
@@ -19,8 +20,8 @@ const clean = (v: unknown) => String(v ?? "").trim().slice(0, 500);
 export async function listMonths() {
   const settings = await ledgerSettings(db);
   const today = nepalDay(new Date());
-  const posted = new Map((await db.select().from(postingDaysTable)).map(p => [p.day, p]));
-  const closes = await db.select().from(periodClosesTable).orderBy(desc(periodClosesTable.id));
+  const posted = new Map((await db.select().from(postingDaysTable).where(eq(postingDaysTable.book, LHC))).map(p => [p.day, p]));
+  const closes = await db.select().from(periodClosesTable).where(eq(periodClosesTable.book, LHC)).orderBy(desc(periodClosesTable.id));
   const out: any[] = [];
   let { year, month } = bsYearMonthOf(settings.startDate);
   for (let n = 0; n < 60; n++) {
@@ -52,10 +53,18 @@ export async function reviewMonth(year: number, month: number) {
   const settings = await ledgerSettings(db);
   const today = nepalDay(new Date());
   const blockers: string[] = [];
-  const [closed] = await db.select().from(periodClosesTable).where(and(eq(periodClosesTable.bsYear, year), eq(periodClosesTable.bsMonth, month), eq(periodClosesTable.status, "closed")));
+  const [closed] = await db.select().from(periodClosesTable).where(and(eq(periodClosesTable.book, LHC), eq(periodClosesTable.bsYear, year), eq(periodClosesTable.bsMonth, month), eq(periodClosesTable.status, "closed")));
   if (closed) blockers.push(`${r.label} is already closed (by ${closed.closedBy}).`);
   if (r.toDay < settings.startDate) blockers.push(`${r.label} is before the ledger start (${bsLabel(settings.startDate)}).`);
   if (r.toDay >= today) blockers.push(`${r.label} has not ended yet: it ends on ${r.toDay}.`);
+  // D6 (owner, 2026-12-07): months close in order; every earlier month since the ledger start must be closed first
+  if (!closed && r.toDay >= settings.startDate) {
+    const done = new Set((await db.select({ y: periodClosesTable.bsYear, m: periodClosesTable.bsMonth }).from(periodClosesTable).where(and(eq(periodClosesTable.book, LHC), eq(periodClosesTable.status, "closed")))).map(c => c.y * 100 + c.m));
+    const open: string[] = [];
+    for (let { year: y, month: m } = bsYearMonthOf(settings.startDate); y * 100 + m < year * 100 + month; m === 12 ? (y++, m = 1) : m++)
+      if (!done.has(y * 100 + m)) open.push(bsMonthRange(y, m).label);
+    if (open.length) blockers.push(`Close ${open[0]} first: months close in order${open.length > 1 ? ` (${open.length} earlier months are still open: ${open.slice(0, 4).join(", ")}${open.length > 4 ? "…" : ""})` : ""}.`);
+  }
   const from = r.fromDay < settings.startDate ? settings.startDate : r.fromDay;
   const notPosted: string[] = [], notLocked: string[] = [];
   for (let d = from; d <= r.toDay && d < today; d = addDays(d, 1)) {
@@ -86,8 +95,8 @@ export async function reviewMonth(year: number, month: number) {
   const movement = await trialBalance(db, r.toDay, r.fromDay);
   const income = movement.rows.filter((x: any) => x.type === "income").reduce((t: number, x: any) => t + x.credit - x.debit, 0);
   const expense = movement.rows.filter((x: any) => x.type === "expense").reduce((t: number, x: any) => t + x.debit - x.credit, 0);
-  const [cnt] = await db.select({ n: sql<number>`count(*)::int` }).from(journalEntriesTable).where(and(gte(journalEntriesTable.entryDate, r.fromDay), lte(journalEntriesTable.entryDate, r.toDay)));
-  const history = await db.select().from(periodClosesTable).where(and(eq(periodClosesTable.bsYear, year), eq(periodClosesTable.bsMonth, month))).orderBy(desc(periodClosesTable.id));
+  const [cnt] = await db.select({ n: sql<number>`count(*)::int` }).from(journalEntriesTable).where(and(eq(journalEntriesTable.book, LHC), gte(journalEntriesTable.entryDate, r.fromDay), lte(journalEntriesTable.entryDate, r.toDay)));
+  const history = await db.select().from(periodClosesTable).where(and(eq(periodClosesTable.book, LHC), eq(periodClosesTable.bsYear, year), eq(periodClosesTable.bsMonth, month))).orderBy(desc(periodClosesTable.id));
   const round = (v: number) => Math.round(v * 100) / 100;
   return {
     year, month, label: r.label, fromDay: r.fromDay, toDay: r.toDay, status: closed ? "closed" : history.length ? "reopened" : "open",
@@ -102,7 +111,7 @@ export const CASH_CHECK = "Cash at the month end (1100)";
 async function cashCheckAt(fromDay: string, toDay: string) {
   const [d] = (await db.execute(sql`SELECT day::text AS day, counted_closing FROM cash_days WHERE status = 'closed' AND day BETWEEN ${fromDay} AND ${toDay} ORDER BY day DESC LIMIT 1`) as any).rows;
   if (!d) return null; // no drawer closed in the month: nothing to compare
-  const [l] = (await db.execute(sql`SELECT COALESCE(SUM(jl.debit - jl.credit), 0) AS n FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id WHERE jl.account_code = '1100' AND je.entry_date <= ${toDay}`) as any).rows;
+  const [l] = (await db.execute(sql`SELECT COALESCE(SUM(jl.debit - jl.credit), 0) AS n FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id WHERE je.book = ${LHC} AND jl.account_code = '1100' AND je.entry_date <= ${toDay}`) as any).rows;
   const ledger = Math.round(Number(l.n) * 100) / 100, operational = Math.round(Number(d.counted_closing) * 100) / 100;
   return { check: CASH_CHECK, ledger, operational, difference: Math.round((ledger - operational) * 100) / 100, ok: Math.abs(ledger - operational) < 0.005, note: `Cash Drawer: counted at the close of ${d.day}` };
 }
@@ -117,7 +126,7 @@ export async function closeMonth(year: number, month: number, note: unknown, use
   if (rv.failing && !note_) throw new LedgerError(400, `${rv.failing} month-end check(s) do not agree: add a note saying why it is all right to close.`);
   if (!rv.trialBalance.balanced) throw new LedgerError(400, "The trial balance does not balance; the month cannot close.");
   const totals = JSON.stringify({ summary: rv.summary, totalDebit: rv.trialBalance.totalDebit, totalCredit: rv.trialBalance.totalCredit, checks: rv.checks, ...(cash ? { cashAcknowledged: { by: user, reason: note_, difference: cash.difference } } : {}) });
-  const [row] = await db.insert(periodClosesTable).values({ bsYear: year, bsMonth: month, fromDay: rv.fromDay, toDay: rv.toDay, status: "closed", note: note_ || null, totals, closedBy: user }).returning();
+  const [row] = await db.insert(periodClosesTable).values({ book: LHC, bsYear: year, bsMonth: month, fromDay: rv.fromDay, toDay: rv.toDay, status: "closed", note: note_ || null, totals, closedBy: user }).returning();
   if (cash) await audit({ username: user, action: "month_closed_with_cash_difference", ref: rv.label, detail: `ledger ${cash.ledger.toFixed(2)}, drawer ${cash.operational.toFixed(2)}: ${note_}` });
   return row;
 }
@@ -126,9 +135,9 @@ export async function reopenMonth(year: number, month: number, reason: unknown, 
   const r = monthOf(year, month);
   const reason_ = clean(reason);
   if (!reason_) throw new LedgerError(400, "A reason is required to reopen a month.");
-  const [c] = await db.select().from(periodClosesTable).where(and(eq(periodClosesTable.bsYear, year), eq(periodClosesTable.bsMonth, month), eq(periodClosesTable.status, "closed")));
+  const [c] = await db.select().from(periodClosesTable).where(and(eq(periodClosesTable.book, LHC), eq(periodClosesTable.bsYear, year), eq(periodClosesTable.bsMonth, month), eq(periodClosesTable.status, "closed")));
   if (!c) throw new LedgerError(400, `${r.label} is not closed.`);
-  const [row] = await db.update(periodClosesTable).set({ status: "reopened", reopenedBy: user, reopenedAt: new Date(), reopenReason: reason_ }).where(eq(periodClosesTable.id, c.id)).returning();
+  const [row] = await db.update(periodClosesTable).set({ status: "reopened", reopenedBy: user, reopenedAt: new Date(), reopenReason: reason_ }).where(eq(periodClosesTable.id, c.id)).returning(); // book: the LHC row found above
   return row;
 }
 
@@ -144,12 +153,12 @@ export async function reopenDay(day: string, reason: unknown, user: string) {
   if (!s.locked) throw new LedgerError(400, `${day} is not locked (it locks on ${s.lockOn}).`);
   const today = nepalDay(new Date());
   await db.transaction(async (tx) => {
-    await tx.update(postingDaysTable).set({ reopenedOn: today }).where(eq(postingDaysTable.day, day));
-    await tx.insert(dayReopensTable).values({ day, reason: reason_, reopenedBy: user });
+    await tx.update(postingDaysTable).set({ reopenedOn: today }).where(and(eq(postingDaysTable.book, LHC), eq(postingDaysTable.day, day)));
+    await tx.insert(dayReopensTable).values({ book: LHC, day, reason: reason_, reopenedBy: user });
   });
   return lockStatusOf(day);
 }
 
 export async function dayReopens(day?: string) {
-  return db.select().from(dayReopensTable).where(day ? eq(dayReopensTable.day, day) : undefined).orderBy(desc(dayReopensTable.id)).limit(200);
+  return db.select().from(dayReopensTable).where(and(eq(dayReopensTable.book, LHC), day ? eq(dayReopensTable.day, day) : undefined)).orderBy(desc(dayReopensTable.id)).limit(200);
 }

@@ -33,7 +33,7 @@ async function api(who: string, method: string, path: string, body?: unknown) {
 const book = (who: string, name: string, arrival: string, departure: string, extra: Record<string, unknown> = {}) =>
   api(who, "POST", "/hotel/reservations", { tableId: room[name], guestName: `Guest ${name} ${arrival}`, arrival, departure, adults: 1, ...extra });
 const walkIn = (who: string, name: string, extra: Record<string, unknown> = {}) =>
-  api(who, "POST", "/stays", { tableId: room[name], guestName: `Walk-in ${name}`, adults: 1, children: 0, breakfastIncluded: true, checkIn: "2026-12-05", checkOut: "2026-12-07", ...extra });
+  api(who, "POST", "/stays", { idType: "citizenship", idNo: "CZ-1", tableId: room[name], guestName: `Walk-in ${name}`, adults: 1, children: 0, breakfastIncluded: true, checkIn: "2026-12-05", checkOut: "2026-12-07", ...extra });
 const nightsOfRes = async (id: number) => (await ctx.db.select().from(hotelRoomNightsTable).where(eq(hotelRoomNightsTable.reservationId, id)).orderBy(hotelRoomNightsTable.night)) as any[];
 const status = async (name: string) => (await ctx.db.select().from(hotelRoomsTable).where(eq(hotelRoomsTable.tableId, room[name])))[0]?.status;
 const count = async (q: any) => Number(((await ctx.db.execute(q)) as any).rows[0].n);
@@ -128,7 +128,7 @@ describe("migration 032", () => {
     expect(await status("202")).toBe("occupied");
     expect(await status("103")).toBe("ready");
     expect(setup.body.channels.map((c: any) => c.code)).toEqual(["direct", "walk_in", "booking", "agoda", "expedia", "trip", "airbnb"]);
-    expect(setup.body.settings).toMatchObject({ checkInTime: "13:00", checkOutTime: "12:00", cleanBeforeCheckIn: true, sulimhaAddress: "Sulimha-16, Pimbahal, Patan, Nepal", sulimhaPan: null, sulimhaBooksStart: "2027-01-14" });
+    expect(setup.body.settings).toMatchObject({ checkInTime: "13:00", checkOutTime: "12:00", cleanBeforeCheckIn: true, sulimhaAddress: "Sulimha-16, Pimbahal, Patan, Nepal", sulimhaPan: null, sulimhaBooksStart: "2027-01-15" });
   });
 
   it("every stay open before step 10 gets a checked-in reservation with its nights (at least one), linked both ways", async () => {
@@ -222,7 +222,7 @@ describe("check-in and check-out through the existing stay; housekeeping by rece
     const r = await book("rec", "301", "2026-12-05", "2026-12-07", { adults: 2, breakfastIncluded: true, phone: "9812345678" });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     resId = r.body.id;
-    const c = await api("rec", "POST", `/hotel/reservations/${resId}/check-in`);
+    const c = await api("rec", "POST", `/hotel/reservations/${resId}/check-in`, { idType: "citizenship", idNo: "CZ-1" });
     expect(c.status, JSON.stringify(c.body)).toBe(200);
     stayId = c.body.stayId;
     expect(c.body.status).toBe("checked_in");
@@ -296,7 +296,7 @@ describe("check-in and check-out through the existing stay; housekeeping by rece
 
   it("a booking checked in by mistake goes back to Confirmed with its nights", async () => {
     const r = await book("rec", "401", "2026-12-05", "2026-12-07");
-    const c = await api("rec", "POST", `/hotel/reservations/${r.body.id}/check-in`);
+    const c = await api("rec", "POST", `/hotel/reservations/${r.body.id}/check-in`, { idType: "citizenship", idNo: "CZ-1" });
     expect(c.status).toBe(200);
     expect((await api("rec", "POST", `/stays/${c.body.stayId}/cancel`, { reason: "guest is in 402 actually" })).status).toBe(200);
     const after = await api("rec", "GET", `/hotel/reservations/${r.body.id}`);
@@ -339,10 +339,12 @@ describe("walk-ins", () => {
 });
 
 describe("channels, rates, cancel and no-show", () => {
-  it("an OTA booking needs its reference, unique per channel", async () => {
+  it("an OTA booking's reference is optional (owner, 2026-12-07); one that is entered is unique per channel", async () => {
     const setup = (await api("rec", "GET", "/hotel/setup")).body;
     const agoda = setup.channels.find((c: any) => c.code === "agoda").id, booking = setup.channels.find((c: any) => c.code === "booking").id;
-    expect((await book("rec", "402", "2026-12-20", "2026-12-21", { channelId: agoda })).status).toBe(400);
+    const none = await book("rec", "402", "2026-12-28", "2026-12-29", { channelId: agoda });
+    expect(none.status, JSON.stringify(none.body)).toBe(201);
+    expect(none.body.bookingRef).toBeNull();
     const a = await book("rec", "402", "2026-12-20", "2026-12-21", { channelId: agoda, bookingRef: "AG-1001", rate: 4200 });
     expect(a.status, JSON.stringify(a.body)).toBe(201);
     expect(a.body).toMatchObject({ channelName: "Agoda", bookingRef: "AG-1001", collectModel: "hotel_collects" });
@@ -366,17 +368,17 @@ describe("channels, rates, cancel and no-show", () => {
     expect(adm.body.events[0].detail).toMatchObject({ typedRate: 4500 });
   });
 
-  it("cancel releases every night (reason required); no-show only from the day after arrival, and releases too", async () => {
+  it("cancel releases every night (reason required); no-show only after the arrival's cut-off (noon the next day; owner 2026-12-08), and releases too", async () => {
     const r = await book("rec", "302", "2026-12-15", "2026-12-18");
     expect((await api("rec", "POST", `/hotel/reservations/${r.body.id}/cancel`, {})).status).toBe(400);
     const c = await api("rec", "POST", `/hotel/reservations/${r.body.id}/cancel`, { reason: "guest changed plans" });
     expect(c.body).toMatchObject({ status: "cancelled", cancelReason: "guest changed plans" });
     expect(c.body.nights).toEqual([]);
     const n = await book("rec", "106", "2026-12-05", "2026-12-07");
-    expect((await api("rec", "POST", `/hotel/reservations/${n.body.id}/no-show`)).body.error).toMatch(/from the day after arrival \(2026-12-06\)/); // arrival is today
-    // a booking that was due yesterday and never came (written directly: a booking cannot be made in the past)
-    const [late] = await ctx.db.insert(hotelReservationsTable).values({ tableId: room["104"], customerId: n.body.customerId, channelId: n.body.channelId, arrival: "2026-12-04", departure: "2026-12-06", createdBy: "rec" }).returning();
-    await ctx.db.insert(hotelRoomNightsTable).values([{ tableId: room["104"], night: "2026-12-04", kind: "reservation", reservationId: late.id }, { tableId: room["104"], night: "2026-12-05", kind: "reservation", reservationId: late.id }]);
+    expect((await api("rec", "POST", `/hotel/reservations/${n.body.id}/no-show`)).body.error).toMatch(/may still arrive: a no-show can be marked after 2026-12-06 12:00/); // arrival is today
+    // a booking due two days ago that never came, past its cut-off (written directly: a booking cannot be made in the past)
+    const [late] = await ctx.db.insert(hotelReservationsTable).values({ tableId: room["104"], customerId: n.body.customerId, channelId: n.body.channelId, arrival: "2026-12-03", departure: "2026-12-05", createdBy: "rec" }).returning();
+    await ctx.db.insert(hotelRoomNightsTable).values([{ tableId: room["104"], night: "2026-12-03", kind: "reservation", reservationId: late.id }, { tableId: room["104"], night: "2026-12-04", kind: "reservation", reservationId: late.id }]);
     const td = await api("rec", "GET", "/hotel/today");
     expect(td.body.overdueArrivals.map((x: any) => x.id)).toEqual([late.id]);
     const ns = await api("rec", "POST", `/hotel/reservations/${late.id}/no-show`);

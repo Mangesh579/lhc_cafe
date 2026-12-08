@@ -58,6 +58,15 @@ export function pickRate(rates: { seasonId: number | null; currency: string; rat
 // ── transaction helpers ──
 export const uniqueViolation = (e: any) => e?.code === "23505" || e?.cause?.code === "23505";
 
+// Late check-in (owner, 2026-12-08; migration 050): a booking stays due until arrivalsDueUntil (HH:MM, Nepal) on the day after
+// its arrival. Before that it is "Arriving tonight" and can be checked in; after it, "Did not arrive" and a no-show may be marked.
+export function arrivalCutoff(arrival: string, dueUntil: string): Date {
+  const next = new Date(`${arrival}T00:00:00Z`); next.setUTCDate(next.getUTCDate() + 1);
+  return new Date(Date.parse(`${next.toISOString().slice(0, 10)}T${dueUntil}:00Z`) - 345 * 60000); // Nepal is UTC+5:45
+}
+export const stillDue = (arrival: string, dueUntil: string, now = new Date()) => now.getTime() < arrivalCutoff(arrival, dueUntil).getTime();
+export const cutoffText = (arrival: string, dueUntil: string) => { const c = new Date(arrivalCutoff(arrival, dueUntil).getTime() + 345 * 60000).toISOString(); return `${c.slice(0, 10)} ${c.slice(11, 16)}`; };
+
 export async function resEvent(tx: any, reservationId: number, event: string, detail: Record<string, unknown>, user: string) {
   await tx.insert(hotelReservationEventsTable).values({ reservationId, event, detail, userName: user || "user" });
 }

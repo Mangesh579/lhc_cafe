@@ -7,6 +7,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { bsMonthRange } from "../fiscal";
 import { paisa } from "../reportFormat";
 import { postedInfo } from "./periods";
+import { LHC } from "../books"; // H2b slice 1: LHC's figures only
 
 const rows = async (q: SQL): Promise<any[]> => ((await db.execute(q)) as any).rows;
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
@@ -42,7 +43,7 @@ export async function tdsReceivableReport(year: number, month: number) {
   // the ledger: 1460 debits less credits from receipts in the month (a void reverses), against the register's posted days
   const posted = await postedInfo(range.fromDay, range.toDay);
   const [g] = await rows(sql`SELECT COALESCE(sum(jl.debit - jl.credit), 0) AS n FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id
-    WHERE jl.account_code = '1460' AND je.source_type = 'receipt' AND je.entry_date BETWEEN ${range.fromDay} AND ${range.toDay}`);
+    WHERE je.book = ${LHC} AND jl.account_code = '1460' AND je.source_type = 'receipt' AND je.entry_date BETWEEN ${range.fromDay} AND ${range.toDay}`);
   const upTo = posted.postedUpTo && posted.postedUpTo < range.toDay ? posted.postedUpTo : range.toDay;
   const documents = paisa(lines.filter(l => posted.postedUpTo && l.day <= upTo).reduce((t, l) => t + l.tds, 0));
   const ledger = paisa(num(g?.n));

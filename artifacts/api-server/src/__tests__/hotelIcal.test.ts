@@ -220,7 +220,7 @@ describe("imports (Airbnb feed on room 103)", () => {
     const kinds = await q(`SELECT uid, kind FROM hotel_ical_events ORDER BY uid`);
     expect(kinds).toEqual([{ uid: "b1@airbnb.com", kind: "booking" }, { uid: "r1@airbnb.com", kind: "rule" }]); // the echo is not even stored
   });
-  it("the Today page lists it to complete; check-in is refused until it is completed (name, and the ID for a foreigner)", async () => {
+  it("the Today page lists it to complete; check-in is refused until it is completed (the name), then until the guest's ID is given", async () => {
     const t = await api("rec", "GET", "/hotel/today");
     expect(t.body.sync.toComplete.map((r: any) => r.bookingRef)).toEqual(["HMAAA11111"]);
     const [res] = await q(`SELECT id FROM hotel_reservations WHERE booking_ref = 'HMAAA11111'`);
@@ -229,14 +229,14 @@ describe("imports (Airbnb feed on room 103)", () => {
     try {
       const t2 = await api("rec", "GET", "/hotel/today");
       expect(t2.body.sync.arrivalsToComplete.map((r: any) => r.id)).toEqual([res.id]);
-      const ci = await api("rec", "POST", `/hotel/reservations/${res.id}/check-in`, {});
+      const ci = await api("rec", "POST", `/hotel/reservations/${res.id}/check-in`, { idType: "citizenship", idNo: "CZ-1" });
       expect(ci.status).toBe(400);
       expect(ci.body.error).toMatch(/Complete this booking first/);
       expect((await api("rec", "POST", `/hotel/reservations/${res.id}/complete`, {})).status).toBe(400);
       const c = await api("rec", "POST", `/hotel/reservations/${res.id}/complete`, { guestName: "Test Guest One", nationality: "India" });
       expect(c.status, JSON.stringify(c.body)).toBe(200);
       expect(c.body).toMatchObject({ toComplete: false, guestName: "Test Guest One" });
-      const ci2 = await api("rec", "POST", `/hotel/reservations/${res.id}/check-in`, {});
+      const ci2 = await api("rec", "POST", `/hotel/reservations/${res.id}/check-in`, {}); // a completed import still needs the ID
       expect(ci2.status).toBe(400);
       expect(ci2.body.needsId).toBe(true);
       // undo: it stays confirmed for the later tests

@@ -1,0 +1,3 @@
+old code, LHC Trial Balance: 200 rows 61 of which Sulimha S-accounts: 21 S1100 42999, S1200 658899.07, S1210 247200, S1250 3904
+old code, LHC Days 11-15 May: [["2027-05-15","posted"],["2027-05-14","posted"],["2027-05-13","posted"],["2027-05-12","posted"],["2027-05-11","posted"]]
+old code, LHC chart: 113 accounts, S-accounts: 54

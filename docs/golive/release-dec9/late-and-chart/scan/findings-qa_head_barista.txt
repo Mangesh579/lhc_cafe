@@ -1,0 +1,1 @@
+qa_head_barista menu: /owner /dashboard /pos /orders /order-log /inventory /cash-drawer /receivables /school /hotel /suppliers /loyalty /settings /staff

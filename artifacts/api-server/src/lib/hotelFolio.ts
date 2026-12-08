@@ -47,8 +47,10 @@ export function readGuestId(b: any): { nationality?: string | null; idType?: str
   if (b?.idNo !== undefined) out.idNo = txt(b.idNo, 40);
   return out;
 }
+// Owner, 2026-12-07 (replaces "foreigners only"): the main guest's ID (type and number) is needed at check-in for every
+// guest, Nepali or foreign; children need none. Nationality stays optional. The screen asks for it in a dialog; the API refuses.
 export function idProblem(g: { nationality?: string | null; idType?: string | null; idNo?: string | null }): string | null {
-  return isForeign(g.nationality) && (!g.idType || !g.idNo) ? `A foreign guest (${g.nationality}) needs an ID at check-in: choose the ID type and enter its number.` : null;
+  return !g.idType || !g.idNo ? "The main guest's ID is needed to check in: choose the ID type (passport, citizenship, driving licence, voter ID or other) and enter its number." : null;
 }
 
 // Rupees in words, Nepali grouping (lakh, crore), for the invoice print
@@ -330,7 +332,7 @@ async function creditedVat(ex: any, invoiceLineId: number) {
 }
 
 // ── the print log: copy 0 is the original (anyone at the desk); a reprint is the admin's, with a reason ──
-export async function logPrint(tx: any, docType: "invoice" | "credit_note" | "receipt" | "statement", docId: number, role: string, user: string, reason: string | null) {
+export async function logPrint(tx: any, docType: "invoice" | "credit_note" | "receipt" | "statement" | "settlement" | "commission_payment" | "device_settlement", docId: number, role: string, user: string, reason: string | null) {
   const [last] = await tx.select({ n: sql<number>`MAX(${hotelPrintLogTable.copyNo})` }).from(hotelPrintLogTable).where(and(eq(hotelPrintLogTable.docType, docType), eq(hotelPrintLogTable.docId, docId)));
   const copyNo = last?.n == null ? 0 : Number(last.n) + 1;
   if (copyNo > 0 && docType !== "statement") {

@@ -90,6 +90,7 @@ export default function Receivables() {
   const [rvDate, setRvDate] = useState(nepalToday());
   const [rvMode, setRvMode] = useState("cash");
   const [rvBank, setRvBank] = useState("");
+  const [rvSulimha, setRvSulimha] = useState(""); // H2b slice 3: which of Sulimha's accounts paid (a receipt from Sulimha Durbar)
   const [rvAmount, setRvAmount] = useState("");
   const [rvRef, setRvRef] = useState("");
   // 5c: TDS the customer withheld (admin and accountant; cash or bank only) and its certificate
@@ -181,7 +182,7 @@ export default function Receivables() {
       if (rvTarget) r = await apiJson(`/receipts/${rvTarget.id}/allocate`, "POST", { allocations });
       else {
         const body = { customerId: rvCustomer.id, date: rvDate, mode: rvMode, bankAccount: rvMode === "bank" ? rvBank : undefined, amount: amountNum, reference: rvRef, notes: rvNotes, allocations,
-          ...(tdsNum > 0 ? { tdsAmount: tdsNum, tdsReference: rvTdsRef } : {}) };
+          ...(tdsNum > 0 ? { tdsAmount: tdsNum, tdsReference: rvTdsRef } : {}), ...(rvSulimha ? { sulimhaAccount: rvSulimha } : {}) };
         // step 8: TDS above the default rate is a warning: confirm to save it as typed
         try { r = await apiJson("/receipts", "POST", body); }
         catch (e: any) { if (e?.status === 409 && confirm(e.error)) r = await apiJson("/receipts", "POST", { ...body, confirmTdsAbove: true }); else throw e; }
@@ -507,6 +508,9 @@ export default function Receivables() {
                   <select className={SELECT} value={rvMode} onChange={e => setRvMode(e.target.value)}>{RECEIPT_MODES.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}</select>
                   {rvMode === "bank" && <select className={`${SELECT} mt-1`} value={rvBank} onChange={e => setRvBank(e.target.value)}><option value="">Which bank? *</option><option value="nabil">Nabil Bank</option><option value="hbl">HBL</option></select>}
                 </div>
+                {/* H2b slice 3: Sulimha's book mirrors this receipt, so it says which of Sulimha's accounts paid */}
+                {!rvTarget && /sulimha durbar/i.test(rvCustomer?.name ?? "") && <div className="col-span-2 space-y-1"><Label htmlFor="rv-sul">Paid from (Sulimha Durbar's account) *</Label>
+                  <select id="rv-sul" className={SELECT} value={rvSulimha} onChange={e => setRvSulimha(e.target.value)}><option value="">Which account? *</option><option value="S1100">Sulimha's cash box</option><option value="S1200">Sulimha's Nabil bank</option><option value="S1210">Sulimha's HBL bank</option></select></div>}
                 <div className="space-y-1"><Label>Amount (Rs.)</Label><Input type="number" min="0" step="0.01" value={rvAmount} onChange={e => setRvAmount(e.target.value)} /></div>
                 <div className="space-y-1"><Label>Reference</Label><Input placeholder={rvMode === "bank" ? "Cheque / transfer no." : rvMode === "nabil_qr" ? "QR transaction no." : "Optional"} value={rvRef} onChange={e => setRvRef(e.target.value)} /></div>
                 <div className="space-y-1 col-span-2"><Label>Note</Label><Input value={rvNotes} onChange={e => setRvNotes(e.target.value)} /></div>

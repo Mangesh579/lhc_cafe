@@ -9,6 +9,7 @@ import { bsMonthRange, bsLabel, adOfBs, bsYearMonthOf } from "../fiscal";
 import { paisa } from "../reportFormat";
 import { postedInfo } from "./periods";
 import { ledgerSettings } from "../ledger";
+import { LHC } from "../books"; // H2b slice 1: LHC's figures only
 
 const rows = async (q: SQL): Promise<any[]> => ((await db.execute(q)) as any).rows;
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
@@ -80,10 +81,14 @@ export async function salesBook(fromDay: string, toDay: string): Promise<BookLin
   }
   const refunds = await rows(sql`SELECT m.id, m.day, m.amount, o.tax_invoice_no, o.vat_amount, o.total_amount, COALESCE(o.other_party_name, c.name) AS buyer, COALESCE(o.other_party_pan, c.pan) AS pan
     FROM cash_movements m JOIN orders o ON m.reference = 'order:' || o.id LEFT JOIN loyalty_customers c ON c.id = o.loyalty_customer_id
-    WHERE m.status = 'active' AND m.account_code = '4900' AND o.tax_invoice_no IS NOT NULL AND m.day BETWEEN ${fromDay} AND ${toDay}`);
+    WHERE m.status = 'active' AND m.account_code = '4900' AND o.tax_invoice_no IS NOT NULL AND m.day BETWEEN ${fromDay} AND ${toDay}
+    UNION ALL -- G1: a part refund on a card or QR part (card_refunds, kind credit); "Refund #c<id>" keeps the two series apart
+    SELECT -r.id, r.day, r.amount, o.tax_invoice_no, o.vat_amount, o.total_amount, COALESCE(o.other_party_name, c.name), COALESCE(o.other_party_pan, c.pan)
+    FROM card_refunds r JOIN orders o ON o.id = r.order_id LEFT JOIN loyalty_customers c ON c.id = o.loyalty_customer_id
+    WHERE r.kind = 'credit' AND o.tax_invoice_no IS NOT NULL AND r.day BETWEEN ${fromDay} AND ${toDay}`);
   for (const f of refunds) {
     const a = num(f.amount), vat = num(f.total_amount) > 0 ? paisa(a * num(f.vat_amount) / num(f.total_amount)) : 0; // the same share as the posting
-    out.push(line({ kind: "refund", ref: `Refund #${f.id}`, against: f.tax_invoice_no, day: dayOf(f.day), party: f.buyer ?? null, pan: f.pan ?? null,
+    out.push(line({ kind: "refund", ref: Number(f.id) < 0 ? `Card refund #${-Number(f.id)}` : `Refund #${f.id}`, against: f.tax_invoice_no, day: dayOf(f.day), party: f.buyer ?? null, pan: f.pan ?? null,
       taxable: -(a - vat), vat: -vat, total: -a, note: `part refund on ${f.tax_invoice_no}` }));
   }
   // credit notes in the month on tax invoices: item notes always; a cancel only when its invoice is in an earlier month
@@ -175,9 +180,9 @@ export async function vatReturn(year: number, month: number) {
   const posted = await postedInfo(range.fromDay, range.toDay);
   const upTo = posted.postedUpTo && posted.postedUpTo < range.toDay ? posted.postedUpTo : range.toDay;
   const mv = async (code: string) => num((await rows(sql`SELECT COALESCE(sum(jl.debit - jl.credit), 0) AS n FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id
-    WHERE jl.account_code = ${code} AND je.entry_date BETWEEN ${range.fromDay} AND ${range.toDay} AND COALESCE(je.source_type, '') <> 'tax_payment'`))[0]?.n);
+    WHERE je.book = ${LHC} AND jl.account_code = ${code} AND je.entry_date BETWEEN ${range.fromDay} AND ${range.toDay} AND COALESCE(je.source_type, '') <> 'tax_payment'`))[0]?.n);
   const bal = async (code: string) => num((await rows(sql`SELECT COALESCE(sum(jl.debit - jl.credit), 0) AS n FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id
-    WHERE jl.account_code = ${code} AND je.entry_date <= ${range.toDay}`))[0]?.n);
+    WHERE je.book = ${LHC} AND jl.account_code = ${code} AND je.entry_date <= ${range.toDay}`))[0]?.n);
   const ledgerOutput = paisa(-(await mv("2200"))), ledgerInput = paisa(await mv("1450"));
   const docsOutput = posted.postedUpTo ? sumVat(sales, upTo) : 0, docsInput = posted.postedUpTo ? sumVat(purchases, upTo) : 0;
   const ny = month === 12 ? year + 1 : year, nm = month === 12 ? 1 : month + 1;

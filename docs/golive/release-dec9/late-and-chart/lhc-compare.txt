@@ -1,0 +1,11 @@
+views: 81 vs 81; differences: 0; keys added by H2b: 10
+ADDED /gl/accounts.body[].book values: "lhc"
+ADDED /gl/journals?from=2026-11-17&to=2027-05-15.body[].book values: "lhc"
+ADDED /gl/months/2083/10.body.history[].book values: "lhc"
+ADDED /gl/months/2083/11.body.history[].book values: "lhc"
+ADDED /gl/months/2083/12.body.history[].book values: "lhc"
+ADDED /gl/months/2083/8.body.history[].book values: "lhc"
+ADDED /gl/months/2083/9.body.history[].book values: "lhc"
+ADDED /gl/opening.body.lines[].book values: "lhc"
+ADDED /gl/opening.body.lines[].channelId values: null
+ADDED /gl/opening.body.log[].book values: "lhc"

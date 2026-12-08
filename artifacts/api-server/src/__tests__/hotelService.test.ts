@@ -58,7 +58,7 @@ beforeAll(async () => {
   };
   resIn = await book("103", "2026-12-05", "2026-12-07");
   await ctx.client.exec(`UPDATE hotel_rooms SET status = 'ready' WHERE table_id = ${room["103"]}`);
-  const ci = await api("rec", "POST", `/hotel/reservations/${resIn}/check-in`, {});
+  const ci = await api("rec", "POST", `/hotel/reservations/${resIn}/check-in`, { idType: "citizenship", idNo: "CZ-1" });
   expect(ci.status, JSON.stringify(ci.body)).toBe(200);
   stayIn = ci.body.stayId;
   resFuture = await book("104", "2026-12-10", "2026-12-12");
@@ -154,7 +154,7 @@ describe("check-out with open requests", () => {
     const b = await api("admin", "POST", "/hotel/reservations", { tableId: room["105"], guestName: "Guest 105", arrival: "2026-12-05", departure: "2026-12-06", adults: 1 });
     expect(b.status, JSON.stringify(b.body)).toBe(201);
     await ctx.client.exec(`UPDATE hotel_rooms SET status = 'ready' WHERE table_id = ${room["105"]}`);
-    const ci = await api("rec", "POST", `/hotel/reservations/${b.body.id}/check-in`, {});
+    const ci = await api("rec", "POST", `/hotel/reservations/${b.body.id}/check-in`, { idType: "citizenship", idNo: "CZ-1" });
     expect(ci.status, JSON.stringify(ci.body)).toBe(200);
     const rs = await api("rec", "POST", `/hotel/reservations/${b.body.id}/requests`, { kind: "room_service", item: "Club sandwich", quantity: 2, requestedBy: "Guest 105" });
     await api("rec", "POST", `/hotel/reservations/${b.body.id}/requests`, { kind: "amenity", item: "Extra pillow", requestedBy: "Guest 105" });
@@ -177,7 +177,7 @@ describe("check-out with open requests", () => {
     const { signToken } = await import("../lib/auth");
     for (const [username, role] of USERS) { const [u] = await q(`SELECT id FROM users WHERE username = '${username}'`); tokens[username] = signToken({ id: u.id, username, role, tokenVersion: 0 }); }
     await ctx.client.exec(`UPDATE hotel_rooms SET status = 'ready' WHERE table_id = ${room["105"]}`);
-    const ci = await api("rec", "POST", `/hotel/reservations/${b.body.id}/check-in`, {});
+    const ci = await api("rec", "POST", `/hotel/reservations/${b.body.id}/check-in`, { idType: "citizenship", idNo: "CZ-1" });
     expect(ci.status, JSON.stringify(ci.body)).toBe(200);
     const item = (await q(`SELECT id FROM hotel_charge_items WHERE name = 'Laundry'`))[0].id;
     const ch = await api("rec", "POST", `/hotel/reservations/${b.body.id}/requests`, { kind: "charge", chargeItemId: item, requestedBy: "Guest 105b" });

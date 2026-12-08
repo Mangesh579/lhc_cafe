@@ -1,6 +1,6 @@
 // Step 10 H2a (owner, 2026-12-02): nationality from a short list (or Other, typed), and the guest's ID: passport by default,
-// citizenship, driving licence, voter ID or other, with its number. Optional on a booking; every foreign guest needs an ID at
-// check-in (the server checks it).
+// citizenship, driving licence, voter ID or other, with its number. Optional on a booking; at check-in the main guest's ID
+// is needed for every guest, Nepali or foreign (owner, 2026-12-07; the server checks it; GuestIdAsk asks for it).
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -15,9 +15,9 @@ export const guestIdBody = (g: GuestId) => ({ nationality: g.nationality.trim() 
 
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
 
-export function GuestIdFields({ value, onChange, idPrefix }: { value: GuestId; onChange: (g: GuestId) => void; idPrefix: string }) {
+export function GuestIdFields({ value, onChange, idPrefix, required = false }: { value: GuestId; onChange: (g: GuestId) => void; idPrefix: string; required?: boolean }) {
   const listed = value.nationality === "" || NATIONALITIES.includes(value.nationality);
-  const foreign = isForeign(value.nationality);
+  const star = required ? " *" : "";
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-2">
@@ -28,11 +28,11 @@ export function GuestIdFields({ value, onChange, idPrefix }: { value: GuestId; o
         {!listed && <div className="space-y-1"><Label htmlFor={`${idPrefix}-nat-o`}>Country</Label><Input id={`${idPrefix}-nat-o`} value={value.nationality.trimStart()} onChange={e => onChange({ ...value, nationality: e.target.value || " " })} autoFocus /></div>}
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <div className="space-y-1"><Label htmlFor={`${idPrefix}-idt`}>ID type{foreign ? " *" : ""}</Label>
+        <div className="space-y-1"><Label htmlFor={`${idPrefix}-idt`}>ID type{star}</Label>
           <select id={`${idPrefix}-idt`} className={SELECT} value={value.idType} onChange={e => onChange({ ...value, idType: e.target.value })}>{ID_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
-        <div className="space-y-1"><Label htmlFor={`${idPrefix}-idn`}>ID number{foreign ? " *" : ""}</Label><Input id={`${idPrefix}-idn`} value={value.idNo} onChange={e => onChange({ ...value, idNo: e.target.value })} /></div>
+        <div className="space-y-1"><Label htmlFor={`${idPrefix}-idn`}>ID number{star}</Label><Input id={`${idPrefix}-idn`} value={value.idNo} onChange={e => onChange({ ...value, idNo: e.target.value })} /></div>
       </div>
-      {foreign && !value.idNo.trim() && <p className="text-xs text-amber-700">A foreign guest needs an ID number at check-in.</p>}
+      {!required && !value.idNo.trim() && <p className="text-xs text-muted-foreground">The main guest's ID is asked for at check-in.</p>}
     </div>
   );
 }

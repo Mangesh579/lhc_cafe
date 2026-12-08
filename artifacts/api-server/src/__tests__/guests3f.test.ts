@@ -34,7 +34,7 @@ async function bill(tableId: number, lines: [number, number, number][]) {
   for (const [m, q, p] of lines) await ctx.db.insert(orderItemsTable).values({ orderId: o.id, menuItemId: m, quantity: q, unitPrice: String(p), subtotal: String(q * p), kotNumber: 1, unitCost: "50", costComplete: true });
   return o.id as number;
 }
-const checkIn = (room: string, o: Record<string, unknown> = {}) => api("rec", "POST", "/stays", { tableId: rooms[room], guestName: "Guest", adults: 2, children: 1, breakfastIncluded: true, checkIn: "2026-11-25", checkOut: "2026-11-28", ...o });
+const checkIn = (room: string, o: Record<string, unknown> = {}) => api("rec", "POST", "/stays", { idType: "citizenship", idNo: "CZ-1", tableId: rooms[room], guestName: "Guest", adults: 2, children: 1, breakfastIncluded: true, checkIn: "2026-11-25", checkOut: "2026-11-28", ...o });
 const charge = (stayId: number, orderId: number, kind: "extra" | "breakfast") => api("staff", "PATCH", `/orders/${orderId}/payment`, { paymentStatus: "paid", roomCharge: { stayId, kind, ...(kind === "breakfast" ? { breakfasts: 1 } : {}) } });
 const customer = async (id: number) => (await ctx.db.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, id)))[0];
 const events = async (stayId: number) => (await ctx.db.select().from(stayEventsTable).where(eq(stayEventsTable.stayId, stayId)).orderBy(stayEventsTable.id)) as any[];

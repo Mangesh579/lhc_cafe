@@ -37,7 +37,7 @@ export const hotelSettingsTable = pgTable("hotel_settings", {
   sulimhaName: text("sulimha_name").notNull().default("Sulimha Durbar"),
   sulimhaAddress: text("sulimha_address").notNull().default("Sulimha-16, Pimbahal, Patan, Nepal"),
   sulimhaPan: text("sulimha_pan"),
-  sulimhaBooksStart: date("sulimha_books_start").notNull().default("2027-01-14"),
+  sulimhaBooksStart: date("sulimha_books_start").notNull().default("2027-01-15"),
   roomChargeWarnDays: integer("room_charge_warn_days").notNull().default(7),
   // step 10 H2a (migration 034): Sulimha's own VAT switch (the VAT number is its PAN); frozen on each Sulimha invoice
   sulimhaVatEnabled: boolean("sulimha_vat_enabled").notNull().default(false),
@@ -51,6 +51,8 @@ export const hotelSettingsTable = pgTable("hotel_settings", {
   // migration 044: a month's OTA commission is due on this day of the next month; the month is AD ('ad') or BS ('bs')
   commissionDueDay: integer("commission_due_day").notNull().default(15),
   commissionMonthBasis: text("commission_month_basis").notNull().default("ad"),
+  // migration 050 (owner, 2026-12-08): a booking stays due for check-in until this time (Nepal) on the day after its arrival
+  arrivalsDueUntil: text("arrivals_due_until").notNull().default("12:00"),
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at"),
 });

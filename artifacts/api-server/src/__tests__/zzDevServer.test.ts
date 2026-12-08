@@ -96,8 +96,8 @@ describe.skipIf(!ON)("dev server", () => {
     // rooms
     const rooms = await api("reception", "GET", "/stays/rooms");
     const room = (n: string) => rooms?.rooms?.find((r: any) => r.name === n)?.id;
-    await api("reception", "POST", "/stays", { tableId: room("103"), guestName: "Emma Clarke", phone: "", adults: 2, children: 0, breakfastIncluded: true, checkIn: today, checkOut: today });
-    await api("reception", "POST", "/stays", { tableId: room("201"), guestName: "Tenzing Sherpa", adults: 1, children: 0, breakfastIncluded: false, checkIn: today, checkOut: today });
+    await api("reception", "POST", "/stays", { idType: "citizenship", idNo: "CZ-1", tableId: room("103"), guestName: "Emma Clarke", phone: "", adults: 2, children: 0, breakfastIncluded: true, checkIn: today, checkOut: today });
+    await api("reception", "POST", "/stays", { idType: "citizenship", idNo: "CZ-1", tableId: room("201"), guestName: "Tenzing Sherpa", adults: 1, children: 0, breakfastIncluded: false, checkIn: today, checkOut: today });
     // school
     const course = await api("admin", "POST", "/school/courses", { code: "BB-1", name: "Barista Basics", fee: 25000, lengthDays: 15 });
     const latte = await api("admin", "POST", "/school/courses", { code: "LA-1", name: "Latte Art Masterclass", fee: 12000, lengthDays: 5 });

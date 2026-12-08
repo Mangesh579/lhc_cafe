@@ -8,6 +8,7 @@ import { bsMonthRange, bsLabel, adOfBs, fiscalLabel } from "../fiscal";
 import { paisa } from "../reportFormat";
 import { tdsToDeposit } from "./tdsReport";
 import { ssfToDeposit } from "../payroll";
+import { LHC } from "../books"; // H2b slice 1: LHC's figures only
 
 const rows = async (q: SQL): Promise<any[]> => ((await db.execute(q)) as any).rows;
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
@@ -32,7 +33,7 @@ export async function payrollRegister(y: number, m: number) {
   const totals = Object.fromEntries(MONEY.concat("owed").map(k => [k, sum(list, k)]));
   // the PY entry in force for this run (posted figures), against the payslips
   const [je] = run ? await rows(sql`SELECT je.entry_no, je.entry_date, COALESCE(sum(jl.debit), 0) AS dr FROM journal_entries je JOIN journal_lines jl ON jl.entry_id = je.id
-    WHERE je.source_type = 'payroll_run' AND je.source_id = ${run.id} AND je.kind = 'post' AND NOT EXISTS (SELECT 1 FROM journal_entries r WHERE r.reverses_entry_id = je.id)
+    WHERE je.book = ${LHC} AND je.source_type = 'payroll_run' AND je.source_id = ${run.id} AND je.kind = 'post' AND NOT EXISTS (SELECT 1 FROM journal_entries r WHERE r.book = je.book AND r.reverses_entry_id = je.id)
     GROUP BY je.id ORDER BY je.id DESC LIMIT 1`) : [];
   const cost = paisa(totals.gross + totals.ssfEmployer + totals.gratuity);
   return { year: y, month: m, label: range.label, from: range.fromDay, to: range.toDay,

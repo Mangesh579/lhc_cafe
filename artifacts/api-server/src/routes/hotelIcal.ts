@@ -6,7 +6,7 @@ import type { Request, Response } from "express";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { db, cafeTablesTable, hotelChannelsTable, hotelSettingsTable, hotelRoomBlocksTable, hotelIcalExportsTable, hotelIcalFeedsTable, hotelIcalEventsTable, hotelIcalConflictsTable,
   hotelReservationsTable } from "@workspace/db";
-import { and, eq, isNull, asc, desc, inArray } from "drizzle-orm";
+import { and, eq, isNull, asc, desc, inArray, ne } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { nepalDay } from "../lib/ledgerData";
 import { HotelError, uniqueViolation, resEvent } from "../lib/hotel";
@@ -237,7 +237,11 @@ router.post("/hotel/reservations/:id/complete", authenticate, async (req: AuthRe
       const guest = await resolveGuest(tx, { guestName: b.guestName, phone: b.phone, email: b.email });
       const ref = b.bookingRef !== undefined ? clean(b.bookingRef, 60) : r.bookingRef;
       const [ch] = await tx.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, r.channelId));
-      if ((ch?.kind === "ota" || ch?.kind === "agency") && !ref) throw new HotelError(400, `Enter ${ch.name}'s booking reference (from its extranet).`);
+      // owner, 2026-12-07: the reference is optional; one that is entered is still unique per channel
+      if (ref && ref !== r.bookingRef) {
+        const [dup] = await tx.select({ id: hotelReservationsTable.id }).from(hotelReservationsTable).where(and(eq(hotelReservationsTable.channelId, r.channelId), eq(hotelReservationsTable.bookingRef, ref), ne(hotelReservationsTable.id, id)));
+        if (dup) throw new HotelError(409, `${ch?.name ?? "This channel"}'s reference ${ref} is already entered (reservation #${dup.id}).`);
+      }
       const set: Record<string, unknown> = { customerId: guest.id, toComplete: false, bookingRef: ref, ...readGuestId(b), updatedBy: user, updatedAt: new Date() };
       for (const k of ["adults", "children"]) if (b[k] !== undefined) { const n = Number(b[k]); if (!Number.isInteger(n) || n < (k === "adults" ? 1 : 0) || n > 20) throw new HotelError(400, `Enter the number of ${k}.`); set[k] = n; }
       await tx.update(hotelReservationsTable).set(set).where(eq(hotelReservationsTable.id, id));

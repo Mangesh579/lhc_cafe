@@ -1,0 +1,88 @@
+A1. Each book balances; no unbalanced entry; no line in an account of the other book
+  book   | difference | entries 
+---------+------------+---------
+ lhc     |       0.00 |     545
+ sulimha |       0.00 |      35
+
+ book | entry_no 
+------+----------
+
+ lines_in_the_wrong_book 
+-------------------------
+                       0
+
+ sulimha_entries_before_its_start 
+----------------------------------
+                                0
+
+L1. LHC machine receivables (1250 / 1260 / 1270 / 1280) to the last LHC posted day: ledger vs takings (bills paid, and bills cancelled with a card refund) less machine refunds less settlements
+ acct |  ledger   | independent 
+------+-----------+-------------
+ 1250 | 157577.00 |   157577.00
+ 1260 |   1020.00 |     1020.00
+ 1270 |   1680.00 |     1680.00
+ 1280 |   3104.00 |     3104.00
+
+L2. G1 card refunds and their LHC entries
+ id |    day     |  kind  |        mode        | method  | bank_account | amount |                   lhc_entry                   
+----+------------+--------+--------------------+---------+--------------+--------+-----------------------------------------------
+  1 | 2027-01-22 | cancel | card_nabil         | bank    | nabil        | 452.00 | 1250 Dr 452.00; 1200 Cr 452.00
+  2 | 2027-01-22 | credit | nabil_qr           | bank    | hbl          | 226.00 | 4900 Dr 200.00; 2200 Dr 26.00; 1210 Cr 226.00
+  3 | 2027-01-22 | cancel | card_hbl           | bank    | hbl          | 604.00 | 1260 Dr 604.00; 1210 Cr 604.00
+  4 | 2027-01-22 | credit | card_nabil         | machine |              | 113.00 | 4900 Dr 100.00; 2200 Dr 13.00; 1250 Cr 113.00
+  5 | 2027-01-22 | credit | card_nabil         | machine |              | 100.00 | 4900 Dr 88.50; 2200 Dr 11.50; 1250 Cr 100.00
+  6 | 2027-05-11 | credit | card_sulimha_nabil | machine |              | 100.00 | 4900 Dr 88.50; 2200 Dr 11.50; 1280 Cr 100.00
+
+L3. LHC: 4900 = credit notes + cash credits (D1) + card credits (G1); 1100 = the drawer at its last close
+ ledger_4900 | independent_before_vat 
+-------------+------------------------
+      877.00 |                 877.00
+
+ last_close | drawer_counted | ledger_1100 
+------------+----------------+-------------
+ 2027-05-11 |       19158.00 |    19384.00
+
+S1. Sulimha: S2400 + S2410 against LHC's receivable from Sulimha (1300 for Sulimha Durbar + 1280), as posted, at Sulimha's last posted day
+ sulimha_posted_to | sulimha_owes_lhc | lhc_says 
+-------------------+------------------+----------
+ 2027-05-15        |          4704.00 |  4704.00
+
+S2. Every LHC entry on Sulimha's balance since Sulimha's start has exactly one Sulimha mirror (or is a hand journal waiting)
+ source_type | lhc_entries | mirrored_once | mirrored_twice 
+-------------+-------------+---------------+----------------
+ card_refund |           1 |             1 |              0
+ order       |           4 |             4 |              0
+ receipt     |           1 |             1 |              0
+ settlement  |           1 |             1 |              0
+
+S3. Sulimha cash box (S1100): opening + cash taken - cash refunded + cash count differences, vs the ledger
+ ledger_s1100 | independent 
+--------------+-------------
+     33000.00 |    33000.00
+
+S4. Sulimha devices (S1250 / S1260 / S1270 / S1275): hotel takings + café takings on its card machines - machine refunds - device settlements, vs the ledger
+ acct  | ledger  | independent 
+-------+---------+-------------
+ S1250 |    0.00 |        0.00
+ S1260 | 1356.00 |     1356.00
+ S1270 |    0.00 |        0.00
+ S1275 |       0 |           0
+
+S5. Sulimha income and costs: room revenue less credit notes, commission, exchange difference, breakfast cost, vs the ledger
+ ledger_s4000_room_revenue | invoiced_nights_net | ledger_s4900_credit_notes | credit_notes_net | ledger_s6900_commission | commissions | ledger_s7200_fx | fx_documents | ledger_s5100_breakfast_cost | ledger_s1320_accrued_after_reversal 
+---------------------------+---------------------+---------------------------+------------------+-------------------------+-------------+-----------------+--------------+-----------------------------+-------------------------------------
+                  64200.00 |            64200.00 |                   1000.00 |          1000.00 |                 3000.00 |     3000.00 |            0.30 |         0.30 |                     3616.00 |                                0.00
+
+S6. Sulimha accrual: the month-end entry and its reversal on the 1st
+ entry_date |  kind   |                               narration                               |                lines                 
+------------+---------+-----------------------------------------------------------------------+--------------------------------------
+ 2027-05-14 | post    | Nights slept to 2027-05-14 (Baisakh 2084), not invoiced yet: accrued  | S1320 Dr 16000.00; S4000 Cr 16000.00
+ 2027-05-15 | reverse | Reversal of S-JV-2083/84-00014: month-end accrual reversed on the 1st | S1320 Cr 16000.00; S4000 Dr 16000.00
+
+S7. Numbering: SD-ST, SD-CP, SD-DS series gap-free
+ series | n |         min         |         max         
+--------+---+---------------------+---------------------
+ SD-ST  | 2 | SD-ST-2083/84-00001 | SD-ST-2083/84-00002
+ SD-CP  | 1 | SD-CP-2083/84-00001 | SD-CP-2083/84-00001
+ SD-DS  | 2 | SD-DS-2083/84-00001 | SD-DS-2083/84-00002
+

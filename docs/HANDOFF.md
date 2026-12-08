@@ -317,14 +317,17 @@
 - 033_ird_pack.sql (recorded 2026-12-02, by the owner; IRD pack): bill_print_logs.copy_no (reprints numbered, insert-only trigger), orders.tax_invoice_kind (abbreviated or full), ledger_settings.abbreviated_invoice_limit (Rs 10,000), the insert-only audit_log.
 
 # Not yet applied on the server
-- None. (044_hotel_platform_settlements.sql was run by the owner and deployed, recorded 2026-12-06.)
+- **050_late_arrival.sql** (late check-in, 2026-12-08; shown to the owner for approval): hotel_settings.arrivals_due_until (default '12:00', format CHECK). Only adds. Runs after 049.
+- **049_card_refunds.sql** (G1, branch main-1d, 2026-12-07; shown to the owner for approval): card_refunds (a card or QR part refunded on the machine or by bank; insert-only trigger). Only adds; independent of 045 to 048. Run in order 045, 046, 047, 048, 049 after a backup, before deploy.sh.
+- **047_sulimha_chart.sql** (H2b slice 2: Sulimha's chart, the channel sub-ledger, the chart approval, device settlements, cash counts, chart change requests; approved 2026-12-07; the live hotel_print_log constraint name was confirmed by the owner). Needs 044, 045 and 046 first (it uses 045's trigger function). Branch hotel-h2b: NOT to be merged or run until the owner says so.
+- **048_sulimha_intercompany.sql** (H2b slice 3: Sulimha's books start 2027-01-15 (setting and ledger start, only while the book is empty); customer_receipts.sulimha_account and settlements.sulimha_account; approved 2026-12-07). Not run on the server; runs after 045, 046, 047.
+- **046_ledger_books.sql** (H2b slice 1: the book dimension; approved by the owner 2026-12-07). Branch hotel-h2b, with 045: NOT to be merged or run until the owner says so. Run after 045, after a backup, before deploy.sh.
+- **045_hotel_usd_numbers_bundles.sql** (H2b slice 0: USD settlements and commission payments, SD-ST / SD-CP numbers and vouchers, the hotel bundles; approved by the owner 2026-12-06). Branch hotel-h2b: NOT to be merged or run until the owner says so (after LHC's go-live week). Run after a backup, before deploy.sh.
 
 # Known limits
 - **Hotel platform money (044, 2026-12-06):**
   - Nothing posts: settlements and commissions are recorded for Sulimha's book (H2b, from 1 Magh 2083).
-  - NPR only: a payout in USD and its exchange difference are not handled (owner: later).
-  - Settlements have no document number series yet (owner: later); they are listed by id.
-  - The ready bundles of migration 037 ("Hotel front desk", "Hotel manager") do not include the new area "hotel_platform"; the defaults give it (accountant edit; supervisor and reception view). Add it to a bundle on Users > Page access if a bundle-based role needs it.
+  - USD payouts, numbers and the bundles: built in 045 (branch hotel-h2b, not merged yet). Settlements and commission payments made before 045 keep no number and print no voucher.
   - A commission line is recorded at check-out only for a hotel-collect OTA or agency booking with a % set; otherwise on the settlement, or typed on Commissions.
 - **Hotel H2a (step 10, docs/specs/step10-hotel.md v3):**
   - Nothing posts to a ledger (H2b). Kept deposits are recorded, not income yet.

@@ -54,8 +54,8 @@ beforeAll(async () => {
   await new Promise<void>(resolve => { server = app.listen(0, "127.0.0.1", () => resolve()); });
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
   await api("admin", "PATCH", "/stays-settings", { sulimhaCustomerId: sulimha });
-  stay103 = (await api("rec", "POST", "/stays", { tableId: room103, guestName: "Ram Thapa", phone: "9800000009", adults: 2, breakfastIncluded: true, checkIn: "2026-11-26", checkOut: "2026-11-28" })).body.id;
-  stay104 = (await api("rec", "POST", "/stays", { tableId: room104, guestName: "Sita Rai", phone: "9822222222", adults: 1, breakfastIncluded: true, checkIn: "2026-11-26", checkOut: "2026-11-28" })).body.id;
+  stay103 = (await api("rec", "POST", "/stays", { idType: "citizenship", idNo: "CZ-1", tableId: room103, guestName: "Ram Thapa", phone: "9800000009", adults: 2, breakfastIncluded: true, checkIn: "2026-11-26", checkOut: "2026-11-28" })).body.id;
+  stay104 = (await api("rec", "POST", "/stays", { idType: "citizenship", idNo: "CZ-1", tableId: room104, guestName: "Sita Rai", phone: "9822222222", adults: 1, breakfastIncluded: true, checkIn: "2026-11-26", checkOut: "2026-11-28" })).body.id;
 }, 120000);
 
 afterAll(async () => {

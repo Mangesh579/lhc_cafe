@@ -441,3 +441,20 @@ export function consumptionEntry(c: ConsumptionSource): Built {
   if (Math.abs(diff) >= 0.005) { const big = lines.filter(l => l.credit > 0).reduce((a, b) => (b.credit > a.credit ? b : a)); big.credit = round2(big.credit + diff); }
   return { entry: { voucherType: "CO", narration: `Consumption, NC and waste for ${c.day}`, sourceType: "consumption", sourceId: dayKey(c.day), sourceRef: `Consumption ${c.day}`, date: c.day, lines }, problems };
 }
+
+// G1 (migration 049): a card or QR part refunded on the machine or by bank (lib/cardRefund.ts)
+//   cancel, machine: no entry (the sale's reversal credits the machine's receivable; the machine's settlement nets it)
+//   cancel, bank:    Dr the machine's receivable / Cr the bank (the machine still pays the bill in full)
+//   credit:          Dr 4900 and its VAT share (2200) / Cr the machine's receivable (machine) or the bank (bank)
+export type CardRefundSource = { refundId: number; orderId: number; day: string; kind: string; mode: string; method: string; bankAccount: string | null; amount: number; vatShare: number; invoice: string | null };
+export function cardRefundEntry(r: CardRefundSource): Built {
+  const ref = `Card refund #${r.refundId}`, a = round2(r.amount), vat = round2(r.vatShare);
+  const receivable = MODE_ACCOUNT[r.mode], bank = r.bankAccount ? BANK_ACCOUNT[r.bankAccount] : null;
+  if (r.kind === "cancel" && r.method === "machine") return { entry: null, problems: [] };
+  if (!receivable || (r.method === "bank" && !bank)) return { entry: null, problems: [{ level: "fix", code: "card_refund", message: `${ref}: no account for ${r.mode}${r.method === "bank" ? ` or bank ${r.bankAccount}` : ""}.`, ref }] };
+  const base = { voucherType: "CR", narration: `${ref}: ${r.kind === "cancel" ? "bill cancelled" : "bill credited"} (${r.invoice ?? `order #${r.orderId}`}), refunded ${r.method === "bank" ? `by bank transfer (${r.bankAccount})` : "on the machine"}`,
+    sourceType: "card_refund", sourceId: r.refundId, sourceRef: ref, date: r.day };
+  const credit = r.method === "bank" ? bank! : receivable;
+  if (r.kind === "cancel") return { entry: { ...base, lines: [{ accountCode: receivable, debit: a, credit: 0 }, { accountCode: credit, debit: 0, credit: a }] }, problems: [] };
+  return { entry: { ...base, lines: tidy([{ accountCode: RETURNS, debit: round2(a - vat), credit: 0 }, { accountCode: OUTPUT_VAT, debit: vat, credit: 0 }, { accountCode: credit, debit: 0, credit: a }]) }, problems: [] };
+}

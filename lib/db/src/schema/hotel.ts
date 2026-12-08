@@ -455,8 +455,17 @@ export const hotelPlatformSettlementsTable = pgTable("hotel_platform_settlements
   receivedAs: text("received_as").notNull(), // full | net
   bank: text("bank").notNull(), // nabil | hbl | cash
   day: date("day").notNull(),
-  amountReceived: numeric("amount_received", { precision: 12, scale: 2 }).notNull(),
+  amountReceived: numeric("amount_received", { precision: 12, scale: 2 }).notNull(), // the NPR the bank received
   reference: text("reference"),
+  // migration 045: the number (SD-ST-), and a payout in US dollars at NRB's selling rate of its day (another rate needs a reason);
+  // fx_difference = amount_received less (booking amounts covered less commission deducted)
+  settlementNo: text("settlement_no"),
+  currency: text("currency").notNull().default("NPR"), // NPR | USD
+  usdAmount: numeric("usd_amount", { precision: 12, scale: 2 }),
+  usdRate: numeric("usd_rate", { precision: 10, scale: 4 }),
+  usdRateDay: date("usd_rate_day"),
+  usdRateReason: text("usd_rate_reason"),
+  fxDifference: numeric("fx_difference", { precision: 12, scale: 2 }).notNull().default("0"),
   status: text("status").notNull().default("active"), // active | void
   voidReason: text("void_reason"),
   voidedBy: text("voided_by"),
@@ -491,9 +500,54 @@ export const hotelCommissionsTable = pgTable("hotel_commissions", {
   paidReference: text("paid_reference"),
   paidBy: text("paid_by"),
   paidAt: timestamp("paid_at"),
+  // migration 045: the payment's number (SD-CP-), and a payment in US dollars (paid_npr = what left the bank)
+  paymentNo: text("payment_no"),
+  paidCurrency: text("paid_currency"),
+  paidUsdAmount: numeric("paid_usd_amount", { precision: 12, scale: 2 }),
+  paidUsdRate: numeric("paid_usd_rate", { precision: 10, scale: 4 }),
+  paidUsdRateDay: date("paid_usd_rate_day"),
+  paidUsdRateReason: text("paid_usd_rate_reason"),
+  paidNpr: numeric("paid_npr", { precision: 12, scale: 2 }),
+  paidFxDifference: numeric("paid_fx_difference", { precision: 12, scale: 2 }),
   voidReason: text("void_reason"),
   voidedBy: text("voided_by"),
   voidedAt: timestamp("voided_at"),
   createdBy: text("created_by").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => ({ one: uniqueIndex("hotel_commissions_one_idx").on(t.reservationId).where(sql`status <> 'void'`), due: index("hotel_commissions_due_idx").on(t.status, t.dueDay) }));
+
+// Migration 047: Sulimha's four devices settled to its bank (Dr bank + S7000 fee / Cr S125x or S127x); void only, with a reason
+export const hotelDeviceSettlementsTable = pgTable("hotel_device_settlements", {
+  id: serial("id").primaryKey(),
+  settlementNo: text("settlement_no"),
+  device: text("device").notNull(), // nabil_pos | hbl_pos | nabil_qr | hbl_qr
+  salesDay: date("sales_day").notNull(),
+  gross: numeric("gross", { precision: 12, scale: 2 }).notNull(),
+  fee: numeric("fee", { precision: 12, scale: 2 }).notNull().default("0"),
+  netReceived: numeric("net_received", { precision: 12, scale: 2 }).notNull(),
+  bank: text("bank").notNull(), // nabil | hbl
+  receivedDay: date("received_day").notNull(),
+  reference: text("reference"),
+  status: text("status").notNull().default("active"),
+  voidReason: text("void_reason"),
+  voidedBy: text("voided_by"),
+  voidedAt: timestamp("voided_at"),
+  createdBy: text("created_by").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({ one: uniqueIndex("hotel_device_settlements_one_idx").on(t.device, t.salesDay).where(sql`status = 'active'`) }));
+
+// Migration 047: the front-desk cash box counted at the end of a day; the difference posts to S7050
+export const hotelCashCountsTable = pgTable("hotel_cash_counts", {
+  id: serial("id").primaryKey(),
+  day: date("day").notNull(),
+  expected: numeric("expected", { precision: 12, scale: 2 }).notNull(),
+  counted: numeric("counted", { precision: 12, scale: 2 }).notNull(),
+  difference: numeric("difference", { precision: 12, scale: 2 }).notNull(),
+  note: text("note"),
+  status: text("status").notNull().default("active"),
+  voidReason: text("void_reason"),
+  voidedBy: text("voided_by"),
+  voidedAt: timestamp("voided_at"),
+  countedBy: text("counted_by").notNull(),
+  countedAt: timestamp("counted_at").notNull().defaultNow(),
+}, (t) => ({ one: uniqueIndex("hotel_cash_counts_one_idx").on(t.day).where(sql`status = 'active'`) }));
