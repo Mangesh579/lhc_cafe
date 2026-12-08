@@ -129,6 +129,39 @@ describe("a page taken away and given back with bundles", () => {
   });
 });
 
+// Owner, 2026-12-08: adding and editing ingredients, waste and equipment follows the grid (area inventory_items, edit only).
+// The head chef stays on kitchen stock and the head barista on drinks; removing stays the admin's.
+describe("ingredients, waste and equipment follow the grid", () => {
+  it("defaults are as before; a role given the area adds and edits in both departments; removing stays the admin's", async () => {
+    const { signToken } = await import("../lib/auth");
+    for (const role of ["head_chef", "head_barista"]) {
+      const [u] = await ctx.db.insert(usersTable).values({ username: `pa_${role}`, passwordHash: "x", role }).returning();
+      tokens[role] = signToken({ id: u.id, username: u.username, role, tokenVersion: 0 });
+    }
+    const add = (who: string, department: string, name = `Item ${who} ${department}`) => api(who, "POST", "/inventory", { name, unit: "kg", department, currentStock: 0 });
+    // the defaults: staff and the accountant only view and count; supervisors both departments; heads their own
+    expect((await add("staff", "kitchen")).status).toBe(403);
+    expect((await add("accountant", "drink")).status).toBe(403);
+    expect((await add("supervisor", "drink")).status).toBe(201);
+    expect((await add("head_chef", "kitchen")).status).toBe(201);
+    const hc = await add("head_chef", "drink");
+    expect(hc.status).toBe(403);
+    expect(hc.body.error).toMatch(/kitchen stock only/);
+    expect((await add("head_barista", "kitchen")).status).toBe(403);
+    // staff given the area through a bundle
+    const b = await api("admin", "POST", "/auth/bundles", { name: "Ingredients (edit)", areas: { inventory_items: "edit" } });
+    expect(b.status, JSON.stringify(b.body)).toBe(200);
+    await api("admin", "PUT", "/auth/roles/staff/bundles", { bundleIds: [await bundleId("Staff (standard)"), b.body.id] });
+    const k = await add("staff", "kitchen", "Rice"), d = await add("staff", "drink", "Milk");
+    expect([k.status, d.status]).toEqual([201, 201]);
+    expect((await api("staff", "PATCH", `/inventory/${d.body.id}`, { unit: "L" })).status).toBe(200);
+    expect((await api("staff", "POST", "/equipment", { name: "Blender", department: "drink", quantity: 1 })).status).toBe(201);
+    expect((await api("staff", "DELETE", `/inventory/${k.body.id}`)).status).toBe(403); // removing stays the admin's
+    await api("admin", "PUT", "/auth/roles/staff/bundles", { bundleIds: [await bundleId("Staff (standard)")] });
+    expect((await add("staff", "kitchen")).status).toBe(403);
+  });
+});
+
 describe("recommendations and separation of duties", () => {
   it("a page's reference lists come with it: staff given Expenses load the TDS types without Chart of Accounts", async () => {
     const b = await api("admin", "POST", "/auth/bundles", { name: "Expenses (full)", areas: { expenses: "edit" } });

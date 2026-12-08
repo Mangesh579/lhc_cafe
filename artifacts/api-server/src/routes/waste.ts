@@ -3,7 +3,7 @@ import { lockGuard } from "../lib/periodLock";
 import { nepalDay } from "../lib/ledgerData";
 import { db, wasteLogsTable, inventoryItemsTable, menuItemsTable, inventoryLogsTable, equipmentItemsTable, equipmentLogsTable } from "@workspace/db";
 import { eq, desc, and } from "drizzle-orm";
-import { authenticate, requireAdmin, canWriteDepartment, type AuthRequest } from "../middlewares/auth";
+import { authenticate, requireAdmin, departmentProblem, type AuthRequest } from "../middlewares/auth";
 import type { Response } from "express";
 
 const router = Router();
@@ -23,10 +23,8 @@ router.post("/waste", authenticate, async (req: AuthRequest, res: Response): Pro
     return;
   }
   if (!(await lockGuard(res, nepalDay(new Date()), "This waste entry"))) return; // dated now; only a closed month can lock today
-  if (!canWriteDepartment(req.user?.role, department)) {
-    res.status(403).json({ error: `Only ${department === "kitchen" ? "the head chef" : "the head barista"} or an admin can log ${department} waste.` });
-    return;
-  }
+  const deptErr = departmentProblem(req.user?.role, department);
+  if (deptErr) { res.status(403).json({ error: deptErr }); return; }
 
   let computedWasteValue = wasteValue != null ? parseFloat(String(wasteValue)) : 0;
 
@@ -95,10 +93,8 @@ router.delete("/waste/:id", authenticate, requireAdmin, async (req: AuthRequest,
   const [existing] = await db.select().from(wasteLogsTable).where(eq(wasteLogsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Waste log not found" }); return; }
   if (!(await lockGuard(res, nepalDay(new Date(existing.createdAt)), "This waste entry"))) return;
-  if (!canWriteDepartment(req.user?.role, existing.department)) {
-    res.status(403).json({ error: `Only ${existing.department === "kitchen" ? "the head chef" : "the head barista"} or an admin can delete this entry.` });
-    return;
-  }
+  const deptErr = departmentProblem(req.user?.role, existing.department);
+  if (deptErr) { res.status(403).json({ error: deptErr }); return; }
   if (existing.orderId != null) {
     res.status(400).json({ error: `This entry was created automatically by order #${existing.orderId}. Cancel that order to reverse it.` });
     return;

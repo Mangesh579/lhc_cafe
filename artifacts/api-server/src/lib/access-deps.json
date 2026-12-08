@@ -222,6 +222,24 @@
    ]
   }
  ],
+ "inventory": [
+  {
+   "page": "/inventory",
+   "needs": [
+    "inventory_items"
+   ],
+   "level": "edit",
+   "routes": [
+    "PATCH /equipment/:id",
+    "PATCH /inventory/:id",
+    "POST /equipment",
+    "POST /inventory",
+    "POST /inventory/:id/adjust",
+    "POST /waste",
+    "PUT /inventory/:id/components"
+   ]
+  }
+ ],
  "loyalty": [
   {
    "page": "/loyalty",

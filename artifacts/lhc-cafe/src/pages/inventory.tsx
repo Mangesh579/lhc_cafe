@@ -21,6 +21,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Edit2, Trash2, AlertCircle, RefreshCw, PackageX, Wrench, ClipboardList, Search, X, Layers, ShoppingCart } from "lucide-react";
 import { format } from "date-fns";
 import { useAuth } from "@/contexts/auth";
+import { useAccess } from "@/lib/access";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { DIRECT_CATEGORIES, PAYMENT_METHODS, uploadReceipt } from "@/lib/expenseApi";
 import * as XLSX from "xlsx";
@@ -501,8 +502,11 @@ function ComponentsDialog({ item, inventory, open, onClose, onSaved, canEdit }: 
 export default function Inventory() {
   const { user } = useAuth();
   const role = user?.role as string | undefined;
-  const canWriteKitchen = role === "admin" || role === "supervisor" || role === "head_chef";
-  const canWriteDrink = role === "admin" || role === "supervisor" || role === "head_barista";
+  // owner, 2026-12-08: adding and editing follows the grid (Ingredients, waste and equipment: add and edit); the head chef
+  // stays on kitchen stock and the head barista on drinks
+  const canEditItems = useAccess().can("inventory_items", "edit");
+  const canWriteKitchen = canEditItems && role !== "head_barista";
+  const canWriteDrink = canEditItems && role !== "head_chef";
 
   const { data: inventory = [], isLoading, refetch } = useListInventory();
   const { data: allMenuItems = [] } = useListMenuItems();
@@ -850,7 +854,7 @@ export default function Inventory() {
   });
 
   const noWritePermissionMsg = (dept: Dept) =>
-    dept === "kitchen" ? "Only the head chef, a supervisor or an admin can make changes here" : "Only the head barista, a supervisor or an admin can make changes here";
+    !canEditItems ? "Ask the admin for \"Ingredients, waste and equipment: add and edit\" (Users > Page access)" : dept === "kitchen" ? "The head barista works on drinks stock only" : "The head chef works on kitchen stock only";
 
   return (
     <div className="p-4 md:p-6 max-w-6xl mx-auto space-y-5">

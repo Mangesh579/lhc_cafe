@@ -291,7 +291,7 @@ Step 5 decisions (owner, 2026-11-28, docs/specs/step5-vat-tds.md section 11; VAT
 - **Page access (owner, 2026-12-02; plan approved with the recommended answers):**
   - the admin sets per role which areas can be viewed and edited (Users > Page access); the server enforces it on every route (lib/access.ts maps every route; authenticate checks); the menu and page guards follow /auth/me;
   - the defaults are exactly the old access (accessMatrix.test.ts and its baseline); then the routes open to every café role went under their page (the accountant lost 17 routes no screen of theirs used);
-  - fixed in code, never in the grid: salaries and payroll, voids and reversals, credit notes, both VAT switches, month close and reopen, the Users page, reprints, cost and profit, admin-only deletes and approvals, the hotel overrides, kitchen and drinks stock, reception and housekeeping confined;
+  - fixed in code, never in the grid: salaries and payroll, voids and reversals, credit notes, both VAT switches, month close and reopen, the Users page, reprints, cost and profit, admin-only deletes and approvals, the hotel overrides, the head chef on kitchen stock and the head barista on drinks, reception and housekeeping confined;
   - every change goes to audit_log; refused attempts to the server log only; a change applies on the next request (10 s cache, cleared on save);
   - a new API route must be added to lib/access.ts (a test fails otherwise);
   - bundles (owner, 2026-12-02; docs/research/access-bundles.md): roles get bundles of area access; a role has the highest level any bundle gives; built-in "(standard)" bundles follow the code (copy to change); versions, preview, audit, separation-of-duty warnings, at most 10 per role; suggestions come from src/lib/access-deps.json (regenerate with ACCESS_DEPS_WRITE=1 after changing a page's calls);
@@ -299,6 +299,7 @@ Step 5 decisions (owner, 2026-11-28, docs/specs/step5-vat-tds.md section 11; VAT
   - a read another page's screens need just to show themselves (a supplier list on Inventory, the TDS types on Expenses, the month list on Reports) lists that page's area too (least privilege, owner 2026-12-03); a feature of another page is a suggestion and its buttons hide without access;
   - ready-made job bundles (migration 037: Cashier, Kitchen and stock, Hotel front desk, Hotel manager, Bookkeeping, Owner view) are ordinary editable bundles, given to no role;
   - the loyalty email stays required (owner, 2026-12-02);
+  - adding and editing ingredients, waste and equipment follows the grid (owner, 2026-12-08): its own edit-only area "Ingredients, waste and equipment: add and edit" (inventory_items; default the supervisor, head chef and head barista, as before); "Inventory" edit is for counts and stock requests; the head chef stays on kitchen stock and the head barista on drinks; removing stays the admin's; a role on a custom bundle needs the new box ticked;
   - later: per-user exceptions (with a reason and an expiry), then custom roles.
 - **IRD registration pack (owner, 2026-12-02):**
   - documents in English; the signature and stamp are added by hand on every printed page;
