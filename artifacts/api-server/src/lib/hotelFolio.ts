@@ -113,7 +113,7 @@ export async function lockRes(tx: any, id: number) {
 }
 
 // Every invoice line of a reservation with what is left of it after credit notes
-async function invoiceLinesOf(ex: any, reservationId: number) {
+export async function invoiceLinesOf(ex: any, reservationId: number) {
   const rows = await ex.select({ l: hotelInvoiceLinesTable, invoiceNo: hotelInvoicesTable.invoiceNo, credited: sql<string>`COALESCE((SELECT SUM(c.amount) FROM hotel_credit_note_lines c WHERE c.invoice_line_id = hotel_invoice_lines.id), 0)` })
     .from(hotelInvoiceLinesTable).innerJoin(hotelInvoicesTable, eq(hotelInvoicesTable.id, hotelInvoiceLinesTable.invoiceId))
     .where(eq(hotelInvoicesTable.reservationId, reservationId)).orderBy(asc(hotelInvoiceLinesTable.id));
@@ -222,19 +222,18 @@ export async function folioOf(ex: any, reservationId: number, opts: { nightsBefo
 export const heldOf = (receivedNet: number, platform: number, invoicedOpen: number) => r2(Math.max(0, receivedNet - Math.max(0, invoicedOpen - platform)));
 
 // ── check-out (spec 6.3): every night slept and every charge is invoiced, and the guest owes nothing ──
-export async function checkoutProblem(tx: any, reservationId: number, today: string, role: string, reason: string | null): Promise<{ error: string | null; unpaid: number }> {
+// Owner, 2026-12-08: no one, the admin included, checks out with a balance. The desk takes the payment, or the admin records
+// who owes it (POST /hotel/reservations/:id/owed-by): that on_account line counts as paid here, like an OTA's share.
+export async function checkoutProblem(tx: any, reservationId: number, today: string): Promise<string | null> {
   const late = await invoicedNights(tx, reservationId, today);
-  if (late.length) return { error: `The night${late.length === 1 ? "" : "s"} ${late.join(", ")} ${late.length === 1 ? "is" : "are"} invoiced but the guest leaves today. Ask the accountant or the admin for a credit note first.`, unpaid: 0 };
+  if (late.length) return `The night${late.length === 1 ? "" : "s"} ${late.join(", ")} ${late.length === 1 ? "is" : "are"} invoiced but the guest leaves today. Ask the accountant or the admin for a credit note first.`;
   const f = await folioOf(tx, reservationId, { nightsBefore: today, today });
-  if (!f.billable) return { error: null, unpaid: 0 };
-  if (f.unpriced) return { error: `${f.unpriced} night${f.unpriced === 1 ? " has" : "s have"} no rate. Set the rate, then issue the invoice before check-out.`, unpaid: 0 };
-  if (f.pendingCount) return { error: `Issue the invoice before check-out: ${f.pendingCount} night${f.pendingCount === 1 ? "" : "s"} or charge${f.pendingCount === 1 ? " is" : "s are"} not invoiced yet.`, unpaid: 0 };
-  if (f.due < -0.005) return { error: `The guest has paid Rs. ${fmt(-f.due)} more than the invoices. Refund it (the admin or a supervisor) before check-out.`, unpaid: 0 };
-  if (f.due > 0.005) {
-    if (role !== "admin") return { error: `The guest owes Rs. ${fmt(f.due)} on the invoice. Take the payment before check-out.`, unpaid: f.due };
-    if (!reason) return { error: `The guest owes Rs. ${fmt(f.due)}. Give a reason to check out with the balance unpaid.`, unpaid: f.due };
-  }
-  return { error: null, unpaid: Math.max(0, f.due) };
+  if (!f.billable) return null;
+  if (f.unpriced) return `${f.unpriced} night${f.unpriced === 1 ? " has" : "s have"} no rate. Set the rate, then issue the invoice before check-out.`;
+  if (f.pendingCount) return `Issue the invoice before check-out: ${f.pendingCount} night${f.pendingCount === 1 ? "" : "s"} or charge${f.pendingCount === 1 ? " is" : "s are"} not invoiced yet.`;
+  if (f.due < -0.005) return `The guest has paid Rs. ${fmt(-f.due)} more than the invoices. Refund it (the admin or a supervisor) before check-out.`;
+  if (f.due > 0.005) return `The guest owes Rs. ${fmt(f.due)} on the invoice. Take the payment, or record who owes it (the admin), before check-out.`;
+  return null;
 }
 export const fmt = (n: number) => r2(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 

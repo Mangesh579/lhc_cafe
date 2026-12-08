@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useAccess } from "@/lib/access";
-import { PayBadge, LeaveBalanceDialog } from "@/components/hotel/PlatformMoney";
+import { PayBadge, BalanceDueDialog, BALANCE_DUE } from "@/components/hotel/PlatformMoney";
 import { bsDay, dayCount } from "@/lib/bsDate";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
@@ -57,7 +57,7 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
   const [form, setForm] = useState<any>({});
   const [credit, setCredit] = useState<any>(null); // the invoice being credited, with its lines
   const [busy, setBusy] = useState(false);
-  const [leave, setLeave] = useState<string | null>(null); // the admin checks out with a balance: who pays it, and when
+  const [leave, setLeave] = useState<string | null>(null); // a balance due at check-out: pay it, or the admin records who owes it
   const { can } = useAccess(); // page access: the grid's areas; discounts, credit notes, voids and reprints stay fixed rules
   const money = can("hotel_money", "edit");
   const adjust = ["admin", "supervisor", "accountant"].includes(role);
@@ -86,8 +86,8 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
   const close = async (body: Record<string, unknown>) => {
     try { await call(`/stays/${f.stayId}/close`, "POST", body); toast({ title: "Checked out" }); setLeave(null); await load(); onChanged(); }
     catch (e: any) {
-      // migration 044: the admin may leave the balance; it becomes an open receivable from a named payer
-      if (role === "admin" && !body.reason && /balance unpaid/.test(e.error ?? "")) { setLeave(e.error); return; }
+      // owner, 2026-12-08: no one checks out with a balance; pay it, or the admin records who owes it
+      if (BALANCE_DUE.test(e.error ?? "")) { setLeave(e.error); return; }
       if (role === "admin" && !body.reason && /Give a reason/.test(e.error ?? "")) { const why = window.prompt(`${e.error}\n\nReason:`); if (why?.trim()) return close({ ...body, reason: why.trim() }); return; }
       toast({ title: "Not checked out", description: e.error, variant: "destructive" });
     }
@@ -235,7 +235,8 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
             </div>}
           </Block>
         </div>
-        {leave && <LeaveBalanceDialog guestName={f.guestName} channelKind={f.channelKind} message={leave} onCancel={() => setLeave(null)} onConfirm={b => close(b)} />}
+        {leave && <BalanceDueDialog reservationId={f.reservationId} message={leave} isAdmin={role === "admin"} onCancel={() => setLeave(null)} onRecorded={() => close({})}
+          onPay={() => { setLeave(null); setForm({ kind: "payment", mode: "cash", bank: "", amount: String(Math.max(0, f.due)), reference: "" }); setMode("pay"); }} />}
         <DialogFooter className="flex-wrap gap-2 sm:justify-between">
           <div className="flex flex-wrap gap-1.5">
             {money && <Button size="sm" variant="outline" onClick={() => openPdf(`/hotel/reservations/${id}/statement`, {}).catch((e: any) => toast({ title: "Not printed", description: e.error, variant: "destructive" }))}>Guest statement</Button>}

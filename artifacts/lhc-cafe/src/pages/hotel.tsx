@@ -81,7 +81,8 @@ export default function Hotel() {
         {can("hotel_desk", "edit") && <Button onClick={() => setNewRes({})}>New booking</Button>}
       </div>
       <Tabs value={tab} onValueChange={setTab}>
-        {tabs.length > 1 && <div className="overflow-x-auto -mx-1 px-1"><TabsList className="w-max">{tabs.map(t => <TabsTrigger key={t} value={t}>{LABEL[t]}</TabsTrigger>)}</TabsList></div>}
+        {/* owner, 2026-12-08: every tab visible; they wrap onto more rows instead of scrolling */}
+        {tabs.length > 1 && <TabsList className="h-auto w-full flex-wrap justify-start gap-1 overflow-visible">{tabs.map(t => <TabsTrigger key={t} value={t}>{LABEL[t]}</TabsTrigger>)}</TabsList>}
         <TabsContent value="today">{tab === "today" && <TodayTab key={bump} role={role} onOpen={setOpenRes} onChanged={changed} />}</TabsContent>
         <TabsContent value="rooms">{tab === "rooms" && <Stays key={bump} only="rooms" />}</TabsContent>
         <TabsContent value="calendar">{tab === "calendar" && <CalendarTab key={bump} canBook={can("hotel_desk", "edit")} onOpen={setOpenRes} onNew={(tableId, arrival) => setNewRes({ tableId, arrival })} />}</TabsContent>

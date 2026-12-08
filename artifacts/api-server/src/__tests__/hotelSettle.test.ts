@@ -46,7 +46,9 @@ async function stay(name: string, roomNo: string, channelId: number, rate: numbe
   expect(b.status, JSON.stringify(b.body)).toBe(201);
   const id = b.body.id as number;
   expect((await api("rec", "POST", `/hotel/reservations/${id}/invoice`, {})).status).toBe(200);
-  if (pay) { const p = await api("rec", "POST", `/hotel/reservations/${id}/payments`, { kind: "payment", ...pay }); expect(p.status, JSON.stringify(p.body)).toBe(201); }
+  if (pay?.mode === "ota_collect") { // owner, 2026-12-08: the OTA's share is recorded by the invoice itself, owed by the channel
+    expect(await q(`SELECT amount::float AS amount, payer_kind, channel_id FROM hotel_payments WHERE reservation_id = ${id} AND mode = 'ota_collect' AND status = 'active'`)).toEqual([{ amount: pay.amount, payer_kind: "ota", channel_id: channelId }]);
+  } else if (pay) { const p = await api("rec", "POST", `/hotel/reservations/${id}/payments`, { kind: "payment", ...pay }); expect(p.status, JSON.stringify(p.body)).toBe(201); }
   const ci = await api("rec", "POST", `/hotel/reservations/${id}/check-in`, { idType: "citizenship", idNo: "CZ-1" });
   expect(ci.status, JSON.stringify(ci.body)).toBe(200);
   res[name] = id; ids[`stay_${name}`] = ci.body.stayId;
@@ -84,7 +86,7 @@ beforeAll(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   ctx = await freshDb();
   await ctx.client.exec(mig("019_hotel_guests.sql"));
-  for (const [i, n] of ["101", "102", "103", "104", "105", "106", "107", "108"].entries())
+  for (const [i, n] of ["101", "102", "103", "104", "105", "106", "107", "108", "109", "110", "111", "112"].entries())
     [{ id: room[n] }] = await ctx.db.insert(cafeTablesTable).values({ tableNumber: 100 + i, name: n, token: `t${n}`, isRoom: true }).returning();
   for (const f of ["032_hotel_reservations.sql", "033_ird_pack.sql", "034_hotel_folio.sql", "044_hotel_platform_settlements.sql", "045_hotel_usd_numbers_bundles.sql"]) await ctx.client.exec(mig(f));
   holder.db = ctx.db;
@@ -264,17 +266,28 @@ describe("void", () => {
   });
 });
 
-describe("check-out with a balance (admin override)", () => {
-  it("needs the payer, the due day and a reason, and becomes an open receivable", async () => {
+describe("check-out with a balance: paid, or recorded as owed by a named payer (owner, 2026-12-08)", () => {
+  it("no one checks out with a balance; the admin records who owes it, then check-out passes and the line is in Receivables", async () => {
     await at("2026-11-30T05:00:00Z");
-    const sid = ids.stay_E;
-    expect((await api("sup", "POST", `/stays/${sid}/close`, { reason: "left" })).status).toBe(400);
-    expect((await api("admin", "POST", `/stays/${sid}/close`, {})).body.error).toMatch(/reason/);
-    expect((await api("admin", "POST", `/stays/${sid}/close`, { reason: "Company pays the balance" })).body.error).toMatch(/Choose who will pay/);
-    expect((await api("admin", "POST", `/stays/${sid}/close`, { reason: "Company pays", payerKind: "company", payerName: "Himal Treks" })).body.error).toMatch(/due/);
-    expect((await api("admin", "POST", `/stays/${sid}/close`, { reason: "Company pays", payerKind: "ota", dueDay: "2026-12-15" })).body.error).toMatch(/not made through an OTA/);
-    const ok = await api("admin", "POST", `/stays/${sid}/close`, { reason: "Company pays the balance", payerKind: "company", payerName: "Himal Treks", dueDay: "2026-12-05" });
+    const sid = ids.stay_E, owe = (who: string, b: any) => api(who, "POST", `/hotel/reservations/${res.E}/owed-by`, b);
+    const good = { payerKind: "company", payerName: "Himal Treks", dueDay: "2026-12-05", reason: "Company pays the balance" };
+    expect((await api("rec", "POST", `/stays/${sid}/close`, {})).body.error).toMatch(/owes Rs\. 2,000\.00/); // the receptionist is blocked
+    // the admin is blocked too: a reason, or the old payer fields on the check-out itself, no longer leave a balance
+    expect((await api("admin", "POST", `/stays/${sid}/close`, { reason: "Company pays the balance" })).body.error).toMatch(/owes Rs\. 2,000\.00/);
+    expect((await api("admin", "POST", `/stays/${sid}/close`, { ...good })).body.error).toMatch(/owes Rs\. 2,000\.00/);
+    expect((await owe("rec", good)).status).toBe(403);
+    expect((await owe("admin", { ...good, payerName: "  " })).body.error).toMatch(/Enter the name/); // an empty payer name is refused
+    expect((await owe("admin", { ...good, payerKind: "guest" })).body.error).toMatch(/a company, an agency or other/);
+    expect((await owe("admin", { ...good, dueDay: "" })).body.error).toMatch(/day the balance is due/);
+    expect((await owe("admin", { ...good, reason: " " })).body.error).toMatch(/reason/);
+    expect((await api("admin", "POST", `/stays/${sid}/close`, {})).status).toBe(400); // nothing recorded by the refusals
+    const o = await owe("admin", good);
+    expect(o.status, JSON.stringify(o.body)).toBe(201);
+    expect(o.body).toMatchObject({ mode: "on_account", payerKind: "company", payerName: "Himal Treks", dueDay: "2026-12-05", amount: 2000, channelId: null });
+    expect((await owe("admin", good)).body.error).toMatch(/Nothing is owed/);
+    const ok = await api("rec", "POST", `/stays/${sid}/close`, {});
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect((await owe("admin", good)).body.error).toMatch(/before check-out/);
     await at("2026-12-10T03:00:00Z");
     const r = await reconcile();
     expect(r.owed["himal treks"]).toBe(2000);
@@ -379,5 +392,93 @@ describe("slice 0: numbers and vouchers", () => {
   });
   it("a commission typed by hand stays the admin's and the accountant's, whoever edits the area", async () => {
     expect((await api("sup", "POST", "/hotel/commissions", { reservationId: res.D, amount: 100, overrideReason: "x" })).status).toBe(403);
+  });
+});
+
+// Owner, 2026-12-08: when the OTA collects, its share (the invoiced nights) is owed by it from the invoice on and never blocks
+// check-out; only what the guest owes beyond it does. Who collects can change under rules that never show both as collecting.
+describe("the OTA collects: its share at check-out, and changing who collects", () => {
+  const book = async (roomNo: string, channelId: number, rate: number, arrival = "2026-12-20", departure = "2026-12-21") => {
+    const b = await api("admin", "POST", "/hotel/reservations", { tableId: room[roomNo], guestName: `Guest ${roomNo}`, arrival, departure, adults: 1, rate, channelId, bookingRef: `X-${roomNo}` });
+    expect(b.status, JSON.stringify(b.body)).toBe(201);
+    return b.body.id as number;
+  };
+  const checkIn = async (id: number) => { const c = await api("rec", "POST", `/hotel/reservations/${id}/check-in`, { idType: "citizenship", idNo: "CZ-1" }); expect(c.status, JSON.stringify(c.body)).toBe(200); return c.body.stayId as number; };
+  const folio = async (id: number) => (await api("rec", "GET", `/hotel/reservations/${id}/folio`)).body;
+  const patch = (who: string, id: number, b: any) => api(who, "PATCH", `/hotel/reservations/${id}`, b);
+  const otaLine = async (id: number) => (await api("acct", "GET", "/hotel/platform-receivables")).body.groups.find((g: any) => g.payerName === "OTA Test")?.lines.find((l: any) => l.reservationId === id);
+  let plain = 0, extras = 0, plainStay = 0, extrasStay = 0;
+
+  it("no extras: the invoice records the OTA's share, the receptionist checks out, and Receivables shows it under the OTA", async () => {
+    await at("2026-12-20T03:00:00Z");
+    plain = await book("109", ch.ota, 5000);
+    expect((await api("rec", "POST", `/hotel/reservations/${plain}/invoice`, {})).status).toBe(200);
+    expect(await folio(plain)).toMatchObject({ invoiced: 5000, platformOwes: 5000, received: 0, due: 0 });
+    plainStay = await checkIn(plain);
+    extras = await book("110", ch.ota, 4000);
+    extrasStay = await checkIn(extras);
+    expect((await api("rec", "POST", `/hotel/reservations/${extras}/folio-lines`, { description: "Airport pickup", unitAmount: 1200, quantity: 1 })).status).toBe(201);
+    await at("2026-12-21T03:00:00Z");
+    const c = await api("rec", "POST", `/stays/${plainStay}/close`, {});
+    expect(c.status, JSON.stringify(c.body)).toBe(200);
+    expect(await otaLine(plain)).toMatchObject({ owed: 5000, payerKind: "ota", onAccount: false });
+  });
+  it("with extras: only what the guest owes beyond the OTA's share blocks check-out", async () => {
+    const inv = await api("rec", "POST", `/hotel/reservations/${extras}/invoice`, {});
+    expect(inv.body.total).toBe(5200);
+    expect(await folio(extras)).toMatchObject({ invoiced: 5200, platformOwes: 4000, due: 1200 });
+    const c = await api("rec", "POST", `/stays/${extrasStay}/close`, {});
+    expect(c.status).toBe(400);
+    expect(c.body.error).toMatch(/owes Rs\. 1,200\.00/);
+    expect((await api("rec", "POST", `/hotel/reservations/${extras}/payments`, { kind: "payment", mode: "cash", amount: 1200 })).status).toBe(201);
+    expect((await api("rec", "POST", `/stays/${extrasStay}/close`, {})).status).toBe(200);
+    expect(await otaLine(extras)).toMatchObject({ owed: 4000 });
+  });
+  it("a hotel-collects booking takes no OTA collect line by hand", async () => {
+    const id = await book("111", ch.hc, 3000, "2026-12-22", "2026-12-23");
+    expect((await api("rec", "POST", `/hotel/reservations/${id}/payments`, { kind: "deposit", mode: "ota_collect", amount: 1000 })).body.error).toMatch(/hotel collects/);
+  });
+  it("confirmed, the guest has paid Sulimha: switching to the OTA collects is refused (the hotel collected)", async () => {
+    const id = await book("112", ch.hc, 3000, "2026-12-22", "2026-12-23");
+    expect((await api("rec", "POST", `/hotel/reservations/${id}/payments`, { kind: "deposit", mode: "cash", amount: 1000 })).status).toBe(201);
+    const p = await patch("rec", id, { collectModel: "ota_collects" });
+    expect(p.status).toBe(409);
+    expect(p.body.error).toMatch(/paid Sulimha Rs\. 1,000\.00/);
+    expect((await q(`SELECT collect_model FROM hotel_reservations WHERE id = ${id}`))[0].collect_model).toBe("hotel_collects");
+  });
+  it("checked in and invoiced: to the hotel collects voids the OTA's line; back to the OTA records it again", async () => {
+    await at("2026-12-21T05:00:00Z");
+    const b = await api("admin", "POST", "/hotel/reservations", { tableId: room["111"], guestName: "Guest X", arrival: "2026-12-21", departure: "2026-12-22", adults: 1, rate: 2000, channelId: ch.ota });
+    const id = b.body.id as number;
+    await checkIn(id);
+    await api("rec", "POST", `/hotel/reservations/${id}/invoice`, {});
+    expect(await folio(id)).toMatchObject({ platformOwes: 2000, due: 0 });
+    expect((await patch("rec", id, { collectModel: "hotel_collects" })).status).toBe(200);
+    expect(await folio(id)).toMatchObject({ collectModel: "hotel_collects", platformOwes: 0, received: 0, due: 2000 });
+    expect((await q(`SELECT detail FROM hotel_reservation_events WHERE reservation_id = ${id} AND event = 'collect_model_changed'`))[0].detail).toMatchObject({ from: "ota_collects", to: "hotel_collects" });
+    expect((await patch("rec", id, { collectModel: "ota_collects" })).status).toBe(200);
+    expect(await folio(id)).toMatchObject({ collectModel: "ota_collects", platformOwes: 2000, received: 0, due: 0 });
+  });
+  it("only an OTA or agency booking can be collected by the OTA: refused on a direct booking, at booking and on a change", async () => {
+    const make = await api("admin", "POST", "/hotel/reservations", { tableId: room["112"], guestName: "Guest D2", arrival: "2026-12-24", departure: "2026-12-25", adults: 1, rate: 2000, channelId: ch.direct, collectModel: "ota_collects" });
+    expect(make.status).toBe(400);
+    expect(make.body.error).toMatch(/Only a booking made through an OTA or an agency/);
+    const id = await book("112", ch.direct, 2000, "2026-12-24", "2026-12-25");
+    const p = await patch("rec", id, { collectModel: "ota_collects" });
+    expect(p.status).toBe(400);
+    expect(p.body.error).toMatch(/Only a booking made through an OTA or an agency/);
+    expect((await q(`SELECT collect_model FROM hotel_reservations WHERE id = ${id}`))[0].collect_model).toBe("hotel_collects");
+  });
+  it("checked out: the admin only, with a reason, and never once a settlement or a commission is recorded", async () => {
+    expect((await patch("rec", plain, { collectModel: "hotel_collects" })).status).toBe(403);
+    expect((await patch("admin", plain, { collectModel: "hotel_collects" })).body.error).toMatch(/reason/);
+    expect((await patch("admin", res.A, { collectModel: "hotel_collects", reason: "Booked as pay at hotel" })).body.error).toMatch(/settlement is already recorded/);
+    expect((await patch("admin", res.H, { collectModel: "ota_collects", reason: "The OTA took the money" })).body.error).toMatch(/commission line is already recorded/);
+    const ok = await patch("admin", plain, { collectModel: "hotel_collects", reason: "The guest was to pay at the hotel" });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect(await folio(plain)).toMatchObject({ collectModel: "hotel_collects", platformOwes: 0, due: 5000 });
+    expect(await otaLine(plain)).toBeUndefined();
+    expect(await q(`SELECT amount::float AS amount, mode FROM hotel_commissions WHERE reservation_id = ${plain} AND status <> 'void'`)).toEqual([{ amount: 750, mode: "full_pay_bill_later" }]);
+    await reconcile();
   });
 });

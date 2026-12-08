@@ -19,7 +19,7 @@ import { hotelReservationsTable, hotelRoomsTable, hotelRoomTypesTable } from "@w
 import { HotelError, uniqueViolation, addDays, setRoomStatus, roomRow, channelByCode, releaseNights, setDeparture, resEvent } from "../lib/hotel";
 import { saveReservation, readyOrOverride } from "./hotel";
 import { readGuestId, idProblem, checkoutProblem, folioOf } from "../lib/hotelFolio";
-import { onAccountAtCheckout, commissionAtCheckout } from "../lib/hotelSettle";
+import { commissionAtCheckout } from "../lib/hotelSettle";
 import { openBillableRequests, openRequestsProblem } from "../lib/hotelService";
 import { audit } from "../lib/audit";
 
@@ -342,7 +342,6 @@ router.post("/stays/:id/close", authenticate, async (req: AuthRequest, res: Resp
       const locked = await tx.execute(sql`SELECT status FROM room_stays WHERE id = ${id} FOR UPDATE`);
       if (((locked as any).rows ?? locked)[0]?.status !== "open") throw new StayError(400, "That stay is not open.");
       // step 10 H2a: every night slept and every charge is on a Sulimha invoice, and the guest owes nothing on it
-      let folioUnpaid = 0;
       if (stay.reservationId) {
         // a hotel charge or room service still "requested" stops the check-out; the admin may override with a reason (audited)
         const open = await openBillableRequests(tx, stay.reservationId);
@@ -352,11 +351,9 @@ router.post("/stays/:id/close", authenticate, async (req: AuthRequest, res: Resp
           await resEvent(tx, stay.reservationId, "checkout_with_open_requests", { requests: open.rows.map((r: any) => r.id), reason }, user);
           overrideNote = { requests: open.text, reason: reason! };
         }
-        const fp = await checkoutProblem(tx, stay.reservationId, nepalDay(new Date()), roleOf(req), reason);
-        if (fp.error) throw new StayError(400, fp.error);
-        folioUnpaid = fp.unpaid;
-        // migration 044 (owner, 2026-12-06): the balance the admin leaves becomes an open receivable from a named payer
-        if (folioUnpaid > 0.005) await onAccountAtCheckout(tx, stay.reservationId, folioUnpaid, req.body ?? {}, reason!, user, nepalDay(new Date()));
+        // owner, 2026-12-08: no one checks out with a balance; it is paid, or recorded as owed by a named payer first
+        const fp = await checkoutProblem(tx, stay.reservationId, nepalDay(new Date()));
+        if (fp) throw new StayError(400, fp);
       }
       const extras = await tx.select({ id: ordersTable.id }).from(ordersTable)
         .where(and(eq(ordersTable.roomStayId, id), eq(ordersTable.stayCharge, "extra"), eq(ordersTable.loyaltyCustomerId, stay.customerId), eq(ordersTable.paymentStatus, "paid")));
@@ -375,7 +372,7 @@ router.post("/stays/:id/close", authenticate, async (req: AuthRequest, res: Resp
         }
       }
       await tx.update(roomStaysTable).set({ status: "checked_out", closedAt: new Date(), closedBy: user, closeReason: reason }).where(eq(roomStaysTable.id, id));
-      await stayEvent(tx, id, "closed", { reason, movedToSulimha: out, ...(folioUnpaid ? { folioUnpaid } : {}) }, user);
+      await stayEvent(tx, id, "closed", { reason, movedToSulimha: out }, user);
       // step 10 H1: the reservation is checked out, tonight onwards is free again, and the room is Dirty (never Ready by itself)
       const today = nepalDay(new Date());
       if (stay.reservationId) {

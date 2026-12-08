@@ -11,7 +11,7 @@ import { nepalDay } from "../lib/ledgerData";
 import { nextVoucherNumber } from "../lib/fiscal";
 import { HotelError, uniqueViolation, resEvent } from "../lib/hotel";
 import { folioOf, issueInvoice, invoiceView, prefetchInvoiceRate, createCreditNote, logPrint, lockRes, sulimha, r2, fmt, PLATFORM_MODES } from "../lib/hotelFolio";
-import { owedLines, paymentState, refuseVoidOfSettled } from "../lib/hotelSettle";
+import { owedLines, paymentState, refuseVoidOfSettled, recordOwedBy, syncOtaShare } from "../lib/hotelSettle";
 import { invoicePdf, creditNotePdf, receiptPdf, statementPdf, type InvoicePay } from "../lib/hotelDocs";
 
 const router = Router();
@@ -128,6 +128,8 @@ router.post("/hotel/reservations/:id/payments", authenticate, async (req: AuthRe
       const [ch] = await tx.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, r.channelId));
       const want = mode === "ota_collect" ? "ota" : "agency";
       if (ch?.kind !== want) throw new HotelError(400, mode === "ota_collect" ? "OTA collect is only for a booking made through an OTA." : "Agency credit is only for a booking made through an agency.");
+      // owner, 2026-12-08: never both the OTA and the hotel collecting; change who collects on the booking first
+      if (r.collectModel !== "ota_collects") throw new HotelError(400, `On this booking the hotel collects. Change "Who collects" to the ${want === "ota" ? "OTA" : "agency"} first.`);
       channelId = ch.id;
     }
     const amount = money(b.amount);
@@ -144,6 +146,12 @@ router.post("/hotel/reservations/:id/payments", authenticate, async (req: AuthRe
     await resEvent(tx, r.id, kind, { amount, mode, ...(bank ? { bank } : {}), ...(receiptNo ? { receiptNo } : {}) }, userOf(req));
     return { ...p, amount };
   }), 201);
+});
+
+// Owner, 2026-12-08: the balance due at check-out recorded as owed by a company, agency or other payer (the admin)
+router.post("/hotel/reservations/:id/owed-by", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, ["admin"], "Only the admin can record who owes the balance.")) return;
+  await run(res, async () => db.transaction(async (tx) => recordOwedBy(tx, idOf(req.params.id), req.body ?? {}, userOf(req), today())), 201);
 });
 
 // ── money out: a refund (any booking with money left over), or a deposit kept on a cancelled booking or a no-show ──
@@ -219,6 +227,7 @@ router.post("/hotel/reservations/:id/invoice", authenticate, async (req: AuthReq
       const invId = await issueInvoice(tx, idOf(req.params.id), req.body ?? {}, userOf(req), today());
       const [inv] = await tx.select().from(hotelInvoicesTable).where(eq(hotelInvoicesTable.id, invId));
       await resEvent(tx, inv.reservationId, "invoiced", { invoiceNo: inv.invoiceNo, total: Number(inv.total) }, userOf(req));
+      await syncOtaShare(tx, inv.reservationId, userOf(req), today()); // the OTA collects: its share of these nights is owed by it
       return invId;
     });
     return invoiceView(db, id);
@@ -235,6 +244,7 @@ router.post("/hotel/invoices/:id/credit-notes", authenticate, async (req: AuthRe
     const note = await createCreditNote(tx, idOf(req.params.id), req.body ?? {}, userOf(req), today());
     const [inv] = await tx.select().from(hotelInvoicesTable).where(eq(hotelInvoicesTable.id, note.invoiceId));
     await resEvent(tx, inv.reservationId, "credit_note", { noteNo: note.noteNo, invoiceNo: inv.invoiceNo, total: Number(note.total), reason: note.reason }, userOf(req));
+    await syncOtaShare(tx, inv.reservationId, userOf(req), today(), true); // a credited night lowers the OTA's share
     return { ...note, net: Number(note.net), vat: Number(note.vat), total: Number(note.total) };
   }), 201);
 });
