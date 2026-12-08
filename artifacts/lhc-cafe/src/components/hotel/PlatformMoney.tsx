@@ -1,6 +1,6 @@
 // Hotel: paying later, platform settlements and commissions (owner, 2026-12-06; migration 044). Hotel > Receivables (what
 // each platform or payer still owes, one line per booking, Record settlement), Hotel > Commissions (by month and platform,
-// due on the 15th of the next month, Mark paid), the payment state badge, and the dialog for a balance left at check-out.
+// due on the 15th of the next month, Mark paid), the payment state badge, and the dialog for a balance due at check-out.
 // The server enforces every rule; buttons only follow the grid (area hotel_platform) and the fixed void rule.
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -73,28 +73,41 @@ export function usePayStates(ids: (number | null | undefined)[]) {
   return states;
 }
 
-// ── a balance left at check-out (the admin): who pays, by when, and why ──
-export function LeaveBalanceDialog({ guestName, channelKind, message, onCancel, onConfirm }: { guestName: string; channelKind?: string | null; message: string; onCancel: () => void; onConfirm: (b: { reason: string; payerKind: string; payerName: string; dueDay: string }) => void }) {
-  const [f, setF] = useState({ reason: "", payerKind: "guest", payerName: guestName ?? "", dueDay: addDays(nepalToday(), 7) });
-  const kinds = Object.keys(PAYER_KIND).filter(k => (k !== "ota" || channelKind === "ota") && (k !== "agency" || channelKind === "agency"));
-  const named = f.payerKind !== "ota" && f.payerKind !== "agency";
+// ── a balance due at check-out (owner, 2026-12-08): take the payment now, or the admin records who owes it ──
+// No one checks out with a balance. "Record as owed by" makes an open receivable (Hotel > Receivables); then check-out passes.
+export const BALANCE_DUE = /owes Rs\. [\d,.]+ on the invoice/;
+export function BalanceDueDialog({ reservationId, message, isAdmin, onPay, onCancel, onRecorded }: { reservationId: number; message: string; isAdmin: boolean; onPay: () => void; onCancel: () => void; onRecorded: () => void }) {
+  const { toast } = useToast();
+  const [f, setF] = useState({ payerKind: "company", payerName: "", dueDay: addDays(nepalToday(), 7), reason: "" });
+  const [busy, setBusy] = useState(false);
+  const ok = !!f.payerName.trim() && !!f.dueDay && !!f.reason.trim();
+  const record = async () => {
+    setBusy(true);
+    try { await call(`/hotel/reservations/${reservationId}/owed-by`, "POST", { ...f, payerName: f.payerName.trim(), reason: f.reason.trim() }); toast({ title: `Recorded as owed by ${f.payerName.trim()}` }); onRecorded(); }
+    catch (e: any) { toast({ title: "Not recorded", description: e.error, variant: "destructive" }); }
+    finally { setBusy(false); }
+  };
   return (
     <Dialog open onOpenChange={o => !o && onCancel()}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader><DialogTitle>Check out with a balance</DialogTitle></DialogHeader>
-        <div className="space-y-3 text-sm">
+        <DialogHeader><DialogTitle>Balance due at check-out</DialogTitle></DialogHeader>
+        <div className="space-y-4 text-sm">
           <p>{message}</p>
-          <p className="text-xs text-muted-foreground">The balance becomes an open receivable on Hotel &gt; Receivables until the payer's settlement is recorded.</p>
-          <div className="space-y-1"><Label htmlFor="lb-kind">Who pays it</Label>
-            <select id="lb-kind" className={SELECT} value={f.payerKind} onChange={e => setF({ ...f, payerKind: e.target.value, payerName: e.target.value === "guest" ? guestName : f.payerKind === "guest" ? "" : f.payerName })}>{kinds.map(k => <option key={k} value={k}>{PAYER_KIND[k]}</option>)}</select></div>
-          {named && <div className="space-y-1"><Label htmlFor="lb-name">Name of the payer *</Label><Input id="lb-name" value={f.payerName} onChange={e => setF({ ...f, payerName: e.target.value })} /></div>}
-          <div className="space-y-1"><Label htmlFor="lb-due">Due on *</Label><Input id="lb-due" type="date" min={nepalToday()} value={f.dueDay} onChange={e => setF({ ...f, dueDay: e.target.value })} /><p className="text-xs text-muted-foreground">{f.dueDay ? bsDay(f.dueDay) : ""}</p></div>
-          <div className="space-y-1"><Label htmlFor="lb-why">Reason *</Label><Input id="lb-why" value={f.reason} onChange={e => setF({ ...f, reason: e.target.value })} placeholder="e.g. the company pays the balance by transfer" /></div>
+          <Button className="w-full" onClick={onPay}>Take the payment now</Button>
+          <div className="space-y-3 border-t pt-3">
+            <p className="font-medium">Record as owed by</p>
+            {isAdmin ? <>
+              <p className="text-xs text-muted-foreground">The balance becomes an open receivable on Hotel &gt; Receivables until the payer's settlement is recorded. Then the guest can check out.</p>
+              <div className="space-y-1"><Label htmlFor="ob-kind">Payer kind</Label>
+                <select id="ob-kind" className={SELECT} value={f.payerKind} onChange={e => setF({ ...f, payerKind: e.target.value })}>{["company", "agency", "other"].map(k => <option key={k} value={k}>{PAYER_KIND[k]}</option>)}</select></div>
+              <div className="space-y-1"><Label htmlFor="ob-name">Payer name *</Label><Input id="ob-name" value={f.payerName} onChange={e => setF({ ...f, payerName: e.target.value })} /></div>
+              <div className="space-y-1"><Label htmlFor="ob-due">Due on *</Label><Input id="ob-due" type="date" min={nepalToday()} value={f.dueDay} onChange={e => setF({ ...f, dueDay: e.target.value })} /><p className="text-xs text-muted-foreground">{f.dueDay ? bsDay(f.dueDay) : ""}</p></div>
+              <div className="space-y-1"><Label htmlFor="ob-why">Reason *</Label><Input id="ob-why" value={f.reason} onChange={e => setF({ ...f, reason: e.target.value })} placeholder="e.g. the company pays the balance by transfer" /></div>
+              <Button variant="outline" className="w-full" disabled={!ok || busy} onClick={record}>Record and check out</Button>
+            </> : <p className="text-xs text-muted-foreground">Only the admin can record who owes the balance.</p>}
+          </div>
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onCancel}>Cancel</Button>
-          <Button disabled={!f.reason.trim() || !f.dueDay || (named && !f.payerName.trim())} onClick={() => onConfirm({ ...f, reason: f.reason.trim(), payerName: f.payerName.trim() })}>Check out</Button>
-        </DialogFooter>
+        <DialogFooter><Button variant="ghost" onClick={onCancel}>Cancel</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );

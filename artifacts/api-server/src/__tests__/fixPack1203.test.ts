@@ -77,7 +77,8 @@ describe("money held never counts a platform's share", () => {
     const cn = await api("acct", "POST", `/hotel/invoices/${inv.body.id}/credit-notes`, { reason: "Goodwill", lines: [{ lineId: inv.body.lines[0].id, amount: 2000 }] });
     expect(cn.status, JSON.stringify(cn.body)).toBe(201);
     const f = (await api("rec", "GET", `/hotel/reservations/${id}/folio`)).body;
-    expect(f).toMatchObject({ invoiced: 8000, received: 0, platformOwes: 10000, held: 0 });
+    // owner, 2026-12-08: the credit note lowers the OTA's share with it (its line is replaced by one of 8,000): nothing over-paid
+    expect(f).toMatchObject({ invoiced: 8000, received: 0, platformOwes: 8000, due: 0, held: 0 });
     const r = await api("sup", "POST", `/hotel/reservations/${id}/refund`, { amount: 2000, mode: "cash", reason: "overpaid?" });
     expect(r.status).toBe(400);
     expect(r.body.error).toMatch(/Only Rs\. 0\.00 is held/);
@@ -96,10 +97,10 @@ describe("payments by mode: two totals", () => {
   it("Received by Sulimha (receipts less refunds) and Owed by platforms, each mode in its group", async () => {
     const r = await api("acct", "GET", "/reports/hotel-payments?from=2026-12-01&to=2026-12-31");
     expect(r.status).toBe(200);
-    expect(r.body).toMatchObject({ receivedTotal: 2500, platformTotal: 10000 });
+    expect(r.body).toMatchObject({ receivedTotal: 2500, platformTotal: 8000 });
     expect(r.body.byMode).toEqual([
       { mode: "Cash (Sulimha's cash box)", amount: 2500, platform: false },
-      { mode: "OTA collect (owed by the platform): Booking.com (test)", amount: 10000, platform: true }]);
+      { mode: "OTA collect (owed by the platform): Booking.com (test)", amount: 8000, platform: true }]);
     expect(r.body.total).toBeUndefined();
     const x = await fetch(`${base}/reports/export/hotel-payments?from=2026-12-01&to=2026-12-31&format=xlsx`, { headers: { Authorization: `Bearer ${tokens.acct}` } });
     expect(x.status).toBe(200);

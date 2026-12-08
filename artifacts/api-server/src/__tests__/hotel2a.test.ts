@@ -249,9 +249,9 @@ describe("deposits, payments and the platform's share", () => {
     const inv = await api("rec", "POST", `/hotel/reservations/${id}/invoice`, {});
     expect(inv.body).toMatchObject({ buyerName: "Guest 301", channelName: "Booking.com (test)", bookingRef: "BC-778", total: 5000 });
     expect((await api("rec", "POST", `/hotel/reservations/${id}/payments`, { kind: "payment", mode: "agency_credit", amount: 5000 })).status).toBe(400); // an OTA, not an agency
-    const p = await api("rec", "POST", `/hotel/reservations/${id}/payments`, { kind: "payment", mode: "ota_collect", amount: 5000 });
-    expect(p.status, JSON.stringify(p.body)).toBe(201);
-    expect(p.body).toMatchObject({ receiptNo: null, channelId: ota.id });
+    // owner, 2026-12-08: the invoice records the OTA's share itself; typing it again would be more than is owed
+    expect((await api("rec", "POST", `/hotel/reservations/${id}/payments`, { kind: "payment", mode: "ota_collect", amount: 5000 })).status).toBe(400);
+    expect((await folio(id)).payments.filter((p: any) => p.status === "active")).toMatchObject([{ kind: "payment", mode: "ota_collect", receiptNo: null, channelId: ota.id, payerName: "Booking.com (test)", amount: 5000 }]);
     expect(await folio(id)).toMatchObject({ due: 0, platformOwes: 5000 });
   });
 });
@@ -280,7 +280,7 @@ describe("check-out", () => {
     expect(c3.status, JSON.stringify(c3.body)).toBe(200);
     expect((await q(`SELECT status FROM hotel_reservations WHERE id = ${id}`))[0].status).toBe("checked_out");
   });
-  it("the admin may close with an unpaid balance, with a reason; never without the invoice", async () => {
+  it("no one closes with an unpaid balance, the admin included (owner, 2026-12-08); never without the invoice", async () => {
     const r = await book("303", "2026-12-08", "2026-12-09", { rate: 2500 });
     const ci = await api("admin", "POST", `/hotel/reservations/${r}/check-in`, { idType: "citizenship", idNo: "CZ-1" });
     expect(ci.status, JSON.stringify(ci.body)).toBe(200);
@@ -289,10 +289,11 @@ describe("check-out", () => {
     expect((await api("admin", "POST", `/stays/${ci.body.stayId}/close`, { reason: "guest left" })).body.error).toMatch(/invoice/i);
     await api("rec", "POST", `/hotel/reservations/${r}/invoice`, {});
     expect((await api("sup", "POST", `/stays/${ci.body.stayId}/close`, { reason: "guest left" })).status).toBe(400);
-    expect((await api("admin", "POST", `/stays/${ci.body.stayId}/close`, {})).status).toBe(400);
-    // migration 044 (owner, 2026-12-06): the balance left becomes a receivable, so it also needs who pays it and by when
-    expect((await api("admin", "POST", `/stays/${ci.body.stayId}/close`, { reason: "Guest left early in the morning without paying" })).body.error).toMatch(/Choose who will pay/);
-    const ok = await api("admin", "POST", `/stays/${ci.body.stayId}/close`, { reason: "Guest left early in the morning without paying", payerKind: "guest", payerName: "Guest 303", dueDay: "2026-12-16" });
+    const no = await api("admin", "POST", `/stays/${ci.body.stayId}/close`, { reason: "Guest left early in the morning without paying", payerKind: "guest", payerName: "Guest 303", dueDay: "2026-12-16" });
+    expect(no.status).toBe(400);
+    expect(no.body.error).toMatch(/owes Rs\. 2,500\.00 on the invoice\. Take the payment, or record who owes it/);
+    expect((await api("rec", "POST", `/hotel/reservations/${r}/payments`, { kind: "payment", mode: "cash", amount: 2500 })).status).toBe(201);
+    const ok = await api("rec", "POST", `/stays/${ci.body.stayId}/close`, {});
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
     vi.setSystemTime(new Date("2026-12-08T03:00:00Z"));
     await sign();

@@ -325,6 +325,10 @@
 - **045_hotel_usd_numbers_bundles.sql** (H2b slice 0: USD settlements and commission payments, SD-ST / SD-CP numbers and vouchers, the hotel bundles; approved by the owner 2026-12-06). Branch hotel-h2b: NOT to be merged or run until the owner says so (after LHC's go-live week). Run after a backup, before deploy.sh.
 
 # Known limits
+- **Hotel check-out rules (2026-12-08, branch hotel-checkout-rules, not merged):**
+  - "Record as owed by" is the admin's only; the receptionist takes the payment or asks the admin.
+  - The OTA's share = the invoiced room nights; extras stay the guest's. A booking switched to "the hotel collects" after check-out owes the nights again (Unpaid badge) and gets its commission line.
+  - A credit note lowers the OTA's line by voiding it and writing one of the new share; never below what a settlement covers.
 - **Hotel platform money (044, 2026-12-06):**
   - Nothing posts: settlements and commissions are recorded for Sulimha's book (H2b, from 1 Magh 2083).
   - USD payouts, numbers and the bundles: built in 045 (branch hotel-h2b, not merged yet). Settlements and commission payments made before 045 keep no number and print no voucher.

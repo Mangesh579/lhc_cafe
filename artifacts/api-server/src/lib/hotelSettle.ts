@@ -5,10 +5,10 @@
 // net of commission (the deducted commission is recorded, already settled). One commission line per booking, due on the 15th
 // (a setting) of the month after check-out, AD calendar months by default (owner, 2026-12-06).
 // Nothing is posted: Sulimha's book (H2b) posts these documents later (owner's choice, 2026-12-06).
-import { hotelPaymentsTable, hotelPlatformSettlementsTable, hotelPlatformSettlementLinesTable, hotelCommissionsTable, hotelChannelsTable, hotelSettingsTable } from "@workspace/db";
+import { hotelReservationsTable, hotelPaymentsTable, hotelPlatformSettlementsTable, hotelPlatformSettlementLinesTable, hotelCommissionsTable, hotelChannelsTable, hotelSettingsTable } from "@workspace/db";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { HotelError, resEvent } from "./hotel";
-import { r2, fmt, lockRes, OWED_MODES } from "./hotelFolio";
+import { r2, fmt, lockRes, OWED_MODES, PLATFORM_MODES, folioOf, invoiceLinesOf } from "./hotelFolio";
 import { bsYearMonthOf, adOfBs } from "./fiscal";
 import { isDay } from "./ledgerData";
 import { nextVoucherNumber } from "./fiscal";
@@ -359,22 +359,97 @@ export async function refuseVoidOfSettled(tx: any, p: any, today: string) {
   if (o && o.owed - num(p.amount) < -0.005) throw new HotelError(409, `A settlement already covers Rs. ${fmt(o.settled)} of what this payer owed on the booking. Void the settlement first.`);
 }
 
-// The balance left at an admin check-out becomes an open receivable from the named payer (owner, 2026-12-06)
-export async function onAccountAtCheckout(tx: any, reservationId: number, amount: number, b: any, reason: string, user: string, today: string) {
+// Owner, 2026-12-08: the balance due at check-out is either paid or recorded as owed by a named company, agency or other
+// payer (the admin, with a due day and a reason). The line is an open receivable on Hotel > Receivables; check-out then passes.
+export const OWED_BY_KINDS = ["company", "agency", "other"] as const;
+export async function recordOwedBy(tx: any, reservationId: number, b: any, user: string, today: string) {
+  const r = await lockRes(tx, reservationId);
+  if (!["confirmed", "checked_in"].includes(r.status)) throw new HotelError(400, "Record who owes the balance before check-out, on a confirmed or in-house booking.");
   const payerKind = String(b?.payerKind ?? "");
-  if (!(PAYER_KINDS as readonly string[]).includes(payerKind)) throw new HotelError(400, `The guest owes Rs. ${fmt(amount)}. Choose who will pay it: the guest, the OTA, the agency, a company or other.`);
+  if (!(OWED_BY_KINDS as readonly string[]).includes(payerKind)) throw new HotelError(400, "Choose who owes the balance: a company, an agency or other.");
+  const payerName = clean(b?.payerName, 120);
+  if (!payerName) throw new HotelError(400, "Enter the name of who owes the balance.");
   const dueDay = b?.dueDay;
   if (!isDay(dueDay)) throw new HotelError(400, "Enter the day the balance is due.");
   if (dueDay < today) throw new HotelError(400, "The due day cannot be before today.");
+  const reason = clean(b?.reason, 300);
+  if (!reason) throw new HotelError(400, "Give the reason the balance is owed by them.");
+  const f = await folioOf(tx, reservationId, { nightsBefore: today, today });
+  if (f.pendingCount) throw new HotelError(400, "Issue the invoice first: the balance owed is what the invoices leave unpaid.");
+  if (!(f.due > 0.005)) throw new HotelError(400, "Nothing is owed on the invoices.");
+  const amount = r2(f.due);
+  const [p] = await tx.insert(hotelPaymentsTable).values({ reservationId, kind: "payment", mode: "on_account", channelId: null, payerKind, payerName, dueDay, day: today, amount: String(amount), reason, createdBy: user }).returning();
+  await resEvent(tx, reservationId, "owed_by_recorded", { amount, payerKind, payerName, dueDay, reason }, user);
+  return { ...p, amount };
+}
+
+// Owner, 2026-12-08: when the OTA (or agency) collects, its share = the invoiced room nights (after credit notes). It is
+// recorded as owed by that channel when the nights are invoiced, so it never blocks check-out; extras stay the guest's.
+// shrink: also lower the line when the share fell (a credit note, a change of who collects), never below what is settled.
+export async function syncOtaShare(tx: any, reservationId: number, user: string, today: string, shrink = false) {
   const r = await lockRes(tx, reservationId);
-  let channelId: number | null = null, payerName = clean(b?.payerName, 120);
-  if (payerKind === "ota" || payerKind === "agency") {
-    const [ch] = await tx.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, r.channelId));
-    if (ch?.kind !== payerKind) throw new HotelError(400, `This booking was not made through ${payerKind === "ota" ? "an OTA" : "an agency"}. Choose another payer.`);
-    channelId = ch.id; payerName = ch.name;
+  if (r.collectModel !== "ota_collects") return;
+  const [ch] = await tx.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, r.channelId));
+  if (!ch || !["ota", "agency"].includes(ch.kind)) return;
+  const share = r2((await invoiceLinesOf(tx, reservationId)).filter((l: any) => l.kind === "night").reduce((t: number, l: any) => t + Math.max(0, l.left), 0));
+  const lines = (await tx.select().from(hotelPaymentsTable).where(and(eq(hotelPaymentsTable.reservationId, reservationId), eq(hotelPaymentsTable.status, "active"), inArray(hotelPaymentsTable.mode, PLATFORM_MODES))))
+    .filter((p: any) => p.kind === "deposit" || p.kind === "payment");
+  const recorded = r2(lines.reduce((t: number, p: any) => t + num(p.amount), 0));
+  const mode = ch.kind === "ota" ? "ota_collect" : "agency_credit";
+  const add = async (amount: number) => tx.insert(hotelPaymentsTable).values({ reservationId, kind: "payment", mode, channelId: ch.id, payerKind: ch.kind, payerName: ch.name, day: today,
+    amount: String(amount), reason: `${ch.name}'s share: the invoiced room nights`, createdBy: user });
+  if (share > recorded + 0.005) {
+    await add(r2(share - recorded));
+    await resEvent(tx, reservationId, "ota_share_recorded", { channel: ch.name, amount: r2(share - recorded), share }, user);
+  } else if (shrink && share < recorded - 0.005) {
+    const settled = r2((await owedLines(tx, today, [reservationId])).filter(o => o.channelId === ch.id).reduce((t, o) => t + o.settled, 0));
+    const keep = Math.max(share, settled);
+    if (keep >= recorded - 0.005) return;
+    const now = new Date();
+    for (const p of lines) await tx.update(hotelPaymentsTable).set({ status: "void", voidReason: `${ch.name}'s share is now Rs. ${fmt(keep)}`, voidedBy: user, voidedAt: now }).where(eq(hotelPaymentsTable.id, p.id));
+    if (keep > 0.005) await add(r2(keep));
+    await resEvent(tx, reservationId, "ota_share_lowered", { channel: ch.name, from: recorded, to: r2(keep), share }, user);
   }
-  if (!payerName) throw new HotelError(400, "Enter who will pay the balance.");
-  const [p] = await tx.insert(hotelPaymentsTable).values({ reservationId, kind: "payment", mode: "on_account", channelId, payerKind, payerName, dueDay, day: today, amount: String(r2(amount)), reason, createdBy: user }).returning();
-  await resEvent(tx, reservationId, "unpaid_at_checkout", { amount: r2(amount), payerKind, payerName, dueDay, reason }, user);
-  return p;
+}
+
+// Who collects (owner, 2026-12-08). Confirmed or in-house: any time. Checked out: the admin, with a reason, and only while no
+// settlement and no commission is recorded. Money already recorded under the old model is handled so the OTA and the hotel
+// never both appear to have collected:
+//  to "the OTA collects":   refused while the guest has paid Sulimha money (net of refunds) or a commission line is live;
+//                           the OTA's share of the invoiced nights is then recorded as owed by the channel.
+//  to "the hotel collects": refused while a settlement covers the OTA's share or a commission line is live; the OTA collect /
+//                           agency credit lines are voided (the guest owes the nights again). A checked-out booking then gets
+//                           its commission line, like any check-out where the hotel collected.
+// Invoices are not touched: Sulimha invoices the guest either way.
+export async function changeCollectModel(tx: any, reservationId: number, to: string, role: string, reason: string | null, user: string, today: string) {
+  if (!["ota_collects", "hotel_collects"].includes(to)) throw new HotelError(400, "Choose who collects the money.");
+  const r = await lockRes(tx, reservationId);
+  if (r.collectModel === to) return false;
+  if (!["confirmed", "checked_in", "checked_out"].includes(r.status)) throw new HotelError(400, "Who collects can change on a confirmed, in-house or checked-out booking only.");
+  if (r.status === "checked_out") {
+    if (role !== "admin") throw new HotelError(403, "Only the admin can change who collects after check-out.");
+    if (!reason) throw new HotelError(400, "Give the reason for changing who collects after check-out.");
+    const [s] = await rows(tx, sql`SELECT count(*)::int AS n FROM hotel_platform_settlement_lines l JOIN hotel_platform_settlements s ON s.id = l.settlement_id
+      WHERE s.status = 'active' AND l.reservation_id = ${reservationId}`);
+    if (s.n) throw new HotelError(409, "A settlement is already recorded for this booking. Void it first.");
+  }
+  if ((await liveCommissions(tx, [reservationId])).length) throw new HotelError(409, "A commission line is already recorded for this booking. Void it first (Hotel > Commissions).");
+  const f = await folioOf(tx, reservationId, { today });
+  const [ch] = await tx.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, r.channelId));
+  let voided: number[] = [];
+  if (to === "ota_collects") {
+    const realNet = r2(f.received - f.refunded - f.forfeited);
+    if (realNet > 0.005) throw new HotelError(409, `The guest has paid Sulimha Rs. ${fmt(realNet)} on this booking, so the hotel collected. Refund it first, or keep "the hotel collects".`);
+  } else {
+    const live = f.payments.filter((p: any) => p.status === "active" && PLATFORM_MODES.includes(p.mode) && (p.kind === "deposit" || p.kind === "payment"));
+    if ((await owedLines(tx, today, [reservationId])).some(o => o.channelId != null && o.settled > 0.005)) throw new HotelError(409, "A settlement already covers the OTA's share. Void the settlement first.");
+    const now = new Date();
+    for (const p of live) await tx.update(hotelPaymentsTable).set({ status: "void", voidReason: "Who collects changed: the hotel collects", voidedBy: user, voidedAt: now }).where(eq(hotelPaymentsTable.id, p.id));
+    voided = live.map((p: any) => p.id);
+  }
+  await tx.update(hotelReservationsTable).set({ collectModel: to, updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, reservationId));
+  await resEvent(tx, reservationId, "collect_model_changed", { from: r.collectModel, to, channel: ch?.name ?? null, ...(voided.length ? { voidedPayments: voided } : {}), ...(reason ? { reason } : {}) }, user);
+  if (to === "ota_collects") await syncOtaShare(tx, reservationId, user, today);
+  else if (r.status === "checked_out") await commissionAtCheckout(tx, reservationId, r.departure, f.invoiced, user);
+  return true;
 }

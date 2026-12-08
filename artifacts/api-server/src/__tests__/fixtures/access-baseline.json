@@ -2790,6 +2790,15 @@
   "head_barista",
   "housekeeping"
  ],
+ "POST /hotel/reservations/:id/owed-by": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "POST /hotel/reservations/:id/payments": [
   "staff",
   "head_chef",

@@ -138,7 +138,7 @@ describe("a week of Sulimha's documents", () => {
     await at("2027-01-13"); await ok("rec", "POST", `/stays/${await stayOf(res.G0)}/close`, {});
     await at("2027-01-14");
     await ok("rec", "POST", `/hotel/reservations/${res.A}/invoice`, {});
-    await ok("rec", "POST", `/hotel/reservations/${res.A}/payments`, { kind: "payment", mode: "ota_collect", amount: 15000 });
+    // owner, 2026-12-08: the invoice records the OTA's share (15,000) itself
     await ok("rec", "POST", `/stays/${await stayOf(res.A)}/close`, {});
     await ok("rec", "POST", `/hotel/reservations/${res.H}/check-in`, { idType: "citizenship", idNo: "CZ-1" });
     await at("2027-01-15");
