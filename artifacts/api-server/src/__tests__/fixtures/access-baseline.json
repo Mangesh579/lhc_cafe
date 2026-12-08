@@ -1631,6 +1631,8 @@
   "housekeeping"
  ],
  "PATCH /equipment/:id": [
+  "accountant",
+  "staff",
   "reception",
   "housekeeping"
  ],
@@ -1811,6 +1813,8 @@
   "housekeeping"
  ],
  "PATCH /inventory/:id": [
+  "accountant",
+  "staff",
   "reception",
   "housekeeping"
  ],
@@ -2185,10 +2189,14 @@
   "housekeeping"
  ],
  "POST /equipment": [
+  "accountant",
+  "staff",
   "reception",
   "housekeeping"
  ],
  "POST /equipment/:id/log": [
+  "accountant",
+  "staff",
   "reception",
   "housekeeping"
  ],
@@ -2875,10 +2883,14 @@
   "housekeeping"
  ],
  "POST /inventory": [
+  "accountant",
+  "staff",
   "reception",
   "housekeeping"
  ],
  "POST /inventory/:id/adjust": [
+  "accountant",
+  "staff",
   "reception",
   "housekeeping"
  ],
@@ -3490,6 +3502,8 @@
   "housekeeping"
  ],
  "POST /waste": [
+  "accountant",
+  "staff",
   "reception",
   "housekeeping"
  ],
@@ -3528,6 +3542,8 @@
   "housekeeping"
  ],
  "PUT /inventory/:id/components": [
+  "accountant",
+  "staff",
   "reception",
   "housekeeping"
  ],

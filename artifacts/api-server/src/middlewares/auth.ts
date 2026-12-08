@@ -78,15 +78,6 @@ export function requireAdminOrSupervisor(req: AuthRequest, res: Response, next: 
   next();
 }
 
-// Department writes are checked inline (not as route middleware) because the
-// department is only known after reading the request body or an existing
-// row — these are simple boolean helpers, called manually inside handlers.
-export function canWriteKitchen(role?: string): boolean {
-  return role === "admin" || role === "supervisor" || role === "head_chef";
-}
-export function canWriteDrink(role?: string): boolean {
-  return role === "admin" || role === "supervisor" || role === "head_barista";
-}
 // Expenses and purchases: admin or the accountant
 export function requireAdminOrAccountant(req: AuthRequest, res: Response, next: NextFunction): void {
   const role = req.user?.role as string | undefined;
@@ -97,6 +88,11 @@ export function requireAdminOrAccountant(req: AuthRequest, res: Response, next: 
   next();
 }
 
-export function canWriteDepartment(role: string | undefined, department: string): boolean {
-  return department === "kitchen" ? canWriteKitchen(role) : canWriteDrink(role);
+// Checked inside the handler: the department is known only after reading the body or the row.
+// Owner, 2026-12-08: who adds and edits ingredients, waste and equipment is the grid's (area inventory_items, checked
+// before the route runs); only the departments stay fixed: the head chef on kitchen stock, the head barista on drinks.
+export function departmentProblem(role: string | undefined, department: string): string | null {
+  if (role === "head_chef" && department !== "kitchen") return "The head chef works on kitchen stock only.";
+  if (role === "head_barista" && department === "kitchen") return "The head barista works on drinks stock only.";
+  return null;
 }

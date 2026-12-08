@@ -3868,3 +3868,17 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - A range with more than 5,000 rows (20,000 in Excel) now says the list is cut, instead of cutting it silently.
 - Tests: stockCounts.test.ts (drink rows and Summary; "bar" refused; staff case; bad order number; truncated). Browser check at 1280px and 390px.
 - No migration.
+
+## 2026-12-08 (br): Inventory add and edit follow the access grid (branch inventory-grid-edit)
+- Owner, 2026-12-08: giving a role edit on Inventory did not let it add or edit ingredients, waste or equipment: the routes still checked the role name (admin, supervisor, head chef, head barista). Now a new edit-only area, "Ingredients, waste and equipment: add and edit" (inventory_items), decides: POST/PATCH /inventory, adjust, components, POST /waste, POST/PATCH /equipment and the equipment log. Defaults are who could do it before (supervisor, head chef, head barista; the admin always), so nothing changes on deploy. The "Inventory" area keeps view, counts and stock requests (its edit was already given to the accountant and staff for counts, so it could not be reused without opening ingredient editing to them).
+- Fixed in code: the head chef works on kitchen stock only and the head barista on drinks only; removing ingredients, waste entries and equipment stays the admin's.
+- The Inventory page buttons follow the same rule; a disabled button names the box to ask for.
+- Access baseline re-recorded: 8 write routes now refuse the accountant and staff at the grid (they were refused before by the role check, which the empty-body matrix did not reach).
+- Tests: pageAccess.test.ts (defaults as before; staff given the area add and edit in both departments; removing refused; the head chef refused on drinks). Browser check.
+- No migration. A role on a custom bundle (not a "(standard)" one) needs the new box ticked in Users > Page access.
+
+## 2026-12-08 (bs): the admin moves an ingredient to the other department (branch inventory-grid-edit)
+- Owner, 2026-12-08: Black tea and Caramel syrup belong under Drink / Coffee. The edit dialog had no department and the server dropped one if sent, so a misfiled ingredient could not be moved. Now the admin sees a Department field when editing (with a confirmation); PATCH /inventory/:id moves it (admin only, 403 for anyone else; an unknown department 400). The K/D name prefix and the category follow; the stock and its history stay (no stock movement). The head barista then edits it, the head chef no longer.
+- The "Will be saved as" hint follows the chosen department.
+- Tests: pageAccess.test.ts (supervisor refused; same-department edit unchanged; the admin's move; prefix, category and stock; no log row). Browser check.
+- No migration.

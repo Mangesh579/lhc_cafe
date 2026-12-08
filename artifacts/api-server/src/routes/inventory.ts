@@ -3,7 +3,7 @@ import { db, inventoryItemsTable, inventoryLogsTable, recipesTable, menuItemsTab
 import { eq, desc, and, gte, lte, inArray, sql } from "drizzle-orm";
 import * as os from "os";
 import * as fs from "fs";
-import { authenticate, requireAdmin, canWriteDepartment, type AuthRequest } from "../middlewares/auth";
+import { authenticate, requireAdmin, departmentProblem, type AuthRequest } from "../middlewares/auth";
 import { hideCosts } from "../middlewares/hideCosts";
 import expensesRouter from "./expenses";
 import opcostingRouter from "./opcosting";
@@ -41,10 +41,8 @@ router.get("/inventory", authenticate, async (req, res): Promise<void> => {
 router.post("/inventory", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const { name, currentStock, unit, minStockLevel, caloriesPerUnit, department, category, costPerUnit } = req.body;
   if (!name || !unit || !department) { res.status(400).json({ error: "Name, unit, and department required" }); return; }
-  if (!canWriteDepartment(req.user?.role, department)) {
-    res.status(403).json({ error: `Only ${department === "kitchen" ? "the head chef" : "the head barista"} or an admin can add ${department} ingredients.` });
-    return;
-  }
+  const deptErr = departmentProblem(req.user?.role, department);
+  if (deptErr) { res.status(403).json({ error: deptErr }); return; }
 
   const [item] = await db.insert(inventoryItemsTable).values({
     name: withDeptPrefix(name, department), currentStock: String(currentStock ?? 0), unit, department,
@@ -67,14 +65,22 @@ router.patch("/inventory/:id", authenticate, async (req: AuthRequest, res: Respo
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const [existing] = await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Item not found" }); return; }
-  if (!canWriteDepartment(req.user?.role, existing.department)) {
-    res.status(403).json({ error: `Only ${existing.department === "kitchen" ? "the head chef" : "the head barista"} or an admin can edit this item.` });
-    return;
-  }
+  const deptErr = departmentProblem(req.user?.role, existing.department);
+  if (deptErr) { res.status(403).json({ error: deptErr }); return; }
 
   const { name, currentStock, unit, minStockLevel, caloriesPerUnit, category, costPerUnit } = req.body;
+  // owner, 2026-12-08: an ingredient filed under the wrong department (Black tea under kitchen) is moved by the admin; the
+  // name prefix and the category follow, the stock and its history stay as they are
+  const dept = req.body.department === undefined ? existing.department : String(req.body.department);
+  if (!["kitchen", "drink"].includes(dept)) { res.status(400).json({ error: "Choose the department: Kitchen or Drink / Coffee." }); return; }
+  if (dept !== existing.department && req.user?.role !== "admin") { res.status(403).json({ error: "Only the admin can move an ingredient to the other department." }); return; }
   const updateData: Record<string, unknown> = {};
-  if (name !== undefined) updateData.name = withDeptPrefix(name, existing.department);
+  if (dept !== existing.department) {
+    updateData.department = dept;
+    updateData.name = withDeptPrefix(name ?? existing.name, dept);
+    updateData.category = await normalizeCategory(dept, category ?? existing.category);
+  }
+  if (name !== undefined && dept === existing.department) updateData.name = withDeptPrefix(name, existing.department);
     if (currentStock !== undefined && parseFloat(String(currentStock)) !== parseFloat(String(existing.currentStock))) {
     if (req.user?.role !== "admin") {
       res.status(400).json({ error: "Stock can't be edited directly. Use \"Request change\" so the admin can approve it." });
@@ -83,7 +89,7 @@ router.patch("/inventory/:id", authenticate, async (req: AuthRequest, res: Respo
     updateData.currentStock = String(currentStock);
   }
   if (unit !== undefined) updateData.unit = unit;
-  if (category !== undefined) updateData.category = await normalizeCategory(existing.department, category);
+  if (category !== undefined && dept === existing.department) updateData.category = await normalizeCategory(existing.department, category);
   if (costPerUnit !== undefined && req.user?.role === "admin") updateData.costPerUnit = costPerUnit === null || costPerUnit === "" ? null : String(costPerUnit);
   if (minStockLevel !== undefined) updateData.minStockLevel = minStockLevel != null ? String(minStockLevel) : null;
   if (caloriesPerUnit !== undefined) updateData.caloriesPerUnit = caloriesPerUnit != null ? String(caloriesPerUnit) : null;
@@ -104,10 +110,8 @@ router.delete("/inventory/:id", authenticate, requireAdmin, async (req: AuthRequ
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const [existing] = await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Item not found" }); return; }
-  if (!canWriteDepartment(req.user?.role, existing.department)) {
-    res.status(403).json({ error: `Only ${existing.department === "kitchen" ? "the head chef" : "the head barista"} or an admin can delete this item.` });
-    return;
-  }
+  const deptErr = departmentProblem(req.user?.role, existing.department);
+  if (deptErr) { res.status(403).json({ error: deptErr }); return; }
   await db.delete(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
   res.sendStatus(204);
 });
@@ -158,10 +162,8 @@ router.post("/inventory/:id/adjust", authenticate, async (req: AuthRequest, res:
     res.status(202).json({ pending: true, request });
     return;
   }
-  if (!canWriteDepartment(req.user?.role, current.department)) {
-    res.status(403).json({ error: `Only ${current.department === "kitchen" ? "the head chef" : "the head barista"} or an admin can adjust this item.` });
-    return;
-  }
+  const deptErr = departmentProblem(req.user?.role, current.department);
+  if (deptErr) { res.status(403).json({ error: deptErr }); return; }
   const stockBefore = parseFloat(String(current.currentStock));
   const stockAfter = stockBefore + parseFloat(String(quantity));
   const [item] = await db.update(inventoryItemsTable).set({ currentStock: String(stockAfter) }).where(eq(inventoryItemsTable.id, id)).returning();
@@ -502,10 +504,8 @@ router.put("/inventory/:id/components", authenticate, async (req: AuthRequest, r
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const [parent] = await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
   if (!parent) { res.status(404).json({ error: "Item not found" }); return; }
-  if (!canWriteDepartment(req.user?.role, parent.department)) {
-    res.status(403).json({ error: `Only ${parent.department === "kitchen" ? "the head chef" : "the head barista"} or an admin can edit this item.` });
-    return;
-  }
+  const deptErr = departmentProblem(req.user?.role, parent.department);
+  if (deptErr) { res.status(403).json({ error: deptErr }); return; }
 
   const batchYield = parseFloat(String(req.body.batchYield ?? 1));
   const components: { childItemId: number; quantity: number }[] = Array.isArray(req.body.components) ? req.body.components : [];

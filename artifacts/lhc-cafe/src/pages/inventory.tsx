@@ -21,6 +21,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Edit2, Trash2, AlertCircle, RefreshCw, PackageX, Wrench, ClipboardList, Search, X, Layers, ShoppingCart } from "lucide-react";
 import { format } from "date-fns";
 import { useAuth } from "@/contexts/auth";
+import { useAccess } from "@/lib/access";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { DIRECT_CATEGORIES, PAYMENT_METHODS, uploadReceipt } from "@/lib/expenseApi";
 import * as XLSX from "xlsx";
@@ -69,6 +70,7 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
   const [minStock, setMinStock] = useState(item?.minStockLevel ? String(item.minStockLevel) : "");
   const [calories, setCalories] = useState(item?.caloriesPerUnit ? String(item.caloriesPerUnit) : "");
   const [category, setCategory] = useState(item?.category ?? "");
+  const [dept, setDept] = useState<Dept>(item?.department ?? department); // the admin may move an ingredient filed under the wrong department
   const [costPerUnit, setCostPerUnit] = useState(item?.costPerUnit != null ? String(parseFloat(String(item.costPerUnit))) : "");
   const [buyPrice, setBuyPrice] = useState("");
   const [buyQty, setBuyQty] = useState("");
@@ -82,7 +84,7 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
       setCurrentStock(item?.currentStock ? String(parseFloat(String(item.currentStock))) : "0");
       setMinStock(item?.minStockLevel ? String(parseFloat(String(item.minStockLevel))) : "");
       setCalories(item?.caloriesPerUnit ? String(parseFloat(String(item.caloriesPerUnit))) : "");
-      setCategory(item?.category ?? "");
+      setCategory(item?.category ?? ""); setDept(item?.department ?? department);
       setCostPerUnit(item?.costPerUnit != null ? String(parseFloat(String(item.costPerUnit))) : "");
       setBuyPrice(""); setBuyQty("");
     }
@@ -100,8 +102,9 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
       caloriesPerUnit: calories ? parseFloat(calories) : undefined,
       category: category.trim(),
       costPerUnit: user?.role === "admin" ? (costPerUnit.trim() === "" ? null : parseFloat(costPerUnit)) : undefined,
-      department,
+      department: item ? dept : department,
     };
+    if (item && dept !== item.department && !confirm(`Move ${name} to ${dept === "kitchen" ? "Kitchen" : "Drink / Coffee"}? Its stock and history move with it; it will be saved as "${dept === "kitchen" ? "K" : "D"} ${name.replace(/^[KD]\s+/, "")}".`)) { setLoading(false); return; }
     try {
       if (item) await APIJSON(`/inventory/${item.id}`, "PATCH", data);
       else await APIJSON(`/inventory`, "POST", data);
@@ -147,7 +150,7 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>{item ? "Edit Ingredient" : `Add ${department === "kitchen" ? "Kitchen" : "Drink/Coffee"} Ingredient`}</DialogTitle></DialogHeader>
         <div className="grid grid-cols-2 gap-4 py-4">
-          <div className="col-span-2 space-y-1"><Label>Name *</Label><Input value={name} onChange={e => setName(e.target.value)} placeholder="Espresso Beans" /><p className="text-xs text-muted-foreground">Will be saved as "{department === "kitchen" ? "K" : "D"} {name || "…"}"</p></div>
+          <div className="col-span-2 space-y-1"><Label>Name *</Label><Input value={name} onChange={e => setName(e.target.value)} placeholder="Espresso Beans" /><p className="text-xs text-muted-foreground">Will be saved as "{(item ? dept : department) === "kitchen" ? "K" : "D"} {name || "…"}"</p></div>
           <div className="space-y-1">
             <Label>Unit *</Label>
             <Select value={unit} onValueChange={setUnit}>
@@ -164,6 +167,12 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
             <datalist id={`ing-cats-${department}`}>{categories.map(c => <option key={c} value={c} />)}</datalist>
             <p className="text-xs text-muted-foreground">Pick an existing category or type a new one. Kitchen and Drink / Coffee keep separate categories.</p>
           </div>
+          {item && user?.role === "admin" && <div className="col-span-2 space-y-1">
+            <Label htmlFor="ing-dept">Department</Label>
+            <select id="ing-dept" className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={dept} onChange={e => setDept(e.target.value as Dept)}>
+              <option value="kitchen">Kitchen</option><option value="drink">Drink / Coffee</option></select>
+            <p className="text-xs text-muted-foreground">Only to correct an ingredient filed under the wrong department. Admin only.</p>
+          </div>}
           <div className="col-span-2 space-y-1 border-t pt-3" style={{ display: user?.role === "admin" ? "block" : "none" }}>
             <Label>Cost per {unit} (Rs.) <span className="text-xs font-normal text-muted-foreground">— admin only, used for profit</span></Label>
             <Input type="number" step="any" value={costPerUnit} onChange={e => setCostPerUnit(e.target.value)} placeholder="e.g. 1 for Rs. 1 per gram" />
@@ -501,8 +510,11 @@ function ComponentsDialog({ item, inventory, open, onClose, onSaved, canEdit }: 
 export default function Inventory() {
   const { user } = useAuth();
   const role = user?.role as string | undefined;
-  const canWriteKitchen = role === "admin" || role === "supervisor" || role === "head_chef";
-  const canWriteDrink = role === "admin" || role === "supervisor" || role === "head_barista";
+  // owner, 2026-12-08: adding and editing follows the grid (Ingredients, waste and equipment: add and edit); the head chef
+  // stays on kitchen stock and the head barista on drinks
+  const canEditItems = useAccess().can("inventory_items", "edit");
+  const canWriteKitchen = canEditItems && role !== "head_barista";
+  const canWriteDrink = canEditItems && role !== "head_chef";
 
   const { data: inventory = [], isLoading, refetch } = useListInventory();
   const { data: allMenuItems = [] } = useListMenuItems();
@@ -850,7 +862,7 @@ export default function Inventory() {
   });
 
   const noWritePermissionMsg = (dept: Dept) =>
-    dept === "kitchen" ? "Only the head chef, a supervisor or an admin can make changes here" : "Only the head barista, a supervisor or an admin can make changes here";
+    !canEditItems ? "Ask the admin for \"Ingredients, waste and equipment: add and edit\" (Users > Page access)" : dept === "kitchen" ? "The head barista works on drinks stock only" : "The head chef works on kitchen stock only";
 
   return (
     <div className="p-4 md:p-6 max-w-6xl mx-auto space-y-5">
