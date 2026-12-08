@@ -30,3 +30,15 @@ The drivers needed one change for the ID rule: they now send the main guest's ID
 | Full suite | release-dec9 1,020 pass; release-dec9-layout 1,027 pass; both web builds pass | — |
 | LHC-unchanged, both candidates against main-1d | 81 of 81 identical, 0 differences, each | review-fix/lhc-compare-*.txt |
 | Whole-app scan, every role, both candidates | No findings | review-fix/scan-*/ |
+
+## Late check-in and Sulimha's chart (owner, 2026-12-08), on release-dec9-layout
+
+| Check | Result | Evidence |
+|---|---|---|
+| Late check-in, cut-off, no-show, reinstate | 5 tests (01:30 check-in for yesterday's booking; cut-off for Today and no-show; reinstated then checked in late; refusals when a night is taken and after 24 h; the setting), red with the old check-in rule | hotelLate.test.ts |
+| The screen | Yesterday's booking under "Arriving tonight" before noon, "Check in (late arrival)", the ID dialog, checked in with both nights from the booked arrival; no page errors | late-and-chart/*.png |
+| Sulimha's chart | The admin approves (who and when); where used on every account; rule accounts not moved or deactivated; a rename's audit names its postings | chartUses.test.ts, sulimhaBooks.test.ts |
+| Migrations 045 to 050 on a fresh production copy | All in order, then all again: no error | — |
+| Full suite | All pass (guests3f's known load flake passed alone) | — |
+| LHC-unchanged against main-1d | 81 of 81 identical, 0 differences | late-and-chart/lhc-compare.txt |
+| Whole-app scan, every role | No findings | late-and-chart/scan/ |
