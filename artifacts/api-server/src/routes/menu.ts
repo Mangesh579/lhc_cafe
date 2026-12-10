@@ -342,10 +342,14 @@ router.post("/menu-items/:id/recipes", authenticate, async (req: AuthRequest, re
 router.patch("/menu-items/:id/recipes/:ingredientId", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const menuItemId = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const ingredientId = parseInt(Array.isArray(req.params.ingredientId) ? req.params.ingredientId[0] : req.params.ingredientId, 10);
-  const { quantityRequired } = req.body ?? {};
-  if (money(quantityRequired) === null) { res.status(400).json({ error: "The quantity is 0 or more." }); return; }
+  // Owner, 2026-12-10: the Recipes dialog changes the quantity and/or the waste quantity in place (no delete and re-add)
+  const { quantityRequired, wasteQuantity } = req.body ?? {};
+  const set: Record<string, string> = {};
+  if (quantityRequired !== undefined) { if (money(quantityRequired) === null) { res.status(400).json({ error: "The quantity is 0 or more." }); return; } set.quantityRequired = String(quantityRequired); }
+  if (wasteQuantity !== undefined) { if (money(wasteQuantity) === null) { res.status(400).json({ error: "The waste quantity is 0 or more." }); return; } set.wasteQuantity = String(wasteQuantity); }
+  if (!Object.keys(set).length) { res.status(400).json({ error: "The quantity is 0 or more." }); return; }
   const [recipe] = await db.update(recipesTable)
-    .set({ quantityRequired: String(quantityRequired) })
+    .set(set)
     .where(and(eq(recipesTable.menuItemId, menuItemId), eq(recipesTable.inventoryItemId, ingredientId)))
     .returning();
   if (!recipe) { res.status(404).json({ error: "Recipe not found" }); return; }

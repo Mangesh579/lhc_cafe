@@ -325,6 +325,7 @@
 - **045_hotel_usd_numbers_bundles.sql** (H2b slice 0: USD settlements and commission payments, SD-ST / SD-CP numbers and vouchers, the hotel bundles; approved by the owner 2026-12-06). Branch hotel-h2b: NOT to be merged or run until the owner says so (after LHC's go-live week). Run after a backup, before deploy.sh.
 
 # Known limits
+- **Recipe quantity in place (2026-12-10, branch recipe-edit-qty, not merged):** changing an amount does not change stock already taken for past orders (as before; the recipe applies to new orders).
 - **Hotel check-out rules (2026-12-08, branch hotel-checkout-rules, not merged):**
   - "Record as owed by" is the admin's only; the receptionist takes the payment or asks the admin.
   - The OTA's share = the invoiced room nights; extras stay the guest's. A booking switched to "the hotel collects" after check-out owes the nights again (Unpaid badge) and gets its commission line.

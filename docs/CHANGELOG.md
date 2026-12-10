@@ -3882,3 +3882,9 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - The "Will be saved as" hint follows the chosen department.
 - Tests: pageAccess.test.ts (supervisor refused; same-department edit unchanged; the admin's move; prefix, category and stock; no log row). Browser check.
 - No migration.
+
+## 2026-12-10 (bv): Recipes dialog: change a quantity in place (branch recipe-edit-qty)
+- Owner, 2026-12-10: in Menu > Recipes, click an ingredient's amount to change its quantity and waste quantity on the same row (Save / Cancel, Escape cancels); the costing sheet and the item's calories refresh. No delete and re-add.
+- PATCH /menu-items/:id/recipes/:ingredientId now takes quantityRequired and/or wasteQuantity (each 0 or more; one of them required). Same permission as before (Menu edit).
+- Tests: recipeEdit.test.ts (new: quantity only, waste only, both, costing; refusals; a role without Menu edit). Browser check at 1280px and 390px.
+- No migration.
