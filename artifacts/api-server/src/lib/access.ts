@@ -152,7 +152,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "POST /hotel/books/opening/confirm": "fixed",
   "GET /hotel/device-settlements": v("hotel_money", "hotel_books"), "POST /hotel/device-settlements": e("hotel_money"), "POST /hotel/device-settlements/:id/void": "fixed", "POST /hotel/device-settlements/:id/print": e("hotel_money"),
   "GET /hotel/cash-counts": v("hotel_money", "hotel_books"), "POST /hotel/cash-counts": e("hotel_money"), "POST /hotel/cash-counts/:id/void": "fixed",
-  "POST /hotel/folio-lines/:id/reverse": "fixed", "POST /hotel/invoices/:id/credit-notes": "fixed", "POST /hotel/payments/:id/void": "fixed", "POST /hotel/reservations/:id/owed-by": "fixed",
+  "POST /hotel/folio-lines/:id/reverse": "fixed", "POST /hotel/invoices/:id/credit-notes": "fixed", "POST /hotel/payments/:id/void": "fixed", "POST /hotel/reservations/:id/owed-by": "fixed", "GET /hotel/vat-on-top": "fixed", "POST /hotel/vat-on-top": "fixed",
   // stock and menu
   "GET /menu-items": v("pos", "menu", "inventory", "order_log"), "GET /menu-items/:id": v("pos", "menu", "inventory", "order_log"), "GET /menu-items/:id/recipes": v("pos", "menu", "inventory", "order_log"), "GET /menu-categories": v("pos", "menu", "inventory", "order_log"), "GET /menu-changelog": v("pos", "menu", "inventory", "order_log"), "GET /menu-gaps/no-ingredients": v("pos", "menu", "inventory", "order_log"),
   "PATCH /menu-items/:id": "fixed",

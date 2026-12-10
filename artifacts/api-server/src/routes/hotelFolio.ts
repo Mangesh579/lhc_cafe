@@ -69,7 +69,7 @@ router.post("/hotel/reservations/:id/folio-lines", authenticate, async (req: Aut
   await run(res, async () => db.transaction(async (tx) => {
     const r = await lockRes(tx, idOf(req.params.id));
     if (!["confirmed", "checked_in", "checked_out"].includes(r.status)) throw new HotelError(400, "Charges go on a confirmed, in-house or checked-out booking.");
-    let description = clean(b.description, 120), unit = b.unitAmount === undefined || b.unitAmount === "" ? NaN : money(b.unitAmount), includesVat = b.includesVat !== false, itemId: number | null = null;
+    let description = clean(b.description, 120), unit = b.unitAmount === undefined || b.unitAmount === "" ? NaN : money(b.unitAmount), includesVat = b.includesVat === true, itemId: number | null = null;
     if (b.chargeItemId) {
       const [item] = await tx.select().from(hotelChargeItemsTable).where(eq(hotelChargeItemsTable.id, Number(b.chargeItemId)));
       if (!item?.active) throw new HotelError(400, "That charge is not on the list.");
@@ -319,7 +319,7 @@ router.post("/hotel/charge-items", authenticate, async (req: AuthRequest, res: R
     const name = clean(b.name, 80), amount = money(b.amount);
     if (!name) throw new HotelError(400, "Name the charge.");
     if (!(amount >= 0 && amount <= 10000000)) throw new HotelError(400, "Enter the usual amount (0 or more).");
-    const [i] = await db.insert(hotelChargeItemsTable).values({ name, amount: String(amount), includesVat: b.includesVat !== false, sortOrder: Number.isInteger(b.sortOrder) ? b.sortOrder : 0 }).returning();
+    const [i] = await db.insert(hotelChargeItemsTable).values({ name, amount: String(amount), includesVat: b.includesVat === true, sortOrder: Number.isInteger(b.sortOrder) ? b.sortOrder : 0 }).returning();
     return { ...i, amount };
   }, 201);
 });
@@ -328,7 +328,7 @@ router.patch("/hotel/charge-items/:id", authenticate, async (req: AuthRequest, r
   await run(res, async () => {
     if (b.name !== undefined) { const n = clean(b.name, 80); if (!n) throw new HotelError(400, "Name the charge."); set.name = n; }
     if (b.amount !== undefined) { const a = money(b.amount); if (!(a >= 0)) throw new HotelError(400, "Enter the usual amount (0 or more)."); set.amount = String(a); }
-    if (b.includesVat !== undefined) set.includesVat = b.includesVat !== false;
+    if (b.includesVat !== undefined) set.includesVat = b.includesVat === true;
     if (b.active !== undefined) set.active = b.active !== false;
     if (!Object.keys(set).length) throw new HotelError(400, "Nothing to change.");
     const [i] = await db.update(hotelChargeItemsTable).set(set).where(eq(hotelChargeItemsTable.id, idOf(req.params.id))).returning();

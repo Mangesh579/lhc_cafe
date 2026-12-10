@@ -286,7 +286,7 @@ function NewReservation({ preset, role, onClose, onSaved }: { preset: { tableId?
   const { toast } = useToast();
   const { setup } = useSetup();
   const arrival0 = preset.arrival ?? nepalToday();
-  const [f, setF] = useState<any>({ guestName: "", phone: "", email: "", arrival: arrival0, departure: addDays(arrival0, 1), adults: "2", children: "0", channelId: "", bookingRef: "", platformRoomName: "", tableId: preset.tableId ? String(preset.tableId) : "", currency: "NPR", rate: "", breakfastIncluded: true, extraBed: false, notes: "" });
+  const [f, setF] = useState<any>({ guestName: "", phone: "", email: "", arrival: arrival0, departure: addDays(arrival0, 1), adults: "2", children: "0", channelId: "", bookingRef: "", platformRoomName: "", tableId: preset.tableId ? String(preset.tableId) : "", currency: "NPR", rate: "", includesVat: false, breakfastIncluded: true, extraBed: false, notes: "" });
   const [avail, setAvail] = useState<any[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [gid, setGid] = useState<GuestId>(emptyGuestId());
@@ -351,7 +351,8 @@ function NewReservation({ preset, role, onClose, onSaved }: { preset: { tableId?
             <div className="space-y-1"><Label htmlFor="nr-cur">Currency</Label><select id="nr-cur" className={SELECT} value={f.currency} onChange={e => set("currency", e.target.value)}><option value="NPR">NPR</option><option value="USD">USD</option></select></div>
             <div className="space-y-1 col-span-2"><Label htmlFor="nr-rate">Rate per night (optional)</Label><Input id="nr-rate" type="number" min="0" step="0.01" value={f.rate} onChange={e => set("rate", e.target.value)} placeholder="from the rate table" /></div>
           </div>
-          <p className="text-xs text-muted-foreground">Rates are the final price. Leave empty to use the rate table. A different rate on a direct booking needs the admin; an OTA's contract rate can be typed.</p>
+          {f.rate !== "" && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.includesVat} onChange={e => set("includesVat", e.target.checked)} /> Rate includes VAT (leave off: 13% VAT is added at invoice)</label>}
+          <p className="text-xs text-muted-foreground">Rates are before VAT unless ticked. Leave empty to use the rate table. A different rate on a direct booking needs the admin; an OTA's contract rate can be typed.</p>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.breakfastIncluded} onChange={e => set("breakfastIncluded", e.target.checked)} /> Breakfast included</label>
           <div className="space-y-1"><Label htmlFor="nr-notes">Notes</Label><Input id="nr-notes" value={f.notes} onChange={e => set("notes", e.target.value)} placeholder="e.g. airport pickup, late arrival" /></div>
         </div>
@@ -403,7 +404,7 @@ function ReservationDialog({ id, role, onClose, onChanged, onFolio }: { id: numb
             <span className="text-muted-foreground">Channel</span><span>{r.channelName}{r.bookingRef ? ` · ${r.bookingRef}` : ""}{r.platformRoomName ? ` · "${r.platformRoomName}"` : ""}<NoRef r={r} /></span>
             <span className="text-muted-foreground">Who collects</span><span>{r.collectModel === "ota_collects" ? "The OTA collects" : "The hotel collects"}{r.commissionPct != null ? ` · commission ${Number(r.commissionPct)}%` : ""}</span>
             <span className="text-muted-foreground">Breakfast</span><span>{r.breakfastIncluded ? "Included" : "Not included"}</span>
-            <span className="text-muted-foreground">Rate</span><span>{r.nights.length && r.nightsWithoutRate < r.nights.length ? `${money(r.total, r.currency)} for ${r.nights.length - r.nightsWithoutRate} night(s)` : "not set yet"}{r.nightsWithoutRate ? <span className="text-amber-700"> · {r.nightsWithoutRate} night(s) without a rate</span> : null}</span>
+            <span className="text-muted-foreground">Rate</span><span>{r.nights.length && r.nightsWithoutRate < r.nights.length ? `${money(r.total, r.currency)}${r.plusVat ? " + VAT" : ""} for ${r.nights.length - r.nightsWithoutRate} night(s)${r.plusVat && r.vatOn ? ` · ${money(r.withVat, r.currency)} with VAT` : ""}` : "not set yet"}{r.nightsWithoutRate ? <span className="text-amber-700"> · {r.nightsWithoutRate} night(s) without a rate</span> : null}</span>
             {r.estimate && <><span className="text-muted-foreground">In NPR</span><span>{r.estimate.npr != null ? <>{money(r.estimate.npr)} <span className="text-xs text-muted-foreground">at Rs. {r.estimate.sell} (NRB selling{r.estimate.carriedFrom ? `, carried from ${r.estimate.carriedFrom}` : ""}) · estimate until invoiced</span></> : r.estimate.note}</span></>}
             {r.notes && <><span className="text-muted-foreground">Notes</span><span>{r.notes}</span></>}
             {r.cancelReason && <><span className="text-muted-foreground">Reason</span><span>{r.cancelReason}</span></>}
@@ -514,7 +515,7 @@ function SettingsTab() {
   const { toast } = useToast();
   const { role: myRole } = useAccess(); // Sulimha's VAT switch stays the admin's (fixed)
   const { setup, reload } = useSetup();
-  const [rate, setRate] = useState<any>({ roomTypeId: "", seasonId: "", currency: "NPR", rate: "", extraBedRate: "", includesVat: true });
+  const [rate, setRate] = useState<any>({ roomTypeId: "", seasonId: "", currency: "NPR", rate: "", extraBedRate: "", includesVat: false });
   const [season, setSeason] = useState<any>({ name: "", from: "", to: "" });
   const [agency, setAgency] = useState<any>({ name: "", kind: "agency", commissionPct: "" });
   const [map, setMap] = useState<any>({ channelId: "", platformRoomName: "", roomTypeId: "" });
@@ -556,7 +557,7 @@ function SettingsTab() {
           <select aria-label="Currency" className={SELECT} value={rate.currency} onChange={e => setRate({ ...rate, currency: e.target.value })}><option value="NPR">NPR</option><option value="USD">USD</option></select>
           <Input aria-label="Rate per night" type="number" min="0" placeholder="Rate per night" value={rate.rate} onChange={e => setRate({ ...rate, rate: e.target.value })} />
           <Input aria-label="Extra bed per night" type="number" min="0" placeholder="Extra bed (optional)" value={rate.extraBedRate} onChange={e => setRate({ ...rate, extraBedRate: e.target.value })} />
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rate.includesVat} onChange={e => setRate({ ...rate, includesVat: e.target.checked })} /> Includes VAT</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={rate.includesVat} onChange={e => setRate({ ...rate, includesVat: e.target.checked })} /> Rate includes VAT (leave off: 13% VAT is added at invoice)</label>
         </div>
         <Button size="sm" disabled={!rate.roomTypeId || rate.rate === ""} onClick={async () => { if (await call("/hotel/rates", "POST", { ...rate, rate: Number(rate.rate) }, "Rate saved")) setRate({ ...rate, rate: "", extraBedRate: "" }); }}>Save rate</Button>
         <div className="border-t pt-3 space-y-2">
@@ -617,6 +618,7 @@ function SettingsTab() {
       </Section>
 
       {myRole === "admin" && <SulimhaVat settings={setup.settings} onSaved={reload} />}
+      {myRole === "admin" && <VatOnTop onDone={reload} />}
       <ChargeList />
       <Section title="Calendar sync (iCal)" hint="Per room and platform: an export link the platform reads (busy dates only, no names or prices) and the platform's link we read every 15 minutes. Free; no channel manager.">
         <CalendarSyncSettings />
@@ -639,7 +641,7 @@ function SulimhaVat({ settings, onSaved }: { settings: any; onSaved: () => void 
     catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); }
   };
   return (
-    <Section title="Sulimha's VAT" hint={`PAN / VAT number ${settings.sulimhaPan ?? "(not set)"}. Rates stay the final price; from the VAT date the VAT inside is amount × 13 / 113 and invoices become tax invoices (SD-TI-).`}>
+    <Section title="Sulimha's VAT" hint={`PAN / VAT number ${settings.sulimhaPan ?? "(not set)"}. From the VAT date, 13% is added to a "+ VAT" rate or charge (one marked "includes VAT" has it inside: amount × 13 / 113) and invoices become tax invoices (SD-TI-).`}>
       {settings.sulimhaVatEnabled
         ? <><p className="text-sm">On from <strong>{settings.sulimhaVatStartDate}</strong>{settings.sulimhaVatBy ? ` (by ${settings.sulimhaVatBy})` : ""}.</p>
           <Button size="sm" variant="outline" onClick={() => confirm("Switch Sulimha's VAT off? Only possible before the first tax invoice.") && save(false)}>Switch off</Button></>
@@ -653,11 +655,41 @@ function SulimhaVat({ settings, onSaved }: { settings: any; onSaved: () => void 
   );
 }
 
+// Owner, 2026-12-10: Sulimha's rates and charges do not include VAT. A one-time switch of everything still marked "includes VAT"
+// (rates, charge items, booked nights not invoiced yet) to "+ VAT": the counts first, then the admin confirms. Refused once
+// Sulimha has issued a tax invoice.
+function VatOnTop({ onDone }: { onDone: () => void }) {
+  const { toast } = useToast();
+  const [c, setC] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => hotelApi("/hotel/vat-on-top").then(setC).catch(() => setC(null)), []);
+  useEffect(() => { load(); }, [load]);
+  if (!c) return null;
+  const total = c.rates + c.chargeItems + c.nights;
+  const run = async () => {
+    if (!confirm(`Mark ${c.rates} rate(s), ${c.chargeItems} charge item(s) and ${c.nights} booked night(s) as "+ VAT"? 13% VAT will be added to them at invoice once Sulimha's VAT is on. This is not undone in one step.`)) return;
+    setBusy(true);
+    try { const r = await hotelApi("/hotel/vat-on-top", "POST", {}); toast({ title: "Marked as + VAT", description: `${r.rates} rate(s), ${r.chargeItems} charge item(s), ${r.nights} night(s).` }); onDone(); }
+    catch (e: any) { toast({ title: "Not changed", description: e.error, variant: "destructive" }); }
+    finally { setBusy(false); load(); }
+  };
+  return (
+    <Section title="Rates and charges: + VAT" hint="Admin only, once. Sulimha's rates and charges do not include VAT: 13% is added when the invoice is issued, once Sulimha's VAT is on.">
+      {c.taxInvoice
+        ? <p className="text-sm text-muted-foreground">Not available: Sulimha has issued a tax invoice ({c.taxInvoice}). Change a rate or charge one by one.</p>
+        : total === 0
+          ? <p className="text-sm text-muted-foreground">Nothing is marked "includes VAT": every rate, charge item and booked night not invoiced yet is already + VAT.</p>
+          : <><p className="text-sm">Still marked "includes VAT": <strong>{c.rates}</strong> rate(s), <strong>{c.chargeItems}</strong> charge item(s), <strong>{c.nights}</strong> booked night(s) not invoiced yet. Invoiced nights stay as they are.</p>
+            <Button size="sm" variant="outline" disabled={busy} onClick={run}>Mark all rates and charges as + VAT</Button></>}
+    </Section>
+  );
+}
+
 // H2a: the admin's list of extra charges (pickup, laundry, extra bed, late check-out...), final prices in NPR
 function ChargeList() {
   const { toast } = useToast();
   const [items, setItems] = useState<any[]>([]);
-  const [n, setN] = useState({ name: "", amount: "", includesVat: true });
+  const [n, setN] = useState({ name: "", amount: "", includesVat: false });
   const load = useCallback(() => hotelApi("/hotel/charge-items").then(setItems).catch(() => setItems([])), []);
   useEffect(() => { load(); }, [load]);
   const call = async (path: string, method: string, body: any, ok: string) => {
@@ -665,7 +697,7 @@ function ChargeList() {
     catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); return false; }
   };
   return (
-    <Section title="Extra charges" hint="Reception picks these on a folio (the amount can be changed there). Final prices: VAT is inside once Sulimha charges VAT. None are set up for you.">
+    <Section title="Extra charges" hint="Reception picks these on a folio (the amount can be changed there). Amounts are before VAT unless marked incl. VAT: 13% is added at invoice once Sulimha charges VAT. None are set up for you.">
       <table className="w-full text-sm"><tbody className="divide-y">{items.map(i => (
         <tr key={i.id} className={i.active ? "" : "text-muted-foreground"}><td className="py-1">{i.name}</td>
           <td><Input aria-label={`${i.name}: amount`} className="h-8 w-28" type="number" min="0" step="0.01" defaultValue={i.amount} onBlur={e => Number(e.target.value) !== i.amount && call(`/hotel/charge-items/${i.id}`, "PATCH", { amount: Number(e.target.value) }, `${i.name} updated`)} /></td>
@@ -676,9 +708,9 @@ function ChargeList() {
       <div className="grid grid-cols-3 gap-2 items-center">
         <Input aria-label="Charge name" placeholder="e.g. Airport pickup" value={n.name} onChange={e => setN({ ...n, name: e.target.value })} />
         <Input aria-label="Usual amount" type="number" min="0" step="0.01" placeholder="Amount (Rs.)" value={n.amount} onChange={e => setN({ ...n, amount: e.target.value })} />
-        <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={n.includesVat} onChange={e => setN({ ...n, includesVat: e.target.checked })} /> Includes VAT</label>
+        <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={n.includesVat} onChange={e => setN({ ...n, includesVat: e.target.checked })} /> Amount includes VAT (leave off: 13% VAT is added at invoice)</label>
       </div>
-      <Button size="sm" variant="outline" disabled={!n.name.trim() || n.amount === ""} onClick={async () => { if (await call("/hotel/charge-items", "POST", { ...n, amount: Number(n.amount) }, "Charge added")) setN({ name: "", amount: "", includesVat: true }); }}>Add charge</Button>
+      <Button size="sm" variant="outline" disabled={!n.name.trim() || n.amount === ""} onClick={async () => { if (await call("/hotel/charge-items", "POST", { ...n, amount: Number(n.amount) }, "Charge added")) setN({ name: "", amount: "", includesVat: false }); }}>Add charge</Button>
     </Section>
   );
 }

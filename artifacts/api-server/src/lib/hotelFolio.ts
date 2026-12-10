@@ -180,8 +180,14 @@ export async function folioOf(ex: any, reservationId: number, opts: { nightsBefo
   const unpriced = pendingNights.filter((n: any) => n.rate == null).length;
   const usdPending = r2(pendingNights.filter((n: any) => n.rate != null && n.currency === "USD").reduce((t: number, n: any) => t + n.rate, 0));
   const fx = usdPending ? await storedRate(opts.today ?? nepalDayOf(), "USD", ex) : null;
+  // Owner, 2026-12-10: a "+ VAT" night or charge gets its 13% here too once Sulimha's VAT is on, line by line as the invoice
+  // does, so "Not invoiced yet" and the balance show what the invoice will ask for
+  const vatOn = vatOnDay(await sulimha(ex), opts.today ?? nepalDayOf());
+  const nprOf = (n: any) => n.currency === "USD" ? (fx ? usdToNpr(n.rate, fx.sell) : 0) : n.rate;
+  const pendingVat = !vatOn ? 0 : r2(pendingNights.filter((n: any) => n.rate != null && !n.includesVat).reduce((t: number, n: any) => t + r2(nprOf(n) * 0.13), 0)
+    + pendingLines.filter((l: any) => !l.includesVat).reduce((t: number, l: any) => t + r2(l.amount * 0.13), 0));
   const pending = r2(pendingNights.filter((n: any) => n.rate != null && n.currency !== "USD").reduce((t: number, n: any) => t + n.rate, 0)
-    + (fx ? usdToNpr(usdPending, fx.sell) : 0) + pendingLines.reduce((t: number, l: any) => t + l.amount, 0));
+    + (fx ? usdToNpr(usdPending, fx.sell) : 0) + pendingLines.reduce((t: number, l: any) => t + l.amount, 0) + pendingVat);
   const due = r2(invoicedOpen - paid);
 
   // café extras: today's credit bills on the guest, paid at LHC; shown here only (owner, 2026-12-02)
@@ -211,7 +217,7 @@ export async function folioOf(ex: any, reservationId: number, opts: { nightsBefo
     stayId: r.stayId, nationality: r.nationality, idType: r.idType, idNo: r.idNo,
     nights, lines, pendingLines, invoices: invList, creditNotes: notes.map((n: any) => ({ id: n.id, noteNo: n.noteNo, invoiceId: n.invoiceId, noteDate: n.noteDate, kind: n.kind, reason: n.reason, total: num(n.total), vat: num(n.vat), prints: prints("credit_note", n.id) })),
     payments, cafeExtras,
-    unpriced, pendingCount: pendingNights.length + pendingLines.length, pending, usdEstimate: fx ? { sell: fx.sell, day: fx.carriedFrom ?? fx.day } : null,
+    unpriced, pendingCount: pendingNights.length + pendingLines.length, pending, pendingVat, vatOn, usdEstimate: fx ? { sell: fx.sell, day: fx.carriedFrom ?? fx.day } : null,
     invoiced: invoicedOpen, received, platformOwes, refunded, forfeited, paid, due, balance: r2(due + pending), held: heldOf(received - refunded - forfeited, platformOwes, invoicedOpen), billable,
   };
 }

@@ -36,7 +36,7 @@ async function sign() {
   for (const [username, role] of USERS) tokens[username] = signToken({ id: ids[username], username, role, tokenVersion: 0 });
 }
 const book = async (name: string, arrival: string, departure: string, extra: Record<string, unknown> = {}) => {
-  const r = await api("admin", "POST", "/hotel/reservations", { tableId: room[name], guestName: `Guest ${name}`, arrival, departure, adults: 1, ...extra });
+  const r = await api("admin", "POST", "/hotel/reservations", { tableId: room[name], guestName: `Guest ${name}`, arrival, departure, adults: 1, includesVat: true, ...extra }); // final prices here (the default is + VAT since 2026-12-10)
   expect(r.status, JSON.stringify(r.body)).toBe(201);
   return r.body.id as number;
 };
@@ -94,7 +94,7 @@ describe("invoices: numbering, VAT and the frozen USD rate", () => {
     expect(r.status).toBe(400);
     expect(r.body.error).toMatch(/rate/i);
     expect(await q("SELECT * FROM voucher_sequences WHERE voucher_type LIKE 'SD%'")).toEqual([]);
-    expect((await api("rec", "POST", `/hotel/reservations/${id}/rate`, { rate: 3000 })).status).toBe(200);
+    expect((await api("rec", "POST", `/hotel/reservations/${id}/rate`, { rate: 3000, includesVat: true })).status).toBe(200);
     ids.res103 = id;
   });
 
@@ -352,7 +352,7 @@ describe("roles", () => {
     expect((await api("staff", "POST", `/hotel/reservations/${ids.res106}/payments`, { kind: "payment", mode: "cash", amount: 1 })).status).toBe(403);
     expect((await api("rec", "POST", `/hotel/reservations/${ids.res106}/folio-lines`, { kind: "discount", description: "x", unitAmount: 100 })).status).toBe(403);
     expect((await api("sup", "POST", "/hotel/charge-items", { name: "Laundry", amount: 300 })).status).toBe(403);
-    const item = await api("admin", "POST", "/hotel/charge-items", { name: "Laundry", amount: 300 });
+    const item = await api("admin", "POST", "/hotel/charge-items", { name: "Laundry", amount: 300, includesVat: true });
     expect(item.status, JSON.stringify(item.body)).toBe(201);
     const line = await api("rec", "POST", `/hotel/reservations/${ids.res103}/folio-lines`, { chargeItemId: item.body.id, quantity: 2 });
     expect(line.body).toMatchObject({ amount: 600, description: "Laundry" });

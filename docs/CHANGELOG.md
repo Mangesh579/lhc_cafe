@@ -3882,3 +3882,10 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - The "Will be saved as" hint follows the chosen department.
 - Tests: pageAccess.test.ts (supervisor refused; same-department edit unchanged; the admin's move; prefix, category and stock; no log row). Browser check.
 - No migration.
+
+## 2026-12-10 (bu): Sulimha's rates are + VAT (branch hotel-vat-on-top)
+- Owner, 2026-12-10: Sulimha's room rates and charge items do not include VAT; 13% is added at invoice once Sulimha's VAT is on. New rates, charge items, typed booking rates, "Set rate" and folio charges default to "+ VAT"; the tick reads "Rate includes VAT (leave off: 13% VAT is added at invoice)". The database default (true) is unchanged: the app sends the flag. Existing rows keep their flag.
+- Hotel > Settings (admin): "Mark all rates and charges as + VAT" shows how many rates, charge items and booked nights not invoiced yet are still "includes VAT", then switches them in one transaction (invoices locked meanwhile); one audit_log line with the counts; refused once Sulimha has issued a tax invoice. Invoiced nights and folio charges already added are left as they are.
+- Screens: booking shows "Rs. X + VAT" and, once VAT is on, the total with VAT; folio nights and charges show "+ VAT"; "Not invoiced yet" (and so the balance) now includes the 13% the invoice will add, with a note of how much.
+- Tests: hotelVatOnTop.test.ts (new: VAT off total = rate; defaults; the switch and its refusal; VAT on 4,000 -> 4,520; USD; credit note; check-out balance; deposits; S2200). hotel1 and hotel2a now send includesVat: true where they test VAT-inclusive prices.
+- No migration. Not changed (report only): the OTA's share and the commission; see HANDOFF.

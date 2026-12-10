@@ -31,7 +31,7 @@ async function api(who: string, method: string, path: string, body?: unknown) {
   return { status: r.status, body: await r.json().catch(() => null) as any };
 }
 const book = (who: string, name: string, arrival: string, departure: string, extra: Record<string, unknown> = {}) =>
-  api(who, "POST", "/hotel/reservations", { tableId: room[name], guestName: `Guest ${name} ${arrival}`, arrival, departure, adults: 1, ...extra });
+  api(who, "POST", "/hotel/reservations", { tableId: room[name], guestName: `Guest ${name} ${arrival}`, arrival, departure, adults: 1, includesVat: true, ...extra }); // final prices (the default is + VAT since 2026-12-10)
 const walkIn = (who: string, name: string, extra: Record<string, unknown> = {}) =>
   api(who, "POST", "/stays", { idType: "citizenship", idNo: "CZ-1", tableId: room[name], guestName: `Walk-in ${name}`, adults: 1, children: 0, breakfastIncluded: true, checkIn: "2026-12-05", checkOut: "2026-12-07", ...extra });
 const nightsOfRes = async (id: number) => (await ctx.db.select().from(hotelRoomNightsTable).where(eq(hotelRoomNightsTable.reservationId, id)).orderBy(hotelRoomNightsTable.night)) as any[];
@@ -359,7 +359,7 @@ describe("channels, rates, cancel and no-show", () => {
     const setup = (await api("admin", "GET", "/hotel/setup")).body;
     const twin = setup.types.find((t: any) => t.name === "Heritage Twin").id;
     expect((await api("rec", "POST", "/hotel/rates", { roomTypeId: twin, currency: "NPR", rate: 5000 })).status).toBe(403);
-    expect((await api("admin", "POST", "/hotel/rates", { roomTypeId: twin, currency: "NPR", rate: 5000 })).status).toBe(201);
+    expect((await api("admin", "POST", "/hotel/rates", { roomTypeId: twin, currency: "NPR", rate: 5000, includesVat: true })).status).toBe(201); // VAT-inclusive on purpose (the default is + VAT since 2026-12-10)
     const r = await book("rec", "106", "2026-12-27", "2026-12-29");
     expect(r.body.nights.map((n: any) => `${n.rate}:${n.includesVat}`)).toEqual(["5000:true", "5000:true"]);
     expect((await book("rec", "106", "2026-12-29", "2026-12-30", { rate: 4500 })).status).toBe(403);

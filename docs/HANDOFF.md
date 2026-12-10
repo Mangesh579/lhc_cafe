@@ -325,6 +325,10 @@
 - **045_hotel_usd_numbers_bundles.sql** (H2b slice 0: USD settlements and commission payments, SD-ST / SD-CP numbers and vouchers, the hotel bundles; approved by the owner 2026-12-06). Branch hotel-h2b: NOT to be merged or run until the owner says so (after LHC's go-live week). Run after a backup, before deploy.sh.
 
 # Known limits
+- **Hotel + VAT (2026-12-10, branch hotel-vat-on-top, not merged):**
+  - The OTA's share (syncOtaShare) is the invoiced night lines including their added VAT, and the commission at check-out is the channel's % of the whole open invoice (VAT and extras included). Both are unchanged: open question for the owner (see the report of 2026-12-10).
+  - An OTA that shows the guest a final price needs its bookings marked "includes VAT", or the invoice is 13% above what the OTA collected.
+  - Folio charges added before the switch keep their flag; the switch does not touch them.
 - **Hotel check-out rules (2026-12-08, branch hotel-checkout-rules, not merged):**
   - "Record as owed by" is the admin's only; the receptionist takes the payment or asks the admin.
   - The OTA's share = the invoiced room nights; extras stay the guest's. A booking switched to "the hotel collects" after check-out owes the nights again (Unpaid badge) and gets its commission line.

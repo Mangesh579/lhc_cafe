@@ -126,36 +126,37 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
               <div key={String(l)} className={`rounded-md border p-2 ${i === 3 && Number(v) > 0.004 ? "border-amber-400 bg-amber-50 dark:bg-amber-950/30" : ""}`}>
                 <p className="text-xs text-muted-foreground">{l}</p><p className={`tabular-nums ${i === 3 ? "text-base font-semibold" : "font-medium"}`}>{rs(Number(v))}</p></div>))}
           </div>
+          {f.pendingVat > 0 && <p className="text-xs text-muted-foreground">Not invoiced yet includes {rs(f.pendingVat)} VAT added to "+ VAT" nights and charges (13%).</p>}
           {f.usdEstimate && f.pending > 0 && <p className="text-xs text-muted-foreground">USD nights not invoiced yet are shown at Rs. {f.usdEstimate.sell} (NRB selling, {f.usdEstimate.day}): an estimate until invoiced.</p>}
           {(f.owedBy ?? []).map((o: any) => <p key={o.payerName} className={`text-xs ${o.daysOverdue > 0 ? "text-red-700 dark:text-red-400" : ""}`}>
             {o.owed > 0.004 ? <>{o.payerName} owes Sulimha {rs(o.owed)}{o.settled > 0 ? ` (of ${rs(o.deferred)}; ${rs(o.settled)} settled)` : ""}, due {bsDay(o.dueDay)}{o.daysOverdue > 0 ? `, ${dayCount(o.daysOverdue)} late` : ""}.</> : <>{o.payerName} has settled its {rs(o.deferred)}.</>}</p>)}
           {f.held > 0 && ["cancelled", "no_show"].includes(f.status) && <p className="text-xs text-amber-800 dark:text-amber-300">Deposit held: {rs(f.held)}. A supervisor or the admin refunds it or keeps it, with a reason.</p>}
           {f.unpriced > 0 && <p className="text-xs text-amber-800 dark:text-amber-300">{f.unpriced} night{f.unpriced === 1 ? " has" : "s have"} no rate: set the rate before invoicing.</p>}
 
-          <Block title={`Nights (${f.nights.length})`} right={desk && live && f.nights.some((n: any) => !n.invoiced) ? <Button size="sm" variant="outline" className="h-7" onClick={() => { setForm({ rate: "", includesVat: true }); setMode(mode === "rate" ? "" : "rate"); }}>Set rate</Button> : undefined}>
+          <Block title={`Nights (${f.nights.length})`} right={desk && live && f.nights.some((n: any) => !n.invoiced) ? <Button size="sm" variant="outline" className="h-7" onClick={() => { setForm({ rate: "", includesVat: false }); setMode(mode === "rate" ? "" : "rate"); }}>Set rate</Button> : undefined}>
             {mode === "rate" && <div className="rounded-md border p-2 grid grid-cols-3 gap-2 items-end">
               <div className="space-y-1"><Label htmlFor="fo-rate">Rate per night ({f.currency})</Label><Input id="fo-rate" type="number" min="0" step="0.01" value={form.rate} onChange={e => set("rate", e.target.value)} /></div>
-              <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={form.includesVat} onChange={e => set("includesVat", e.target.checked)} /> Includes VAT</label>
+              <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={form.includesVat} onChange={e => set("includesVat", e.target.checked)} /> Rate includes VAT (leave off: 13% VAT is added at invoice)</label>
               <Button size="sm" disabled={busy || !(Number(form.rate) > 0)} onClick={() => act(() => call(`/hotel/reservations/${id}/rate`, "POST", { rate: Number(form.rate), includesVat: form.includesVat }), "Rate set")}>Save rate</Button>
               <p className="col-span-3 text-xs text-muted-foreground">Every night not invoiced yet gets this rate. On a direct or walk-in booking, a rate that differs from the rate table needs the admin.</p>
             </div>}
-            <div className="flex flex-wrap gap-1">{f.nights.map((n: any) => <span key={n.night} className={`rounded border px-1.5 py-0.5 text-xs tabular-nums ${n.invoiced ? "bg-muted" : ""}`}>{n.night.slice(5)} · {n.rate == null ? <span className="text-amber-700">no rate</span> : `${n.currency === "USD" ? "US$" : "Rs."} ${n.rate}`}{n.invoiced ? " ✓" : ""}</span>)}</div>
+            <div className="flex flex-wrap gap-1">{f.nights.map((n: any) => <span key={n.night} className={`rounded border px-1.5 py-0.5 text-xs tabular-nums ${n.invoiced ? "bg-muted" : ""}`}>{n.night.slice(5)} · {n.rate == null ? <span className="text-amber-700">no rate</span> : `${n.currency === "USD" ? "US$" : "Rs."} ${n.rate}${n.includesVat === false ? " + VAT" : ""}`}{n.invoiced ? " ✓" : ""}</span>)}</div>
             {f.nights.length > 0 && <p className="text-xs text-muted-foreground">✓ = invoiced. Nights from today are released at check-out.</p>}
           </Block>
 
           <Block title="Charges" right={money && live ? <div className="flex gap-1.5">
-            <Button size="sm" variant="outline" className="h-7" onClick={() => { setForm({ chargeItemId: "", description: "", unitAmount: "", quantity: "1", includesVat: true }); setMode(mode === "charge" ? "" : "charge"); }}>Add charge</Button>
+            <Button size="sm" variant="outline" className="h-7" onClick={() => { setForm({ chargeItemId: "", description: "", unitAmount: "", quantity: "1", includesVat: false }); setMode(mode === "charge" ? "" : "charge"); }}>Add charge</Button>
             {adjust && <Button size="sm" variant="outline" className="h-7" onClick={() => { setForm({ description: "Discount", unitAmount: "", reason: "" }); setMode(mode === "discount" ? "" : "discount"); }}>Discount</Button>}
           </div> : undefined}>
             {mode === "charge" && <div className="rounded-md border p-2 grid grid-cols-2 gap-2">
               <div className="space-y-1 col-span-2"><Label htmlFor="fo-item">From the list</Label>
-                <select id="fo-item" className={SELECT} value={form.chargeItemId} onChange={e => { const it = items.find(i => String(i.id) === e.target.value); setForm({ ...form, chargeItemId: e.target.value, description: it?.name ?? "", unitAmount: it ? String(it.amount) : "", includesVat: it?.includesVat ?? true }); }}>
+                <select id="fo-item" className={SELECT} value={form.chargeItemId} onChange={e => { const it = items.find(i => String(i.id) === e.target.value); setForm({ ...form, chargeItemId: e.target.value, description: it?.name ?? "", unitAmount: it ? String(it.amount) : "", includesVat: it?.includesVat ?? false }); }}>
                   <option value="">Typed charge…</option>{items.filter(i => i.active).map(i => <option key={i.id} value={i.id}>{i.name} · {rs(i.amount)}</option>)}
                 </select></div>
               <div className="space-y-1 col-span-2"><Label htmlFor="fo-desc">Description</Label><Input id="fo-desc" value={form.description} onChange={e => set("description", e.target.value)} /></div>
               <div className="space-y-1"><Label htmlFor="fo-amt">Amount each (Rs.)</Label><Input id="fo-amt" type="number" min="0" step="0.01" value={form.unitAmount} onChange={e => set("unitAmount", e.target.value)} /></div>
               <div className="space-y-1"><Label htmlFor="fo-qty">Quantity</Label><Input id="fo-qty" type="number" min="1" step="1" value={form.quantity} onChange={e => set("quantity", e.target.value)} /></div>
-              {!form.chargeItemId && <label className="flex items-center gap-2 text-xs col-span-2"><input type="checkbox" checked={form.includesVat} onChange={e => set("includesVat", e.target.checked)} /> The amount includes VAT (the final price)</label>}
+              {!form.chargeItemId && <label className="flex items-center gap-2 text-xs col-span-2"><input type="checkbox" checked={form.includesVat} onChange={e => set("includesVat", e.target.checked)} /> Amount includes VAT (leave off: 13% VAT is added at invoice)</label>}
               <Button size="sm" className="col-span-2" disabled={busy || !form.description?.trim() || !(Number(form.unitAmount) > 0)} onClick={() => act(() => call(`/hotel/reservations/${id}/folio-lines`, "POST", { ...form, chargeItemId: form.chargeItemId ? Number(form.chargeItemId) : undefined, unitAmount: Number(form.unitAmount), quantity: Number(form.quantity) }), "Charge added")}>Add</Button>
             </div>}
             {mode === "discount" && <div className="rounded-md border p-2 grid grid-cols-2 gap-2">
@@ -166,7 +167,7 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
             </div>}
             {f.lines.length === 0 ? <p className="text-xs text-muted-foreground">No charges.</p> : <table className="w-full text-sm"><tbody className="divide-y">{f.lines.map((l: any) => (
               <tr key={l.id} className={l.reversed || l.reversesId ? "text-muted-foreground" : ""}><td className="py-1 pr-2 whitespace-nowrap text-xs">{l.day}</td><td>{l.description}{l.quantity !== 1 ? ` × ${l.quantity}` : ""}{l.reason ? <span className="block text-xs text-muted-foreground">{l.reason}</span> : null}</td>
-                <td className="text-right tabular-nums">{rs(l.amount)}</td><td className="text-xs text-right pl-2 whitespace-nowrap">{l.invoiced ? "invoiced" : l.reversed ? "reversed" : l.reversesId ? "" : adjust ? <button className="underline" onClick={() => { const why = window.prompt(`Reverse "${l.description}". Reason:`); if (why?.trim()) act(() => call(`/hotel/folio-lines/${l.id}/reverse`, "POST", { reason: why.trim() }), "Charge reversed"); }}>Reverse</button> : ""}</td></tr>))}
+                <td className="text-right tabular-nums">{rs(l.amount)}{l.includesVat === false ? <span className="text-xs text-muted-foreground"> + VAT</span> : null}</td><td className="text-xs text-right pl-2 whitespace-nowrap">{l.invoiced ? "invoiced" : l.reversed ? "reversed" : l.reversesId ? "" : adjust ? <button className="underline" onClick={() => { const why = window.prompt(`Reverse "${l.description}". Reason:`); if (why?.trim()) act(() => call(`/hotel/folio-lines/${l.id}/reverse`, "POST", { reason: why.trim() }), "Charge reversed"); }}>Reverse</button> : ""}</td></tr>))}
             </tbody></table>}
           </Block>
 

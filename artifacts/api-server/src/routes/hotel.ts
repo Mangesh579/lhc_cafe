@@ -13,7 +13,7 @@ import { stayEvent } from "../lib/stayEvents";
 import { changeCollectModel, NOT_PLATFORM } from "../lib/hotelSettle";
 import { HotelError, addDays, nightsOf, realDay, paxProblem, statusChange, HK_ROLES, STATUS_LABEL, uniqueViolation, resEvent, roomRow, setRoomStatus,
   hotelRoom, openStayConflict, claimNights, tableRates, channelByCode, releaseNights, setDeparture, invoicedNightsFrom, invoicedNightsError, stillDue, cutoffText, type RoomStatus } from "../lib/hotel";
-import { readGuestId, idProblem } from "../lib/hotelFolio";
+import { readGuestId, idProblem, vatOnDay, sulimha } from "../lib/hotelFolio";
 import { audit } from "../lib/audit";
 import { storedRate, fetchNrb, recentRates, usdToNpr } from "../lib/fx";
 import { serviceView } from "../lib/hotelService";
@@ -134,7 +134,7 @@ export async function saveReservation(tx: any, r: NewReservation, opts: { user: 
     typed = true;
     const differs = [...table.values()].some(t => t && t.rate !== r.rate);
     if (differs && (channel?.kind === "direct" || channel?.kind === "walk_in") && opts.role !== "admin") throw new HotelError(403, "This rate differs from the rate table. Only the admin can change the rate of a direct or walk-in booking.");
-    rates = new Map([...table.keys()].map(n => [n, { rate: r.rate!, includesVat: r.includesVat ?? table.get(n)?.includesVat ?? true }]));
+    rates = new Map([...table.keys()].map(n => [n, { rate: r.rate!, includesVat: r.includesVat ?? table.get(n)?.includesVat ?? false }]));
   }
   const [row] = await tx.insert(hotelReservationsTable).values({
     tableId: r.tableId, customerId: r.customerId, channelId: r.channelId, bookingRef: r.bookingRef, platformRoomName: r.platformRoomName, collectModel: r.collectModel, commissionPct: r.commissionPct,
@@ -185,7 +185,11 @@ export async function reservationView(id: number) {
     const fx = await storedRate(today());
     estimate = fx ? { npr: usdToNpr(total, fx.sell), sell: fx.sell, rateDay: fx.carriedFrom ?? fx.day, carriedFrom: fx.carriedFrom, note: "estimate until invoiced" } : { npr: null, note: "no USD rate stored yet" };
   }
-  return { ...flat(x), nights: nights.map(n => ({ night: n.night, rate: num(n.rate), currency: n.currency, includesVat: n.includesVat })), nightsWithoutRate: nights.length - priced.length, total, estimate, events,
+  // Owner, 2026-12-10: "+ VAT" nights show Rs. X + VAT and, once Sulimha's VAT is on, the total the invoice will ask for
+  const plusVat = priced.some(n => n.includesVat === false);
+  const vatOn = vatOnDay(await sulimha(db), today());
+  const withVat = Math.round((total + (vatOn ? priced.filter(n => n.includesVat === false).reduce((t, n) => t + Math.round(parseFloat(String(n.rate)) * 13) / 100, 0) : 0)) * 100) / 100;
+  return { ...flat(x), nights: nights.map(n => ({ night: n.night, rate: num(n.rate), currency: n.currency, includesVat: n.includesVat })), nightsWithoutRate: nights.length - priced.length, total, plusVat, vatOn, withVat, estimate, events,
     ...(await arrivalState(x.r)) };
 }
 
@@ -421,7 +425,7 @@ router.post("/hotel/reservations/:id/rate", authenticate, async (req: AuthReques
         if ([...table.values()].some(t => t && t.rate !== rate)) throw new HotelError(403, "This rate differs from the rate table. Only the admin can change the rate of a direct or walk-in booking.");
       }
       const includesVat = typeof b.includesVat === "boolean" ? b.includesVat : null;
-      for (const n of nights) await tx.update(hotelRoomNightsTable).set({ rate: String(rate), currency: r.currency, includesVat: includesVat ?? n.includesVat ?? true }).where(eq(hotelRoomNightsTable.id, n.id));
+      for (const n of nights) await tx.update(hotelRoomNightsTable).set({ rate: String(rate), currency: r.currency, includesVat: includesVat ?? n.includesVat ?? false }).where(eq(hotelRoomNightsTable.id, n.id));
       await resEvent(tx, id, "rate_set", { rate, currency: r.currency, nights: nights.length, from: nights[0].night, ...(includesVat != null ? { includesVat } : {}) }, user);
     });
     return reservationView(id);
@@ -719,7 +723,8 @@ router.post("/hotel/rates", authenticate, async (req: AuthRequest, res: Response
     if (seasonId != null && !(await db.select({ id: hotelSeasonsTable.id }).from(hotelSeasonsTable).where(eq(hotelSeasonsTable.id, seasonId)))[0]) throw new HotelError(400, "Choose the season, or none for the base rate.");
     if (!(rate >= 0 && rate <= 10000000)) throw new HotelError(400, "Enter the rate per night.");
     if (extra != null && !(extra >= 0)) throw new HotelError(400, "Enter the extra bed rate (0 or more), or leave it empty.");
-    const vals = { roomTypeId, seasonId, currency, rate: String(rate), extraBedRate: extra == null ? null : String(extra), includesVat: b.includesVat !== false, updatedBy: userOf(req), updatedAt: new Date() };
+    // Owner, 2026-12-10: Sulimha's rates do not include VAT (13% is added at invoice once its VAT is on); "includes VAT" only when ticked
+    const vals = { roomTypeId, seasonId, currency, rate: String(rate), extraBedRate: extra == null ? null : String(extra), includesVat: b.includesVat === true, updatedBy: userOf(req), updatedAt: new Date() };
     const [cur] = await db.select().from(hotelRatesTable).where(and(eq(hotelRatesTable.roomTypeId, roomTypeId), seasonId == null ? sql`${hotelRatesTable.seasonId} IS NULL` : eq(hotelRatesTable.seasonId, seasonId), eq(hotelRatesTable.currency, currency)));
     if (cur) return (await db.update(hotelRatesTable).set(vals).where(eq(hotelRatesTable.id, cur.id)).returning())[0];
     res.status(201); return (await db.insert(hotelRatesTable).values(vals).returning())[0];
@@ -772,6 +777,47 @@ router.post("/hotel/channel-room-map", authenticate, async (req: AuthRequest, re
 router.delete("/hotel/channel-room-map/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await db.delete(hotelChannelRoomMapTable).where(eq(hotelChannelRoomMapTable.id, idOf(req.params.id)));
   res.json({ success: true });
+});
+
+// Owner, 2026-12-10: a one-time switch of every rate, charge item and booked night not invoiced yet (a booking's VAT flag is on its nights) to "+ VAT" (13% added
+// at invoice). The admin's; shown first (GET), refused once Sulimha has issued a tax invoice; one audit line with the counts.
+const VAT_ON_TOP = {
+  rates: sql`FROM hotel_rates WHERE includes_vat`,
+  chargeItems: sql`FROM hotel_charge_items WHERE includes_vat`,
+  // a night is invoiced while an invoice line for it has an amount left after credit notes (lib/hotelFolio.ts invoicedNights)
+  nights: sql`FROM hotel_room_nights n WHERE n.kind = 'reservation' AND n.includes_vat IS DISTINCT FROM false AND NOT EXISTS (
+    SELECT 1 FROM hotel_invoice_lines il JOIN hotel_invoices i ON i.id = il.invoice_id
+    WHERE i.reservation_id = n.reservation_id AND il.kind = 'night' AND il.night = n.night
+      AND il.amount - COALESCE((SELECT SUM(c.amount) FROM hotel_credit_note_lines c WHERE c.invoice_line_id = il.id), 0) > 0.005)`,
+};
+async function vatOnTopCounts(ex: any) {
+  const n = async (from: any) => Number(((await ex.execute(sql`SELECT count(*)::int AS n ${from}`)) as any).rows[0].n);
+  const [taxInvoice] = ((await ex.execute(sql`SELECT invoice_no FROM hotel_invoices WHERE kind = 'tax_invoice' LIMIT 1`)) as any).rows;
+  return { rates: await n(VAT_ON_TOP.rates), chargeItems: await n(VAT_ON_TOP.chargeItems), nights: await n(VAT_ON_TOP.nights), taxInvoice: taxInvoice?.invoice_no ?? null };
+}
+const TAX_INVOICE_EXISTS = (no: string) => `Sulimha has issued a tax invoice (${no}): the rates can no longer be switched all at once. Change a rate or charge one by one.`;
+router.get("/hotel/vat-on-top", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  await run(res, async () => {
+    if (roleOf(req) !== "admin") throw new HotelError(403, "Only the admin can do this.");
+    return vatOnTopCounts(db);
+  });
+});
+router.post("/hotel/vat-on-top", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  await run(res, async () => {
+    if (roleOf(req) !== "admin") throw new HotelError(403, "Only the admin can do this.");
+    const done = await db.transaction(async (tx) => {
+      await tx.execute(sql`LOCK TABLE hotel_invoices IN SHARE ROW EXCLUSIVE MODE`); // no invoice is issued half-way through
+      const c = await vatOnTopCounts(tx);
+      if (c.taxInvoice) throw new HotelError(409, TAX_INVOICE_EXISTS(c.taxInvoice));
+      await tx.execute(sql`UPDATE hotel_rates SET includes_vat = false, updated_by = ${userOf(req)}, updated_at = now() WHERE includes_vat`);
+      await tx.execute(sql`UPDATE hotel_charge_items SET includes_vat = false WHERE includes_vat`);
+      await tx.execute(sql`UPDATE hotel_room_nights n SET includes_vat = false WHERE id IN (SELECT n.id ${VAT_ON_TOP.nights})`);
+      return c;
+    });
+    const { taxInvoice: _t, ...counts } = done; void _t;
+    await audit({ username: userOf(req), action: "hotel rates set to + VAT", detail: JSON.stringify(counts), ip: req.ip ?? null });
+    return counts;
+  });
 });
 
 router.patch("/hotel/settings", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
