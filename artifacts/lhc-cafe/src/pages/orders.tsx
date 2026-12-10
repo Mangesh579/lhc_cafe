@@ -27,6 +27,8 @@ import { InvoiceFixButtons } from "@/components/InvoiceFix";
 import { PAY_MODES, modeLabel, round2, rs, paymentSummary } from "@/lib/payments";
 
 const POLL_INTERVAL = 5_000;
+const CANCEL_PICKS = ["Duplicate entered by mistake", "Wrong table", "Customer changed mind", "Other"] as const;
+const cancelReasonOf = (a: { pick: string; other: string }) => (a.pick === "Other" ? a.other.trim() : a.pick);
 
 export default function Orders() {
   const API_BASE = import.meta.env.VITE_API_BASE ?? "";
@@ -80,7 +82,9 @@ export default function Orders() {
   const [correctionRefundFrom, setCorrectionRefundFrom] = useState<"" | "drawer" | "owner" | "machine" | "bank:nabil" | "bank:hbl">("");
   const [correctionCardParts, setCorrectionCardParts] = useState<{ mode: string; label: string; left: number }[]>([]);
   const [correctionMode, setCorrectionMode] = useState("");
-  const [refundAsk, setRefundAsk] = useState<{ id: number; cash: number; cardParts: { mode: string; label: string; left: number }[]; from: "" | "drawer" | "owner"; card: "" | "machine" | "bank:nabil" | "bank:hbl" } | null>(null);
+  // Owner, 2026-12-10: cancelling a paid bill asks why (quick picks or "Other" with text); the reason rides along with the refund answers
+  const [cancelAsk, setCancelAsk] = useState<{ id: number; pick: string; other: string } | null>(null);
+  const [refundAsk, setRefundAsk] = useState<{ id: number; reason: string; cash: number; cardParts: { mode: string; label: string; left: number }[]; from: "" | "drawer" | "owner"; card: "" | "machine" | "bank:nabil" | "bank:hbl" } | null>(null);
   const refundBody = (v: string) => v === "drawer" || v === "owner" ? { refundFrom: v } : v === "machine" ? { refundMethod: "machine" } : v.startsWith("bank:") ? { refundMethod: "bank", refundBank: v.slice(5) } : {};
 
   const handleAddCorrection = async () => {
@@ -602,21 +606,21 @@ export default function Orders() {
   // rehearsal 1B: the answer was never checked, so a refused cancel said "Order cancelled"; D1: a paid cash bill asks
   // where the refund came from, then sends the cancel again with the answer
   // G1: and how the card or QR part went back (the server says which it needs; both are asked in one dialog)
-  const handleCancelOrder = async (id: number, answers?: { from: string; card: string }) => {
+  const handleCancelOrder = async (id: number, answers?: { from: string; card: string; reason: string }) => {
     if (!answers && !confirm("Cancel this order?")) return;
     try {
-      const body = answers ? { ...refundBody(answers.from), ...refundBody(answers.card) } : {};
+      const body = answers ? { ...refundBody(answers.from), ...refundBody(answers.card), reason: answers.reason } : {};
       const r = await fetch(`${API_BASE}/api/orders/${id}/cancel`, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` }, body: JSON.stringify(body) });
       const data = await r.json().catch(() => null);
       if (!r.ok) {
         if (data?.needsRefundFrom || data?.needsRefundMethod) {
-          setRefundAsk(prev => ({ id, cash: data.needsRefundFrom ? Number(data.cash) || 0 : prev?.cash ?? 0, cardParts: data.cardParts ?? prev?.cardParts ?? [], from: prev?.from ?? "", card: prev?.card ?? "" }));
+          setRefundAsk(prev => ({ id, reason: answers?.reason ?? "", cash: data.needsRefundFrom ? Number(data.cash) || 0 : prev?.cash ?? 0, cardParts: data.cardParts ?? prev?.cardParts ?? [], from: prev?.from ?? "", card: prev?.card ?? "" }));
           if (answers) toast({ title: "Not cancelled", description: data?.error, variant: "destructive" });
           return;
         }
         toast({ title: "Not cancelled", description: data?.error, variant: "destructive" }); return;
       }
-      setRefundAsk(null);
+      setRefundAsk(null); setCancelAsk(null);
       queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
       toast({ title: "Order cancelled", description: answers?.from ? "The cash refund is on today's cash drawer." : answers?.card ? "The card or QR refund is recorded." : undefined });
     } catch {
@@ -796,7 +800,7 @@ export default function Orders() {
                     </Button>
                   )}
                   {isAdmin && ['pending', 'preparing'].includes(order.orderStatus) && (
-                    <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive text-xs h-8 px-3" onClick={() => handleCancelOrder(order.id)}>
+                    <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive text-xs h-8 px-3" onClick={() => order.paymentStatus === "paid" ? setCancelAsk({ id: order.id, pick: "", other: "" }) : handleCancelOrder(order.id)}>
                       Cancel
                     </Button>
                   )}
@@ -1450,8 +1454,29 @@ export default function Orders() {
           </fieldset>}
           <DialogFooter className="gap-2 sm:gap-0">
             <Button variant="outline" onClick={() => setRefundAsk(null)}>Back</Button>
-            <Button disabled={!refundAsk || (refundAsk.cash > 0 && !refundAsk.from) || (refundAsk.cardParts.length > 0 && !refundAsk.card)} onClick={() => refundAsk && handleCancelOrder(refundAsk.id, { from: refundAsk.from, card: refundAsk.card })}>Cancel the bill</Button>
+            <Button disabled={!refundAsk || (refundAsk.cash > 0 && !refundAsk.from) || (refundAsk.cardParts.length > 0 && !refundAsk.card)} onClick={() => refundAsk && handleCancelOrder(refundAsk.id, { from: refundAsk.from, card: refundAsk.card, reason: refundAsk.reason })}>Cancel the bill</Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!cancelAsk} onOpenChange={o => !o && setCancelAsk(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader><DialogTitle>Why is this paid bill cancelled?</DialogTitle></DialogHeader>
+          {cancelAsk && <form className="space-y-3" onSubmit={e => { e.preventDefault(); const reason = cancelReasonOf(cancelAsk); if (reason) handleCancelOrder(cancelAsk.id, { from: "", card: "", reason }); }}>
+            <fieldset className="space-y-1 text-sm">
+              <legend className="sr-only">Reason</legend>
+              {CANCEL_PICKS.map(v => <label key={v} className="flex items-center gap-2 py-1"><input type="radio" name="cancel-why" checked={cancelAsk.pick === v} onChange={() => setCancelAsk({ ...cancelAsk, pick: v })} />{v}</label>)}
+            </fieldset>
+            {cancelAsk.pick === "Other" && <div className="space-y-1">
+              <Label htmlFor="cancel-other" className="text-xs">The reason</Label>
+              <Input id="cancel-other" autoFocus maxLength={160} value={cancelAsk.other} onChange={e => setCancelAsk({ ...cancelAsk, other: e.target.value })} />
+            </div>}
+            <p className="text-xs text-muted-foreground">The bill is refunded in full; the reason is kept on the refund and in the audit log.</p>
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button type="button" variant="outline" onClick={() => setCancelAsk(null)}>Back</Button>
+              <Button type="submit" variant="destructive" disabled={!cancelReasonOf(cancelAsk)}>Cancel the bill</Button>
+            </DialogFooter>
+          </form>}
         </DialogContent>
       </Dialog>
     </div>

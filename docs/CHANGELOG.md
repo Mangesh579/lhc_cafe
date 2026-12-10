@@ -3882,3 +3882,10 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - The "Will be saved as" hint follows the chosen department.
 - Tests: pageAccess.test.ts (supervisor refused; same-department edit unchanged; the admin's move; prefix, category and stock; no log row). Browser check.
 - No migration.
+
+## 2026-12-10 (bt): paid-bill cancel reason, POS duplicate warning, department move lock (branch order-duplicates)
+- Cancelling a paid bill (Active Orders) opens "Why is this paid bill cancelled?" with quick picks and Other (text); the server refuses a blank reason on a paid bill (needsReason). The correction reads "Order cancelled after payment — full refund — <reason>", so the VAT sales book (LIKE prefix) still finds it; the reason is on the drawer and card refund rows and in audit_log (order_cancelled, with the amount). Unpaid bills: a plain confirm, as before.
+- POS: the same items and quantities as a KOT on the same table (or for the same take-away customer) in the last 10 minutes answers 409 "Possible duplicate: <who> placed the same items N minutes ago (order #, KOT)"; the till asks "Place it again?" and resends with confirmDuplicate. The refused request frees its request id. QR orders, room tables, missed orders and take-away with no customer are not checked.
+- Moving an ingredient to the other department is refused once LHC has any posted day, with a pointer to a stock adjustment.
+- Tests: orderDuplicates.test.ts (new), d1Refunds (reason needed; correction text; audit row), g1CardRefunds, pageAccess (move lock; a Sulimha posted day does not count).
+- No migration.
