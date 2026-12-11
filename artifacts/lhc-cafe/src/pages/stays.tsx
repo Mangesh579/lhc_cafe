@@ -23,7 +23,7 @@ import { StatusBadge } from "@/lib/hotelStatus";
 import { RequestsPanel } from "@/components/hotel/RoomService";
 // a step that opened a dialog or was cancelled instead of finishing: no "done" toast
 const NOT_DONE = Symbol("not done");
-import { PayBadge, usePayStates, BalanceDueDialog, BALANCE_DUE } from "@/components/hotel/PlatformMoney";
+import { PayBadge, usePayStates, BalanceDueDialog, BALANCE_DUE, ExtrasInvoiceDialog, EXTRAS_FIRST } from "@/components/hotel/PlatformMoney";
 
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
 const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
@@ -48,6 +48,7 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
   const [busy, setBusy] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [leave, setLeave] = useState<{ s: any; message: string; reason: string | null } | null>(null); // a balance due at check-out (owner, 2026-12-08)
+  const [extrasFor, setExtrasFor] = useState<{ s: any; reason: string | null } | null>(null); // extras to invoice before check-out (owner, 2026-12-11)
   // migration 044: payment state badges (rooms in use, and the first 100 history rows)
   const pay = usePayStates([...(data?.rooms ?? []).map((r: any) => r.stay?.reservationId), ...(tab === "history" ? history.slice(0, 100).map((h: any) => h.reservationId) : [])]);
 
@@ -104,6 +105,7 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
       catch (e: any) {
         // owner, 2026-12-08: the guest owes on Sulimha's invoice: take the payment, or the admin records who owes it
         if (BALANCE_DUE.test(e?.error ?? "")) { setLeave({ s, message: e.error, reason }); return NOT_DONE; }
+        if (EXTRAS_FIRST.test(e?.error ?? "")) { setExtrasFor({ s, reason }); return NOT_DONE; }
         if (isAdmin && !reason && /Give a reason/.test(e?.error ?? "")) { const why = window.prompt(`${e.error}\n\nReason:`); if (why?.trim()) return apiJson(`/stays/${s.id}/close`, "POST", { reason: why.trim() }); return NOT_DONE; }
         throw e;
       }
@@ -134,6 +136,11 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
   return (
     <div className={only ? "space-y-3" : "p-4 md:p-6 max-w-6xl mx-auto space-y-5"}>
       <GuestIdAskHost />
+      {extrasFor && <ExtrasInvoiceDialog reservationId={extrasFor.s.reservationId} onCancel={() => setExtrasFor(null)}
+        onDone={() => { const x = extrasFor; setExtrasFor(null); act(async () => {
+          try { return await apiJson(`/stays/${x.s.id}/close`, "POST", { reason: x.reason }); }
+          catch (e: any) { if (BALANCE_DUE.test(e?.error ?? "")) { setLeave({ s: x.s, message: e.error, reason: x.reason }); return NOT_DONE; } throw e; }
+        }, "Stay closed"); }} />}
       {leave && <BalanceDueDialog reservationId={leave.s.reservationId} message={leave.message} isAdmin={isAdmin} onCancel={() => setLeave(null)} onPay={() => { const st = leave.s; setLeave(null); openFolio(st); }}
         onRecorded={() => { const st = leave.s; setLeave(null); act(() => apiJson(`/stays/${st.id}/close`, "POST", { reason: leave.reason }), "Stay closed"); }} />}
       {!only && <div className="flex items-center justify-between flex-wrap gap-3">

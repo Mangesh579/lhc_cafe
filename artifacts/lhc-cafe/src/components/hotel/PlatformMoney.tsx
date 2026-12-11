@@ -113,6 +113,49 @@ export function BalanceDueDialog({ reservationId, message, isAdmin, onPay, onCan
   );
 }
 
+// ── extras on their own invoice (owner, 2026-12-11) ──
+// Room prices include VAT and stay on the room invoice; the folio charges (laundry, shuttle, souvenirs...) are invoiced here,
+// in the same series. While Sulimha's VAT is on the desk says whether 13% goes on top (the default) or is already inside.
+export const EXTRAS_FIRST = /^Invoice the extras first/;
+export function ExtrasInvoiceDialog({ reservationId, onDone, onCancel }: { reservationId: number; onDone: () => void; onCancel: () => void }) {
+  const { toast } = useToast();
+  const [f, setF] = useState<any>(null);
+  const [addVat, setAddVat] = useState(true);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { call(`/hotel/reservations/${reservationId}/folio`).then(setF).catch((e: any) => { toast({ title: "Could not load the folio", description: e.error, variant: "destructive" }); onCancel(); }); }, [reservationId]);
+  const lines: any[] = f?.pendingLines ?? [];
+  const sum = lines.reduce((t, l) => t + Number(l.amount), 0);
+  const vat = f?.vatOn && addVat ? lines.reduce((t, l) => t + Math.round(Number(l.amount) * 13) / 100, 0) : 0;
+  const issue = async () => {
+    setBusy(true);
+    try {
+      const inv = await call(`/hotel/reservations/${reservationId}/invoice`, "POST", { extras: true, ...(f.vatOn ? { addVat } : {}) });
+      toast({ title: `Extras invoice ${inv.invoiceNo} issued`, description: rs(inv.total) });
+      openPdf(`/hotel/invoices/${inv.id}/print`, {});
+      onDone();
+    } catch (e: any) { toast({ title: "Not invoiced", description: e.error, variant: "destructive" }); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Dialog open onOpenChange={o => !o && onCancel()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader><DialogTitle>Invoice the extras</DialogTitle></DialogHeader>
+        {!f ? <p className="text-sm text-muted-foreground">Loading…</p> : <div className="space-y-3 text-sm">
+          {lines.length === 0 ? <p className="text-muted-foreground">No extras to invoice.</p> : <ul className="divide-y rounded-md border">{lines.map(l => <li key={l.id} className="flex justify-between gap-2 px-2 py-1"><span>{l.description}{Number(l.quantity) !== 1 ? ` × ${Number(l.quantity)}` : ""}</span><span className="tabular-nums">{rs(l.amount)}</span></li>)}</ul>}
+          {f.vatOn ? <fieldset className="space-y-1">
+            <legend className="font-medium">VAT on these amounts</legend>
+            <label className="flex items-center gap-2"><input type="radio" name="xv" checked={addVat} onChange={() => setAddVat(true)} />Add 13% VAT on top of these amounts</label>
+            <label className="flex items-center gap-2"><input type="radio" name="xv" checked={!addVat} onChange={() => setAddVat(false)} />These amounts already include 13% VAT</label>
+          </fieldset> : <p className="text-xs text-muted-foreground">Sulimha is not charging VAT yet: nothing is added.</p>}
+          {lines.length > 0 && <p className="tabular-nums">Total {rs(sum + vat)}{vat ? ` (${rs(sum)} + VAT ${rs(vat)})` : f.vatOn ? " (VAT inside)" : ""}</p>}
+          <p className="text-xs text-muted-foreground">A separate invoice in the same series, dated today, to the same buyer as the room invoice. The room nights are not on it.</p>
+        </div>}
+        <DialogFooter className="gap-2 sm:gap-0"><Button variant="ghost" onClick={onCancel}>Back</Button><Button disabled={busy || !lines.length} onClick={issue}>Issue and print</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ── Hotel > Receivables ──
 export function HotelReceivables({ role }: { role: string }) {
   const { toast } = useToast();

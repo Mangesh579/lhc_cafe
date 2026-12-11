@@ -133,13 +133,16 @@ describe("invoices: numbering, VAT and the frozen USD rate", () => {
     expect(charge.status, JSON.stringify(charge.body)).toBe(201);
     const r = await api("rec", "POST", `/hotel/reservations/${id}/invoice`, {});
     expect(r.status, JSON.stringify(r.body)).toBe(200);
-    expect(r.body).toMatchObject({ invoiceNo: "SD-TI-2083/84-00001", kind: "tax_invoice", total: 10130, vat: 1165.4, net: 8964.6 });
-    expect(r.body.lines.map((l: any) => [l.kind, l.amount, l.net, l.vat])).toEqual([
-      ["night", 4500, 3982.3, 517.7], ["night", 4500, 3982.3, 517.7], ["charge", 1130, 1000, 130]]);
+    // owner, 2026-12-11: the room invoice holds the nights only; the charge goes on its own extras invoice, VAT added on top
+    expect(r.body).toMatchObject({ invoiceNo: "SD-TI-2083/84-00001", kind: "tax_invoice", total: 9000, vat: 1035.4, net: 7964.6 });
+    expect(r.body.lines.map((l: any) => [l.kind, l.amount, l.net, l.vat])).toEqual([["night", 4500, 3982.3, 517.7], ["night", 4500, 3982.3, 517.7]]);
+    const x = await api("rec", "POST", `/hotel/reservations/${id}/invoice`, { extras: true, addVat: true });
+    expect(x.body).toMatchObject({ invoiceNo: "SD-TI-2083/84-00002", kind: "tax_invoice", total: 1130, vat: 130, net: 1000, channelName: null });
+    expect(x.body.lines.map((l: any) => [l.kind, l.amount, l.net, l.vat])).toEqual([["charge", 1130, 1000, 130]]);
     ids.ti = r.body.id; ids.res106 = id;
     // the plain series keeps its own count
     const p = await q("SELECT voucher_type, last_number FROM voucher_sequences WHERE voucher_type LIKE 'SD%' ORDER BY 1");
-    expect(p).toEqual([{ voucher_type: "SD", last_number: 3 }, { voucher_type: "SDTI", last_number: 1 }]);
+    expect(p).toEqual([{ voucher_type: "SD", last_number: 3 }, { voucher_type: "SDTI", last_number: 2 }]);
   });
 
   it("a USD stay: NPR at NRB's selling rate of the invoice date (carried from the day before when that day has none), frozen", async () => {
@@ -198,7 +201,7 @@ describe("credit notes by line", () => {
     const rest = await api("acct", "POST", `/hotel/invoices/${ids.ti}/credit-notes`, { reason: "Night not used", lines: [{ lineId: night.id, amount: 3370 }] });
     expect(rest.body).toMatchObject({ noteNo: "SD-CN-2083/84-00002", total: 3370, vat: 387.7, net: 2982.3 });
     const after = (await api("acct", "GET", `/hotel/invoices/${ids.ti}`)).body;
-    expect(after).toMatchObject({ credited: 4500, open: 5630 });
+    expect(after).toMatchObject({ credited: 4500, open: 4500 }); // the room invoice: 9,000 (the pickup is on its own invoice)
   });
 });
 
@@ -370,7 +373,8 @@ describe("the hotel sales register", () => {
     const r = await api("acct", "GET", "/reports/hotel-sales-register?from=2026-12-01&to=2026-12-31");
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     const ti = r.body.lines.find((l: any) => l.billNo === "SD-TI-2083/84-00001");
-    expect(ti).toMatchObject({ total: 10130, taxable: 8964.6, vat: 1165.4, nonTaxable: 0, party: "Guest 106" });
+    expect(ti).toMatchObject({ total: 9000, taxable: 7964.6, vat: 1035.4, nonTaxable: 0, party: "Guest 106" });
+    expect(r.body.lines.find((l: any) => l.billNo === "SD-TI-2083/84-00002")).toMatchObject({ total: 1130, taxable: 1000, vat: 130, party: "Guest 106" }); // its extras invoice
     expect(r.body.lines.find((l: any) => l.billNo === "SD-2083/84-00001")).toMatchObject({ nonTaxable: expect.any(Number), vat: 0 });
     expect(r.body.lines.find((l: any) => l.billNo === "SD-CN-2083/84-00001")).toMatchObject({ total: -1130, vat: -130 });
     expect((await api("acct", "GET", "/reports/sales-register?from=2026-12-01&to=2026-12-31")).body.lines.some((l: any) => String(l.billNo).startsWith("SD-"))).toBe(false);

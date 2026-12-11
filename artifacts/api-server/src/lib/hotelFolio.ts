@@ -5,7 +5,7 @@
 import { nepalDayOf } from "./bsCore";
 import { hotelSettingsTable, hotelReservationsTable, hotelRoomNightsTable, hotelFolioLinesTable, hotelPaymentsTable, hotelInvoicesTable, hotelInvoiceLinesTable,
   hotelCreditNotesTable, hotelCreditNoteLinesTable, hotelPrintLogTable, hotelChannelsTable, loyaltyCustomersTable, cafeTablesTable, ordersTable } from "@workspace/db";
-import { and, eq, asc, inArray, sql } from "drizzle-orm";
+import { and, eq, asc, desc, inArray, sql } from "drizzle-orm";
 import { HotelError } from "./hotel";
 import { nextVoucherNumber } from "./fiscal";
 import { storedRate, fetchNrb, usdToNpr } from "./fx";
@@ -161,7 +161,9 @@ export async function folioOf(ex: any, reservationId: number, opts: { nightsBefo
   const notes = invoices.length ? await ex.select().from(hotelCreditNotesTable).where(inArray(hotelCreditNotesTable.invoiceId, invoices.map((i: any) => i.id))).orderBy(asc(hotelCreditNotesTable.id)) : [];
   const invList = invoices.map((i: any) => {
     const credited = r2(notes.filter((n: any) => n.invoiceId === i.id).reduce((t: number, n: any) => t + num(n.total), 0));
-    return { id: i.id, invoiceNo: i.invoiceNo, kind: i.kind, invoiceDate: i.invoiceDate, total: num(i.total), vat: num(i.vat), credited, open: r2(num(i.total) - credited) };
+    // owner, 2026-12-11: an invoice with no room night is an extras invoice (the room invoice holds the nights only)
+    const extras = !invLines.some((l: any) => l.invoiceId === i.id && l.kind === "night");
+    return { id: i.id, invoiceNo: i.invoiceNo, kind: i.kind, invoiceDate: i.invoiceDate, total: num(i.total), vat: num(i.vat), credited, open: r2(num(i.total) - credited), extras };
   });
   const invoicedOpen = r2(invList.reduce((t: number, i: any) => t + i.open, 0));
 
@@ -180,8 +182,14 @@ export async function folioOf(ex: any, reservationId: number, opts: { nightsBefo
   const unpriced = pendingNights.filter((n: any) => n.rate == null).length;
   const usdPending = r2(pendingNights.filter((n: any) => n.rate != null && n.currency === "USD").reduce((t: number, n: any) => t + n.rate, 0));
   const fx = usdPending ? await storedRate(opts.today ?? nepalDayOf(), "USD", ex) : null;
+  // owner, 2026-12-11: while Sulimha's VAT is on, every pending extra is counted with 13% on top (the default choice at
+  // "Invoice extras", whatever the line's own flag), line by line as the invoice does; a "+ VAT" night likewise
+  const vatOn = vatOnDay(await sulimha(ex), opts.today ?? nepalDayOf());
+  const nprOf = (n: any) => n.currency === "USD" ? (fx ? usdToNpr(n.rate, fx.sell) : 0) : n.rate;
+  const pendingVat = !vatOn ? 0 : r2(pendingNights.filter((n: any) => n.rate != null && !n.includesVat).reduce((t: number, n: any) => t + r2(nprOf(n) * 0.13), 0)
+    + pendingLines.reduce((t: number, l: any) => t + r2(l.amount * 0.13), 0));
   const pending = r2(pendingNights.filter((n: any) => n.rate != null && n.currency !== "USD").reduce((t: number, n: any) => t + n.rate, 0)
-    + (fx ? usdToNpr(usdPending, fx.sell) : 0) + pendingLines.reduce((t: number, l: any) => t + l.amount, 0));
+    + (fx ? usdToNpr(usdPending, fx.sell) : 0) + pendingLines.reduce((t: number, l: any) => t + l.amount, 0) + pendingVat);
   const due = r2(invoicedOpen - paid);
 
   // café extras: today's credit bills on the guest, paid at LHC; shown here only (owner, 2026-12-02)
@@ -211,7 +219,7 @@ export async function folioOf(ex: any, reservationId: number, opts: { nightsBefo
     stayId: r.stayId, nationality: r.nationality, idType: r.idType, idNo: r.idNo,
     nights, lines, pendingLines, invoices: invList, creditNotes: notes.map((n: any) => ({ id: n.id, noteNo: n.noteNo, invoiceId: n.invoiceId, noteDate: n.noteDate, kind: n.kind, reason: n.reason, total: num(n.total), vat: num(n.vat), prints: prints("credit_note", n.id) })),
     payments, cafeExtras,
-    unpriced, pendingCount: pendingNights.length + pendingLines.length, pending, usdEstimate: fx ? { sell: fx.sell, day: fx.carriedFrom ?? fx.day } : null,
+    unpriced, pendingCount: pendingNights.length + pendingLines.length, pendingNights: pendingNights.length, pendingExtras: pendingLines.length, pending, pendingVat, vatOn, usdEstimate: fx ? { sell: fx.sell, day: fx.carriedFrom ?? fx.day } : null,
     invoiced: invoicedOpen, received, platformOwes, refunded, forfeited, paid, due, balance: r2(due + pending), held: heldOf(received - refunded - forfeited, platformOwes, invoicedOpen), billable,
   };
 }
@@ -230,30 +238,41 @@ export async function checkoutProblem(tx: any, reservationId: number, today: str
   const f = await folioOf(tx, reservationId, { nightsBefore: today, today });
   if (!f.billable) return null;
   if (f.unpriced) return `${f.unpriced} night${f.unpriced === 1 ? " has" : "s have"} no rate. Set the rate, then issue the invoice before check-out.`;
-  if (f.pendingCount) return `Issue the invoice before check-out: ${f.pendingCount} night${f.pendingCount === 1 ? "" : "s"} or charge${f.pendingCount === 1 ? " is" : "s are"} not invoiced yet.`;
+  if (f.pendingNights) return `Issue the room invoice before check-out: ${f.pendingNights} night${f.pendingNights === 1 ? " is" : "s are"} not invoiced yet.`;
+  if (f.pendingExtras) return `Invoice the extras first: ${f.pendingExtras} charge${f.pendingExtras === 1 ? " is" : "s are"} not invoiced yet.`;
   if (f.due < -0.005) return `The guest has paid Rs. ${fmt(-f.due)} more than the invoices. Refund it (the admin or a supervisor) before check-out.`;
-  if (f.due > 0.005) return `The guest owes Rs. ${fmt(f.due)} on the invoice. Take the payment, or record who owes it (the admin), before check-out.`;
+  if (f.due > 0.005) return `The guest owes Rs. ${fmt(f.due)} on the invoice${f.invoices.length > 1 ? "s" : ""}. Take the payment, or record who owes it (the admin), before check-out.`;
   return null;
 }
 export const fmt = (n: number) => r2(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-// ── the invoice ──
+// ── the invoices (owner, 2026-12-11): the room invoice holds the room nights only (their rates include VAT); the extras
+// invoice (b.extras) holds the folio charges only, and at issue the desk says whether 13% is added on top (b.addVat, the
+// default while Sulimha's VAT is on) or is already inside. With VAT off nothing is added. Same number series for both.
 export async function issueInvoice(tx: any, reservationId: number, b: any, user: string, today: string) {
+  const extrasInvoice = b?.extras === true;
   const r = await lockRes(tx, reservationId);
   if (!["confirmed", "checked_in", "checked_out"].includes(r.status)) throw new HotelError(400, "A cancelled booking or a no-show is not invoiced. Keep or refund its deposit instead.");
   const s = await sulimha(tx);
   if (!s.pan) throw new HotelError(400, "Enter Sulimha's PAN first (Hotel > Settings).");
   const f = await folioOf(tx, reservationId, { today });
-  const nights = f.nights.filter((n: any) => !n.invoiced);
+  const nights = extrasInvoice ? [] : f.nights.filter((n: any) => !n.invoiced);
+  const extras = extrasInvoice ? f.pendingLines : [];
   const unpriced = nights.filter((n: any) => n.rate == null);
   if (unpriced.length) throw new HotelError(400, `${unpriced.length} night${unpriced.length === 1 ? " has" : "s have"} no rate (${unpriced.map((n: any) => n.night).join(", ")}). Set the rate first.`);
-  if (!nights.length && !f.pendingLines.length) throw new HotelError(400, "Nothing to invoice: every night and charge on this folio is already invoiced.");
-  const buyerName = String(b?.buyerName ?? "").trim().slice(0, 120) || f.guestName || "Guest";
-  const buyerPan = String(b?.buyerPan ?? "").trim() || null;
+  if (extrasInvoice && !extras.length) throw new HotelError(400, "No extras to invoice: every charge on this folio is already invoiced.");
+  if (!extrasInvoice && !nights.length) throw new HotelError(400, f.pendingLines.length ? "Every room night is already invoiced. The charges go on their own invoice: use Invoice extras." : "Nothing to invoice: every night and charge on this folio is already invoiced.");
+  // buyer details: as typed, else as on the booking's last invoice (the extras follow the room invoice), else the guest
+  const [last] = await tx.select().from(hotelInvoicesTable).where(eq(hotelInvoicesTable.reservationId, reservationId)).orderBy(desc(hotelInvoicesTable.id)).limit(1);
+  const typedName = String(b?.buyerName ?? "").trim().slice(0, 120);
+  const buyerName = typedName || last?.buyerName || f.guestName || "Guest";
+  const buyerPan = (typedName ? String(b?.buyerPan ?? "").trim() : last?.buyerPan ?? "") || null;
   if (buyerPan && !/^\d{9}$/.test(buyerPan)) throw new HotelError(400, "The buyer's PAN has 9 digits (leave it empty for a guest without one).");
-  const buyerAddress = String(b?.buyerAddress ?? "").trim().slice(0, 200) || null;
+  const buyerAddress = (typedName ? String(b?.buyerAddress ?? "").trim().slice(0, 200) : last?.buyerAddress ?? "") || null;
 
   const vatOn = vatOnDay(s, today);
+  if (extrasInvoice && vatOn && typeof b?.addVat !== "boolean") throw new HotelError(400, "Say whether 13% VAT is added on top of these amounts or is already inside them.");
+  const addVat = extrasInvoice && vatOn && b.addVat === true;
   const needUsd = nights.some((n: any) => n.currency === "USD");
   const fx = await invoiceRate(tx, today, false); // stored by prefetchInvoiceRate before the transaction opened
   if (needUsd && !fx) throw new HotelError(400, `No USD rate is stored for ${today} or earlier, and NRB could not be reached. Enter the rate on the USD rate tab, then issue the invoice.`);
@@ -262,7 +281,7 @@ export async function issueInvoice(tx: any, reservationId: number, b: any, user:
       const npr = n.currency === "USD" ? usdToNpr(n.rate, fx!.sell) : n.rate;
       return { kind: "night", night: n.night, folioLineId: null, description: `Room ${f.room ?? ""}, night of ${n.night}`, quantity: 1, currency: n.currency, foreignAmount: n.currency === "USD" ? n.rate : null, includesVat: n.includesVat, ...vatSplit(npr, n.includesVat, vatOn) };
     }),
-    ...f.pendingLines.map((l: any) => ({ kind: l.amount < 0 ? "discount" : "charge", night: null, folioLineId: l.id, description: l.description, quantity: l.quantity, currency: "NPR", foreignAmount: null, includesVat: l.includesVat, ...vatSplit(l.amount, l.includesVat, vatOn) })),
+    ...extras.map((l: any) => ({ kind: l.amount < 0 ? "discount" : "charge", night: null, folioLineId: l.id, description: l.description, quantity: l.quantity, currency: "NPR", foreignAmount: null, includesVat: !addVat, ...vatSplit(l.amount, !addVat, vatOn) })),
   ];
   const total = r2(lines.reduce((t, l) => t + l.amount, 0)), vat = r2(lines.reduce((t, l) => t + l.vat, 0));
   if (total < 0) throw new HotelError(400, "The discounts are more than the charges: the invoice would be negative.");
@@ -270,10 +289,10 @@ export async function issueInvoice(tx: any, reservationId: number, b: any, user:
   const invoiceNo = await nextVoucherNumber(tx, vatOn ? "SDTI" : "SD", vatOn ? "SD-TI" : "SD", new Date());
   const [inv] = await tx.insert(hotelInvoicesTable).values({
     invoiceNo, kind: vatOn ? "tax_invoice" : "invoice", reservationId, stayId: r.stayId, invoiceDate: today, buyerName, buyerPan, buyerAddress,
-    sellerName: s.name, sellerAddress: s.address, sellerPan: s.pan, channelName: f.channelKind === "ota" || f.channelKind === "agency" ? f.channelName : null, bookingRef: r.bookingRef,
+    sellerName: s.name, sellerAddress: s.address, sellerPan: s.pan, channelName: !extrasInvoice && (f.channelKind === "ota" || f.channelKind === "agency") ? f.channelName : null, bookingRef: r.bookingRef,
     room: f.room, arrival: r.arrival, departure: r.departure, net: String(r2(total - vat)), vat: String(vat), total: String(total),
     // D5 (owner): the USD figure is information for a booking priced in US dollars only
-    ...(needUsd || r.currency === "USD" ? { usdRate: fx ? String(fx.sell) : null, usdRateDay: fx ? (fx.carriedFrom ?? fx.day) : null, usdTotal: fx ? String(r2(total / fx.sell)) : null } : { usdRate: null, usdRateDay: null, usdTotal: null }), createdBy: user,
+    ...(!extrasInvoice && (needUsd || r.currency === "USD") ? { usdRate: fx ? String(fx.sell) : null, usdRateDay: fx ? (fx.carriedFrom ?? fx.day) : null, usdTotal: fx ? String(r2(total / fx.sell)) : null } : { usdRate: null, usdRateDay: null, usdTotal: null }), createdBy: user,
   }).returning();
   await tx.insert(hotelInvoiceLinesTable).values(lines.map(l => ({ invoiceId: inv.id, kind: l.kind, night: l.night, folioLineId: l.folioLineId, description: l.description, quantity: String(l.quantity),
     currency: l.currency, foreignAmount: l.foreignAmount == null ? null : String(l.foreignAmount), includesVat: l.includesVat, amount: String(l.amount), net: String(l.net), vat: String(l.vat) })));

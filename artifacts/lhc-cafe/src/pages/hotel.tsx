@@ -617,6 +617,7 @@ function SettingsTab() {
       </Section>
 
       {myRole === "admin" && <SulimhaVat settings={setup.settings} onSaved={reload} />}
+      {myRole === "admin" && <ChargeItemsPlusVat />}
       <ChargeList />
       <Section title="Calendar sync (iCal)" hint="Per room and platform: an export link the platform reads (busy dates only, no names or prices) and the platform's link we read every 15 minutes. Free; no channel manager.">
         <CalendarSyncSettings />
@@ -653,11 +654,37 @@ function SulimhaVat({ settings, onSaved }: { settings: any; onSaved: () => void 
   );
 }
 
+// Owner, 2026-12-11: extras get VAT on top. A one-time switch of the charge items still marked "includes VAT" to "+ VAT" (room
+// rates are not touched): the count first, then the admin confirms; refused once Sulimha has issued a tax invoice.
+function ChargeItemsPlusVat() {
+  const { toast } = useToast();
+  const [c, setC] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => hotelApi("/hotel/charge-items-plus-vat").then(setC).catch(() => setC(null)), []);
+  useEffect(() => { load(); }, [load]);
+  if (!c) return null;
+  const run = async () => {
+    if (!confirm(`Mark ${c.chargeItems} charge item(s) as "+ VAT"? 13% VAT will be added on top of them on the extras invoice once Sulimha's VAT is on. Room rates are not changed.`)) return;
+    setBusy(true);
+    try { const r = await hotelApi("/hotel/charge-items-plus-vat", "POST", {}); toast({ title: "Marked as + VAT", description: `${r.chargeItems} charge item(s)` }); }
+    catch (e: any) { toast({ title: "Not changed", description: e.error, variant: "destructive" }); }
+    finally { setBusy(false); load(); }
+  };
+  return (
+    <Section title="Charge items: + VAT" hint="Admin only, once. Extras (laundry, shuttle, souvenirs...) get 13% VAT on top; room prices keep VAT inside.">
+      {c.taxInvoice ? <p className="text-sm text-muted-foreground">Not available: Sulimha has issued a tax invoice ({c.taxInvoice}). Change a charge item one by one.</p>
+        : c.chargeItems === 0 ? <p className="text-sm text-muted-foreground">Every charge item is already + VAT.</p>
+        : <><p className="text-sm"><strong>{c.chargeItems}</strong> charge item(s) are still marked "includes VAT".</p>
+          <Button size="sm" variant="outline" disabled={busy} onClick={run}>Mark all charge items as + VAT</Button></>}
+    </Section>
+  );
+}
+
 // H2a: the admin's list of extra charges (pickup, laundry, extra bed, late check-out...), final prices in NPR
 function ChargeList() {
   const { toast } = useToast();
   const [items, setItems] = useState<any[]>([]);
-  const [n, setN] = useState({ name: "", amount: "", includesVat: true });
+  const [n, setN] = useState({ name: "", amount: "", includesVat: false });
   const load = useCallback(() => hotelApi("/hotel/charge-items").then(setItems).catch(() => setItems([])), []);
   useEffect(() => { load(); }, [load]);
   const call = async (path: string, method: string, body: any, ok: string) => {
@@ -665,7 +692,7 @@ function ChargeList() {
     catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); return false; }
   };
   return (
-    <Section title="Extra charges" hint="Reception picks these on a folio (the amount can be changed there). Final prices: VAT is inside once Sulimha charges VAT. None are set up for you.">
+    <Section title="Extra charges" hint="Reception picks these on a folio (the amount can be changed there). Extras are invoiced on their own invoice; amounts are before VAT unless marked incl. VAT (13% is added once Sulimha charges VAT). None are set up for you.">
       <table className="w-full text-sm"><tbody className="divide-y">{items.map(i => (
         <tr key={i.id} className={i.active ? "" : "text-muted-foreground"}><td className="py-1">{i.name}</td>
           <td><Input aria-label={`${i.name}: amount`} className="h-8 w-28" type="number" min="0" step="0.01" defaultValue={i.amount} onBlur={e => Number(e.target.value) !== i.amount && call(`/hotel/charge-items/${i.id}`, "PATCH", { amount: Number(e.target.value) }, `${i.name} updated`)} /></td>
@@ -676,9 +703,9 @@ function ChargeList() {
       <div className="grid grid-cols-3 gap-2 items-center">
         <Input aria-label="Charge name" placeholder="e.g. Airport pickup" value={n.name} onChange={e => setN({ ...n, name: e.target.value })} />
         <Input aria-label="Usual amount" type="number" min="0" step="0.01" placeholder="Amount (Rs.)" value={n.amount} onChange={e => setN({ ...n, amount: e.target.value })} />
-        <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={n.includesVat} onChange={e => setN({ ...n, includesVat: e.target.checked })} /> Includes VAT</label>
+        <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={n.includesVat} onChange={e => setN({ ...n, includesVat: e.target.checked })} /> Amount includes VAT</label>
       </div>
-      <Button size="sm" variant="outline" disabled={!n.name.trim() || n.amount === ""} onClick={async () => { if (await call("/hotel/charge-items", "POST", { ...n, amount: Number(n.amount) }, "Charge added")) setN({ name: "", amount: "", includesVat: true }); }}>Add charge</Button>
+      <Button size="sm" variant="outline" disabled={!n.name.trim() || n.amount === ""} onClick={async () => { if (await call("/hotel/charge-items", "POST", { ...n, amount: Number(n.amount) }, "Charge added")) setN({ name: "", amount: "", includesVat: false }); }}>Add charge</Button>
     </Section>
   );
 }

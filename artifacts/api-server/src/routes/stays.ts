@@ -383,7 +383,7 @@ router.post("/stays/:id/close", authenticate, async (req: AuthRequest, res: Resp
           await tx.update(hotelReservationsTable).set({ status: "checked_out", departure, updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, r.id));
           await resEvent(tx, r.id, "checked_out", { stayId: id, ...(departure !== r.departure ? { oldDeparture: r.departure, departure } : {}) }, user);
           // migration 044: the hotel collected, so the platform bills its commission later (an open line, due the 15th of next month)
-          await commissionAtCheckout(tx, r.id, departure, (await folioOf(tx, r.id, { today })).invoiced, user);
+          await commissionAtCheckout(tx, r.id, departure, user);
         }
       }
       await setRoomStatus(tx, stay.tableId, "dirty", user, `check-out, stay #${id}`);
