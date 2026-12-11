@@ -228,6 +228,8 @@ function RecipeDialog({ item, inventory, open, onClose }: { item: any; inventory
   const [newQty, setNewQty] = useState("");
   const [newWaste, setNewWaste] = useState("");
   const [loading, setLoading] = useState(false);
+  // Owner, 2026-12-10: click an ingredient's amount to change its quantity and waste in place
+  const [edit, setEdit] = useState<{ id: number; qty: string; waste: string } | null>(null);
   const { toast } = useToast();
   const qc = useQueryClient();
   const updateMenuItem = useUpdateMenuItem();
@@ -274,6 +276,25 @@ function RecipeDialog({ item, inventory, open, onClose }: { item: any; inventory
     finally { setLoading(false); }
   };
 
+  const handleSaveEdit = async () => {
+    if (!edit) return;
+    const qty = Number(edit.qty), waste = edit.waste === "" ? 0 : Number(edit.waste);
+    if (edit.qty === "" || !(qty >= 0) || !(waste >= 0)) { toast({ title: "Enter a quantity of 0 or more", variant: "destructive" }); return; }
+    setLoading(true);
+    try {
+      const r = await fetch(`${API_BASE}/api/menu-items/${item.id}/recipes/${edit.id}`, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` }, body: JSON.stringify({ quantityRequired: qty, wasteQuantity: waste }) });
+      if (!r.ok) throw (await r.json().catch(() => null)) ?? {}; // APIJSON does not check the status
+      toast({ title: "Quantity updated" });
+      setEdit(null);
+      const updated = await APIJSON(`/menu-items/${item.id}/recipes`);
+      const list = Array.isArray(updated) ? updated : [];
+      setRecipes(list); loadCosting();
+      const total = list.reduce((sum: number, r: any) => sum + parseFloat(String(r.caloriesPerUnit ?? 0)) * parseFloat(String(r.quantityRequired ?? 0)), 0);
+      await syncCaloriesToItem(total);
+    } catch (e: any) { toast({ title: "Not updated", description: e?.error, variant: "destructive" }); }
+    finally { setLoading(false); }
+  };
+
   const handleDelete = async (ingredientId: number) => {
     setLoading(true);
     try {
@@ -304,13 +325,23 @@ function RecipeDialog({ item, inventory, open, onClose }: { item: any; inventory
           <div className="space-y-2 max-h-56 overflow-y-auto">
             {recipes.length === 0 && <p className="text-sm text-muted-foreground text-center py-4">No ingredients added yet.</p>}
             {recipes.map((r: any) => (
-              <div key={r.inventoryItemId} className="flex items-center justify-between bg-muted/30 px-3 py-2 rounded-md">
-                <div>
+              <div key={r.inventoryItemId} className="flex items-center justify-between gap-2 bg-muted/30 px-3 py-2 rounded-md">
+                {edit && edit.id === r.inventoryItemId ? (
+                  <form className="flex flex-wrap items-end gap-2 min-w-0" onSubmit={e => { e.preventDefault(); handleSaveEdit(); }} onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); setEdit(null); } }}>
+                    <span className="font-medium text-sm w-full">{r.ingredientName}</span>
+                    <div className="space-y-0.5"><Label htmlFor={`rq-${r.inventoryItemId}`} className="text-xs">Quantity ({r.unit})</Label><Input id={`rq-${r.inventoryItemId}`} autoFocus type="number" inputMode="decimal" min="0" step="any" className="h-9 w-24" value={edit.qty} onChange={e => { const v = e.target.value; setEdit(x => x && { ...x, qty: v }); }} /></div>
+                    <div className="space-y-0.5"><Label htmlFor={`rw-${r.inventoryItemId}`} className="text-xs">Waste ({r.unit})</Label><Input id={`rw-${r.inventoryItemId}`} type="number" inputMode="decimal" min="0" step="any" className="h-9 w-24" value={edit.waste} onChange={e => { const v = e.target.value; setEdit(x => x && { ...x, waste: v }); }} /></div>
+                    <Button type="submit" size="sm" className="h-9" disabled={loading}>Save</Button>
+                    <Button type="button" size="sm" variant="ghost" className="h-9" onClick={() => setEdit(null)}>Cancel</Button>
+                  </form>
+                ) : (
+                <div className="min-w-0">
                   <span className="font-medium text-sm">{r.ingredientName}</span>
-                  <span className="text-muted-foreground text-sm ml-2">{parseFloat((parseFloat(String(r.quantityRequired)) + parseFloat(String(r.wasteQuantity ?? 0))).toFixed(2))} {r.unit} total</span>
+                  <button type="button" className="text-muted-foreground text-sm ml-2 underline decoration-dotted underline-offset-4 hover:text-foreground" aria-label={`Change the quantity of ${r.ingredientName}`} title="Change the quantity" onClick={() => setEdit({ id: r.inventoryItemId, qty: String(parseFloat(String(r.quantityRequired))), waste: String(parseFloat(String(r.wasteQuantity ?? 0))) })}>{parseFloat((parseFloat(String(r.quantityRequired)) + parseFloat(String(r.wasteQuantity ?? 0))).toFixed(2))} {r.unit} total</button>
                   {parseFloat(String(r.wasteQuantity ?? 0)) > 0 && <span className="text-xs text-amber-600 ml-2">({r.quantityRequired} + {r.wasteQuantity} waste)</span>}
                   {r.caloriesPerUnit && <span className="text-xs text-muted-foreground ml-2">({(parseFloat(String(r.caloriesPerUnit)) * parseFloat(String(r.quantityRequired))).toFixed(1)} kcal)</span>}
                 </div>
+                )}
                 <Button aria-label="Delete" variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => handleDelete(r.inventoryItemId)}><Trash2 className="w-3.5 h-3.5" /></Button>
               </div>
             ))}
