@@ -67,7 +67,8 @@ router.get("/hotel/reservations/:id/folio", authenticate, async (req: AuthReques
 router.post("/hotel/reservations/:id/folio-lines", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const b = req.body ?? {}, kind = b.kind === "discount" ? "discount" : "charge";
   if (kind === "discount" && !can(req, res, ADJUST, "Only a supervisor, the accountant or the admin can give a discount.")) return;
-  await run(res, async () => db.transaction(async (tx) => {
+  let lateAudit: Parameters<typeof audit>[0] | null = null; // written after the commit (audit_log is outside the transaction)
+  await run(res, async () => { const out = await db.transaction(async (tx) => {
     const r = await lockRes(tx, idOf(req.params.id));
     if (!["confirmed", "checked_in", "checked_out"].includes(r.status)) throw new HotelError(400, "Charges go on a confirmed, in-house or checked-out booking.");
     let description = clean(b.description, 120), unit = b.unitAmount === undefined || b.unitAmount === "" ? NaN : money(b.unitAmount), includesVat = b.includesVat === true, itemId: number | null = null;
@@ -82,12 +83,19 @@ router.post("/hotel/reservations/:id/folio-lines", authenticate, async (req: Aut
     if (!(unit > 0 && unit <= 10000000)) throw new HotelError(400, "Enter the amount (more than 0).");
     if (!(qty > 0 && qty <= 1000)) throw new HotelError(400, "Enter the quantity (more than 0).");
     const amount = r2(unit * qty) * (kind === "discount" ? -1 : 1);
-    const reason = kind === "discount" ? clean(b.reason, 300) : null;
+    // owner, 2026-12-11: after check-out only the admin adds a charge or discount, with a reason (audited below)
+    const late = r.status === "checked_out";
+    if (late && roleOf(req) !== "admin") throw new HotelError(403, "The guest has checked out. Only the admin can add a charge now, with a reason.");
+    const reason = kind === "discount" || late ? clean(b.reason, 300) : null;
     if (kind === "discount" && !reason) throw new HotelError(400, "Give the reason for the discount.");
+    if (late && !reason) throw new HotelError(400, "The guest has checked out: give the reason for adding this charge.");
     const [line] = await tx.insert(hotelFolioLinesTable).values({ reservationId: r.id, day: today(), kind, chargeItemId: itemId, description, quantity: String(qty), unitAmount: String(unit), amount: String(amount), includesVat, reason, createdBy: userOf(req) }).returning();
-    await resEvent(tx, r.id, kind === "discount" ? "discount" : "charge", { description, amount }, userOf(req));
+    await resEvent(tx, r.id, kind === "discount" ? "discount" : "charge", { description, amount, ...(late ? { afterCheckOut: true, reason } : {}) }, userOf(req));
+    if (late) lateAudit = { username: userOf(req), action: "hotel charge after check-out", ref: `booking #${r.id}`, detail: `${description}: Rs. ${amount}. ${reason}`, ip: req.ip ?? null };
     return { ...line, amount: Number(line.amount), quantity: Number(line.quantity), unitAmount: Number(line.unitAmount) };
-  }), 201);
+  });
+  if (lateAudit) await audit(lateAudit);
+  return out; }, 201);
 });
 
 // A mistake on the folio is reversed by a new line (never edited or deleted), before it is invoiced

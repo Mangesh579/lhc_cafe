@@ -131,6 +131,18 @@ describe("VAT on: room prices include VAT, extras get it on top", () => {
     expect(otaLines.find((l: any) => l.reservationId === ids.ota)).toMatchObject({ owed: 5650 }); // never the laundry
     expect((await q(`SELECT count(*)::int AS n FROM hotel_commissions WHERE reservation_id = ${ids.ota}`))[0].n).toBe(0); // the OTA collected
   });
+  it("after check-out only the admin adds a charge, with a reason (audited); it is invoiced as extras and recorded as owed", async () => {
+    const no = await api("rec", "POST", `/hotel/reservations/${ids.ota}/folio-lines`, { description: "Minibar", unitAmount: 300, quantity: 1 });
+    expect(no.status).toBe(403);
+    expect(no.body.error).toBe("The guest has checked out. Only the admin can add a charge now, with a reason.");
+    expect((await api("admin", "POST", `/hotel/reservations/${ids.ota}/folio-lines`, { description: "Minibar", unitAmount: 300, quantity: 1 })).body.error).toMatch(/give the reason/);
+    await ok("admin", "POST", `/hotel/reservations/${ids.ota}/folio-lines`, { description: "Minibar", unitAmount: 300, quantity: 1, reason: "Found by housekeeping after check-out" });
+    expect(await q(`SELECT username, ref, detail FROM audit_log WHERE action = 'hotel charge after check-out'`)).toEqual([{ username: "admin", ref: `booking #${ids.ota}`, detail: "Minibar: Rs. 300. Found by housekeeping after check-out" }]);
+    expect(await invoice(ids.ota, { extras: true, addVat: true })).toMatchObject({ total: 339, vat: 39 });
+    expect(await folio(ids.ota)).toMatchObject({ due: 339 });
+    await ok("admin", "POST", `/hotel/reservations/${ids.ota}/owed-by`, { payerKind: "company", payerName: "Guest's employer", dueDay: "2026-12-23", reason: "The company pays the minibar" });
+    expect(await folio(ids.ota)).toMatchObject({ due: 0 });
+  });
   it("a hotel-collect OTA booking: the commission is the channel's % of the room invoice (VAT inside), never the extras", async () => {
     await invoice(ids.hc);
     await invoice(ids.hc, { extras: true, addVat: true });
@@ -148,6 +160,11 @@ describe("VAT on: room prices include VAT, extras get it on top", () => {
     const inside = await invoice(ids.direct, { extras: true, addVat: false });
     expect(lines(inside)).toEqual([["charge", 1500, 1327.43, 172.57]]);
     expect(await folio(ids.direct)).toMatchObject({ invoiced: 7195, due: 7195 }); // 4,000 + 1,695 + 1,500
+  });
+  it("the estimate counts 13% on every pending extra while VAT is on, even an old line marked includes VAT", async () => {
+    const id = await book("105", "2026-12-16", "2026-12-17", 2000);
+    await ok("rec", "POST", `/hotel/reservations/${id}/folio-lines`, { description: "Old souvenir line", unitAmount: 1000, quantity: 1, includesVat: true });
+    expect(await folio(id)).toMatchObject({ pending: 3130, pendingVat: 130, pendingExtras: 1 }); // 2,000 room (VAT inside) + 1,000 + 130
   });
   it("a credit note on an extras invoice takes back its VAT", async () => {
     const inv = await ok("acct", "GET", `/hotel/invoices/${ids.shuttleInv}`);

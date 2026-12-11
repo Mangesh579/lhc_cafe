@@ -106,10 +106,11 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
 
   if (!f) return null;
   const live = ["confirmed", "checked_in", "checked_out"].includes(f.status);
+  const late = f.status === "checked_out"; // owner, 2026-12-11: after check-out only the admin adds a charge, with a reason
   const set = (k: string, v: any) => setForm((x: any) => ({ ...x, [k]: v }));
   const ota = f.channelKind === "ota", agency = f.channelKind === "agency";
   const payModes = MODES.filter(([m]) => (m !== "ota_collect" || ota) && (m !== "agency_credit" || agency));
-  const vatOn = f.settings?.vatEnabled && f.settings?.vatStartDate && f.settings.vatStartDate <= new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
+  const vatOn = f.vatOn ?? (f.settings?.vatEnabled && f.settings?.vatStartDate && f.settings.vatStartDate <= new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10)); // the server's day, as the invoice uses
 
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
@@ -128,7 +129,8 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
               <div key={String(l)} className={`rounded-md border p-2 ${i === 3 && Number(v) > 0.004 ? "border-amber-400 bg-amber-50 dark:bg-amber-950/30" : ""}`}>
                 <p className="text-xs text-muted-foreground">{l}</p><p className={`tabular-nums ${i === 3 ? "text-base font-semibold" : "font-medium"}`}>{rs(Number(v))}</p></div>))}
           </div>
-          {f.pendingVat > 0 && <p className="text-xs text-muted-foreground">Not invoiced yet includes {rs(f.pendingVat)} VAT expected on "+ VAT" extras (13%).</p>}
+          {late && f.due > 0.004 && f.pendingCount === 0 && <p className="text-xs text-amber-800 dark:text-amber-300">The guest has checked out and owes {rs(f.due)}. <button className="underline" onClick={() => setLeave(`The guest owes Rs. ${f.due.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} on the invoices.`)}>Take the payment or record who owes it</button></p>}
+          {f.vatOn && f.pendingExtras > 0 && <p className="text-xs text-muted-foreground">13% VAT will be added when you invoice the extras (you can choose 'already included' there).</p>}
           {f.usdEstimate && f.pending > 0 && <p className="text-xs text-muted-foreground">USD nights not invoiced yet are shown at Rs. {f.usdEstimate.sell} (NRB selling, {f.usdEstimate.day}): an estimate until invoiced.</p>}
           {(f.owedBy ?? []).map((o: any) => <p key={o.payerName} className={`text-xs ${o.daysOverdue > 0 ? "text-red-700 dark:text-red-400" : ""}`}>
             {o.owed > 0.004 ? <>{o.payerName} owes Sulimha {rs(o.owed)}{o.settled > 0 ? ` (of ${rs(o.deferred)}; ${rs(o.settled)} settled)` : ""}, due {bsDay(o.dueDay)}{o.daysOverdue > 0 ? `, ${dayCount(o.daysOverdue)} late` : ""}.</> : <>{o.payerName} has settled its {rs(o.deferred)}.</>}</p>)}
@@ -146,7 +148,7 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
             {f.nights.length > 0 && <p className="text-xs text-muted-foreground">✓ = invoiced. Nights from today are released at check-out.</p>}
           </Block>
 
-          <Block title="Charges" right={money && live ? <div className="flex gap-1.5">
+          <Block title="Charges" right={money && live && (!late || role === "admin") ? <div className="flex gap-1.5">
             <Button size="sm" variant="outline" className="h-7" onClick={() => { setForm({ chargeItemId: "", description: "", unitAmount: "", quantity: "1", includesVat: false }); setMode(mode === "charge" ? "" : "charge"); }}>Add charge</Button>
             {adjust && <Button size="sm" variant="outline" className="h-7" onClick={() => { setForm({ description: "Discount", unitAmount: "", reason: "" }); setMode(mode === "discount" ? "" : "discount"); }}>Discount</Button>}
           </div> : undefined}>
@@ -159,7 +161,8 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
               <div className="space-y-1"><Label htmlFor="fo-amt">Amount each (Rs.)</Label><Input id="fo-amt" type="number" min="0" step="0.01" value={form.unitAmount} onChange={e => set("unitAmount", e.target.value)} /></div>
               <div className="space-y-1"><Label htmlFor="fo-qty">Quantity</Label><Input id="fo-qty" type="number" min="1" step="1" value={form.quantity} onChange={e => set("quantity", e.target.value)} /></div>
               {!form.chargeItemId && <label className="flex items-center gap-2 text-xs col-span-2"><input type="checkbox" checked={form.includesVat} onChange={e => set("includesVat", e.target.checked)} /> Amount includes VAT</label>}
-              <Button size="sm" className="col-span-2" disabled={busy || !form.description?.trim() || !(Number(form.unitAmount) > 0)} onClick={() => act(() => call(`/hotel/reservations/${id}/folio-lines`, "POST", { ...form, chargeItemId: form.chargeItemId ? Number(form.chargeItemId) : undefined, unitAmount: Number(form.unitAmount), quantity: Number(form.quantity) }), "Charge added")}>Add</Button>
+              {late && <div className="space-y-1 col-span-2"><Label htmlFor="fo-late">The guest has checked out: reason (kept in the audit log) *</Label><Input id="fo-late" value={form.reason ?? ""} onChange={e => set("reason", e.target.value)} placeholder="e.g. minibar found after check-out" /></div>}
+              <Button size="sm" className="col-span-2" disabled={busy || !form.description?.trim() || !(Number(form.unitAmount) > 0) || (late && !form.reason?.trim())} onClick={() => act(() => call(`/hotel/reservations/${id}/folio-lines`, "POST", { ...form, chargeItemId: form.chargeItemId ? Number(form.chargeItemId) : undefined, unitAmount: Number(form.unitAmount), quantity: Number(form.quantity) }), "Charge added")}>Add</Button>
             </div>}
             {mode === "discount" && <div className="rounded-md border p-2 grid grid-cols-2 gap-2">
               <div className="space-y-1"><Label htmlFor="fo-dd">Description</Label><Input id="fo-dd" value={form.description} onChange={e => set("description", e.target.value)} /></div>
@@ -242,7 +245,7 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
           </Block>
         </div>
         {extrasAsk && <ExtrasInvoiceDialog reservationId={f.reservationId} onCancel={() => setExtrasAsk(null)} onDone={async () => { const retry = extrasAsk.retry; setExtrasAsk(null); await load(); onChanged(); if (retry) close(retry); }} />}
-        {leave && <BalanceDueDialog reservationId={f.reservationId} message={leave} isAdmin={role === "admin"} onCancel={() => setLeave(null)} onRecorded={() => close({})}
+        {leave && <BalanceDueDialog reservationId={f.reservationId} message={leave} isAdmin={role === "admin"} onCancel={() => setLeave(null)} onRecorded={() => { if (late) { setLeave(null); load(); onChanged(); } else close({}); }}
           onPay={() => { setLeave(null); setForm({ kind: "payment", mode: "cash", bank: "", amount: String(Math.max(0, f.due)), reference: "" }); setMode("pay"); }} />}
         <DialogFooter className="flex-wrap gap-2 sm:justify-between">
           <div className="flex flex-wrap gap-1.5">

@@ -3903,3 +3903,10 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - Check-out: "Issue the room invoice before check-out" for nights, "Invoice the extras first" for charges (the dialog opens Invoice extras, then retries); the balance due covers both invoices. "Not invoiced yet" includes the 13% expected on "+ VAT" extras. The invoice print spreads a payer's owed share over the invoices once (room invoice first).
 - Tests: hotelExtras.test.ts (new); hotel2a and hotelSettle split their mixed invoices into room + extras.
 - No migration.
+
+## 2026-12-11 (bx): extras follow-up (branch hotel-extras-invoices)
+- While Sulimha's VAT is on, "Not invoiced yet" and the balance count 13% on every pending extra (the default at Invoice extras), even a line marked "includes VAT"; the folio says "13% VAT will be added when you invoice the extras (you can choose 'already included' there)".
+- Charges after check-out: the admin only, with a reason (audit_log "hotel charge after check-out"); anyone else is refused. Recording "owed by" now also works on a checked-out booking; a checked-out folio with a balance links to it.
+- The folio header follows the server's VAT day (it read the browser's clock).
+- Browser walkthrough (local copy, 1280px and 390px): OTA room invoice, laundry, Invoice extras with VAT off and on, check-out blocked then allowed after payment; Rooms tab check-out opening Invoice extras and retrying; a direct guest paying the extras with a receipt.
+- Tests: hotelExtras.test.ts (old includes-VAT line counted; charge after check-out). No migration.

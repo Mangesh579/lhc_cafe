@@ -368,7 +368,8 @@ export async function refuseVoidOfSettled(tx: any, p: any, today: string) {
 export const OWED_BY_KINDS = ["company", "agency", "other"] as const;
 export async function recordOwedBy(tx: any, reservationId: number, b: any, user: string, today: string) {
   const r = await lockRes(tx, reservationId);
-  if (!["confirmed", "checked_in"].includes(r.status)) throw new HotelError(400, "Record who owes the balance before check-out, on a confirmed or in-house booking.");
+  // checked out too (owner, 2026-12-11): a charge the admin added after check-out is paid or owed like any balance
+  if (!["confirmed", "checked_in", "checked_out"].includes(r.status)) throw new HotelError(400, "Record who owes the balance on a confirmed, in-house or checked-out booking.");
   const payerKind = String(b?.payerKind ?? "");
   if (!(OWED_BY_KINDS as readonly string[]).includes(payerKind)) throw new HotelError(400, "Choose who owes the balance: a company, an agency or other.");
   const payerName = clean(b?.payerName, 120);

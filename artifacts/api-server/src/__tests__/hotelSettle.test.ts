@@ -287,7 +287,7 @@ describe("check-out with a balance: paid, or recorded as owed by a named payer (
     expect((await owe("admin", good)).body.error).toMatch(/Nothing is owed/);
     const ok = await api("rec", "POST", `/stays/${sid}/close`, {});
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
-    expect((await owe("admin", good)).body.error).toMatch(/before check-out/);
+    expect((await owe("admin", good)).body.error).toBe("Nothing is owed on the invoices."); // checked out and paid; a charge added after check-out can be owed (2026-12-11)
     await at("2026-12-10T03:00:00Z");
     const r = await reconcile();
     expect(r.owed["himal treks"]).toBe(2000);

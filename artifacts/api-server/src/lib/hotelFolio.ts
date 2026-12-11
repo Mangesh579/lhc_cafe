@@ -182,12 +182,12 @@ export async function folioOf(ex: any, reservationId: number, opts: { nightsBefo
   const unpriced = pendingNights.filter((n: any) => n.rate == null).length;
   const usdPending = r2(pendingNights.filter((n: any) => n.rate != null && n.currency === "USD").reduce((t: number, n: any) => t + n.rate, 0));
   const fx = usdPending ? await storedRate(opts.today ?? nepalDayOf(), "USD", ex) : null;
-  // owner, 2026-12-11: a "+ VAT" line (extras by default) gets its 13% here too once Sulimha's VAT is on, line by line as the
-  // invoice does, so "Not invoiced yet" and the balance show what the invoices will ask for
+  // owner, 2026-12-11: while Sulimha's VAT is on, every pending extra is counted with 13% on top (the default choice at
+  // "Invoice extras", whatever the line's own flag), line by line as the invoice does; a "+ VAT" night likewise
   const vatOn = vatOnDay(await sulimha(ex), opts.today ?? nepalDayOf());
   const nprOf = (n: any) => n.currency === "USD" ? (fx ? usdToNpr(n.rate, fx.sell) : 0) : n.rate;
   const pendingVat = !vatOn ? 0 : r2(pendingNights.filter((n: any) => n.rate != null && !n.includesVat).reduce((t: number, n: any) => t + r2(nprOf(n) * 0.13), 0)
-    + pendingLines.filter((l: any) => !l.includesVat).reduce((t: number, l: any) => t + r2(l.amount * 0.13), 0));
+    + pendingLines.reduce((t: number, l: any) => t + r2(l.amount * 0.13), 0));
   const pending = r2(pendingNights.filter((n: any) => n.rate != null && n.currency !== "USD").reduce((t: number, n: any) => t + n.rate, 0)
     + (fx ? usdToNpr(usdPending, fx.sell) : 0) + pendingLines.reduce((t: number, l: any) => t + l.amount, 0) + pendingVat);
   const due = r2(invoicedOpen - paid);
