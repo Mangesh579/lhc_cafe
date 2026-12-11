@@ -176,6 +176,17 @@ describe("ingredients, waste and equipment follow the grid", () => {
     const logs = await q(`SELECT count(*)::int AS n FROM inventory_logs WHERE inventory_item_id = ${t.body.id}`);
     expect(logs[0].n).toBe(1); // the move is not a stock movement
   });
+  it("once LHC has a posted day, the move is refused with a pointer to a stock adjustment (a Sulimha posted day does not count)", async () => {
+    const t = await api("admin", "POST", "/inventory", { name: "Caramel syrup", unit: "ml", department: "kitchen", currentStock: 10 });
+    await q(`INSERT INTO posting_days (book, day, posted_by) VALUES ('sulimha', '2026-12-01', 'test')`);
+    expect((await api("admin", "PATCH", `/inventory/${t.body.id}`, { department: "drink" })).body).toMatchObject({ name: "D Caramel syrup", department: "drink" });
+    await q(`INSERT INTO posting_days (book, day, posted_by) VALUES ('lhc', '2026-12-01', 'test')`);
+    const back = await api("admin", "PATCH", `/inventory/${t.body.id}`, { department: "kitchen" });
+    expect(back.status).toBe(400);
+    expect(back.body.error).toMatch(/already have posted days.*Use a stock adjustment instead/);
+    expect((await api("admin", "PATCH", `/inventory/${t.body.id}`, { minStockLevel: 2 })).status).toBe(200); // other edits still go through
+    await q(`DELETE FROM posting_days`);
+  });
 });
 
 describe("recommendations and separation of duties", () => {

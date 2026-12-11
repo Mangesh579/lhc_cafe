@@ -1,10 +1,10 @@
 import { Router } from "express";
 import { checkOrderItems } from "../lib/orderItems";
 import { db, orderPaymentsTable, ordersTable, orderItemsTable, menuItemsTable, inventoryItemsTable, inventoryLogsTable, recipesTable, loyaltyCustomersTable, cafeTablesTable, tableSessionsTable, loyaltyRedemptionsTable, orderCorrectionsTable, billPrintLogsTable, invoiceSequencesTable, wasteLogsTable, orderKotCancellationsTable, roomStaysTable, creditNotesTable } from "@workspace/db";
-import { eq, and, gte, lte, desc, sql, inArray, notInArray } from "drizzle-orm";
+import { eq, and, gte, lte, desc, sql, inArray, notInArray, isNull } from "drizzle-orm";
 import { authenticate, requireAdmin } from "../middlewares/auth";
 import { applyPrepWaste } from "../lib/prepWaste";
-import { claimOrderRequest, completeOrderRequest } from "../lib/idempotency";
+import { claimOrderRequest, completeOrderRequest, releaseOrderRequest } from "../lib/idempotency";
 import { itemCostFields } from "../lib/costing";
 import { attachOperatingCosts } from "../lib/opcosting";
 import { hideCosts } from "../middlewares/hideCosts";
@@ -23,6 +23,7 @@ import { lockGuard, orderDay, PAID_ORDER_ALT } from "../lib/periodLock";
 import { cashLeftToRefund, refundFromOf, drawerOpenError, recordRefund } from "../lib/cashRefund";
 import { cardLeftToRefund, cardMethodOf, planCardRefunds, recordCardRefunds } from "../lib/cardRefund";
 import { CANCEL_REASON } from "../lib/reports/vatReturn";
+import { audit } from "../lib/audit";
 import { creditNotesBetween, creditNoteEffect, reissuedOrderIds, nepalDay, dayRangeUtc, isDay } from "../lib/ledgerData";
 import { hotelSettings } from "./stays";
 import { saleVat, saleVatOn, nextTaxInvoiceNumber, SaleVatError, taxInvoiceKind } from "../lib/salesVat";
@@ -273,6 +274,32 @@ router.get("/orders", authenticate, async (req, res): Promise<void> => {
   res.json(ordersWithItems);
 });
 
+async function recentDuplicate(tableId: unknown, customerId: unknown, items: { menuItemId: number; quantity: number }[]) {
+  const tid = Number(tableId) || null, cid = Number(customerId) || null;
+  if (!tid && !cid) return null;
+  if (tid) { const [t] = await db.select({ isRoom: cafeTablesTable.isRoom }).from(cafeTablesTable).where(eq(cafeTablesTable.id, tid)); if (!t || t.isRoom) return null; }
+  const sig = (rows: { menuItemId: number; quantity: number }[]) => {
+    const m = new Map<number, number>();
+    for (const r of rows) m.set(r.menuItemId, (m.get(r.menuItemId) ?? 0) + r.quantity);
+    return [...m].sort((a, b) => a[0] - b[0]).join(";");
+  };
+  const want = sig(items);
+  const since = new Date(Date.now() - 10 * 60_000);
+  const rows = await db.select({ orderId: orderItemsTable.orderId, kot: orderItemsTable.kotNumber, menuItemId: orderItemsTable.menuItemId, quantity: orderItemsTable.quantity, at: orderItemsTable.kotAt, by: orderItemsTable.kotBy })
+    .from(orderItemsTable).innerJoin(ordersTable, eq(ordersTable.id, orderItemsTable.orderId))
+    .where(and(tid ? eq(ordersTable.tableId, tid) : and(isNull(ordersTable.tableId), eq(ordersTable.loyaltyCustomerId, cid!)),
+      sql`${ordersTable.orderStatus} <> 'cancelled'`, isNull(ordersTable.backdatedAt), gte(orderItemsTable.kotAt, since)));
+  const kots = new Map<string, typeof rows>();
+  for (const r of rows) { const k = `${r.orderId}:${r.kot ?? 1}`; kots.set(k, [...(kots.get(k) ?? []), r]); }
+  let best: { orderId: number; kot: number; by: string | null; mins: number; at: number } | null = null;
+  for (const lines of kots.values()) {
+    if (sig(lines) !== want) continue;
+    const at = Math.max(...lines.map(l => new Date(l.at ?? 0).getTime()));
+    if (!best || at > best.at) best = { orderId: lines[0].orderId, kot: lines[0].kot ?? 1, by: lines[0].by ?? null, mins: Math.floor((Date.now() - at) / 60_000), at };
+  }
+  return best;
+}
+
 router.post("/orders", authenticate, async (req, res): Promise<void> => {
   const { tableId, paymentMethod, loyaltyCustomerId, notes, items, discountAmount, backdatedAt, isNc, ncPersonName, ncReason } = req.body;
   // Step 3d: a backdated order cannot land in a locked day
@@ -304,6 +331,18 @@ router.post("/orders", authenticate, async (req, res): Promise<void> => {
     }
     if (claim.state === "busy") {
       res.status(409).json({ error: "This order is still being placed. Wait a moment and check Active Orders before trying again." });
+      return;
+    }
+  }
+
+  // Owner, 2026-12-10: the same items and quantities for the same table (or the same customer, take-away) within 10 minutes
+  // is probably entered twice; say who placed it and when, and place it only once the till confirms (confirmDuplicate).
+  // QR orders (routes/public.ts), room tables and missed (backdated) orders are not checked.
+  if (!backdatedAt && req.body.confirmDuplicate !== true) {
+    const dup = await recentDuplicate(tableId, loyaltyCustomerId, resolvedItems);
+    if (dup) {
+      if (requestId) await releaseOrderRequest(requestId);
+      res.status(409).json({ error: `Possible duplicate: ${dup.by ?? "someone"} placed the same items ${dup.mins < 1 ? "less than a minute" : `${dup.mins} minute${dup.mins === 1 ? "" : "s"}`} ago (order #${dup.orderId}, KOT ${dup.kot}).`, possibleDuplicate: true, orderId: dup.orderId, kotNumber: dup.kot, placedBy: dup.by, minutesAgo: dup.mins });
       return;
     }
   }
@@ -680,6 +719,9 @@ router.patch("/orders/:id/cancel", authenticate, requireAdmin, async (req: any, 
   if (orderBeforeCancel.paymentStatus === "paid" && !(await lockGuard(res, orderDay(orderBeforeCancel), "This bill", { alt: PAID_ORDER_ALT }))) return;
   if (orderBeforeCancel.paymentStatus === "cancelled") { res.status(400).json({ error: "This order is already cancelled." }); return; }
   if (orderBeforeCancel.paymentStatus === "converted") { res.status(400).json({ error: CONVERTED_MSG }); return; }
+  // Owner, 2026-12-10: a paid bill says why it is cancelled (a duplicate, the wrong table…); kept on the correction, the refund and the audit log
+  const reason = String(req.body?.reason ?? "").trim().slice(0, 200);
+  if (orderBeforeCancel.paymentStatus === "paid" && !reason) { res.status(400).json({ error: "Say why this paid bill is cancelled.", needsReason: true }); return; }
   // A credit invoice that has customer receipts allocated to it cannot be cancelled until those receipts are voided
   const allocated = (await allocatedByOrder([id])).get(id) ?? 0;
   if (allocated > 0) { res.status(400).json({ error: `Receipts of Rs. ${allocated.toFixed(2)} are allocated to this credit invoice. Void those receipt vouchers first.` }); return; }
@@ -711,7 +753,7 @@ router.patch("/orders/:id/cancel", authenticate, requireAdmin, async (req: any, 
       originalOrderId: id,
       correctionType: "credit",
       amount: orderBeforeCancel.totalAmount,
-      reason: `${CANCEL_REASON} — full refund`, // the VAT sales book finds the cancel by this reason (lib/reports/vatReturn.ts)
+      reason: `${CANCEL_REASON} — full refund — ${reason}`, // the VAT sales book finds the cancel by this prefix (LIKE CANCEL_REASON%, lib/reports/vatReturn.ts)
       createdAt: new Date(), // the cancel day in the VAT sales book: the app's clock, like every other date it stamps
       createdBy: req.user?.username ?? "admin",
     });
@@ -759,8 +801,9 @@ router.patch("/orders/:id/cancel", authenticate, requireAdmin, async (req: any, 
   await db.delete(loyaltyRedemptionsTable).where(eq(loyaltyRedemptionsTable.orderId, id));
 
   await db.update(ordersTable).set({ orderStatus: "cancelled", paymentStatus: "cancelled" }).where(eq(ordersTable.id, id));
-  if (refund) await recordRefund(db, { day: refund.today, orderId: id, invoice: orderBeforeCancel.invoiceNumber ?? null, mode: "cancel", from: refund.from, paidToday: refund.paidToday, amount: refund.amount, reason: String(req.body?.reason ?? "").slice(0, 200), user: req.user?.username ?? "admin" });
-  if (card) await recordCardRefunds(db, { orderId: id, kind: "cancel", day: card.day, method: card.method, refunds: card.refunds, reason: String(req.body?.reason ?? ""), user: req.user?.username ?? "admin" });
+  if (refund) await recordRefund(db, { day: refund.today, orderId: id, invoice: orderBeforeCancel.invoiceNumber ?? null, mode: "cancel", from: refund.from, paidToday: refund.paidToday, amount: refund.amount, reason, user: req.user?.username ?? "admin" });
+  if (card) await recordCardRefunds(db, { orderId: id, kind: "cancel", day: card.day, method: card.method, refunds: card.refunds, reason, user: req.user?.username ?? "admin" });
+  await audit({ username: req.user?.username ?? null, action: "order_cancelled", ref: `order #${id}${orderBeforeCancel.invoiceNumber ? ` (${orderBeforeCancel.invoiceNumber})` : ""}`, detail: `${orderBeforeCancel.paymentStatus === "paid" ? `paid Rs. ${orderBeforeCancel.totalAmount}` : "unpaid"}${reason ? `: ${reason}` : ""}`, ip: req.ip });
   const result = await getOrderWithItems(id);
   if (!result) { res.status(404).json({ error: "Order not found" }); return; }
   res.json(result);

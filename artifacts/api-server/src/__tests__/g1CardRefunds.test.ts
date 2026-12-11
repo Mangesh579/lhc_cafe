@@ -72,11 +72,11 @@ describe("G1: card and QR refunds go back on the machine or by bank; the drawer 
     setNow("2026-12-16", "04:00");
     await ok("supervisor", "POST", "/cash/open", { date: "2026-12-16", openingBalance: 5000 });
     ids.A = await sale(5, "card_nabil"); ids.B = await sale(3, "card_nabil"); ids.C = await sale(4, "nabil_qr"); ids.D = await sale(6, "card_hbl"); ids.E = await sale(2, "card_nabil");
-    const ask = await api("admin", "PATCH", `/orders/${ids.E}/cancel`, {});
+    const ask = await api("admin", "PATCH", `/orders/${ids.E}/cancel`, { reason: "test" });
     expect(ask.status).toBe(400);
     expect(ask.body).toMatchObject({ needsRefundMethod: true, cardParts: [{ mode: "card_nabil", label: "LHC Nabil POS", left: 200 }] });
     expect(ask.body.error).toMatch(/Rs\. 200\.00 of this bill was paid by card or QR\. Say how it was refunded: on the card machine \(or QR\), or by bank transfer from Nabil or HBL/);
-    expect((await api("admin", "PATCH", `/orders/${ids.E}/cancel`, { refundMethod: "bank" })).body.needsRefundMethod).toBe(true); // a bank needs which bank
+    expect((await api("admin", "PATCH", `/orders/${ids.E}/cancel`, { reason: "test", refundMethod: "bank" })).body.needsRefundMethod).toBe(true); // a bank needs which bank
     await ok("admin", "PATCH", `/orders/${ids.E}/cancel`, { refundMethod: "machine", reason: "wrong table" });
     expect((await api("supervisor", "GET", "/cash/day?date=2026-12-16")).body.expected).toBe(5000); // the drawer is not touched
     await ok("supervisor", "POST", "/cash/close", { date: "2026-12-16", counted: 5000 });
@@ -90,14 +90,14 @@ describe("G1: card and QR refunds go back on the machine or by bank; the drawer 
     setNow("2026-12-17", "04:00");
     await ok("supervisor", "POST", "/cash/open", { date: "2026-12-17", openingBalance: 5000 });
     ids.F = await sale(2, "card_nabil"); // today's Nabil takings: 200
-    expect((await api("admin", "PATCH", `/orders/${ids.A}/cancel`, { refundMethod: "machine" })).body.error).toMatch(/Today's takings on LHC Nabil POS \(Rs\. 200\.00\) do not cover the refund of Rs\. 500\.00.*Refund it by bank transfer instead/);
+    expect((await api("admin", "PATCH", `/orders/${ids.A}/cancel`, { reason: "test", refundMethod: "machine" })).body.error).toMatch(/Today's takings on LHC Nabil POS \(Rs\. 200\.00\) do not cover the refund of Rs\. 500\.00.*Refund it by bank transfer instead/);
     await ok("admin", "PATCH", `/orders/${ids.A}/cancel`, { refundMethod: "bank", refundBank: "nabil", reason: "guest left" });
     expect((await api("admin", "POST", `/orders/${ids.B}/corrections`, { correctionType: "credit", amount: 100, reason: "cold" })).body.needsRefundMethod).toBe(true);
     await ok("admin", "POST", `/orders/${ids.B}/corrections`, { correctionType: "credit", amount: 100, reason: "cold", refundMethod: "machine" });
     expect((await api("admin", "POST", `/orders/${ids.B}/corrections`, { correctionType: "credit", amount: 150, reason: "more", refundMethod: "machine" })).body.error).toMatch(/Today's takings on LHC Nabil POS \(Rs\. 100\.00\)/); // 200 - 100 already
     await ok("admin", "POST", `/orders/${ids.C}/corrections`, { correctionType: "credit", amount: 50, reason: "wrong milk", refundMethod: "bank", refundBank: "hbl" });
     expect((await api("admin", "POST", `/orders/${ids.D}/corrections`, { correctionType: "credit", amount: 700, reason: "x", refundMethod: "bank", refundBank: "hbl" })).body.error).toMatch(/Only Rs\. 600\.00 paid on LHC HBL POS is left to refund/);
-    await ok("admin", "PATCH", `/orders/${ids.D}/cancel`, { refundMethod: "bank", refundBank: "hbl" });
+    await ok("admin", "PATCH", `/orders/${ids.D}/cancel`, { reason: "test", refundMethod: "bank", refundBank: "hbl" });
     expect((await api("supervisor", "GET", "/cash/day?date=2026-12-17")).body.expected).toBe(5000);
     await ok("supervisor", "POST", "/cash/close", { date: "2026-12-17", counted: 5000 });
     // insert-only: a refund is never edited or deleted

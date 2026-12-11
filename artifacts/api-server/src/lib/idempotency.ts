@@ -30,3 +30,7 @@ export async function claimOrderRequest(requestId: string): Promise<Claim> {
 export async function completeOrderRequest(requestId: string, orderId: number, kotNumber: number, merged: boolean) {
   await db.update(orderRequestsTable).set({ orderId, kotNumber, merged }).where(eq(orderRequestsTable.requestId, requestId));
 }
+// A request refused before it placed anything (the duplicate warning) frees its id, so the confirmed resend can use it
+export async function releaseOrderRequest(requestId: string) {
+  await db.delete(orderRequestsTable).where(and(eq(orderRequestsTable.requestId, requestId), isNull(orderRequestsTable.orderId)));
+}

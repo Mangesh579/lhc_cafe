@@ -213,7 +213,16 @@ export default function POS() {
         if (t) orderData.tableId = t.id;
         else { toast({ title: `No table found matching "${tableNumber}"`, variant: "destructive" }); return; }
       }
-      const result = await createOrder.mutateAsync({ data: orderData });
+      let result;
+      try { result = await createOrder.mutateAsync({ data: orderData }); }
+      catch (e: any) {
+        // Owner, 2026-12-10: the same items for this table (or customer) in the last 10 minutes: ask before placing it twice
+        if (e?.status !== 409 || !e?.data?.possibleDuplicate) throw e;
+        if (!window.confirm(`${e.data.error}
+
+Place it again?`)) return;
+        result = await createOrder.mutateAsync({ data: { ...orderData, confirmDuplicate: true } });
+      }
       setLastOrderDetails({ ...result, cartItems: [...cart], subtotal, customer: currentCustomer });
       toast((result as any).merged
         ? { title: `Added to bill #${result.id}`, description: `KOT ${(result as any).kotNumber} added to this table's open bill.` }

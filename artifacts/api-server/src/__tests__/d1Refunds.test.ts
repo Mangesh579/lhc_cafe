@@ -2,6 +2,7 @@
 // drawer, or the owner's pocket) and records it on the drawer, so the drawer and the cash account (1100) stay equal; the
 // month close checks the cash against the drawer and blocks unless the admin closes with a reason.
 // Rehearsal 1 found: a cancelled cash bill took Rs 620 off 1100 while the drawer still counted it, and the month closed.
+// (orders here repeat on one table on purpose: confirmDuplicate skips the POS duplicate warning, orderDuplicates.test.ts)
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -30,7 +31,7 @@ async function api(who: string, method: string, path: string, body?: unknown) {
   return { status: r.status, body: await r.json().catch(() => null) as any };
 }
 async function sale(qty: number, pay: [string, number][] | "cash") {
-  const o = (await api("staff", "POST", "/orders", { tableId: ids.t1, items: [{ menuItemId: ids.latte, quantity: qty }] })).body;
+  const o = (await api("staff", "POST", "/orders", { tableId: ids.t1, confirmDuplicate: true, items: [{ menuItemId: ids.latte, quantity: qty }] })).body;
   const total = Number(o.totalAmount);
   const payments = pay === "cash" ? [{ mode: "cash", amount: total }] : pay.map(([m, a]) => ({ mode: m, amount: a === 0 ? r2(total - pay.reduce((t, [, x]) => t + x, 0)) : a }));
   const p = await api("staff", "PATCH", `/orders/${o.id}/payment`, { paymentStatus: "paid", payments });
@@ -80,17 +81,23 @@ describe("D1: a refund of a paid cash bill says where it came from, and the draw
   it("17 Dec: every refund asks where it came from; each kind moves the drawer as it should; guards hold", async () => {
     setNow("2026-12-17", "04:00");
     // the drawer must be open to record a refund on it
-    expect((await api("admin", "PATCH", `/orders/${ids.A}/cancel`, { refundFrom: "drawer" })).body.error).toMatch(/Open today's cash drawer \(2026-12-17\) first/);
+    expect((await api("admin", "PATCH", `/orders/${ids.A}/cancel`, { reason: "test", refundFrom: "drawer" })).body.error).toMatch(/Open today's cash drawer \(2026-12-17\) first/);
     await api("supervisor", "POST", "/cash/open", { date: "2026-12-17", openingBalance: 6400 });
-    const ask = await api("admin", "PATCH", `/orders/${ids.A}/cancel`, {});
+    // Owner, 2026-12-10: a paid bill needs a reason; a blank one is refused before anything else
+    expect((await api("admin", "PATCH", `/orders/${ids.A}/cancel`, { refundFrom: "drawer", reason: "  " })).body).toMatchObject({ needsReason: true, error: "Say why this paid bill is cancelled." })
+    const ask = await api("admin", "PATCH", `/orders/${ids.A}/cancel`, { reason: "test" });
     expect(ask.status).toBe(400);
     expect(ask.body).toMatchObject({ needsRefundFrom: true, cash: 500 });
     expect(ask.body.error).toMatch(/paid Rs\. 500\.00 in cash\. Say where the refund came from: today's drawer or the owner's pocket/);
     expect((await api("admin", "PATCH", `/orders/${ids.A}/cancel`, { refundFrom: "drawer", reason: "guest complained" })).status).toBe(200); // drawer -500
-    expect((await api("admin", "PATCH", `/orders/${ids.B}/cancel`, { refundFrom: "owner" })).status).toBe(200);                         // drawer 0
+    // the reason follows the VAT book's prefix on the correction, and lands on the drawer refund and the audit log
+    const q1 = async (q: string) => (await ctx.client.query(q)).rows[0] as any;
+    expect((await q1(`SELECT reason FROM order_corrections WHERE original_order_id = ${ids.A}`)).reason).toBe("Order cancelled after payment — full refund — guest complained");
+    expect((await q1(`SELECT detail FROM audit_log WHERE action = 'order_cancelled' AND ref LIKE 'order #${ids.A}%'`)).detail).toBe("paid Rs. 500.00: guest complained");
+    expect((await api("admin", "PATCH", `/orders/${ids.B}/cancel`, { reason: "test", refundFrom: "owner" })).status).toBe(200);                         // drawer 0
     ids.E = await sale(2, "cash"); ids.F = await sale(1, "cash");                                                                           // paid today
-    expect((await api("admin", "PATCH", `/orders/${ids.E}/cancel`, { refundFrom: "drawer" })).status).toBe(200);                         // its sale is gone: 0
-    expect((await api("admin", "PATCH", `/orders/${ids.F}/cancel`, { refundFrom: "owner" })).status).toBe(200);                          // the cash stays: +100
+    expect((await api("admin", "PATCH", `/orders/${ids.E}/cancel`, { reason: "test", refundFrom: "drawer" })).status).toBe(200);                         // its sale is gone: 0
+    expect((await api("admin", "PATCH", `/orders/${ids.F}/cancel`, { reason: "test", refundFrom: "owner" })).status).toBe(200);                          // the cash stays: +100
     // credits: part refunds of a bill that stays paid
     expect((await api("admin", "POST", `/orders/${ids.C}/corrections`, { correctionType: "credit", amount: 100, reason: "one cold latte" })).body.needsRefundFrom).toBe(true);
     expect((await api("admin", "POST", `/orders/${ids.C}/corrections`, { correctionType: "credit", amount: 100, reason: "one cold latte", refundFrom: "drawer" })).status).toBe(201); // -100
@@ -158,9 +165,9 @@ describe("D1: a refund of a paid cash bill says where it came from, and the draw
 describe("KOTs on one table at the same moment", () => {
   it("five pairs of simultaneous KOTs on an open bill: its total equals its items, and the KOT numbers are 1 to 11", async () => {
     setNow("2027-01-21", "04:00");
-    const first = (await api("staff", "POST", "/orders", { tableId: ids.t1, items: [{ menuItemId: ids.latte, quantity: 1 }] })).body;
+    const first = (await api("staff", "POST", "/orders", { tableId: ids.t1, confirmDuplicate: true, items: [{ menuItemId: ids.latte, quantity: 1 }] })).body;
     for (let i = 0; i < 5; i++) {
-      const pair = await Promise.all([1, 2].map(q => api(q === 1 ? "staff" : "supervisor", "POST", "/orders", { tableId: ids.t1, items: [{ menuItemId: ids.latte, quantity: q }] })));
+      const pair = await Promise.all([1, 2].map(q => api(q === 1 ? "staff" : "supervisor", "POST", "/orders", { tableId: ids.t1, confirmDuplicate: true, items: [{ menuItemId: ids.latte, quantity: q }] })));
       for (const r of pair) { expect(r.status).toBe(201); expect(r.body.id).toBe(first.id); }
     }
     const row = (await ctx.client.query(`SELECT o.total_amount AS total, (SELECT SUM(subtotal) FROM order_items i WHERE i.order_id = o.id) AS items,
@@ -186,14 +193,14 @@ describe("VAT on: cancels and part refunds in the VAT sales book", () => {
     for (const o of open) await api("admin", "PATCH", `/orders/${o.id}/cancel`, { reason: "test bill" });
     await api("supervisor", "POST", "/cash/open", { date: "2027-01-22", openingBalance: 5900 });
     const vatSale = async (qty: number) => {
-      const o = (await api("staff", "POST", "/orders", { tableId: ids.t1, items: [{ menuItemId: ids.latte, quantity: qty }] })).body;
+      const o = (await api("staff", "POST", "/orders", { tableId: ids.t1, confirmDuplicate: true, items: [{ menuItemId: ids.latte, quantity: qty }] })).body;
       const total = Math.round(qty * 100 * 1.13 * 100) / 100;
       const p = await api("staff", "PATCH", `/orders/${o.id}/payment`, { paymentStatus: "paid", payments: [{ mode: "cash", amount: total }] });
       expect(p.status, JSON.stringify(p.body)).toBe(200);
       return o.id as number;
     };
     const keep = await vatSale(2), cancel = await vatSale(3), part = await vatSale(4);
-    expect((await api("admin", "PATCH", `/orders/${cancel}/cancel`, { refundFrom: "drawer" })).status).toBe(200);
+    expect((await api("admin", "PATCH", `/orders/${cancel}/cancel`, { reason: "test", refundFrom: "drawer" })).status).toBe(200);
     expect((await api("admin", "POST", `/orders/${part}/corrections`, { correctionType: "credit", amount: 113, reason: "one latte", refundFrom: "drawer" })).status).toBe(201);
     const d = (await api("supervisor", "GET", "/cash/day?date=2027-01-22")).body;
     await api("supervisor", "POST", "/cash/close", { date: "2027-01-22", counted: d.expected });

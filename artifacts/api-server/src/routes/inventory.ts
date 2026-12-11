@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { db, inventoryItemsTable, inventoryLogsTable, recipesTable, menuItemsTable, ingredientComponentsTable, inventoryAdjustmentRequestsTable } from "@workspace/db";
+import { db, inventoryItemsTable, inventoryLogsTable, recipesTable, menuItemsTable, ingredientComponentsTable, inventoryAdjustmentRequestsTable, postingDaysTable } from "@workspace/db";
 import { eq, desc, and, gte, lte, inArray, sql } from "drizzle-orm";
 import * as os from "os";
 import * as fs from "fs";
@@ -74,6 +74,12 @@ router.patch("/inventory/:id", authenticate, async (req: AuthRequest, res: Respo
   const dept = req.body.department === undefined ? existing.department : String(req.body.department);
   if (!["kitchen", "drink"].includes(dept)) { res.status(400).json({ error: "Choose the department: Kitchen or Drink / Coffee." }); return; }
   if (dept !== existing.department && req.user?.role !== "admin") { res.status(403).json({ error: "Only the admin can move an ingredient to the other department." }); return; }
+  // Owner, 2026-12-10: once LHC's books hold a posted day, the department is part of posted history and stock reports; a fix then
+  // goes through a stock adjustment: take it out of this item and into one in the right department
+  if (dept !== existing.department) {
+    const [posted] = await db.select({ day: postingDaysTable.day }).from(postingDaysTable).where(eq(postingDaysTable.book, "lhc")).limit(1);
+    if (posted) { res.status(400).json({ error: "LHC's books already have posted days, so an ingredient can no longer change department. Use a stock adjustment instead: adjust this one out and add (or adjust in) the same ingredient under the other department." }); return; }
+  }
   const updateData: Record<string, unknown> = {};
   if (dept !== existing.department) {
     updateData.department = dept;
