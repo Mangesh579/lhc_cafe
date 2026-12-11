@@ -5,7 +5,8 @@ import { Router } from "express";
 import type { Response } from "express";
 import { db, hotelChargeItemsTable, hotelFolioLinesTable, hotelPaymentsTable, hotelInvoicesTable, hotelCreditNotesTable, hotelCreditNoteLinesTable, hotelInvoiceLinesTable,
   hotelChannelsTable, hotelReservationsTable, HOTEL_PAY_MODES } from "@workspace/db";
-import { eq, asc } from "drizzle-orm";
+import { eq, asc, sql } from "drizzle-orm";
+import { audit } from "../lib/audit";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { nepalDay } from "../lib/ledgerData";
 import { nextVoucherNumber } from "../lib/fiscal";
@@ -69,7 +70,7 @@ router.post("/hotel/reservations/:id/folio-lines", authenticate, async (req: Aut
   await run(res, async () => db.transaction(async (tx) => {
     const r = await lockRes(tx, idOf(req.params.id));
     if (!["confirmed", "checked_in", "checked_out"].includes(r.status)) throw new HotelError(400, "Charges go on a confirmed, in-house or checked-out booking.");
-    let description = clean(b.description, 120), unit = b.unitAmount === undefined || b.unitAmount === "" ? NaN : money(b.unitAmount), includesVat = b.includesVat !== false, itemId: number | null = null;
+    let description = clean(b.description, 120), unit = b.unitAmount === undefined || b.unitAmount === "" ? NaN : money(b.unitAmount), includesVat = b.includesVat === true, itemId: number | null = null;
     if (b.chargeItemId) {
       const [item] = await tx.select().from(hotelChargeItemsTable).where(eq(hotelChargeItemsTable.id, Number(b.chargeItemId)));
       if (!item?.active) throw new HotelError(400, "That charge is not on the list.");
@@ -206,14 +207,16 @@ router.post("/hotel/payments/:id/void", authenticate, async (req: AuthRequest, r
 async function invoicePay(tx: any, inv: any): Promise<InvoicePay> {
   const f = await folioOf(tx, inv.reservationId, { today: today() });
   const [r] = await tx.select({ adults: hotelReservationsTable.adults, children: hotelReservationsTable.children }).from(hotelReservationsTable).where(eq(hotelReservationsTable.id, inv.reservationId));
-  let pool = Math.max(0, f.paid), covered = 0;
+  // a payer's owed share is spent once, on the invoices oldest first (the room invoice before the extras), never on each
+  const owedPool = (await owedLines(tx, today(), [inv.reservationId])).filter(o => o.owed > 0.005).map(o => ({ payerName: o.payerName, owed: o.owed }));
+  let pool = Math.max(0, f.paid), covered = 0, owedBy: { payerName: string; owed: number }[] = [];
   for (const i of [...f.invoices].sort((a: any, b: any) => a.id - b.id)) {
     const take = Math.min(Math.max(0, i.open), pool);
     pool = r2(pool - take);
-    if (i.id === inv.id) { covered = take; break; }
+    let left = take;
+    const here = owedPool.map(o => { const owed = Math.min(o.owed, left); left = r2(left - owed); o.owed = r2(o.owed - owed); return { payerName: o.payerName, owed }; });
+    if (i.id === inv.id) { covered = take; owedBy = here; break; }
   }
-  let left = covered;
-  const owedBy = (await owedLines(tx, today(), [inv.reservationId])).filter(o => o.owed > 0.005).map(o => { const owed = Math.min(o.owed, left); left = r2(left - owed); return { payerName: o.payerName, owed }; });
   const owedHere = r2(owedBy.reduce((t, o) => t + o.owed, 0));
   const guests = r ? `${r.adults} adult${r.adults === 1 ? "" : "s"}${r.children ? `, ${r.children} child${r.children === 1 ? "" : "ren"}` : ""}` : null;
   return { paid: r2(covered - owedHere), owedBy, balance: r2(Math.max(0, inv.open) - covered), guests };
@@ -319,16 +322,41 @@ router.post("/hotel/charge-items", authenticate, async (req: AuthRequest, res: R
     const name = clean(b.name, 80), amount = money(b.amount);
     if (!name) throw new HotelError(400, "Name the charge.");
     if (!(amount >= 0 && amount <= 10000000)) throw new HotelError(400, "Enter the usual amount (0 or more).");
-    const [i] = await db.insert(hotelChargeItemsTable).values({ name, amount: String(amount), includesVat: b.includesVat !== false, sortOrder: Number.isInteger(b.sortOrder) ? b.sortOrder : 0 }).returning();
+    const [i] = await db.insert(hotelChargeItemsTable).values({ name, amount: String(amount), includesVat: b.includesVat === true, sortOrder: Number.isInteger(b.sortOrder) ? b.sortOrder : 0 }).returning();
     return { ...i, amount };
   }, 201);
+});
+// Owner, 2026-12-11: extras get VAT on top. A one-time switch of every charge item still marked "includes VAT" to "+ VAT"
+// (charge items only: room rates and nights keep VAT inside). The admin's; counts first (GET); refused once a tax invoice exists.
+async function chargeItemsVatCounts(ex: any) {
+  const rows = (q: any) => ((ex.execute(q)) as Promise<any>).then((r: any) => r.rows ?? r);
+  const [{ n }] = await rows(sql`SELECT count(*)::int AS n FROM hotel_charge_items WHERE includes_vat`);
+  const [ti] = await rows(sql`SELECT invoice_no FROM hotel_invoices WHERE kind = 'tax_invoice' ORDER BY id LIMIT 1`);
+  return { chargeItems: Number(n), taxInvoice: (ti?.invoice_no as string) ?? null };
+}
+router.get("/hotel/charge-items-plus-vat", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  await run(res, async () => { if (roleOf(req) !== "admin") throw new HotelError(403, "Only the admin can do this."); return chargeItemsVatCounts(db); });
+});
+router.post("/hotel/charge-items-plus-vat", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  await run(res, async () => {
+    if (roleOf(req) !== "admin") throw new HotelError(403, "Only the admin can do this.");
+    const n = await db.transaction(async (tx) => {
+      await tx.execute(sql`LOCK TABLE hotel_invoices IN SHARE ROW EXCLUSIVE MODE`); // no tax invoice is issued half-way through
+      const c = await chargeItemsVatCounts(tx);
+      if (c.taxInvoice) throw new HotelError(409, `Sulimha has issued a tax invoice (${c.taxInvoice}): the charge items can no longer be switched all at once. Change them one by one.`);
+      await tx.execute(sql`UPDATE hotel_charge_items SET includes_vat = false WHERE includes_vat`);
+      return c.chargeItems;
+    });
+    await audit({ username: userOf(req), action: "hotel charge items set to + VAT", detail: `${n} charge item(s)`, ip: req.ip ?? null });
+    return { chargeItems: n };
+  });
 });
 router.patch("/hotel/charge-items/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const b = req.body ?? {}, set: Record<string, unknown> = {};
   await run(res, async () => {
     if (b.name !== undefined) { const n = clean(b.name, 80); if (!n) throw new HotelError(400, "Name the charge."); set.name = n; }
     if (b.amount !== undefined) { const a = money(b.amount); if (!(a >= 0)) throw new HotelError(400, "Enter the usual amount (0 or more)."); set.amount = String(a); }
-    if (b.includesVat !== undefined) set.includesVat = b.includesVat !== false;
+    if (b.includesVat !== undefined) set.includesVat = b.includesVat === true;
     if (b.active !== undefined) set.active = b.active !== false;
     if (!Object.keys(set).length) throw new HotelError(400, "Nothing to change.");
     const [i] = await db.update(hotelChargeItemsTable).set(set).where(eq(hotelChargeItemsTable.id, idOf(req.params.id))).returning();

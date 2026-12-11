@@ -425,7 +425,9 @@ describe("the OTA collects: its share at check-out, and changing who collects", 
   });
   it("with extras: only what the guest owes beyond the OTA's share blocks check-out", async () => {
     const inv = await api("rec", "POST", `/hotel/reservations/${extras}/invoice`, {});
-    expect(inv.body.total).toBe(5200);
+    expect(inv.body.total).toBe(4000); // owner, 2026-12-11: the room invoice holds the nights only
+    expect((await api("rec", "POST", `/stays/${extrasStay}/close`, {})).body.error).toMatch(/^Invoice the extras first: 1 charge is not invoiced yet/);
+    expect((await api("rec", "POST", `/hotel/reservations/${extras}/invoice`, { extras: true })).body).toMatchObject({ total: 1200, vat: 0, channelName: null }); // VAT off: nothing added
     expect(await folio(extras)).toMatchObject({ invoiced: 5200, platformOwes: 4000, due: 1200 });
     const c = await api("rec", "POST", `/stays/${extrasStay}/close`, {});
     expect(c.status).toBe(400);

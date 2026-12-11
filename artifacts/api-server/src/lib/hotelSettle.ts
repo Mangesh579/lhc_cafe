@@ -139,9 +139,13 @@ async function liveCommissions(ex: any, reservationIds: number[]) {
 }
 
 // At check-out of a booking where the hotel collected (the guest paid Sulimha), the platform bills its commission later: an
-// open line, the channel's % of what was invoiced (after credit notes). Nothing when no % is set or a line exists already.
-export async function commissionAtCheckout(tx: any, reservationId: number, checkoutDay: string, invoicedOpen: number, user: string) {
+// open line, the channel's % of the ROOM invoice: the room nights invoiced, VAT inside, after credit notes (owner, 2026-12-11:
+// never the extras). Nothing when no % is set or a line exists already.
+export const roomInvoicedOpen = async (tx: any, reservationId: number) =>
+  r2((await invoiceLinesOf(tx, reservationId)).filter((l: any) => l.kind === "night").reduce((t: number, l: any) => t + Math.max(0, l.left), 0));
+export async function commissionAtCheckout(tx: any, reservationId: number, checkoutDay: string, user: string) {
   const r = await lockRes(tx, reservationId);
+  const invoicedOpen = await roomInvoicedOpen(tx, reservationId);
   if (r.collectModel !== "hotel_collects") return null;
   const [ch] = await tx.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, r.channelId));
   if (!ch || !["ota", "agency"].includes(ch.kind)) return null;
@@ -391,7 +395,7 @@ export async function syncOtaShare(tx: any, reservationId: number, user: string,
   if (r.collectModel !== "ota_collects") return;
   const [ch] = await tx.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, r.channelId));
   if (!ch || !["ota", "agency"].includes(ch.kind)) return;
-  const share = r2((await invoiceLinesOf(tx, reservationId)).filter((l: any) => l.kind === "night").reduce((t: number, l: any) => t + Math.max(0, l.left), 0));
+  const share = await roomInvoicedOpen(tx, reservationId); // the invoiced room nights only, never the extras
   const lines = (await tx.select().from(hotelPaymentsTable).where(and(eq(hotelPaymentsTable.reservationId, reservationId), eq(hotelPaymentsTable.status, "active"), inArray(hotelPaymentsTable.mode, PLATFORM_MODES))))
     .filter((p: any) => p.kind === "deposit" || p.kind === "payment");
   const recorded = r2(lines.reduce((t: number, p: any) => t + num(p.amount), 0));
@@ -452,6 +456,6 @@ export async function changeCollectModel(tx: any, reservationId: number, to: str
   await tx.update(hotelReservationsTable).set({ collectModel: to, updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, reservationId));
   await resEvent(tx, reservationId, "collect_model_changed", { from: r.collectModel, to, channel: ch?.name ?? null, ...(voided.length ? { voidedPayments: voided } : {}), ...(reason ? { reason } : {}) }, user);
   if (to === "ota_collects") await syncOtaShare(tx, reservationId, user, today);
-  else if (r.status === "checked_out") await commissionAtCheckout(tx, reservationId, r.departure, f.invoiced, user);
+  else if (r.status === "checked_out") await commissionAtCheckout(tx, reservationId, r.departure, user);
   return true;
 }

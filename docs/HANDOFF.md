@@ -325,6 +325,10 @@
 - **045_hotel_usd_numbers_bundles.sql** (H2b slice 0: USD settlements and commission payments, SD-ST / SD-CP numbers and vouchers, the hotel bundles; approved by the owner 2026-12-06). Branch hotel-h2b: NOT to be merged or run until the owner says so (after LHC's go-live week). Run after a backup, before deploy.sh.
 
 # Known limits
+- **Hotel extras invoices (2026-12-11, branch hotel-extras-invoices, not merged):**
+  - The extra-bed rate on the rate table is stored but never billed; it belongs to the room price (VAT inside, commissionable). An extra bed has no automatic price today. Not changed.
+  - Mixed invoices issued before this change (nights and charges on one) stay as they are; commission counts only their night lines.
+  - The VAT choice applies to every charge on that extras invoice; split them over two extras invoices if they differ.
 - **Paid-bill cancel and duplicate warning (2026-12-10, branch order-duplicates, merged 2026-12-11):**
   - The duplicate check compares whole KOTs (item and total quantity), not item notes; QR orders, room tables, missed orders and take-away with no customer are not checked.
   - An ingredient's department is fixed once LHC has a posted day; a misfile after that is a stock adjustment out and in.
