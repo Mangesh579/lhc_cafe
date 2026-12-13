@@ -1,6 +1,9 @@
 import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import { Plus, Minus, X, Clock, CheckCircle2, ChefHat, Bell, ChevronDown, ChevronLeft, Gift, PartyPopper } from "lucide-react";
 import { newRequestId } from "@/lib/requestId";
+import { readQrLook } from "@/lib/qrLook";
+import { QR_TEXT } from "@/lib/qrStrings";
+import { NewQrPage, type QrToast } from "@/components/qr/NewQrPage";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "";
 const STATUS_POLL_MS = 5_000;
@@ -215,6 +218,11 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
     set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
     del: (k: string) => { try { localStorage.removeItem(k); } catch { /* private mode */ } } };
 
+  // the new look (owner, 2026-12-13): only at ?ui=new, remembered for this tab (lib/qrLook.ts); the logic below is shared
+  const [newLook] = useState(readQrLook);
+  const [toast, setToast] = useState<QrToast | null>(null);
+  // a message to the guest: the old look shows the same alert as before; the new look a short message, tap to retry
+  const notify = (oldText: string, next?: { text?: string; retry?: () => void }) => { if (newLook) setToast({ text: next?.text ?? oldText, retry: next?.retry }); else alert(oldText); };
   const [loyaltyOpen, setLoyaltyOpen] = useState(false);
   const [loyaltyPhone, setLoyaltyPhone] = useState("");
   const [loyaltyEmail, setLoyaltyEmail] = useState("");
@@ -565,15 +573,15 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
         body: JSON.stringify({ sessionToken, loyaltyCustomerId: loyaltyVerifiedCustomer.id, level, loyaltyToken: store.get(LOYALTY_KEY) }),
       });
       const d = await r.json();
-      if (r.status === 401 && !String(d.error ?? "").startsWith("Session")) { resetLoyalty(); alert(d.error ?? "Please verify your loyalty account again."); return; }
-      if (!r.ok) { alert(d.error ?? "Redemption failed"); return; }
+      if (r.status === 401 && !String(d.error ?? "").startsWith("Session")) { resetLoyalty(); notify(d.error ?? "Please verify your loyalty account again."); return; }
+      if (!r.ok) { notify(d.error ?? "Redemption failed"); return; }
       setRedeemedLevels(prev => [...prev, level]);
       if (d.cycleComplete) {
         setLoyaltyVerifiedCustomer(prev => prev ? { ...prev, totalPoints: d.remainingPoints, loopNumber: d.loopNumber } : prev);
         setRedeemedLevels([]);
       }
-      alert(`✓ ${d.reward}`);
-    } catch { alert("Network error. Please try again."); }
+      notify(`✓ ${d.reward}`);
+    } catch { notify("Network error. Please try again.", { text: QR_TEXT.fail.network }); }
     finally { setRedeemLoading(false); }
   };
   
@@ -586,9 +594,9 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
         body: JSON.stringify({ sessionToken, requestType: type }),
       });
       const d = await r.json();
-      if (!r.ok) { alert(d.error ?? "Please wait before requesting again."); return; }
-      alert(type === "waiter" ? "Waiter notified!" : "Bill requested!");
-    } catch { alert("Failed to send request. Please try again."); }
+      if (!r.ok) { notify(d.error ?? "Please wait before requesting again."); return; }
+      notify(type === "waiter" ? "Waiter notified!" : "Bill requested!", { text: type === "waiter" ? QR_TEXT.fail.waiterSent : QR_TEXT.fail.billSent });
+    } catch { notify("Failed to send request. Please try again.", { text: QR_TEXT.fail.requestFailed, retry: () => sendRequest(type) }); }
     finally { setRequestSending(null); }
   };
 
@@ -608,13 +616,13 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
         body: JSON.stringify({ sessionToken, requestId: qrAttemptId(), customerNote: (orderNoteDraft !== null ? orderNoteDraft.trim() : notes) || undefined, items: cart.map(i => ({ menuItemId: i.id, quantity: i.quantity, notes: (noteDrafts[i.id] !== undefined ? noteDrafts[i.id].trim() : i.itemNote) || undefined })) }),
       });
       if (r.status === 401) { localStorage.removeItem(SESSION_KEY); setSessionState("expired"); return; }
-      if (r.status === 409) { alert("Your order is already being placed. Please wait a moment, then check My Order."); return; }
+      if (r.status === 409) { notify("Your order is already being placed. Please wait a moment, then check My Order.", { text: QR_TEXT.fail.orderBusy }); return; }
       if (!r.ok) throw new Error();
       const res = await r.json();
       qrAttemptRef.current = null; setOrderId(res.orderId); setIsSuccess(true); setCart([]); setCartOpen(false); setNotes(""); setNoteDrafts({}); setOrderNoteDraft(null);
       fetch(`${API_BASE}/api/public/my-orders?sessionToken=${encodeURIComponent(sessionToken)}`)
         .then(r2 => r2.ok ? r2.json() : null).then(d => { if (d) setMyOrders(d); }).catch(() => {});
-    } catch { alert("Could not place order. Please try again."); }
+    } catch { notify("Could not place order. Please try again.", { text: QR_TEXT.fail.orderFailed, retry: () => placeOrder() }); }
     finally { submittingRef.current = false; setIsSubmitting(false); }
   };
 
@@ -671,6 +679,62 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
       `}</style>
     </>
   );
+
+  // the welcome carousel (Loyalty, Events), the same in both looks
+  const welcomeEl = showLoyaltyWelcome ? (
+
+        <WelcomeCarousel onClose={() => setShowLoyaltyWelcome(false)} slides={[
+          { key: "loyalty", body: <>
+            <div style={{ width:50, height:50, borderRadius:"50%", background:"rgba(200,135,58,0.1)", border:`1px solid ${BORDER}`, display:"flex", alignItems:"center", justifyContent:"center", margin:"0 auto 16px" }}>
+              <Gift size={20} color={WARN} />
+            </div>
+            <p style={{ fontFamily:SANS, fontSize:10, color:"rgba(200,135,58,0.6)", letterSpacing:"0.14em", textTransform:"uppercase", marginBottom:8 }}>LHC Cafe Loyalty</p>
+            <h2 style={{ fontFamily:SERIF, fontSize:24, color:TEXT, fontWeight:400, marginBottom:10, lineHeight:1.2 }}>Earn rewards on every visit</h2>
+            {rsPerPoint != null && <p style={{ fontFamily:SANS, fontSize:13, color:"rgba(245,238,225,0.4)", lineHeight:1.7, marginBottom:22 }}>
+              Every Rs. {rsPerPoint * 10} you spend earns <strong style={{ color:WARN }}>10 points</strong>.{LOYALTY_TIERS.length > 0 ? " Unlock rewards as you level up." : ""}
+            </p>}
+            {LOYALTY_TIERS.length > 0 && <div style={{ display:"flex", justifyContent:"center", gap:6, marginBottom:24, flexWrap:"wrap" }}>
+              {LOYALTY_TIERS.map(t => (
+                <div key={t.level} style={{ padding:"8px 12px", background:"rgba(200,135,58,0.08)", border:`1px solid ${BORDER}`, borderRadius:10, minWidth:78 }}>
+                  <p style={{ fontFamily:SANS, fontSize:9, color:"rgba(200,135,58,0.6)", fontWeight:700, letterSpacing:"0.06em", marginBottom:3 }}>LV {t.level}</p>
+                  <p style={{ fontFamily:SERIF, fontSize:13, color:"rgba(245,238,225,0.8)" }}>{t.name}</p>
+                  <p style={{ fontFamily:SANS, fontSize:9, color:"rgba(245,238,225,0.3)", marginTop:2 }}>{t.pointsRequired} pts</p>
+                </div>
+              ))}
+            </div>}
+          </>, cta: "Check My Points", go: () => { setShowLoyaltyWelcome(false); switchTab("loyalty"); } },
+          // the Events slide only while an event reward is active
+          ...(events.rewards.length ? [{ key: "events", body: <>
+            <div style={{ width:50, height:50, borderRadius:"50%", background:"rgba(200,135,58,0.1)", border:`1px solid ${BORDER}`, display:"flex", alignItems:"center", justifyContent:"center", margin:"0 auto 16px" }}>
+              <PartyPopper size={20} color={WARN} />
+            </div>
+            <p style={{ fontFamily:SANS, fontSize:10, color:"rgba(200,135,58,0.6)", letterSpacing:"0.14em", textTransform:"uppercase", marginBottom:8 }}>LHC Cafe Events</p>
+            <h2 style={{ fontFamily:SERIF, fontSize:24, color:TEXT, fontWeight:400, marginBottom:10, lineHeight:1.2 }}>Post about us, eat free</h2>
+            <p style={{ fontFamily:SANS, fontSize:13, color:"rgba(245,238,225,0.4)", lineHeight:1.7, marginBottom:16 }}>Share a Reel or a Post that tags us. Reach the goal within 3 weeks and claim a free combo.</p>
+            <div style={{ display:"flex", justifyContent:"center", gap:6, marginBottom:24, flexWrap:"wrap" }}>
+              {events.rewards.slice(0, 4).map(r => (
+                <div key={`${r.kind}${r.threshold}`} style={{ padding:"8px 12px", background:"rgba(200,135,58,0.08)", border:`1px solid ${BORDER}`, borderRadius:10, minWidth:78 }}>
+                  <p style={{ fontFamily:SANS, fontSize:9, color:"rgba(200,135,58,0.6)", fontWeight:700, letterSpacing:"0.06em", marginBottom:3 }}>{r.threshold.toLocaleString("en-IN")} {r.kind === "reel" ? "VIEWS" : "LIKES"}</p>
+                  <p style={{ fontFamily:SERIF, fontSize:13, color:"rgba(245,238,225,0.8)" }}>{r.name}</p>
+                </div>
+              ))}
+            </div>
+          </>, cta: "See the rewards", go: () => { setShowLoyaltyWelcome(false); switchTab("events"); } }] : []),
+        ]} />
+      
+  ) : null;
+
+  if (newLook) return <NewQrPage head={G} welcome={welcomeEl} toast={toast} onToast={setToast} q={{
+    sessionState, retry: () => setAttempt(a => a + 1), tableLabel: tableName || `Table ${tableNumber ?? ""}`, menuLoading, categories, vatInfo,
+    cart, addToCart, updateQty, cartQty, subtotal, totalItems, notes, setNotes, orderNoteDraft, setOrderNoteDraft, attachOrderNote,
+    placeOrder, isSubmitting, isSuccess, setIsSuccess, orderId, myOrders, sendRequest, requestSending,
+    activeTab, switchTab, events,
+    loyalty: { customer: loyaltyVerifiedCustomer, tiers: LOYALTY_TIERS, rsPerPoint, redeemedLevels, handleRedeem, redeemLoading,
+      phone: loyaltyPhone, setPhone: setLoyaltyPhone, email: loyaltyEmail, setEmail: setLoyaltyEmail, otp: loyaltyOtp, setOtp: setLoyaltyOtp,
+      country: loyaltyCountryCode, setCountry: setLoyaltyCountryCode, countries: COUNTRY_CODES, step: loyaltyStep, setStep: setLoyaltyStep,
+      loading: loyaltyLoading, error: loyaltyError, setError: setLoyaltyError, requestOtp: requestLoyaltyOtp, verifyOtp: verifyLoyaltyOtp, reset: resetLoyalty,
+      mode: loyaltyMode, setMode: setLoyaltyMode, signup: signupData, setSignup: setSignupData, signupLoading, signupError, setSignupError, doSignup: handleSignup },
+  }} />;
 
   if (sessionState === "loading" || menuLoading) return (
     <>{G}
@@ -1352,46 +1416,7 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
         </div>
       </div>
 
-      {showLoyaltyWelcome && (
-        <WelcomeCarousel onClose={() => setShowLoyaltyWelcome(false)} slides={[
-          { key: "loyalty", body: <>
-            <div style={{ width:50, height:50, borderRadius:"50%", background:"rgba(200,135,58,0.1)", border:`1px solid ${BORDER}`, display:"flex", alignItems:"center", justifyContent:"center", margin:"0 auto 16px" }}>
-              <Gift size={20} color={WARN} />
-            </div>
-            <p style={{ fontFamily:SANS, fontSize:10, color:"rgba(200,135,58,0.6)", letterSpacing:"0.14em", textTransform:"uppercase", marginBottom:8 }}>LHC Cafe Loyalty</p>
-            <h2 style={{ fontFamily:SERIF, fontSize:24, color:TEXT, fontWeight:400, marginBottom:10, lineHeight:1.2 }}>Earn rewards on every visit</h2>
-            {rsPerPoint != null && <p style={{ fontFamily:SANS, fontSize:13, color:"rgba(245,238,225,0.4)", lineHeight:1.7, marginBottom:22 }}>
-              Every Rs. {rsPerPoint * 10} you spend earns <strong style={{ color:WARN }}>10 points</strong>.{LOYALTY_TIERS.length > 0 ? " Unlock rewards as you level up." : ""}
-            </p>}
-            {LOYALTY_TIERS.length > 0 && <div style={{ display:"flex", justifyContent:"center", gap:6, marginBottom:24, flexWrap:"wrap" }}>
-              {LOYALTY_TIERS.map(t => (
-                <div key={t.level} style={{ padding:"8px 12px", background:"rgba(200,135,58,0.08)", border:`1px solid ${BORDER}`, borderRadius:10, minWidth:78 }}>
-                  <p style={{ fontFamily:SANS, fontSize:9, color:"rgba(200,135,58,0.6)", fontWeight:700, letterSpacing:"0.06em", marginBottom:3 }}>LV {t.level}</p>
-                  <p style={{ fontFamily:SERIF, fontSize:13, color:"rgba(245,238,225,0.8)" }}>{t.name}</p>
-                  <p style={{ fontFamily:SANS, fontSize:9, color:"rgba(245,238,225,0.3)", marginTop:2 }}>{t.pointsRequired} pts</p>
-                </div>
-              ))}
-            </div>}
-          </>, cta: "Check My Points", go: () => { setShowLoyaltyWelcome(false); switchTab("loyalty"); } },
-          // the Events slide only while an event reward is active
-          ...(events.rewards.length ? [{ key: "events", body: <>
-            <div style={{ width:50, height:50, borderRadius:"50%", background:"rgba(200,135,58,0.1)", border:`1px solid ${BORDER}`, display:"flex", alignItems:"center", justifyContent:"center", margin:"0 auto 16px" }}>
-              <PartyPopper size={20} color={WARN} />
-            </div>
-            <p style={{ fontFamily:SANS, fontSize:10, color:"rgba(200,135,58,0.6)", letterSpacing:"0.14em", textTransform:"uppercase", marginBottom:8 }}>LHC Cafe Events</p>
-            <h2 style={{ fontFamily:SERIF, fontSize:24, color:TEXT, fontWeight:400, marginBottom:10, lineHeight:1.2 }}>Post about us, eat free</h2>
-            <p style={{ fontFamily:SANS, fontSize:13, color:"rgba(245,238,225,0.4)", lineHeight:1.7, marginBottom:16 }}>Share a Reel or a Post that tags us. Reach the goal within 3 weeks and claim a free combo.</p>
-            <div style={{ display:"flex", justifyContent:"center", gap:6, marginBottom:24, flexWrap:"wrap" }}>
-              {events.rewards.slice(0, 4).map(r => (
-                <div key={`${r.kind}${r.threshold}`} style={{ padding:"8px 12px", background:"rgba(200,135,58,0.08)", border:`1px solid ${BORDER}`, borderRadius:10, minWidth:78 }}>
-                  <p style={{ fontFamily:SANS, fontSize:9, color:"rgba(200,135,58,0.6)", fontWeight:700, letterSpacing:"0.06em", marginBottom:3 }}>{r.threshold.toLocaleString("en-IN")} {r.kind === "reel" ? "VIEWS" : "LIKES"}</p>
-                  <p style={{ fontFamily:SERIF, fontSize:13, color:"rgba(245,238,225,0.8)" }}>{r.name}</p>
-                </div>
-              ))}
-            </div>
-          </>, cta: "See the rewards", go: () => { setShowLoyaltyWelcome(false); switchTab("events"); } }] : []),
-        ]} />
-      )}
+      {welcomeEl}
     </>
   );
 }
