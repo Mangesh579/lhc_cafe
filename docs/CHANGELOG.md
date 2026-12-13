@@ -3972,3 +3972,16 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 ## 2026-12-13 (cf): 052 recorded as run
 - 052_event_rewards.sql run on the server by the owner (after a backup); checks passed; deploy.sh passed (main 9e74c1d). Also listed 051_hotel_counter_sales.sql (run 2026-12-13, recorded in HANDOFF then) in CLAUDE.md's list of migrations run. HANDOFF moved 052 to "Applied on the server". Docs only.
 
+## 2026-12-13 (cg): QR page new look behind a safe switch (branch qr-modern)
+- Safe switch (lib/qrLook.ts): the new look shows only at ?ui=new, remembered for that browser tab (sessionStorage); ?ui=old leaves it; without it the page is exactly as before. QR_NEW_LOOK_DEFAULT = true makes it the default; QR_NEW_LOOK_OFF = true switches back for everyone whatever the address says. The page decides once (useState(readQrLook)).
+- The new look (components/qr/NewQrPage.tsx) is presentation only: it calls the page's own handlers (ordering, requests, loyalty, events); the logic, the API and the data are unchanged. Heritage kept: dark, brass gold, serif headings, a quiet Newari lattice in the header.
+- Readability: body text 14 to 17px at full contrast (muted text #CDBFA9 on #0F0805), labels 12px+, tap targets 44px+ (checked at 390px and 360px).
+- Menu: sticky search and category chips; photo-first cards (photo on top when there is one), clear price, Bestseller tag, a big + that becomes a − n + stepper; a floating "View order · N items · Rs. X" bar whenever the cart is not empty, opening the order sheet (items, whole-order note, Send order); loading placeholders.
+- My order: the bill total and items on top; Call a waiter and Ask for the bill right there (and "Help" in the header on every tab); each order with a 4-step status (Received, Preparing, Ready, Served) and the current step large.
+- Loyalty: a ring to the next reward ("120 points to <reward>") from the server's levels; rewards as cards (locked, ready to claim, claimed) with Claim; sign in with phone, then the code (the server still asks for the email the code is sent to); errors as plain text.
+- Events: the three steps first, then the Reel and Post rewards as cards, then the rules, all from the server.
+- Failures: the page's alerts go through one notify(); the old look shows the same alerts as before, the new look a short message ("Couldn't send your order. Tap to try again" retries).
+- Every new-look string in lib/qrStrings.ts (no language switch yet). The welcome carousel is shared by both looks.
+- Tests: qrLook.test.ts (?ui=new is the only way in; remembered per tab; the two constants; the page reads only the switch). Full suite green. Browser pass on a test copy at 390px and 360px, old and new look, all four tabs, an order placed end to end in the new look, no page errors.
+- No migration, no API change.
+
