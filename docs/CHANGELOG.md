@@ -3992,3 +3992,7 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - QR_NEW_LOOK_DEFAULT unchanged (false). Old look unchanged.
 - Checked on a test copy at 390px and 360px: landing, category, Next, Back, the remembered category after a reload, search and add, the video player, an order with a dish note saved on order_items.notes and shown under My order; ?ui=old as before; no page errors. Full suite green. No migration, no API change.
 
+## 2026-12-13 (ci): the QR page's new look is the default
+- Owner: lib/qrLook.ts QR_NEW_LOOK_DEFAULT = true. Every guest gets the new look; ?ui=old shows the old look for that browser tab (remembered for the tab); ?ui=new goes back. QR_NEW_LOOK_OFF stays false; setting it to true forces the old look for everyone.
+- qrLook.test.ts updated: new look by default, ?ui=old gives the old look (remembered), QR_NEW_LOOK_OFF forces the old look for everyone. Web only; no API change, no migration.
+

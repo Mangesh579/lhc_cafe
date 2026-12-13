@@ -1,9 +1,9 @@
 // The QR page's new look (owner, 2026-12-13), behind a safe switch. Without it the page is exactly as before.
 //   QR_NEW_LOOK_DEFAULT = true   makes the new look the default for every guest
 //   QR_NEW_LOOK_OFF = true       switches back: the old look for everyone, whatever the address says
-// Until then only ?ui=new turns it on, and it is remembered for that browser tab's session (sessionStorage), so moving
-// around the page keeps it. ?ui=old turns it off again for that tab.
-export const QR_NEW_LOOK_DEFAULT = false;
+// Since 2026-12-13 the new look is the default; ?ui=old shows the old look for that browser tab (remembered for the tab's
+// session, sessionStorage) and ?ui=new goes back to the new one.
+export const QR_NEW_LOOK_DEFAULT = true;
 export const QR_NEW_LOOK_OFF = false;
 const KEY = "lhc_qr_ui";
 
