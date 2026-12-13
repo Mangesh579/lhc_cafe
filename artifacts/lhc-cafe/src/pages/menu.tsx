@@ -116,12 +116,13 @@ function ItemDialog({ item, categories, open, onClose, onSaved }: { item?: any; 
     try {
       const body: any = {
         name,
-        description: description || undefined,
+        // an emptied field is sent as null so it is cleared (undefined would leave the old value)
+        description: description.trim() || null,
         price: parseFloat(price),
         categoryId: categoryId ? parseInt(categoryId) : undefined,
-        calories: calories ? parseInt(calories) : undefined,
-        imageUrl: imageUrl || undefined,
-        videoUrl: videoUrl || undefined,
+        calories: calories ? parseInt(calories) : null,
+        imageUrl: imageUrl.trim() || null,
+        videoUrl: videoUrl.trim() || null,
         copyRecipesFromId: item && !item.id ? item.cloneFromId : undefined,
         isAvailable,
         isBreakfast,
