@@ -326,6 +326,7 @@
 - **045_hotel_usd_numbers_bundles.sql** (H2b slice 0: USD settlements and commission payments, SD-ST / SD-CP numbers and vouchers, the hotel bundles; approved by the owner 2026-12-06). Branch hotel-h2b: NOT to be merged or run until the owner says so (after LHC's go-live week). Run after a backup, before deploy.sh.
 
 # Known limits
+- **Hotel page layout (2026-12-13, branch hotel-ux, not merged):** the remembered tab is per browser (localStorage), not per login on every device. "Unpaid" on Today counts in-house guests whose payment state is unpaid or part paid, which includes nights not billed yet.
 - **Bills panel (2026-12-13, branch hotel-bills-one-place, not merged):**
   - Print all prints one bill per click (not one merged PDF): café bills are printed in the browser, so merging would need a new server-side LHC invoice layout.
   - A café bill on the room is only reprinted from the panel (admin); its original prints at the café as before.

@@ -13,7 +13,7 @@ import { stayEvent } from "../lib/stayEvents";
 import { changeCollectModel, NOT_PLATFORM } from "../lib/hotelSettle";
 import { HotelError, addDays, nightsOf, realDay, paxProblem, statusChange, HK_ROLES, STATUS_LABEL, uniqueViolation, resEvent, roomRow, setRoomStatus,
   hotelRoom, openStayConflict, claimNights, tableRates, channelByCode, releaseNights, setDeparture, invoicedNightsFrom, invoicedNightsError, stillDue, cutoffText, type RoomStatus } from "../lib/hotel";
-import { readGuestId, idProblem } from "../lib/hotelFolio";
+import { readGuestId, idProblem, folioOf } from "../lib/hotelFolio";
 import { audit } from "../lib/audit";
 import { storedRate, fetchNrb, recentRates, usdToNpr } from "../lib/fx";
 import { serviceView } from "../lib/hotelService";
@@ -221,7 +221,11 @@ router.get("/hotel/today", authenticate, async (req: AuthRequest, res: Response)
     SELECT coalesce(sum(r.adults + r.children), 0)::int AS n FROM hotel_room_nights n JOIN hotel_reservations r ON r.id = n.reservation_id
     WHERE n.night = ${night} AND r.breakfast_included AND r.status IN ('confirmed', 'checked_in', 'checked_out')`)) as any).rows[0]?.n ?? 0);
   const ih = inHouse.map(flat);
-  res.json({
+  // Hotel UX (owner, 2026-12-13): "Bills to issue" on Today = in house, leaving today or overdue, with nights or extras not
+  // billed yet (read only; the Bills panel issues them)
+  const billsToIssue: number[] = [];
+  for (const r of ih.filter(r => r.departure <= d)) if ((await folioOf(db, r.id, { today: d })).pendingCount > 0) billsToIssue.push(r.id);
+  res.json({ billsToIssue,
     today: d, arrivalsDueUntil: due,
     arrivals: arrivals.map(x => ({ ...flat(x), late: x.r.arrival < d, dueUntil: cutoffText(x.r.arrival, due) })), overdueArrivals: overdue.map(x => ({ ...flat(x), late: true, dueUntil: cutoffText(x.r.arrival, due) })),
     departures: ih.filter(r => r.departure === d), overstays: ih.filter(r => r.departure < d), inHouse: ih,

@@ -287,6 +287,7 @@ export function DeskMoney({ role }: { role: string }) {
   const edit = can("hotel_money", "edit"), voider = ["admin", "accountant"].includes(role);
   const [cash, setCash] = useState<any>(null), [dev, setDev] = useState<any>(null);
   const [count, setCount] = useState({ counted: "", note: "" });
+  const [settle, setSettle] = useState<{ key: string; fee: string; bank: string } | null>(null); // a device settlement being recorded
   const load = useCallback(() => {
     call("/hotel/cash-counts").then(setCash).catch(() => setCash(null));
     call("/hotel/device-settlements").then(setDev).catch(() => setDev(null));
@@ -312,7 +313,7 @@ export function DeskMoney({ role }: { role: string }) {
         {edit && <div className="flex flex-col sm:flex-row sm:items-end gap-2">
           <div className="space-y-1"><Label htmlFor="cc-n">Counted (Rs.)</Label><Input id="cc-n" className="sm:w-36" type="number" min="0" step="0.01" value={count.counted} onChange={e => setCount({ ...count, counted: e.target.value })} /></div>
           <div className="space-y-1 flex-1"><Label htmlFor="cc-note">Note (needed when short or over)</Label><Input id="cc-note" value={count.note} onChange={e => setCount({ ...count, note: e.target.value })} /></div>
-          <Button size="sm" disabled={count.counted === ""} onClick={() => act(() => call("/hotel/cash-counts", "POST", { counted: Number(count.counted), note: count.note }), "Count saved")}>Save the count</Button>
+          <Button className="min-h-10" disabled={count.counted === ""} onClick={() => act(() => call("/hotel/cash-counts", "POST", { counted: Number(count.counted), note: count.note }), "Count saved")}>Save the count</Button>
         </div>}
         <table className="w-full text-xs"><tbody className="divide-y">{(cash?.counts ?? []).map((c: any) => <tr key={c.id} className={c.status === "void" ? "text-muted-foreground line-through" : ""}>
           <td className="py-1">{bsDay(c.day)}</td><td className="text-right tabular-nums">{rs(c.counted)}</td><td className={`text-right tabular-nums ${c.difference < 0 ? "text-red-700" : ""}`}>{c.difference ? rs(c.difference) : "agrees"}</td>
@@ -320,11 +321,16 @@ export function DeskMoney({ role }: { role: string }) {
       </CardContent></Card>
       <Card><CardContent className="p-3 space-y-2 text-sm">
         <p className="text-xs font-semibold uppercase text-muted-foreground">Device takings to settle</p>
-        {(dev?.toSettle ?? []).length === 0 && <p className="text-xs text-muted-foreground">Nothing waiting.</p>}
+        {(dev?.toSettle ?? []).length === 0 && <p className="text-xs text-muted-foreground">Nothing waiting. A day's card and QR takings show here until the bank's payment is recorded.</p>}
         {(dev?.toSettle ?? []).map((t: any) => <div key={`${t.device}-${t.salesDay}`} className="flex flex-wrap items-center justify-between gap-2 border-t pt-1">
           <span>{DEV[t.device]} · {bsDay(t.salesDay)} · {rs(t.gross)}</span>
-          {edit && <Button size="sm" variant="outline" className="h-7" onClick={() => { const fee = window.prompt(`Fee the bank kept on ${rs(t.gross)} (Rs.):`, "0"); if (fee === null) return; const bank = window.prompt("Received in which bank? nabil or hbl", "nabil");
-            if (bank) act(() => call("/hotel/device-settlements", "POST", { device: t.device, salesDay: t.salesDay, fee: Number(fee), bank: bank.trim().toLowerCase() }), "Settlement recorded"); }}>Record settlement</Button>}
+          {edit && (settle?.key === `${t.device}-${t.salesDay}`
+            ? <form className="flex w-full flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); act(() => call("/hotel/device-settlements", "POST", { device: t.device, salesDay: t.salesDay, fee: Number(settle.fee || 0), bank: settle.bank }), "Settlement recorded").then(() => setSettle(null)); }}>
+                <div className="space-y-1"><Label htmlFor="ds-fee">Fee the bank kept (Rs.)</Label><Input id="ds-fee" className="h-10 w-32" type="number" min="0" step="0.01" value={settle.fee} onChange={e => setSettle({ ...settle, fee: e.target.value })} autoFocus /></div>
+                <div className="space-y-1"><Label htmlFor="ds-bank">Received in</Label><select id="ds-bank" className="h-10 rounded-md border border-input bg-background px-2 text-sm" value={settle.bank} onChange={e => setSettle({ ...settle, bank: e.target.value })}><option value="nabil">Sulimha's Nabil account</option><option value="hbl">Sulimha's HBL account</option></select></div>
+                <Button type="submit" className="min-h-10">Save</Button><Button type="button" variant="ghost" className="min-h-10" onClick={() => setSettle(null)}>Cancel</Button>
+              </form>
+            : <Button variant="outline" className="min-h-10" onClick={() => setSettle({ key: `${t.device}-${t.salesDay}`, fee: "0", bank: t.device.startsWith("hbl") ? "hbl" : "nabil" })}>Record settlement</Button>)}
         </div>)}
         <p className="text-xs font-semibold uppercase text-muted-foreground pt-2">Settled</p>
         <table className="w-full text-xs"><tbody className="divide-y">{(dev?.settled ?? []).map((s: any) => <tr key={s.id} className={s.status === "void" ? "text-muted-foreground line-through" : ""}>

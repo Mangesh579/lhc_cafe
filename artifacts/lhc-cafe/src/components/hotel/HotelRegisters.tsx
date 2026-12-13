@@ -50,7 +50,7 @@ export function HotelRegisters() {
         <table className="w-full text-sm min-w-[900px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr>
           <th className={th}>Date</th><th className={th}>Number</th><th className={th}>Buyer</th><th className={th}>PAN</th><th className={thr}>Total</th><th className={thr}>Non-taxable</th><th className={thr}>Taxable</th><th className={thr}>VAT</th><th className={th}>Type</th></tr></thead>
           <tbody className="divide-y">
-            {r.lines.length === 0 && <tr><td colSpan={9} className="px-3 py-3 text-xs text-muted-foreground">No Sulimha invoice in these dates.</td></tr>}
+            {r.lines.length === 0 && <tr><td colSpan={9} className="px-3 py-3 text-xs text-muted-foreground">No Sulimha invoice in these dates. Try other dates above.</td></tr>}
             {r.lines.map((l: any, i: number) => <tr key={i}><td className={td}>{l.dayBs}<span className="block text-xs text-muted-foreground">{l.day}</span></td>
               <td className={`${td} font-medium`}>{l.billNo}{l.ref && <span className="block text-xs font-normal text-muted-foreground">{l.ref}</span>}</td><td className={td}>{l.party ?? "—"}</td><td className={td}>{l.pan ?? "—"}</td>
               <td className={tdr}>{amt(l.total)}</td><td className={tdr}>{amt(l.nonTaxable)}</td><td className={tdr}>{amt(l.taxable)}</td><td className={tdr}>{amt(l.vat)}</td><td className={`${td} text-xs`}>{l.status}</td></tr>)}
@@ -60,7 +60,7 @@ export function HotelRegisters() {
         <table className="w-full text-sm min-w-[820px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr>
           <th className={th}>Date</th><th className={th}>Receipt</th><th className={th}>Kind</th><th className={th}>Mode</th><th className={th}>Guest</th><th className={thr}>Amount</th><th className={th}>State / reason</th></tr></thead>
           <tbody className="divide-y">
-            {r.lines.length === 0 && <tr><td colSpan={7} className="px-3 py-3 text-xs text-muted-foreground">No payment in these dates.</td></tr>}
+            {r.lines.length === 0 && <tr><td colSpan={7} className="px-3 py-3 text-xs text-muted-foreground">No payment in these dates. Try other dates above.</td></tr>}
             {r.lines.map((l: any, i: number) => <tr key={i} className={l.status ? "opacity-60" : ""}><td className={td}>{l.dayBs}<span className="block text-xs text-muted-foreground">{l.day}</span></td><td className={td}>{l.receiptNo ?? "—"}</td>
               <td className={td}>{l.kind}</td><td className={`${td} text-xs`}>{l.mode}</td><td className={td}>{l.guest} {l.reservationId ? <span className="text-xs text-muted-foreground">#{l.reservationId}</span> : null}</td><td className={tdr}>{amt(l.amount)}</td><td className={`${td} text-xs`}>{l.status || l.note}</td></tr>)}
             {(r.byMode ?? []).map((m: any) => <tr key={m.mode} className="bg-muted/30"><td className={td} colSpan={3}>{m.platform ? "Owed by platform" : "Received, by mode"}</td><td className={`${td} text-xs`} colSpan={2}>{m.mode}</td><td className={tdr}>{amt(m.amount)}</td><td /></tr>)}

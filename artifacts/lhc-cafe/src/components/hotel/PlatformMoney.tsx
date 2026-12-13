@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useAccess } from "@/lib/access";
+import { STATUS_LOOK } from "@/components/hotel/Status";
 import { bsDay, dayCount, nepalToday, addDays, BS_MONTHS } from "@/lib/bsDate";
 import { openPdf } from "@/components/hotel/Folio";
 
@@ -55,11 +56,10 @@ async function printVoucher(path: string, role: string, toast: any) {
 export type PayState = { state: "none" | "paid" | "part_paid" | "unpaid" | "owed"; label: string; unpaidAtCheckout: boolean; owed: number };
 export function PayBadge({ s }: { s?: PayState | null }) {
   if (!s || (s.state === "none" && !s.unpaidAtCheckout)) return null;
-  const tone = s.state === "paid" ? "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-200" : s.state === "owed" ? "bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-950 dark:text-sky-200"
-    : s.state === "part_paid" ? "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950 dark:text-amber-200" : "bg-zinc-100 text-zinc-700 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-200";
+  const tone = STATUS_LOOK[s.state === "none" ? "checked_out" : s.state].pill; // the Hotel page's one status look (components/hotel/Status.tsx)
   return <span className="inline-flex flex-wrap gap-1">
-    {s.state !== "none" && <span className={`rounded border px-1.5 py-0.5 text-xs font-medium ${tone}`}>{s.label}</span>}
-    {s.unpaidAtCheckout && <span className="rounded border border-red-300 bg-red-100 px-1.5 py-0.5 text-xs font-medium text-red-800 dark:bg-red-950 dark:text-red-200">Unpaid at check-out</span>}
+    {s.state !== "none" && <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${tone}`}>{s.label}</span>}
+    {s.unpaidAtCheckout && <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${STATUS_LOOK.unpaid.pill}`}>Unpaid at check-out</span>}
   </span>;
 }
 // Badges for a list of bookings; quietly empty for a role that may not see them
@@ -301,7 +301,7 @@ export function HotelCommissions({ role }: { role: string }) {
   return (
     <div className="space-y-3 mt-3">
       <div className="flex flex-wrap items-end gap-2">
-        <div className="grid grid-cols-3 gap-2 flex-1 min-w-[16rem]">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 flex-1 min-w-[16rem]">
           <Card><CardContent className="p-3"><p className="text-xs text-muted-foreground">Open</p><p className="font-semibold tabular-nums">{rs(d.totals.open)}</p></CardContent></Card>
           <Card className={d.totals.overdue > 0 ? "border-red-300" : ""}><CardContent className="p-3"><p className="text-xs text-muted-foreground">Overdue</p><p className={`font-semibold tabular-nums ${d.totals.overdue > 0 ? "text-red-700 dark:text-red-400" : ""}`}>{rs(d.totals.overdue)}</p></CardContent></Card>
           <Card><CardContent className="p-3"><p className="text-xs text-muted-foreground">Paid or deducted</p><p className="font-semibold tabular-nums">{rs(d.totals.paid)}</p></CardContent></Card>
@@ -310,7 +310,7 @@ export function HotelCommissions({ role }: { role: string }) {
         {voider && <Button variant="outline" onClick={() => setAdd({ reservationId: "", amount: "", overrideReason: "" })}>Add commission</Button>}
       </div>
       <p className="text-xs text-muted-foreground">One line per booking, by check-out month ({d.basis === "bs" ? "BS" : "AD calendar"} month). A month's commission is due on the {d.dueDom}th of the next month.</p>
-      {groups.length === 0 && <p className="text-sm text-muted-foreground">No commission lines{status ? ` (${status})` : ""}.</p>}
+      {groups.length === 0 && <p className="text-sm text-muted-foreground">No commission lines{status ? ` (${status})` : ""}. A line appears when an OTA or agency booking is invoiced; try another filter above.</p>}
       {groups.map(g => (
         <Card key={g.key} className={g.overdue ? "border-red-300" : ""}><CardContent className="p-0">
           <div className="flex items-center justify-between gap-2 flex-wrap px-3 py-2 border-b">
