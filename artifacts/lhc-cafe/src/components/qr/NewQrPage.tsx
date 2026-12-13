@@ -413,7 +413,7 @@ function SignIn({ L }: { L: any }) {
   </div>;
 }
 
-// ── Events: the three steps first, then the Reel and Post rewards, then the rules (all from the server) ──
+// ── Events: the rules first, then the three steps, then the Reel and Post rewards (all from the server) ──
 function EventsTab({ q }: { q: any }) {
   const ev = q.events;
   const group = (kind: string, title: string, unit: string) => {
@@ -429,6 +429,10 @@ function EventsTab({ q }: { q: any }) {
   return <div style={{ paddingTop: 18 }}>
     <h1 style={h1}>{T.events.title}</h1>
     {!ev.rewards.length ? <p style={{ fontSize: 16, color: MUTED, marginTop: 14 }}>{T.events.none}</p> : <>
+      {ev.rules && <section style={{ marginTop: 14, padding: 14, background: SURFACE, border: `1px solid ${LINE}`, borderRadius: 14 }}>
+        <h2 style={{ fontSize: 13, color: GOLD, letterSpacing: "0.1em", textTransform: "uppercase" }}>{T.events.rules}</h2>
+        <p style={{ fontSize: 15, color: TEXT, lineHeight: 1.6, whiteSpace: "pre-line", marginTop: 6, textWrap: "pretty" } as any}>{ev.rules}</p>
+      </section>}
       <h2 style={{ fontSize: 13, color: GOLD, letterSpacing: "0.1em", textTransform: "uppercase", marginTop: 14 }}>{T.events.stepsTitle}</h2>
       <ol style={{ listStyle: "none", display: "grid", gap: 8, marginTop: 8 }}>{T.events.steps.map((s, k) => <li key={k} style={{ display: "flex", alignItems: "center", gap: 12, padding: 12, background: SURFACE, border: `1px solid ${LINE}`, borderRadius: 14 }}>
         <span aria-hidden style={{ flexShrink: 0, width: 36, height: 36, borderRadius: 18, background: GOLD, color: BG, fontWeight: 700, fontSize: 16, display: "flex", alignItems: "center", justifyContent: "center" }}>{k + 1}</span>
@@ -436,10 +440,6 @@ function EventsTab({ q }: { q: any }) {
       </li>)}</ol>
       {group("reel", T.events.reels, T.events.views)}
       {group("post", T.events.posts, T.events.likes)}
-      {ev.rules && <details style={{ marginTop: 18, padding: 14, background: SURFACE, border: `1px solid ${LINE}`, borderRadius: 14 }}>
-        <summary style={{ minHeight: 44, display: "flex", alignItems: "center", fontSize: 15, fontWeight: 600, cursor: "pointer" }}>{T.events.rules}</summary>
-        <p style={{ fontSize: 15, color: TEXT, lineHeight: 1.6, whiteSpace: "pre-line", marginTop: 6 }}>{ev.rules}</p>
-      </details>}
     </>}
   </div>;
 }
