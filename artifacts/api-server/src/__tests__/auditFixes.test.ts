@@ -70,6 +70,10 @@ describe("access", () => {
     expect((await api("staff", "DELETE", `/menu-items/${ids.latte}`)).status).toBe(403);
     expect((await api("staff", "PATCH", `/menu-items/${ids.latte}`, { isAvailable: false })).status).toBe(200);
     expect((await api("super", "PATCH", `/menu-items/${ids.latte}`, { price: 260, isAvailable: true })).body.price).toBe("260.00");
+    // an emptied field in the edit dialog is sent as null and clears (it used to keep the old image URL)
+    await api("super", "PATCH", `/menu-items/${ids.latte}`, { imageUrl: "https://x.test/a.jpg", videoUrl: "https://x.test/a.mp4", description: "d", calories: 90 });
+    const cleared = (await api("super", "PATCH", `/menu-items/${ids.latte}`, { imageUrl: null, videoUrl: null, description: null, calories: null })).body;
+    expect([cleared.imageUrl, cleared.videoUrl, cleared.description, cleared.calories]).toEqual([null, null, null, null]);
     expect((await api("staff", "POST", "/tables", { tableNumber: 99 })).status).toBe(403);
   });
 
