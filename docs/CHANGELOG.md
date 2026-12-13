@@ -3931,3 +3931,11 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 
 ## 2026-12-13 (bz): 051 recorded as run
 - 051_hotel_counter_sales.sql run on the server by the owner (after a backup); checks passed; deploy.sh passed (main 2b85d33). HANDOFF moved it to "Applied on the server". Docs only.
+
+## 2026-12-13 (cb): quick fixes (branch quick-fixes-1213)
+- Cash drawer: the admin changes a day's opening cash ("Change" on the Opening cash card), with a required note, also after the day is opened and after it is closed (POST /cash/opening). Refused once the day is posted (even inside its open window), locked, before the ledger start or in a closed month. Old and new amount, who, when and the note go to audit_log ("cash_opening_changed", ref = the day) in the same transaction as the change, and show as a small history on the card (GET /cash/day: openingChanges, openingLocked). The expected cash follows; on a closed day the stored expected closing and difference are worked out again (the counted amount stays). Staff roles see the amount and history, no Change.
+- Public QR page, loyalty welcome popup: the hard-coded Lv1-3 list (Free Coffee 100 pts, ...) is gone; it shows the active reward levels from /api/public/loyalty/rewards (name and points), and the points rule from the new GET /api/public/loyalty/points-rule. There was no setting for the rule: it is the code constant RS_PER_POINT = 10 in lib/receivableRules.ts (one point per Rs. 10 before VAT), which pointsFor now uses. An empty list shows only the points line. Also on the page: the Loyalty tab's "!" badge used a hard-coded 500/1000/1500/2000-points % discount ladder (left from before migration 041); it now follows the active reward levels.
+- Access: POST /cash/opening fixed (admin only; baseline updated).
+- Tests: quickFixes1213.test.ts (new, 5). Browser pass on a test copy: 1280px and 390px opening change with history, supervisor without Change, QR popup with 5 levels and with none.
+- No migration.
+

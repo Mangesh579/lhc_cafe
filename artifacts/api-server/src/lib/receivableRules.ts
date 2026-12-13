@@ -29,7 +29,8 @@ export function loyaltyBasis(total: number, vat: number, paid: number, adjusted:
   const counted = Math.max(0, Math.min(paid, adjusted));
   return round2((total - vat) * counted / total);
 }
-export const pointsFor = (basis: number) => Math.floor(round2(basis) / 10);
+export const RS_PER_POINT = 10; // one point per Rs. 10 paid before VAT; the QR page shows it from /public/loyalty/points-rule
+export const pointsFor = (basis: number) => Math.floor(round2(basis) / RS_PER_POINT);
 
 export type InvoiceItem = { id: number; name: string; quantity: number; unitPrice: number; creditedQty: number };
 export type NoteLine = { orderItemId: number; description: string; quantity: number; unitPrice: number; amount: number };

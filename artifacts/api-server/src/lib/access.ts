@@ -104,7 +104,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /table-requests": v("pos", "order_log"), "PATCH /table-requests/:id/resolve": e("pos"),
   "GET /tables": v("pos", "tables", "order_log"), "PATCH /tables/:id/occupy": e("pos"), "POST /tables": e("tables"), "DELETE /tables/:id": e("tables"), "PATCH /tables/:id/rename": e("tables"),
   "GET /cash/day": v("cash_drawer"), "GET /cash/history": v("cash_drawer"), "POST /cash/open": e("cash_drawer"), "POST /cash/close": e("cash_drawer"), "POST /cash/movements": e("cash_drawer"), "POST /cash/payout": e("cash_drawer"),
-  "POST /cash/movements/:id/void": "fixed", "POST /cash/reopen": "fixed",
+  "POST /cash/movements/:id/void": "fixed", "POST /cash/reopen": "fixed", "POST /cash/opening": "fixed",
   // hotel
   "GET /stays": v("hotel_rooms", "pos"), "GET /stays/:id": v("hotel_rooms", "pos"), "GET /stays/rooms": v("hotel_rooms", "pos"),
   "GET /stays/:id/history": v("hotel_desk"), "GET /stays/guests": v("hotel_desk"),

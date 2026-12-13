@@ -1,11 +1,11 @@
 import { Router } from "express";
 import type { Response } from "express";
-import { db, cashDaysTable, cashMovementsTable, expensesTable, expenseChangesTable } from "@workspace/db";
+import { db, cashDaysTable, cashMovementsTable, expensesTable, expenseChangesTable, auditLogTable } from "@workspace/db";
 import { eq, and, lt, gte, lte, desc, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { validatePayout } from "../lib/cashRules";
 import { nextVoucherNumber } from "../lib/fiscal";
-import { lockGuard } from "../lib/periodLock";
+import { lockGuard, lockStatusOf } from "../lib/periodLock";
 import { unknownExpenseCategory } from "./gl";
 import { drawerEffect, REFUND_KINDS } from "../lib/cashRefund";
 import { supplierPaymentsBetween } from "../lib/supplierPaymentsRead";
@@ -98,7 +98,9 @@ router.get("/cash/day", authenticate, async (req: AuthRequest, res: Response): P
     ? round2(data.expected - num(data.record.expectedClosing)) : 0;
   // 7-fix: salaries are for the admin and the accountant only; other drawer roles see the day's total, no names or rows
   const seesPay = PAY_VIEW.includes((req.user?.role as string | undefined) ?? "");
-  res.json({ ...data, staffCash: seesPay ? data.staffCash : [], unclosedBefore: open.map(o => o.day), changedAfterClose });
+  const openingChanges = (await db.select().from(auditLogTable).where(and(eq(auditLogTable.action, "cash_opening_changed"), eq(auditLogTable.ref, day))).orderBy(desc(auditLogTable.id)))
+    .map(a => { let d: any = {}; try { d = JSON.parse(a.detail ?? "{}"); } catch {} return { at: a.at, by: a.username, from: d.from, to: d.to, note: d.note }; });
+  res.json({ ...data, staffCash: seesPay ? data.staffCash : [], unclosedBefore: open.map(o => o.day), changedAfterClose, openingChanges, openingLocked: await lockStatusOf(day).then(l => l.posted || l.locked) });
 });
 
 router.get("/cash/history", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -116,6 +118,32 @@ router.post("/cash/open", authenticate, async (req: AuthRequest, res: Response):
   if (exists) { res.status(400).json({ error: "This day is already opened." }); return; }
   await db.insert(cashDaysTable).values({ day, openingBalance: String(round2(amt)), status: "open", openedBy: req.user?.username ?? "user" });
   res.status(201).json({ success: true });
+});
+
+// Owner, 2026-12-13: the admin corrects a day's opening cash, with a note, also after the day is opened (open or closed),
+// never once the day is posted or locked or its month is closed. Old and new amount, who, when and the note go to the
+// insert-only audit_log in the same transaction; a closed day's expected cash and difference are worked out again.
+router.post("/cash/opening", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if ((req.user?.role as string | undefined) !== "admin") { res.status(403).json({ error: "Only the admin can change the opening cash." }); return; }
+  const day = req.body?.date, amt = num(req.body?.openingBalance), note = clean(req.body?.note, 300);
+  if (!isDay(day)) { res.status(400).json({ error: "A valid date is required." }); return; }
+  if (isNaN(amt) || amt < 0) { res.status(400).json({ error: "Enter the opening cash (0 or more)." }); return; }
+  if (!note) { res.status(400).json({ error: "Add a note saying why the opening cash changes." }); return; }
+  const s = await lockStatusOf(day);
+  if (s.posted || s.locked) { res.status(400).json({ error: `This drawer day is ${s.monthClosed ? "in a closed month" : s.posted ? "posted to the books" : "locked"}; its opening cash can no longer change.`, locked: true }); return; }
+  const [rec] = await db.select().from(cashDaysTable).where(eq(cashDaysTable.day, day));
+  if (!rec) { res.status(400).json({ error: "Open the day first, with its opening cash." }); return; }
+  const from = round2(num(rec.openingBalance)), to = round2(amt);
+  if (from === to) { res.status(400).json({ error: "That is already the opening cash." }); return; }
+  await db.transaction(async tx => {
+    await tx.update(cashDaysTable).set({ openingBalance: String(to) }).where(eq(cashDaysTable.day, day));
+    await tx.insert(auditLogTable).values({ username: req.user?.username ?? null, action: "cash_opening_changed", ref: day, detail: JSON.stringify({ from, to, note }), ip: req.ip ?? null });
+  });
+  const data = await computeDay(day);
+  if (rec.status === "closed" && rec.countedClosing != null) {
+    await db.update(cashDaysTable).set({ expectedClosing: String(data.expected), difference: String(round2(num(rec.countedClosing) - data.expected)) }).where(eq(cashDaysTable.day, day));
+  }
+  res.json({ from, to, expected: data.expected });
 });
 
 async function requireOpenDay(day: unknown, res: Response): Promise<string | null> {

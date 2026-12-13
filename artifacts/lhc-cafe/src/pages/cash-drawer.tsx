@@ -41,6 +41,7 @@ export default function CashDrawer() {
   const [counted, setCounted] = useState("");
   const [closeNote, setCloseNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [openEdit, setOpenEdit] = useState<{ amount: string; note: string } | null>(null); // admin: correct the opening cash
 
   const fail = (e: any, title: string) => toast({ title, description: e?.error, variant: "destructive" });
 
@@ -113,7 +114,12 @@ export default function CashDrawer() {
       {d.status !== "not_opened" && (
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Opening cash</p><p className="text-lg font-bold">{money(d.opening)}</p></CardContent></Card>
+            <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Opening cash</p><p className="text-lg font-bold">{money(d.opening)}</p>
+              {role === "admin" && !d.openingLocked && <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setOpenEdit({ amount: String(d.opening), note: "" })}>Change</Button>}
+              {(d.openingChanges ?? []).length > 0 && <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground" aria-label="Opening cash changes">
+                {d.openingChanges.map((c: any, i: number) => <li key={i}>{money(c.from)} → {money(c.to)} by {c.by} on {format(new Date(c.at), "d MMM, h:mm a")}: {c.note}</li>)}
+              </ul>}
+            </CardContent></Card>
             <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Cash sales</p><p className="text-lg font-bold">{money(d.salesTotal)}</p><p className="text-xs text-muted-foreground">{d.cashSales.length} bills{(d.receiptsTotal ?? 0) > 0 ? ` · + ${money(d.receiptsTotal)} from credit customers` : ""}</p></CardContent></Card>
             <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Paid out of the drawer</p><p className="text-lg font-bold">{money(d.payoutsTotal + (d.supplierPaymentsTotal ?? 0) + (d.feeRefundsTotal ?? 0) + (d.staffCashTotal ?? 0) + d.otherOut)}</p>{(d.staffCashTotal ?? 0) > 0 && <p className="text-xs text-muted-foreground">incl. Salaries and staff advances {money(d.staffCashTotal)}{(d.staffCash ?? []).length > 0 ? ` (${d.staffCash.map((r: any) => r.voucherNo).join(", ")})` : ""}</p>}{(d.supplierPaymentsTotal ?? 0) > 0 && <p className="text-xs text-muted-foreground">incl. {money(d.supplierPaymentsTotal)} to suppliers</p>}{(d.feeRefundsTotal ?? 0) > 0 && <p className="text-xs text-muted-foreground">incl. {money(d.feeRefundsTotal)} course fee refunds ({(d.feeRefunds ?? []).map((r: any) => r.cvNo).join(", ")})</p>}</CardContent></Card>
             <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Bank deposits and owner</p><p className="text-lg font-bold">{money(d.deposits + d.ownerDraws)}</p></CardContent></Card>
@@ -237,6 +243,21 @@ export default function CashDrawer() {
           </tbody>
         </table></div>
       </CardContent></Card>
+
+      <Dialog open={!!openEdit} onOpenChange={o => !o && setOpenEdit(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader><DialogTitle>Change the opening cash of {date}</DialogTitle></DialogHeader>
+          {openEdit && <form className="space-y-3 py-2" onSubmit={e => { e.preventDefault(); act(async () => { await apiJson("/cash/opening", "POST", { date, openingBalance: parseFloat(openEdit.amount), note: openEdit.note }); setOpenEdit(null); }, "Opening cash changed"); }}>
+            <p className="text-sm">Now: <strong>{money(d.opening)}</strong>. The expected cash{isClosed ? " and the difference at close" : ""} are worked out again.</p>
+            <div className="space-y-1"><Label htmlFor="oc-amt">New opening cash (Rs.)</Label><Input id="oc-amt" type="number" inputMode="decimal" min="0" step="0.01" value={openEdit.amount} onChange={e => setOpenEdit({ ...openEdit, amount: e.target.value })} autoFocus /></div>
+            <div className="space-y-1"><Label htmlFor="oc-note">Why it changes *</Label><Input id="oc-note" maxLength={300} value={openEdit.note} onChange={e => setOpenEdit({ ...openEdit, note: e.target.value })} /></div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setOpenEdit(null)}>Cancel</Button>
+              <Button type="submit" disabled={busy || openEdit.amount === "" || !(parseFloat(openEdit.amount) >= 0) || !openEdit.note.trim()}>Save</Button>
+            </DialogFooter>
+          </form>}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={closeOpen} onOpenChange={setCloseOpen}>
         <DialogContent className="sm:max-w-sm">

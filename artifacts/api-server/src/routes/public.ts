@@ -11,6 +11,7 @@ import { claimOrderRequest, completeOrderRequest } from "../lib/idempotency";
 import { itemCostFields } from "../lib/costing";
 import { loyaltyCustomersTable as qrCustomersTable } from "@workspace/db";
 import { promoteGuest, loyaltyRewards } from "./loyalty";
+import { RS_PER_POINT } from "../lib/receivableRules";
 import { takeForSale, splitUse } from "../lib/stockMoves";
 import { expandRecipeLines } from "../lib/ingredientUsage";
 import { Resend } from "resend";
@@ -730,6 +731,9 @@ router.post("/loyalty/register", requireCafeWifi, publicOrderRateLimiter, async 
 router.get("/loyalty/rewards", requireCafeWifi, publicOrderRateLimiter, async (_req, res): Promise<void> => {
   res.json((await loyaltyRewards(true)).map(r => ({ level: r.level, name: r.name, pointsRequired: r.pointsRequired, reward: r.reward, repeatReward: r.repeatReward, resetsCycle: r.resetsCycle })));
 });
+
+// GET /api/public/loyalty/points-rule: how points are earned, so the QR page never repeats the number (owner, 2026-12-13)
+router.get("/loyalty/points-rule", requireCafeWifi, publicOrderRateLimiter, (_req, res): void => { res.json({ rsPerPoint: RS_PER_POINT }); });
 
 // POST /api/public/loyalty/redeem
 router.post("/loyalty/redeem", requireCafeWifi, publicOrderRateLimiter, async (req, res): Promise<void> => {
