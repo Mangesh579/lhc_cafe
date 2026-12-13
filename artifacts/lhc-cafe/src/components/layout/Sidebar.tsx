@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { UserRole } from "@workspace/api-client-react";
 import { allows, gateFor, type Access } from "@/lib/access";
 
-import { Wallet, Receipt, Banknote, BookOpen, HandCoins, Landmark, Truck, BedDouble, Library, ScrollText, GraduationCap, IdCard, Gauge } from "lucide-react";
+import { PartyPopper, Wallet, Receipt, Banknote, BookOpen, HandCoins, Landmark, Truck, BedDouble, Library, ScrollText, GraduationCap, IdCard, Gauge } from "lucide-react";
 
 const navItems = [
   { group: "Today", href: "/owner", label: "Owner", icon: Gauge, roles: ["admin", "accountant", "supervisor", "head_barista"] },
@@ -32,6 +32,7 @@ const navItems = [
   { group: "Stock & menu", href: "/inventory", label: "Inventory", icon: PackageSearch, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista", "accountant"] },
   { group: "Stock & menu", href: "/tables", label: "Tables", icon: Grid2X2, roles: ["admin", "supervisor"] },
   { group: "People & school", href: "/loyalty", label: "Loyalty", icon: Users, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista"] },
+  { group: "People & school", href: "/events", label: "Events", icon: PartyPopper, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista"] },
   { group: "System", href: "/users", label: "Users", icon: UserCog, roles: ["admin"] },
   { group: "Money", href: "/expenses", label: "Expenses", icon: Wallet, roles: ["admin", "accountant"] },
   { group: "Today", href: "/cash-drawer", label: "Cash Drawer", icon: Banknote, roles: ["admin", "supervisor", "head_barista", "accountant"] },

@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef, useCallback } from "react";
-import { Plus, Minus, X, Clock, CheckCircle2, ChefHat, Bell, ChevronDown, ChevronLeft, Gift } from "lucide-react";
+import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
+import { Plus, Minus, X, Clock, CheckCircle2, ChefHat, Bell, ChevronDown, ChevronLeft, Gift, PartyPopper } from "lucide-react";
 import { newRequestId } from "@/lib/requestId";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "";
@@ -282,8 +282,8 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
   const [cartOpen, setCartOpen] = useState(false);
   const [requestSending, setRequestSending] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<"menu"|"myorder"|"loyalty">("menu");
-  const [displayTab, setDisplayTab] = useState<"menu"|"myorder"|"loyalty">("menu");
+  const [activeTab, setActiveTab] = useState<"menu"|"myorder"|"loyalty"|"events">("menu");
+  const [displayTab, setDisplayTab] = useState<"menu"|"myorder"|"loyalty"|"events">("menu");
   const [loyaltyVerifiedCustomer, setLoyaltyVerifiedCustomer] = useState<{id:number;name:string;phone:string;totalPoints:number;loopNumber:number}|null>(null);
   const [loyaltyRedeemed, setLoyaltyRedeemed] = useState(false);
   const [loyaltyRedeemResult, setLoyaltyRedeemResult] = useState<{orderId:number;discountAmount:string;newTotal:string;remainingPoints:number}|null>(null);
@@ -303,7 +303,7 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
   const catRefs = useRef<Record<number, HTMLElement|null>>({});
   const itemRefs = useRef<Record<number, HTMLElement|null>>({});
 
-  const switchTab = useCallback((tab: "menu"|"myorder"|"loyalty") => {
+  const switchTab = useCallback((tab: "menu"|"myorder"|"loyalty"|"events") => {
     if (tab === activeTab) return;
     setActiveTab(tab);
     setTabFade(false);
@@ -523,6 +523,9 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
     fetch(`${API_BASE}/api/public/loyalty/rewards`, { cache: "no-store" }).then(r => (r.ok ? r.json() : [])).then(setTiers).catch(() => setTiers([]));
     fetch(`${API_BASE}/api/public/loyalty/points-rule`, { cache: "no-store" }).then(r => (r.ok ? r.json() : null)).then(j => setRsPerPoint(Number(j?.rsPerPoint) > 0 ? Number(j.rsPerPoint) : null)).catch(() => setRsPerPoint(null));
   }, []);
+  // Events rewards (owner, 2026-12-13): the rewards and the rules come from the server (Events page), nothing hard-coded
+  const [events, setEvents] = useState<{ rules: string; rewards: { kind: string; threshold: number; name: string; drinkMaxPrice: number | null }[] }>({ rules: "", rewards: [] });
+  useEffect(() => { fetch(`${API_BASE}/api/public/events`, { cache: "no-store" }).then(r => (r.ok ? r.json() : null)).then(j => j && setEvents(j)).catch(() => {}); }, []);
   const rewardReady = (points: number) => LOYALTY_TIERS.some(t => points >= t.pointsRequired); // the Loyalty tab's "!" badge
 
   const [redeemedLevels, setRedeemedLevels] = useState<number[]>([]);
@@ -994,6 +997,35 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
     </div>
   );
 
+  const eventGroup = (kind: string, title: string, unit: string) => {
+    const list = events.rewards.filter(r => r.kind === kind);
+    if (!list.length) return null;
+    return (
+      <div style={{ marginBottom:20 }}>
+        <p style={{ fontFamily:SANS, fontSize:11, color:"rgba(200,135,58,0.7)", letterSpacing:"0.12em", textTransform:"uppercase", marginBottom:8 }}>{title}</p>
+        <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+          {list.map(r => (
+            <div key={`${r.kind}${r.threshold}`} style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:12, padding:"12px 14px", background:SURFACE, border:`1px solid ${BORDER}`, borderRadius:12 }}>
+              <span style={{ fontFamily:SERIF, fontSize:15, color:TEXT }}>{r.name}</span>
+              <span style={{ flexShrink:0, fontFamily:SANS, fontSize:12, color:WARN, fontVariantNumeric:"tabular-nums" }}>{r.threshold.toLocaleString("en-IN")}{r.threshold >= 1000 && r.kind === "reel" ? "+" : ""} {unit}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+  const EventsTab = (
+    <div style={{ padding: "24px 16px 110px", minHeight: "60vh" }}>
+      <p className="reveal" style={{ fontFamily:SANS, fontSize:10, color:"rgba(200,135,58,0.55)", letterSpacing:"0.14em", textTransform:"uppercase", marginBottom:8 }}>Post, tag, eat free</p>
+      <h1 className="reveal-2" style={{ fontFamily:SERIF, fontSize:28, color:TEXT, fontWeight:400, marginBottom:14 }}>Events</h1>
+      {events.rewards.length === 0 ? <p style={{ fontFamily:SANS, fontSize:13, color:"rgba(245,238,225,0.5)" }}>No event is running right now. Ask our staff about the next one.</p> : <>
+        {events.rules && <p style={{ fontFamily:SANS, fontSize:13, color:"rgba(245,238,225,0.6)", lineHeight:1.7, marginBottom:22, whiteSpace:"pre-line" }}>{events.rules}</p>}
+        {eventGroup("reel", "Reels (video): views", "views")}
+        {eventGroup("post", "Posts (image or carousel): likes", "likes")}
+      </>}
+    </div>
+  );
+
   const LoyaltyTab = (
     <div style={{ padding: "24px 16px", minHeight: "60vh" }}>
       <p className="reveal" style={{ fontFamily:SANS, fontSize:10, color:"rgba(200,135,58,0.55)", letterSpacing:"0.14em", textTransform:"uppercase", marginBottom:8 }}>{tableName || `Table ${tableNumber}`}</p>
@@ -1199,7 +1231,7 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
       <div style={{ minHeight: "100vh", width: "100%", background: BG, display: "flex", justifyContent: "center", paddingBottom: 70, position: "relative", zIndex: 1 }}>
         <div style={{ width: "100%", maxWidth: PAGE_MAX_WIDTH }}>
           <div className="tab-content" style={{ opacity: tabFade ? 1 : 0 }}>
-            {displayTab === "menu" ? MenuTab : displayTab === "myorder" ? MyOrderTab : LoyaltyTab}
+            {displayTab === "menu" ? MenuTab : displayTab === "myorder" ? MyOrderTab : displayTab === "events" ? EventsTab : LoyaltyTab}
           </div>
         </div>
       </div>
@@ -1313,14 +1345,16 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
             </div>
             <span style={{ fontFamily:SANS, fontSize:9, letterSpacing:"0.06em", color:activeTab==="loyalty"?WARN:"rgba(245,238,225,0.3)" }}>LOYALTY</span>
           </button>
+          {events.rewards.length > 0 && <button className="tab-btn" onClick={() => switchTab("events")} style={{ flex:1, background:"none", border:"none", cursor:"pointer", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:4 }}>
+            <PartyPopper size={18} color={activeTab==="events"?WARN:"rgba(245,238,225,0.3)"} strokeWidth={1.6} />
+            <span style={{ fontFamily:SANS, fontSize:9, letterSpacing:"0.06em", color:activeTab==="events"?WARN:"rgba(245,238,225,0.3)" }}>EVENTS</span>
+          </button>}
         </div>
       </div>
 
       {showLoyaltyWelcome && (
-        <div style={{ position:"fixed", inset:0, zIndex:120, background:"rgba(15,8,5,0.85)", backdropFilter:"blur(10px)", display:"flex", alignItems:"center", justifyContent:"center", padding:"0 20px" }}
-          onClick={() => setShowLoyaltyWelcome(false)}>
-          <div style={{ width:"100%", maxWidth:PAGE_MAX_WIDTH, background:SURFACE, border:`1px solid ${BORDER}`, borderRadius:16, padding:"30px 24px", animation:"slideUp .3s cubic-bezier(.4,0,.2,1) both", textAlign:"center" }}
-            onClick={e => e.stopPropagation()}>
+        <WelcomeCarousel onClose={() => setShowLoyaltyWelcome(false)} slides={[
+          { key: "loyalty", body: <>
             <div style={{ width:50, height:50, borderRadius:"50%", background:"rgba(200,135,58,0.1)", border:`1px solid ${BORDER}`, display:"flex", alignItems:"center", justifyContent:"center", margin:"0 auto 16px" }}>
               <Gift size={20} color={WARN} />
             </div>
@@ -1338,17 +1372,64 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
                 </div>
               ))}
             </div>}
-            <button onClick={() => { setShowLoyaltyWelcome(false); switchTab("loyalty"); }}
-              style={{ width:"100%", background:WARN, border:"none", borderRadius:24, padding:"14px", color:BG, fontFamily:SANS, fontSize:13, fontWeight:700, letterSpacing:"0.04em", textTransform:"uppercase", cursor:"pointer", marginBottom:10 }}>
-              Check My Points
-            </button>
-            <button onClick={() => setShowLoyaltyWelcome(false)}
-              style={{ width:"100%", background:"none", border:"none", color:"rgba(245,238,225,0.3)", fontFamily:SANS, fontSize:12, cursor:"pointer", padding:"8px" }}>
-              Maybe later
-            </button>
-          </div>
-        </div>
+          </>, cta: "Check My Points", go: () => { setShowLoyaltyWelcome(false); switchTab("loyalty"); } },
+          // the Events slide only while an event reward is active
+          ...(events.rewards.length ? [{ key: "events", body: <>
+            <div style={{ width:50, height:50, borderRadius:"50%", background:"rgba(200,135,58,0.1)", border:`1px solid ${BORDER}`, display:"flex", alignItems:"center", justifyContent:"center", margin:"0 auto 16px" }}>
+              <PartyPopper size={20} color={WARN} />
+            </div>
+            <p style={{ fontFamily:SANS, fontSize:10, color:"rgba(200,135,58,0.6)", letterSpacing:"0.14em", textTransform:"uppercase", marginBottom:8 }}>LHC Cafe Events</p>
+            <h2 style={{ fontFamily:SERIF, fontSize:24, color:TEXT, fontWeight:400, marginBottom:10, lineHeight:1.2 }}>Post about us, eat free</h2>
+            <p style={{ fontFamily:SANS, fontSize:13, color:"rgba(245,238,225,0.4)", lineHeight:1.7, marginBottom:16 }}>Share a Reel or a Post that tags us. Reach the goal within 3 weeks and claim a free combo.</p>
+            <div style={{ display:"flex", justifyContent:"center", gap:6, marginBottom:24, flexWrap:"wrap" }}>
+              {events.rewards.slice(0, 4).map(r => (
+                <div key={`${r.kind}${r.threshold}`} style={{ padding:"8px 12px", background:"rgba(200,135,58,0.08)", border:`1px solid ${BORDER}`, borderRadius:10, minWidth:78 }}>
+                  <p style={{ fontFamily:SANS, fontSize:9, color:"rgba(200,135,58,0.6)", fontWeight:700, letterSpacing:"0.06em", marginBottom:3 }}>{r.threshold.toLocaleString("en-IN")} {r.kind === "reel" ? "VIEWS" : "LIKES"}</p>
+                  <p style={{ fontFamily:SERIF, fontSize:13, color:"rgba(245,238,225,0.8)" }}>{r.name}</p>
+                </div>
+              ))}
+            </div>
+          </>, cta: "See the rewards", go: () => { setShowLoyaltyWelcome(false); switchTab("events"); } }] : []),
+        ]} />
       )}
     </>
+  );
+}
+
+// The welcome popup as a swipeable carousel (owner, 2026-12-13): one slide per programme (Loyalty, Events), dots, swipe,
+// auto-advance every 5 s that stops for good once the guest touches it (and never runs with reduced motion)
+function WelcomeCarousel({ slides, onClose }: { slides: { key: string; body: ReactNode; cta: string; go: () => void }[]; onClose: () => void }) {
+  const [i, setI] = useState(0);
+  const [paused, setPaused] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+  const startX = useRef<number | null>(null);
+  useEffect(() => {
+    if (paused || slides.length < 2) return;
+    const t = setInterval(() => setI(x => (x + 1) % slides.length), 5000);
+    return () => clearInterval(t);
+  }, [paused, slides.length]);
+  const s = slides[Math.min(i, slides.length - 1)];
+  return (
+    <div style={{ position:"fixed", inset:0, zIndex:120, background:"rgba(15,8,5,0.85)", backdropFilter:"blur(10px)", display:"flex", alignItems:"center", justifyContent:"center", padding:"0 20px" }} onClick={onClose}>
+      <div role="dialog" aria-roledescription="carousel" aria-label="Welcome" style={{ width:"100%", maxWidth:PAGE_MAX_WIDTH, background:SURFACE, border:`1px solid ${BORDER}`, borderRadius:16, padding:"30px 24px", animation:"slideUp .3s cubic-bezier(.4,0,.2,1) both", textAlign:"center", overflow:"hidden" }}
+        onClick={e => e.stopPropagation()}
+        onPointerDown={() => setPaused(true)}
+        onTouchStart={e => { setPaused(true); startX.current = e.touches[0].clientX; }}
+        onTouchEnd={e => { const x0 = startX.current; startX.current = null; if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0;
+          if (Math.abs(dx) > 40) setI(x => (x + (dx < 0 ? 1 : -1) + slides.length) % slides.length); }}>
+        <div style={{ overflow:"hidden" }}>{/* the track is clipped here, so the next slide never shows in the card's padding */}
+          <div style={{ display:"flex", width:`${slides.length * 100}%`, transform:`translateX(-${(100 / slides.length) * i}%)`, transition:"transform .35s cubic-bezier(.4,0,.2,1)" }}>
+            {slides.map((x, k) => <div key={x.key} aria-hidden={k !== i} role="group" aria-roledescription="slide" aria-label={`${k + 1} of ${slides.length}`} style={{ width:`${100 / slides.length}%`, flexShrink:0, padding:"0 2px" }}>{x.body}</div>)}
+          </div>
+        </div>
+        {slides.length > 1 && <div style={{ display:"flex", justifyContent:"center", gap:4, marginBottom:14 }}>
+          {slides.map((x, k) => <button key={x.key} aria-label={`Show ${x.key === "events" ? "Events" : "Loyalty"}`} aria-current={k === i} onClick={() => { setPaused(true); setI(k); }}
+            style={{ width:40, height:40, display:"flex", alignItems:"center", justifyContent:"center", background:"none", border:"none", cursor:"pointer" }}>
+            <span style={{ width:k === i ? 18 : 8, height:8, borderRadius:4, background:k === i ? WARN : "rgba(245,238,225,0.25)", transition:"width .2s, background-color .2s" }} />
+          </button>)}
+        </div>}
+        <button onClick={s.go} style={{ width:"100%", background:WARN, border:"none", borderRadius:24, padding:"14px", color:BG, fontFamily:SANS, fontSize:13, fontWeight:700, letterSpacing:"0.04em", textTransform:"uppercase", cursor:"pointer", marginBottom:10 }}>{s.cta}</button>
+        <button onClick={onClose} style={{ width:"100%", background:"none", border:"none", color:"rgba(245,238,225,0.3)", fontFamily:SANS, fontSize:12, cursor:"pointer", padding:"8px", minHeight:40 }}>Maybe later</button>
+      </div>
+    </div>
   );
 }

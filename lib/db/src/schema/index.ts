@@ -38,3 +38,4 @@ export { coursesTable, courseChargesTable, courseBatchesTable, enrolmentsTable, 
 export * from "./payroll";
 export * from "./hotel";
 export * from "./access";
+export * from "./events";

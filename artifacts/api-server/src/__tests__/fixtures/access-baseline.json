@@ -368,6 +368,26 @@
   "reception",
   "housekeeping"
  ],
+ "GET /events/claims": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /events/claims/:id/proof": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /events/guests": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /events/rewards": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
  "GET /expenses": [
   "supervisor",
   "staff",
@@ -1657,6 +1677,15 @@
   "reception",
   "housekeeping"
  ],
+ "PATCH /events/rewards/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "PATCH /expenses/:id": [
   "supervisor",
   "staff",
@@ -2226,6 +2255,44 @@
  "POST /equipment/:id/log": [
   "accountant",
   "staff",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /events/claims": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /events/claims/:id/give": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /events/claims/:id/void": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /events/claims/check": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /events/proofs": [
+  "accountant",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /events/rewards": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
   "reception",
   "housekeeping"
  ],
@@ -3589,6 +3656,15 @@
   "housekeeping"
  ],
  "PUT /costing/settings": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "PUT /events/rules": [
+  "accountant",
   "supervisor",
   "staff",
   "head_chef",

@@ -326,6 +326,10 @@
 - **045_hotel_usd_numbers_bundles.sql** (H2b slice 0: USD settlements and commission payments, SD-ST / SD-CP numbers and vouchers, the hotel bundles; approved by the owner 2026-12-06). Branch hotel-h2b: NOT to be merged or run until the owner says so (after LHC's go-live week). Run after a backup, before deploy.sh.
 
 # Known limits
+- **Events rewards (2026-12-13, branch events-rewards, not merged; migration 052 not run):**
+  - The free items must exist on the menu (The Big Bite Combo, Double Trouble Combo, Timmure Tango Combo, Double Crunch Combo); 052 links them by name, else the admin picks them on Events before a reward can be given.
+  - Views and likes are typed by staff from the guest's phone; the screenshot is the proof. Nothing is read from the platforms.
+  - Voiding a claim given on an unpaid bill gives the price back but leaves the items on the bill (staff remove them as usual).
 - **Hotel page layout (2026-12-13, branch hotel-ux, not merged):** the remembered tab is per browser (localStorage), not per login on every device. "Unpaid" on Today counts in-house guests whose payment state is unpaid or part paid, which includes nights not billed yet.
 - **Bills panel (2026-12-13, branch hotel-bills-one-place, not merged):**
   - Print all prints one bill per click (not one merged PDF): café bills are printed in the browser, so merging would need a new server-side LHC invoice layout.
