@@ -5,7 +5,7 @@
 // boxes side by side (who / what), an items table with 6pt padding and light rules whose heading repeats on a new page, a
 // totals box on the right (Total on a heavier rule), "In words" on its own line, 8pt notes, and the signature 40pt below.
 import PdfPrinter from "pdfmake";
-import { FONTS } from "./reportExport";
+import { FONTS, BUSINESS } from "./reportExport";
 import { bsWithAd, nepalStamp, pdfDrawable } from "./reportFormat";
 import { fmt, rupeesInWords, MODE_LABEL, ID_LABEL, type Folio } from "./hotelFolio";
 
@@ -205,24 +205,39 @@ export async function receiptPdf(p: any, seller: Seller, guest: string, room: st
 
 // R4 (owner, 2026-12-07): each amount on the statement says its own currency (a USD booking's nights in US$, the rest in Rs.)
 export const stmtMoney = (currency: string | null | undefined, n: number) => `${currency === "USD" ? "US$" : "Rs."} ${fmt(n)}`;
+// The guest statement (owner, 2026-12-13): one page listing the stay's bills from both sellers (Sulimha Durbar's room and
+// extras bills, LHC's café bills charged to the room) with their numbers, amounts and what is still to pay. It is a list,
+// never a tax invoice: no VAT breakdown and no number of its own.
+const LHC_SELLER = { name: BUSINESS[0], pan: "194139113" };
+export const NOT_TAX = "NOT A TAX INVOICE.";
+// pure: the statement's rows (seller, bill, date, amount, state) and what is still to pay to each seller
+export function statementRows(f: Folio, seller: Seller) {
+  const state = (open: number, unpaid: number) => open <= 0.004 ? "credited" : unpaid <= 0.004 ? "paid" : unpaid < open - 0.004 ? `part paid, Rs. ${fmt(unpaid)} to pay` : "unpaid";
+  const sul = `${t(seller.name)} (PAN ${t(seller.pan ?? "-")})`, lhc = `${LHC_SELLER.name} (PAN ${LHC_SELLER.pan})`;
+  const rows: string[][] = [];
+  for (const i of f.invoices as any[]) rows.push([sul, `${i.extras ? "Extras bill" : "Room bill"} ${i.invoiceNo}${i.kind === "tax_invoice" ? " (tax invoice)" : ""}`, i.invoiceDate, rs(i.open), state(i.open, i.unpaid ?? 0)]);
+  if (f.pending > 0.004) rows.push([sul, `Not billed yet (${plural(f.pendingNights ?? 0, "night")}${f.pendingExtras ? `, ${plural(f.pendingExtras, "extra")}` : ""})`, "", rs(f.pending), "to be billed"]);
+  if (f.paid) rows.push([sul, "Paid to Sulimha Durbar (deposits and payments, less refunds)", "", rs(-f.paid), ""]);
+  const cafe = f.cafeExtras as any[];
+  for (const c of cafe) rows.push([lhc, `Café bill ${c.invoiceNumber ?? `(order ${c.orderId}, not billed yet)`}`, c.at ? new Date(new Date(c.at).getTime() + 345 * 60000).toISOString().slice(0, 10) : "", rs(c.total),
+    c.outstanding > 0.004 ? (c.paid === false ? "to be billed at the café" : `Rs. ${fmt(c.outstanding)} to pay at the café`) : "paid"]);
+  const sulimhaOwed = Math.max(0, f.balance), cafeOwed = Math.round(cafe.reduce((s, c) => s + (c.outstanding > 0.004 ? c.outstanding : 0), 0) * 100) / 100;
+  return { rows, sulimhaOwed, cafeOwed, total: Math.round((sulimhaOwed + cafeOwed) * 100) / 100 };
+}
 export async function statementPdf(f: Folio, seller: Seller, copyNo: number, printedBy: string) {
   const today = new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
-  const rows: any[][] = [];
-  for (const n of f.nights) rows.push([n.night, `Room ${f.room ?? ""}, night`, n.rate == null ? "no rate yet" : stmtMoney(n.currency, n.rate), n.invoiced ? "invoiced" : "not invoiced"]);
-  for (const l of f.lines) rows.push([l.day, `${l.description}${l.reversesId ? " (reversal)" : ""}`, stmtMoney("NPR", l.amount), l.invoiced ? "invoiced" : l.reversed || l.reversesId ? "reversed" : "not invoiced"]);
-  for (const i of f.invoices) rows.push([i.invoiceDate, `Invoice ${i.invoiceNo}`, stmtMoney("NPR", i.total), i.credited ? `credited Rs. ${fmt(i.credited)}` : ""]);
-  for (const p of f.payments) rows.push([p.day, `${p.kind === "deposit" ? "Deposit" : p.kind === "payment" ? "Payment" : p.kind === "refund" ? "Refund" : "Deposit kept"}${p.receiptNo ? ` ${p.receiptNo}` : ""} · ${MODE_LABEL[p.mode] ?? p.mode ?? ""}${p.bank ? ` (${p.bank === "nabil" ? "Nabil" : "HBL"})` : ""}`, stmtMoney("NPR", p.kind === "refund" || p.kind === "forfeit" ? -p.amount : p.amount), p.status === "void" ? "VOID" : ""]);
+  const { rows, sulimhaOwed, cafeOwed, total } = statementRows(f, seller);
   const content = [
     ...head(seller, "GUEST STATEMENT", copyNo, false, [["Booking", `#${f.reservationId}`], ["Date", bsWithAd(today)]]),
+    { text: `${NOT_TAX} A list of the bills for this stay; each bill is its own document with its own number.`, bold: true, fontSize: 10, color: RED, margin: [0, 0, 0, 8] },
     boxes(
       box("Guest", [["", f.guestName ?? "-"], f.idType && ["ID", `${ID_LABEL[f.idType] ?? f.idType} ${f.idNo ?? ""}`]]),
       box("Stay", [["Room", f.room ?? "-"], f.channelName && ["Booked through", f.channelName]]),
     ),
-    items([64, "*", 84, 84], ["Date", "Item", "Amount", "State"], rows, [2]),
-    totalsBox([["Invoiced (open)", f.invoiced], ["Not invoiced yet", f.pending], ["Paid", f.paid]], ["Balance", f.balance]),
-    ...(f.usdEstimate && f.pending > 0 ? [note(`Not invoiced yet includes US dollar nights at an estimated rate (Rs. ${f.usdEstimate.sell}, NRB selling, ${f.usdEstimate.day}).`)] : []),
-    ...(f.cafeExtras.length ? [note(`Café bills charged to the room (paid at the café, not part of this balance): ${f.cafeExtras.map((c: any) => `${c.invoiceNumber ?? `order ${c.orderId}`} Rs. ${fmt(c.total)}${c.outstanding > 0 ? " unpaid" : ""}`).join(", ")}.`)] : []),
-    note("This statement is not a tax invoice."),
+    items([110, "*", 56, 70, 84], ["Seller", "Bill", "Date", "Amount", "State"], rows, [3]),
+    totalsBox([["Still to pay Sulimha Durbar", sulimhaOwed], ["Still to pay at the café (LHC)", cafeOwed]], ["Still to pay", total]),
+    ...(f.usdEstimate && f.pending > 0 ? [note(`Not billed yet includes US dollar nights at an estimated rate (Rs. ${f.usdEstimate.sell}, NRB selling, ${f.usdEstimate.day}).`)] : []),
+    note("Room and extras bills are Sulimha Durbar's; café bills are Legendary House Cafe's (LHC) and are paid at the café. This statement is not a tax invoice."),
   ];
   return render(content, `Statement ${f.reservationId}`, printedBy);
 }

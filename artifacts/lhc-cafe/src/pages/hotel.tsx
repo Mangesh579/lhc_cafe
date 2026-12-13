@@ -457,7 +457,7 @@ function ReservationDialog({ id, role, onClose, onChanged, onFolio }: { id: numb
             {r.status === "confirmed" && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => { const why = window.prompt("Cancel this booking. Reason:"); if (why?.trim()) act("/cancel", { reason: why.trim() }, "Booking cancelled"); }}>Cancel booking</Button>}
           </div> : <span />}
           <div className="flex gap-1.5">
-            {onFolio && <Button size="sm" variant="secondary" onClick={() => { onFolio(id); onClose(); }}>Folio and invoice</Button>}
+            {onFolio && <Button size="sm" variant="secondary" onClick={() => { onFolio(id); onClose(); }}>Bills</Button>}
             <Button variant="outline" onClick={onClose}>Close</Button>
           </div>
         </DialogFooter>

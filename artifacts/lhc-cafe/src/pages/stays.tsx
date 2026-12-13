@@ -18,7 +18,7 @@ import { RECEIPT_MODES, rs, round2 } from "@/lib/payments";
 import * as XLSX from "xlsx";
 import { InvoiceFixButtons } from "@/components/InvoiceFix";
 import { useLocation } from "wouter";
-import { printGuestBill } from "@/lib/guestBill";
+import { FolioDialog as BillsDialog } from "@/components/hotel/Folio";
 import { StatusBadge } from "@/lib/hotelStatus";
 import { RequestsPanel } from "@/components/hotel/RoomService";
 // a step that opened a dialog or was cancelled instead of finishing: no "done" toast
@@ -45,6 +45,8 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
   const [tab, setTab] = useState<string>(only ?? "rooms");
   const [form, setForm] = useState<any | null>(null); // check-in or edit
   const [folio, setFolio] = useState<any | null>(null);
+  const [bills, setBills] = useState<number | null>(null); // the Bills panel of a stay's booking (owner, 2026-12-13)
+  const canBills = can("hotel_money");
   const [busy, setBusy] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [leave, setLeave] = useState<{ s: any; message: string; reason: string | null } | null>(null); // a balance due at check-out (owner, 2026-12-08)
@@ -179,7 +181,8 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
                       </div>
                       <p className={`text-sm font-medium ${s.extrasOwed > 0 ? "text-red-600" : "text-green-700"}`}>{s.extrasOwed > 0 ? `${rs(s.extrasOwed)} to pay at LHC` : s.extrasBills ? "Extras paid" : "No extras"}</p>
                       <div className="flex flex-wrap gap-1.5">
-                        {canFolio && <Button size="sm" variant="outline" onClick={() => openFolio(s)}>Folio{canMoney && s.extrasOwed > 0 ? " / payment" : ""}</Button>}
+                        {canBills && s.reservationId && <Button size="sm" onClick={() => setBills(s.reservationId)}>Bills</Button>}
+                        {canFolio && <Button size="sm" variant="outline" onClick={() => openFolio(s)}>Café account{canMoney && s.extrasOwed > 0 ? " / payment" : ""}</Button>}
                         {canStay && <Button size="sm" variant="outline" onClick={() => setForm({ ...EMPTY, ...s, adults: String(s.adults), children: String(s.children), notes: s.notes ?? "" })}>Change</Button>}
                         {canStay && <Button size="sm" disabled={busy} onClick={() => close(s)}>Check out</Button>}
                         {canStay && <Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => cancel(s)}>Cancel</Button>}
@@ -203,7 +206,7 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
                     <td className="px-3 py-2">{s.room}</td><td className="px-3 py-2">{s.guestName} <PayBadge s={pay[s.reservationId]} /></td><td className="px-3 py-2">{s.checkIn} to {s.checkOut}</td>
                     <td className="px-3 py-2">{s.status === "checked_out" ? "Checked out" : s.status === "cancelled" ? "Cancelled" : "Open"}{s.closeReason ? <span className="text-xs text-muted-foreground"> · {s.closeReason}</span> : null}</td>
                     <td className="px-3 py-2 text-right">{s.extrasOwed > 0 ? rs(s.extrasOwed) : "—"}</td>
-                    <td className="px-3 py-2 text-right">{canFolio && <Button size="sm" variant="ghost" className="h-7" onClick={() => openFolio(s)}>Folio</Button>}</td>
+                    <td className="px-3 py-2 text-right">{canBills && s.reservationId && <Button size="sm" variant="ghost" className="h-7" onClick={() => setBills(s.reservationId)}>Bills</Button>}{canFolio && <Button size="sm" variant="ghost" className="h-7" onClick={() => openFolio(s)}>Café account</Button>}</td>
                   </tr>
                 ))}
                 {!history.length && <tr><td colSpan={6} className="px-3 py-4 text-muted-foreground">No stays yet.</td></tr>}
@@ -249,6 +252,7 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
         </DialogContent>
       </Dialog>
 
+      {bills && <BillsDialog id={bills} role={role} onClose={() => setBills(null)} onChanged={load} />}
       {folio && <FolioDialog folio={folio} onClose={() => setFolio(null)} onPaid={async () => { await load(); setFolio(await apiJson(`/stays/${folio.id}`)); }} />}
       {settingsOpen && <SettingsDialog settings={data.settings} onClose={() => setSettingsOpen(false)} onSaved={load} />}
     </div>
@@ -281,13 +285,11 @@ export function FolioDialog({ folio, onClose, onPaid }: { folio: any; onClose: (
     finally { setBusy(false); }
   };
 
-  // 3f: Print prints the guest's extras bill from the server (recorded in the stay's history)
-  const print = () => printGuestBill(folio.id).catch((e: any) => toast({ title: "Could not print the bill", description: e?.error, variant: "destructive" }));
 
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader><DialogTitle>Folio, room {folio.room}: {folio.guestName}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>Café account, room {folio.room}: {folio.guestName}</DialogTitle></DialogHeader>
         <div className="space-y-3 max-h-[60vh] overflow-y-auto text-sm">
           <div>
             <p className="text-xs font-semibold uppercase text-muted-foreground mb-1">Extras (the guest pays)</p>
@@ -327,7 +329,6 @@ export function FolioDialog({ folio, onClose, onPaid }: { folio: any; onClose: (
           )}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={print}>Print bill</Button>
           <Button variant="outline" onClick={onClose}>Close</Button>
         </DialogFooter>
       </DialogContent>
@@ -414,7 +415,7 @@ function GuestsTab({ role, onOpen }: { role: string; onOpen: (stayId: number) =>
                 <td className="px-3 py-1.5">{r.adults} adult{r.adults === 1 ? "" : "s"}{r.children ? `, ${r.children} child${r.children === 1 ? "" : "ren"}` : ""}</td>
                 <td className="px-3 py-1.5">{status(r.status)}</td>
                 <td className="px-3 py-1.5 text-right space-x-1 whitespace-nowrap">
-                  <Button size="sm" variant="ghost" className="h-7" onClick={() => onOpen(r.stayId)}>Folio</Button>
+                  <Button size="sm" variant="ghost" className="h-7" onClick={() => onOpen(r.stayId)}>Café account</Button>
                   {canPromote && r.kind === "hotel_guest" && !r.archived && <Button size="sm" variant="outline" className="h-7" onClick={() => setPromote({ ...r, phoneIn: r.phone ?? "", emailIn: "" })}>Make member</Button>}
                   {canArchive && !r.archived && (r.billed
                     ? <span className="text-xs text-muted-foreground" title={r.archiveBlocked}>billed: cannot archive</span>

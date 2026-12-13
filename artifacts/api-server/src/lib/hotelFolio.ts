@@ -4,7 +4,7 @@
 // invoice line for it still has an amount left after credit notes; a fully credited one goes back on the folio.
 import { nepalDayOf } from "./bsCore";
 import { hotelSettingsTable, hotelReservationsTable, hotelRoomNightsTable, hotelFolioLinesTable, hotelPaymentsTable, hotelInvoicesTable, hotelInvoiceLinesTable,
-  hotelCreditNotesTable, hotelCreditNoteLinesTable, hotelPrintLogTable, hotelChannelsTable, loyaltyCustomersTable, cafeTablesTable, ordersTable } from "@workspace/db";
+  hotelCreditNotesTable, hotelCreditNoteLinesTable, hotelPrintLogTable, hotelChannelsTable, loyaltyCustomersTable, cafeTablesTable, ordersTable, billPrintLogsTable } from "@workspace/db";
 import { and, eq, asc, desc, inArray, sql } from "drizzle-orm";
 import { HotelError } from "./hotel";
 import { nextVoucherNumber } from "./fiscal";
@@ -198,8 +198,17 @@ export async function folioOf(ex: any, reservationId: number, opts: { nightsBefo
     const orders = await ex.select({ id: ordersTable.id, invoiceNumber: ordersTable.invoiceNumber, total: ordersTable.totalAmount, paymentStatus: ordersTable.paymentStatus, createdAt: ordersTable.createdAt })
       .from(ordersTable).where(and(eq(ordersTable.roomStayId, r.stayId), eq(ordersTable.stayCharge, "extra"))).orderBy(asc(ordersTable.id));
     const inv = new Map((await creditInvoices({ orderIds: orders.filter((o: any) => o.paymentStatus === "paid").map((o: any) => o.id) }, ex)).map(i => [i.orderId, i]));
-    cafeExtras = orders.map((o: any) => ({ orderId: o.id, invoiceNumber: o.invoiceNumber, total: num(o.total), outstanding: o.paymentStatus === "paid" ? (inv.get(o.id)?.outstanding ?? 0) : num(o.total), at: o.createdAt }));
+    // Bills panel (owner, 2026-12-13): each café bill's reprints so far (bill_print_logs; a reprint is the admin's, as in the Order log)
+    const reprints = new Map(orders.length ? (await ex.select({ orderId: billPrintLogsTable.orderId, n: sql<number>`count(*)::int` }).from(billPrintLogsTable)
+      .where(inArray(billPrintLogsTable.orderId, orders.map((o: any) => o.id))).groupBy(billPrintLogsTable.orderId)).map((x: any) => [x.orderId, Number(x.n)]) : []);
+    cafeExtras = orders.map((o: any) => ({ orderId: o.id, invoiceNumber: o.invoiceNumber, total: num(o.total), outstanding: o.paymentStatus === "paid" ? (inv.get(o.id)?.outstanding ?? 0) : num(o.total), at: o.createdAt,
+      paid: o.paymentStatus === "paid", reprints: reprints.get(o.id) ?? 0 }));
   }
+
+  // Bills panel and the guest statement (owner, 2026-12-13): Sulimha's payments are on the booking, not on an invoice, so
+  // each invoice shows as paid oldest first (display only; nothing is stored or posted)
+  let left = paid;
+  for (const i of [...invList].sort((a: any, b: any) => a.id - b.id) as any[]) { const covered = Math.min(i.open, Math.max(left, 0)); left = r2(left - covered); i.unpaid = r2(i.open - covered); }
 
   // how often each document was printed (0 = the original is still to print; after that a reprint is the admin's)
   const docs = [...invList.map((i: any) => ["invoice", i.id]), ...notes.map((n: any) => ["credit_note", n.id]), ...payments.filter((p: any) => p.receiptNo).map((p: any) => ["receipt", p.id])] as [string, number][];
@@ -215,7 +224,7 @@ export async function folioOf(ex: any, reservationId: number, opts: { nightsBefo
 
   const billable = nights.some((n: any) => n.rate != null) || lines.length > 0 || live.length > 0 || invoices.length > 0;
   return {
-    reservationId, status: r.status, guestName: x.guest, room: x.room, channelName: x.channel, channelKind: x.channelKind, collectModel: r.collectModel, currency: r.currency,
+    reservationId, today: opts.today ?? nepalDayOf(), status: r.status, guestName: x.guest, room: x.room, channelName: x.channel, channelKind: x.channelKind, collectModel: r.collectModel, currency: r.currency,
     stayId: r.stayId, nationality: r.nationality, idType: r.idType, idNo: r.idNo,
     nights, lines, pendingLines, invoices: invList, creditNotes: notes.map((n: any) => ({ id: n.id, noteNo: n.noteNo, invoiceId: n.invoiceId, noteDate: n.noteDate, kind: n.kind, reason: n.reason, total: num(n.total), vat: num(n.vat), prints: prints("credit_note", n.id) })),
     payments, cafeExtras,

@@ -342,3 +342,20 @@ describe("counter sales (owner, 2026-12-11; migration 051): reception sells; the
     for (const who of ["staff", "housekeeping"]) expect([who, (await api(who, "GET", "/hotel/counter-sales")).status]).toEqual([who, 403]);
   });
 });
+
+describe("the Bills panel (owner, 2026-12-13): the same routes as before, no new access", () => {
+  it("the stay's bills and the guest statement: the hotel money roles; café roles and housekeeping are refused", async () => {
+    for (const who of ["reception", "accountant", "admin"]) {
+      expect([who, (await api(who, "GET", "/hotel/reservations/999999/folio")).status]).not.toEqual([who, 403]);
+      expect([who, (await api(who, "POST", "/hotel/reservations/999999/statement", {})).status]).not.toEqual([who, 403]);
+    }
+    for (const who of ["staff", "housekeeping"]) {
+      expect([who, (await api(who, "GET", "/hotel/reservations/999999/folio")).status]).toEqual([who, 403]);
+      expect([who, (await api(who, "POST", "/hotel/reservations/999999/statement", {})).status]).toEqual([who, 403]);
+    }
+  });
+  it("a café bill on the room is reprinted by the admin only (logged as in the Order log)", async () => {
+    for (const who of ["reception", "accountant", "supervisor", "staff"]) expect([who, (await api(who, "POST", "/orders/999999/print-log", { billType: "pan", reason: "x" })).status]).toEqual([who, 403]);
+    expect((await api("admin", "POST", "/orders/999999/print-log", { billType: "pan", reason: "x" })).body.error).toMatch(/Only a paid bill/);
+  });
+});
