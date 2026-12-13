@@ -4003,3 +4003,7 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - A session restarted after 30 idle minutes (same table opening) starts a new scope: this visit's paid orders from before the restart no longer show (unpaid ones do).
 - Tests: qrMyOrdersScope.test.ts (an old paid order of the table not returned; this session's order and a cancelled one of this session returned; an unpaid one from 3 hours before the session returned; an unpaid one from 20 hours not; another table's not; shape and headers). Full suite green. No migration.
 
+
+## 2026-12-13 (ck): QR Events, the rules at the top (branch qr-event-rules-top)
+- The new look's Events tab now shows the admin's rules first, open in a card under the title, then "How it works", then the Reel and Post rewards. Before, they sat in a collapsed "The rules" box at the bottom. The old look already showed them at the top; unchanged.
+- Web only (components/qr/NewQrPage.tsx); no API or migration. Checked in a browser on a test copy at 390px and 360px: rules start in the first screen, nothing collapsed, no sideways scroll, no page errors.
