@@ -515,20 +515,15 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
     finally { setSignupLoading(false); }
   };
 
-  const getDiscountTier = (points: number) => {
-    if (points >= 2000) return { pct: 25, pointsNeeded: 2000, label: "25% off" };
-    if (points >= 1500) return { pct: 20, pointsNeeded: 1500, label: "20% off" };
-    if (points >= 1000) return { pct: 15, pointsNeeded: 1000, label: "15% off" };
-    if (points >= 500)  return { pct: 10, pointsNeeded: 500,  label: "10% off" };
-    return null;
-  };
-
   // migration 041: the reward levels come from the admin's list (Loyalty > Rewards), active ones only
   type Tier = { level: number; name: string; pointsRequired: number; reward: string; repeatReward: string | null; resetsCycle: boolean };
   const [LOYALTY_TIERS, setTiers] = useState<Tier[]>([]);
+  const [rsPerPoint, setRsPerPoint] = useState<number | null>(null); // the server's rule (lib/receivableRules RS_PER_POINT)
   useEffect(() => {
     fetch(`${API_BASE}/api/public/loyalty/rewards`, { cache: "no-store" }).then(r => (r.ok ? r.json() : [])).then(setTiers).catch(() => setTiers([]));
+    fetch(`${API_BASE}/api/public/loyalty/points-rule`, { cache: "no-store" }).then(r => (r.ok ? r.json() : null)).then(j => setRsPerPoint(Number(j?.rsPerPoint) > 0 ? Number(j.rsPerPoint) : null)).catch(() => setRsPerPoint(null));
   }, []);
+  const rewardReady = (points: number) => LOYALTY_TIERS.some(t => points >= t.pointsRequired); // the Loyalty tab's "!" badge
 
   const [redeemedLevels, setRedeemedLevels] = useState<number[]>([]);
   // Monthly accounts were retired on 2026-11-24: no "my monthly account" panel and no "charge to my account".
@@ -1310,7 +1305,7 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
           <button className="tab-btn" onClick={() => switchTab("loyalty")} style={{ flex:1, background:"none", border:"none", cursor:"pointer", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:4, position:"relative" }}>
             <div style={{ position:"relative" }}>
               <Gift size={18} color={activeTab==="loyalty"?WARN:"rgba(245,238,225,0.3)"} strokeWidth={1.6} />
-              {loyaltyVerifiedCustomer && !loyaltyRedeemed && getDiscountTier(loyaltyVerifiedCustomer.totalPoints) && (
+              {loyaltyVerifiedCustomer && !loyaltyRedeemed && rewardReady(loyaltyVerifiedCustomer.totalPoints) && (
                 <div style={{ position:"absolute", top:-5, right:-7, width:14, height:14, borderRadius:"50%", background:WARN, display:"flex", alignItems:"center", justifyContent:"center" }}>
                   <span style={{ fontFamily:SANS, fontSize:7, color:BG, fontWeight:700 }}>!</span>
                 </div>
@@ -1331,18 +1326,18 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
             </div>
             <p style={{ fontFamily:SANS, fontSize:10, color:"rgba(200,135,58,0.6)", letterSpacing:"0.14em", textTransform:"uppercase", marginBottom:8 }}>LHC Cafe Loyalty</p>
             <h2 style={{ fontFamily:SERIF, fontSize:24, color:TEXT, fontWeight:400, marginBottom:10, lineHeight:1.2 }}>Earn rewards on every visit</h2>
-            <p style={{ fontFamily:SANS, fontSize:13, color:"rgba(245,238,225,0.4)", lineHeight:1.7, marginBottom:22 }}>
-              Every Rs. 100 you spend earns <strong style={{ color:WARN }}>10 points</strong>. Unlock free drinks, combos, and exclusive rewards as you level up.
-            </p>
-            <div style={{ display:"flex", justifyContent:"center", gap:6, marginBottom:24, flexWrap:"wrap" }}>
-              {[{ lv:1, label:"Free Coffee", pts:"100 pts" },{ lv:2, label:"Premium Drink", pts:"250 pts" },{ lv:3, label:"Café Combo", pts:"450 pts" }].map(t => (
-                <div key={t.lv} style={{ padding:"8px 12px", background:"rgba(200,135,58,0.08)", border:`1px solid ${BORDER}`, borderRadius:10, minWidth:78 }}>
-                  <p style={{ fontFamily:SANS, fontSize:9, color:"rgba(200,135,58,0.6)", fontWeight:700, letterSpacing:"0.06em", marginBottom:3 }}>LV {t.lv}</p>
-                  <p style={{ fontFamily:SERIF, fontSize:13, color:"rgba(245,238,225,0.8)" }}>{t.label}</p>
-                  <p style={{ fontFamily:SANS, fontSize:9, color:"rgba(245,238,225,0.3)", marginTop:2 }}>{t.pts}</p>
+            {rsPerPoint != null && <p style={{ fontFamily:SANS, fontSize:13, color:"rgba(245,238,225,0.4)", lineHeight:1.7, marginBottom:22 }}>
+              Every Rs. {rsPerPoint * 10} you spend earns <strong style={{ color:WARN }}>10 points</strong>.{LOYALTY_TIERS.length > 0 ? " Unlock rewards as you level up." : ""}
+            </p>}
+            {LOYALTY_TIERS.length > 0 && <div style={{ display:"flex", justifyContent:"center", gap:6, marginBottom:24, flexWrap:"wrap" }}>
+              {LOYALTY_TIERS.map(t => (
+                <div key={t.level} style={{ padding:"8px 12px", background:"rgba(200,135,58,0.08)", border:`1px solid ${BORDER}`, borderRadius:10, minWidth:78 }}>
+                  <p style={{ fontFamily:SANS, fontSize:9, color:"rgba(200,135,58,0.6)", fontWeight:700, letterSpacing:"0.06em", marginBottom:3 }}>LV {t.level}</p>
+                  <p style={{ fontFamily:SERIF, fontSize:13, color:"rgba(245,238,225,0.8)" }}>{t.name}</p>
+                  <p style={{ fontFamily:SANS, fontSize:9, color:"rgba(245,238,225,0.3)", marginTop:2 }}>{t.pointsRequired} pts</p>
                 </div>
               ))}
-            </div>
+            </div>}
             <button onClick={() => { setShowLoyaltyWelcome(false); switchTab("loyalty"); }}
               style={{ width:"100%", background:WARN, border:"none", borderRadius:24, padding:"14px", color:BG, fontFamily:SANS, fontSize:13, fontWeight:700, letterSpacing:"0.04em", textTransform:"uppercase", cursor:"pointer", marginBottom:10 }}>
               Check My Points

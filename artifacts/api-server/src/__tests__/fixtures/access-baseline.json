@@ -2129,6 +2129,15 @@
   "reception",
   "housekeeping"
  ],
+ "POST /cash/opening": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "POST /cash/payout": [
   "staff",
   "head_chef",
