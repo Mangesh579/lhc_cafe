@@ -314,6 +314,7 @@
 - 036_access_bundles.sql (recorded 2026-12-03, by the owner; access bundles): access_bundles, access_bundle_areas, access_bundle_versions, role_bundles, the 7 built-in "(standard)" bundles.
 - 035_page_access.sql (recorded 2026-12-02, by the owner; page access): role_area_access (empty: the defaults).
 - 051_hotel_counter_sales.sql (2026-12-13, by the owner, after a backup; recorded 2026-12-13): hotel_invoices.reservation_id and hotel_payments.reservation_id nullable, hotel_payments.invoice_id (+ hotel_payments_invoice_idx), CHECK hotel_payments_owner_chk (a booking or a counter sale). Checks passed; deploy.sh passed with 2b85d33.
+- 052_event_rewards.sql (2026-12-13, by the owner, after a backup; recorded 2026-12-13): event_rewards (8 rewards seeded, free items linked by menu-item name), event_settings (the rules), event_claims (once per guest and reward while active), event_claim_entries (a link once while active). Checks passed; deploy.sh passed with 9e74c1d.
 - 034_hotel_folio.sql (recorded 2026-12-02, by the owner; step 10 H2a): Sulimha's VAT switch columns and PAN 108826304 on hotel_settings; nationality, id_type, id_no on hotel_reservations; hotel_charge_items, hotel_folio_lines, hotel_payments, hotel_invoices and lines, hotel_credit_notes and lines, hotel_print_log; the insert-only and void-only triggers.
 - 033_ird_pack.sql (recorded 2026-12-02, by the owner; IRD pack): bill_print_logs.copy_no (reprints numbered, insert-only trigger), orders.tax_invoice_kind (abbreviated or full), ledger_settings.abbreviated_invoice_limit (Rs 10,000), the insert-only audit_log.
 
@@ -326,7 +327,7 @@
 - **045_hotel_usd_numbers_bundles.sql** (H2b slice 0: USD settlements and commission payments, SD-ST / SD-CP numbers and vouchers, the hotel bundles; approved by the owner 2026-12-06). Branch hotel-h2b: NOT to be merged or run until the owner says so (after LHC's go-live week). Run after a backup, before deploy.sh.
 
 # Known limits
-- **Events rewards (2026-12-13, branch events-rewards, not merged; migration 052 not run):**
+- **Events rewards (2026-12-13, merged 9e74c1d; migration 052 run 2026-12-13):**
   - The free items must exist on the menu (The Big Bite Combo, Double Trouble Combo, Timmure Tango Combo, Double Crunch Combo); 052 links them by name, else the admin picks them on Events before a reward can be given.
   - Views and likes are typed by staff from the guest's phone; the screenshot is the proof. Nothing is read from the platforms.
   - Voiding a claim given on an unpaid bill gives the price back but leaves the items on the bill (staff remove them as usual).

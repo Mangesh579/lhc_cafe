@@ -3969,3 +3969,6 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - Tests: eventsRewards.test.ts (12: seeded list and admin edits, public endpoint, summing across platforms, highest reward, one-time rule, link reuse written differently, 21/22-day window, unticked checks and missing screenshot, giving with and without the drink and its max price, voiding unpaid and paid bills). Full suite incl. the LHC-unchanged compare. Browser pass on a test copy (1280px and 390px, the QR page).
 - Migration 052_event_rewards.sql (not run anywhere).
 
+## 2026-12-13 (cf): 052 recorded as run
+- 052_event_rewards.sql run on the server by the owner (after a backup); checks passed; deploy.sh passed (main 9e74c1d). Also listed 051_hotel_counter_sales.sql (run 2026-12-13, recorded in HANDOFF then) in CLAUDE.md's list of migrations run. HANDOFF moved 052 to "Applied on the server". Docs only.
+
