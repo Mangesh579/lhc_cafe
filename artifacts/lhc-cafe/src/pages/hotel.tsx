@@ -1,5 +1,5 @@
-// Step 10 H1 (docs/specs/step10-hotel.md v2, section 4.9): the Hotel page replaces Room Stays. Today · Rooms · Calendar ·
-// Reservations · Housekeeping · History · Guests · Settings (admin) · USD rate. Rooms, History and Guests are the Room Stays
+// Step 10 H1 (docs/specs/step10-hotel.md v2, section 4.9): the Hotel page replaces Room Stays. Sections and tabs since
+// 2026-12-13: Front desk (Today, Rooms, Bookings, Housekeeping, Guests), Money, Books, Setup. Rooms, History and Guests are the Room Stays
 // views as they were (pages/stays.tsx); the rest is new. No amounts other than room rates are shown here.
 import { useState, useEffect, useCallback, useMemo, type ReactNode } from "react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
 import { useLocation, useSearch } from "wouter";
@@ -25,6 +24,8 @@ import { SheetImport } from "@/components/hotel/SheetImport";
 import { CounterSales } from "@/components/hotel/CounterSales";
 import { HotelReceivables, HotelCommissions, PayBadge, usePayStates } from "@/components/hotel/PlatformMoney";
 import { SulimhaAccounts, DeskMoney } from "@/components/hotel/SulimhaAccounts";
+import { StatusPill, stayStatus, STATUS_LOOK } from "@/components/hotel/Status";
+import { hotelNav, resolveTab, TAB_LABEL, VIEW_LABEL, type TabKey } from "@/lib/hotelNav";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
@@ -44,6 +45,13 @@ async function hotelApi(path: string, method = "GET", body?: unknown) {
 
 const RES_STATUS: Record<string, string> = { confirmed: "Confirmed", checked_in: "In house", checked_out: "Checked out", cancelled: "Cancelled", no_show: "No show" };
 
+// Hotel UX (owner, 2026-12-13): four sections as big buttons, each with its tabs underneath. A role sees only the sections
+// and tabs its access allows (the same rules as before); a section with one tab shows no sub-row. Calendar and Reservations
+// are one "Bookings" tab (Calendar | List); History and Guests are one "Guests" tab (In house | Past stays | All guests). The
+// address is /hotel?tab=..&view=..; old links (tab=calendar, reservations, history, guests) still land on the right view. The
+// last section and tab are remembered per user (this browser).
+const NAV_BTN = "min-h-10 shrink-0 rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
 export default function Hotel() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -51,54 +59,76 @@ export default function Hotel() {
   // page access: each tab follows its area in the admin's grid (Users > Page access); pressing Start, Done and Ready stays
   // the housekeeping roles' (a fixed rule)
   const { can, access } = useAccess();
-  const hk = ["admin", "supervisor", "reception", "housekeeping"].includes(role);
   const front = can("hotel_money");
-  const tabs = role === "housekeeping" ? ["housekeeping"] : [
-    ...(can("hotel_desk") ? ["today"] : []), ...(can("hotel_rooms") ? ["rooms"] : []), ...(can("hotel_desk") ? ["calendar", "reservations"] : []),
-    ...(hk && can("housekeeping") ? ["housekeeping"] : []), ...(can("hotel_rooms") ? ["history"] : []), ...(can("hotel_desk") ? ["guests"] : []),
-    ...(can("hotel_platform") ? ["receivables", "commissions"] : []), ...(can("hotel_money") ? ["desk"] : []), ...(can("hotel_books") ? ["accounts"] : []), ...(can("sulimha_registers") ? ["registers"] : []), ...(can("hotel_setup", "edit") ? ["settings"] : []), ...(can("usd_rate") ? ["fx"] : [])];
-  // the tab lives in the address (/hotel?tab=rooms): it survives a reload, the browser's Back, and a return from a folio; a tab
-  // this role cannot see falls back to its first tab
+  const nav = hotelNav(role, can), { sections, tabs, views } = nav;
   const [, navigate] = useLocation();
-  const asked = new URLSearchParams(useSearch()).get("tab");
-  const tab = asked && tabs.includes(asked) ? asked : tabs[0];
+  const params = new URLSearchParams(useSearch());
+  const rawTab = params.get("tab"), rawView = params.get("view");
+  const memKey = `hotel_last:${user?.id ?? role}`;
+  const remembered = (() => { try { return JSON.parse(localStorage.getItem(memKey) ?? "null") as { tab: string; view?: string } | null; } catch { return null; } })();
+  const { tab, view, tabViews } = resolveTab(rawTab, rawView, remembered, nav);
   const known = role === "admin" || role === "housekeeping" || !!access; // the role's access has loaded
-  useEffect(() => { if (known && tab && asked !== tab) navigate(`/hotel?tab=${tab}`, { replace: true }); }, [known, asked, tab]);
-  const setTab = (t: string) => { if (t !== tab) navigate(`/hotel?tab=${t}`); };
+  const q = params.get("q") ?? "";
+  const go = (t: TabKey, v?: string | null, extra = "") => navigate(`/hotel?tab=${t}${v ? `&view=${v}` : ""}${extra}`);
+  useEffect(() => {
+    if (!known || !tab) return;
+    if (rawTab !== tab || (view && rawView !== view)) navigate(`/hotel?tab=${tab}${view ? `&view=${view}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`, { replace: true });
+    try { localStorage.setItem(memKey, JSON.stringify({ tab, view })); } catch { /* private mode: nothing remembered */ }
+  }, [known, rawTab, rawView, tab, view]);
+  const section = sections.find(s => tab && s.tabs.includes(tab));
   const [openRes, setOpenRes] = useState<number | null>(null);
   const [newRes, setNewRes] = useState<{ tableId?: number; arrival?: string } | null>(null);
   const [folio, setFolio] = useState<number | null>(null);
   const [bump, setBump] = useState(0); // reload the open tab after a change
   const changed = () => setBump(b => b + 1);
-  const LABEL: Record<string, string> = { today: "Today", rooms: "Rooms", calendar: "Calendar", reservations: "Reservations", housekeeping: "Housekeeping", history: "History", guests: "Guests", receivables: "Receivables", commissions: "Commissions", desk: "Counter sales & cash", accounts: "Accounts", registers: "Sulimha registers", settings: "Settings", fx: "USD rate" };
+  const canBook = can("hotel_desk", "edit");
+  const [search, setSearch] = useState(q);
+  useEffect(() => setSearch(q), [q]);
+  const find = (e: React.FormEvent) => { e.preventDefault(); if (search.trim()) go("bookings", "list", `&q=${encodeURIComponent(search.trim())}`); };
 
   return (
-    <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-4">
-      <div className="flex items-start justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-serif font-bold">Hotel</h1>
-          <p className="text-sm text-muted-foreground">Sulimha Durbar: bookings, rooms and cleaning. Check-in from 1 PM, check-out by noon.</p>
-        </div>
-        {can("hotel_desk", "edit") && <Button onClick={() => setNewRes({})}>New booking</Button>}
+    // at phone width every button on the page is at least 40px tall (tap targets, owner 2026-12-13)
+    <div data-hotel-page className="p-4 md:p-6 max-w-7xl mx-auto space-y-4 max-sm:[&_button]:min-h-10">
+      <div>
+        <h1 className="text-2xl md:text-3xl font-serif font-bold">Hotel</h1>
+        <p className="text-sm text-muted-foreground">Sulimha Durbar. Check-in from 1 PM, check-out by noon.</p>
       </div>
-      <Tabs value={tab} onValueChange={setTab}>
-        {/* owner, 2026-12-08: every tab visible; they wrap onto more rows instead of scrolling */}
-        {tabs.length > 1 && <TabsList className="h-auto w-full flex-wrap justify-start gap-1 overflow-visible">{tabs.map(t => <TabsTrigger key={t} value={t}>{LABEL[t]}</TabsTrigger>)}</TabsList>}
-        <TabsContent value="today">{tab === "today" && <TodayTab key={bump} role={role} onOpen={setOpenRes} onChanged={changed} />}</TabsContent>
-        <TabsContent value="rooms">{tab === "rooms" && <Stays key={bump} only="rooms" />}</TabsContent>
-        <TabsContent value="calendar">{tab === "calendar" && <CalendarTab key={bump} canBook={can("hotel_desk", "edit")} onOpen={setOpenRes} onNew={(tableId, arrival) => setNewRes({ tableId, arrival })} />}</TabsContent>
-        <TabsContent value="reservations">{tab === "reservations" && <ReservationsTab key={bump} onOpen={setOpenRes} />}</TabsContent>
-        <TabsContent value="housekeeping">{tab === "housekeeping" && <HousekeepingTab role={role} />}</TabsContent>
-        <TabsContent value="history">{tab === "history" && <Stays only="history" />}</TabsContent>
-        <TabsContent value="guests">{tab === "guests" && <Stays only="guests" />}</TabsContent>
-        <TabsContent value="desk">{tab === "desk" && <><CounterSales key={`cs${bump}`} role={role} /><DeskMoney key={bump} role={role} /></>}</TabsContent>
-        <TabsContent value="accounts">{tab === "accounts" && <SulimhaAccounts role={role} />}</TabsContent>
-        <TabsContent value="receivables">{tab === "receivables" && <HotelReceivables key={bump} role={role} />}</TabsContent>
-        <TabsContent value="commissions">{tab === "commissions" && <HotelCommissions key={bump} role={role} />}</TabsContent>
-        <TabsContent value="registers">{tab === "registers" && <HotelRegisters />}</TabsContent>
-        <TabsContent value="settings">{tab === "settings" && <SettingsTab />}</TabsContent>
-        <TabsContent value="fx">{tab === "fx" && <FxTab canEdit={can("usd_rate", "edit")} />}</TabsContent>
-      </Tabs>
+      {sections.length > 1 && <nav aria-label="Hotel sections" className="-mx-4 px-4 flex gap-2 overflow-x-auto pb-1 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-4 sm:overflow-visible">
+        {sections.map(s => <button key={s.key} aria-current={s === section ? "page" : undefined} onClick={() => go(s.tabs[0], views[s.tabs[0]]?.[0])}
+          className={`${NAV_BTN} min-h-12 border px-4 text-base ${s === section ? "border-primary bg-primary text-primary-foreground shadow-sm" : "bg-card hover:bg-muted"}`}>{s.label}</button>)}
+      </nav>}
+      {section && section.tabs.length > 1 && <nav aria-label={`${section.label} tabs`} className="-mx-4 px-4 flex gap-1 overflow-x-auto border-b pb-1 sm:mx-0 sm:px-0 sm:flex-wrap sm:overflow-visible">
+        {section.tabs.map(t => <button key={t} aria-current={t === tab ? "page" : undefined} onClick={() => go(t, views[t]?.[0])}
+          className={`${NAV_BTN} ${t === tab ? "bg-muted text-foreground underline decoration-primary decoration-2 underline-offset-8" : "text-muted-foreground hover:text-foreground"}`}>{TAB_LABEL[t]}</button>)}
+      </nav>}
+      {section?.key === "front" && tab !== "housekeeping" && (canBook || can("hotel_desk")) && <div className="flex flex-wrap items-center gap-2">
+        {canBook && <Button className="min-h-10" onClick={() => setNewRes({})}>+ New booking</Button>}
+        {can("hotel_desk") && <form role="search" onSubmit={find} className="flex flex-1 min-w-[14rem] max-w-md gap-1.5">
+          <Input aria-label="Find a booking: guest, room or booking reference" className="h-10" placeholder="Find: guest, room or booking ref" value={search} onChange={e => setSearch(e.target.value)} />
+          <Button type="submit" variant="outline" className="min-h-10">Find</Button>
+        </form>}
+      </div>}
+      {tabViews.length > 1 && <div role="group" aria-label={`${tab ? TAB_LABEL[tab] : ""} view`} className="inline-flex rounded-md border p-0.5 bg-muted/40">
+        {tabViews.map(v => <button key={v} aria-pressed={v === view} onClick={() => go(tab!, v)} className={`${NAV_BTN} min-h-9 ${v === view ? "bg-background shadow-sm" : "text-muted-foreground"}`}>{VIEW_LABEL[v]}</button>)}
+      </div>}
+      {!tabs.length && known && <p className="text-sm text-muted-foreground">Your login has no Hotel tabs. Ask the admin (Users &gt; Page access).</p>}
+      <div>
+        {tab === "today" && <TodayTab key={bump} role={role} onOpen={setOpenRes} onBills={front ? setFolio : setOpenRes} onChanged={changed} onGo={go} />}
+        {tab === "rooms" && <Stays key={bump} only="rooms" />}
+        {tab === "bookings" && view === "calendar" && <CalendarTab key={bump} canBook={canBook} onOpen={setOpenRes} onNew={(tableId, arrival) => setNewRes({ tableId, arrival })} />}
+        {tab === "bookings" && view === "list" && <ReservationsTab key={`${bump}:${q}`} q0={q} onOpen={setOpenRes} canBook={canBook} onNew={() => setNewRes({})} />}
+        {tab === "housekeeping" && <HousekeepingTab role={role} />}
+        {tab === "guests" && view === "inhouse" && <ReservationsTab key={`ih${bump}`} fixedView="in_house" onOpen={setOpenRes} canBook={false} onNew={() => {}} />}
+        {tab === "guests" && view === "past" && <Stays key={bump} only="history" />}
+        {tab === "guests" && view === "all" && <Stays key={bump} only="guests" />}
+        {tab === "desk" && <><CounterSales key={`cs${bump}`} role={role} /><DeskMoney key={bump} role={role} /></>}
+        {tab === "accounts" && <SulimhaAccounts role={role} />}
+        {tab === "receivables" && <HotelReceivables key={bump} role={role} />}
+        {tab === "commissions" && <HotelCommissions key={bump} role={role} />}
+        {tab === "registers" && <HotelRegisters />}
+        {tab === "settings" && <SettingsTab />}
+        {tab === "fx" && <FxTab canEdit={can("usd_rate", "edit")} />}
+      </div>
       {newRes && <NewReservation preset={newRes} role={role} onClose={() => setNewRes(null)} onSaved={(id) => { setNewRes(null); changed(); setOpenRes(id); }} />}
       {openRes && <ReservationDialog id={openRes} role={role} onClose={() => setOpenRes(null)} onChanged={changed} onFolio={front ? (id) => setFolio(id) : undefined} />}
       {folio && <FolioDialog id={folio} role={role} onClose={() => setFolio(null)} onChanged={changed} onCheckIn={fid => checkInFlow(fid, role, toast)} />}
@@ -132,11 +162,11 @@ export async function checkInFlow(id: number, role: string, toast: any) {
   return false;
 }
 
-function TodayTab({ role, onOpen, onChanged }: { role: string; onOpen: (id: number) => void; onChanged: () => void }) {
+function TodayTab({ role, onOpen, onBills, onChanged, onGo }: { role: string; onOpen: (id: number) => void; onBills: (id: number) => void; onChanged: () => void; onGo: (t: TabKey, v?: string | null) => void }) {
   const { toast } = useToast();
   const [d, setD] = useState<any>(null);
   const canAct = useAccess().can("hotel_desk", "edit");
-  const pay = usePayStates([...(d?.departures ?? []), ...(d?.overstays ?? [])].map((r: any) => r.id)); // migration 044: payment state badges
+  const pay = usePayStates((d?.inHouse ?? []).map((r: any) => r.id)); // migration 044: payment state badges (every room in house)
   const load = useCallback(() => hotelApi("/hotel/today").then(setD).catch((e: any) => toast({ title: "Could not load today", description: e.error, variant: "destructive" })), []);
   useEffect(() => { load(); }, [load]);
   if (!d) return <p className="text-sm text-muted-foreground py-6">Loading…</p>;
@@ -145,30 +175,50 @@ function TodayTab({ role, onOpen, onChanged }: { role: string; onOpen: (id: numb
     try { await hotelApi(`/hotel/reservations/${r.id}/no-show`, "POST", {}); toast({ title: "Marked as no-show" }); onChanged(); }
     catch (e: any) { toast({ title: "Not changed", description: e.error, variant: "destructive" }); }
   };
-  const Row = ({ r, action }: { r: any; action?: ReactNode }) => (
+  const Row = ({ r, action, bills }: { r: any; action?: ReactNode; bills?: boolean }) => (
     <div className="flex items-center justify-between gap-2 py-2 border-b last:border-0">
-      <button className="text-left min-w-0" onClick={() => onOpen(r.id)}>
-        <p className="font-medium truncate">{r.room} · {r.guestName} <PayBadge s={pay[r.id]} /></p>
+      <button className="text-left min-w-0 min-h-10" onClick={() => (bills ? onBills : onOpen)(r.id)}>
+        <p className="font-medium truncate">{r.room} · {r.guestName} <StatusPill s={stayStatus(r, d.today)} /> <PayBadge s={pay[r.id]} /></p>
         <p className="text-xs text-muted-foreground">{r.adults + r.children} guest{r.adults + r.children === 1 ? "" : "s"} · {shortDay(r.arrival)} → {shortDay(r.departure)} · {r.channelName}{r.bookingRef ? ` ${r.bookingRef}` : ""}{r.breakfastIncluded ? " · breakfast" : ""}<NoRef r={r} />{r.late ? <span className="block text-amber-800 dark:text-amber-300">Late arrival: booked from {shortDay(r.arrival)}{r.dueUntil ? `, due until ${r.dueUntil.slice(11)} on ${shortDay(r.dueUntil.slice(0, 10))}` : ""}</span> : null}</p>
       </button>
       {action}
     </div>
   );
-  const Box = ({ title, n, children, tone }: { title: string; n: number; children: ReactNode; tone?: string }) => (
-    <Card className={tone}><CardContent className="p-4">
+  const Box = ({ id, title, n, children, tone, empty }: { id?: string; title: string; n: number; children: ReactNode; tone?: string; empty?: string }) => (
+    <Card id={id} className={`scroll-mt-4 ${tone ?? ""}`}><CardContent className="p-4">
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1">{title} <span className="text-foreground">{n}</span></p>
-      {n === 0 ? <p className="text-sm text-muted-foreground">None.</p> : children}
+      {n === 0 ? <p className="text-sm text-muted-foreground">{empty ?? "None."}</p> : children}
     </CardContent></Card>
   );
+  const byId = new Map<number, any>((d.inHouse ?? []).map((r: any) => [r.id, r]));
+  const toIssue = (d.billsToIssue ?? []).map((id: number) => byId.get(id)).filter(Boolean);
+  const unpaid = (d.inHouse ?? []).filter((r: any) => ["unpaid", "part_paid"].includes(pay[r.id]?.state ?? ""));
+  const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  // the home screen's cards: each opens its list (below on Today, or the Guests tab for In house)
+  const cards: { label: string; n: number; run: () => void; look: keyof typeof STATUS_LOOK }[] = [
+    { label: "Arrivals", n: d.arrivals.length + d.overdueArrivals.length, run: () => jump("today-arrivals"), look: "arriving" },
+    { label: "In house", n: d.inHouse.length, run: () => onGo("guests", "inhouse"), look: "in_house" },
+    { label: "Departures", n: d.departures.length + d.overstays.length, run: () => jump("today-departures"), look: "departing" },
+    { label: "Bills to issue", n: toIssue.length, run: () => jump("today-bills"), look: "part_paid" },
+    { label: "Unpaid", n: unpaid.length, run: () => jump("today-unpaid"), look: "unpaid" },
+  ];
   return (<>
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 mb-3">
+      {cards.map(c => <button key={c.label} onClick={c.run} className="min-h-20 rounded-lg border bg-card p-3 text-left shadow-sm transition-[box-shadow,transform] hover:shadow-md active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <span className="flex items-center justify-between gap-2"><span className="text-sm font-medium">{c.label}</span><span className={`h-2.5 w-2.5 rounded-full ${STATUS_LOOK[c.look].bar.split(" ")[0]}`} aria-hidden /></span>
+        <span className="block text-3xl font-semibold tabular-nums">{c.n}</span>
+      </button>)}
+    </div>
     <SyncToday sync={d.sync} canAct={canAct} onOpen={onOpen} onChanged={onChanged} />
     <ServiceToday service={d.service} canAct={canAct} onOpen={onOpen} onChanged={load} />
     <div className="grid gap-3 md:grid-cols-2 mt-3">
-      <Box title="Arriving tonight" n={d.arrivals.length}>{d.arrivals.map((r: any) => <Row key={r.id} r={r} action={canAct && <Button size="sm" onClick={async () => { if (await checkInFlow(r.id, role, toast)) onChanged(); }}>{r.late ? "Check in (late arrival)" : "Check in"}</Button>} />)}</Box>
-      <Box title="Leaving today" n={d.departures.length}>{d.departures.map((r: any) => <Row key={r.id} r={r} />)}<p className="text-xs text-muted-foreground mt-1">Check out from the Rooms tab (the guest's extras must be paid at LHC first).</p></Box>
-      {d.overstays.length > 0 && <Box title="Overstaying (room stays blocked)" n={d.overstays.length} tone="border-red-300">{d.overstays.map((r: any) => <Row key={r.id} r={r} />)}</Box>}
+      <Box id="today-arrivals" title="Arriving tonight" n={d.arrivals.length} empty="No arrivals today. A new booking for tonight is made with + New booking.">{d.arrivals.map((r: any) => <Row key={r.id} r={r} action={canAct && <Button size="sm" onClick={async () => { if (await checkInFlow(r.id, role, toast)) onChanged(); }}>{r.late ? "Check in (late arrival)" : "Check in"}</Button>} />)}</Box>
+      <Box id="today-departures" title="Leaving today" n={d.departures.length} empty="Nobody leaves today.">{d.departures.map((r: any) => <Row key={r.id} r={r} bills />)}<p className="text-xs text-muted-foreground mt-1">Tap a guest to open their Bills: issue the bills, take the payment and check out there.</p></Box>
+      <Box id="today-bills" title="Bills to issue" n={toIssue.length} empty="No bill waiting: every guest leaving today is billed.">{toIssue.map((r: any) => <Row key={r.id} r={r} bills />)}</Box>
+      <Box id="today-unpaid" title="Unpaid (in house)" n={unpaid.length} empty="Every guest in house has paid what is billed.">{unpaid.map((r: any) => <Row key={r.id} r={r} bills />)}</Box>
+      {d.overstays.length > 0 && <Box title="Overstaying (room stays blocked)" n={d.overstays.length} tone="border-red-300">{d.overstays.map((r: any) => <Row key={r.id} r={r} bills />)}</Box>}
       {d.overdueArrivals.length > 0 && <Box title="Did not arrive" n={d.overdueArrivals.length} tone="border-amber-300">{d.overdueArrivals.map((r: any) => <Row key={r.id} r={r} action={canAct && <div className="flex flex-col gap-1 items-end sm:flex-row sm:items-center"><Button size="sm" onClick={async () => { if (await checkInFlow(r.id, role, toast)) onChanged(); }}>Check in (late arrival)</Button><Button size="sm" variant="outline" onClick={() => noShow(r)}>No-show</Button></div>} />)}</Box>}
-      <Box title="Rooms to clean" n={d.roomsToClean.length}><div className="flex flex-wrap gap-2 pt-1">{d.roomsToClean.map((r: any) => <span key={r.id} className="text-sm">{r.name} <StatusBadge s={r.status} /></span>)}</div></Box>
+      <Box title="Rooms to clean" n={d.roomsToClean.length} empty="Every room is clean."><div className="flex flex-wrap gap-2 pt-1">{d.roomsToClean.map((r: any) => <span key={r.id} className="text-sm">{r.name} <StatusBadge s={r.status} /></span>)}</div></Box>
       <Card><CardContent className="p-4 text-sm space-y-1">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Breakfast (included)</p>
         <p>This morning: <strong>{d.breakfast.thisMorning}</strong> · Tomorrow morning: <strong>{d.breakfast.tomorrow}</strong></p>
@@ -189,17 +239,15 @@ function CalendarTab({ canBook, onOpen, onNew }: { canBook: boolean; onOpen: (id
   const resById = new Map<number, any>(d.reservations.map((r: any) => [r.id, r]));
   const blockById = new Map<number, any>(d.blocks.map((b: any) => [b.id, b]));
   const cell = new Map<string, any>(d.nights.map((n: any) => [`${n.tableId}:${n.night}`, n]));
-  const colour = (r: any) => r.status === "checked_in" ? "bg-blue-600 text-white" : r.status === "checked_out" ? "bg-zinc-300 text-zinc-700" : "bg-emerald-500 text-white";
+  const colour = (r: any) => STATUS_LOOK[stayStatus(r, d.today)].bar; // the same colours as every status pill
   return (
     <div className="space-y-2 mt-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="outline" onClick={() => setFrom(addDays(from, -7))}>← Week</Button>
-        <Button size="sm" variant="outline" onClick={() => setFrom(addDays(nepalToday(), -1))}>Today</Button>
-        <Button size="sm" variant="outline" onClick={() => setFrom(addDays(from, 7))}>Week →</Button>
+        <Button variant="outline" className="min-h-10" onClick={() => setFrom(addDays(from, -7))}>← Previous week</Button>
+        <Button variant="outline" className="min-h-10" onClick={() => setFrom(addDays(nepalToday(), -1))}>This week</Button>
+        <Button variant="outline" className="min-h-10" onClick={() => setFrom(addDays(from, 7))}>Next week →</Button>
         <div className="flex flex-wrap gap-2 text-xs ml-auto">
-          <span className="flex items-center gap-1"><i className="w-3 h-3 rounded bg-emerald-500" />Booked</span>
-          <span className="flex items-center gap-1"><i className="w-3 h-3 rounded bg-blue-600" />In house</span>
-          <span className="flex items-center gap-1"><i className="w-3 h-3 rounded bg-zinc-300" />Checked out</span>
+          {(["booked", "in_house", "departing", "checked_out"] as const).map(k => <span key={k} className="flex items-center gap-1"><i className={`w-3 h-3 rounded ${STATUS_LOOK[k].bar}`} />{STATUS_LOOK[k].label}</span>)}
           <span className="flex items-center gap-1"><i className="w-3 h-3 rounded bg-zinc-700" />Blocked</span>
           <span className="flex items-center gap-1"><i className="w-3 h-3 rounded bg-red-500" />Overstay</span>
         </div>
@@ -236,29 +284,31 @@ function CalendarTab({ canBook, onOpen, onNew }: { canBook: boolean; onOpen: (id
   );
 }
 
-function ReservationsTab({ onOpen }: { onOpen: (id: number) => void }) {
+function ReservationsTab({ onOpen, q0 = "", fixedView, canBook, onNew }: { onOpen: (id: number) => void; q0?: string; fixedView?: string; canBook: boolean; onNew: () => void }) {
   const { toast } = useToast();
-  const [view, setView] = useState("upcoming");
-  const [q, setQ] = useState("");
+  const [view, setView] = useState(fixedView ?? (q0 ? "all" : "upcoming")); // a search from the top box looks in every booking
+  const [q, setQ] = useState(q0);
+  const [today, setToday] = useState(nepalToday()); // replaced by the server's day with the list (never the PC's clock)
   const [rows, setRows] = useState<any[] | null>(null);
   useEffect(() => {
-    const t = setTimeout(() => hotelApi(`/hotel/reservations?view=${view}&q=${encodeURIComponent(q.trim())}`).then(d => setRows(d.reservations)).catch((e: any) => toast({ title: "Could not load", description: e.error, variant: "destructive" })), 250);
+    const t = setTimeout(() => hotelApi(`/hotel/reservations?view=${view}&q=${encodeURIComponent(q.trim())}`).then(d => { setRows(d.reservations); if (d.today) setToday(d.today); }).catch((e: any) => toast({ title: "Could not load", description: e.error, variant: "destructive" })), 250);
     return () => clearTimeout(t);
   }, [view, q]);
   return (
     <div className="space-y-3 mt-3">
       <div className="flex flex-wrap gap-2">
-        <select aria-label="Which bookings" className={`${SELECT} w-44`} value={view} onChange={e => setView(e.target.value)}>
+        {!fixedView && <select aria-label="Which bookings" className={`${SELECT} h-10 w-44`} value={view} onChange={e => setView(e.target.value)}>
           <option value="upcoming">Upcoming</option><option value="in_house">In house</option><option value="past">Checked out</option><option value="cancelled">Cancelled and no-shows</option><option value="all">All</option>
-        </select>
-        <Input aria-label="Search bookings" className="h-9 w-64" placeholder="Guest, phone, reference or room" value={q} onChange={e => setQ(e.target.value)} />
+        </select>}
+        <Input aria-label="Filter this list" className="h-10 w-64" placeholder="Filter: guest, phone, reference or room" value={q} onChange={e => setQ(e.target.value)} />
       </div>
       <Card><CardContent className="p-0 overflow-x-auto">
         <table className="w-full text-sm min-w-[720px]">
           <thead className="text-xs text-muted-foreground bg-muted/40"><tr><th className="px-3 py-2 text-left">#</th><th className="px-3 py-2 text-left">Guest</th><th className="px-3 py-2 text-left">Room</th><th className="px-3 py-2 text-left">Dates</th><th className="px-3 py-2 text-left">Channel</th><th className="px-3 py-2 text-left">Status</th></tr></thead>
           <tbody className="divide-y">
             {rows === null && <tr><td colSpan={6} className="px-3 py-3 text-muted-foreground">Loading…</td></tr>}
-            {rows?.length === 0 && <tr><td colSpan={6} className="px-3 py-3 text-muted-foreground">No bookings.</td></tr>}
+            {rows?.length === 0 && <tr><td colSpan={6} className="px-3 py-4 text-muted-foreground">{q.trim() ? <>No booking matches "{q.trim()}". Check the spelling or search by phone or room{view !== "all" && !fixedView ? <>, or <button className="underline min-h-10" onClick={() => setView("all")}>look in all bookings</button></> : null}.</>
+              : fixedView === "in_house" ? "Nobody is in house. Guests appear here after check-in (Today or Rooms)." : <>No bookings here.{canBook ? <> <button className="underline min-h-10" onClick={onNew}>Make a new booking</button>.</> : null}</>}</td></tr>}
             {rows?.map(r => (
               <tr key={r.id} className="hover:bg-muted/40 cursor-pointer" onClick={() => onOpen(r.id)}>
                 <td className="px-3 py-2 text-muted-foreground">{r.id}</td>
@@ -266,7 +316,7 @@ function ReservationsTab({ onOpen }: { onOpen: (id: number) => void }) {
                 <td className="px-3 py-2">{r.room}</td>
                 <td className="px-3 py-2 whitespace-nowrap">{shortDay(r.arrival)} → {shortDay(r.departure)}</td>
                 <td className="px-3 py-2">{r.channelName}<NoRef r={r} />{r.bookingRef ? <span className="block text-xs text-muted-foreground">{r.bookingRef}</span> : null}</td>
-                <td className="px-3 py-2">{RES_STATUS[r.status]}{r.backfilled ? <span className="block text-xs text-muted-foreground">from before bookings</span> : null}</td>
+                <td className="px-3 py-2"><StatusPill s={stayStatus(r, today)} />{r.backfilled ? <span className="block text-xs text-muted-foreground">from before bookings</span> : null}</td>
               </tr>
             ))}
           </tbody>
@@ -348,7 +398,7 @@ function NewReservation({ preset, role, onClose, onSaved }: { preset: { tableId?
           </div>
           <p className="text-xs text-muted-foreground">A phone that belongs to a customer puts the booking on their record; otherwise the guest is added as a new hotel guest.</p>
           <GuestIdFields idPrefix="nr" value={gid} onChange={setGid} />
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div className="space-y-1"><Label htmlFor="nr-cur">Currency</Label><select id="nr-cur" className={SELECT} value={f.currency} onChange={e => set("currency", e.target.value)}><option value="NPR">NPR</option><option value="USD">USD</option></select></div>
             <div className="space-y-1 col-span-2"><Label htmlFor="nr-rate">Rate per night (optional)</Label><Input id="nr-rate" type="number" min="0" step="0.01" value={f.rate} onChange={e => set("rate", e.target.value)} placeholder="from the rate table" /></div>
           </div>
@@ -491,8 +541,8 @@ function HousekeepingTab({ role }: { role: string }) {
             <div className="grid gap-1.5">
               {(next[r.status] ?? []).map(([to, label]) => <Button key={to} className="h-11" variant={label === "Report dirty" ? "outline" : "default"} onClick={() => move(r, to, label)}>{label}</Button>)}
               {role === "admin" && r.status !== "occupied" && (r.status === "out_of_order"
-                ? <Button className="h-9" variant="outline" onClick={() => move(r, "dirty", "back in use (Dirty)")}>Back in use</Button>
-                : <Button className="h-9" variant="ghost" onClick={() => move(r, "out_of_order", "out of order")}>Out of order</Button>)}
+                ? <Button className="h-10" variant="outline" onClick={() => move(r, "dirty", "back in use (Dirty)")}>Back in use</Button>
+                : <Button className="h-10" variant="outline" onClick={() => move(r, "out_of_order", "out of order")}>Put out of order</Button>)}
               {r.status === "occupied" && <p className="text-xs text-muted-foreground">A guest is in. Check-out makes the room Dirty; an amenity request does too, and after cleaning it goes back to Occupied.</p>}
             </div>
           </CardContent></Card>
@@ -507,8 +557,9 @@ function HousekeepingTab({ role }: { role: string }) {
 }
 
 // Outside SettingsTab so its inputs keep focus while typing
+const slug = (t: string) => `set-${t.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
 function Section({ title, children, hint }: { title: string; children: ReactNode; hint?: string }) {
-  return <Card><CardContent className="p-4 space-y-3"><div><p className="font-semibold">{title}</p>{hint && <p className="text-xs text-muted-foreground">{hint}</p>}</div>{children}</CardContent></Card>;
+  return <Card id={slug(title)} className="scroll-mt-4"><CardContent className="p-4 space-y-3"><div><p className="font-semibold">{title}</p>{hint && <p className="text-xs text-muted-foreground">{hint}</p>}</div>{children}</CardContent></Card>;
 }
 
 function SettingsTab() {
@@ -528,8 +579,13 @@ function SettingsTab() {
   if (!setup || !hs) return <p className="text-sm text-muted-foreground py-6">Loading…</p>;
   const typeName = (id: number) => setup.types.find((t: any) => t.id === id)?.name ?? "?";
   const seasonName = (id: number | null) => id == null ? "Base" : setup.seasons.find((s: any) => s.id === id)?.name ?? "?";
+  // a long page: a row of links to its sections (owner, 2026-12-13)
+  const parts = ["Room types and rooms", "Rates", "Channels", "Hotel settings", "Calendar sync (iCal)", ...(myRole === "admin" ? ["Sulimha's VAT"] : []), "Extra charges"];
   return (
     <div className="grid gap-3 lg:grid-cols-2 mt-3">
+      <nav aria-label="Settings sections" className="lg:col-span-2 flex flex-wrap gap-1.5 text-sm"><span className="self-center text-muted-foreground">Jump to:</span>
+        {parts.map(t => <a key={t} href={`#${slug(t)}`} onClick={e => { e.preventDefault(); document.getElementById(slug(t))?.scrollIntoView({ behavior: "smooth" }); }} className="inline-flex min-h-10 items-center rounded-md border px-3 hover:bg-muted">{t}</a>)}
+      </nav>
       <Section title="Room types and rooms" hint="Pax is the most guests a room of the type takes (the admin can allow an extra bed on a booking).">
         <div className="space-y-1.5">{setup.types.map((t: any) => (
           <div key={t.id} className="flex gap-2 items-center">
@@ -549,7 +605,7 @@ function SettingsTab() {
         <table className="w-full text-sm"><tbody className="divide-y">{setup.rates.map((x: any) => (
           <tr key={x.id}><td className="py-1">{typeName(x.roomTypeId)}</td><td>{seasonName(x.seasonId)}</td><td className="text-right">{money(Number(x.rate), x.currency)}{x.extraBedRate ? <span className="block text-xs text-muted-foreground">extra bed {money(Number(x.extraBedRate), x.currency)}</span> : null}</td><td className="text-xs text-muted-foreground pl-2">{x.includesVat ? "incl. VAT" : "+ VAT"}</td>
             <td className="text-right"><Button size="sm" variant="ghost" className="h-7 text-destructive" onClick={() => confirm("Delete this rate?") && call(`/hotel/rates/${x.id}`, "DELETE", undefined, "Rate deleted")}>Delete</Button></td></tr>))}
-          {!setup.rates.length && <tr><td className="py-1 text-muted-foreground">No rates yet.</td></tr>}
+          {!setup.rates.length && <tr><td className="py-1 text-muted-foreground">No rates yet. Add one below: room type, season and the price per night.</td></tr>}
         </tbody></table>
         <div className="grid grid-cols-2 gap-2">
           <select aria-label="Room type" className={SELECT} value={rate.roomTypeId} onChange={e => setRate({ ...rate, roomTypeId: e.target.value })}><option value="">Room type…</option>{setup.types.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
@@ -563,7 +619,7 @@ function SettingsTab() {
         <div className="border-t pt-3 space-y-2">
           <p className="text-sm font-medium">Seasons</p>
           {setup.seasons.map((s: any) => <p key={s.id} className="text-sm">{s.name}: {s.fromDate} to {s.toDate}</p>)}
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <Input aria-label="Season name" placeholder="Name" value={season.name} onChange={e => setSeason({ ...season, name: e.target.value })} />
             <Input aria-label="First day" type="date" value={season.from} onChange={e => setSeason({ ...season, from: e.target.value })} />
             <Input aria-label="Last day" type="date" value={season.to} onChange={e => setSeason({ ...season, to: e.target.value })} />
@@ -578,7 +634,7 @@ function SettingsTab() {
             <td><select aria-label={`${c.name}: who collects`} className={`${SELECT} h-8 text-xs`} value={c.collectModel} onChange={e => call(`/hotel/channels/${c.id}`, "PATCH", { collectModel: e.target.value }, `${c.name} updated`)}><option value="hotel_collects">Hotel collects</option><option value="ota_collects">OTA collects</option></select></td>
             <td className="pl-2"><Input aria-label={`${c.name}: commission %`} className="h-8 w-20" type="number" min="0" max="100" step="0.01" defaultValue={c.commissionPct ?? ""} placeholder="%" onBlur={e => String(e.target.value) !== String(c.commissionPct ?? "") && call(`/hotel/channels/${c.id}`, "PATCH", { commissionPct: e.target.value }, `${c.name} updated`)} /></td></tr>))}
         </tbody></table>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <Input aria-label="New channel name" className="col-span-2" placeholder="New agency or OTA name" value={agency.name} onChange={e => setAgency({ ...agency, name: e.target.value })} />
           <select aria-label="Kind" className={SELECT} value={agency.kind} onChange={e => setAgency({ ...agency, kind: e.target.value })}><option value="agency">Agency</option><option value="ota">OTA</option></select>
         </div>
@@ -586,7 +642,7 @@ function SettingsTab() {
         <div className="border-t pt-3 space-y-2">
           <p className="text-sm font-medium">Platform room names</p>
           {setup.map.map((m: any) => <div key={m.id} className="flex justify-between text-sm"><span>{setup.channels.find((c: any) => c.id === m.channelId)?.name}: "{m.platformRoomName}" → {typeName(m.roomTypeId)}</span><button className="text-xs text-destructive underline" onClick={() => call(`/hotel/channel-room-map/${m.id}`, "DELETE", undefined, "Removed")}>Remove</button></div>)}
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <select aria-label="Channel" className={SELECT} value={map.channelId} onChange={e => setMap({ ...map, channelId: e.target.value })}><option value="">Channel…</option>{setup.channels.filter((c: any) => c.kind === "ota" || c.kind === "agency").map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
             <Input aria-label="Platform room name" placeholder="Their room name" value={map.platformRoomName} onChange={e => setMap({ ...map, platformRoomName: e.target.value })} />
             <select aria-label="Our room type" className={SELECT} value={map.roomTypeId} onChange={e => setMap({ ...map, roomTypeId: e.target.value })}><option value="">Our type…</option>{setup.types.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
@@ -693,15 +749,15 @@ function ChargeList() {
     catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); return false; }
   };
   return (
-    <Section title="Extra charges" hint="Reception picks these on a folio (the amount can be changed there). Extras are invoiced on their own invoice; amounts are before VAT unless marked incl. VAT (13% is added once Sulimha charges VAT). None are set up for you.">
+    <Section title="Extra charges" hint="Reception picks these when adding a charge in a guest's Bills (the amount can be changed there). Extras are invoiced on their own invoice; amounts are before VAT unless marked incl. VAT (13% is added once Sulimha charges VAT). None are set up for you.">
       <table className="w-full text-sm"><tbody className="divide-y">{items.map(i => (
         <tr key={i.id} className={i.active ? "" : "text-muted-foreground"}><td className="py-1">{i.name}</td>
           <td><Input aria-label={`${i.name}: amount`} className="h-8 w-28" type="number" min="0" step="0.01" defaultValue={i.amount} onBlur={e => Number(e.target.value) !== i.amount && call(`/hotel/charge-items/${i.id}`, "PATCH", { amount: Number(e.target.value) }, `${i.name} updated`)} /></td>
           <td className="text-xs text-muted-foreground pl-2">{i.includesVat ? "incl. VAT" : "+ VAT"}</td>
           <td className="text-right"><Button size="sm" variant="ghost" className="h-7" onClick={() => call(`/hotel/charge-items/${i.id}`, "PATCH", { active: !i.active }, i.active ? "Hidden from the list" : "Back on the list")}>{i.active ? "Hide" : "Show"}</Button></td></tr>))}
-        {!items.length && <tr><td className="py-1 text-muted-foreground">No charges yet.</td></tr>}
+        {!items.length && <tr><td className="py-1 text-muted-foreground">No extra charges yet. Add laundry, shuttle and the like below, so reception can pick them.</td></tr>}
       </tbody></table>
-      <div className="grid grid-cols-3 gap-2 items-center">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
         <Input aria-label="Charge name" placeholder="e.g. Airport pickup" value={n.name} onChange={e => setN({ ...n, name: e.target.value })} />
         <Input aria-label="Usual amount" type="number" min="0" step="0.01" placeholder="Amount (Rs.)" value={n.amount} onChange={e => setN({ ...n, amount: e.target.value })} />
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={n.includesVat} onChange={e => setN({ ...n, includesVat: e.target.checked })} /> Amount includes VAT</label>
@@ -734,22 +790,22 @@ function FxTab({ canEdit }: { canEdit: boolean }) {
     <div className="grid gap-3 lg:grid-cols-2 mt-3">
       <Card><CardContent className="p-4 space-y-2">
         <p className="text-xs font-semibold uppercase text-muted-foreground">In force today ({d.today})</p>
-        {d.inForce ? <p className="text-2xl font-semibold">1 USD = Rs. {d.inForce.sell}{d.inForce.carriedFrom && <span className="block text-sm font-normal text-amber-700">carried from {d.inForce.carriedFrom} (no rate for today yet)</span>}</p> : <p className="text-sm text-muted-foreground">No rate stored yet.</p>}
+        {d.inForce ? <p className="text-2xl font-semibold">1 USD = Rs. {d.inForce.sell}{d.inForce.carriedFrom && <span className="block text-sm font-normal text-amber-700">carried from {d.inForce.carriedFrom} (no rate for today yet)</span>}</p> : <p className="text-sm text-muted-foreground">No rate stored yet. Press Fetch now from NRB, or enter today's rate by hand.</p>}
         <p className="text-xs text-muted-foreground">Nepal Rastra Bank's selling rate. The app fetches it every day by itself; invoices will freeze the rate of their date.</p>
-        {canEdit && <Button size="sm" variant="outline" disabled={busy} onClick={fetchNow}>{busy ? "Fetching…" : "Fetch now from NRB"}</Button>}
+        {canEdit && <Button variant="outline" className="min-h-10" disabled={busy} onClick={fetchNow}>{busy ? "Fetching…" : "Fetch now from NRB"}</Button>}
         <table className="w-full text-sm mt-2"><thead className="text-xs text-muted-foreground"><tr><th className="text-left py-1">Day</th><th className="text-right">Buy</th><th className="text-right">Sell</th><th className="text-left pl-3">Source</th></tr></thead>
           <tbody className="divide-y">{d.rates.map((r: any) => <tr key={r.id}><td className="py-1">{r.day}</td><td className="text-right">{r.buy ?? "—"}</td><td className="text-right font-medium">{r.sell}</td><td className="pl-3 text-xs">{r.source === "nrb" ? "NRB" : <>by hand, {r.enteredBy}<span className="block text-muted-foreground">{r.reason}</span></>}</td></tr>)}</tbody></table>
       </CardContent></Card>
       {canEdit && <Card><CardContent className="p-4 space-y-2">
         <p className="font-semibold">Enter a rate by hand</p>
         <p className="text-xs text-muted-foreground">Only for a day NRB could not give. An NRB rate is never overwritten.</p>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <div className="space-y-1"><Label htmlFor="fx-day">Day</Label><Input id="fx-day" type="date" max={nepalToday()} value={m.day} onChange={e => setM({ ...m, day: e.target.value })} /></div>
           <div className="space-y-1"><Label htmlFor="fx-sell">Selling *</Label><Input id="fx-sell" type="number" min="0" step="0.01" value={m.sell} onChange={e => setM({ ...m, sell: e.target.value })} /></div>
           <div className="space-y-1"><Label htmlFor="fx-buy">Buying</Label><Input id="fx-buy" type="number" min="0" step="0.01" value={m.buy} onChange={e => setM({ ...m, buy: e.target.value })} /></div>
         </div>
         <div className="space-y-1"><Label htmlFor="fx-why">Reason *</Label><Input id="fx-why" value={m.reason} onChange={e => setM({ ...m, reason: e.target.value })} placeholder="e.g. NRB's site could not be reached" /></div>
-        <Button size="sm" disabled={!m.sell || !m.reason.trim()} onClick={saveManual}>Save rate</Button>
+        <Button className="min-h-10" disabled={!m.sell || !m.reason.trim()} onClick={saveManual}>Save rate</Button>
       </CardContent></Card>}
     </div>
   );

@@ -18,6 +18,7 @@ import { PayBadge, BalanceDueDialog, BALANCE_DUE, ExtrasInvoiceDialog, EXTRAS_FI
 import { bsDay, dayCount, nepalDay } from "@/lib/bsDate";
 import { printCafeReprint } from "@/lib/cafeReprint";
 import { useLocation } from "wouter";
+import { StatusPill, stayStatus } from "@/components/hotel/Status";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
@@ -53,6 +54,7 @@ const KIND: Record<string, string> = { deposit: "Deposit", payment: "Payment", r
 const STATUS: Record<string, string> = { confirmed: "Confirmed", checked_in: "In house", checked_out: "Checked out", cancelled: "Cancelled", no_show: "No show" };
 
 type Doc = { label: string; reprint: boolean; run: (reason: string | null) => Promise<boolean> };
+const addDay = (d: string) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
 const later = (id: string) => setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50); // the form opened below
 
 function Block({ title, children, right }: { title: string; children: ReactNode; right?: ReactNode }) {
@@ -182,10 +184,10 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
   const billRow = (label: string, i: any) => <tr key={i.id}><td className="py-1.5 pr-2"><span className="font-medium">{label}</span><span className="block text-xs text-muted-foreground">{i.kind === "tax_invoice" ? "Tax invoice " : "Invoice "}{i.invoiceNo} · {i.invoiceDate}</span></td>
     <td className="text-right tabular-nums">{rs(i.total)}{i.credited ? <span className="block text-xs text-muted-foreground">credited {rs(i.credited)}</span> : null}</td>
     <td className="pl-2 text-xs">{state(i)}</td>
-    <td className="text-right pl-2 space-x-2 whitespace-nowrap text-xs">{(money || role === "admin") && (i.prints === 0 || role === "admin") && <button className="underline" onClick={() => print(`/hotel/invoices/${i.id}/print`, i.prints, i.invoiceNo)}>{i.prints ? "Reprint" : "Print"}</button>}
-      {canCredit && i.open > 0.004 && <button className="underline" onClick={() => openCredit(i.id)}>Credit note</button>}</td></tr>;
+    <td className="text-right pl-2 whitespace-nowrap text-xs">{(money || role === "admin") && (i.prints === 0 || role === "admin") && <button className="underline inline-flex min-h-10 items-center px-1.5" onClick={() => print(`/hotel/invoices/${i.id}/print`, i.prints, i.invoiceNo)}>{i.prints ? "Reprint" : "Print"}</button>}
+      {canCredit && i.open > 0.004 && <button className="underline inline-flex min-h-10 items-center px-1.5" onClick={() => openCredit(i.id)}>Credit note</button>}</td></tr>;
   const notIssued = (label: string, what: string, issue?: () => void) => <tr key={label}><td className="py-1.5 pr-2"><span className="font-medium">{label}</span><span className="block text-xs text-muted-foreground">{what}</span></td><td /><td className="pl-2 text-xs">Not issued</td>
-    <td className="text-right pl-2 text-xs">{issue && money && live && <button className="underline" onClick={issue}>Issue</button>}</td></tr>;
+    <td className="text-right pl-2 text-xs">{issue && money && live && <button className="underline inline-flex min-h-10 items-center px-1.5" onClick={issue}>Issue</button>}</td></tr>;
 
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
@@ -193,7 +195,7 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
         <DialogHeader><DialogTitle>Bills · {f.guestName} · room {f.room} <span className="text-sm font-normal text-muted-foreground">booking #{f.reservationId}</span></DialogTitle></DialogHeader>
         <div className="space-y-4 text-sm">
           <div className="flex flex-wrap gap-2 items-center">
-            <Badge variant={f.status === "checked_in" ? "default" : "secondary"}>{STATUS[f.status] ?? f.status}</Badge>
+            <StatusPill s={stayStatus({ status: f.status, arrival: f.nights[0]?.night, departure: lastNight ? addDay(lastNight) : undefined }, f.today ?? "")} />
             <PayBadge s={f.payState} />
             {f.channelName && <span className="text-muted-foreground">{f.channelName}{f.collectModel === "ota_collects" ? " · the OTA collects" : ""}</span>}
             <span className="text-muted-foreground">Sulimha {vatOn ? "charges VAT (SD-TI- tax invoices)" : "is not charging VAT yet (SD- invoices)"}</span>
@@ -206,9 +208,9 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
           </div>
           {f.status === "checked_in" && blockers.length > 0 && <div className="rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-2 text-xs" role="status">
             <p className="font-medium">Before check-out: {blockers.map(b => b.text).join("; ")}.</p>
-            <div className="mt-1 flex flex-wrap gap-1.5">{blockers.filter(b => b.fix).map(b => <Button key={b.fix!.label} size="sm" variant="outline" className="h-7" onClick={b.fix!.run}>{b.fix!.label}</Button>)}</div>
+            <div className="mt-1 flex flex-wrap gap-1.5">{blockers.filter(b => b.fix).map(b => <Button key={b.fix!.label} size="sm" variant="outline" className="h-10 sm:h-8" onClick={b.fix!.run}>{b.fix!.label}</Button>)}</div>
           </div>}
-          {late && f.due > 0.004 && f.pendingCount === 0 && <p className="text-xs text-amber-800 dark:text-amber-300">The guest has checked out and owes {rs(f.due)}. <button className="underline" onClick={() => setLeave(`The guest owes Rs. ${f.due.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} on the invoices.`)}>Take the payment or record who owes it</button></p>}
+          {late && f.due > 0.004 && f.pendingCount === 0 && <p className="text-xs text-amber-800 dark:text-amber-300">The guest has checked out and owes {rs(f.due)}. <button className="underline inline-flex min-h-10 items-center px-1.5" onClick={() => setLeave(`The guest owes Rs. ${f.due.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} on the invoices.`)}>Take the payment or record who owes it</button></p>}
           {f.vatOn && f.pendingExtras > 0 && <p className="text-xs text-muted-foreground">13% VAT will be added when you invoice the extras (you can choose 'already included' there).</p>}
           {f.usdEstimate && f.pending > 0 && <p className="text-xs text-muted-foreground">USD nights not invoiced yet are shown at Rs. {f.usdEstimate.sell} (NRB selling, {f.usdEstimate.day}): an estimate until invoiced.</p>}
           {(f.owedBy ?? []).map((o: any) => <p key={o.payerName} className={`text-xs ${o.daysOverdue > 0 ? "text-red-700 dark:text-red-400" : ""}`}>
@@ -217,8 +219,8 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
           {f.unpriced > 0 && <p className="text-xs text-amber-800 dark:text-amber-300">{f.unpriced} night{f.unpriced === 1 ? " has" : "s have"} no rate: set the rate before invoicing.</p>}
 
           <Block title="Bills" right={<div className="flex flex-wrap gap-1.5">
-            <Button size="sm" variant="outline" className="h-7" onClick={printAll}>Print all</Button>
-            {money && <Button size="sm" variant="outline" className="h-7" onClick={statement}>Guest statement</Button>}
+            <Button size="sm" variant="outline" className="h-10 sm:h-8" onClick={printAll}>Print all</Button>
+            {money && <Button size="sm" variant="outline" className="h-10 sm:h-8" onClick={statement}>Guest statement</Button>}
           </div>}>
             {queue && <div className="rounded-md border border-primary/40 p-3 space-y-2 text-sm" role="status" aria-live="polite">
               <p className="font-medium">Print all: {queue.at + 1} of {queue.docs.length} · {queue.docs[queue.at].label}{queue.docs[queue.at].reprint ? " (copy)" : ""}</p>
@@ -234,7 +236,7 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
               {cafe.map((c: any) => <tr key={`c${c.orderId}`}><td className="py-1.5 pr-2"><span className="font-medium">Café bill</span><span className="block text-xs text-muted-foreground">{c.invoiceNumber ? `Invoice ${c.invoiceNumber}` : `Order ${c.orderId}`} · LHC, paid at the café</span></td>
                 <td className="text-right tabular-nums">{rs(c.total)}</td>
                 <td className="pl-2 text-xs">{!c.paid ? "Not issued (open at the café)" : c.outstanding > 0.004 ? `Issued · unpaid (${rs(c.outstanding)})` : "Issued · paid"}</td>
-                <td className="text-right pl-2 text-xs whitespace-nowrap">{c.paid && c.invoiceNumber && role === "admin" && <button className="underline" onClick={() => cafeReprint(c)}>Reprint</button>}</td></tr>)}
+                <td className="text-right pl-2 text-xs whitespace-nowrap">{c.paid && c.invoiceNumber && role === "admin" && <button className="underline inline-flex min-h-10 items-center px-1.5" onClick={() => cafeReprint(c)}>Reprint</button>}</td></tr>)}
             </tbody></table>
             {cafe.length > 0 && role !== "admin" && <p className="text-xs text-muted-foreground">A café bill is printed at the café; only the admin reprints it.</p>}
             {mode === "invoice" && <div className="rounded-md border p-2 grid grid-cols-2 gap-2">
@@ -244,7 +246,7 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
               <p className="col-span-2 text-xs text-muted-foreground">Invoices {f.pendingNights} room night{f.pendingNights === 1 ? "" : "s"} (VAT inside), dated today; the charges go on their own invoice (the Extras bill). An invoice is never edited: a mistake is corrected by a credit note.{(ota || agency) ? " The invoice names the guest; the platform's share is taken as a payment (OTA collect / agency credit)." : ""}</p>
               <Button size="sm" className="col-span-2" disabled={busy || !form.buyerName?.trim()} onClick={async () => { const inv = await act(() => call(`/hotel/reservations/${id}/invoice`, "POST", form), "Invoice issued"); if (inv) print(`/hotel/invoices/${inv.id}/print`, 0, inv.invoiceNo); }}>Issue and print</Button>
             </div>}
-            {f.creditNotes.length > 0 && <ul className="text-xs space-y-0.5">{f.creditNotes.map((n: any) => <li key={n.id}>{n.noteNo} · {n.noteDate} · {rs(n.total)} · {n.reason} · <button className="underline" onClick={() => print(`/hotel/credit-notes/${n.id}/print`, n.prints, n.noteNo)}>{n.prints ? "Reprint" : "Print"}</button></li>)}</ul>}
+            {f.creditNotes.length > 0 && <ul className="text-xs space-y-0.5">{f.creditNotes.map((n: any) => <li key={n.id}>{n.noteNo} · {n.noteDate} · {rs(n.total)} · {n.reason} · <button className="underline inline-flex min-h-10 items-center px-1.5" onClick={() => print(`/hotel/credit-notes/${n.id}/print`, n.prints, n.noteNo)}>{n.prints ? "Reprint" : "Print"}</button></li>)}</ul>}
             {mode === "credit" && credit && <div className="rounded-md border p-2 space-y-2">
               <p className="text-xs font-semibold">Credit note against {credit.invoiceNo}: the amount to credit on each line (with VAT)</p>
               {credit.lines.filter((l: any) => l.left > 0.004 && l.amount > 0).map((l: any) => <div key={l.id} className="grid grid-cols-3 gap-2 items-center">
@@ -253,11 +255,11 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
               <div className="space-y-1"><Label htmlFor="fo-cr">Reason *</Label><Input id="fo-cr" value={credit.reason} onChange={e => setCredit({ ...credit, reason: e.target.value })} /></div>
               <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => setCredit({ ...credit, amounts: Object.fromEntries(credit.lines.map((l: any) => [l.id, l.left > 0.004 && l.amount > 0 ? String(l.left) : ""])) })}>Everything left</Button>
                 <Button size="sm" disabled={busy || !credit.reason.trim() || !Object.values(credit.amounts).some((v: any) => Number(v) > 0)} onClick={() => act(() => call(`/hotel/invoices/${credit.id}/credit-notes`, "POST", { reason: credit.reason, lines: Object.entries(credit.amounts).filter(([, v]: any) => Number(v) > 0).map(([k, v]: any) => ({ lineId: Number(k), amount: Number(v) })) }), "Credit note issued")}>Issue credit note</Button></div>
-              <p className="text-xs text-muted-foreground">A fully credited night goes back on the folio to be invoiced again (at the right rate), or released by changing the dates.</p>
+              <p className="text-xs text-muted-foreground">A fully credited night goes back on the booking to be billed again (at the right rate), or released by changing the dates.</p>
             </div>}
           </Block>
 
-          <Block title={`Nights (${f.nights.length})`} right={desk && live && f.nights.some((n: any) => !n.invoiced) ? <Button size="sm" variant="outline" className="h-7" onClick={() => { setForm({ rate: "", includesVat: true }); setMode(mode === "rate" ? "" : "rate"); }}>Set rate</Button> : undefined}>
+          <Block title={`Nights (${f.nights.length})`} right={desk && live && f.nights.some((n: any) => !n.invoiced) ? <Button size="sm" variant="outline" className="h-10 sm:h-8" onClick={() => { setForm({ rate: "", includesVat: true }); setMode(mode === "rate" ? "" : "rate"); }}>Set rate</Button> : undefined}>
             {mode === "rate" && <div className="rounded-md border p-2 grid grid-cols-3 gap-2 items-end">
               <div className="space-y-1"><Label htmlFor="fo-rate">Rate per night ({f.currency})</Label><Input id="fo-rate" type="number" min="0" step="0.01" value={form.rate} onChange={e => set("rate", e.target.value)} /></div>
               <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={form.includesVat} onChange={e => set("includesVat", e.target.checked)} /> Includes VAT</label>
@@ -269,8 +271,8 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
           </Block>
 
           <Block title="Charges" right={money && live && (!late || role === "admin") ? <div className="flex gap-1.5">
-            <Button size="sm" variant="outline" className="h-7" onClick={() => { setForm({ chargeItemId: "", description: "", unitAmount: "", quantity: "1", includesVat: false }); setMode(mode === "charge" ? "" : "charge"); }}>Add charge</Button>
-            {adjust && <Button size="sm" variant="outline" className="h-7" onClick={() => { setForm({ description: "Discount", unitAmount: "", reason: "" }); setMode(mode === "discount" ? "" : "discount"); }}>Discount</Button>}
+            <Button size="sm" variant="outline" className="h-10 sm:h-8" onClick={() => { setForm({ chargeItemId: "", description: "", unitAmount: "", quantity: "1", includesVat: false }); setMode(mode === "charge" ? "" : "charge"); }}>Add charge</Button>
+            {adjust && <Button size="sm" variant="outline" className="h-10 sm:h-8" onClick={() => { setForm({ description: "Discount", unitAmount: "", reason: "" }); setMode(mode === "discount" ? "" : "discount"); }}>Discount</Button>}
           </div> : undefined}>
             {mode === "charge" && <div className="rounded-md border p-2 grid grid-cols-2 gap-2">
               <div className="space-y-1 col-span-2"><Label htmlFor="fo-item">From the list</Label>
@@ -292,11 +294,11 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
             </div>}
             {f.lines.length === 0 ? <p className="text-xs text-muted-foreground">No charges.</p> : <table className="w-full text-sm"><tbody className="divide-y">{f.lines.map((l: any) => (
               <tr key={l.id} className={l.reversed || l.reversesId ? "text-muted-foreground" : ""}><td className="py-1 pr-2 whitespace-nowrap text-xs">{l.day}</td><td>{l.description}{l.quantity !== 1 ? ` × ${l.quantity}` : ""}{l.reason ? <span className="block text-xs text-muted-foreground">{l.reason}</span> : null}</td>
-                <td className="text-right tabular-nums">{rs(l.amount)}{l.includesVat === false ? <span className="text-xs text-muted-foreground"> + VAT</span> : null}</td><td className="text-xs text-right pl-2 whitespace-nowrap">{l.invoiced ? "invoiced" : l.reversed ? "reversed" : l.reversesId ? "" : adjust ? <button className="underline" onClick={() => { const why = window.prompt(`Reverse "${l.description}". Reason:`); if (why?.trim()) act(() => call(`/hotel/folio-lines/${l.id}/reverse`, "POST", { reason: why.trim() }), "Charge reversed"); }}>Reverse</button> : ""}</td></tr>))}
+                <td className="text-right tabular-nums">{rs(l.amount)}{l.includesVat === false ? <span className="text-xs text-muted-foreground"> + VAT</span> : null}</td><td className="text-xs text-right pl-2 whitespace-nowrap">{l.invoiced ? "invoiced" : l.reversed ? "reversed" : l.reversesId ? "" : adjust ? <button className="underline inline-flex min-h-10 items-center px-1.5" onClick={() => { const why = window.prompt(`Reverse "${l.description}". Reason:`); if (why?.trim()) act(() => call(`/hotel/folio-lines/${l.id}/reverse`, "POST", { reason: why.trim() }), "Charge reversed"); }}>Reverse</button> : ""}</td></tr>))}
             </tbody></table>}
           </Block>
 
-          <Block title="Deposits and payments" right={money && live ? <Button size="sm" variant="outline" className="h-7" onClick={() => { setForm({ kind: f.status === "confirmed" ? "deposit" : "payment", mode: "cash", bank: "", amount: f.status === "confirmed" ? "" : String(Math.max(0, f.balance)), reference: "" }); setMode(mode === "pay" ? "" : "pay"); }}>Take payment</Button> : undefined}>
+          <Block title="Deposits and payments" right={money && live ? <Button size="sm" variant="outline" className="h-10 sm:h-8" onClick={() => { setForm({ kind: f.status === "confirmed" ? "deposit" : "payment", mode: "cash", bank: "", amount: f.status === "confirmed" ? "" : String(Math.max(0, f.balance)), reference: "" }); setMode(mode === "pay" ? "" : "pay"); }}>Take payment</Button> : undefined}>
             {mode === "pay" && <div className="rounded-md border p-2 grid grid-cols-2 gap-2">
               <div className="space-y-1"><Label htmlFor="fo-pk">Kind</Label><select id="fo-pk" className={SELECT} value={form.kind} onChange={e => set("kind", e.target.value)}><option value="deposit">Deposit (advance)</option><option value="payment">Payment</option></select></div>
               <div className="space-y-1"><Label htmlFor="fo-pm">How</Label><select id="fo-pm" className={SELECT} value={form.mode} onChange={e => set("mode", e.target.value)}>{payModes.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
@@ -321,7 +323,7 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
               <tr key={p.id} className={p.status === "void" ? "text-muted-foreground line-through" : ""}><td className="py-1 pr-2 whitespace-nowrap text-xs">{p.day}<span className="block">{p.receiptNo ?? ""}</span></td>
                 <td className="text-xs">{KIND[p.kind]}{p.mode ? ` · ${MODE[p.mode] ?? p.mode}` : ""}{p.bank ? ` (${p.bank === "nabil" ? "Nabil" : "HBL"})` : ""}{p.channelName ? ` · ${p.channelName}` : p.payerName ? ` · ${p.payerName}` : ""}{p.dueDay ? ` · due ${bsDay(p.dueDay)}` : ""}{p.reason ? <span className="block">{p.reason}</span> : null}{p.status === "void" ? <span className="block no-underline">void: {p.voidReason}</span> : null}</td>
                 <td className="text-right tabular-nums">{p.kind === "refund" || p.kind === "forfeit" ? `− ${rs(p.amount)}` : rs(p.amount)}</td>
-                <td className="text-right pl-2 space-x-2 whitespace-nowrap text-xs">{p.receiptNo && <button className="underline" onClick={() => print(`/hotel/payments/${p.id}/print`, p.prints, p.receiptNo)}>{p.prints ? "Reprint" : "Receipt"}</button>}
+                <td className="text-right pl-2 space-x-2 whitespace-nowrap text-xs">{p.receiptNo && <button className="underline inline-flex min-h-10 items-center px-1.5" onClick={() => print(`/hotel/payments/${p.id}/print`, p.prints, p.receiptNo)}>{p.prints ? "Reprint" : "Receipt"}</button>}
                   {role === "admin" && p.status === "active" && <button className="underline text-destructive" onClick={() => { const why = window.prompt("Void this payment. Reason:"); if (why?.trim()) act(() => call(`/hotel/payments/${p.id}/void`, "POST", { reason: why.trim() }), "Payment voided"); }}>Void</button>}</td></tr>))}
             </tbody></table>}
             {outcome && f.held > 0.004 && <div className="flex gap-2">
@@ -333,12 +335,12 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
         {extrasAsk && <ExtrasInvoiceDialog reservationId={f.reservationId} onCancel={() => setExtrasAsk(null)} onDone={async () => { const retry = extrasAsk.retry; setExtrasAsk(null); await load(); onChanged(); if (retry) close(retry); }} />}
         {leave && <BalanceDueDialog reservationId={f.reservationId} message={leave} isAdmin={role === "admin"} onCancel={() => setLeave(null)} onRecorded={() => { if (late) { setLeave(null); load(); onChanged(); } else close({}); }}
           onPay={() => { setLeave(null); setForm({ kind: "payment", mode: "cash", bank: "", amount: String(Math.max(0, f.due)), reference: "" }); setMode("pay"); }} />}
-        <DialogFooter className="flex-wrap gap-2 sm:justify-between">
+        <DialogFooter className="sticky bottom-0 -mx-6 -mb-6 mt-2 flex-row flex-wrap items-center justify-between gap-2 border-t bg-background px-6 py-3">
           <div className="flex flex-wrap items-center gap-1.5">
-            {primary && <Button size="sm" disabled={busy} onClick={primary.run}>{primary.label}</Button>}
-            {desk && f.status === "checked_in" && f.stayId && primary?.label !== "Check out" && <Button size="sm" variant="outline" onClick={checkOut}>Check out</Button>}
+            {primary && <Button className="min-h-10" disabled={busy} onClick={primary.run}>{primary.label}</Button>}
+            {desk && f.status === "checked_in" && f.stayId && primary?.label !== "Check out" && <Button variant="outline" className="min-h-10" onClick={checkOut}>Check out</Button>}
           </div>
-          <Button variant="outline" onClick={onClose}>Close</Button>
+          <Button variant="outline" className="min-h-10" onClick={onClose}>Close</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

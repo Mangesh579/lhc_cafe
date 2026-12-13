@@ -161,7 +161,7 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
       <Tabs value={tab} onValueChange={setTab}>
         {!only && <TabsList><TabsTrigger value="rooms">Rooms</TabsTrigger><TabsTrigger value="history">History</TabsTrigger>{(canStay || role === "accountant") && <TabsTrigger value="guests">Guests</TabsTrigger>}</TabsList>}
         <TabsContent value="rooms">
-          {data.rooms.length === 0 && <p className="text-sm text-muted-foreground py-6">No rooms yet. Migration 012 marks the tables named 103 to 402 as rooms.</p>}
+          {data.rooms.length === 0 && <p className="text-sm text-muted-foreground py-6">No rooms yet. Ask the admin to add the rooms (Setup &gt; Settings, Room types and rooms).</p>}
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-3">
             {data.rooms.map(r => {
               const s = r.stay;
@@ -209,7 +209,7 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
                     <td className="px-3 py-2 text-right">{canBills && s.reservationId && <Button size="sm" variant="ghost" className="h-7" onClick={() => setBills(s.reservationId)}>Bills</Button>}{canFolio && <Button size="sm" variant="ghost" className="h-7" onClick={() => openFolio(s)}>Café account</Button>}</td>
                   </tr>
                 ))}
-                {!history.length && <tr><td colSpan={6} className="px-3 py-4 text-muted-foreground">No stays yet.</td></tr>}
+                {!history.length && <tr><td colSpan={6} className="px-3 py-4 text-muted-foreground">No past stays yet. A stay shows here after check-out.</td></tr>}
               </tbody>
             </table>
           </CardContent></Card>
@@ -405,7 +405,7 @@ function GuestsTab({ role, onOpen }: { role: string; onOpen: (stayId: number) =>
           <thead className="text-xs text-muted-foreground bg-muted/40"><tr><th className="px-3 py-2 text-left">Guest</th><th className="px-3 py-2 text-left">Room</th><th className="px-3 py-2 text-left">Dates</th><th className="px-3 py-2 text-left">Guests</th><th className="px-3 py-2 text-left">Status</th><th /></tr></thead>
           <tbody className="divide-y">
             {rows === null && <tr><td colSpan={6} className="px-3 py-3 text-muted-foreground">Loading…</td></tr>}
-            {rows?.length === 0 && <tr><td colSpan={6} className="px-3 py-3 text-muted-foreground">No guests found.</td></tr>}
+            {rows?.length === 0 && <tr><td colSpan={6} className="px-3 py-3 text-muted-foreground">No guest found. Check the spelling or search by phone; a guest is added at check-in.</td></tr>}
             {rows?.map(r => (
               <tr key={r.stayId} className={r.archived ? "opacity-60" : ""}>
                 <td className="px-3 py-1.5"><button className="font-medium hover:underline text-left" onClick={() => onOpen(r.stayId)}>{r.name}</button>

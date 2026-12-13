@@ -190,7 +190,7 @@ export function CounterSales({ role }: { role: string }) {
           {seller && <Button disabled={!data} onClick={() => setOpen("new")}>New counter sale</Button>}
         </div>
       </div>
-      {!data ? <p className="text-muted-foreground">Loading…</p> : !data.sales.length ? <p className="text-muted-foreground">No counter sales in these days.</p> :
+      {!data ? <p className="text-muted-foreground">Loading…</p> : !data.sales.length ? <p className="text-muted-foreground">No counter sales in these days. Press New counter sale to sell an item to a visitor, or pick a longer period.</p> :
         <div className="overflow-x-auto"><table className="w-full text-sm">
           <thead><tr className="text-left text-xs text-muted-foreground"><th className="py-1 pr-2">Invoice</th><th className="pr-2">Date</th><th className="pr-2">Buyer</th><th className="pr-2">Items</th><th className="pr-2 text-right">Total</th><th className="pr-2 text-right">Credited</th><th /></tr></thead>
           <tbody className="divide-y">{data.sales.map((s: any) => (

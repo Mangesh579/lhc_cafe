@@ -35,7 +35,7 @@ function useRequestActions(onChanged: () => void) {
       if (o === null) return;
       if (o.trim()) body = { orderId: Number(o.trim().replace(/^#/, "")) };
     }
-    try { await call(`/hotel/requests/${s.id}/deliver`, "POST", body); toast({ title: s.kind === "charge" ? "Delivered and charged to the folio" : "Delivered" }); onChanged(); }
+    try { await call(`/hotel/requests/${s.id}/deliver`, "POST", body); toast({ title: s.kind === "charge" ? "Delivered and added to the guest's charges" : "Delivered" }); onChanged(); }
     catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); }
   };
   const cancel = async (s: any) => {
@@ -152,7 +152,7 @@ export function RequestsPanel({ r, canAct, onChanged, compact = false, user }: {
         <select aria-label="Kind of request" className={SELECT} value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value })}>
           <option value="cleaning">Cleaning: the room goes Dirty for housekeeping</option>
           <option value="amenity">Amenity (towels, extra bed): the room goes Dirty</option>
-          <option value="charge">Hotel charge (Sulimha's list): on the folio when delivered</option>
+          <option value="charge">Hotel charge (Sulimha's list): added to the guest's charges when delivered</option>
           <option value="room_service">Room service from the café menu (an LHC order charged to the room in POS)</option>
         </select>
         {form.kind === "charge"
@@ -164,7 +164,7 @@ export function RequestsPanel({ r, canAct, onChanged, compact = false, user }: {
           <Input aria-label="Asked by" value={form.requestedBy} onChange={e => setForm({ ...form, requestedBy: e.target.value })} placeholder="Asked by" />
         </div>
         <Input aria-label="Note" value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} placeholder={form.kind === "cleaning" ? "Note for housekeeping (e.g. after breakfast)" : "Note (optional)"} />
-        {form.kind === "room_service" && <p className="text-xs text-muted-foreground">The café takes the order in POS and charges it to the room. It is LHC's sale: on the folio it is shown for information only, and Sulimha settles it with LHC.</p>}
+        {form.kind === "room_service" && <p className="text-xs text-muted-foreground">The café takes the order in POS and charges it to the room. It is LHC's sale: it shows as a Café bill in the guest's Bills, and Sulimha settles it with LHC.</p>}
         <div className="flex gap-2"><Button size="sm" disabled={busy} onClick={() => add(form)}>Save request</Button><Button size="sm" variant="ghost" onClick={() => setForm(null)}>Cancel</Button></div>
       </div>}
     </div>
