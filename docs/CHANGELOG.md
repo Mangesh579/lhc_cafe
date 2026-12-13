@@ -3928,3 +3928,6 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - Opening balances: "Reopen to correct (admin)" on LHC's and Sulimha's confirmed openings: reverses the opening entry on the start date (reason required, opening log and audit_log "opening balances reopened" / "sulimha opening reopened"), back to a draft for the usual editor, confirm posts it again (revision 2). Refused once the start day is locked or its month closed.
 - Tests: ownerRequests1213.test.ts (new). Access baseline: PATCH /orders/:id/cancel no longer refuses the supervisor; the two reopen routes are the admin's. access-deps: Stock by date reads the menu list.
 - No migration.
+
+## 2026-12-13 (bz): 051 recorded as run
+- 051_hotel_counter_sales.sql run on the server by the owner (after a backup); checks passed; deploy.sh passed (main 2b85d33). HANDOFF moved it to "Applied on the server". Docs only.
