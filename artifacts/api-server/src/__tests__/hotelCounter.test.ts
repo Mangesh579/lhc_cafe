@@ -91,6 +91,9 @@ describe("counter sales", () => {
     sale.off = s;
     const list = await ok("acct", "GET", "/hotel/counter-sales?from=2027-01-11&to=2027-01-11");
     expect(list.sales.map((x: any) => [x.invoiceNo, x.items, x.total])).toEqual([["SD-2083/84-00001", "Pashmina scarf", 1000]]);
+    // ?days counts back from the server's today (the screen never uses the browser's clock)
+    expect((await ok("rec", "GET", "/hotel/counter-sales?days=1")).sales.map((x: any) => x.invoiceNo)).toEqual(["SD-2083/84-00001"]);
+    expect((await ok("rec", "GET", "/hotel/counter-sales?days=1&to=2027-01-10")).sales).toEqual([]);
     await ok("admin", "PATCH", "/hotel/settings", { sulimhaVatEnabled: true, sulimhaVatStartDate: "2027-01-12", confirm: "SWITCH ON VAT" });
   });
   it("VAT on: on top (the default choice) by cash, inside by QR for a company with a PAN, and a mixed sale with a quick item's own mark", async () => {

@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { bsDay, nepalToday, addDays } from "@/lib/bsDate";
+import { bsDay } from "@/lib/bsDate";
 import { openPdf } from "@/components/hotel/Folio";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
@@ -68,7 +68,7 @@ function NewSaleDialog({ vatOn, onDone, onCancel }: { vatOn: boolean; onDone: ()
             <div className="flex flex-wrap gap-1">{items.map(it => <Button key={it.id} type="button" size="sm" variant="outline" onClick={() => quick(it)}>{it.name} · {rs(it.amount)}{vatOn && !it.includesVat ? " + VAT" : ""}</Button>)}</div></div>}
           <div className="space-y-2">
             {lines.map((l, i) => (
-              <div key={i} className="grid grid-cols-[1fr_4.5rem_6.5rem] sm:grid-cols-[1fr_4.5rem_7rem_auto_auto] items-end gap-2">
+              <div key={i} className="grid grid-cols-[4.5rem_1fr_auto] sm:grid-cols-[1fr_4.5rem_7rem_auto_auto] items-end gap-2">
                 <div className="space-y-0.5 col-span-3 sm:col-span-1"><Label htmlFor={`cs-d${i}`} className="text-xs">Item</Label><Input id={`cs-d${i}`} value={l.description} maxLength={120} onChange={e => setLine(i, { description: e.target.value })} /></div>
                 <div className="space-y-0.5"><Label htmlFor={`cs-q${i}`} className="text-xs">Qty</Label><Input id={`cs-q${i}`} type="number" inputMode="decimal" min="0" step="any" value={l.quantity} onChange={e => setLine(i, { quantity: e.target.value })} /></div>
                 <div className="space-y-0.5"><Label htmlFor={`cs-p${i}`} className="text-xs">Price (Rs.)</Label><Input id={`cs-p${i}`} type="number" inputMode="decimal" min="0" step="0.01" value={l.unitPrice} onChange={e => setLine(i, { unitPrice: e.target.value })} /></div>
@@ -166,10 +166,10 @@ function CreditDialog({ id, onDone, onCancel }: { id: number; onDone: () => void
 export function CounterSales({ role }: { role: string }) {
   const { toast } = useToast();
   const seller = ["admin", "reception"].includes(role), crediter = ["admin", "accountant"].includes(role);
-  const [from, setFrom] = useState(addDays(nepalToday(), -6));
+  const [days, setDays] = useState("7"); // counted back from the server's today, never the browser's clock
   const [data, setData] = useState<any>(null);
   const [open, setOpen] = useState<"new" | number | null>(null);
-  const load = useCallback(() => { call(`/hotel/counter-sales?from=${from}&to=${nepalToday()}`).then(setData).catch(() => setData(null)); }, [from]);
+  const load = useCallback(() => { call(`/hotel/counter-sales?days=${days}`).then(setData).catch(() => setData(null)); }, [days]);
   useEffect(() => { load(); }, [load]);
   const print = async (s: any) => {
     let reason: string | null = null;
@@ -186,7 +186,7 @@ export function CounterSales({ role }: { role: string }) {
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div><p className="text-xs font-semibold uppercase text-muted-foreground">Counter sales</p><p className="text-xs text-muted-foreground">Souvenirs and other items sold to people who are not guests: Sulimha's invoice, paid at the sale.</p></div>
         <div className="flex items-end gap-2">
-          <div className="space-y-0.5"><Label htmlFor="cs-from" className="text-xs">From</Label><Input id="cs-from" type="date" className="h-9" value={from} max={nepalToday()} onChange={e => e.target.value && setFrom(e.target.value)} /></div>
+          <div className="space-y-0.5"><Label htmlFor="cs-days" className="text-xs">Show</Label><select id="cs-days" className={SELECT} value={days} onChange={e => setDays(e.target.value)}><option value="1">Today</option><option value="7">Last 7 days</option><option value="31">Last 31 days</option><option value="92">Last 92 days</option></select></div>
           {seller && <Button disabled={!data} onClick={() => setOpen("new")}>New counter sale</Button>}
         </div>
       </div>

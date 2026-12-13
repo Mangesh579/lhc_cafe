@@ -8,7 +8,7 @@ import { db, hotelChargeItemsTable, hotelFolioLinesTable, hotelPaymentsTable, ho
 import { eq, asc, sql } from "drizzle-orm";
 import { audit } from "../lib/audit";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
-import { nepalDay } from "../lib/ledgerData";
+import { nepalDay, addDays } from "../lib/ledgerData";
 import { nextVoucherNumber } from "../lib/fiscal";
 import { HotelError, uniqueViolation, resEvent } from "../lib/hotel";
 import { folioOf, issueInvoice, invoiceView, prefetchInvoiceRate, createCreditNote, logPrint, lockRes, sulimha, r2, fmt, PLATFORM_MODES, vatOnDay } from "../lib/hotelFolio";
@@ -335,7 +335,9 @@ router.post("/hotel/reservations/:id/statement", authenticate, async (req: AuthR
 // sells (and the admin); the accountant views. Credit notes and prints use the invoice routes above. ──
 router.get("/hotel/counter-sales", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const day = (v: unknown, d: string) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : d);
-  const to = day(req.query.to, today()), from = day(req.query.from, to);
+  // ?days=N: the last N days to the server's today (the screen never trusts the browser's clock); or from/to
+  const days = Math.min(Math.max(parseInt(String(req.query.days ?? ""), 10) || 0, 0), 366);
+  const to = day(req.query.to, today()), from = days ? addDays(to, 1 - days) : day(req.query.from, to);
   await run(res, async () => ({ from, to, vatOn: vatOnDay(await sulimha(db), today()), sales: await counterSales(db, from, to) }));
 });
 router.get("/hotel/counter-sales/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
