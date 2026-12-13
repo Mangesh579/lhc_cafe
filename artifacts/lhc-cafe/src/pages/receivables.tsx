@@ -18,6 +18,7 @@ import { ConvertedMonthlyBills } from "@/components/ConvertedMonthlyBills";
 import { InvoiceActionDialog } from "@/components/InvoiceActions";
 import { CreditNoteDialog, printNote } from "@/components/CreditNoteDialog";
 import { bsDay, dayCount } from "@/lib/bsDate";
+import { splitSettled } from "@/lib/receivablesSettled";
 
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
 const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
@@ -67,6 +68,7 @@ export default function Receivables() {
   const canAdmin = ["admin", "accountant"].includes(role);
 
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [settledQ, setSettledQ] = useState(""); // search inside a customer's Settled folder
   const [defaultDays, setDefaultDays] = useState(30);
   const [overdue, setOverdue] = useState<any[]>([]);
   const [receipts, setReceipts] = useState<any[]>([]);
@@ -261,14 +263,14 @@ export default function Receivables() {
   const shown = customers.filter(c => !search.trim() || c.name.toLowerCase().includes(search.toLowerCase()) || (c.phone ?? "").includes(search));
   const totals = customers.reduce((t, c) => ({ balance: t.balance + c.balance, overdue: t.overdue + c.overdue }), { balance: 0, overdue: 0 });
 
-  const ReceiptRows = ({ list }: { list: any[] }) => (
+  const ReceiptRows = ({ list, empty = "No receipts yet." }: { list: any[]; empty?: string }) => (
     <table className="w-full text-sm">
       <thead className="bg-muted/50 text-xs text-muted-foreground uppercase tracking-wider"><tr>
         <th className="px-3 py-2 text-left">Voucher</th><th className="px-3 py-2 text-left">Date</th><th className="px-3 py-2 text-left">Customer</th><th className="px-3 py-2 text-left">Mode</th>
         <th className="px-3 py-2 text-right">Amount</th><th className="px-3 py-2 text-left">Allocated to</th><th className="px-3 py-2" />
       </tr></thead>
       <tbody className="divide-y">
-        {list.length === 0 && <tr><td colSpan={7} className="px-3 py-6 text-center text-muted-foreground">No receipts yet.</td></tr>}
+        {list.length === 0 && <tr><td colSpan={7} className="px-3 py-6 text-center text-muted-foreground">{empty}</td></tr>}
         {list.map(r => (
           <tr key={r.id} className={r.status === "void" ? "opacity-50 line-through" : ""}>
             <td className="px-3 py-2 whitespace-nowrap font-medium">{r.voucherNo}</td>
@@ -343,21 +345,16 @@ export default function Receivables() {
               {detail.tds.waitingForCertificate > 0 ? <span className="ml-1 text-xs font-normal text-amber-700">{detail.tds.waitingForCertificate} certificate(s) missing</span> : <span className="ml-1 text-xs font-normal text-muted-foreground">all certificates in</span>}</p></div>}
           </CardContent></Card>
 
-          {(detail.feeInvoices ?? []).length > 0 && <Card><CardContent className="p-0">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-4 py-3 bg-muted/40">Course fee invoices (School)</p>
-            <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="text-xs text-muted-foreground"><tr><th className="px-3 py-2 text-left">Invoice</th><th className="px-3 py-2 text-left">Course</th><th className="px-3 py-2 text-left">Next due</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2 text-right">Received</th><th className="px-3 py-2 text-right">Outstanding</th><th className="px-3 py-2" /></tr></thead>
-              <tbody className="divide-y">{detail.feeInvoices.map((f: any) => <tr key={f.feeInvoiceId}><td className="px-3 py-1.5">{f.taxInvoiceNo ?? f.invoiceNumber}</td><td className="px-3 py-1.5">{f.batch}{f.studentName && f.studentName !== detail.customer.name ? <span className="block text-xs text-muted-foreground">student {f.studentName}</span> : null}</td>
+          {(() => {
+            // owner, 2026-12-13: what is finished goes into the Settled folder at the bottom (worked out here, nothing stored)
+            const sp = splitSettled(detail);
+            const ALL_PAID = "Nothing open. All paid.";
+            const empty = (n: number, t = ALL_PAID) => <tr><td colSpan={n} className="px-3 py-4 text-muted-foreground">{t}</td></tr>;
+            const feeRow = (f: any) => <tr key={f.feeInvoiceId}><td className="px-3 py-1.5">{f.taxInvoiceNo ?? f.invoiceNumber}</td><td className="px-3 py-1.5">{f.batch}{f.studentName && f.studentName !== detail.customer.name ? <span className="block text-xs text-muted-foreground">student {f.studentName}</span> : null}</td>
                 <td className={`px-3 py-1.5 ${f.overdueAmount > 0 ? "text-red-700" : ""}`}>{f.dueDate ?? "—"}{f.overdueAmount > 0 ? ` · overdue ${rs(f.overdueAmount)}` : ""}</td><td className="px-3 py-1.5 text-right">{rs(f.total)}</td><td className="px-3 py-1.5 text-right">{rs(f.allocated)}</td><td className="px-3 py-1.5 text-right font-medium">{rs(f.outstanding)}</td>
-                <td className="px-3 py-1.5 text-right">{canWrite && f.outstanding > 0 && <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => receiveFor({ id: detail.customer.id, name: detail.customer.name }, f)}>Receive payment</Button>}</td></tr>)}</tbody></table></div>
-          </CardContent></Card>}
-
-          <Card><CardContent className="p-0">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-4 py-3 bg-muted/40">Credit invoices</p>
-            <div className="overflow-x-auto"><table className="w-full text-sm">
-              <thead className="text-xs text-muted-foreground"><tr><th className="px-3 py-2 text-left">Invoice</th><th className="px-3 py-2 text-left">Date</th><th className="px-3 py-2 text-left">Due</th><th className="px-3 py-2 text-right">On credit</th><th className="px-3 py-2 text-right">Credit notes</th><th className="px-3 py-2 text-right">Received</th><th className="px-3 py-2 text-right">Outstanding</th><th className="px-3 py-2" /></tr></thead>
-              <tbody className="divide-y">
-                {detail.invoices.length === 0 && <tr><td colSpan={8} className="px-3 py-4 text-muted-foreground">No credit invoices.</td></tr>}
-                {detail.invoices.map((i: any) => (
+                <td className="px-3 py-1.5 text-right">{canWrite && f.outstanding > 0 && <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => receiveFor({ id: detail.customer.id, name: detail.customer.name }, f)}>Receive payment</Button>}</td></tr>;
+            const feeTable = (list: any[], none = ALL_PAID) => <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="text-xs text-muted-foreground"><tr><th className="px-3 py-2 text-left">Invoice</th><th className="px-3 py-2 text-left">Course</th><th className="px-3 py-2 text-left">Next due</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2 text-right">Received</th><th className="px-3 py-2 text-right">Outstanding</th><th className="px-3 py-2" /></tr></thead><tbody className="divide-y">{list.length === 0 && empty(7, none)}{list.map(feeRow)}</tbody></table></div>;
+            const invRow = (i: any) => (
                   <tr key={i.orderId}>
                     <td className="px-3 py-1.5">{i.invoiceNumber ?? "—"} <span className="text-xs text-muted-foreground">#{i.orderId}</span>{i.stayText && <span className="block text-xs text-sky-800">{i.stayText}</span>}</td>
                     <td className="px-3 py-1.5 whitespace-nowrap">{bsDay(i.day)} <span className="text-xs text-muted-foreground">{i.day}</span></td>
@@ -373,30 +370,26 @@ export default function Receivables() {
                         <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-destructive" onClick={() => setInvAction({ action: "cancel", invoice: i })}>Cancel</Button>
                       </>}
                     </>}</td>
-                  </tr>
-                ))}
+                  </tr>);
+            const invTable = (list: any[], none: string) => <div className="overflow-x-auto"><table className="w-full text-sm">
+              <thead className="text-xs text-muted-foreground"><tr><th className="px-3 py-2 text-left">Invoice</th><th className="px-3 py-2 text-left">Date</th><th className="px-3 py-2 text-left">Due</th><th className="px-3 py-2 text-right">On credit</th><th className="px-3 py-2 text-right">Credit notes</th><th className="px-3 py-2 text-right">Received</th><th className="px-3 py-2 text-right">Outstanding</th><th className="px-3 py-2" /></tr></thead>
+              <tbody className="divide-y">
+                {list.length === 0 && <tr><td colSpan={8} className="px-3 py-4 text-muted-foreground">{none}</td></tr>}
+                {list.map(invRow)}
               </tbody>
-            </table></div>
-          </CardContent></Card>
-
-          <Card><CardContent className="p-0">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-4 py-3 bg-muted/40">Ledger</p>
-            <div className="overflow-x-auto"><table className="w-full text-sm">
+            </table></div>;
+            const ledRow = (e: any, i: number) => (
+                  <tr key={i}><td className="px-3 py-1.5 whitespace-nowrap">{e.day}</td><td className="px-3 py-1.5 whitespace-nowrap">{e.ref}</td><td className="px-3 py-1.5">{e.description}</td>
+                    <td className="px-3 py-1.5 text-right">{e.debit ? rs(e.debit) : ""}</td><td className="px-3 py-1.5 text-right">{e.credit ? rs(e.credit) : ""}</td><td className="px-3 py-1.5 text-right font-medium">{rs(e.balance)}</td></tr>);
+            const ledTable = (list: any[], bf: boolean, none = ALL_PAID) => <div className="overflow-x-auto"><table className="w-full text-sm">
               <thead className="text-xs text-muted-foreground"><tr><th className="px-3 py-2 text-left">Date</th><th className="px-3 py-2 text-left">Reference</th><th className="px-3 py-2 text-left">Description</th><th className="px-3 py-2 text-right">Debit</th><th className="px-3 py-2 text-right">Credit</th><th className="px-3 py-2 text-right">Balance</th></tr></thead>
               <tbody className="divide-y">
-                {detail.ledger.map((e: any, i: number) => (
-                  <tr key={i}><td className="px-3 py-1.5 whitespace-nowrap">{e.day}</td><td className="px-3 py-1.5 whitespace-nowrap">{e.ref}</td><td className="px-3 py-1.5">{e.description}</td>
-                    <td className="px-3 py-1.5 text-right">{e.debit ? rs(e.debit) : ""}</td><td className="px-3 py-1.5 text-right">{e.credit ? rs(e.credit) : ""}</td><td className="px-3 py-1.5 text-right font-medium">{rs(e.balance)}</td></tr>
-                ))}
+                {bf && <tr className="text-muted-foreground"><td className="px-3 py-1.5" /><td className="px-3 py-1.5" /><td className="px-3 py-1.5">Brought forward</td><td className="px-3 py-1.5" /><td className="px-3 py-1.5" /><td className="px-3 py-1.5 text-right font-medium">0.00</td></tr>}
+                {list.length === 0 && !bf && empty(6, none)}
+                {list.map(ledRow)}
               </tbody>
-            </table></div>
-          </CardContent></Card>
-
-          {detail.notes?.length > 0 && (
-            <Card><CardContent className="p-0">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-4 py-3 bg-muted/40">Credit notes</p>
-              <div className="overflow-x-auto"><table className="w-full text-sm"><tbody className="divide-y">
-                {detail.notes.map((n: any) => (
+            </table></div>;
+            const noteRow = (n: any) => (
                   <tr key={n.id} className={n.status === "void" ? "opacity-50 line-through" : ""}>
                     <td className="px-3 py-1.5 whitespace-nowrap font-medium">{n.noteNo}</td><td className="px-3 py-1.5">{n.noteDate}</td>
                     <td className="px-3 py-1.5">{n.invoiceNumber ?? `#${n.orderId}`}</td>
@@ -406,13 +399,57 @@ export default function Receivables() {
                       <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => printNote(n)}><Printer className="w-3.5 h-3.5" /></Button>
                       {n.status === "active" && canAdmin && n.kind !== "reissue" && <Button size="sm" variant="ghost" className="h-7 px-2 text-destructive" onClick={() => voidNote(n)}>Void</Button>}
                     </td>
-                  </tr>
-                ))}
-              </tbody></table></div>
-            </CardContent></Card>
-          )}
+                  </tr>);
+            const noteTable = (list: any[], none = ALL_PAID) => <div className="overflow-x-auto"><table className="w-full text-sm"><tbody className="divide-y">{list.length === 0 && empty(6, none)}{list.map(noteRow)}</tbody></table></div>;
+            const head = (t: string) => <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-4 py-3 bg-muted/40">{t}</p>;
+            // the folder: newest first, searched by invoice, receipt or note number
+            const q = settledQ.trim().toLowerCase();
+            const hit = (...v: any[]) => !q || v.some(x => String(x ?? "").toLowerCase().includes(q));
+            const newest = <T,>(l: T[], k: (x: T) => string) => [...l].sort((a, b) => k(b).localeCompare(k(a)));
+            const sInv = newest(sp.invoices.settled.filter((i: any) => hit(i.invoiceNumber, `#${i.orderId}`)), (i: any) => i.at ?? i.day);
+            const sFee = newest(sp.feeInvoices.settled.filter((f: any) => hit(f.taxInvoiceNo, f.invoiceNumber)), (f: any) => f.day ?? "");
+            const sNotes = newest(sp.notes.settled.filter((n: any) => hit(n.noteNo, n.invoiceNumber)), (n: any) => `${n.noteDate}${n.createdAt ?? ""}`);
+            const sRcp = newest(sp.receipts.settled.filter((r: any) => hit(r.voucherNo, ...r.allocations.map((a: any) => a.invoiceNumber))), (r: any) => `${r.receiptDate}${r.createdAt ?? ""}`);
+            const sLed = sp.ledger.settled.filter((e: any) => hit(e.ref));
+            const nInv = sp.invoices.settled.length + sp.feeInvoices.settled.length, nNotes = sp.notes.settled.length, nRcp = sp.receipts.settled.length;
+            const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+            return <>
+              {(detail.feeInvoices ?? []).length > 0 && <Card><CardContent className="p-0">{head("Course fee invoices (School)")}{feeTable(sp.feeInvoices.open)}</CardContent></Card>}
 
-          <Card><CardContent className="p-0"><div className="overflow-x-auto"><ReceiptRows list={detail.receipts} /></div></CardContent></Card>
+              <Card><CardContent className="p-0">{head("Credit invoices")}{invTable(sp.invoices.open, detail.invoices.length ? ALL_PAID : "No credit invoices.")}</CardContent></Card>
+
+              <Card><CardContent className="p-0">{head("Ledger")}{ledTable(sp.ledger.open, sp.ledger.broughtForward)}</CardContent></Card>
+
+              {detail.notes?.length > 0 && <Card><CardContent className="p-0">{head("Credit notes")}{noteTable(sp.notes.open)}</CardContent></Card>}
+
+              <Card><CardContent className="p-0"><div className="overflow-x-auto"><ReceiptRows list={sp.receipts.open} empty={detail.receipts.length ? ALL_PAID : "No receipts yet."} /></div></CardContent></Card>
+
+              {(nInv + nNotes + nRcp + sp.ledger.settled.length) > 0 && <details className="group rounded-lg border bg-card">
+                <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-4 py-3 text-sm font-semibold">
+                  <span aria-hidden className="text-muted-foreground transition-transform group-open:rotate-90">›</span>
+                  Settled ({plural(nInv, "invoice")}, {plural(nNotes, "credit note")}, {plural(nRcp, "receipt")})
+                </summary>
+                <div className="space-y-3 border-t p-3">
+                  <Input placeholder="Search invoice, receipt or note number" aria-label="Search settled" value={settledQ} onChange={e => setSettledQ(e.target.value)} className="max-w-sm" />
+                  <Tabs defaultValue="invoices">
+                    <TabsList className="h-auto flex-wrap">
+                      <TabsTrigger value="invoices">Invoices ({sInv.length + sFee.length})</TabsTrigger>
+                      <TabsTrigger value="notes">Credit notes ({sNotes.length})</TabsTrigger>
+                      <TabsTrigger value="receipts">Receipts ({sRcp.length})</TabsTrigger>
+                      <TabsTrigger value="ledger">Earlier ledger ({sLed.length})</TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="invoices" className="space-y-3">
+                      <Card><CardContent className="p-0">{head("Credit invoices (settled)")}{invTable(sInv, "None.")}</CardContent></Card>
+                      {sp.feeInvoices.settled.length > 0 && <Card><CardContent className="p-0">{head("Course fee invoices (settled)")}{feeTable(sFee, "None.")}</CardContent></Card>}
+                    </TabsContent>
+                    <TabsContent value="notes"><Card><CardContent className="p-0">{head("Credit notes (settled)")}{noteTable(sNotes, "None.")}</CardContent></Card></TabsContent>
+                    <TabsContent value="receipts"><Card><CardContent className="p-0"><div className="overflow-x-auto"><ReceiptRows list={sRcp} empty="None." /></div></CardContent></Card></TabsContent>
+                    <TabsContent value="ledger"><Card><CardContent className="p-0">{head("Earlier ledger (settled)")}{ledTable(sLed, false, "None.")}</CardContent></Card></TabsContent>
+                  </Tabs>
+                </div>
+              </details>}
+            </>;
+          })()}
         </div>
       ) : (
         <Tabs value={tab} onValueChange={setTab}>
