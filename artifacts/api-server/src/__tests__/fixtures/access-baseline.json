@@ -642,7 +642,28 @@
   "head_barista",
   "housekeeping"
  ],
+ "GET /hotel/charge-items-plus-vat": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "GET /hotel/commissions": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "GET /hotel/counter-sales": [
+  "staff",
+  "head_chef",
+  "head_barista",
+  "housekeeping"
+ ],
+ "GET /hotel/counter-sales/:id": [
   "staff",
   "head_chef",
   "head_barista",
@@ -2481,6 +2502,15 @@
   "reception",
   "housekeeping"
  ],
+ "POST /hotel/charge-items-plus-vat": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "POST /hotel/commissions": [
   "supervisor",
   "staff",
@@ -2511,6 +2541,14 @@
   "head_chef",
   "head_barista",
   "reception",
+  "housekeeping"
+ ],
+ "POST /hotel/counter-sales": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
   "housekeeping"
  ],
  "POST /hotel/credit-notes/:id/print": [

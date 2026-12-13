@@ -317,6 +317,7 @@
 - 033_ird_pack.sql (recorded 2026-12-02, by the owner; IRD pack): bill_print_logs.copy_no (reprints numbered, insert-only trigger), orders.tax_invoice_kind (abbreviated or full), ledger_settings.abbreviated_invoice_limit (Rs 10,000), the insert-only audit_log.
 
 # Not yet applied on the server
+- **051_hotel_counter_sales.sql** (counter sales, 2026-12-13, branch hotel-counter-sales; shown to the owner for approval): hotel_invoices.reservation_id and hotel_payments.reservation_id nullable, hotel_payments.invoice_id (+ index), CHECK a payment belongs to a booking or a sale. No new table; safe to run twice. Runs after 050, after a backup, before deploy.sh.
 - **050_late_arrival.sql** (late check-in, 2026-12-08; shown to the owner for approval): hotel_settings.arrivals_due_until (default '12:00', format CHECK). Only adds. Runs after 049.
 - **049_card_refunds.sql** (G1, branch main-1d, 2026-12-07; shown to the owner for approval): card_refunds (a card or QR part refunded on the machine or by bank; insert-only trigger). Only adds; independent of 045 to 048. Run in order 045, 046, 047, 048, 049 after a backup, before deploy.sh.
 - **047_sulimha_chart.sql** (H2b slice 2: Sulimha's chart, the channel sub-ledger, the chart approval, device settlements, cash counts, chart change requests; approved 2026-12-07; the live hotel_print_log constraint name was confirmed by the owner). Needs 044, 045 and 046 first (it uses 045's trigger function). Branch hotel-h2b: NOT to be merged or run until the owner says so.
@@ -325,6 +326,11 @@
 - **045_hotel_usd_numbers_bundles.sql** (H2b slice 0: USD settlements and commission payments, SD-ST / SD-CP numbers and vouchers, the hotel bundles; approved by the owner 2026-12-06). Branch hotel-h2b: NOT to be merged or run until the owner says so (after LHC's go-live week). Run after a backup, before deploy.sh.
 
 # Known limits
+- **Counter sales (2026-12-13, branch hotel-counter-sales, not merged):**
+  - No stock is kept for souvenirs (no count, no cost of goods); the sale posts income only. Add a small stock list later if Sulimha wants to know what is on the shelf.
+  - Sales post to S4100 (other hotel income) and credit notes to S4900 (named "Room returns", used by every hotel credit note). A separate "Counter sales" account would need a chart change approved by the accountant.
+  - A credit note refunds to one payment of the sale; a sale paid by cash and card that is credited in full needs two credit notes when one part does not cover it.
+  - A counter sale's payment is never voided: a mistake is a credit note (the money goes back) and a new sale.
 - **Hotel extras invoices (2026-12-11, branch hotel-extras-invoices, not merged):**
   - The extra-bed rate on the rate table is stored but never billed; it belongs to the room price (VAT inside, commissionable). An extra bed has no automatic price today. Not changed.
   - Mixed invoices issued before this change (nights and charges on one) stay as they are; commission counts only their night lines.

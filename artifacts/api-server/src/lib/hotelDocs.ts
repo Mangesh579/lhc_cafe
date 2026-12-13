@@ -130,7 +130,8 @@ export function itemRows(lines: any[]) {
 }
 
 // The invoice. pay (optional, from the folio when printed): what was paid on it, what a platform still owes, the balance due.
-export type InvoicePay = { paid: number; owedBy: { payerName: string; owed: number }[]; balance: number; guests?: string | null };
+export type InvoicePay = { paid: number; owedBy: { payerName: string; owed: number }[]; balance: number; guests?: string | null;
+  received?: { label: string; amount: number; reference: string | null }[]; refunded?: number }; // a counter sale (migration 051)
 export async function invoicePdf(inv: any, copyNo: number, printedBy: string, pay?: InvoicePay) {
   const tax = inv.kind === "tax_invoice";
   const nights = inv.arrival && inv.departure ? Math.round((Date.parse(inv.departure) - Date.parse(inv.arrival)) / 86400000) : null;
@@ -142,7 +143,9 @@ export async function invoicePdf(inv: any, copyNo: number, printedBy: string, pa
   const below: [string, string, boolean?][] = [
     ...(credited > 0.005 ? [["Less credit notes", `- ${rs(credited)}`] as [string, string]] : []),
   ];
-  if (pay) below.push(
+  const counter = inv.reservationId == null;
+  if (pay && counter) below.push(...(pay.refunded ? [["Refunded", `- ${rs(pay.refunded)}`] as [string, string]] : []), ["Paid at the sale", rs(pay.paid), true]);
+  else if (pay) below.push(
     ...(pay.paid > 0.005 ? [["Paid", rs(pay.paid)] as [string, string]] : []),
     ...owed.map(o => [`Owed by ${o.payerName}`, rs(o.owed), true] as [string, string, boolean]),
     ...(owed.length && pay.balance < 0.005 ? [] : [["Balance due", rs(Math.max(0, pay.balance)), true] as [string, string, boolean]]));
@@ -150,14 +153,15 @@ export async function invoicePdf(inv: any, copyNo: number, printedBy: string, pa
     ...head({ name: inv.sellerName, address: inv.sellerAddress, pan: inv.sellerPan }, tax ? "TAX INVOICE" : "INVOICE", copyNo, tax, [["No.", inv.invoiceNo], ["Date", bsWithAd(inv.invoiceDate)]]),
     boxes(
       box("Billed to", [["", inv.buyerName], inv.buyerPan && ["PAN", inv.buyerPan], inv.buyerAddress && ["Address", inv.buyerAddress]]),
-      box("Stay", [["Room", inv.room ?? "-"], inv.arrival && ["Arrival", bsWithAd(inv.arrival)], inv.departure && ["Departure", bsWithAd(inv.departure)],
+      counter ? box("Received (counter sale)", [...(pay?.received ?? []).map(p => [p.label, `${rs(p.amount)}${p.reference ? `, ref. ${p.reference}` : ""}`] as [string, string]), ["Date", bsWithAd(inv.invoiceDate)]])
+      : box("Stay", [["Room", inv.room ?? "-"], inv.arrival && ["Arrival", bsWithAd(inv.arrival)], inv.departure && ["Departure", bsWithAd(inv.departure)],
         nights != null && ["Nights", String(nights)], pay?.guests && ["Guests", pay.guests],
         inv.channelName && ["Booked through", `${inv.channelName}${inv.bookingRef ? `, ref. ${inv.bookingRef}` : ""}`]]),
     ),
     items(["*", 34, 78, 84], ["Description", "Qty", "Rate (Rs.)", "Amount (Rs.)"], rows, [1, 2, 3]),
     totalsBox(tax ? [["Taxable amount", Number(inv.net)], ["VAT 13%", Number(inv.vat)]] : [], ["Total", Number(inv.total)], below),
     words(Number(inv.total)),
-    note(tax ? "Prices include VAT 13% (VAT = amount x 13/113), except lines marked otherwise at booking." : "Sulimha Durbar is not VAT-registered on this date: no VAT is charged."),
+    note(!tax ? "Sulimha Durbar is not VAT-registered on this date: no VAT is charged." : counter ? "Line amounts include VAT 13%: the taxable amount and the VAT are shown above. This invoice is also the receipt." : "Prices include VAT 13% (VAT = amount x 13/113), except lines marked otherwise at booking."),
     // D5 (owner): only a booking priced in US dollars (a USD night on the invoice); also hides it on invoices issued before
     ...(inv.usdRate && (inv.lines ?? []).some((l: any) => l.currency === "USD") ? [note(`For information: US$ ${fmt(inv.usdTotal)} at NRB's selling rate of Rs. ${inv.usdRate} per US$ (${inv.usdCarriedFrom ? `rate of ${inv.usdCarriedFrom}, carried to ${inv.invoiceDate}` : inv.usdRateDay}). The amount due is in Nepali rupees.`)] : []),
     ...(inv.creditNotes?.length ? [note(`Credit notes against this invoice: ${inv.creditNotes.map((n: any) => `${n.noteNo} (Rs. ${fmt(n.total)})`).join(", ")}. Open after credit notes: Rs. ${fmt(inv.open ?? inv.total)}.`)] : []),

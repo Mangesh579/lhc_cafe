@@ -11,9 +11,10 @@ import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { nepalDay } from "../lib/ledgerData";
 import { nextVoucherNumber } from "../lib/fiscal";
 import { HotelError, uniqueViolation, resEvent } from "../lib/hotel";
-import { folioOf, issueInvoice, invoiceView, prefetchInvoiceRate, createCreditNote, logPrint, lockRes, sulimha, r2, fmt, PLATFORM_MODES } from "../lib/hotelFolio";
+import { folioOf, issueInvoice, invoiceView, prefetchInvoiceRate, createCreditNote, logPrint, lockRes, sulimha, r2, fmt, PLATFORM_MODES, vatOnDay } from "../lib/hotelFolio";
 import { owedLines, paymentState, refuseVoidOfSettled, recordOwedBy, syncOtaShare } from "../lib/hotelSettle";
 import { invoicePdf, creditNotePdf, receiptPdf, statementPdf, type InvoicePay } from "../lib/hotelDocs";
+import { issueCounterSale, refundCounterSale, counterPayments, counterSales } from "../lib/hotelCounter";
 
 const router = Router();
 const MONEY = ["admin", "supervisor", "reception", "accountant"];   // the folio, charges, deposits, payments, invoices, the first print
@@ -202,6 +203,7 @@ router.post("/hotel/payments/:id/void", authenticate, async (req: AuthRequest, r
     const [p] = await tx.select().from(hotelPaymentsTable).where(eq(hotelPaymentsTable.id, idOf(req.params.id))).for("update");
     if (!p) throw new HotelError(404, "Payment not found.");
     if (p.status !== "active") throw new HotelError(400, "That payment is already void.");
+    if (p.reservationId == null) throw new HotelError(400, "A counter sale's payment is not voided: issue a credit note on the sale (the money goes back with it).");
     await lockRes(tx, p.reservationId);
     await refuseVoidOfSettled(tx, p, today()); // migration 044: a settled platform share is voided with its settlement first
     await tx.update(hotelPaymentsTable).set({ status: "void", voidReason: reason, voidedBy: userOf(req), voidedAt: new Date() }).where(eq(hotelPaymentsTable.id, p.id));
@@ -213,6 +215,11 @@ router.post("/hotel/payments/:id/void", authenticate, async (req: AuthRequest, r
 // What the invoice print shows under its total (owner, 2026-12-07): the booking's payments applied to its open invoices oldest
 // first; of what is covered, the part a platform or payer still owes is "Owed by X"; the rest is "Paid".
 async function invoicePay(tx: any, inv: any): Promise<InvoicePay> {
+  if (inv.reservationId == null) { // a counter sale: paid in full at the sale; the PDF is its receipt
+    const ps = await counterPayments(tx, inv.id);
+    const sum = (k: string) => r2(ps.filter(p => p.kind === k).reduce((t, p) => t + p.amount, 0));
+    return { paid: r2(sum("payment") - sum("refund")), owedBy: [], balance: 0, received: ps.filter(p => p.kind === "payment").map(p => ({ label: p.label, amount: p.amount, reference: p.reference })), refunded: sum("refund") };
+  }
   const f = await folioOf(tx, inv.reservationId, { today: today() });
   const [r] = await tx.select({ adults: hotelReservationsTable.adults, children: hotelReservationsTable.children }).from(hotelReservationsTable).where(eq(hotelReservationsTable.id, inv.reservationId));
   // a payer's owed share is spent once, on the invoices oldest first (the room invoice before the extras), never on each
@@ -237,8 +244,8 @@ router.post("/hotel/reservations/:id/invoice", authenticate, async (req: AuthReq
     const id = await db.transaction(async (tx) => {
       const invId = await issueInvoice(tx, idOf(req.params.id), req.body ?? {}, userOf(req), today());
       const [inv] = await tx.select().from(hotelInvoicesTable).where(eq(hotelInvoicesTable.id, invId));
-      await resEvent(tx, inv.reservationId, "invoiced", { invoiceNo: inv.invoiceNo, total: Number(inv.total) }, userOf(req));
-      await syncOtaShare(tx, inv.reservationId, userOf(req), today()); // the OTA collects: its share of these nights is owed by it
+      await resEvent(tx, inv.reservationId!, "invoiced", { invoiceNo: inv.invoiceNo, total: Number(inv.total) }, userOf(req));
+      await syncOtaShare(tx, inv.reservationId!, userOf(req), today()); // the OTA collects: its share of these nights is owed by it
       return invId;
     });
     return invoiceView(db, id);
@@ -254,6 +261,10 @@ router.post("/hotel/invoices/:id/credit-notes", authenticate, async (req: AuthRe
   await run(res, async () => db.transaction(async (tx) => {
     const note = await createCreditNote(tx, idOf(req.params.id), req.body ?? {}, userOf(req), today());
     const [inv] = await tx.select().from(hotelInvoicesTable).where(eq(hotelInvoicesTable.id, note.invoiceId));
+    if (inv.reservationId == null) { // a counter sale: the credit is refunded at once (G1's rules for Sulimha's machines)
+      const refund = await refundCounterSale(tx, inv.id, note, req.body ?? {}, userOf(req), today());
+      return { ...note, net: Number(note.net), vat: Number(note.vat), total: Number(note.total), refund };
+    }
     await resEvent(tx, inv.reservationId, "credit_note", { noteNo: note.noteNo, invoiceNo: inv.invoiceNo, total: Number(note.total), reason: note.reason }, userOf(req));
     await syncOtaShare(tx, inv.reservationId, userOf(req), today(), true); // a credited night lowers the OTA's share
     return { ...note, net: Number(note.net), vat: Number(note.vat), total: Number(note.total) };
@@ -299,7 +310,7 @@ router.post("/hotel/payments/:id/print", authenticate, async (req: AuthRequest, 
     return db.transaction(async (tx) => {
       const [p] = await tx.select().from(hotelPaymentsTable).where(eq(hotelPaymentsTable.id, id)).for("update");
       if (!p) throw new HotelError(404, "Payment not found.");
-      if (!p.receiptNo) throw new HotelError(400, "Only a deposit or a payment received by Sulimha has a receipt.");
+      if (!p.receiptNo || p.reservationId == null) throw new HotelError(400, "Only a deposit or a payment received by Sulimha has a receipt (a counter sale's invoice is its receipt).");
       const copyNo = await logPrint(tx, "receipt", id, roleOf(req), userOf(req), clean(req.body?.reason, 300));
       const f = await folioOf(tx, p.reservationId);
       return { pdf: await receiptPdf(p, await sulimha(tx), f.guestName ?? "Guest", f.room, copyNo, userOf(req)), name: p.receiptNo! };
@@ -318,6 +329,28 @@ router.post("/hotel/reservations/:id/statement", authenticate, async (req: AuthR
       return { pdf: await statementPdf(f, await sulimha(tx), 0, userOf(req)), name: `Statement-${id}` };
     });
   });
+});
+
+// ── counter sales (owner, 2026-12-11; migration 051): an invoice without a booking, paid in full at the sale. Reception
+// sells (and the admin); the accountant views. Credit notes and prints use the invoice routes above. ──
+router.get("/hotel/counter-sales", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const day = (v: unknown, d: string) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : d);
+  const to = day(req.query.to, today()), from = day(req.query.from, to);
+  await run(res, async () => ({ from, to, vatOn: vatOnDay(await sulimha(db), today()), sales: await counterSales(db, from, to) }));
+});
+router.get("/hotel/counter-sales/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  await run(res, async () => {
+    const view = await invoiceView(db, idOf(req.params.id));
+    if (view.reservationId != null) throw new HotelError(404, "That invoice is not a counter sale.");
+    return { ...view, payments: await counterPayments(db, view.id) };
+  });
+});
+router.post("/hotel/counter-sales", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, ["admin", "reception"], "Only reception (or the admin) records a counter sale.")) return;
+  await run(res, async () => {
+    const id = await db.transaction(async (tx) => issueCounterSale(tx, req.body ?? {}, userOf(req), today()));
+    return { ...(await invoiceView(db, id)), payments: await counterPayments(db, id) };
+  }, 201);
 });
 
 // ── the charge list (admin) ──
