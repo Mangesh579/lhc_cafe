@@ -3920,3 +3920,6 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - Tests: hotelCounter.test.ts (new: 051 twice and its check, VAT off, on top, inside, a company with a PAN, a mixed cash + card sale, PDF and receipt rules, QR credit note by bank after the machine is refused, part credit in cash, registers, postings and checks on three days, 16 LHC views and LHC's row counts identical); pageAccess (who sells, who views).
 - Migration 051_hotel_counter_sales.sql (not run anywhere).
 - Merge follow-up (browser check on a test copy): the list's window is counted back from the server's today (?days=1/7/31/92) instead of the browser's clock (a sale hid when the PC's date was off); the price box is wider on phones.
+
+## 2026-12-13 (bz): 051 recorded as run
+- 051_hotel_counter_sales.sql run on the server by the owner (after a backup); checks passed; deploy.sh passed (main 2b85d33). HANDOFF moved it to "Applied on the server". Docs only.
