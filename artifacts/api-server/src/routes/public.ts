@@ -12,6 +12,7 @@ import { itemCostFields } from "../lib/costing";
 import { loyaltyCustomersTable as qrCustomersTable } from "@workspace/db";
 import { promoteGuest, loyaltyRewards } from "./loyalty";
 import { RS_PER_POINT } from "../lib/receivableRules";
+import { eventRewards, eventRules } from "./events";
 import { takeForSale, splitUse } from "../lib/stockMoves";
 import { expandRecipeLines } from "../lib/ingredientUsage";
 import { Resend } from "resend";
@@ -730,6 +731,11 @@ router.post("/loyalty/register", requireCafeWifi, publicOrderRateLimiter, async 
 // GET /api/public/loyalty/rewards: the active reward levels for the QR page (no customer data)
 router.get("/loyalty/rewards", requireCafeWifi, publicOrderRateLimiter, async (_req, res): Promise<void> => {
   res.json((await loyaltyRewards(true)).map(r => ({ level: r.level, name: r.name, pointsRequired: r.pointsRequired, reward: r.reward, repeatReward: r.repeatReward, resetsCycle: r.resetsCycle })));
+});
+
+// GET /api/public/events: the active Events rewards and the rules for the QR page (owner, 2026-12-13; nothing hard-coded)
+router.get("/events", requireCafeWifi, publicOrderRateLimiter, async (_req, res): Promise<void> => {
+  res.json({ rules: await eventRules(), rewards: (await eventRewards(true)).map(r => ({ kind: r.kind, threshold: r.threshold, name: r.name, drinkMaxPrice: r.drinkMaxPrice })) });
 });
 
 // GET /api/public/loyalty/points-rule: how points are earned, so the QR page never repeats the number (owner, 2026-12-13)

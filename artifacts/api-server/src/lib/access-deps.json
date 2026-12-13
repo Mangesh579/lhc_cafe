@@ -81,6 +81,43 @@
    ]
   }
  ],
+ "events": [
+  {
+   "page": "/events",
+   "needs": [
+    "pos"
+   ],
+   "level": "edit",
+   "routes": [
+    "POST /orders"
+   ]
+  },
+  {
+   "page": "/events",
+   "needs": [
+    "pos",
+    "menu",
+    "inventory",
+    "order_log"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /menu-categories",
+    "GET /menu-items"
+   ]
+  },
+  {
+   "page": "/events",
+   "needs": [
+    "pos",
+    "order_log"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /orders"
+   ]
+  }
+ ],
  "hotel_books": [
   {
    "page": "/hotel",

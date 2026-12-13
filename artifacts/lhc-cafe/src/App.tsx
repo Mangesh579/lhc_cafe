@@ -35,6 +35,7 @@ import PurchaseBill from "@/pages/purchase-bill";
 import AccountConversion from "@/pages/account-conversion";
 import Tables from "@/pages/tables";
 import Loyalty from "@/pages/loyalty";
+import Events from "@/pages/events";
 import Settings from "@/pages/settings";
 
 import Users from "@/pages/users";
@@ -142,6 +143,7 @@ function Router() {
         <Route path="/purchases/new" component={PurchaseBill} />
         <Route path="/tables" component={Tables} />
         <Route path="/loyalty" component={Loyalty} />
+        <Route path="/events" component={Events} />
         <Route path="/users" component={Users} />
         <Route path="/settings" component={Settings} />
         <Route path="/staff" component={Staff} />

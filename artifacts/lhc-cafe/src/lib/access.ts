@@ -16,6 +16,7 @@ export const PAGE_GATE: Record<string, Gate> = {
   "/inventory": { areas: ["inventory"] },
   "/tables": { areas: ["tables"] },
   "/loyalty": { areas: ["loyalty"] },
+  "/events": { areas: ["events"] },
   "/users": { roles: ["admin"] },
   "/expenses": { areas: ["expenses"] },
   "/cash-drawer": { areas: ["cash_drawer"] },

@@ -44,6 +44,7 @@ export const AREAS: AreaDef[] = [
   { key: "suppliers", label: "Suppliers and ingredient links", group: "Stock & menu", levels: ["view", "edit"], view: [AC, S, HC, HB], edit: [AC] },
   { key: "purchases", label: "Purchase bills, supplier payments, debit notes", group: "Stock & menu", levels: ["view", "edit"], view: [AC], edit: [AC] },
   { key: "loyalty", label: "Loyalty customers", group: "People & school", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB] },
+  { key: "events", label: "Events rewards (social posts)", group: "People & school", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB], hint: "Verify a guest's post and give the reward on a bill. Editing the rewards and rules and voiding a claim stay the admin's." },
   { key: "customer_records", label: "Archive, promote or delete customers", group: "People & school", levels: ["edit"], view: [], edit: [S] },
   { key: "school", label: "School: students and enrolments", group: "People & school", levels: ["view", "edit"], view: [AC, S, HB], edit: [S, HB] },
   { key: "school_setup", label: "School: courses and batches", group: "People & school", levels: ["edit"], view: [], edit: [HB] },
@@ -188,6 +189,10 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "POST /loyalty/customers/:id/points": "fixed",
   // migration 041: the reward levels; seen with Loyalty or POS (redeeming at the till), edited by the admin only
   "GET /loyalty/rewards": v("loyalty", "pos"), "POST /loyalty/rewards": "fixed", "PATCH /loyalty/rewards/:id": "fixed",
+  // Events rewards (migration 052): verify and give with the Events area; the admin edits the rewards and the rules and voids
+  "GET /events/rewards": v("events"), "POST /events/rewards": "fixed", "PATCH /events/rewards/:id": "fixed", "PUT /events/rules": "fixed",
+  "GET /events/guests": v("events"), "POST /events/proofs": e("events"), "POST /events/claims/check": v("events"), "POST /events/claims": e("events"), "GET /events/claims": v("events"),
+  "GET /events/claims/:id/proof": v("events"), "POST /events/claims/:id/give": e("events"), "POST /events/claims/:id/void": "fixed",
   "GET /school/courses": v("school"), "GET /school/batches": v("school"), "GET /school/enrolments": v("school"), "GET /school/enrolments/:id": v("school"), "GET /school/credit-notes": v("school"), "GET /school/refunds": v("school"),
   "POST /school/enrolments": e("school"),
   "POST /school/courses": e("school_setup"), "PATCH /school/courses/:id": e("school_setup"), "POST /school/batches": e("school_setup"), "PATCH /school/batches/:id": e("school_setup"), "POST /school/enrolments/:id/complete": e("school_setup"),
