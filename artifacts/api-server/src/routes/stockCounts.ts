@@ -38,10 +38,12 @@ function readFilter(q: any): LogFilter {
   if (department && !["kitchen", "drink"].includes(department)) throw new CountError("Choose the department: Kitchen or Drink.");
   const orderId = q.orderId ? Number(String(q.orderId).trim().replace(/^#/, "")) : undefined;
   if (orderId !== undefined && !(Number.isInteger(orderId) && orderId > 0)) throw new CountError("Enter the order number as digits, e.g. 123 or #123.");
+  const menuItemId = q.menuItemId ? Number(q.menuItemId) : undefined;
+  if (menuItemId !== undefined && !(Number.isInteger(menuItemId) && menuItemId > 0)) throw new CountError("Choose the menu item from the list.");
   const types = q.types ? String(q.types).split(",").map(s => s.trim()).filter(t => (MOVEMENT_TYPES as readonly string[]).includes(t)) : undefined;
   return { from, to, itemId: q.itemId ? Number(q.itemId) : undefined, department, category: q.category ? String(q.category) : undefined,
     types, user: String(q.user ?? "").trim().slice(0, 60) || undefined, orderId,
-    manualOnly: q.manual === "1" || q.manual === "true", outsideOnly: q.outside === "1" || q.outside === "true" };
+    manualOnly: q.manual === "1" || q.manual === "true", outsideOnly: q.outside === "1" || q.outside === "true", menuItemId };
 }
 
 router.get("/inventory/stock-log", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {

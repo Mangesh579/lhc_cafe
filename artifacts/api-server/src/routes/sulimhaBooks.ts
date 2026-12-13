@@ -13,6 +13,7 @@ import { SULIMHA } from "../lib/books";
 import { bookState, listDays, reviewDay, postDay, checksAt, fillOpening, openingDraft, addOpeningLine, removeOpeningLine, confirmOpening, sulimhaTrialBalance, sulimhaStatements, MONEY_ACCOUNT } from "../lib/sulimhaBooks";
 import { chartList, addAccount, editAccount, deleteAccount, requestChange, decideChange, approveChart, type AuditRow } from "../lib/sulimhaChart";
 import { audit } from "../lib/audit";
+import { reopenOpening } from "../lib/openingReopen";
 import { unmirrorable, postLinkedJournal } from "../lib/sulimhaMirror";
 // a chart change: the transaction first, then its audit rows (written only when the change committed)
 async function audited<T>(fn: (tx: any, log: AuditRow[]) => Promise<T>): Promise<T> {
@@ -115,6 +116,15 @@ router.get("/hotel/books/opening", authenticate, async (_req: AuthRequest, res: 
 router.post("/hotel/books/opening/fill", authenticate, async (req: AuthRequest, res: Response): Promise<void> => { await run(res, () => db.transaction(tx => fillOpening(tx, userOf(req)))); });
 router.post("/hotel/books/opening/lines", authenticate, async (req: AuthRequest, res: Response): Promise<void> => { await run(res, () => db.transaction(tx => addOpeningLine(tx, req.body ?? {}, userOf(req))), 201); });
 router.delete("/hotel/books/opening/lines/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => { await run(res, () => db.transaction(tx => removeOpeningLine(tx, Number(req.params.id), userOf(req)))); });
+// Owner, 2026-12-13: the admin reopens Sulimha's confirmed opening to correct it (reverse now, confirm again to repost)
+router.post("/hotel/books/opening/reopen", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!["admin"].includes(String(req.user?.role ?? ""))) { res.status(403).json({ error: "Only the admin reopens Sulimha's confirmed opening balances." }); return; }
+  await run(res, async () => {
+    const r = await db.transaction(tx => reopenOpening(tx, SULIMHA, req.body?.reason, req.user?.username ?? "user"));
+    await audit({ username: req.user?.username ?? "user", action: "sulimha opening reopened", ref: "opening#sulimha", detail: JSON.stringify(r), ip: req.ip ?? null });
+    return { ...r, ...(await openingDraft(db)) };
+  });
+});
 router.post("/hotel/books/opening/confirm", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!["admin", "accountant"].includes(roleOf(req))) { res.status(403).json({ error: "The admin or the accountant confirms the opening balances." }); return; }
   await run(res, () => db.transaction(tx => confirmOpening(tx, userOf(req))));

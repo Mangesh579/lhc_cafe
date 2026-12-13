@@ -394,6 +394,8 @@ function OpeningTab({ postable, isAdmin, onChanged }: { postable: any[]; isAdmin
 
 ` : ""}Confirm the opening balances? One opening entry is posted on the start date and the lines become read-only.`)) act(() => apiJson("/gl/opening/confirm", "POST"), "Opening balances confirmed"); }}>Confirm (owner)</Button>}
         </div>}
+        {/* owner, 2026-12-13: after confirmation the admin corrects by reverse-and-repost (refused once the start day is locked) */}
+        {!draft && isAdmin && <Button size="sm" variant="outline" onClick={() => { const reason = window.prompt("Reopen the confirmed opening balances to correct them? The opening entry is reversed now; confirm again to post the corrected figures. Reason:"); if (reason?.trim()) act(() => apiJson("/gl/opening/reopen", "POST", { reason }), "Opening balances reopened (draft)"); }}>Reopen to correct (admin)</Button>}
       </div>
       {draft && d.lateFill && <p role="alert" className="text-sm rounded-md border border-red-300 bg-red-50 px-3 py-2 text-red-800">{d.lateFill}</p>}
       {draft && <p className="text-xs text-muted-foreground">Fill from the app takes cash (the last drawer count), each customer's and supplier's balance, and stock x cost per unit, as they are now; fill again on the start date. Type the bank balances, equipment and anything else. 3050 Opening balance equity balances the entry.</p>}

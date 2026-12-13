@@ -2,7 +2,7 @@ import { Router } from "express";
 import { checkOrderItems } from "../lib/orderItems";
 import { db, orderPaymentsTable, ordersTable, orderItemsTable, menuItemsTable, inventoryItemsTable, inventoryLogsTable, recipesTable, loyaltyCustomersTable, cafeTablesTable, tableSessionsTable, loyaltyRedemptionsTable, orderCorrectionsTable, billPrintLogsTable, invoiceSequencesTable, wasteLogsTable, orderKotCancellationsTable, roomStaysTable, creditNotesTable } from "@workspace/db";
 import { eq, and, gte, lte, desc, sql, inArray, notInArray, isNull } from "drizzle-orm";
-import { authenticate, requireAdmin } from "../middlewares/auth";
+import { authenticate, requireAdmin, requireAdminOrSupervisor } from "../middlewares/auth";
 import { applyPrepWaste } from "../lib/prepWaste";
 import { claimOrderRequest, completeOrderRequest, releaseOrderRequest } from "../lib/idempotency";
 import { itemCostFields } from "../lib/costing";
@@ -20,6 +20,7 @@ import { breakfastBill, breakfastCost, allocateTotal, stayText, breakfastWarning
 import { stayInfoByOrder } from "../lib/stayInfo";
 import { ledgerSettings } from "../lib/ledger";
 import { lockGuard, orderDay, PAID_ORDER_ALT } from "../lib/periodLock";
+import { possibleDuplicates, closedDays } from "../lib/orderLogFlags";
 import { cashLeftToRefund, refundFromOf, drawerOpenError, recordRefund } from "../lib/cashRefund";
 import { cardLeftToRefund, cardMethodOf, planCardRefunds, recordCardRefunds } from "../lib/cardRefund";
 import { CANCEL_REASON } from "../lib/reports/vatReturn";
@@ -189,6 +190,7 @@ router.get("/orders", authenticate, async (req, res): Promise<void> => {
       tableId: ordersTable.tableId,
       tableNumber: cafeTablesTable.tableNumber,
       tableName: cafeTablesTable.name,
+      tableIsRoom: cafeTablesTable.isRoom,
       totalAmount: ordersTable.totalAmount,
       paymentMethod: ordersTable.paymentMethod,
       paymentStatus: ordersTable.paymentStatus,
@@ -269,6 +271,10 @@ router.get("/orders", authenticate, async (req, res): Promise<void> => {
       return { ...order, ...payInfo.get(order.id), items: order.isNc ? items.map((i: any) => ({ ...i, ncCost: i.unitCost != null ? Math.round(parseFloat(String(i.unitCost)) * i.quantity * 100) / 100 : null, ncCostComplete: !!i.costComplete })) : items, corrections, kotCancellations };
     });
 
+  // owner, 2026-12-13 (Order log): a possible duplicate of another order of the list, and whether the bill's day is closed to a cancel
+  const dupOf = possibleDuplicates(ordersWithItems as any[]);
+  const closed = await closedDays(ordersWithItems.filter(o => o.paymentStatus === "paid").map(o => orderDay(o as any)));
+  for (const o of ordersWithItems as any[]) { o.possibleDuplicateOf = dupOf.get(o.id) ?? null; o.dayClosed = o.paymentStatus === "paid" && closed.has(orderDay(o)); o.billToday = orderDay(o) === nepalDay(new Date()); }
   const viewerRole = (req as any).user?.role;
   if (viewerRole === "admin" || viewerRole === "accountant") await attachOperatingCosts(ordersWithItems as any[]);
   res.json(ordersWithItems);
@@ -707,7 +713,7 @@ router.patch("/orders/:id/discount", authenticate, async (req, res): Promise<voi
   res.json(result);
 });
 
-router.patch("/orders/:id/cancel", authenticate, requireAdmin, async (req: any, res): Promise<void> => {
+router.patch("/orders/:id/cancel", authenticate, requireAdminOrSupervisor, async (req: any, res): Promise<void> => {
   const id = parseId(req.params.id);
 
   // If this order was already paid, cancelling it is effectively a full
@@ -716,7 +722,17 @@ router.patch("/orders/:id/cancel", authenticate, requireAdmin, async (req: any, 
   // original order row itself.
   const [orderBeforeCancel] = await db.select().from(ordersTable).where(eq(ordersTable.id, id));
   if (!orderBeforeCancel) { res.status(404).json({ error: "Order not found" }); return; }
-  if (orderBeforeCancel.paymentStatus === "paid" && !(await lockGuard(res, orderDay(orderBeforeCancel), "This bill", { alt: PAID_ORDER_ALT }))) return;
+  // Owner, 2026-12-13: a supervisor cancels only a paid bill of today's business day; an open order stays the admin's. The
+  // Order log offers no "Cancel bill" on a posted or locked day (dayClosed); here a locked day is refused as before, and the
+  // admin may still cancel on a posted day inside its open window or after a reopen (the posting reverses it on the day)
+  if (req.user?.role === "supervisor") {
+    if (orderBeforeCancel.paymentStatus !== "paid") { res.status(403).json({ error: "Only the admin cancels an open order." }); return; }
+    if (orderDay(orderBeforeCancel) !== nepalDay(new Date())) { res.status(403).json({ error: "A supervisor cancels only bills of today's business day. Ask the admin." }); return; }
+  }
+  if (orderBeforeCancel.paymentStatus === "paid") {
+    const day = orderDay(orderBeforeCancel);
+    if (!(await lockGuard(res, day, "This bill", { alt: PAID_ORDER_ALT }))) return;
+  }
   if (orderBeforeCancel.paymentStatus === "cancelled") { res.status(400).json({ error: "This order is already cancelled." }); return; }
   if (orderBeforeCancel.paymentStatus === "converted") { res.status(400).json({ error: CONVERTED_MSG }); return; }
   // Owner, 2026-12-10: a paid bill says why it is cancelled (a duplicate, the wrong table…); kept on the correction, the refund and the audit log

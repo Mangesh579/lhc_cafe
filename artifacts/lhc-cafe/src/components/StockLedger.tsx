@@ -46,13 +46,19 @@ export function StockByDate() {
   const { toast } = useToast();
   const items = useItems();
   const [f, setF] = useState<any>({ from: nepalToday(), to: "", itemId: "", department: "", category: "", types: [] as string[], user: "", orderId: "", manual: false, outside: false });
+  // owner, 2026-12-13: a menu item (typed and picked from the list): the stock its sales took, with totals per ingredient
+  const [menu, setMenu] = useState<{ id: number; name: string }[]>([]);
+  const [menuText, setMenuText] = useState("");
+  useEffect(() => { call("/menu-items").then((xs: any) => setMenu((Array.isArray(xs) ? xs : []).map((m: any) => ({ id: m.id, name: m.name })).sort((a: any, b: any) => a.name.localeCompare(b.name)))).catch(() => setMenu([])); }, []);
+  // worked out when the list is asked for, so a name typed before the menu list arrived still counts
+  const menuPicked = menu.find(x => x.name.toLowerCase() === menuText.trim().toLowerCase());
   const [d, setD] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const cats = useMemo(() => [...new Set(items.filter(i => !f.department || i.department === f.department).map(i => i.category).filter(Boolean))].sort(), [items, f.department]);
-  const qs = () => new URLSearchParams(Object.entries({ ...f, types: f.types.join(","), manual: f.manual ? "1" : "", outside: f.outside ? "1" : "" }).filter(([, v]) => v !== "" && v != null) as any).toString();
+  const qs = () => new URLSearchParams(Object.entries({ ...f, types: f.types.join(","), manual: f.manual ? "1" : "", outside: f.outside ? "1" : "", menuItemId: menuPicked ? String(menuPicked.id) : "" }).filter(([, v]) => v !== "" && v != null) as any).toString();
   const load = async () => {
     setBusy(true);
-    try { setD(await call(`/inventory/stock-log?${qs()}`)); } catch (e: any) { toast({ title: "Could not load", description: e.error, variant: "destructive" }); } finally { setBusy(false); }
+    try { setD({ ...(await call(`/inventory/stock-log?${qs()}`)), menuItemName: menuPicked?.name ?? null }); } catch (e: any) { toast({ title: "Could not load", description: e.error, variant: "destructive" }); } finally { setBusy(false); }
   };
   useEffect(() => { load(); }, []);
   const excel = async () => {
@@ -74,6 +80,9 @@ export function StockByDate() {
           <div className="space-y-1"><Label htmlFor="sd-cat">Category</Label><select id="sd-cat" className={`${SELECT} w-full`} value={f.category} onChange={e => setF({ ...f, category: e.target.value })}><option value="">All</option>{cats.map(c => <option key={c} value={c}>{c}</option>)}</select></div>
         </div>
         <div className="space-y-1"><Label htmlFor="sd-user">Staff member</Label><Input id="sd-user" value={f.user} onChange={e => setF({ ...f, user: e.target.value })} placeholder="username" /></div>
+        <div className="space-y-1"><Label htmlFor="sd-menu">Menu item</Label><Input id="sd-menu" list="sd-menu-list" value={menuText} onChange={e => setMenuText(e.target.value)} placeholder="Type to search, e.g. Latte" />
+          <datalist id="sd-menu-list">{menu.map(m => <option key={m.id} value={m.name} />)}</datalist>
+          {menuText && menu.length > 0 && !menuPicked && <p className="text-xs text-amber-700">Pick a menu item from the list.</p>}</div>
         <div className="space-y-1"><Label htmlFor="sd-order">Order number</Label><Input id="sd-order" value={f.orderId} onChange={e => setF({ ...f, orderId: e.target.value })} placeholder="#123" /></div>
         <div className="sm:col-span-2 space-y-1"><span className="text-xs font-medium">Type</span><div className="flex flex-wrap gap-1">{TYPES.map(([k, l]) =>
           <button key={k} type="button" aria-pressed={f.types.includes(k)} onClick={() => tog(k)} className={`rounded-full border px-2.5 py-1 text-xs ${f.types.includes(k) ? "bg-primary text-primary-foreground border-primary" : "bg-background"}`}>{l}</button>)}</div></div>
@@ -88,13 +97,19 @@ export function StockByDate() {
         {Math.abs(it.unexplained) > 0.0005 && <span className="text-red-700 font-medium">Unexplained {signed(it.unexplained)} (see the red rows)</span>}
         {!d.rows.length && <span className="text-muted-foreground">No movement: the last closing carries forward.</span>}
       </CardContent></Card>}
+      {d?.byIngredient && <Card className="border-primary/40"><CardContent className="p-0 overflow-x-auto">
+        <p className="px-3 pt-3 text-sm font-medium">What selling {d.menuItemName ?? "this item"} took, {d.from}{d.to !== d.from ? ` to ${d.to}` : ""}</p>
+        <table className="w-full text-sm"><thead className="text-xs text-muted-foreground text-right"><tr><th className="px-3 py-2 text-left">Ingredient</th><th className="px-2 py-2">Out</th><th className="px-2 py-2">Put back (cancelled)</th><th className="px-2 py-2">Net used</th><th className="px-3 py-2">Orders</th></tr></thead>
+          <tbody className="divide-y">{d.byIngredient.map((r: any) => <tr key={r.inventoryItemId} className="text-right tabular-nums"><td className="px-3 py-1.5 text-left">{r.ingredientName}</td><td className="px-2 py-1.5">{fmt(r.out, r.unit)}</td><td className="px-2 py-1.5">{r.back ? fmt(r.back, r.unit) : "—"}</td><td className="px-2 py-1.5 font-medium">{fmt(r.net, r.unit)}</td><td className="px-3 py-1.5">{r.orders}</td></tr>)}
+            {!d.byIngredient.length && <tr><td colSpan={5} className="px-3 py-3 text-left text-muted-foreground">No sale of this item in this view.</td></tr>}</tbody></table>
+      </CardContent></Card>}
       {d?.truncated && <p className="text-sm text-amber-800 dark:text-amber-300">Only the first {d.rows.length.toLocaleString("en-IN")} rows are shown. Choose fewer days or a filter to see the rest.</p>}
       {d && d.chainBreaks > 0 && <p className="text-sm text-red-700">{d.chainBreaks} row{d.chainBreaks === 1 ? "" : "s"} where the stock before is not the previous row's stock after (a chain break).</p>}
       {d && <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[720px]">
         <thead className="bg-muted/40 text-xs text-muted-foreground text-left"><tr><th className="px-3 py-2">Day, time</th><th className="px-2 py-2">Ingredient</th><th className="px-2 py-2">Type</th><th className="px-2 py-2 text-right">Change</th><th className="px-2 py-2 text-right">Before → after</th><th className="px-3 py-2">Reason</th></tr></thead>
         <tbody className="divide-y">{d.rows.map((r: any) => <tr key={r.id} className={r.chainBreak ? "bg-red-50 dark:bg-red-950/30" : ""}>
           <td className="px-3 py-1.5 whitespace-nowrap">{r.day} {new Date(r.createdAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit" })}</td>
-          <td className="px-2 py-1.5">{r.ingredientName}</td><td className="px-2 py-1.5">{r.typeLabel}</td>
+          <td className="px-2 py-1.5">{r.ingredientName}</td><td className="px-2 py-1.5">{r.typeLabel}{r.orderId ? <span className="text-xs text-muted-foreground"> · order #{r.orderId}</span> : null}</td>
           <td className={`px-2 py-1.5 text-right tabular-nums ${r.changeAmount < 0 ? "text-red-700" : "text-green-700"}`}>{signed(r.changeAmount)}</td>
           <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap">{fmt(r.stockBefore)} → {fmt(r.stockAfter)} {r.unit}</td>
           <td className="px-3 py-1.5">{r.reason}{r.changedBy ? <span className="text-xs text-muted-foreground"> · {r.changedBy}</span> : null}{r.chainBreak && <span className="block text-xs text-red-700">Chain break: {r.chainBreak}</span>}</td>

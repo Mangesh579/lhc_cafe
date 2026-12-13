@@ -5,6 +5,7 @@ import type { Response } from "express";
 import { db, accountsTable, expenseAccountMapTable, expensesTable, journalEntriesTable, journalLinesTable, ledgerSettingsTable, loyaltyCustomersTable, suppliersTable, menuCategoriesTable, taxRatesTable, tdsTypesTable } from "@workspace/db";
 import { validateTaxRate, validateTdsType } from "../lib/taxes";
 import { audit } from "../lib/audit";
+import { reopenOpening } from "../lib/openingReopen";
 
 // 5e: what must be true before VAT is switched on (shown as a checklist; all must pass)
 export const VAT_ON_WORDS = "SWITCH ON VAT", VAT_OFF_WORDS = "SWITCH OFF VAT";
@@ -361,6 +362,16 @@ router.delete("/gl/opening/lines/:id", authenticate, async (req: AuthRequest, re
 router.post("/gl/opening/confirm", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, ["admin"], "Only the admin (the owner) confirms the opening balances.")) return;
   await run(res, async () => { const e = await db.transaction(tx => confirmOpening(tx, userOf(req))); return { entry: e, ...(await openingDraft(db)) }; });
+});
+
+// Owner, 2026-12-13: the admin reopens confirmed opening balances to correct them (reverse now, confirm again to repost)
+router.post("/gl/opening/reopen", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!can(req, res, ["admin"], "Only the admin reopens confirmed opening balances.")) return;
+  await run(res, async () => {
+    const r = await db.transaction(tx => reopenOpening(tx, LHC, req.body?.reason, userOf(req)));
+    await audit({ username: userOf(req), action: "opening balances reopened", ref: `opening#lhc`, detail: JSON.stringify(r), ip: req.ip ?? null });
+    return { ...r, ...(await openingDraft(db)) };
+  });
 });
 
 // ── VAT status for the payment screen (every signed-in role): VAT bills are refused while VAT is off ──

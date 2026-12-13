@@ -37,7 +37,7 @@ export function holdReason(system: number, diff: number, value: number | null): 
 }
 
 // ── the Stock Log for a range ──
-export type LogFilter = { itemId?: number; from: string; to: string; department?: string; category?: string; types?: string[]; user?: string; orderId?: number; manualOnly?: boolean; outsideOnly?: boolean };
+export type LogFilter = { itemId?: number; from: string; to: string; department?: string; category?: string; types?: string[]; user?: string; orderId?: number; manualOnly?: boolean; outsideOnly?: boolean; menuItemId?: number };
 
 // Every log row of the ingredients concerned, in write order (id), with its Nepal day
 async function chainRows(ex: any, itemIds: number[] | null, upTo: string) {
@@ -102,6 +102,8 @@ export async function stockLog(ex: any, f: LogFilter, opts: { limit?: number } =
   if (f.orderId) conds.push(eq(inventoryLogsTable.orderId, f.orderId));
   if (f.manualOnly) conds.push(inArray(inventoryLogsTable.movementType, ["adjustment", "count"]));
   if (f.outsideOnly) conds.push(sql`EXISTS (SELECT 1 FROM stock_counts c WHERE c.id = ${inventoryLogsTable.countId} AND c.outside)`);
+  // owner, 2026-12-13: the movements caused by selling one menu item (its sales, sub-recipe components and reversals)
+  if (f.menuItemId) conds.push(eq(inventoryLogsTable.menuItemId, f.menuItemId), inArray(inventoryLogsTable.movementType, ["sale", "recipe_component", "sale_reversal"]));
   const rows = await ex.select({ id: inventoryLogsTable.id, inventoryItemId: inventoryLogsTable.inventoryItemId, ingredientName: inventoryItemsTable.name, unit: inventoryItemsTable.unit,
     department: inventoryItemsTable.department, category: inventoryItemsTable.category, changeAmount: inventoryLogsTable.changeAmount, stockBefore: inventoryLogsTable.stockBefore,
     stockAfter: inventoryLogsTable.stockAfter, reason: inventoryLogsTable.reason, movementType: inventoryLogsTable.movementType, orderId: inventoryLogsTable.orderId,
@@ -115,7 +117,15 @@ export async function stockLog(ex: any, f: LogFilter, opts: { limit?: number } =
   const breaks = chainBreaks(ids.length ? await chainRows(ex, ids, "9999-12-31") : []);
   const out = rows.map((r: any) => ({ ...r, changeAmount: num(r.changeAmount), stockBefore: num(r.stockBefore), stockAfter: num(r.stockAfter), typeLabel: TYPE_LABEL[r.movementType as MovementType] ?? r.movementType, chainBreak: breaks.get(r.id) ?? null }));
   const one = f.itemId ? (await summary(ex, { from: f.from, to: f.to, itemId: f.itemId }))[0] ?? null : null;
-  return { from: f.from, to: f.to, rows: out, item: one, chainBreaks: out.filter((r: any) => r.chainBreak).length, truncated };
+  // per ingredient over the whole period (not cut by the page): what the item's sales took out and what reversals put back
+  const byIngredient = !f.menuItemId ? null : (await ex.select({ inventoryItemId: inventoryLogsTable.inventoryItemId, ingredientName: inventoryItemsTable.name, unit: inventoryItemsTable.unit,
+      out: sql<string>`COALESCE(SUM(CASE WHEN ${inventoryLogsTable.changeAmount} < 0 THEN -${inventoryLogsTable.changeAmount} ELSE 0 END), 0)`,
+      back: sql<string>`COALESCE(SUM(CASE WHEN ${inventoryLogsTable.changeAmount} > 0 THEN ${inventoryLogsTable.changeAmount} ELSE 0 END), 0)`,
+      orders: sql<number>`COUNT(DISTINCT ${inventoryLogsTable.orderId})::int` })
+    .from(inventoryLogsTable).leftJoin(inventoryItemsTable, eq(inventoryItemsTable.id, inventoryLogsTable.inventoryItemId))
+    .where(and(...conds)).groupBy(inventoryLogsTable.inventoryItemId, inventoryItemsTable.name, inventoryItemsTable.unit).orderBy(asc(inventoryItemsTable.name)))
+    .map((r: any) => ({ ...r, out: num(r.out), back: num(r.back), net: num(r.out) - num(r.back) }));
+  return { from: f.from, to: f.to, rows: out, item: one, chainBreaks: out.filter((r: any) => r.chainBreak).length, truncated, byIngredient };
 }
 
 // ── counts: what the dashboard shows ──
