@@ -163,6 +163,22 @@ export async function draftsFor(ex: Ex, day: string): Promise<{ drafts: Draft[];
       lines: [dr("S4900", num(n.net)), dr("S2200", num(n.vat)), cr("S1300", num(n.total), { customerId: n.customer_id })] });
   }
 
+  // counter sales (owner, 2026-12-11; migration 051): no booking, paid in full at the sale, so one entry straight to the money
+  // (cash box, card machine or QR) against other hotel income (S4100) and VAT (S2200); its credit note refunds at once
+  for (const i of await rows(ex, sql`SELECT i.* FROM hotel_invoices i WHERE i.reservation_id IS NULL AND i.invoice_date = ${day} ORDER BY i.id`)) {
+    const ps = await rows(ex, sql`SELECT mode, bank, amount FROM hotel_payments WHERE invoice_id = ${i.id} AND kind = 'payment' AND status = 'active' ORDER BY id`);
+    post({ voucherType: "SSJ", narration: `Counter sale ${i.invoice_no} (${i.buyer_name})`, sourceType: "hotel_invoice", sourceId: i.id, sourceRef: i.invoice_no,
+      lines: [...ps.map(p => dr(moneyOf(p.mode, p.bank), num(p.amount))), cr("S4100", num(i.net)), cr("S2200", num(i.vat))] });
+  }
+  for (const n of await rows(ex, sql`SELECT n.*, i.invoice_no, p.mode, p.bank FROM hotel_credit_notes n JOIN hotel_invoices i ON i.id = n.invoice_id
+      LEFT JOIN hotel_payments p ON p.invoice_id = n.invoice_id AND p.kind = 'refund' AND p.reference = n.note_no
+      WHERE i.reservation_id IS NULL AND n.note_date = ${day} ORDER BY n.id`)) {
+    const acct = n.mode ? moneyOf(n.mode, n.bank) : undefined;
+    if (!acct) { problems.push({ level: "fix", message: `${n.note_no}: the counter sale's refund is missing.` }); continue; }
+    post({ voucherType: "SCN", narration: `Credit note ${n.note_no} against counter sale ${n.invoice_no}: ${n.reason}`, sourceType: "hotel_credit_note", sourceId: n.id, sourceRef: n.note_no,
+      lines: [dr("S4900", num(n.net)), dr("S2200", num(n.vat)), cr(acct, num(n.total))] });
+  }
+
   // platform settlements (044, 045): the bank gets what was received; the platform's receivable falls by the bookings covered
   for (const st of await rows(ex, sql`SELECT s.* FROM hotel_platform_settlements s WHERE s.day = ${day} AND s.status <> 'void' ORDER BY s.id`)) {
     const ls = await rows(ex, sql`SELECT l.*, r.customer_id FROM hotel_platform_settlement_lines l JOIN hotel_reservations r ON r.id = l.reservation_id WHERE l.settlement_id = ${st.id}`);

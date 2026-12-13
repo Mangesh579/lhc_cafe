@@ -22,6 +22,7 @@ import { askGuestId, GuestIdAskHost } from "@/components/hotel/GuestIdAsk";
 import { SyncToday, PlatformPanel, CalendarSyncSettings } from "@/components/hotel/CalendarSync";
 import { ServiceToday, ServiceHousekeeping, RequestsPanel } from "@/components/hotel/RoomService";
 import { SheetImport } from "@/components/hotel/SheetImport";
+import { CounterSales } from "@/components/hotel/CounterSales";
 import { HotelReceivables, HotelCommissions, PayBadge, usePayStates } from "@/components/hotel/PlatformMoney";
 import { SulimhaAccounts, DeskMoney } from "@/components/hotel/SulimhaAccounts";
 
@@ -69,7 +70,7 @@ export default function Hotel() {
   const [folio, setFolio] = useState<number | null>(null);
   const [bump, setBump] = useState(0); // reload the open tab after a change
   const changed = () => setBump(b => b + 1);
-  const LABEL: Record<string, string> = { today: "Today", rooms: "Rooms", calendar: "Calendar", reservations: "Reservations", housekeeping: "Housekeeping", history: "History", guests: "Guests", receivables: "Receivables", commissions: "Commissions", desk: "Cash & devices", accounts: "Accounts", registers: "Sulimha registers", settings: "Settings", fx: "USD rate" };
+  const LABEL: Record<string, string> = { today: "Today", rooms: "Rooms", calendar: "Calendar", reservations: "Reservations", housekeeping: "Housekeeping", history: "History", guests: "Guests", receivables: "Receivables", commissions: "Commissions", desk: "Counter sales & cash", accounts: "Accounts", registers: "Sulimha registers", settings: "Settings", fx: "USD rate" };
 
   return (
     <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-4">
@@ -90,7 +91,7 @@ export default function Hotel() {
         <TabsContent value="housekeeping">{tab === "housekeeping" && <HousekeepingTab role={role} />}</TabsContent>
         <TabsContent value="history">{tab === "history" && <Stays only="history" />}</TabsContent>
         <TabsContent value="guests">{tab === "guests" && <Stays only="guests" />}</TabsContent>
-        <TabsContent value="desk">{tab === "desk" && <DeskMoney key={bump} role={role} />}</TabsContent>
+        <TabsContent value="desk">{tab === "desk" && <><CounterSales key={`cs${bump}`} role={role} /><DeskMoney key={bump} role={role} /></>}</TabsContent>
         <TabsContent value="accounts">{tab === "accounts" && <SulimhaAccounts role={role} />}</TabsContent>
         <TabsContent value="receivables">{tab === "receivables" && <HotelReceivables key={bump} role={role} />}</TabsContent>
         <TabsContent value="commissions">{tab === "commissions" && <HotelCommissions key={bump} role={role} />}</TabsContent>

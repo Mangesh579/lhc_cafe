@@ -333,3 +333,12 @@ describe("migration 045: the hotel bundles get the platform receivables and comm
     expect((await api("supervisor", "POST", "/hotel/commissions", { reservationId: 1, amount: 1, overrideReason: "x" })).status).toBe(403);
   });
 });
+
+describe("counter sales (owner, 2026-12-11; migration 051): reception sells; the admin and the accountant view", () => {
+  it("reception and the admin may record one (a 400 for the empty form); the accountant views but is refused; café roles see nothing", async () => {
+    for (const who of ["reception", "admin"]) expect([who, (await api(who, "POST", "/hotel/counter-sales", {})).status]).toEqual([who, 400]);
+    for (const who of ["accountant", "staff", "housekeeping"]) expect([who, (await api(who, "POST", "/hotel/counter-sales", {})).status]).toEqual([who, 403]);
+    for (const who of ["reception", "accountant", "admin"]) expect([who, (await api(who, "GET", "/hotel/counter-sales")).status]).toEqual([who, 200]);
+    for (const who of ["staff", "housekeeping"]) expect([who, (await api(who, "GET", "/hotel/counter-sales")).status]).toEqual([who, 403]);
+  });
+});

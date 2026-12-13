@@ -209,7 +209,8 @@ export const HOTEL_PAY_MODES = ["cash", "nabil_pos", "hbl_pos", "nabil_qr", "hbl
 export const hotelPaymentsTable = pgTable("hotel_payments", {
   id: serial("id").primaryKey(),
   receiptNo: text("receipt_no"),
-  reservationId: integer("reservation_id").notNull(),
+  reservationId: integer("reservation_id"), // migration 051: NULL for a counter sale's payment (invoice_id set instead)
+  invoiceId: integer("invoice_id"),
   kind: text("kind").notNull(),
   mode: text("mode"),
   bank: text("bank"),
@@ -237,7 +238,7 @@ export const hotelInvoicesTable = pgTable("hotel_invoices", {
   id: serial("id").primaryKey(),
   invoiceNo: text("invoice_no").notNull(),
   kind: text("kind").notNull(),
-  reservationId: integer("reservation_id").notNull(),
+  reservationId: integer("reservation_id"), // migration 051: NULL for a counter sale (no booking)
   stayId: integer("stay_id"),
   invoiceDate: date("invoice_date").notNull(),
   buyerName: text("buyer_name").notNull(),
