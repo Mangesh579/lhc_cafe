@@ -337,6 +337,7 @@ Step 5 decisions (owner, 2026-11-28, docs/specs/step5-vat-tds.md section 11; VAT
 
 QR page and app updates (owner, 2026-11-28)
 - **The QR session:** the table session still ends after 30 minutes without activity (the open page checks every 5 seconds, so only a phone that is away counts). If the table is still open under the same opening, the page simply starts again, as a new scan would. A closed or reopened table ends it for good.
+- **Privacy (owner, 2026-12-13):** the QR page's My order shows only this visit: the table's orders since the session started, or unpaid (not cancelled) from the last 12 hours; never an earlier guest's paid order. The loyalty redeem's open bill uses the same scope.
 - **Errors on the QR page:** a network error, being off the cafe Wi-Fi, or a busy server shows "Reconnecting…" and retries. It never ends the session.
 - **New look (owner, 2026-12-13):** the QR page's modern look is the default (lib/qrLook.ts QR_NEW_LOOK_DEFAULT = true); ?ui=old shows the old look for that tab; QR_NEW_LOOK_OFF = true switches everyone back to the old look. It is presentation only (components/qr/NewQrPage.tsx) on the same logic; its words are in lib/qrStrings.ts for a later Nepali version.
 - **The loyalty sign-in** stays on the phone for the same table opening (at most 4 hours). It is a signed token with its own key, never a staff login. The cart is kept on the phone too.
