@@ -1,5 +1,5 @@
 // Part 3f: the stay folio page (/stays/:id). The guest, the room, the dates and guests, notes, every order on the stay
-// (who added it and when, who settled it), the totals for LHC's money roles, the history, and Print bill (the guest's
+// (who added it and when, who settled it), the totals for LHC's money roles, the history, and Bills (the stay's bills panel; was Print bill, the guest's
 // extras for this stay). Reception sees the stay and its history without amounts, and may print the guest's bill.
 import { useAccess } from "@/lib/access";
 import { useState, useEffect, useCallback } from "react";
@@ -12,7 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
 import { apiJson } from "@/lib/expenseApi";
 import { rs } from "@/lib/payments";
-import { printGuestBill } from "@/lib/guestBill";
+import { FolioDialog as BillsDialog } from "@/components/hotel/Folio";
 import { FolioDialog } from "@/pages/stays";
 
 const EVENT: Record<string, string> = {
@@ -51,20 +51,13 @@ export default function StayFolio() {
   const [f, setF] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
-  const [printing, setPrinting] = useState(false);
+  const [billsOpen, setBills] = useState(false); // the Bills panel of the stay's booking (owner, 2026-12-13)
   const load = useCallback(() => apiJson(`/stays/${id}`).then(setF).catch((e: any) => setErr(e?.error ?? "Could not load the stay")), [id]);
   useEffect(() => { load(); }, [load]);
   const { can } = useAccess(); // page access: the role's bundles
-  const canBill = can("hotel_desk") || can("receivables");
   const canPay = can("receivables", "edit");
   const search = useSearch();
 
-  const print = async () => {
-    setPrinting(true);
-    try { await printGuestBill(Number(id)); await load(); }
-    catch (e: any) { toast({ title: "Could not print the bill", description: e?.error, variant: "destructive" }); }
-    finally { setPrinting(false); }
-  };
 
   // back to the Hotel tab this folio was opened from (?from=rooms|history|guests); the browser's Back goes there too
   const from = new URLSearchParams(search).get("from");
@@ -89,7 +82,7 @@ export default function StayFolio() {
           {f.notes && <p className="text-sm text-muted-foreground">Note: {f.notes}</p>}
         </div>
         <div className="flex gap-2">
-          {canBill && <Button variant="outline" disabled={printing} onClick={print}>{printing ? "Preparing…" : "Print bill"}</Button>}
+          {f.reservationId && can("hotel_money") && <Button variant="outline" onClick={() => setBills(true)}>Bills</Button>}
           {canPay && f.extrasOwed > 0 && f.status === "open" && <Button onClick={() => setPaying(true)}>Take payment ({rs(f.extrasOwed)})</Button>}
         </div>
       </div>
@@ -121,7 +114,7 @@ export default function StayFolio() {
       ) : (
         <Card><CardContent className="p-4 text-sm">
           <p className={f.extrasOwed > 0 ? "text-red-600 font-medium" : "text-green-700 font-medium"}>{f.extrasOwed > 0 ? `${rs(f.extrasOwed)} to pay at LHC` : f.extrasBills ? "Extras paid" : "No extras"}</p>
-          <p className="text-xs text-muted-foreground">Print bill shows the guest's extras with their amounts.</p>
+          <p className="text-xs text-muted-foreground">Bills (Hotel) lists and prints the room, extras and café bills.</p>
         </CardContent></Card>
       )}
 
@@ -143,6 +136,7 @@ export default function StayFolio() {
       )}
 
       {paying && <FolioDialog folio={f} onClose={() => setPaying(false)} onPaid={async () => { await load(); }} />}
+      {billsOpen && f.reservationId && <BillsDialog id={f.reservationId} role={role} onClose={() => setBills(false)} onChanged={load} />}
     </div>
   );
 }

@@ -139,7 +139,7 @@ export function ExtrasInvoiceDialog({ reservationId, onDone, onCancel }: { reser
   return (
     <Dialog open onOpenChange={o => !o && onCancel()}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader><DialogTitle>Invoice the extras</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>Issue the extras bill</DialogTitle></DialogHeader>
         {!f ? <p className="text-sm text-muted-foreground">Loading…</p> : <div className="space-y-3 text-sm">
           {lines.length === 0 ? <p className="text-muted-foreground">No extras to invoice.</p> : <ul className="divide-y rounded-md border">{lines.map(l => <li key={l.id} className="flex justify-between gap-2 px-2 py-1"><span>{l.description}{Number(l.quantity) !== 1 ? ` × ${Number(l.quantity)}` : ""}</span><span className="tabular-nums">{rs(l.amount)}</span></li>)}</ul>}
           {f.vatOn ? <fieldset className="space-y-1">

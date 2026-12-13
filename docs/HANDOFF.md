@@ -326,6 +326,10 @@
 - **045_hotel_usd_numbers_bundles.sql** (H2b slice 0: USD settlements and commission payments, SD-ST / SD-CP numbers and vouchers, the hotel bundles; approved by the owner 2026-12-06). Branch hotel-h2b: NOT to be merged or run until the owner says so (after LHC's go-live week). Run after a backup, before deploy.sh.
 
 # Known limits
+- **Bills panel (2026-12-13, branch hotel-bills-one-place, not merged):**
+  - Print all prints one bill per click (not one merged PDF): café bills are printed in the browser, so merging would need a new server-side LHC invoice layout.
+  - A café bill on the room is only reprinted from the panel (admin); its original prints at the café as before.
+  - Per-invoice paid state is shown oldest first from the booking's payments; it is not stored.
 - **Quick fixes 2026-12-13 (branch quick-fixes-1213, not merged):**
   - The points rule (one point per Rs. 10 before VAT) is a code constant, not a setting; making it a setting needs a migration and a rule for points already earned. Owner to decide if it should be editable.
   - An opening-cash change is not allowed on a posted day even inside its 3-day open window; reopen the day first.
