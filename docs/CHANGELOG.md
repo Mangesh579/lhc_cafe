@@ -3985,3 +3985,10 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - Tests: qrLook.test.ts (?ui=new is the only way in; remembered per tab; the two constants; the page reads only the switch). Full suite green. Browser pass on a test copy at 390px and 360px, old and new look, all four tabs, an order placed end to end in the new look, no page errors.
 - No migration, no API change.
 
+## 2026-12-13 (ch): QR new look, the old look's missing features and a category-first menu (branch qr-modern-2)
+- Compared the two looks; the new look (?ui=new) lacked: per-dish notes, the dish video panel, the full description, the category-tile home with Popular, category labels on search results, dish notes under My order, the VAT hint on the order bar, the Sulimha Durbar footer line. All added, display only, on the page's own state and handlers (noteDrafts, attachItemNote, updateItemNote, expandedItems, videoExpandedItems, mutedItems, DishMedia); the order sends the notes exactly as the old look.
+- Menu, category first (owner): landing with the search (the whole menu; results show their category and add straight to the cart), Popular (the bestsellers), and a grid of category cards (a dish photo, else the brass icon; name; item count). A category shows only its dishes under a sticky "← All categories · <name>"; the phone's Back and swipe-back return to the categories through history state (a history entry per opened category; never leaves the page); "Next: <category> →" at the end (replaces the entry, so Back still lands on the categories); the last category is remembered for the browser session. The floating "View order" bar stays on every page.
+- The dish video's mute button is kept inside its frame in the new look (it floated over the order sheet).
+- QR_NEW_LOOK_DEFAULT unchanged (false). Old look unchanged.
+- Checked on a test copy at 390px and 360px: landing, category, Next, Back, the remembered category after a reload, search and add, the video player, an order with a dish note saved on order_items.notes and shown under My order; ?ui=old as before; no page errors. Full suite green. No migration, no API change.
+

@@ -728,6 +728,8 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
     sessionState, retry: () => setAttempt(a => a + 1), tableLabel: tableName || `Table ${tableNumber ?? ""}`, menuLoading, categories, vatInfo,
     cart, addToCart, updateQty, cartQty, subtotal, totalItems, notes, setNotes, orderNoteDraft, setOrderNoteDraft, attachOrderNote,
     placeOrder, isSubmitting, isSuccess, setIsSuccess, orderId, myOrders, sendRequest, requestSending,
+    // qr-modern-2: the old look's per-dish notes, the dish details and video, the same state and handlers
+    noteDrafts, setNoteDrafts, attachItemNote, updateItemNote, expandedItems, toggleExpand, videoExpandedItems, toggleVideoExpand, mutedItems, toggleMute, DishMedia,
     activeTab, switchTab, events,
     loyalty: { customer: loyaltyVerifiedCustomer, tiers: LOYALTY_TIERS, rsPerPoint, redeemedLevels, handleRedeem, redeemLoading,
       phone: loyaltyPhone, setPhone: setLoyaltyPhone, email: loyaltyEmail, setEmail: setLoyaltyEmail, otp: loyaltyOtp, setOtp: setLoyaltyOtp,

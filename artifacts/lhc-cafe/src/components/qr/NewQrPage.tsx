@@ -3,7 +3,7 @@
 // look. Heritage kept: dark, brass gold, serif headings, a quiet Newari lattice. Readable in a dim café: body text 14px+ at
 // full contrast, labels 12px+, tap targets 44px+. Every guest-facing word is in lib/qrStrings.ts.
 import { useState, useEffect, type ReactNode } from "react";
-import { Plus, Minus, Search, X, UtensilsCrossed, Clock, Gift, PartyPopper, Bell, ReceiptText, Lock, CheckCircle2, ChevronUp } from "lucide-react";
+import { Plus, Minus, Search, X, UtensilsCrossed, Clock, Gift, PartyPopper, Bell, ReceiptText, Lock, CheckCircle2, ChevronUp, ChevronLeft, ChevronRight, ChevronDown, Play, Coffee } from "lucide-react";
 import { QR_TEXT as T } from "@/lib/qrStrings";
 
 const BG = "#0F0805", SURFACE = "#1A0F0A", SURFACE_2 = "#241610", TEXT = "#F5EEE1", MUTED = "#CDBFA9", GOLD = "#C8873A", GOLD_SOFT = "rgba(200,135,58,0.14)";
@@ -79,7 +79,7 @@ export function NewQrPage({ q, head, welcome, toast, onToast }: { q: any; head: 
 
     {q.cart.length > 0 && !cartOpen && <div style={{ position: "fixed", left: 0, right: 0, bottom: 72, zIndex: 40, display: "flex", justifyContent: "center", padding: "0 16px" }}>
       <button onClick={() => setCartOpen(true)} style={{ ...btn(true), width: "100%", maxWidth: MAXW - 32, minHeight: 56, display: "flex", alignItems: "center", justifyContent: "space-between", boxShadow: "0 8px 24px rgba(0,0,0,0.45)" }}>
-        <span style={{ display: "flex", alignItems: "center", gap: 8 }}><ChevronUp size={18} aria-hidden />{T.cart.view(q.totalItems)}</span><span>{rs(q.subtotal)}</span>
+        <span style={{ display: "flex", alignItems: "center", gap: 8 }}><ChevronUp size={18} aria-hidden />{T.cart.view(q.totalItems)}</span><span>{rs(q.subtotal)}{q.vatInfo?.active && <span style={{ display: "block", fontSize: 12, fontWeight: 500 }}>{T.menu.vatExtra(q.vatInfo.rate ?? 13)}</span>}</span>
       </button>
     </div>}
     {cartOpen && q.cart.length > 0 && <CartSheet q={q} onClose={() => setCartOpen(false)} />}
@@ -103,19 +103,65 @@ export function NewQrPage({ q, head, welcome, toast, onToast }: { q: any; head: 
   </>);
 }
 
-// ── Menu: sticky search and category chips, photo-first cards, the + that becomes a stepper ──
+// ── Menu (owner, 2026-12-13): category first. Landing: search (the whole menu), Popular (bestsellers), a grid of category
+// cards. A category shows only its items under a sticky "← All categories · <name>"; the phone's Back and swipe-back return
+// to the landing page through the browser history (a history entry per opened category, never leaving the app); the last
+// category is remembered for the browser session; "Next: <category> →" at the end. ──
+const CAT_KEY = "lhc_qr_cat";
+function useCategoryHistory(cats: any[]) {
+  const [cat, setCat] = useState<number | null>(() => {
+    const st = typeof window !== "undefined" ? window.history.state : null;
+    if (st && typeof st.nqCat === "number") return st.nqCat;
+    try { const r = Number(sessionStorage.getItem(CAT_KEY)); return r > 0 ? r : null; } catch { return null; }
+  });
+  // a remembered category opens on top of the landing page, so Back still lands on the categories
+  useEffect(() => { if (cat != null && window.history.state?.nqCat !== cat) window.history.pushState({ ...(window.history.state ?? {}), nqCat: cat }, ""); }, []);
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => setCat(typeof e.state?.nqCat === "number" ? e.state.nqCat : null);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  useEffect(() => { try { if (cat != null) sessionStorage.setItem(CAT_KEY, String(cat)); else sessionStorage.removeItem(CAT_KEY); } catch { /* private mode */ } }, [cat]);
+  useEffect(() => { if (cat != null && cats.length && !cats.some(c => c.id === cat)) setCat(null); }, [cats, cat]); // a category gone from the menu
+  const open = (id: number) => { window.history.pushState({ ...(window.history.state ?? {}), nqCat: id }, ""); setCat(id); window.scrollTo({ top: 0 }); };
+  const next = (id: number) => { window.history.replaceState({ ...(window.history.state ?? {}), nqCat: id }, ""); setCat(id); window.scrollTo({ top: 0 }); }; // Back still goes to the categories
+  const back = () => { if (window.history.state?.nqCat != null) window.history.back(); else setCat(null); };
+  return { cat, open, next, back };
+}
+
 function MenuTab({ q, loading }: { q: any; loading: boolean }) {
-  const [cat, setCat] = useState<number | null>(null);
+  const cats: any[] = q.categories;
+  const nav = useCategoryHistory(cats);
   const [term, setTerm] = useState("");
   if (loading) return <div aria-busy="true" aria-label={T.status.loading} style={{ paddingTop: 12 }}>
-    <div className="nq-sk" style={{ height: 48, borderRadius: 12, marginBottom: 10 }} />
-    <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>{[70, 90, 80].map((w, i) => <div key={i} className="nq-sk" style={{ width: w, height: 44, borderRadius: 22 }} />)}</div>
-    {[0, 1, 2].map(i => <div key={i} style={{ marginBottom: 14 }}><div className="nq-sk" style={{ height: 150, borderRadius: 16 }} /><div className="nq-sk" style={{ height: 18, width: "60%", marginTop: 10, borderRadius: 6 }} /></div>)}
-    <p style={{ fontSize: 14, color: MUTED, textAlign: "center" }}>{T.status.loading}</p>
+    <div className="nq-sk" style={{ height: 48, borderRadius: 12, marginBottom: 16 }} />
+    <div style={{ display: "flex", gap: 10, marginBottom: 18 }}>{[0, 1, 2].map(i => <div key={i} className="nq-sk" style={{ width: 140, height: 150, borderRadius: 14, flexShrink: 0 }} />)}</div>
+    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>{[0, 1, 2, 3].map(i => <div key={i} className="nq-sk" style={{ height: 130, borderRadius: 16 }} />)}</div>
+    <p style={{ fontSize: 14, color: MUTED, textAlign: "center", marginTop: 14 }}>{T.status.loading}</p>
   </div>;
-  const cats: any[] = q.categories;
+  if (!cats.length) return <p style={{ fontSize: 16, color: MUTED, padding: "32px 0", textAlign: "center" }}>{T.menu.empty}</p>;
+  const sortItems = (items: any[]) => [...items].sort((a, b) => Number(!!b.isBestseller) - Number(!!a.isBestseller) || a.name.localeCompare(b.name));
+  const open = nav.cat != null ? cats.find(c => c.id === nav.cat) : null;
+
+  if (open) {
+    const idx = cats.indexOf(open), nextCat = cats[idx + 1];
+    return <div>
+      <div style={{ position: "sticky", top: 69, zIndex: 20, background: BG, padding: "8px 0", borderBottom: `1px solid ${LINE}` }}>
+        <button onClick={nav.back} style={{ minHeight: 48, display: "flex", alignItems: "center", gap: 8, background: "none", border: "none", color: TEXT, cursor: "pointer", padding: 0, maxWidth: "100%" }}>
+          <ChevronLeft size={22} color={GOLD} aria-hidden />
+          <span style={{ fontSize: 14, color: GOLD, fontWeight: 600, whiteSpace: "nowrap" }}>{T.menu.allCategories}</span>
+          <span aria-hidden style={{ color: MUTED }}>·</span>
+          <span style={{ fontFamily: SERIF, fontSize: 22, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{open.name}</span>
+        </button>
+      </div>
+      <div style={{ display: "grid", gap: 12, marginTop: 12 }}>{sortItems(open.items).map(i => <ItemCard key={i.id} i={i} q={q} />)}</div>
+      {nextCat && <button onClick={() => nav.next(nextCat.id)} style={{ ...btn(false), width: "100%", marginTop: 18, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>{T.menu.next(nextCat.name)}<ChevronRight size={18} aria-hidden /></button>}
+    </div>;
+  }
+
   const t = term.trim().toLowerCase();
-  const shown = cats.filter(c => cat == null || c.id === cat).map(c => ({ ...c, items: c.items.filter((i: any) => !t || i.name.toLowerCase().includes(t) || (i.description ?? "").toLowerCase().includes(t)) })).filter(c => c.items.length);
+  const results = t ? cats.flatMap(c => sortItems(c.items.filter((i: any) => i.name.toLowerCase().includes(t) || (i.description ?? "").toLowerCase().includes(t))).map((i: any) => ({ i, cat: c.name }))) : [];
+  const popular = cats.flatMap(c => c.items).filter((i: any) => i.isBestseller);
   return <div>
     <div style={{ position: "sticky", top: 69, zIndex: 20, background: BG, padding: "12px 0 8px" }}>
       <div style={{ position: "relative" }}>
@@ -123,35 +169,95 @@ function MenuTab({ q, loading }: { q: any; loading: boolean }) {
         <input aria-label={T.menu.search} placeholder={T.menu.search} value={term} onChange={e => setTerm(e.target.value)} style={{ ...input, paddingLeft: 42, paddingRight: 44 }} />
         {term && <button aria-label={T.menu.searchClear} onClick={() => setTerm("")} style={{ position: "absolute", right: 2, top: 2, width: 44, height: 44, background: "none", border: "none", color: MUTED, cursor: "pointer" }}><X size={18} aria-hidden /></button>}
       </div>
-      <div role="tablist" aria-label="Categories" style={{ display: "flex", gap: 8, overflowX: "auto", padding: "10px 0 2px", scrollbarWidth: "none" }}>
-        {[{ id: null, name: T.menu.all }, ...cats].map(c => <button key={c.id ?? "all"} role="tab" aria-selected={cat === c.id} onClick={() => { setCat(c.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}
-          style={{ flexShrink: 0, minHeight: 44, padding: "0 16px", borderRadius: 22, border: `1px solid ${cat === c.id ? GOLD : LINE}`, background: cat === c.id ? GOLD : SURFACE, color: cat === c.id ? BG : TEXT, fontSize: 14, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}>{c.name}</button>)}
-      </div>
     </div>
-    {!cats.length && <p style={{ fontSize: 16, color: MUTED, padding: "32px 0", textAlign: "center" }}>{T.menu.empty}</p>}
-    {cats.length > 0 && !shown.length && <p style={{ fontSize: 16, color: MUTED, padding: "32px 0", textAlign: "center" }}>{T.menu.noResults(term.trim())}</p>}
-    {shown.map(c => <section key={c.id} aria-label={c.name} style={{ marginTop: 14 }}>
-      <h2 style={{ fontFamily: SERIF, fontSize: 24, fontWeight: 500, color: TEXT, margin: "6px 0 10px" }}>{c.name}</h2>
-      <div style={{ display: "grid", gap: 12 }}>{[...c.items].sort((a: any, b: any) => Number(!!b.isBestseller) - Number(!!a.isBestseller) || a.name.localeCompare(b.name)).map((i: any) => <ItemCard key={i.id} i={i} q={q} />)}</div>
-    </section>)}
+    {t ? <section aria-label={T.menu.results(results.length)}>
+      <p role="status" style={{ fontSize: 14, color: MUTED, margin: "4px 0 10px" }}>{results.length ? T.menu.results(results.length) : T.menu.noResults(term.trim())}</p>
+      <div style={{ display: "grid", gap: 12 }}>{results.map(r => <ItemCard key={r.i.id} i={r.i} q={q} label={r.cat} />)}</div>
+    </section> : <>
+      {popular.length > 0 && <section aria-label={T.menu.popular} style={{ marginTop: 4 }}>
+        <h2 style={{ fontFamily: SERIF, fontSize: 24, fontWeight: 500, margin: "4px 0 10px" }}>{T.menu.popular}</h2>
+        <div style={{ display: "flex", gap: 10, overflowX: "auto", paddingBottom: 4, scrollbarWidth: "none", margin: "0 -16px", padding: "0 16px 4px" }}>
+          {popular.map((i: any) => { const n = q.cartQty(i.id); return <div key={i.id} style={{ flexShrink: 0, width: 150, background: SURFACE, border: `1px solid ${LINE}`, borderRadius: 14, overflow: "hidden" }}>
+            {i.imageUrl ? <img src={i.imageUrl} alt="" loading="lazy" style={{ display: "block", width: "100%", height: 96, objectFit: "cover", background: SURFACE_2 }} /> : <div aria-hidden style={{ height: 96, display: "flex", alignItems: "center", justifyContent: "center", background: GOLD_SOFT }}><UtensilsCrossed size={28} color={GOLD} /></div>}
+            <div style={{ padding: "8px 10px 10px" }}>
+              <p style={{ fontFamily: SERIF, fontSize: 16, fontWeight: 600, lineHeight: 1.2, minHeight: 38, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{i.name}</p>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 6 }}>
+                <span style={{ fontSize: 15, fontWeight: 700, color: GOLD }}>{rs(Number(i.price))}</span>
+                <button aria-label={n ? T.menu.more(i.name) : T.menu.add(i.name)} onClick={() => q.addToCart(i)} style={{ position: "relative", width: 44, height: 44, borderRadius: 22, border: "none", background: GOLD, color: BG, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <Plus size={20} aria-hidden />{n > 0 && <span style={{ position: "absolute", top: -4, right: -4, minWidth: 20, height: 20, borderRadius: 10, background: TEXT, color: BG, fontSize: 12, fontWeight: 700, lineHeight: "20px" }}>{n}</span>}
+                </button>
+              </div>
+            </div>
+          </div>; })}
+        </div>
+      </section>}
+      <section aria-label={T.menu.categories} style={{ marginTop: 16 }}>
+        <h2 style={{ fontFamily: SERIF, fontSize: 24, fontWeight: 500, margin: "4px 0 10px" }}>{T.menu.categories}</h2>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+          {cats.map(c => { const photo = c.items.find((i: any) => i.imageUrl)?.imageUrl; const Icon = /coffee|tea|drink|beverage|juice|shake/i.test(c.name) ? Coffee : UtensilsCrossed;
+            return <button key={c.id} onClick={() => nav.open(c.id)} style={{ textAlign: "left", background: SURFACE, border: `1px solid ${LINE}`, borderRadius: 16, overflow: "hidden", cursor: "pointer", color: TEXT, padding: 0, minHeight: 130 }}>
+              {photo ? <img src={photo} alt="" loading="lazy" style={{ display: "block", width: "100%", height: 84, objectFit: "cover", background: SURFACE_2 }} /> : <div aria-hidden style={{ height: 84, display: "flex", alignItems: "center", justifyContent: "center", background: GOLD_SOFT }}><Icon size={32} color={GOLD} /></div>}
+              <span style={{ display: "block", padding: "8px 12px 0", fontFamily: SERIF, fontSize: 18, fontWeight: 600, lineHeight: 1.2 }}>{c.name}</span>
+              <span style={{ display: "block", padding: "2px 12px 10px", fontSize: 13, color: MUTED }}>{T.menu.itemCount(c.items.length)}</span>
+            </button>; })}
+        </div>
+      </section>
+      <p style={{ fontFamily: SERIF, fontStyle: "italic", fontSize: 14, color: MUTED, textAlign: "center", marginTop: 24 }}>{T.menu.footer}</p>
+    </>}
   </div>;
 }
 
-function ItemCard({ i, q }: { i: any; q: any }) {
-  const n = q.cartQty(i.id);
+// a dish: photo on top, price, the + that becomes a stepper; tap the text for the full description, the video and the note
+function ItemCard({ i, q, label }: { i: any; q: any; label?: string }) {
+  const n = q.cartQty(i.id), open = !!q.expandedItems[i.id], video = !!q.videoExpandedItems[i.id];
+  const hasMore = !!i.description || !!i.videoUrl || n > 0;
+  const DishMedia = q.DishMedia;
   return <article style={{ background: SURFACE, border: `1px solid ${LINE}`, borderRadius: 16, overflow: "hidden" }}>
     {i.imageUrl && <img src={i.imageUrl} alt="" loading="lazy" style={{ display: "block", width: "100%", aspectRatio: "16 / 10", objectFit: "cover", background: SURFACE_2 }} />}
     <div style={{ padding: "12px 14px 14px", display: "flex", gap: 12, alignItems: "flex-end" }}>
       <div style={{ flex: 1, minWidth: 0 }}>
+        {label && <p style={{ fontSize: 12, color: GOLD, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 4 }}>{label}</p>}
         {i.isBestseller && <span style={{ display: "inline-block", marginBottom: 6, padding: "3px 10px", borderRadius: 12, background: GOLD_SOFT, border: `1px solid ${LINE}`, color: GOLD, fontSize: 12, fontWeight: 700 }}>{T.menu.bestseller}</span>}
         <h3 style={{ fontFamily: SERIF, fontSize: 20, fontWeight: 600, color: TEXT, lineHeight: 1.2 }}>{i.name}</h3>
-        {i.description && <p style={{ fontSize: 14, color: MUTED, lineHeight: 1.45, marginTop: 4, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{i.description}</p>}
+        {i.description && <p style={{ fontSize: 14, color: MUTED, lineHeight: 1.45, marginTop: 4, ...(open ? {} : { display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }) }}>{i.description}</p>}
         <p style={{ fontSize: 17, fontWeight: 700, color: GOLD, marginTop: 8 }}>{rs(Number(i.price))}{q.vatInfo?.active && <span style={{ fontSize: 12, fontWeight: 500, color: MUTED, marginLeft: 6 }}>{T.menu.vatExtra(q.vatInfo.rate ?? 13)}</span>}</p>
       </div>
       {n === 0 ? <button aria-label={T.menu.add(i.name)} onClick={() => q.addToCart(i)} style={{ flexShrink: 0, width: 52, height: 52, borderRadius: 26, border: "none", background: GOLD, color: BG, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><Plus size={24} aria-hidden /></button>
         : <Stepper name={i.name} n={n} onLess={() => q.updateQty(i.id, -1)} onMore={() => q.updateQty(i.id, 1)} />}
     </div>
+    {hasMore && <button aria-expanded={open} onClick={() => q.toggleExpand(i.id)} style={{ width: "100%", minHeight: 44, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, background: "none", border: "none", borderTop: `1px solid ${LINE}`, color: GOLD, fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
+      {open ? T.menu.hideDetails : i.videoUrl ? T.menu.watch : n > 0 ? T.menu.noteToggle : T.menu.details}<ChevronDown size={16} aria-hidden style={{ transform: open ? "rotate(180deg)" : undefined }} />
+    </button>}
+    {open && <div style={{ padding: "0 14px 14px", display: "grid", gap: 12 }}>
+      {i.videoUrl && <>
+        <button aria-expanded={video} onClick={() => q.toggleVideoExpand(i.id)} style={{ ...btn(false, { display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }) }}><Play size={18} aria-hidden />{video ? T.menu.hideVideo : T.menu.watch}</button>
+        {video && <div style={{ borderRadius: 12, overflow: "hidden", border: `1px solid ${LINE}`, height: 210, position: "relative", isolation: "isolate" }}>{/* the player's mute button stays inside this frame, under the order sheet */}
+          <DishMedia item={i} height="100%" variant="hero" muted={q.mutedItems[i.id] !== false} onToggleMute={() => q.toggleMute(i.id)} />
+        </div>}
+      </>}
+      {n > 0 && <ItemNote q={q} id={i.id} />}
+    </div>}
   </article>;
+}
+
+// the note on one dish, exactly as the old look keeps it (a draft, then "Add note"; the order sends drafts too)
+function ItemNote({ q, id }: { q: any; id: number }) {
+  const saved = q.cart.find((c: any) => c.id === id)?.itemNote ?? "";
+  const draft = q.noteDrafts[id];
+  if (draft === undefined && saved) return <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 10px", borderRadius: 12, background: SURFACE_2 }}>
+    <CheckCircle2 size={16} color={OK} aria-hidden style={{ flexShrink: 0 }} />
+    <span style={{ flex: 1, minWidth: 0, fontSize: 14, color: TEXT, overflowWrap: "anywhere" }}>{T.menu.noteSaved(saved)}</span>
+    <button style={btn(false, { minHeight: 44, padding: "0 12px", fontSize: 14 })} onClick={() => q.setNoteDrafts((p: any) => ({ ...p, [id]: saved }))}>{T.menu.noteEdit}</button>
+    <button style={btn(false, { minHeight: 44, padding: "0 10px", fontSize: 14, border: "none" })} onClick={() => q.updateItemNote(id, "")}>{T.menu.noteRemove}</button>
+  </div>;
+  return <div>
+    <div style={{ display: "flex", gap: 8 }}>
+      <input aria-label={T.menu.note} placeholder={T.menu.notePlaceholder} value={draft ?? ""} onChange={e => { const v = e.target.value; q.setNoteDrafts((p: any) => ({ ...p, [id]: v })); }}
+        onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); q.attachItemNote(id); } }} style={{ ...input, fontSize: 15 }} />
+      <button style={btn(true, { flexShrink: 0, padding: "0 14px", fontSize: 14 })} disabled={!(draft ?? "").trim()} onClick={() => q.attachItemNote(id)}>{T.menu.noteSave}</button>
+    </div>
+    {(draft ?? "").trim() && <p style={{ fontSize: 13, color: MUTED, marginTop: 6 }}>{T.menu.noteHint}</p>}
+  </div>;
 }
 
 const Stepper = ({ name, n, onLess, onMore }: { name: string; n: number; onLess: () => void; onMore: () => void }) => (
@@ -171,10 +277,10 @@ function CartSheet({ q, onClose }: { q: any; onClose: () => void }) {
         <h2 style={{ ...h1, fontSize: 26 }}>{T.cart.title}</h2>
         <button aria-label={T.cart.close} onClick={onClose} style={{ width: 44, height: 44, border: "none", background: "none", color: MUTED, cursor: "pointer" }}><X size={22} aria-hidden /></button>
       </div>
-      {q.cart.map((c: any) => <div key={c.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 0", borderBottom: `1px solid ${LINE}` }}>
+      {q.cart.map((c: any) => <div key={c.id} style={{ padding: "10px 0", borderBottom: `1px solid ${LINE}` }}><div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         <div style={{ flex: 1, minWidth: 0 }}><p style={{ fontSize: 16, color: TEXT }}>{c.name}</p><p style={{ fontSize: 14, color: MUTED }}>{rs(c.price * c.quantity)}</p></div>
         <Stepper name={c.name} n={c.quantity} onLess={() => q.updateQty(c.id, -1)} onMore={() => q.updateQty(c.id, 1)} />
-      </div>)}
+      </div><div style={{ marginTop: 8 }}><ItemNote q={q} id={c.id} /></div></div>)}
       <div style={{ marginTop: 14 }}>
         {draft === null && q.notes ? <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 12px", borderRadius: 12, background: SURFACE_2 }}>
           <span style={{ flex: 1, fontSize: 14, color: TEXT, overflowWrap: "anywhere" }}>{T.cart.noteSaved(q.notes)}</span>
@@ -208,7 +314,7 @@ function OrderTab({ q }: { q: any }) {
     </div> : <>
       <div style={{ marginTop: 14, padding: 16, background: SURFACE, border: `1px solid ${LINE}`, borderRadius: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}><span style={{ fontSize: 15, color: MUTED }}>{T.order.total}</span><span style={{ fontFamily: SERIF, fontSize: 30, fontWeight: 600, color: GOLD }}>{rs(total)}</span></div>
-        <ul style={{ listStyle: "none", marginTop: 8 }}>{live.flatMap(o => o.items).map((it: any) => <li key={it.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 15, padding: "4px 0", color: TEXT }}><span>{it.quantity} × {it.menuItemName}</span><span style={{ color: MUTED }}>{rs(Number(it.subtotal))}</span></li>)}</ul>
+        <ul style={{ listStyle: "none", marginTop: 8 }}>{live.flatMap(o => o.items).map((it: any) => <li key={it.id} style={{ padding: "4px 0", fontSize: 15, color: TEXT }}><div style={{ display: "flex", justifyContent: "space-between" }}><span>{it.quantity} × {it.menuItemName}</span><span style={{ color: MUTED }}>{rs(Number(it.subtotal))}</span></div>{it.notes && <p style={{ fontSize: 14, color: GOLD, fontStyle: "italic", marginLeft: 16 }}>↳ {it.notes}</p>}</li>)}</ul>
       </div>
       <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
         <button style={btn(true, { flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 })} disabled={!!q.requestSending} onClick={() => q.sendRequest("waiter")}><Bell size={18} aria-hidden />{q.requestSending === "waiter" ? T.order.sendingReq : T.order.callWaiter}</button>

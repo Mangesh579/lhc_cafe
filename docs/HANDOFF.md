@@ -327,7 +327,7 @@
 - **045_hotel_usd_numbers_bundles.sql** (H2b slice 0: USD settlements and commission payments, SD-ST / SD-CP numbers and vouchers, the hotel bundles; approved by the owner 2026-12-06). Branch hotel-h2b: NOT to be merged or run until the owner says so (after LHC's go-live week). Run after a backup, before deploy.sh.
 
 # Known limits
-- **QR page new look (2026-12-13, branch qr-modern, not merged):** only at ?ui=new (lib/qrLook.ts: QR_NEW_LOOK_DEFAULT to make it the default, QR_NEW_LOOK_OFF to switch back). The welcome carousel and the session, offline and "order sent" logic are shared; per-item notes and the item video panel are only in the old look. Loyalty sign-in still needs the email (the server sends the code there).
+- **QR page new look (2026-12-13, branch qr-modern, not merged):** only at ?ui=new (lib/qrLook.ts: QR_NEW_LOOK_DEFAULT to make it the default, QR_NEW_LOOK_OFF to switch back). The welcome carousel and the session, offline and "order sent" logic are shared; since qr-modern-2 the new look has every old-look feature (dish notes, video, Popular, categories) and a category-first menu with Back through browser history. Loyalty sign-in still needs the email (the server sends the code there).
 - **Events rewards (2026-12-13, merged 9e74c1d; migration 052 run 2026-12-13):**
   - The free items must exist on the menu (The Big Bite Combo, Double Trouble Combo, Timmure Tango Combo, Double Crunch Combo); 052 links them by name, else the admin picks them on Events before a reward can be given.
   - Views and likes are typed by staff from the guest's phone; the screenshot is the proof. Nothing is read from the platforms.
