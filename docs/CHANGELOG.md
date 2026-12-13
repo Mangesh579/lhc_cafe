@@ -3996,3 +3996,10 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - Owner: lib/qrLook.ts QR_NEW_LOOK_DEFAULT = true. Every guest gets the new look; ?ui=old shows the old look for that browser tab (remembered for the tab); ?ui=new goes back. QR_NEW_LOOK_OFF stays false; setting it to true forces the old look for everyone.
 - qrLook.test.ts updated: new look by default, ?ui=old gives the old look (remembered), QR_NEW_LOOK_OFF forces the old look for everyone. Web only; no API change, no migration.
 
+## 2026-12-13 (cj): QR page privacy, my orders scoped to the visit (branch qr-my-orders-scope)
+- Bug: GET /api/public/my-orders filtered only by table, so a guest scanning a table's QR saw every earlier guest's items, totals and times.
+- Fix (routes/public.ts visitOrders): a QR session sees only the orders of its table created at or after the session started, or unpaid (not cancelled) and created in the last 12 hours. Response shape, order and no-store headers unchanged; room tables the same.
+- Checked the other public endpoints: session/start and session/validate (the table's name and number only), menu, order (merges into the table's open bill and returns only its own order id and total), request (a per-table cooldown, returns no data), loyalty/* (by the signed-in member's token), events, points-rule. One more table-wide read: loyalty/redeem put the reward note on "the table's latest unpaid order" of any age (cancelled ones too) and returned its id; it now uses the same visit scope and skips cancelled orders.
+- A session restarted after 30 idle minutes (same table opening) starts a new scope: this visit's paid orders from before the restart no longer show (unpaid ones do).
+- Tests: qrMyOrdersScope.test.ts (an old paid order of the table not returned; this session's order and a cancelled one of this session returned; an unpaid one from 3 hours before the session returned; an unpaid one from 20 hours not; another table's not; shape and headers). Full suite green. No migration.
+

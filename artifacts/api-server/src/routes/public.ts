@@ -2,7 +2,7 @@ import { QR_ACCOUNT_RETIRED_MSG } from "../lib/monthlyRetired";
 import { checkOrderItems } from "../lib/orderItems";
 import { Router } from "express";
 import { db, menuItemsTable, menuCategoriesTable, ordersTable, orderItemsTable, cafeTablesTable, tableSessionsTable, recipesTable, inventoryItemsTable, inventoryLogsTable, bestsellerCacheTable, loyaltyEmailVerificationsTable, loyaltyCustomersTable, loyaltyRedemptionsTable, tableRequestsTable, orderKotCancellationsTable } from "@workspace/db";
-import { eq, and, gte, desc, sql } from "drizzle-orm";
+import { eq, and, or, gte, desc, sql } from "drizzle-orm";
 import { randomBytes, randomInt } from "crypto";
 import { publicOrderRateLimiter, icalExportRateLimiter } from "../middlewares/rateLimit";
 import { icalExport } from "./hotelIcal";
@@ -297,6 +297,15 @@ router.get("/menu", requireCafeWifi, publicOrderRateLimiter, async (req, res): P
   res.json({ categories, items: itemsWithBadge, vat });
 });
 
+// Privacy (owner, 2026-12-13): a QR session sees only this visit's orders of its table: those created at or after the
+// session started, or still unpaid (not cancelled) and created in the last 12 hours (an open bill the guest may be adding
+// to). Nothing older, and no earlier guest's paid order.
+const OPEN_BILL_HOURS = 12;
+export const visitOrders = (session: { tableId: number; startedAt: Date }) => and(eq(ordersTable.tableId, session.tableId), or(
+  gte(ordersTable.createdAt, session.startedAt),
+  and(eq(ordersTable.paymentStatus, "pending"), sql`${ordersTable.orderStatus} <> 'cancelled'`, gte(ordersTable.createdAt, new Date(Date.now() - OPEN_BILL_HOURS * 3600_000))),
+));
+
 // GET /api/public/my-orders?sessionToken=xxx
 router.get("/my-orders", requireCafeWifi, publicOrderRateLimiter, async (req, res): Promise<void> => {
   res.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
@@ -315,7 +324,7 @@ router.get("/my-orders", requireCafeWifi, publicOrderRateLimiter, async (req, re
       createdAt: ordersTable.createdAt,
     })
     .from(ordersTable)
-    .where(eq(ordersTable.tableId, session.tableId))
+    .where(visitOrders(session))
     .orderBy(ordersTable.createdAt);
 
   const ordersWithItems = await Promise.all(
@@ -792,10 +801,7 @@ router.post("/loyalty/redeem", requireCafeWifi, publicOrderRateLimiter, async (r
     const [order] = await db
       .select()
       .from(ordersTable)
-      .where(and(
-        eq(ordersTable.tableId, session.tableId),
-        eq(ordersTable.paymentStatus, "pending")
-      ))
+      .where(and(visitOrders(session), eq(ordersTable.paymentStatus, "pending"), sql`${ordersTable.orderStatus} <> 'cancelled'`)) // this visit's open bill only
       .orderBy(desc(ordersTable.createdAt))
       .limit(1);
 
