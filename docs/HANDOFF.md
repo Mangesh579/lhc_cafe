@@ -326,6 +326,10 @@
 - **045_hotel_usd_numbers_bundles.sql** (H2b slice 0: USD settlements and commission payments, SD-ST / SD-CP numbers and vouchers, the hotel bundles; approved by the owner 2026-12-06). Branch hotel-h2b: NOT to be merged or run until the owner says so (after LHC's go-live week). Run after a backup, before deploy.sh.
 
 # Known limits
+- **Owner requests 2026-12-13 (branch owner-requests-1213, not merged):**
+  - Cancel bill: the Order log hides it on a posted or locked day, but the server still lets the admin cancel a paid bill of a posted day inside its 3-day open window or after a reopen (Active Orders, the API); D1, G1, the period lock and Sulimha's mirror rely on that. Making the server refuse every posted day is one line, but then a reopened day can no longer be corrected by a cancel. Owner to decide.
+  - Opening balances: customer openings are LHC opening lines on 1300 (they do not show as invoices in Receivables); supplier openings are opening bills (void and re-enter; their days are locked once the opening is confirmed, so reopen the opening first); opening stock is the "Initial stock" or first-count movement per ingredient (its quantity is corrected by a count or adjustment today; its value is the 1400/1410 opening lines). Sulimha's draft lines are removed and added again (no in-place edit).
+  - While an opening is reopened (draft) the books have no opening entry and posting the next days waits for the confirm.
 - **Counter sales (2026-12-13, branch hotel-counter-sales, not merged):**
   - No stock is kept for souvenirs (no count, no cost of goods); the sale posts income only. Add a small stock list later if Sulimha wants to know what is on the shelf.
   - Sales post to S4100 (other hotel income) and credit notes to S4900 (named "Room returns", used by every hotel credit note). A separate "Counter sales" account would need a chart change approved by the accountant.

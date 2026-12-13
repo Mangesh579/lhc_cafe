@@ -60,6 +60,19 @@
   {
    "page": "/dashboard",
    "needs": [
+    "pos",
+    "menu",
+    "inventory",
+    "order_log"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /menu-items"
+   ]
+  },
+  {
+   "page": "/dashboard",
+   "needs": [
     "purchases"
    ],
    "level": "view",

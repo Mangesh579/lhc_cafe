@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PaidBillCancel } from "@/components/PaidBillCancel";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -243,6 +244,11 @@ export default function OrderLog() {
   const [allCustomers, setAllCustomers] = useState<any[]>([]);
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
+  // owner, 2026-12-13: "Cancel bill" on a paid bill: the admin any day, a supervisor today's bills only; never on a posted or
+  // locked day (the server answers dayClosed and billToday, and refuses anyway)
+  const canCancel = (o: any) => o.paymentStatus === "paid" && o.orderStatus !== "cancelled" && !o.dayClosed && (isAdmin || ((user?.role as string | undefined) === "supervisor" && o.billToday));
+  const [cancelPaid, setCancelPaid] = useState<any>(null);
+  const dupBadge = (o: any) => o.possibleDuplicateOf ? <Badge variant="secondary" className="text-xs bg-orange-100 text-orange-900 w-fit" title={`Same table or customer and the same items within 10 minutes of order #${o.possibleDuplicateOf}`}>Possible duplicate of #{o.possibleDuplicateOf}</Badge> : null;
   const canSeeProfit = (user?.role as string | undefined) === "admin" || (user?.role as string | undefined) === "accountant";
   const { toast } = useToast();
   const [printOrder, setPrintOrder] = useState<any>(null);
@@ -939,6 +945,7 @@ export default function OrderLog() {
                     {creditNotesOf(order) > 0 && <Badge variant="secondary" className="text-xs bg-red-50 text-red-700">Credit notes −{rs(creditNotesOf(order))}</Badge>}
                     {(order as any).movedTo && <Badge variant="secondary" className="text-xs">Moved to invoice {(order as any).movedTo}</Badge>}
                     {isReissue(order) && <Badge variant="secondary" className="text-xs">Re-issue of {(order as any).reissueOf}: not counted again</Badge>}
+                    {dupBadge(order)}
                     {(order as any).creditOutstanding > 0 && order.paymentStatus === "paid" && (
                       <Badge variant="secondary" className="text-xs bg-amber-100 text-amber-900">Owes {rs((order as any).creditOutstanding)}</Badge>
                     )}
@@ -967,6 +974,7 @@ export default function OrderLog() {
             </div>
             {expandedOrders.has(order.id) && (
               <div className="px-4 pb-4 border-t bg-muted/10 space-y-1 pt-3">
+                {canCancel(order) && <div className="pb-2"><Button size="sm" variant="outline" className="h-8 text-xs text-destructive" onClick={() => setCancelPaid(order)}>Cancel bill</Button></div>}
                 {order.paymentStatus === "paid" && (order as any).creditAmount > 0 && !(order as any).movedTo && (order as any).creditOutstanding > 0 && (
                   <div className="pb-2"><InvoiceFixButtons compact invoice={{ orderId: order.id, invoiceNumber: (order as any).invoiceNumber, day: nepalDay((order as any).paidAt ?? order.createdAt), outstanding: (order as any).creditOutstanding, roomStayId: (order as any).stay?.stayId ?? null }} onDone={() => refetchOrders()} /></div>
                 )}
@@ -1097,6 +1105,7 @@ export default function OrderLog() {
                             <Badge variant="secondary" className={`text-xs w-fit ${order.paymentStatus === 'paid' ? 'bg-green-100 text-green-800' : order.paymentStatus === 'cancelled' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'}`}>
                               {order.paymentStatus}
                             </Badge>
+                            {dupBadge(order)}
                             {(order as any).creditAmount > 0 && order.paymentStatus === "paid" && (
                               <span className={`text-xs font-medium ${(order as any).creditOutstanding > 0 ? "text-amber-700" : "text-green-700"}`}>
                                 {(order as any).creditOutstanding > 0 ? `Owes ${rs((order as any).creditOutstanding)}` : "Credit received"}
@@ -1108,6 +1117,7 @@ export default function OrderLog() {
                       <td className="px-4 py-3 font-bold text-right text-primary">
                         <div className="flex items-center justify-end gap-2">
                           Rs. {parseFloat(String(order.totalAmount)).toFixed(0)}
+                          {canCancel(order) && <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-destructive" onClick={(e) => { e.stopPropagation(); setCancelPaid(order); }}>Cancel bill</Button>}
                           {isAdmin && (
                             <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={(e) => { e.stopPropagation(); setPrintOrder(order); setPrintBillType((order as any).isNc ? "nc" as any : "pan"); setPrintReason(""); }}>
                               Print
@@ -1210,6 +1220,7 @@ export default function OrderLog() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {cancelPaid && <PaidBillCancel orderId={cancelPaid.id} label={cancelPaid.invoiceNumber ?? `#${cancelPaid.id}`} onClose={() => setCancelPaid(null)} onDone={() => { setCancelPaid(null); refetchOrders(); }} />}
     </div>
   );
 }

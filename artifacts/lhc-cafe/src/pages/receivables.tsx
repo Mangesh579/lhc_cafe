@@ -130,21 +130,33 @@ export default function Receivables() {
     try { setRvResults(await apiJson(`/accounts/customers?search=${encodeURIComponent(q)}`)); } catch { setRvResults([]); }
   };
 
-  const loadInvoices = async (customerId: number) => {
+  const loadInvoices = async (customerId: number, preset: Record<string, string> = {}) => {
     try { setRvInvoices(await apiJson(`/receivables/open-invoices?customerId=${customerId}`)); } catch { setRvInvoices([]); }
-    setRvAlloc({});
+    setRvAlloc(preset);
+  };
+  // owner, 2026-12-13: "Receive payment" on an open invoice: the same receipt, that invoice chosen, its balance filled in
+  // (editable, up to the balance; the allocation follows the amount)
+  const [rvFocus, setRvFocus] = useState<{ key: string; outstanding: number } | null>(null);
+  const receiveFor = (cust: { id: number; name: string }, inv: any) => {
+    const key = keyOf(inv), out = round2(Number(inv.outstanding));
+    openNewReceipt(cust, { [key]: String(out) });
+    setRvFocus({ key, outstanding: out }); setRvAmount(String(out));
+  };
+  const setAmountFollow = (v: string) => {
+    setRvAmount(v);
+    if (rvFocus) setRvAlloc(a => ({ ...a, [rvFocus.key]: String(round2(Math.min(parseFloat(v) || 0, rvFocus.outstanding))) }));
   };
 
-  const openNewReceipt = (cust?: { id: number; name: string }) => {
-    setRvTarget(null);
+  const openNewReceipt = (cust?: { id: number; name: string }, preset?: Record<string, string>) => {
+    setRvTarget(null); setRvFocus(null);
     setRvCustomer(cust ?? null); setRvQuery(""); setRvResults([]); setRvDate(nepalToday()); setRvMode("cash");
     setRvAmount(""); setRvRef(""); setRvNotes(""); setRvInvoices([]); setRvAlloc({}); setRvTdsOn(false); setRvTdsField({ value: "", typed: false }); setRvTdsRef("");
-    if (cust) loadInvoices(cust.id); else searchCustomers("");
+    if (cust) loadInvoices(cust.id, preset); else searchCustomers("");
     setRvOpen(true);
   };
 
   const openAllocate = (r: any) => {
-    setRvTarget(r);
+    setRvTarget(r); setRvFocus(null);
     setRvCustomer({ id: r.customerId, name: r.customerName });
     setRvAmount(String(r.unallocated)); setRvTdsOn(false); setRvTdsField({ value: "", typed: false }); setRvTdsRef("");
     loadInvoices(r.customerId);
@@ -333,9 +345,10 @@ export default function Receivables() {
 
           {(detail.feeInvoices ?? []).length > 0 && <Card><CardContent className="p-0">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-4 py-3 bg-muted/40">Course fee invoices (School)</p>
-            <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="text-xs text-muted-foreground"><tr><th className="px-3 py-2 text-left">Invoice</th><th className="px-3 py-2 text-left">Course</th><th className="px-3 py-2 text-left">Next due</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2 text-right">Received</th><th className="px-3 py-2 text-right">Outstanding</th></tr></thead>
+            <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="text-xs text-muted-foreground"><tr><th className="px-3 py-2 text-left">Invoice</th><th className="px-3 py-2 text-left">Course</th><th className="px-3 py-2 text-left">Next due</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2 text-right">Received</th><th className="px-3 py-2 text-right">Outstanding</th><th className="px-3 py-2" /></tr></thead>
               <tbody className="divide-y">{detail.feeInvoices.map((f: any) => <tr key={f.feeInvoiceId}><td className="px-3 py-1.5">{f.taxInvoiceNo ?? f.invoiceNumber}</td><td className="px-3 py-1.5">{f.batch}{f.studentName && f.studentName !== detail.customer.name ? <span className="block text-xs text-muted-foreground">student {f.studentName}</span> : null}</td>
-                <td className={`px-3 py-1.5 ${f.overdueAmount > 0 ? "text-red-700" : ""}`}>{f.dueDate ?? "—"}{f.overdueAmount > 0 ? ` · overdue ${rs(f.overdueAmount)}` : ""}</td><td className="px-3 py-1.5 text-right">{rs(f.total)}</td><td className="px-3 py-1.5 text-right">{rs(f.allocated)}</td><td className="px-3 py-1.5 text-right font-medium">{rs(f.outstanding)}</td></tr>)}</tbody></table></div>
+                <td className={`px-3 py-1.5 ${f.overdueAmount > 0 ? "text-red-700" : ""}`}>{f.dueDate ?? "—"}{f.overdueAmount > 0 ? ` · overdue ${rs(f.overdueAmount)}` : ""}</td><td className="px-3 py-1.5 text-right">{rs(f.total)}</td><td className="px-3 py-1.5 text-right">{rs(f.allocated)}</td><td className="px-3 py-1.5 text-right font-medium">{rs(f.outstanding)}</td>
+                <td className="px-3 py-1.5 text-right">{canWrite && f.outstanding > 0 && <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => receiveFor({ id: detail.customer.id, name: detail.customer.name }, f)}>Receive payment</Button>}</td></tr>)}</tbody></table></div>
           </CardContent></Card>}
 
           <Card><CardContent className="p-0">
@@ -353,7 +366,7 @@ export default function Receivables() {
                     <td className="px-3 py-1.5 text-right text-green-700">{i.creditNotes > 0 ? `− ${rs(i.creditNotes)}` : ""}</td>
                     <td className="px-3 py-1.5 text-right">{rs(i.allocated)}</td>
                     <td className="px-3 py-1.5 text-right font-medium">{i.outstanding > 0 ? rs(i.outstanding) : <span className="text-green-700">Paid</span>}</td>
-                    <td className="px-3 py-1.5 text-right whitespace-nowrap">{canAdmin && i.outstanding > 0 && <>
+                    <td className="px-3 py-1.5 text-right whitespace-nowrap">{canWrite && i.outstanding > 0 && <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => receiveFor({ id: detail.customer.id, name: detail.customer.name }, i)}>Receive payment</Button>}{canAdmin && i.outstanding > 0 && <>
                       <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => openNote(i.orderId)}>Credit note</Button>
                       {i.allocated === 0 && i.creditAmount >= i.billTotal - 0.005 && <>
                         {i.creditNotes === 0 && <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setInvAction({ action: "move", invoice: i })}>Wrong customer</Button>}
@@ -445,10 +458,10 @@ export default function Receivables() {
               <table className="w-full text-sm">
                 <thead className="bg-muted/50 text-xs text-muted-foreground uppercase tracking-wider"><tr>
                   <th className="px-3 py-2 text-left">Customer</th><th className="px-3 py-2 text-left">Invoice</th><th className="px-3 py-2 text-left">Date</th><th className="px-3 py-2 text-left">Due</th>
-                  <th className="px-3 py-2 text-right">Days late</th><th className="px-3 py-2 text-right">Outstanding</th>
+                  <th className="px-3 py-2 text-right">Days late</th><th className="px-3 py-2 text-right">Outstanding</th><th className="px-3 py-2" />
                 </tr></thead>
                 <tbody className="divide-y">
-                  {overdue.length === 0 && <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">Nothing overdue.</td></tr>}
+                  {overdue.length === 0 && <tr><td colSpan={7} className="px-3 py-6 text-center text-muted-foreground">Nothing overdue.</td></tr>}
                   {overdue.map(i => (
                     <tr key={i.orderId} className="cursor-pointer hover:bg-muted/20" onClick={() => i.customerId && openDetail(i.customerId)}>
                       <td className="px-3 py-2">{i.customerName ?? "No customer"} <span className="text-xs text-muted-foreground">{i.customerPhone}</span></td>
@@ -457,6 +470,7 @@ export default function Receivables() {
                       <td className="px-3 py-2 whitespace-nowrap">{bsDay(i.dueDate)} <span className="text-xs text-muted-foreground">{i.dueDate}</span></td>
                       <td className="px-3 py-2 text-right text-red-600 font-medium">{i.daysOverdue}</td>
                       <td className="px-3 py-2 text-right font-medium">{rs(i.outstanding)}</td>
+                      <td className="px-3 py-2 text-right">{canWrite && i.customerId && <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={e => { e.stopPropagation(); receiveFor({ id: i.customerId, name: i.customerName }, i); }}>Receive payment</Button>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -511,7 +525,8 @@ export default function Receivables() {
                 {/* H2b slice 3: Sulimha's book mirrors this receipt, so it says which of Sulimha's accounts paid */}
                 {!rvTarget && /sulimha durbar/i.test(rvCustomer?.name ?? "") && <div className="col-span-2 space-y-1"><Label htmlFor="rv-sul">Paid from (Sulimha Durbar's account) *</Label>
                   <select id="rv-sul" className={SELECT} value={rvSulimha} onChange={e => setRvSulimha(e.target.value)}><option value="">Which account? *</option><option value="S1100">Sulimha's cash box</option><option value="S1200">Sulimha's Nabil bank</option><option value="S1210">Sulimha's HBL bank</option></select></div>}
-                <div className="space-y-1"><Label>Amount (Rs.)</Label><Input type="number" min="0" step="0.01" value={rvAmount} onChange={e => setRvAmount(e.target.value)} /></div>
+                <div className="space-y-1"><Label>Amount (Rs.)</Label><Input type="number" min="0" step="0.01" max={rvFocus?.outstanding} value={rvAmount} onChange={e => setAmountFollow(e.target.value)} />
+                  {rvFocus && amountNum > rvFocus.outstanding + 0.004 && <p role="alert" className="text-xs text-red-600">At most the invoice's balance, {rs(rvFocus.outstanding)}.</p>}</div>
                 <div className="space-y-1"><Label>Reference</Label><Input placeholder={rvMode === "bank" ? "Cheque / transfer no." : rvMode === "nabil_qr" ? "QR transaction no." : "Optional"} value={rvRef} onChange={e => setRvRef(e.target.value)} /></div>
                 <div className="space-y-1 col-span-2"><Label>Note</Label><Input value={rvNotes} onChange={e => setRvNotes(e.target.value)} /></div>
                 {tdsOk && <label className="col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={rvTdsOn} onChange={e => setRvTdsOn(e.target.checked)} /> TDS withheld by the customer</label>}
@@ -553,7 +568,7 @@ export default function Receivables() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRvOpen(false)}>Cancel</Button>
-            <Button disabled={busy || !rvCustomer || !(amountNum > 0) || allocTotal > settledNum + 0.004 || tdsNum > allocTotal + 0.004 || (!!rvTarget && allocTotal <= 0)} onClick={saveReceipt}>
+            <Button disabled={busy || !rvCustomer || !(amountNum > 0) || (!!rvFocus && amountNum > rvFocus.outstanding + 0.004) || allocTotal > settledNum + 0.004 || tdsNum > allocTotal + 0.004 || (!!rvTarget && allocTotal <= 0)} onClick={saveReceipt}>
               {busy ? "Saving…" : rvTarget ? "Allocate" : "Record receipt"}
             </Button>
           </DialogFooter>

@@ -258,6 +258,7 @@ function Opening({ role }: { role: string }) {
   return (
     <div className="space-y-3">
       <p className="text-sm">Opening balances as at <When day={d.asAt} /> ({draft ? "draft" : "confirmed"}). The difference goes to S3050 Opening balance equity.</p>
+      {!draft && role === "admin" && <Button size="sm" variant="outline" onClick={() => { const reason = window.prompt("Reopen Sulimha's confirmed opening balances to correct them? The opening entry is reversed now; confirm again to post the corrected figures. Reason:"); if (reason?.trim()) act(() => call("/hotel/books/opening/reopen", "POST", { reason }), "Opening balances reopened (draft)"); }}>Reopen to correct (admin)</Button>}
       {draft && edit && <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" onClick={() => act(() => call("/hotel/books/opening/fill", "POST", {}), "Filled from the hotel's records")}>Fill from the hotel's records</Button>
         {["admin", "accountant"].includes(role) && <Button size="sm" onClick={() => confirm("Confirm Sulimha's opening balances? They post as the first entry and can no longer change.") && act(() => call("/hotel/books/opening/confirm", "POST", {}), "Opening confirmed")}>Confirm</Button>}
