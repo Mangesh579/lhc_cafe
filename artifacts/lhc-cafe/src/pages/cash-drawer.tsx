@@ -91,6 +91,11 @@ export default function CashDrawer() {
           Earlier days were never closed: {d.unclosedBefore.slice(-5).join(", ")}. Open each one and close it with a count.
         </p>
       )}
+      {d.openingMismatch && (
+        <p className="text-sm bg-amber-50 text-amber-800 border border-amber-200 rounded-md px-3 py-2">
+          This day opened with {money(d.openingMismatch.opening)}, but {bsDay(d.openingMismatch.previousDay)} ({d.openingMismatch.previousDay}) was counted at {money(d.openingMismatch.previousCount)}. {d.openingLocked ? "This day is already posted, so the accountant corrects the difference with a journal voucher." : <>If the earlier count changed after a reopen, {role === "admin" ? "use Change under Opening cash" : "ask the admin to change the opening cash"}, so the books follow the drawer.</>}
+        </p>
+      )}
       {d.changedAfterClose !== 0 && (
         <p className="text-sm bg-red-50 text-red-800 border border-red-200 rounded-md px-3 py-2">
           Cash changed by {money(d.changedAfterClose)} after this day was closed (a late cash sale, a cancelled sale or an expense). Ask the admin to reopen the day and count again.

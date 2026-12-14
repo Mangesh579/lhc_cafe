@@ -423,7 +423,7 @@ export async function receivablesAsOf(day: string) {
 }
 
 // Unsettled machine money as at the end of a day, from Settlements' own figures (from the settlement start date)
-async function machinesAsOf(day: string) {
+export async function machinesAsOf(day: string) {
   const [s] = await db.select().from(settlementSettingsTable).where(eq(settlementSettingsTable.id, 1));
   const start = s?.startDate ?? day;
   const m = new Map<string, number>();

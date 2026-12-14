@@ -13,6 +13,7 @@ import {
 } from "@workspace/db";
 import { and, eq, gte, lte, desc, inArray, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
+import { drawerCashError } from "./cash";
 import { validateBill, validateSupplier, normalizePan, billNumberKey, overdueDays } from "../lib/purchaseRules";
 import { createPurchaseBill, voidPurchaseBill, findDuplicate, billPaid, PurchaseError } from "../lib/purchasePosting";
 import { nepalDay, isDay } from "../lib/ledgerData";
@@ -185,6 +186,7 @@ router.post("/purchase-bills", authenticate, async (req: AuthRequest, res: Respo
   const now = new Date();
   const v = validateBill(req.body, { today: nepalDay(now), currentFiscalYear: safeFiscalLabel(now), fiscalYearOf: (d) => safeFiscalLabel(new Date(`${d}T06:00:00Z`)) });
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
+  if (v.paidVia === "drawer") { const short = await drawerCashError(v.billDate, v.total); if (short) { res.status(400).json({ error: short }); return; } }
   try {
     const r = await createPurchaseBill(db, v, { user: req.user?.username ?? "user" });
     const [bill] = await billsWithBalances(eq(purchaseBillsTable.id, r.billId));
@@ -271,6 +273,7 @@ router.post("/supplier-payments", authenticate, async (req: AuthRequest, res: Re
   const now = new Date();
   const v = validatePayment(req.body, { today: nepalDay(now), currentFiscalYear: safeFiscalLabel(now), fiscalYearOf: (d) => safeFiscalLabel(new Date(`${d}T06:00:00Z`)) });
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
+  if (v.paidVia === "drawer") { const short = await drawerCashError(v.paymentDate, v.amount); if (short) { res.status(400).json({ error: short }); return; } }
   try {
     const id = await createSupplierPayment(db, v, req.body?.allocations, { user: req.user?.username ?? "user" });
     const [p] = await loadPayments(db, eq(supplierPaymentsTable.id, id));
