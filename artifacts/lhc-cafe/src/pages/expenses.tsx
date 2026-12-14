@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { rs } from "@/lib/payments";
 import { useAccess } from "@/lib/access";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,8 @@ import OperatingCosts from "@/components/OperatingCosts";
 import ProfitLoss from "@/components/ProfitLoss";
 import { bsDay, nepalWall } from "@/lib/bsDate";
 
-const money = (n: number) => `Rs. ${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+const money = rs; // QA part 3: one money format (paisa always two digits)
+
 const methodLabel = (v: string) => v === "credit" ? "Credit (supplier bill)" : PAYMENT_METHODS.find(m => m.value === v)?.label ?? v;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const EMPTY = { type: "indirect", category: INDIRECT_CATEGORIES[0], subcategory: "", expenseDate: "", amount: "", paymentMethod: "cash", vendor: "", description: "", isRecurring: false, frequency: "monthly", paidFromDrawer: true, billNumber: "", bankAccount: "", billType: "", vatAmount: "", supplierPan: "", tdsType: "" };

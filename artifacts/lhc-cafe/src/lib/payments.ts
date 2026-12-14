@@ -29,7 +29,8 @@ export const modeLabel = (m: string | null | undefined) => (m ? LABELS[m] ?? m.r
 
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
-export const rs = (n: number) => `Rs. ${round2(n).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+// QA part 3: "Rs. 12,000.5" read as a typo; paisa always shows two digits, whole rupees none
+export const rs = (n: number) => { const v = round2(n); const d = Number.isInteger(v) ? 0 : 2; return `Rs. ${v.toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d })}`; }; // lakh grouping, as the reports (owner 2026-11-27)
 
 export type OrderPayment = { mode: string; label?: string; amount: number; reference?: string | null };
 

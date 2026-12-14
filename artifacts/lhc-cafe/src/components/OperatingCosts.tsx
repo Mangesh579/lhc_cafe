@@ -1,11 +1,13 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { rs } from "@/lib/payments";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { INDIRECT_CATEGORIES, apiJson } from "@/lib/expenseApi";
 
-const money = (n: number) => `Rs. ${(Math.round(n * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+const money = rs; // QA part 3: one money format (paisa always two digits)
+
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm";
 const H = "text-xs font-semibold uppercase tracking-wider text-muted-foreground px-4 py-3 bg-muted/40";
 

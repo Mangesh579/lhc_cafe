@@ -4,7 +4,7 @@
 import { Router } from "express";
 import type { Response } from "express";
 import { db, employeesTable, salaryStructuresTable, payrollRunsTable, payslipsTable, staffAdvancesTable, salaryPaymentsTable, payrollRulesTable, incomeTaxSlabsTable } from "@workspace/db";
-import { and, eq, desc, asc, sql } from "drizzle-orm";
+import { and, eq, ne, desc, asc, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { drawerCashError } from "./cash";
 import { isDay, nepalDay, isDrawerClosed } from "../lib/ledgerData";
@@ -32,6 +32,13 @@ async function run(res: Response, f: () => Promise<any>, status = 200) {
 const refreshDrafts = async (tx: any) => { for (const r of await tx.select().from(payrollRunsTable).where(eq(payrollRunsTable.status, "draft"))) await refreshRun(tx, r.id); };
 
 // ── Employees ──
+// QA part 3: two employees with one PAN were accepted (the salary TDS return is per PAN); a rehire reuses the old record
+async function panTaken(pan: unknown, exceptId = 0): Promise<string | null> {
+  if (!pan) return null;
+  const [o] = await db.select({ code: employeesTable.code, name: employeesTable.name }).from(employeesTable).where(and(eq(employeesTable.pan, String(pan)), ne(employeesTable.id, exceptId)));
+  return o ? `PAN ${pan} is already on ${o.code} ${o.name}. A returning employee keeps the old record: clear their leave date instead.` : null;
+}
+
 function employeeFields(b: any, partial: boolean): Record<string, any> | { error: string } {
   const out: Record<string, any> = {};
   if (!partial || b.name !== undefined) { const n = text(b.name, 120); if (!n) return { error: "Enter the employee's name." }; out.name = n; }
@@ -70,6 +77,8 @@ router.post("/payroll/employees", authenticate, async (req: AuthRequest, res: Re
   if (!adminOnly(req, res, "add an employee")) return;
   const v = employeeFields(req.body ?? {}, false);
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
+  const taken = await panTaken(v.pan);
+  if (taken) { res.status(409).json({ error: taken }); return; }
   const row = await db.transaction(async (tx) => {
     let code = text(req.body?.code, 20);
     if (!code) { const [x] = (await tx.execute(sql`SELECT count(*)::int AS n FROM employees`) as any).rows; code = `E-${String(Number(x.n) + 1).padStart(3, "0")}`; }
@@ -89,6 +98,8 @@ router.patch("/payroll/employees/:id", authenticate, async (req: AuthRequest, re
   const b = req.body ?? {};
   const v = employeeFields(b, true);
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
+  const taken = await panTaken(v.pan, id);
+  if (taken) { res.status(409).json({ error: taken }); return; }
   if (b.leaveDate !== undefined) {
     if (b.leaveDate === null || b.leaveDate === "") { v.leaveDate = null; v.leaveReason = null; v.status = "active"; }
     else { if (!isDay(b.leaveDate) || b.leaveDate < String(v.joinDate ?? e.joinDate)) { res.status(400).json({ error: "The leave date is on or after the join date." }); return; }
@@ -112,6 +123,8 @@ router.post("/payroll/employees/:id/structures", authenticate, async (req: AuthR
   if (!isDay(b.effectiveFrom)) { res.status(400).json({ error: "Enter the date the salary is from." }); return; }
   const basic = Number(b.basic);
   if (!Number.isFinite(basic) || basic < 0) { res.status(400).json({ error: "The basic salary is 0 or more." }); return; }
+  // QA part 3: a number sent as allowances was dropped without a word (the screen sends a list)
+  if (b.allowances !== undefined && b.allowances !== null && !Array.isArray(b.allowances)) { res.status(400).json({ error: "Allowances are a list of { name, amount, taxable }." }); return; }
   const allowances = Array.isArray(b.allowances) ? b.allowances : [];
   const clean: { name: string; amount: number; taxable: boolean }[] = [];
   for (const a of allowances) {
@@ -221,7 +234,8 @@ router.post("/payroll/advances", authenticate, async (req: AuthRequest, res: Res
   if (!can(req, res)) return;
   const b = req.body ?? {};
   const date = isDay(b.date) ? b.date : nepalDay(new Date());
-  if (!(await lockGuard(res, date, "This advance"))) return;
+  // QA part 3: "enter it on today's date" made no sense for an advance owed from before the ledger start
+  if (!(await lockGuard(res, date, "This advance", b.kind === "opening" ? { alt: "An advance owed from before the ledger start is added while the opening balances are a draft: the admin reopens them (Ledger > Opening balances), adds it here and on 1350, then confirms again." } : {}))) return;
   if (b.kind !== "opening" && b.paidVia === "drawer" && await isDrawerClosed(date)) { res.status(400).json({ error: "That day's cash drawer is closed. Ask the admin to reopen it, or pay by bank." }); return; }
   if (b.kind !== "opening" && b.paidVia === "drawer") { const short = await drawerCashError(date, Number(b.amount)); if (short) { res.status(400).json({ error: short }); return; } }
   await run(res, () => db.transaction(tx => giveAdvance(tx, { ...b, date }, nepalDay(new Date()), userOf(req))), 201);

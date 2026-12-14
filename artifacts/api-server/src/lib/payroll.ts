@@ -4,6 +4,7 @@ import { db, employeesTable, salaryStructuresTable, payrollRunsTable, payslipsTa
 import { and, eq, lte, desc, asc, inArray, sql } from "drizzle-orm";
 import { bsMonthRange, fiscalLabel, nextVoucherNumber } from "./fiscal";
 import { round2 } from "./payments";
+import { nepalDay } from "./ledgerData";
 import { computePayslip, festivalDefault, monthsLeftInFy, type Rules, type Slab } from "./payrollRules";
 
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
@@ -87,8 +88,19 @@ async function employeesFor(from: string, to: string, ex: any) {
   return (await ex.select().from(employeesTable).orderBy(asc(employeesTable.code))).filter((e: any) => dayOf(e.joinDate) <= to && (!e.leaveDate || dayOf(e.leaveDate) >= from));
 }
 
+// QA part 3: a payroll for a month not begun yet was approved (it took advance instalments early and could be paid), and
+// one before the ledger start could never be approved yet moved payrollStart back; both are refused
+async function monthGuard(tx: any, r: { label: string; fromDay: string; toDay: string }) {
+  const today = nepalDay(new Date());
+  if (r.fromDay > today) fail(400, `${r.label} has not started yet (it starts on ${r.fromDay}). Make its payroll during the month.`);
+  const [s] = (await tx.execute(sql`SELECT start_date FROM ledger_settings WHERE book = 'lhc'`)).rows;
+  const start = s?.start_date ? dayOf(s.start_date) : null;
+  if (start && r.toDay < start) fail(400, `${r.label} ends before the ledger start (${start}). Salaries before it belong in the opening balances.`);
+}
+
 export async function createRun(tx: any, y: number, m: number, festival: boolean, user: string) {
   const r = bsMonthRange(y, m);
+  await monthGuard(tx, r);
   const [had] = await tx.select().from(payrollRunsTable).where(and(eq(payrollRunsTable.bsYear, y), eq(payrollRunsTable.bsMonth, m)));
   if (had) fail(400, `${r.label} already has a payroll (${had.status}).`);
   const emps = await employeesFor(r.fromDay, r.toDay, tx);
@@ -117,6 +129,10 @@ export async function updatePayslip(tx: any, payslipId: number, body: Record<str
     if (k.endsWith("Reason")) { edits[k] = String(body[k] ?? "").trim().slice(0, 200) || null; continue; }
     const v = Number(body[k]);
     if (!Number.isFinite(v) || (k !== "arrears" && v < 0)) fail(400, `${k} must be a number${k === "arrears" ? "" : " of 0 or more"}.`);
+    // QA part 3: 40 unpaid days were cut to the month silently, and 10,000 overtime hours (Rs 15 lakh) were accepted
+    const days = Math.round((Date.parse(dayOf(run.toDay)) - Date.parse(dayOf(run.fromDay))) / 864e5) + 1;
+    if (k === "unpaidDays" && v > days) fail(400, `Unpaid days are at most the ${days} days of the month.`);
+    if (k === "otHours" && v > days * 24) fail(400, `Overtime is at most ${days * 24} hours in a ${days}-day month.`);
     edits[k] = round2(v);
   }
   for (const [k, reason] of [["bonus", "bonusReason"], ["arrears", "arrearsReason"], ["fine", "fineReason"], ["otherDeduction", "otherReason"]] as const)
@@ -224,6 +240,7 @@ export async function markNoPayroll(tx: any, y: number, m: number, reason: unkno
   const r = bsMonthRange(y, m);
   const why = String(reason ?? "").trim().slice(0, 300);
   if (!why) fail(400, "Give the reason there is no payroll.");
+  await monthGuard(tx, r);
   const [had] = await tx.select().from(payrollRunsTable).where(and(eq(payrollRunsTable.bsYear, y), eq(payrollRunsTable.bsMonth, m)));
   if (had && (had.status !== "draft" || had.journal)) fail(400, `${r.label} has a payroll that was approved: reopen and correct it instead.`);
   if (had) { await tx.delete(payslipsTable).where(eq(payslipsTable.runId, had.id)); await tx.update(payrollRunsTable).set({ status: "no_payroll", note: why }).where(eq(payrollRunsTable.id, had.id)); return had.id; }

@@ -33,7 +33,7 @@ const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(
 const addDays = (d: string, n: number) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const weekday = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" });
-const money = (n: number | null | undefined, cur = "NPR") => n == null ? "—" : `${cur === "USD" ? "US$" : "Rs."} ${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+const money = (n: number | null | undefined, cur = "NPR") => n == null ? "—" : `${cur === "USD" ? "US$" : "Rs."} ${Number(n).toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(Math.round(Number(n) * 100) / 100) ? 0 : 2, maximumFractionDigits: 2 })}`; // QA part 3: paisa always two digits
 
 // Like apiJson, but a refusal keeps the server's extra fields (needsOverride, needsConfirm, reservationId)
 async function hotelApi(path: string, method = "GET", body?: unknown) {

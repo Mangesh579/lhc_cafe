@@ -3,6 +3,7 @@
 // the reward on a bill (the free item, and the drink up to its max price, come off like the loyalty reward item). Claims list
 // (the admin voids with a reason). Rewards and rules: everyone with Events sees them; only the admin edits.
 import { useState, useEffect, useMemo } from "react";
+import { rs as money } from "@/lib/payments";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +20,8 @@ import { ArrowUp, ArrowDown, X } from "lucide-react";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const SELECT = "h-10 rounded-md border border-input bg-background px-2 text-sm w-full";
-const rs = (n: number | null | undefined) => n == null ? "—" : `Rs. ${Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const rs = (n: number | null | undefined) => n == null ? "—" : money(Number(n)); // QA part 3: the shared format
+
 const PLATFORM: Record<string, string> = { instagram: "Instagram", facebook: "Facebook", tiktok: "TikTok" };
 const KIND: Record<string, string> = { reel: "Reel (views)", post: "Post (likes)" };
 const unit = (k: string) => k === "post" ? "likes" : "views";
