@@ -12,7 +12,7 @@ import { itemCostFields } from "../lib/costing";
 import { loyaltyCustomersTable as qrCustomersTable } from "@workspace/db";
 import { promoteGuest, loyaltyRewards } from "./loyalty";
 import { RS_PER_POINT } from "../lib/receivableRules";
-import { eventRewards, eventRules } from "./events";
+import { eventRewards, eventRules, eventSteps } from "./events";
 import { takeForSale, splitUse } from "../lib/stockMoves";
 import { expandRecipeLines } from "../lib/ingredientUsage";
 import { Resend } from "resend";
@@ -744,7 +744,7 @@ router.get("/loyalty/rewards", requireCafeWifi, publicOrderRateLimiter, async (_
 
 // GET /api/public/events: the active Events rewards and the rules for the QR page (owner, 2026-12-13; nothing hard-coded)
 router.get("/events", requireCafeWifi, publicOrderRateLimiter, async (_req, res): Promise<void> => {
-  res.json({ rules: await eventRules(), rewards: (await eventRewards(true)).map(r => ({ kind: r.kind, threshold: r.threshold, name: r.name, drinkMaxPrice: r.drinkMaxPrice })) });
+  res.json({ rules: await eventRules(), steps: await eventSteps(), rewards: (await eventRewards(true)).map(r => ({ kind: r.kind, threshold: r.threshold, name: r.name, drinkMaxPrice: r.drinkMaxPrice })) });
 });
 
 // GET /api/public/loyalty/points-rule: how points are earned, so the QR page never repeats the number (owner, 2026-12-13)

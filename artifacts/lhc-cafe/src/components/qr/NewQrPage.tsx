@@ -4,7 +4,7 @@
 // full contrast, labels 12px+, tap targets 44px+. Every guest-facing word is in lib/qrStrings.ts.
 import { useState, useEffect, type ReactNode } from "react";
 import { Plus, Minus, Search, X, UtensilsCrossed, Clock, Gift, PartyPopper, Bell, ReceiptText, Lock, CheckCircle2, ChevronUp, ChevronLeft, ChevronRight, ChevronDown, Play, Coffee } from "lucide-react";
-import { QR_TEXT as T } from "@/lib/qrStrings";
+import { QR_TEXT as T, eventStepsOr } from "@/lib/qrStrings";
 
 const BG = "#0F0805", SURFACE = "#1A0F0A", SURFACE_2 = "#241610", TEXT = "#F5EEE1", MUTED = "#CDBFA9", GOLD = "#C8873A", GOLD_SOFT = "rgba(200,135,58,0.14)";
 const LINE = "rgba(200,135,58,0.28)", OK = "#9CC07A", BAD = "#E07A5F";
@@ -413,7 +413,7 @@ function SignIn({ L }: { L: any }) {
   </div>;
 }
 
-// ── Events: the rules first, then the three steps, then the Reel and Post rewards (all from the server) ──
+// ── Events: the rules first, then the steps (the admin's, else the built-in three), then the Reel and Post rewards (all from the server) ──
 function EventsTab({ q }: { q: any }) {
   const ev = q.events;
   const group = (kind: string, title: string, unit: string) => {
@@ -434,7 +434,7 @@ function EventsTab({ q }: { q: any }) {
         <p style={{ fontSize: 15, color: TEXT, lineHeight: 1.6, whiteSpace: "pre-line", marginTop: 6, textWrap: "pretty" } as any}>{ev.rules}</p>
       </section>}
       <h2 style={{ fontSize: 13, color: GOLD, letterSpacing: "0.1em", textTransform: "uppercase", marginTop: 14 }}>{T.events.stepsTitle}</h2>
-      <ol style={{ listStyle: "none", display: "grid", gap: 8, marginTop: 8 }}>{T.events.steps.map((s, k) => <li key={k} style={{ display: "flex", alignItems: "center", gap: 12, padding: 12, background: SURFACE, border: `1px solid ${LINE}`, borderRadius: 14 }}>
+      <ol style={{ listStyle: "none", display: "grid", gap: 8, marginTop: 8 }}>{eventStepsOr(ev.steps).map((s, k) => <li key={k} style={{ display: "flex", alignItems: "center", gap: 12, padding: 12, background: SURFACE, border: `1px solid ${LINE}`, borderRadius: 14 }}>
         <span aria-hidden style={{ flexShrink: 0, width: 36, height: 36, borderRadius: 18, background: GOLD, color: BG, fontWeight: 700, fontSize: 16, display: "flex", alignItems: "center", justifyContent: "center" }}>{k + 1}</span>
         <span style={{ fontSize: 15, color: TEXT, lineHeight: 1.4 }}>{s}</span>
       </li>)}</ol>

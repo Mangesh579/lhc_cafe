@@ -1,5 +1,5 @@
 // Events rewards (owner, 2026-12-13; migration 052): social posts that earn a free combo. See db/migrations/052_event_rewards.sql.
-import { pgTable, serial, text, integer, numeric, boolean, timestamp, date } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, numeric, boolean, timestamp, date, jsonb } from "drizzle-orm/pg-core";
 
 export const eventRewardsTable = pgTable("event_rewards", {
   id: serial("id").primaryKey(),
@@ -19,6 +19,7 @@ export const eventRewardsTable = pgTable("event_rewards", {
 export const eventSettingsTable = pgTable("event_settings", {
   id: integer("id").primaryKey().default(1),
   rules: text("rules").notNull(),
+  howSteps: jsonb("how_steps").$type<string[]>().notNull().default([]), // migration 053: the QR page's "How it works", in order
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at"),
 });
