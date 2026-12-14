@@ -386,7 +386,7 @@ describe("Poush 2083 on the real routes", { timeout: 600000 }, () => {
       expect([400, 404]).toContain((await call("accountant", "POST", `/gl/journals/${s.id}/reverse`, { date, reason: "test" })).status);
     expect((await ctx.client.query<any>(`SELECT count(*)::int AS n FROM journal_entries WHERE reverses_entry_id = ${s.id}`)).rows[0].n).toBe(0);
     expect((await call("accountant", "GET", "/reports/ledger/S1100?" + q)).status).toBe(404);
-    const jv = await call("accountant", "POST", "/gl/journals", { entryDate: addDays(to, 40), narration: "cross-book", lines: [{ accountCode: "S1100", debit: 1 }, { accountCode: "1100", credit: 1 }] });
+    const jv = await call("accountant", "POST", "/gl/journals", { entryDate: addDays(to, 5), narration: "cross-book", lines: [{ accountCode: "S1100", debit: 1 }, { accountCode: "1100", credit: 1 }] });
     expect([jv.status, jv.body.error]).toEqual([400, "Line 1: choose an account."]); // S1100 is not in LHC's chart
     // and the books are never added together: LHC's totals are the same as the lhc rows alone
     const { rows: [sum] } = await ctx.client.query<any>(`SELECT sum(jl.debit)::float AS d FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id WHERE je.book = 'lhc' AND je.entry_date <= '${to}'`);
