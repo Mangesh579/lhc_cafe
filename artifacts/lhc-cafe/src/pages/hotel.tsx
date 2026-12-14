@@ -423,6 +423,7 @@ function ReservationDialog({ id, role, onClose, onChanged, onFolio }: { id: numb
   const [form, setForm] = useState<any>({});
   const [rooms, setRooms] = useState<any[]>([]);
   const canAct = useAccess().can("hotel_desk", "edit");
+  const { setup } = useSetup();
   const load = useCallback(() => hotelApi(`/hotel/reservations/${id}`).then(setR).catch((e: any) => toast({ title: "Could not load the booking", description: e.error, variant: "destructive" })), [id]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -476,6 +477,16 @@ function ReservationDialog({ id, role, onClose, onChanged, onFolio }: { id: numb
             <Button size="sm" disabled={!form.tableId} onClick={() => act("/move", { tableId: Number(form.tableId) }, "Moved")}>Move</Button>
           </div>}
           {mode === "edit" && <div className="rounded-md border p-3 space-y-2">
+            <div className="space-y-1"><Label htmlFor="rd-name">Guest's name</Label><Input id="rd-name" value={form.guestName} disabled={r.invoiceCount > 0 && role !== "admin"} onChange={e => setForm({ ...form, guestName: e.target.value })} /></div>
+            {r.invoiceCount > 0 && <p className="text-xs text-muted-foreground text-pretty">{role === "admin" ? "A bill is issued: a new name needs a reason. " : "A bill is issued: only the admin can change the name. "}Issued invoices keep the old name; use a credit note and re-issue if the invoice must change.</p>}
+            {r.invoiceCount > 0 && role === "admin" && form.guestName.trim() !== (r.guestName ?? "") && <div className="space-y-1"><Label htmlFor="rd-why">Reason for the new name</Label><Input id="rd-why" value={form.reason} onChange={e => setForm({ ...form, reason: e.target.value })} /></div>}
+            <div className="space-y-1"><Label htmlFor="rd-ch">Channel</Label>
+              <select id="rd-ch" className={SELECT} value={form.channelId} disabled={r.source === "ical"} onChange={e => setForm({ ...form, channelId: e.target.value })}>
+                {(setup?.channels ?? []).filter((c: any) => c.active || c.id === r.channelId).map((c: any) => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
+              </select>
+              {r.source === "ical" ? <p className="text-xs text-muted-foreground">Imported from the platform's calendar: the channel stays.</p>
+                : form.channelId !== String(r.channelId) && <p className="text-xs text-muted-foreground text-pretty">The new channel's who-collects and commission % apply (a % typed on this booking stays). Refused once a bill, an amount owed by a payer, a commission or a settlement is recorded.</p>}
+            </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1"><Label htmlFor="rd-ad">Adults</Label><Input id="rd-ad" type="number" min="1" value={form.adults} onChange={e => setForm({ ...form, adults: e.target.value })} /></div>
               <div className="space-y-1"><Label htmlFor="rd-chn">Children</Label><Input id="rd-chn" type="number" min="0" value={form.children} onChange={e => setForm({ ...form, children: e.target.value })} /></div>
@@ -488,7 +499,13 @@ function ReservationDialog({ id, role, onClose, onChanged, onFolio }: { id: numb
             <label className="flex items-center gap-2"><input type="checkbox" checked={form.breakfastIncluded} onChange={e => setForm({ ...form, breakfastIncluded: e.target.checked })} /> Breakfast included</label>
             <div className="space-y-1"><Label htmlFor="rd-notes">Notes</Label><Input id="rd-notes" value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} /></div>
             <GuestIdFields idPrefix="rd" value={form.gid} onChange={gid => setForm({ ...form, gid })} />
-            <Button size="sm" onClick={() => { const { gid, ...rest } = form; act("", { ...rest, ...guestIdBody(gid), adults: Number(form.adults), children: Number(form.children) }, "Booking updated"); }}>Save</Button>
+            <Button size="sm" onClick={() => {
+              const { gid, guestName, channelId, reason, collectModel, commissionPct, ...rest } = form;
+              const newChannel = channelId !== String(r.channelId);
+              act("", { ...rest, ...guestIdBody(gid), adults: Number(form.adults), children: Number(form.children),
+                ...(guestName.trim() !== (r.guestName ?? "") ? { guestName: guestName.trim(), ...(reason.trim() ? { reason: reason.trim() } : {}) } : {}),
+                ...(newChannel ? { channelId: Number(channelId) } : { collectModel, commissionPct }) }, "Booking updated");
+            }}>Save</Button>
           </div>}
 
           <details>
@@ -502,7 +519,7 @@ function ReservationDialog({ id, role, onClose, onChanged, onFolio }: { id: numb
             {r.status === "no_show" && r.canReinstate && <Button size="sm" variant="outline" onClick={() => confirm("Reinstate this booking? Its nights come back if the room is still free; then it can be checked in.") && act("/reinstate", {}, "Booking reinstated")}>Reinstate</Button>}
             <Button size="sm" variant="outline" onClick={() => { setForm({ arrival: r.arrival, departure: r.departure }); setMode(mode === "dates" ? "" : "dates"); }}>Change dates</Button>
             <Button size="sm" variant="outline" onClick={() => { setForm({}); setMode(mode === "move" ? "" : "move"); }}>Move</Button>
-            <Button size="sm" variant="outline" onClick={() => { setForm({ adults: String(r.adults), children: String(r.children), bookingRef: r.bookingRef ?? "", collectModel: r.collectModel, commissionPct: r.commissionPct ?? "", breakfastIncluded: r.breakfastIncluded, notes: r.notes ?? "", gid: { nationality: r.nationality ?? "", idType: r.idType ?? "passport", idNo: r.idNo ?? "" } }); setMode(mode === "edit" ? "" : "edit"); }}>Edit</Button>
+            <Button size="sm" variant="outline" onClick={() => { setForm({ guestName: r.guestName ?? "", reason: "", channelId: String(r.channelId), adults: String(r.adults), children: String(r.children), bookingRef: r.bookingRef ?? "", collectModel: r.collectModel, commissionPct: r.commissionPct ?? "", breakfastIncluded: r.breakfastIncluded, notes: r.notes ?? "", gid: { nationality: r.nationality ?? "", idType: r.idType ?? "passport", idNo: r.idNo ?? "" } }); setMode(mode === "edit" ? "" : "edit"); }}>Edit</Button>
             {r.status === "confirmed" && r.arrival < today && !r.stillDue && <Button size="sm" variant="outline" onClick={() => confirm("Mark as a no-show? Every night of this booking is released, so the room can be sold again. It can be reinstated within 24 hours if the nights are still free.") && act("/no-show", {}, "Marked as no-show")}>No-show</Button>}
             {r.status === "confirmed" && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => { const why = window.prompt("Cancel this booking. Reason:"); if (why?.trim()) act("/cancel", { reason: why.trim() }, "Booking cancelled"); }}>Cancel booking</Button>}
           </div> : <span />}
