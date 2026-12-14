@@ -3,7 +3,7 @@ import type { Response } from "express";
 import { db, cashDaysTable, cashMovementsTable, expensesTable, expenseChangesTable, auditLogTable } from "@workspace/db";
 import { eq, and, lt, gte, lte, desc, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
-import { validatePayout } from "../lib/cashRules";
+import { validatePayout, drawerShortError } from "../lib/cashRules";
 import { nextVoucherNumber } from "../lib/fiscal";
 import { lockGuard, lockStatusOf } from "../lib/periodLock";
 import { unknownExpenseCategory } from "./gl";
@@ -89,6 +89,16 @@ export async function computeDay(day: string) {
   };
 }
 
+// QA 2026-12: the one guard for every payment that takes cash out of the drawer (payouts, movements, expenses,
+// purchase bills, supplier payments, salaries, advances, fee refunds). shortcut: checked before the write, not under a lock; two
+// payouts at the same second could still both pass, acceptable for one drawer. Only an open drawer day is checked: a closed
+// day is refused by its own rule, and a day never opened (old history typed in later) has no counted opening to check against.
+export async function drawerCashError(day: string, amount: number): Promise<string | null> {
+  if (!(amount > 0)) return null;
+  const d = await computeDay(day);
+  return d.status === "open" ? drawerShortError(d.expected, amount, day) : null;
+}
+
 router.get("/cash/day", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const day = isDay(req.query.date) ? req.query.date : nepalDay(new Date());
   const data = await computeDay(day);
@@ -100,7 +110,10 @@ router.get("/cash/day", authenticate, async (req: AuthRequest, res: Response): P
   const seesPay = PAY_VIEW.includes((req.user?.role as string | undefined) ?? "");
   const openingChanges = (await db.select().from(auditLogTable).where(and(eq(auditLogTable.action, "cash_opening_changed"), eq(auditLogTable.ref, day))).orderBy(desc(auditLogTable.id)))
     .map(a => { let d: any = {}; try { d = JSON.parse(a.detail ?? "{}"); } catch {} return { at: a.at, by: a.username, from: d.from, to: d.to, note: d.note }; });
-  res.json({ ...data, staffCash: seesPay ? data.staffCash : [], unclosedBefore: open.map(o => o.day), changedAfterClose, openingChanges, openingLocked: await lockStatusOf(day).then(l => l.posted || l.locked) });
+  // QA 2026-12: an earlier day reclosed with another count leaves this day's opening behind; say so (a change by "Change opening" is on purpose)
+  const openingMismatch = data.record && data.suggestedFrom && !openingChanges.length && Math.abs(data.opening - data.suggestedOpening) >= 0.005
+    ? { previousDay: data.suggestedFrom, previousCount: data.suggestedOpening, opening: data.opening } : null;
+  res.json({ ...data, openingMismatch, staffCash: seesPay ? data.staffCash : [], unclosedBefore: open.map(o => o.day), changedAfterClose, openingChanges, openingLocked: await lockStatusOf(day).then(l => l.posted || l.locked) });
 });
 
 router.get("/cash/history", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -162,6 +175,7 @@ router.post("/cash/movements", authenticate, async (req: AuthRequest, res: Respo
   if (!MOVE_KINDS.includes(req.body?.kind)) { res.status(400).json({ error: "Choose the kind of movement." }); return; }
   if (!(amt > 0)) { res.status(400).json({ error: "Enter an amount above 0." }); return; }
   const kind = req.body.kind;
+  if (kind !== "other_in") { const short = await drawerCashError(day, round2(amt)); if (short) { res.status(400).json({ error: short }); return; } }
   const bankAccount = kind === "deposit" ? String(req.body?.bankAccount ?? "") : null;
   if (kind === "deposit" && !["nabil", "hbl"].includes(bankAccount!)) { res.status(400).json({ error: "Choose the bank the cash was deposited into: Nabil or HBL." }); return; }
   const accountCode = kind === "other_in" || kind === "other_out" ? String(req.body?.accountCode ?? "") : null;
@@ -194,6 +208,7 @@ router.post("/cash/payout", authenticate, async (req: AuthRequest, res: Response
   const v = validatePayout(req.body);
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
   { const bad = await unknownExpenseCategory(v.category); if (bad) { res.status(400).json({ error: bad }); return; } }
+  { const short = await drawerCashError(day, v.amount); if (short) { res.status(400).json({ error: short }); return; } }
   const user = req.user?.username ?? "user";
   const row = await db.transaction(async (tx) => {
     const voucherNo = await nextVoucherNumber(tx, "CV", "CV", new Date(`${day}T06:00:00Z`));

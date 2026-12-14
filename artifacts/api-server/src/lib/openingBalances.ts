@@ -93,8 +93,14 @@ export async function fillFromSystem(tx: Db, user: string) {
   if (stock.kitchen >= 0.005) lines.push({ accountCode: "1400", debit: round2(stock.kitchen), credit: 0, memo: `Stock x cost per unit, kitchen${note}` });
   if (stock.drink >= 0.005) lines.push({ accountCode: "1410", debit: round2(stock.drink), credit: 0, memo: `Stock x cost per unit, drinks${note}` });
 
+  // QA 2026-12: card and QR sales up to the day before the start that are not settled yet are still owed by the machines;
+  // without them the first settlement after the start credits 1250-1280 for money never debited
+  const before = new Date(Date.parse(`${(await ledgerSettings(tx)).startDate}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
+  const { machinesAsOf } = await import("./glPosting");
+  for (const [accountCode, v] of await machinesAsOf(before)) if (Math.abs(v) >= 0.005) lines.push({ accountCode, ...side(v), memo: `Card and QR sales up to ${before} not settled yet` });
+
   for (const l of lines) await tx.insert(openingBalanceLinesTable).values({ book: LHC, accountCode: l.accountCode, customerId: l.customerId ?? null, supplierId: l.supplierId ?? null, debit: String(l.debit), credit: String(l.credit), source: "system", memo: l.memo, updatedBy: user });
-  await log(tx, "filled", `Filled ${lines.length} line(s) from the app's figures (cash, receivables, payables, stock)`, user);
+  await log(tx, "filled", `Filled ${lines.length} line(s) from the app's figures (cash, receivables, payables, stock, unsettled card and QR)`, user);
   return lines.length;
 }
 

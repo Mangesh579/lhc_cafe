@@ -15,3 +15,10 @@ export function validatePayout(body: any): { amount: number; category: string; b
   if (!billNumber && !vendor && !description) return { error: "No bill: enter who was paid or what it was for." };
   return { amount, category, billNumber, vendor, description, type: body?.type === "indirect" ? "indirect" : "direct" };
 }
+
+// QA 2026-12 (HIGH): cash cannot leave the drawer beyond the cash the drawer should hold that day.
+export function drawerShortError(expected: number, amount: number, day: string): string | null {
+  if (!(amount > 0) || amount - expected < 0.005) return null;
+  const has = Math.max(0, round2(expected));
+  return `The drawer for ${day} should hold only Rs. ${has.toFixed(2)}, so Rs. ${round2(amount).toFixed(2)} cannot be paid from it. Pay by bank, or record the cash that came in first.`;
+}

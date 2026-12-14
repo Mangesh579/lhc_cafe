@@ -148,7 +148,7 @@ describe("purchase bills", () => {
   });
 
   it("a cash bill paid from the drawer is paid at purchase and shows as a drawer payout", async () => {
-    await ctx.db.insert(cashDaysTable).values({ day: "2026-11-22", openingBalance: "0", status: "open" });
+    await ctx.db.insert(cashDaysTable).values({ day: "2026-11-22", openingBalance: "500", status: "open" });
     const r = await api("acct", "POST", "/purchase-bills", bill({ billNumber: "CASH-1", billDate: "2026-11-22", terms: "cash", paidVia: "drawer", billVat: undefined, lines: [{ inventoryItemId: rice, quantity: 2, amount: 200 }] }));
     expect(r.status).toBe(201);
     expect(r.body).toMatchObject({ terms: "cash", paidVia: "drawer", paid: 200, balance: 0, dueDate: "2026-11-22" });

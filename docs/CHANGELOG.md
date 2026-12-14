@@ -4035,3 +4035,11 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 
 ## 2026-12-14 (cp): migration 053 recorded as run
 - The owner ran 053_event_steps.sql on the server (2026-12-14) and reported it ran fine. Recorded in CLAUDE.md's migration list and in entry (co). Docs only.
+
+## 2026-12-14 (cq): QA Part 1, fixes (branch qa-part-1; report docs/qa/2026-12-1.md)
+- QA on a local copy of production (4 Dec dump plus migrations 042-053): cash drawer, settlements, suppliers and payables, expenses, receivables. About 45 scenarios, 3 days posted, the trial balance and sub-ledgers check.
+- HIGH fixed: cash cannot leave the drawer beyond its expected cash (routes/cash.ts drawerCashError, lib/cashRules.ts drawerShortError), on payouts, movements out, drawer expenses, drawer purchase bills and supplier payments, drawer salaries/advances and drawer fee refunds. Only an open drawer day is checked (closed days keep their refusal; a day never opened has no counted opening).
+- MEDIUM fixed: a purchase bill with another supplier's PAN is refused (lib/purchasePosting.ts); the opening fill includes unsettled pre-start card and QR sales on 1250-1280 (lib/openingBalances.ts, glPosting machinesAsOf exported; draft opening only); GET /cash/day returns openingMismatch and the drawer page shows an amber note.
+- LOW fixed: POST /expenses refuses an unknown payment method.
+- Not fixed: Milk's cost per ml in production data (the owner corrects it before the first posting); migrations 045-050 are not recorded as run in CLAUDE.md (owner to confirm).
+- No migration. Tests: qaPart1.test.ts (5); purchaseBills.test.ts fixture float 0 -> 500 (it paid 200 from an empty drawer).

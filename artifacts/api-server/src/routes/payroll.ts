@@ -6,6 +6,7 @@ import type { Response } from "express";
 import { db, employeesTable, salaryStructuresTable, payrollRunsTable, payslipsTable, staffAdvancesTable, salaryPaymentsTable, payrollRulesTable, incomeTaxSlabsTable } from "@workspace/db";
 import { and, eq, desc, asc, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
+import { drawerCashError } from "./cash";
 import { isDay, nepalDay, isDrawerClosed } from "../lib/ledgerData";
 import { lockGuard } from "../lib/periodLock";
 import { round2 } from "../lib/payments";
@@ -194,6 +195,7 @@ router.post("/payroll/payments", authenticate, async (req: AuthRequest, res: Res
   const date = isDay(req.body?.date) ? req.body.date : nepalDay(new Date());
   if (!(await lockGuard(res, date, "This salary payment"))) return;
   if (req.body?.paidVia === "drawer" && await isDrawerClosed(date)) { res.status(400).json({ error: "That day's cash drawer is closed. Ask the admin to reopen it, or pay by bank." }); return; }
+  if (req.body?.paidVia === "drawer") { const short = await drawerCashError(date, Number(req.body?.amount)); if (short) { res.status(400).json({ error: short }); return; } }
   await run(res, () => db.transaction(tx => paySalary(tx, { ...(req.body ?? {}), date }, nepalDay(new Date()), userOf(req))), 201);
 });
 router.post("/payroll/payments/:id/void", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -221,6 +223,7 @@ router.post("/payroll/advances", authenticate, async (req: AuthRequest, res: Res
   const date = isDay(b.date) ? b.date : nepalDay(new Date());
   if (!(await lockGuard(res, date, "This advance"))) return;
   if (b.kind !== "opening" && b.paidVia === "drawer" && await isDrawerClosed(date)) { res.status(400).json({ error: "That day's cash drawer is closed. Ask the admin to reopen it, or pay by bank." }); return; }
+  if (b.kind !== "opening" && b.paidVia === "drawer") { const short = await drawerCashError(date, Number(b.amount)); if (short) { res.status(400).json({ error: short }); return; } }
   await run(res, () => db.transaction(tx => giveAdvance(tx, { ...b, date }, nepalDay(new Date()), userOf(req))), 201);
 });
 router.post("/payroll/advances/:id/void", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {

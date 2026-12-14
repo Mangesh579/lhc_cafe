@@ -5,7 +5,7 @@ import {
   inventoryItemsTable, inventoryLogsTable, ingredientComponentsTable, expensesTable, expenseChangesTable, cashDaysTable,
   supplierPaymentsTable, supplierPaymentAllocationsTable,
 } from "@workspace/db";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { costAfterPurchase, isLatestPurchase, type BillInput } from "./purchaseRules";
 import { nextVoucherNumber } from "./fiscal";
 import { claimsInputVat } from "./taxes";
@@ -45,6 +45,11 @@ export async function createPurchaseBill(dbx: Db, input: BillInput, opts: { user
     if (supplier.supplierType === "service") throw new PurchaseError(400, `${supplier.name} is a service provider. Record their bills on Expenses; purchase bills are for goods that go into stock.`);
     const dup = await findDuplicate(tx, input.pan, input.billNumberKey);
     if (dup) throw new PurchaseError(409, `Bill "${input.billNumber}" from PAN ${input.pan} is already entered (${dup.pjNumber}, ${dup.billDate}).`);
+    // QA 2026-12: one supplier record per PAN, so a bill cannot carry another supplier's PAN
+    if (input.pan !== supplier.pan) {
+      const [other] = await tx.select({ name: suppliersTable.name }).from(suppliersTable).where(and(eq(suppliersTable.pan, input.pan), ne(suppliersTable.id, supplier.id))).limit(1);
+      if (other) throw new PurchaseError(400, `PAN ${input.pan} belongs to ${other.name}. Choose ${other.name} as the supplier, or correct the PAN.`);
+    }
     if (input.paidVia === "drawer" && await drawerClosed(tx, input.billDate)) {
       throw new PurchaseError(400, `The cash drawer for ${input.billDate} is closed. Ask the admin to reopen it, or choose cheque or online.`);
     }

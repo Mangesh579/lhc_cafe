@@ -7,6 +7,7 @@ import { randomUUID } from "crypto";
 import { db, expensesTable, expenseAttachmentsTable, expenseChangesTable, inventoryItemsTable, inventoryLogsTable, ingredientComponentsTable } from "@workspace/db";
 import { eq, and, gte, lte, desc, inArray } from "drizzle-orm";
 import { authenticate, requireAdminOrAccountant, type AuthRequest } from "../middlewares/auth";
+import { drawerCashError } from "./cash";
 import { isDrawerClosed, nepalDay } from "../lib/ledgerData";
 import { nextVoucherNumber } from "../lib/fiscal";
 import { lockGuard } from "../lib/periodLock";
@@ -26,7 +27,8 @@ fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 const TYPES = ["direct", "indirect"];
 const METHODS = ["cash", "bank_transfer", "card", "qr", "cheque"];
 // 2026-11-27 (ledger): cash is paid from the drawer; anything else is a bank transfer or a cheque (with its bank)
-function methodRule(method: unknown, fromDrawer: boolean): string | null {
+export function methodRule(method: unknown, fromDrawer: boolean): string | null {
+  if (method != null && method !== "" && !METHODS.includes(String(method))) return "Choose how it was paid: cash from the drawer, bank transfer or cheque."; // QA 2026-12: never turned into cash quietly
   const m = METHODS.includes(String(method)) ? String(method) : "cash";
   if (m === "cash" && !fromDrawer) return "Cash is paid from the drawer: tick \"Paid from the cash drawer\", or choose bank transfer or cheque.";
   if (m === "card" || m === "qr") return "Pay expenses from the drawer (cash), or by bank transfer or cheque.";
@@ -178,6 +180,7 @@ router.post("/expenses", authenticate, async (req: AuthRequest, res: Response): 
   if (!(await lockGuard(res, b.expenseDate, "This expense"))) return;
   { const sal = await salaryExpenseError(b.category, b.expenseDate); if (sal) { res.status(400).json({ error: sal }); return; } } // step 7
   if (b.paymentMethod === "cash" && b.paidFromDrawer && await isDrawerClosed(b.expenseDate)) { res.status(400).json({ error: "That day's cash drawer is already closed." }); return; }
+  if (b.paymentMethod === "cash" && b.paidFromDrawer) { const short = await drawerCashError(b.expenseDate, round2(amount)); if (short) { res.status(400).json({ error: short }); return; } }
   const bankAccount = bankFor(b.paymentMethod, b.bankAccount);
   if (bankAccount === false) { res.status(400).json({ error: "Choose the bank it was paid from: Nabil or HBL." }); return; }
   const methodError = methodRule(b.paymentMethod, !!b.paidFromDrawer);

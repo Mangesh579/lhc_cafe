@@ -7,6 +7,7 @@ import type { Response } from "express";
 import { db, feeCreditNotesTable, feeRefundsTable, coursesTable, courseChargesTable, courseBatchesTable, enrolmentsTable, feeScheduleTable, feeInvoicesTable, feeInvoiceLinesTable, feeAllocationsTable, loyaltyCustomersTable, customerReceiptsTable } from "@workspace/db";
 import { and, eq, desc, asc, inArray, ne, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
+import { drawerCashError } from "./cash";
 import { nepalDay, isDrawerClosed } from "../lib/ledgerData";
 import { SchoolCorrectionError, withdrawalDefault, withdraw, cancelAdmission, adjustFee, voidFeeInvoice, voidCreditNote, completeAdmission, receiptUnallocated, createRefund, voidRefund } from "../lib/schoolCorrections";
 import { nextVoucherNumber } from "../lib/fiscal";
@@ -313,6 +314,7 @@ router.post("/school/refunds", authenticate, async (req: AuthRequest, res: Respo
   const today = nepalDay(new Date());
   if (!(await lockGuard(res, today, "This refund"))) return;
   if (req.body?.paidVia === "drawer" && await isDrawerClosed(today)) { res.status(400).json({ error: "Today's cash drawer is closed. Ask the admin to reopen it first, or pay by cheque or online." }); return; }
+  if (req.body?.paidVia === "drawer") { const short = await drawerCashError(today, Number(req.body?.amount)); if (short) { res.status(400).json({ error: short }); return; } }
   await corrected(res, () => db.transaction(tx => createRefund(tx, req.body ?? {}, today, userOf(req))));
 });
 router.post("/school/refunds/:id/void", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
