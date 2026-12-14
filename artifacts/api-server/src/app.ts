@@ -91,10 +91,12 @@ app.use((err: any, req: express.Request, res: express.Response, _next: express.N
   const given = Number(err?.status ?? err?.statusCode);
   // QA 2026-12-02: a non-number in the path (/stays/abc, /expenses/abc ...) reached PostgreSQL as NaN: 22P02 is the caller's mistake, not a 500
   const badNumber = (err?.code ?? err?.cause?.code) === "22P02";
-  const status = err?.message === "Not allowed by CORS" ? 403 : badNumber ? 400 : given >= 400 && given < 500 ? given : 500;
+  // QA part 3: an amount too large for its column (22003, e.g. a course fee of 99,99,99,99,99,99,999) is the caller's mistake too
+  const tooBig = (err?.code ?? err?.cause?.code) === "22003";
+  const status = err?.message === "Not allowed by CORS" ? 403 : badNumber || tooBig ? 400 : given >= 400 && given < 500 ? given : 500;
   if (status >= 500) logger.error({ err, url: req.url?.split("?")[0], method: req.method }, "unhandled error");
   if (res.headersSent) { res.end(); return; }
-  res.status(status).json({ error: status >= 500 ? "Something went wrong. Please try again." : status === 403 ? "Not allowed" : badNumber ? "A number in the request is not valid." : (err?.expose && err?.message) || "Bad request" });
+  res.status(status).json({ error: status >= 500 ? "Something went wrong. Please try again." : status === 403 ? "Not allowed" : badNumber ? "A number in the request is not valid." : tooBig ? "An amount is too large. Check the number of digits." : (err?.expose && err?.message) || "Bad request" });
 });
 
 export default app;

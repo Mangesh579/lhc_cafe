@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { rs } from "@/lib/payments";
 import { useAccess } from "@/lib/access";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,8 @@ import { DIRECT_CATEGORIES, INDIRECT_CATEGORIES, apiJson } from "@/lib/expenseAp
 import { printPettyCashVoucher } from "@/lib/pettyCash";
 import { bsDay, nepalWall } from "@/lib/bsDate";
 
-const money = (n: number) => `Rs. ${(Math.round(n * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+const money = rs; // QA part 3: one money format (paisa always two digits)
+
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
 // D1: refunds of cancelled or credited cash bills, recorded by the cancel or the credit (never added or voided here)
 const REFUND: Record<string, { label: string; effect: -1 | 0 | 1 }> = { refund: { label: "Refund from the drawer", effect: -1 }, refund_noted: { label: "Refund (bill paid today, already out of sales)", effect: 0 },
@@ -125,7 +127,7 @@ export default function CashDrawer() {
                 {d.openingChanges.map((c: any, i: number) => <li key={i}>{money(c.from)} → {money(c.to)} by {c.by} on {format(new Date(c.at), "d MMM, h:mm a")}: {c.note}</li>)}
               </ul>}
             </CardContent></Card>
-            <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Cash sales</p><p className="text-lg font-bold">{money(d.salesTotal)}</p><p className="text-xs text-muted-foreground">{d.cashSales.length} bills{(d.receiptsTotal ?? 0) > 0 ? ` · + ${money(d.receiptsTotal)} from credit customers` : ""}</p></CardContent></Card>
+            <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Cash sales</p><p className="text-lg font-bold">{money(d.salesTotal)}</p><p className="text-xs text-muted-foreground">{d.cashSales.length} {d.cashSales.length === 1 ? "bill" : "bills"}{(d.receiptsTotal ?? 0) > 0 ? ` · + ${money(d.receiptsTotal)} from credit customers` : ""}</p></CardContent></Card>
             <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Paid out of the drawer</p><p className="text-lg font-bold">{money(d.payoutsTotal + (d.supplierPaymentsTotal ?? 0) + (d.feeRefundsTotal ?? 0) + (d.staffCashTotal ?? 0) + d.otherOut)}</p>{(d.staffCashTotal ?? 0) > 0 && <p className="text-xs text-muted-foreground">incl. Salaries and staff advances {money(d.staffCashTotal)}{(d.staffCash ?? []).length > 0 ? ` (${d.staffCash.map((r: any) => r.voucherNo).join(", ")})` : ""}</p>}{(d.supplierPaymentsTotal ?? 0) > 0 && <p className="text-xs text-muted-foreground">incl. {money(d.supplierPaymentsTotal)} to suppliers</p>}{(d.feeRefundsTotal ?? 0) > 0 && <p className="text-xs text-muted-foreground">incl. {money(d.feeRefundsTotal)} course fee refunds ({(d.feeRefunds ?? []).map((r: any) => r.cvNo).join(", ")})</p>}</CardContent></Card>
             <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Bank deposits and owner</p><p className="text-lg font-bold">{money(d.deposits + d.ownerDraws)}</p></CardContent></Card>
           </div>

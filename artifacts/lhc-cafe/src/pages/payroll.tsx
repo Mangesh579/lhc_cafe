@@ -76,8 +76,9 @@ function PayrollTab({ role }: { role: string }) {
   const draft = r?.run?.status === "draft", approved = r?.run?.status === "approved";
   const patch = async (l: any, k: string, v: string) => { if (String(l[k] ?? "") === v) return; await run(() => apiJson(`/payroll/payslips/${l.payslipId}`, "PATCH", { [k]: k.endsWith("Reason") ? v : v === "" ? 0 : Number(v) })); load(); };
   // usability 2026-11-30: an approved (or no-payroll) month shows its figures as text, not as boxes that cannot be typed in
-  const cell = (l: any, k: string, w = "w-20", disabled = false) => !draft ? <span className={`inline-block ${w} text-right tabular-nums`}>{Number(l[k] ?? 0) ? l[k] : "–"}</span> : <Input className={`h-7 ${w} text-right px-1`} defaultValue={l[k] ?? ""} disabled={!draft || disabled} onBlur={e => patch(l, k, e.target.value)} key={`${l.payslipId}-${k}-${l[k]}`} />;
-  const reason = (l: any, k: string, disabled = false) => !draft ? <span className="text-xs text-muted-foreground">{l[k] ?? ""}</span> : <Input className="h-7 w-28 px-1 text-xs" placeholder="reason" defaultValue={l[k] ?? ""} disabled={!draft || disabled} onBlur={e => patch(l, k, e.target.value)} key={`${l.payslipId}-${k}-${l[k]}`} />;
+  // QA part 3: an approved month showed raw numbers (2500, 2000 glued to its reason); money is formatted, counts are not
+  const cell = (l: any, k: string, w = "w-20", disabled = false) => !draft ? <span className={`inline-block ${w} text-right tabular-nums`}>{Number(l[k] ?? 0) ? (k === "otHours" || k === "unpaidDays" ? l[k] : amt(Number(l[k]))) : "–"}</span> : <Input className={`h-7 ${w} text-right px-1`} defaultValue={l[k] ?? ""} disabled={!draft || disabled} onBlur={e => patch(l, k, e.target.value)} key={`${l.payslipId}-${k}-${l[k]}`} />;
+  const reason = (l: any, k: string, disabled = false) => !draft ? <span className="block text-xs text-muted-foreground">{l[k] ?? ""}</span> : <Input className="h-7 w-28 px-1 text-xs" placeholder="reason" defaultValue={l[k] ?? ""} disabled={!draft || disabled} onBlur={e => patch(l, k, e.target.value)} key={`${l.payslipId}-${k}-${l[k]}`} />;
   return (
     <div className="space-y-3 mt-3">
       <div className="flex flex-wrap items-end justify-between gap-2">{picker}
@@ -101,9 +102,9 @@ function PayrollTab({ role }: { role: string }) {
         </div>
         {r.run.note && <p className="text-xs text-muted-foreground">{r.run.note}</p>}
         {r.list.length > 0 && <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-xs min-w-[1500px]">
-          <thead className="text-muted-foreground bg-muted/40"><tr><th className={th}>Employee</th><th className={thr}>Days</th><th className={thr}>Unpaid</th><th className={thr}>Basic + allow.</th><th className={thr}>OT hours</th><th className={thr}>OT rate</th>
+          <thead className="text-muted-foreground bg-muted/40"><tr><th className={`${th} min-w-[150px]`}>Employee</th><th className={thr}>Days</th><th className={thr}>Unpaid</th><th className={thr}>Basic + allow.</th><th className={thr}>OT hours</th><th className={thr}>OT rate</th>
             <th className={thr}>Festival</th><th className={thr}>Bonus</th><th className={thr}>Arrears (+/-)</th><th className={thr}>Gross</th><th className={thr}>TDS</th><th className={thr}>Advance</th><th className={thr}>Fine</th><th className={thr}>Other</th>
-            <th className={thr}>Net</th><th className={thr}>Gratuity</th><th className={th}>Pay</th></tr></thead>
+            <th className={thr}>Net</th><th className={thr}>Gratuity</th><th className={`${th} sticky right-0 bg-muted`}>Pay</th></tr></thead>
           <tbody className="divide-y">{r.list.map((l: any) => <tr key={l.payslipId} className="align-top">
             <td className={td}><span className="font-medium">{l.name}</span><span className="block text-muted-foreground">{l.code} · {l.department}</span>
               {(l.detail?.errors ?? []).map((x: string) => <span key={x} className="block text-red-700">{x}</span>)}{(l.detail?.warnings ?? []).map((x: string) => <span key={x} className="block text-amber-700">{x}</span>)}
@@ -115,7 +116,7 @@ function PayrollTab({ role }: { role: string }) {
             <td className={tdr}>{cell(l, "fine", "w-20", !isAdmin)}{(l.fine || isAdmin) && draft ? reason(l, "fineReason", !isAdmin) : null}</td>
             <td className={tdr}>{cell(l, "otherDeduction")}{l.otherDeduction ? reason(l, "otherReason") : null}</td>
             <td className={`${tdr} font-semibold`}>{amt(l.net)}</td><td className={tdr}>{amt(l.gratuity)}</td>
-            <td className={td}>{approved && l.owed > 0.004 ? <div className="flex flex-wrap gap-1 items-center">
+            <td className={`${td} sticky right-0 bg-card shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.15)]`}>{approved && l.owed > 0.004 ? <div className="flex flex-wrap gap-1 items-center">
               <Input className="h-7 w-24 px-1 text-right" placeholder={l.owed.toFixed(2)} value={pay[`${l.employeeId}a`] ?? ""} onChange={e => setPay(p => ({ ...p, [`${l.employeeId}a`]: e.target.value }))} />
               <select className="h-7 rounded border px-1" value={pay[`${l.employeeId}v`] ?? "bank:nabil"} onChange={e => setPay(p => ({ ...p, [`${l.employeeId}v`]: e.target.value }))}>
                 <option value="bank:nabil">Bank Nabil</option><option value="bank:hbl">Bank HBL</option><option value="cheque:nabil">Cheque Nabil</option><option value="cheque:hbl">Cheque HBL</option><option value="drawer:">Cash drawer</option></select>
@@ -125,7 +126,7 @@ function PayrollTab({ role }: { role: string }) {
               : approved ? <span className="text-emerald-700">paid</span> : <span className="text-muted-foreground">after approval</span>}</td>
           </tr>)}
             <tr className="font-semibold border-t-2"><td className={td}>Total</td><td colSpan={8}></td><td className={tdr}>{amt(r.totals.gross)}</td><td className={tdr}>{amt(r.totals.tds)}</td><td className={tdr}>{amt(r.totals.advanceRecovery)}</td>
-              <td className={tdr}>{amt(r.totals.fine)}</td><td className={tdr}>{amt(r.totals.otherDeduction)}</td><td className={tdr}>{amt(r.totals.net)}</td><td className={tdr}>{amt(r.totals.gratuity)}</td><td className={td}>paid {amt(r.totals.paid)}</td></tr>
+              <td className={tdr}>{amt(r.totals.fine)}</td><td className={tdr}>{amt(r.totals.otherDeduction)}</td><td className={tdr}>{amt(r.totals.net)}</td><td className={tdr}>{amt(r.totals.gratuity)}</td><td className={`${td} sticky right-0 bg-card`}>paid {amt(r.totals.paid)}</td></tr>
           </tbody></table></CardContent></Card>}
         <p className="text-xs text-muted-foreground">Staff cost this month (gross + employer SSF + gratuity): {amt(r.cost)}. Overtime is hours x the rate entered (LHC sets the rate). Fines are set by the admin only.</p>
       </>}

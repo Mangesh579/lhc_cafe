@@ -5,6 +5,7 @@
 import { useAccess } from "@/lib/access";
 import { dayCount } from "@/lib/bsDate";
 import { useState, useEffect, useCallback } from "react";
+import { Link } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -134,7 +135,10 @@ function Batches({ canSetup, isAdmin }: { canSetup: boolean; isAdmin: boolean })
         <tbody className="divide-y">{list.length === 0 && <tr><td colSpan={5} className="px-3 py-3 text-xs text-muted-foreground">No batch yet.</td></tr>}
           {list.map(b => <tr key={b.id}><td className="px-3 py-1.5">{b.name}<span className="block text-xs text-muted-foreground">{b.course}{b.trainer ? ` · ${b.trainer}` : ""}</span></td>
             <td className="px-3 py-1.5">{b.startDate} to {b.endDate}{b.datesNote && <span className="block text-xs text-muted-foreground">{b.datesNote}</span>}</td>
-            <td className="px-3 py-1.5">{b.students}{b.capacity ? ` / ${b.capacity}` : ""}</td><td className="px-3 py-1.5">{b.status}</td>
+            <td className={`px-3 py-1.5 ${b.capacity && b.students > b.capacity ? "text-amber-700 font-medium" : ""}`}>{b.students}{b.capacity ? ` / ${b.capacity}` : ""}{b.capacity && b.students > b.capacity ? " (over)" : ""}</td>
+            <td className="px-3 py-1.5">{b.status}{/* QA part 3: the status is set by hand and stayed "planned" after a batch ended */}
+              {(b.status === "planned" || b.status === "running") && b.endDate < today() && <span className="block text-xs text-amber-700">ended {b.endDate}: set it to finished</span>}
+              {b.status === "planned" && b.startDate <= today() && b.endDate >= today() && <span className="block text-xs text-amber-700">started: set it to running</span>}</td>
             <td className="px-3 py-1.5 text-right whitespace-nowrap">{canSetup && <>{(b.startDate > today() || isAdmin) && <Button size="sm" variant="ghost" className="h-7" onClick={() => changeDates(b)}>Dates</Button>}
               <select className="h-7 rounded-md border px-1 text-xs" value={b.status} onChange={e => setStatus(b, e.target.value)}>{["planned", "running", "finished", "cancelled"].map(s => <option key={s} value={s}>{s}</option>)}</select></>}</td></tr>)}</tbody></table></CardContent></Card>
     </div>
@@ -231,6 +235,10 @@ function Students({ reload, role }: { reload: number; role: string }) {
   const [batches, setBatches] = useState<any[]>([]);
   const [batchId, setBatchId] = useState("");
   const [detail, setDetail] = useState<any | null>(null);
+  const [q, setQ] = useState(""); // QA part 3: the list grows every batch; search by name, phone or invoice
+  const needle = q.trim().toLowerCase();
+  const shown = needle ? list.filter(e => [e.student, e.phone, e.invoice?.invoiceNo, e.invoice?.taxInvoiceNo].some(v => String(v ?? "").toLowerCase().includes(needle))) : list;
+  useEffect(() => { if (detail) document.getElementById("student-detail")?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [detail?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { apiJson("/school/batches").then(setBatches).catch(() => {}); }, []);
   useEffect(() => { apiJson(`/school/enrolments${batchId ? `?batchId=${batchId}` : ""}`).then(setList).catch(() => {}); }, [batchId, reload]);
   const [again, setAgain] = useState(0);
@@ -239,15 +247,17 @@ function Students({ reload, role }: { reload: number; role: string }) {
   const changed = async () => { setAgain(a => a + 1); if (detail) await open(detail.id); };
   return (
     <div className="space-y-3 mt-3">
-      <select className={`${SEL} max-w-sm`} value={batchId} onChange={e => setBatchId(e.target.value)}><option value="">All batches</option>{batches.map(b => <option key={b.id} value={b.id}>{b.course} · {b.name}</option>)}</select>
+      <div className="flex flex-wrap gap-2"><select className={`${SEL} max-w-sm`} value={batchId} onChange={e => setBatchId(e.target.value)}><option value="">All batches</option>{batches.map(b => <option key={b.id} value={b.id}>{b.course} · {b.name}</option>)}</select>
+        <Input className="h-9 max-w-xs" placeholder="Search name, phone or invoice" value={q} onChange={e => setQ(e.target.value)} /></div>
       <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[760px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr><th className="px-3 py-1.5 text-left">Student</th><th className="px-3 py-1.5 text-left">Batch</th><th className="px-3 py-1.5 text-left">Invoice</th><th className="px-3 py-1.5 text-right">Total</th><th className="px-3 py-1.5 text-right">Paid</th><th className="px-3 py-1.5 text-right">Owed</th><th className="px-3 py-1.5 text-left">Next due</th></tr></thead>
-        <tbody className="divide-y">{list.length === 0 && <tr><td colSpan={7} className="px-3 py-3 text-xs text-muted-foreground">No student admitted yet.</td></tr>}
-          {list.map(e => <tr key={e.id} className="cursor-pointer hover:bg-muted/30" onClick={() => open(e.id)}><td className="px-3 py-1.5">{e.student}<span className="block text-xs text-muted-foreground">{e.phone ?? ""} · {e.status}</span></td>
+        <tbody className="divide-y">{shown.length === 0 && <tr><td colSpan={7} className="px-3 py-3 text-xs text-muted-foreground">{list.length ? "No student matches the search." : "No student admitted yet. Admit one on the Admit a student tab."}</td></tr>}
+          {shown.map(e => <tr key={e.id} className="cursor-pointer hover:bg-muted/30" onClick={() => open(e.id)}><td className="px-3 py-1.5">{e.student}<span className="block text-xs text-muted-foreground">{e.phone ?? ""} · {e.status}</span>
+              {e.owed > 0.004 && <span className={`sm:hidden block text-xs ${e.overdue > 0 ? "text-red-700" : ""}`}>owes {rs(e.owed)}</span>}</td>
             <td className="px-3 py-1.5">{e.course}<span className="block text-xs text-muted-foreground">{e.batch} · {e.startDate} to {e.endDate}</span></td>
-            <td className="px-3 py-1.5 text-xs">{e.invoice?.taxInvoiceNo ?? e.invoice?.invoiceNo}</td><td className="px-3 py-1.5 text-right">{rs(e.invoice?.total ?? 0)}</td>
+            <td className="px-3 py-1.5 text-xs whitespace-nowrap">{e.invoice?.taxInvoiceNo ?? e.invoice?.invoiceNo}</td><td className="px-3 py-1.5 text-right">{rs(e.invoice?.total ?? 0)}</td>
             <td className="px-3 py-1.5 text-right">{rs(e.paid)}</td><td className={`px-3 py-1.5 text-right ${e.overdue > 0 ? "text-red-700" : ""}`}>{rs(e.owed)}{e.overdue > 0 && <span className="block text-xs">overdue {rs(e.overdue)}</span>}</td>
             <td className="px-3 py-1.5">{e.nextDue ?? "—"}</td></tr>)}</tbody></table></CardContent></Card>
-      {detail && <Card><CardContent className="p-3 space-y-2 text-sm">
+      {detail && <Card id="student-detail" className="scroll-mt-4"><CardContent className="p-3 space-y-2 text-sm">
         <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{detail.student} · {detail.course} ({detail.batch})</p>
           <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => printFeeInvoice(detail)}>Print the fee invoice</Button><Button size="sm" variant="ghost" onClick={() => setDetail(null)}>Close</Button></div></div>
         <p className="text-xs text-muted-foreground">Billed to {detail.billTo?.name}{detail.discount > 0 ? ` · discount ${rs(detail.discount)} (${detail.discountReason}, by ${detail.discountBy})` : ""} · admitted {detail.admittedOn} by {detail.admittedBy}</p>
@@ -261,7 +271,7 @@ function Students({ reload, role }: { reload: number; role: string }) {
           <div><p className="text-xs font-semibold uppercase text-muted-foreground">Instalments</p>
             {detail.instalments.map((i: any) => <p key={i.instalmentNo} className={`flex justify-between ${i.overdue ? "text-red-700" : ""}`}><span>{i.instalmentNo}. due {i.dueDate}</span><span>{rs(i.amount)} · paid {rs(i.paid)}</span></p>)}
             <p className="text-xs font-semibold uppercase text-muted-foreground pt-2">Receipts</p>
-            {detail.receipts.length === 0 && <p className="text-xs text-muted-foreground">None yet. Record one in Receivables.</p>}
+            {detail.receipts.length === 0 && <p className="text-xs text-muted-foreground">None yet. Record one in <Link className="underline" href="/receivables">Receivables</Link> (Record receipt, then choose this fee invoice).</p>}
             {detail.receipts.map((r: any) => <p key={r.id} className={`flex justify-between ${r.status !== "active" ? "line-through opacity-60" : ""}`}><span>{r.voucherNo} · {r.date}</span><span>{rs(r.amount)}</span></p>)}</div>
         </div>
         <Corrections d={detail} role={role} onChanged={changed} />
