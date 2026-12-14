@@ -92,6 +92,41 @@ describe("rewards: the migration's list, the admin's edits, the public endpoint"
   });
 });
 
+describe("How it works steps (migration 053)", () => {
+  const SEED = ["Post a Reel or a Post on Facebook, TikTok or Instagram", 'Tag us and mention "Legendary House Cafe at Pimbahal"', "Show our staff within 3 weeks"];
+  it("053 seeds today's three steps; staff read them; the public endpoint returns them", async () => {
+    expect((await ok("staff", "GET", "/events/rewards")).steps).toEqual(SEED);
+    expect(((await (await fetch(base + "/public/events")).json()) as any).steps).toEqual(SEED);
+  });
+  it("the admin saves an ordered list (trimmed, blanks dropped); the order is kept; audited with old and new", async () => {
+    const steps = ["  Show our staff  ", "Post a Reel", "", "Tag us"];
+    expect((await ok("admin", "PUT", "/events/steps", { steps })).steps).toEqual(["Show our staff", "Post a Reel", "Tag us"]);
+    expect(((await (await fetch(base + "/public/events")).json()) as any).steps).toEqual(["Show our staff", "Post a Reel", "Tag us"]);
+    await ok("admin", "PUT", "/events/steps", { steps: ["Tag us", "Post a Reel", "Show our staff"] }); // reordered
+    expect((await ok("staff", "GET", "/events/rewards")).steps).toEqual(["Tag us", "Post a Reel", "Show our staff"]);
+    const a = await q("SELECT username, detail FROM audit_log WHERE action = 'event steps changed' ORDER BY id");
+    expect(a).toHaveLength(2);
+    expect(JSON.parse(a[1].detail)).toEqual({ old: ["Show our staff", "Post a Reel", "Tag us"], new: ["Tag us", "Post a Reel", "Show our staff"] });
+    expect(a[1].username).toBe("admin");
+    expect((await q("SELECT rules FROM event_settings"))[0].rules).toBe("Tag us and mention Legendary House Cafe at Pimbahal."); // the rules untouched
+  });
+  it("limits: 1 to 8 steps, each up to 140 characters, a list; only the admin; a refusal changes nothing", async () => {
+    const bad = async (who: string, body: unknown, status: number, words?: RegExp) => {
+      const r = await api(who, "PUT", "/events/steps", body);
+      expect(r.status).toBe(status);
+      if (words) expect(r.body.error).toMatch(words);
+    };
+    await bad("admin", { steps: Array.from({ length: 9 }, (_, k) => `Step ${k}`) }, 400, /At most 8/);
+    await bad("admin", { steps: ["ok", "x".repeat(141)] }, 400, /Step 2 is 141 characters/);
+    await bad("admin", { steps: ["  ", ""] }, 400, /at least one/);
+    await bad("admin", { steps: "Post a Reel" }, 400, /list/);
+    await bad("supervisor", { steps: ["x"] }, 403);
+    expect((await ok("admin", "PUT", "/events/steps", { steps: Array.from({ length: 8 }, () => "x".repeat(140)) })).steps).toHaveLength(8);
+    await ok("admin", "PUT", "/events/steps", { steps: ["Tag us", "Post a Reel", "Show our staff"] });
+    expect((await ok("staff", "GET", "/events/rewards")).steps).toEqual(["Tag us", "Post a Reel", "Show our staff"]);
+  });
+});
+
 describe("verifying a claim", () => {
   it("views add up across platforms: Instagram 4,000 + TikTok 3,500 = 7,500 reaches The Big Bite Combo", async () => {
     const body = { customerId: ids.asha, kind: "reel", entries: [{ platform: "instagram", link: "https://www.instagram.com/reel/AbC123/?igsh=xyz", count: 4000 }, { platform: "tiktok", link: "tiktok.com/@asha/video/111", count: 3500 }] };

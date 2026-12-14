@@ -121,3 +121,6 @@ export const QR_TEXT = {
   },
 };
 export type QrText = typeof QR_TEXT;
+
+// Events "How it works" (migration 053): the admin's steps from the server; none saved = the built-in three above
+export const eventStepsOr = (fromServer?: string[] | null): string[] => (fromServer?.length ? fromServer : QR_TEXT.events.steps);

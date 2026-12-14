@@ -14,6 +14,8 @@ import { useAuth } from "@/contexts/auth";
 import { useAccess } from "@/lib/access";
 import { apiJson } from "@/lib/expenseApi";
 import { nepalToday } from "@/lib/bsDate";
+import { eventStepsOr } from "@/lib/qrStrings";
+import { ArrowUp, ArrowDown, X } from "lucide-react";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const SELECT = "h-10 rounded-md border border-input bg-background px-2 text-sm w-full";
@@ -28,8 +30,8 @@ export default function Events() {
   const isAdmin = (user?.role as string | undefined) === "admin";
   const { can } = useAccess();
   const [tab, setTab] = useState<"verify" | "claims" | "rewards">(can("events", "edit") ? "verify" : "rewards");
-  const [data, setData] = useState<{ rewards: Reward[]; rules: string } | null>(null);
-  const load = () => apiJson("/events/rewards").then(setData).catch(() => setData({ rewards: [], rules: "" }));
+  const [data, setData] = useState<{ rewards: Reward[]; rules: string; steps?: string[] } | null>(null);
+  const load = () => apiJson("/events/rewards").then(setData).catch(() => setData({ rewards: [], rules: "", steps: [] }));
   useEffect(() => { load(); }, []);
   const tabs = [...(can("events", "edit") ? [["verify", "Verify a claim"]] : []), ["claims", "Claims"], ["rewards", "Rewards and rules"]] as [typeof tab, string][];
   return (
@@ -232,7 +234,7 @@ function Claims({ isAdmin }: { isAdmin: boolean }) {
 }
 
 // ── rewards and rules (the admin edits; every change in the audit log) ──
-function RewardsAndRules({ data, isAdmin, onSaved }: { data: { rewards: Reward[]; rules: string }; isAdmin: boolean; onSaved: () => void }) {
+function RewardsAndRules({ data, isAdmin, onSaved }: { data: { rewards: Reward[]; rules: string; steps?: string[] }; isAdmin: boolean; onSaved: () => void }) {
   const { toast } = useToast();
   const [edit, setEdit] = useState<any>(null);
   const [rules, setRules] = useState(data.rules);
@@ -270,6 +272,7 @@ function RewardsAndRules({ data, isAdmin, onSaved }: { data: { rewards: Reward[]
           <Button className="min-h-10" disabled={!rules.trim() || rules === data.rules} onClick={saveRules}>Save the rules</Button></>
           : <p className="text-sm whitespace-pre-line">{data.rules}</p>}
       </CardContent></Card>
+      <StepsCard saved={data.steps ?? []} isAdmin={isAdmin} onSaved={onSaved} />
       <Dialog open={!!edit} onOpenChange={o => !o && setEdit(null)}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader><DialogTitle>{edit?.id ? `Edit: ${edit.name}` : "New reward"}</DialogTitle></DialogHeader>
@@ -286,5 +289,43 @@ function RewardsAndRules({ data, isAdmin, onSaved }: { data: { rewards: Reward[]
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+// "How it works" on the QR page's Events tab (migration 053): an ordered list, at most 8 steps of up to 140 characters.
+// None saved: the QR page shows its built-in three, so the editor starts from them.
+const MAX_STEPS = 8, MAX_STEP_LEN = 140;
+function StepsCard({ saved, isAdmin, onSaved }: { saved: string[]; isAdmin: boolean; onSaved: () => void }) {
+  const { toast } = useToast();
+  const start = eventStepsOr(saved);
+  const [steps, setSteps] = useState<string[]>(start);
+  useEffect(() => setSteps(eventStepsOr(saved)), [saved.join("\n")]);
+  const move = (k: number, by: number) => setSteps(s => { const n = [...s]; [n[k], n[k + by]] = [n[k + by], n[k]]; return n; });
+  const clean = steps.map(x => x.trim()).filter(Boolean);
+  const tooLong = steps.some(x => x.trim().length > MAX_STEP_LEN);
+  const unchanged = saved.length > 0 && clean.join("\n") === saved.join("\n");
+  const save = async () => {
+    try { await apiJson("/events/steps", "PUT", { steps: clean }); toast({ title: "Steps saved", description: "The QR page shows them now." }); onSaved(); }
+    catch (x: any) { toast({ title: "Not saved", description: x?.error, variant: "destructive" }); }
+  };
+  return (
+    <Card><CardContent className="p-4 space-y-2">
+      <p className="font-semibold text-sm">How it works (the steps on the QR page)</p>
+      {!saved.length && <p className="text-xs text-muted-foreground">Not saved yet: the QR page shows these built-in steps.</p>}
+      {isAdmin ? <>
+        <ol className="space-y-2">{steps.map((x, k) => <li key={k} className="flex items-center gap-1.5">
+          <span className="w-5 text-right text-sm tabular-nums text-muted-foreground">{k + 1}.</span>
+          <Input aria-label={`Step ${k + 1}`} className="h-10 flex-1" value={x} maxLength={MAX_STEP_LEN + 20} onChange={e => setSteps(s => s.map((y, i) => (i === k ? e.target.value : y)))} />
+          <span className={`w-14 text-right text-xs tabular-nums ${x.trim().length > MAX_STEP_LEN ? "text-destructive" : "text-muted-foreground"}`}>{x.trim().length}/{MAX_STEP_LEN}</span>
+          <Button size="icon" variant="ghost" className="h-10 w-10" aria-label={`Move step ${k + 1} up`} disabled={k === 0} onClick={() => move(k, -1)}><ArrowUp className="h-4 w-4" /></Button>
+          <Button size="icon" variant="ghost" className="h-10 w-10" aria-label={`Move step ${k + 1} down`} disabled={k === steps.length - 1} onClick={() => move(k, 1)}><ArrowDown className="h-4 w-4" /></Button>
+          <Button size="icon" variant="ghost" className="h-10 w-10" aria-label={`Remove step ${k + 1}`} disabled={steps.length === 1} onClick={() => setSteps(s => s.filter((_, i) => i !== k))}><X className="h-4 w-4" /></Button>
+        </li>)}</ol>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" className="min-h-10" disabled={steps.length >= MAX_STEPS} onClick={() => setSteps(s => [...s, ""])}>Add a step{steps.length >= MAX_STEPS ? ` (${MAX_STEPS} at most)` : ""}</Button>
+          <Button className="min-h-10" disabled={!clean.length || tooLong || unchanged} onClick={save}>Save the steps</Button>
+        </div>
+      </> : <ol className="list-decimal pl-5 text-sm space-y-0.5">{start.map((x, k) => <li key={k}>{x}</li>)}</ol>}
+    </CardContent></Card>
   );
 }

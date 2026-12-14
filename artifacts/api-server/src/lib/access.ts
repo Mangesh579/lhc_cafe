@@ -190,7 +190,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   // migration 041: the reward levels; seen with Loyalty or POS (redeeming at the till), edited by the admin only
   "GET /loyalty/rewards": v("loyalty", "pos"), "POST /loyalty/rewards": "fixed", "PATCH /loyalty/rewards/:id": "fixed",
   // Events rewards (migration 052): verify and give with the Events area; the admin edits the rewards and the rules and voids
-  "GET /events/rewards": v("events"), "POST /events/rewards": "fixed", "PATCH /events/rewards/:id": "fixed", "PUT /events/rules": "fixed",
+  "GET /events/rewards": v("events"), "POST /events/rewards": "fixed", "PATCH /events/rewards/:id": "fixed", "PUT /events/rules": "fixed", "PUT /events/steps": "fixed",
   "GET /events/guests": v("events"), "POST /events/proofs": e("events"), "POST /events/claims/check": v("events"), "POST /events/claims": e("events"), "GET /events/claims": v("events"),
   "GET /events/claims/:id/proof": v("events"), "POST /events/claims/:id/give": e("events"), "POST /events/claims/:id/void": "fixed",
   "GET /school/courses": v("school"), "GET /school/batches": v("school"), "GET /school/enrolments": v("school"), "GET /school/enrolments/:id": v("school"), "GET /school/credit-notes": v("school"), "GET /school/refunds": v("school"),

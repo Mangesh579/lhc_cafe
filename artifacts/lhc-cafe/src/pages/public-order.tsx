@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback, type ReactNode } from "react"
 import { Plus, Minus, X, Clock, CheckCircle2, ChefHat, Bell, ChevronDown, ChevronLeft, Gift, PartyPopper } from "lucide-react";
 import { newRequestId } from "@/lib/requestId";
 import { readQrLook } from "@/lib/qrLook";
-import { QR_TEXT } from "@/lib/qrStrings";
+import { QR_TEXT, eventStepsOr } from "@/lib/qrStrings";
 import { NewQrPage, type QrToast } from "@/components/qr/NewQrPage";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "";
@@ -532,7 +532,7 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
     fetch(`${API_BASE}/api/public/loyalty/points-rule`, { cache: "no-store" }).then(r => (r.ok ? r.json() : null)).then(j => setRsPerPoint(Number(j?.rsPerPoint) > 0 ? Number(j.rsPerPoint) : null)).catch(() => setRsPerPoint(null));
   }, []);
   // Events rewards (owner, 2026-12-13): the rewards and the rules come from the server (Events page), nothing hard-coded
-  const [events, setEvents] = useState<{ rules: string; rewards: { kind: string; threshold: number; name: string; drinkMaxPrice: number | null }[] }>({ rules: "", rewards: [] });
+  const [events, setEvents] = useState<{ rules: string; steps?: string[]; rewards: { kind: string; threshold: number; name: string; drinkMaxPrice: number | null }[] }>({ rules: "", steps: [], rewards: [] });
   useEffect(() => { fetch(`${API_BASE}/api/public/events`, { cache: "no-store" }).then(r => (r.ok ? r.json() : null)).then(j => j && setEvents(j)).catch(() => {}); }, []);
   const rewardReady = (points: number) => LOYALTY_TIERS.some(t => points >= t.pointsRequired); // the Loyalty tab's "!" badge
 
@@ -710,7 +710,9 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
             </div>
             <p style={{ fontFamily:SANS, fontSize:10, color:"rgba(200,135,58,0.6)", letterSpacing:"0.14em", textTransform:"uppercase", marginBottom:8 }}>LHC Cafe Events</p>
             <h2 style={{ fontFamily:SERIF, fontSize:24, color:TEXT, fontWeight:400, marginBottom:10, lineHeight:1.2 }}>Post about us, eat free</h2>
-            <p style={{ fontFamily:SANS, fontSize:13, color:"rgba(245,238,225,0.4)", lineHeight:1.7, marginBottom:16 }}>Share a Reel or a Post that tags us. Reach the goal within 3 weeks and claim a free combo.</p>
+            <ol style={{ fontFamily:SANS, fontSize:13, color:"rgba(245,238,225,0.55)", lineHeight:1.6, marginBottom:16, paddingLeft:18, textAlign:"left", listStyle:"decimal" }}>
+              {eventStepsOr(events.steps).map((s, k) => <li key={k}>{s}</li>)}
+            </ol>
             <div style={{ display:"flex", justifyContent:"center", gap:6, marginBottom:24, flexWrap:"wrap" }}>
               {events.rewards.slice(0, 4).map(r => (
                 <div key={`${r.kind}${r.threshold}`} style={{ padding:"8px 12px", background:"rgba(200,135,58,0.08)", border:`1px solid ${BORDER}`, borderRadius:10, minWidth:78 }}>
@@ -1086,6 +1088,10 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
       <h1 className="reveal-2" style={{ fontFamily:SERIF, fontSize:28, color:TEXT, fontWeight:400, marginBottom:14 }}>Events</h1>
       {events.rewards.length === 0 ? <p style={{ fontFamily:SANS, fontSize:13, color:"rgba(245,238,225,0.5)" }}>No event is running right now. Ask our staff about the next one.</p> : <>
         {events.rules && <p style={{ fontFamily:SANS, fontSize:13, color:"rgba(245,238,225,0.6)", lineHeight:1.7, marginBottom:22, whiteSpace:"pre-line" }}>{events.rules}</p>}
+        <p style={{ fontFamily:SANS, fontSize:10, color:"rgba(200,135,58,0.55)", letterSpacing:"0.14em", textTransform:"uppercase", marginBottom:8 }}>{QR_TEXT.events.stepsTitle}</p>
+        <ol style={{ fontFamily:SANS, fontSize:13, color:"rgba(245,238,225,0.75)", lineHeight:1.6, marginBottom:22, paddingLeft:18, listStyle:"decimal" }}>
+          {eventStepsOr(events.steps).map((s, k) => <li key={k} style={{ marginBottom:4 }}>{s}</li>)}
+        </ol>
         {eventGroup("reel", "Reels (video): views", "views")}
         {eventGroup("post", "Posts (image or carousel): likes", "likes")}
       </>}

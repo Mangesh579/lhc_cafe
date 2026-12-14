@@ -33,9 +33,21 @@ export async function eventRewards(activeOnly = false, ex: any = db) {
     menuItemPrice: num(x.price), drinkMaxPrice: num(x.r.drinkMaxPrice), active: x.r.active, sortOrder: x.r.sortOrder, updatedBy: x.r.updatedBy ?? x.r.createdBy, updatedAt: x.r.updatedAt ?? x.r.createdAt }));
 }
 export async function eventRules() { return (await db.select().from(eventSettingsTable).where(eq(eventSettingsTable.id, 1)))[0]?.rules ?? ""; }
+// migration 053: the QR page's "How it works" steps, in order ([] = not set: the QR page shows its built-in three)
+export async function eventSteps(): Promise<string[]> { const s = (await db.select().from(eventSettingsTable).where(eq(eventSettingsTable.id, 1)))[0]?.howSteps; return Array.isArray(s) ? s : []; }
+export const MAX_STEPS = 8, MAX_STEP_LEN = 140;
+export function readSteps(raw: unknown): string[] | string {
+  if (!Array.isArray(raw)) return "Send the steps as a list.";
+  const steps = raw.map(x => String(x ?? "").trim()).filter(Boolean);
+  if (!steps.length) return "Write at least one step.";
+  if (steps.length > MAX_STEPS) return `At most ${MAX_STEPS} steps.`;
+  const long = steps.findIndex(x => x.length > MAX_STEP_LEN);
+  if (long >= 0) return `Step ${long + 1} is ${steps[long].length} characters; keep each step to ${MAX_STEP_LEN}.`;
+  return steps;
+}
 
 // ── rewards and rules: everyone with Events reads them; the admin changes them (audited) ──
-router.get("/events/rewards", authenticate, async (_req, res): Promise<void> => { res.json({ rewards: await eventRewards(), rules: await eventRules() }); });
+router.get("/events/rewards", authenticate, async (_req, res): Promise<void> => { res.json({ rewards: await eventRewards(), rules: await eventRules(), steps: await eventSteps() }); });
 
 function readReward(b: any) {
   const set: Record<string, unknown> = {};
@@ -85,6 +97,17 @@ router.put("/events/rules", authenticate, requireAdmin, async (req: AuthRequest,
     .onConflictDoUpdate({ target: eventSettingsTable.id, set: { rules, updatedBy: userOf(req), updatedAt: new Date() } });
   await audit({ username: userOf(req), action: "event rules changed", ref: "event_settings#1", detail: rules.slice(0, 400), ip: req.ip ?? null });
   res.json({ rules });
+});
+
+// The "How it works" steps (admin; audited like the rules). The row exists from 052; a missing one is created with empty rules
+router.put("/events/steps", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+  const steps = readSteps(req.body?.steps);
+  if (typeof steps === "string") { res.status(400).json({ error: steps }); return; }
+  const before = await eventSteps();
+  await db.insert(eventSettingsTable).values({ id: 1, rules: "", howSteps: steps, updatedBy: userOf(req), updatedAt: new Date() })
+    .onConflictDoUpdate({ target: eventSettingsTable.id, set: { howSteps: steps, updatedBy: userOf(req), updatedAt: new Date() } });
+  await audit({ username: userOf(req), action: "event steps changed", ref: "event_settings#1", detail: JSON.stringify({ old: before, new: steps }).slice(0, 500), ip: req.ip ?? null });
+  res.json({ steps });
 });
 
 // ── the guest: by phone (the person is the loyalty customer), with the rewards already claimed ──

@@ -4026,3 +4026,9 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - Depends on the channel, and how: commission (taken at check-out from the booking's % and channel; follows, blocked once recorded); owed by the platform (blocked); rates (direct/walk-in rule above); reports and registers (read the booking's channel live; with no invoice yet nothing issued changes).
 - Decision to confirm: the spec named "reception and admin"; supervisors keep the hotel edit access they already have.
 - Tests: hotelBookingEdit.test.ts (12). No migration.
+
+## 2026-12-14 (co): Events, "How it works" steps editable by the admin (branch events-how-it-works)
+- The QR Events tab's steps were hard-coded in lib/qrStrings.ts. Now the admin edits them on the staff Events page (Rewards and rules tab, under the rules): an ordered list, add, remove, move up or down, at most 8 steps of up to 140 characters each (blanks dropped, trimmed). PUT /events/steps (admin only, fixed in lib/access.ts), audited as "event steps changed" with the old and new lists.
+- GET /events/rewards and GET /public/events return steps. The QR page shows the server's steps in the new look and the old look (which had none before), and the welcome carousel's Events slide lists them instead of its hard-coded sentence ("within 3 weeks" would go stale). No steps saved = the built-in three (qrStrings eventStepsOr).
+- Migration 053_event_steps.sql: event_settings.how_steps jsonb NOT NULL DEFAULT '[]', seeded with today's three steps. NOT run on the server yet; run it before deploy.sh (the API reads the new column).
+- Tests: eventsRewards.test.ts (seed, save and order, audit, limits, admin only, public endpoint); accessMatrix, accessDeps, qrLook green. Typecheck and web build green.
