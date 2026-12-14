@@ -4030,5 +4030,8 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 ## 2026-12-14 (co): Events, "How it works" steps editable by the admin (branch events-how-it-works)
 - The QR Events tab's steps were hard-coded in lib/qrStrings.ts. Now the admin edits them on the staff Events page (Rewards and rules tab, under the rules): an ordered list, add, remove, move up or down, at most 8 steps of up to 140 characters each (blanks dropped, trimmed). PUT /events/steps (admin only, fixed in lib/access.ts), audited as "event steps changed" with the old and new lists.
 - GET /events/rewards and GET /public/events return steps. The QR page shows the server's steps in the new look and the old look (which had none before), and the welcome carousel's Events slide lists them instead of its hard-coded sentence ("within 3 weeks" would go stale). No steps saved = the built-in three (qrStrings eventStepsOr).
-- Migration 053_event_steps.sql: event_settings.how_steps jsonb NOT NULL DEFAULT '[]', seeded with today's three steps. NOT run on the server yet; run it before deploy.sh (the API reads the new column).
+- Migration 053_event_steps.sql: event_settings.how_steps jsonb NOT NULL DEFAULT '[]', seeded with today's three steps. Run on the server by the owner 2026-12-14 (recorded 2026-12-14).
 - Tests: eventsRewards.test.ts (seed, save and order, audit, limits, admin only, public endpoint); accessMatrix, accessDeps, qrLook green. Typecheck and web build green.
+
+## 2026-12-14 (cp): migration 053 recorded as run
+- The owner ran 053_event_steps.sql on the server (2026-12-14) and reported it ran fine. Recorded in CLAUDE.md's migration list and in entry (co). Docs only.
