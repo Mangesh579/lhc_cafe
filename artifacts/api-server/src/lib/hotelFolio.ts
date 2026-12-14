@@ -274,7 +274,9 @@ export async function issueInvoice(tx: any, reservationId: number, b: any, user:
   // buyer details: as typed, else as on the booking's last invoice (the extras follow the room invoice), else the guest
   const [last] = await tx.select().from(hotelInvoicesTable).where(eq(hotelInvoicesTable.reservationId, reservationId)).orderBy(desc(hotelInvoicesTable.id)).limit(1);
   const typedName = String(b?.buyerName ?? "").trim().slice(0, 120);
-  const buyerName = typedName || last?.buyerName || f.guestName || "Guest";
+  // a guest renamed since that invoice was in the guest's old name (owner, 2026-12-14): the next bill takes the new name
+  const renamed = last && !typedName ? (await tx.execute(sql`SELECT 1 FROM hotel_reservation_events WHERE reservation_id = ${reservationId} AND event = 'guest_renamed' AND detail->>'old' = ${last.buyerName} LIMIT 1`) as any) : null;
+  const buyerName = typedName || ((renamed?.rows ?? renamed ?? []).length ? f.guestName : last?.buyerName) || f.guestName || "Guest";
   const buyerPan = (typedName ? String(b?.buyerPan ?? "").trim() : last?.buyerPan ?? "") || null;
   if (buyerPan && !/^\d{9}$/.test(buyerPan)) throw new HotelError(400, "The buyer's PAN has 9 digits (leave it empty for a guest without one).");
   const buyerAddress = (typedName ? String(b?.buyerAddress ?? "").trim().slice(0, 200) : last?.buyerAddress ?? "") || null;

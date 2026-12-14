@@ -18,6 +18,7 @@ import { audit } from "../lib/audit";
 import { storedRate, fetchNrb, recentRates, usdToNpr } from "../lib/fx";
 import { serviceView } from "../lib/hotelService";
 import { icalAttention } from "../lib/icalSync";
+import { renameGuest, changeChannel, invoiceCount } from "../lib/hotelBookingEdit";
 
 const router = Router();
 const VIEW = ["admin", "supervisor", "reception", "accountant"];
@@ -185,7 +186,7 @@ export async function reservationView(id: number) {
     const fx = await storedRate(today());
     estimate = fx ? { npr: usdToNpr(total, fx.sell), sell: fx.sell, rateDay: fx.carriedFrom ?? fx.day, carriedFrom: fx.carriedFrom, note: "estimate until invoiced" } : { npr: null, note: "no USD rate stored yet" };
   }
-  return { ...flat(x), nights: nights.map(n => ({ night: n.night, rate: num(n.rate), currency: n.currency, includesVat: n.includesVat })), nightsWithoutRate: nights.length - priced.length, total, estimate, events,
+  return { ...flat(x), invoiceCount: await invoiceCount(db, id), nights: nights.map(n => ({ night: n.night, rate: num(n.rate), currency: n.currency, includesVat: n.includesVat })), nightsWithoutRate: nights.length - priced.length, total, estimate, events,
     ...(await arrivalState(x.r)) };
 }
 
@@ -319,11 +320,21 @@ export async function lockReservation(tx: any, id: number) {
 // Guests, breakfast, notes, reference, commission, collect model (a checked-in guest's stay follows)
 router.patch("/hotel/reservations/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = idOf(req.params.id), b = req.body ?? {}, user = userOf(req);
+  const audits: { action: string; detail: string }[] = [];
   await run(res, async () => {
     await db.transaction(async (tx) => {
-      const r = await lockReservation(tx, id);
-      // who collects has its own rules (owner, 2026-12-08); after check-out it is the only thing that can change
-      if (b.collectModel !== undefined) await changeCollectModel(tx, id, b.collectModel, roleOf(req), clean(b.reason, 300), user, today());
+      let r = await lockReservation(tx, id);
+      // the guest's name and the channel (owner, 2026-12-14; lib/hotelBookingEdit.ts): their own rules, audited after commit
+      const editable = ["confirmed", "checked_in"].includes(r.status);
+      if (b.guestName !== undefined && editable) { const a = await renameGuest(tx, r, b.guestName, roleOf(req), clean(b.reason, 300), user); if (a) audits.push(a); }
+      let channelChanged = false;
+      if (b.channelId !== undefined && editable) {
+        const a = await changeChannel(tx, r, b.channelId, roleOf(req), user, today(), b.bookingRef !== undefined ? clean(b.bookingRef, 60) : r.bookingRef);
+        if (a) { audits.push(a); channelChanged = true; r = await lockReservation(tx, id); }
+      }
+      // who collects has its own rules (owner, 2026-12-08); after check-out it is the only thing that can change. A new channel
+      // brings its own who-collects and commission %, so the form's old values are ignored in the same save.
+      if (b.collectModel !== undefined && !channelChanged) await changeCollectModel(tx, id, b.collectModel, roleOf(req), clean(b.reason, 300), user, today());
       if (r.status === "checked_out" && b.collectModel !== undefined && Object.keys(b).every(k => k === "collectModel" || k === "reason")) return;
       if (!["confirmed", "checked_in"].includes(r.status)) throw new HotelError(400, "Only a confirmed or checked-in reservation can be changed.");
       const set: Record<string, unknown> = {};
@@ -334,7 +345,7 @@ router.patch("/hotel/reservations/:id", authenticate, async (req: AuthRequest, r
       if (b.notes !== undefined) set.notes = clean(b.notes, 300);
       if (b.bookingRef !== undefined) set.bookingRef = clean(b.bookingRef, 60);
       if (b.platformRoomName !== undefined) set.platformRoomName = clean(b.platformRoomName, 80);
-      if (b.commissionPct !== undefined) { const p = b.commissionPct === null || b.commissionPct === "" ? null : Number(b.commissionPct); if (p != null && !(p >= 0 && p <= 100)) throw new HotelError(400, "The commission is a % from 0 to 100."); set.commissionPct = p == null ? null : String(p); }
+      if (b.commissionPct !== undefined && !channelChanged) { const p = b.commissionPct === null || b.commissionPct === "" ? null : Number(b.commissionPct); if (p != null && !(p >= 0 && p <= 100)) throw new HotelError(400, "The commission is a % from 0 to 100."); set.commissionPct = p == null ? null : String(p); }
       Object.assign(set, readGuestId(b)); // H2a: nationality and ID (optional on the folio; checked at check-in)
       const next = { ...r, ...set } as any;
       const pax = paxProblem(next.adults, next.children, (await roomRow(tx, r.tableId)).pax, next.extraBed);
@@ -357,6 +368,7 @@ router.patch("/hotel/reservations/:id", authenticate, async (req: AuthRequest, r
         }
       }
     });
+    for (const a of audits) await audit({ username: user, action: a.action, ref: `reservation:${id}`, detail: a.detail, ip: req.ip });
     return reservationView(id);
   });
 });
