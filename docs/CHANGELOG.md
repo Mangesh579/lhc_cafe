@@ -4046,3 +4046,10 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 
 ## 2026-12-14 (cr): migrations 045-050 recorded as run
 - The owner ran 045 to 050 on the server on 2026-12-08. Recorded in CLAUDE.md's migration list. Docs only.
+
+## 2026-12-14 (cs): QA Part 2, fixes (branch qa-part-2; report docs/qa/2026-12-2.md)
+- QA on a local copy of production (14 Dec 14:00 dump plus 053): chart of accounts, day posting, reverse and repost, lock and month close, every report and export, Hotel > Money and Books. About 60 scenarios over 15 Dec to 24 Jan; the trial balances, sub-ledgers, drawer, VAT books and exports all agree.
+- MEDIUM fixed (routes/gl.ts): an LHC account the posting rules use (RULE_ACCOUNTS) or one with a balance cannot be deactivated; an expense category maps only to an expense account, 1400, 1410 or 1600; a JV dated after today is refused.
+- LOW fixed (routes/taxes.ts): a second VAT filing of the same month at the same moment gets 409 "already filed" (uniqueViolation reads Drizzle's wrapped cause), not a 500.
+- No change to how anything posts. No migration. Tests: qaPart2.test.ts (4); accountsMonth.test.ts dates its cross-book JV today (it used a future date, now refused).
+- Not fixed: the LOW items and the data items in the report (category Food/Beverage marks, negative milk stock, menu items without recipe cost, unconfirmed expense categories, a possible duplicate supplier) are for the owner; no cash flow report, Sulimha month close or Sulimha VAT return yet.

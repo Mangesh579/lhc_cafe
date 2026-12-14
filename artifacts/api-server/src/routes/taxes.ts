@@ -14,6 +14,7 @@ import { ssfToDeposit } from "../lib/payroll";
 import { paisa } from "../lib/reportFormat";
 import { vatReturn, filedReturns } from "../lib/reports/vatReturn";
 import { LHC } from "../lib/books";
+import { uniqueViolation } from "../lib/hotel";
 
 const router = Router();
 const TAX_ROLES = ["admin", "accountant"];
@@ -133,7 +134,8 @@ async function fileVat(req: AuthRequest, res: Response) {
     });
     res.status(201).json({ ...row, summary: r.summary });
   } catch (e: any) {
-    if (String(e?.message ?? "").includes("tax_payments_vat_month_key") || e?.code === "23505") { res.status(409).json({ error: `${r.label} is already filed.` }); return; }
+    // QA part 2: drizzle wraps the driver error (cause.code), so a double click gave a 500
+    if (uniqueViolation(e)) { res.status(409).json({ error: `${r.label} is already filed.` }); return; }
     throw e;
   }
 }

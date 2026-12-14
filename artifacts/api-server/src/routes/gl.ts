@@ -31,6 +31,19 @@ import { lockGuard } from "../lib/periodLock";
 import { listMonths, reviewMonth, closeMonth, reopenMonth, reopenDay, dayReopens } from "../lib/monthClose";
 import { round2 } from "../lib/payments";
 import { LHC } from "../lib/books"; // H2b slice 1: these are LHC's accounting routes, fixed to the lhc book
+import * as PR from "../lib/postingRules";
+import { EMPLOYEE_ACCOUNTS, OPENING_EQUITY } from "../lib/glRules";
+
+// QA part 2: accounts the app posts to by itself; deactivating one stops every day's posting
+export const RULE_ACCOUNTS = new Set<string>([
+  ...Object.values(PR.MODE_ACCOUNT), ...Object.values(PR.MACHINE_ACCOUNT), ...Object.values(PR.BANK_ACCOUNT),
+  PR.BREAKFAST_INCOME, PR.DISCOUNTS, PR.RETURNS, PR.OUTPUT_VAT, PR.BANK_CHARGES, PR.RECEIVABLE, PR.TDS_RECEIVABLE, PR.PAYABLE, PR.CASH,
+  PR.DRAWINGS, PR.CASH_SHORT_OVER, PR.NC_COST, PR.WASTE, PR.STOCK_ADJUSTMENT, PR.INPUT_VAT, PR.TDS_PAYABLE, PR.ADVANCE_COURSE_FEES, PR.COURSE_FEES,
+  ...EMPLOYEE_ACCOUNTS, OPENING_EQUITY,
+  "4000", "4010", "5000", "5010", "1400", "1410", "3000", "4200", "7100", "6000", "6010", "6050", "6060", "6070",
+]);
+// QA part 2: an expense category posts as a cost, to stock or to equipment, never to money, control or tax accounts
+const expenseMapOk = (a: { code: string; type: string }) => a.type === "expense" || ["1400", "1410", "1600"].includes(a.code);
 
 const router = Router();
 const GL_ROLES = ["admin", "accountant"];
@@ -179,6 +192,12 @@ router.patch("/gl/accounts/:code", authenticate, async (req: AuthRequest, res: R
     if (b.active === false) {
       const [m] = await db.select({ c: expenseAccountMapTable.category }).from(expenseAccountMapTable).where(eq(expenseAccountMapTable.accountCode, code)).limit(1);
       if (m) { res.status(400).json({ error: `Expense category "${m.c}" posts to ${code}. Map it to another account first.` }); return; }
+      if (RULE_ACCOUNTS.has(code)) { res.status(400).json({ error: `${code} ${a.name} is used by the app's posting rules, so it cannot be deactivated.` }); return; }
+      const [bal] = await db.select({ d: sql<string>`COALESCE(SUM(${journalLinesTable.debit}), 0)`, c: sql<string>`COALESCE(SUM(${journalLinesTable.credit}), 0)` })
+        .from(journalLinesTable).innerJoin(journalEntriesTable, eq(journalEntriesTable.id, journalLinesTable.entryId))
+        .where(and(eq(journalEntriesTable.book, LHC), eq(journalLinesTable.accountCode, code)));
+      const net = round2(num(bal?.d) - num(bal?.c));
+      if (net !== 0) { res.status(400).json({ error: `${code} ${a.name} still has a balance of Rs ${Math.abs(net).toFixed(2)}. Move it to another account with a journal voucher first.` }); return; }
     }
     set.active = b.active !== false;
   }
@@ -234,6 +253,7 @@ router.patch("/gl/expense-map", authenticate, async (req: AuthRequest, res: Resp
   if (!category) { res.status(400).json({ error: "Choose the expense category." }); return; }
   const [a] = await db.select().from(accountsTable).where(and(eq(accountsTable.book, LHC), eq(accountsTable.code, accountCode)));
   if (!a || !a.isPostable || !a.active) { res.status(400).json({ error: "Choose an active account that can be posted to." }); return; }
+  if (!expenseMapOk(a)) { res.status(400).json({ error: `An expense category posts to an expense account, inventory (1400, 1410) or equipment (1600), not to ${a.code} ${a.name}.` }); return; }
   const user = userOf(req), now = new Date();
   const values = { category, accountCode, updatedBy: user, updatedAt: now, ...(req.body?.confirm ? { confirmedBy: user, confirmedAt: now } : { confirmedBy: null, confirmedAt: null }) };
   await db.insert(expenseAccountMapTable).values(values).onConflictDoUpdate({ target: expenseAccountMapTable.category, set: values });
@@ -263,6 +283,7 @@ router.get("/gl/journals/:id", authenticate, async (req: AuthRequest, res: Respo
 
 router.post("/gl/journals", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const b = req.body ?? {};
+  if (isDay(b.entryDate) && b.entryDate > nepalDay(new Date())) { res.status(400).json({ error: "A journal voucher cannot be dated in the future." }); return; }
   if (!(await lockGuard(res, b.entryDate, "This journal voucher"))) return;
   await run(res, () => db.transaction(tx => postEntry(tx, { entryDate: b.entryDate, voucherType: "JV", narration: b.narration, kind: "manual", lines: b.lines, user: userOf(req) })), 201);
 });
