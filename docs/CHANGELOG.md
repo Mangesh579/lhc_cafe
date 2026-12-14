@@ -4043,3 +4043,6 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - LOW fixed: POST /expenses refuses an unknown payment method.
 - Not fixed: Milk's cost per ml in production data (the owner corrects it before the first posting); migrations 045-050 are not recorded as run in CLAUDE.md (owner to confirm).
 - No migration. Tests: qaPart1.test.ts (5); purchaseBills.test.ts fixture float 0 -> 500 (it paid 200 from an empty drawer).
+
+## 2026-12-14 (cr): migrations 045-050 recorded as run
+- The owner ran 045 to 050 on the server on 2026-12-08. Recorded in CLAUDE.md's migration list. Docs only.
