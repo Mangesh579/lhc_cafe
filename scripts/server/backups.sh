@@ -40,7 +40,7 @@ alert() {
   if [ -z "$key" ] || [ -z "$to" ]; then say "no alert sent: RESEND_API_KEY or ADMIN_ALERT_EMAIL missing in $APP_ENV"; return; fi
   curl -s -m 20 -o /dev/null -w "alert email: HTTP %{http_code}\n" https://api.resend.com/emails \
     -H "Authorization: Bearer $key" -H "Content-Type: application/json" \
-    -d "{\"from\":\"${from:-noreply@example.com}\",\"to\":[\"$to\"],\"subject\":\"Cafe Nexus backup FAILED ($(TZ=Asia/Kathmandu date '+%d %b %H:%M'))\",\"text\":\"The backup $NAME failed: $why. See /home/lhc_cafe/backups.log on the server. The last good backup stays as it was.\"}"
+    -d "{\"from\":\"${from:-noreply@example.com}\",\"to\":[\"$to\"],\"subject\":\"SulimhaDesk backup FAILED ($(TZ=Asia/Kathmandu date '+%d %b %H:%M'))\",\"text\":\"The backup $NAME failed: $why. See /home/lhc_cafe/backups.log on the server. The last good backup stays as it was.\"}"
 }
 fail() { say "FAILED: $1"; rm -f "$FILE.part"; alert "$1"; exit 1; }
 

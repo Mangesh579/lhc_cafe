@@ -4105,3 +4105,9 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - Tests: hotelDocs (F1), hotel2a (F2 trail, F5 void), monthClose (F5 reopen); sulimhaBooks R3 widened to the F2 scope.
 - Files: api-server lib/hotelDocs.ts, lib/monthClose.ts, lib/reportExport.ts, lib/reports/exportDocs.ts, lib/reports/irdRegisters.ts, routes/hotelFolio.ts; lhc-cafe components/hotel/SulimhaAccounts.tsx; scripts/server/backups.sh; scripts/ird/*. Tables read: hotel_invoices, hotel_credit_notes, hotel_payments, hotel_print_log, hotel_reservation_events, audit_log. No migration.
 - Held for the owner: F3 (café triggers), F4 (TRUNCATE, table owner), F7 (Sulimha VAT books).
+
+## 2026-12-15 (cy): main fast-forwarded to ird-fixes (c802f7b); backup alert and the pack's release reference
+- main fast-forwarded to origin/ird-fixes (c802f7b); no tests run (already checked on the branch).
+- scripts/server/backups.sh: the failure email's subject is "SulimhaDesk backup FAILED (...)" (was "Cafe Nexus backup FAILED"). The server copy changes only when the owner copies the script again.
+- scripts/ird/build_pack.py: Part 0 and Part 1 carry the release reference (tag release-2083-09, commit 1ac26c2; later builds show a newer commit; changes are in this changelog, and changes to billing, numbering, the audit trail or backups will be notified to IRD). The pack was rebuilt (42 pages); screenshots not retaken. No migration.
+- Tag release-2083-09 (1ac26c2) pushed.

@@ -14,6 +14,9 @@ OLD, NEW, COMMIT, RELEASE = sys.argv[1:5]
 ROOT = Path(__file__).resolve().parents[2]
 IRD = ROOT / "docs" / "ird"
 ABOUT = f"SulimhaDesk 1.0 · release {RELEASE} · commit {COMMIT} · database migration 053"
+RELREF = (f"Release reference: tag release-2083-09 (commit {COMMIT}). The About screen of a later build shows the newest commit; changes "
+          "after the release are listed in docs/CHANGELOG.md, and any change to billing, numbering, the audit trail or backups will be "
+          "notified to IRD.")
 CAPTIONS = json.loads((IRD / "screenshots" / "_captions.json").read_text(encoding="utf-8"))["captions"]
 
 d = docx.Document(OLD)
@@ -109,6 +112,7 @@ H1("Part 0: Application letter")
 letter_head('Application for enlistment of the billing and accounting software "SulimhaDesk" and for permission to issue electronic bills')
 P('Sulimha Durbar (PAN/VAT 108826304) applies for (1) the enlistment of its billing and accounting software "SulimhaDesk", and '
   "(2) permission to issue tax invoices from this software (electronic billing user permission) under PAN 108826304.")
+P(f"Software release: {ABOUT}. {RELREF}")
 P(SCOPE)
 P(NO_ABBR)
 P("Enclosures:")
@@ -120,7 +124,7 @@ sign_block()
 H1("Part 1: Self-declaration and guarantee letter")
 letter_head('Self-declaration and guarantee for the billing and accounting software "SulimhaDesk"')
 P(f'I, [full name], [designation] of Sulimha Durbar (PAN/VAT 108826304), declare and guarantee the following about the billing and '
-  f'accounting software "SulimhaDesk" (release as shown on its login page and in Settings > About: {ABOUT}):')
+  f'accounting software "SulimhaDesk" (release as shown on its login page and in Settings > About: {ABOUT}). {RELREF} I declare:')
 numbered([
     "The software was developed for the proprietary internal use of Sulimha Durbar and of its related business Legendary House Cafe & "
     "Barista Coffee School (PAN 194139113), [which has the same owner] [owner to confirm]. SulimhaDesk and its source code are owned by "
