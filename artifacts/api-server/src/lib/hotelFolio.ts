@@ -144,7 +144,9 @@ export async function folioOf(ex: any, reservationId: number, opts: { nightsBefo
   const r = x.r;
   const invLines = await invoiceLinesOf(ex, reservationId);
   const liveNight = new Set(invLines.filter((l: any) => l.kind === "night" && l.left > 0.005).map((l: any) => String(l.night)));
-  const liveLine = new Set(invLines.filter((l: any) => l.folioLineId != null && l.left > 0.005).map((l: any) => l.folioLineId));
+  // a billed discount (a negative line, never credited) stays billed: before (found 2026-12-15) it showed as "not billed yet"
+  // again, so the balance was the discount too low and the last payment was refused
+  const liveLine = new Set(invLines.filter((l: any) => l.folioLineId != null && (l.left > 0.005 || l.amount < 0)).map((l: any) => l.folioLineId));
 
   const nightRows = (await ex.select().from(hotelRoomNightsTable).where(eq(hotelRoomNightsTable.reservationId, reservationId)).orderBy(asc(hotelRoomNightsTable.night)))
     .filter((n: any) => !opts.nightsBefore || n.night < opts.nightsBefore);

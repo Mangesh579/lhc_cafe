@@ -166,6 +166,15 @@ describe("VAT on: room prices include VAT, extras get it on top", () => {
     await ok("rec", "POST", `/hotel/reservations/${id}/folio-lines`, { description: "Old souvenir line", unitAmount: 1000, quantity: 1, includesVat: true });
     expect(await folio(id)).toMatchObject({ pending: 3130, pendingVat: 130, pendingExtras: 1 }); // 2,000 room (VAT inside) + 1,000 + 130
   });
+  it("a discount billed on the extras invoice stays billed: the balance is what the invoices ask for", async () => {
+    const id = await book("105", "2026-12-18", "2026-12-19", 2000);
+    await charge(id, "Dinner", 3000);
+    await ok("admin", "POST", `/hotel/reservations/${id}/folio-lines`, { kind: "discount", description: "Discount on dinner", unitAmount: 300, reason: "Regular guest" });
+    await invoice(id);
+    const ext = await invoice(id, { extras: true, addVat: true });
+    expect(Number(ext.total)).toBe(3051); // (3,000 - 300) + 13%
+    expect(await folio(id)).toMatchObject({ invoiced: 5051, due: 5051, pending: 0, balance: 5051 });
+  });
   it("a credit note on an extras invoice takes back its VAT", async () => {
     const inv = await ok("acct", "GET", `/hotel/invoices/${ids.shuttleInv}`);
     const cn = await ok("acct", "POST", `/hotel/invoices/${ids.shuttleInv}/credit-notes`, { reason: "Shuttle not used", lines: [{ lineId: inv.lines[0].id, amount: 1695 }] });
