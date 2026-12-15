@@ -21,6 +21,7 @@ import { UserRole } from "@workspace/api-client-react";
 import { allows, gateFor, type Access } from "@/lib/access";
 
 import { PartyPopper, Wallet, Receipt, Banknote, BookOpen, HandCoins, Landmark, Truck, BedDouble, Library, ScrollText, GraduationCap, IdCard, Gauge } from "lucide-react";
+import { SOFTWARE_NAME } from "@/lib/release";
 
 const navItems = [
   { group: "Today", href: "/owner", label: "Owner", icon: Gauge, roles: ["admin", "accountant", "supervisor", "head_barista"] },
@@ -55,7 +56,7 @@ const GROUPS = ["Today", "Stock & menu", "Money", "People & school", "System"];
 export function pageTitle(path: string) {
   if (path.startsWith("/stays/")) return "Hotel";
   if (path.startsWith("/purchases")) return "Suppliers";
-  return navItems.find(i => i.href === path)?.label ?? "LHC Cafe";
+  return navItems.find(i => i.href === path)?.label ?? SOFTWARE_NAME;
 }
 const ROLE_LABEL: Record<string, string> = { admin: "Admin", accountant: "Accountant", supervisor: "Supervisor", staff: "Staff", head_chef: "Head chef", head_barista: "Head barista", reception: "Reception", housekeeping: "Housekeeping" };
 
@@ -87,8 +88,8 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
       >
         <div className="p-6 flex items-start justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-sidebar-primary">LHC Cafe</h1>
-            <p className="text-sm text-sidebar-foreground/70">Management System</p>
+            <h1 className="text-2xl font-bold text-sidebar-primary">{SOFTWARE_NAME}</h1>
+            <p className="text-sm text-sidebar-foreground/70">Sulimha Durbar · LHC Cafe</p>
           </div>
           <Button aria-label="Close menu" variant="ghost" size="icon" onClick={onClose} className="text-sidebar-foreground/70 -mr-2 -mt-1">
             <X className="w-5 h-5" />

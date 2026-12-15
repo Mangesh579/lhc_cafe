@@ -236,6 +236,7 @@ describe("the daily summary email", () => {
     expect(html).toContain(`Rs. ${sum.owedToLhc.total.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`); // today's sales are a new day by now
     expect(html).toMatch(/Needs attention.*not posted/s);
     expect(html).not.toMatch(/salary|payslip/i);
+    expect(html).toContain("Sent by SulimhaDesk");
   });
 });
 

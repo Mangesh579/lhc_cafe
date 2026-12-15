@@ -42,6 +42,16 @@ PURPOSE = {
  "staff_shifts": "Staff members and shifts", "attendance_punches": "Attendance punches in and out", "attendance_comments": "Comments on attendance",
  "employees": "Employees for payroll", "salary_structures": "Salary structure per employee", "payroll_rules": "Payroll rules (SSF, gratuity, festival, caps) with confirmation", "income_tax_slabs": "Salary tax slabs per year",
  "payroll_runs": "Monthly payroll runs: draft, approved, posted", "payslips": "Payslips per employee and month", "salary_payments": "Salary payments", "staff_advances": "Staff advances and their recovery",
+ # added for the SulimhaDesk pack (migrations 039 to 053)
+ "account_change_requests": "Requests to move a ledger account, decided once by the admin or accountant", "card_refunds": "Card and QR refunds on cancelled or credited bills (insert-only)",
+ "event_claims": "Events reward claims: the member, the post, the checks, the reward given or voided", "event_claim_entries": "The links of one events claim, per platform",
+ "event_rewards": "Events reward levels (views or likes needed, free item)", "event_settings": "Events reward rules and how-to steps shown on the QR page",
+ "hotel_cash_counts": "Sulimha cash box counts per day (only a void may change)", "hotel_commissions": "OTA and agency commission lines: open, paid or void",
+ "hotel_device_settlements": "Sulimha card machine and QR settlements (SD-ST-; only a void may change)", "hotel_import_batches": "Bookings imported from the old booking sheet",
+ "hotel_import_mappings": "How sheet texts map to rooms and channels in the import", "hotel_platform_settlements": "Money received from an OTA or agency (only a void may change)",
+ "hotel_platform_settlement_lines": "The bookings each platform settlement covers (insert-only)", "hotel_service_requests": "Guest requests from a room (items, cleaning) and what they became",
+ "ledger_books": "The two books in one ledger: LHC and Sulimha Durbar", "loyalty_rewards": "Loyalty reward levels and the points they need",
+ "purchase_bill_requests": "Purchase bills entered by staff, waiting for approval", "stock_counts": "Stock counts with the difference and its approval",
  # school
  "courses": "Barista courses with VAT treatment", "course_batches": "Course batches and dates", "course_charges": "Extra course charges", "enrolments": "Students enrolled in batches",
  "fee_invoices": "Course fee invoices (FI)", "fee_invoice_lines": "Lines on fee invoices", "fee_schedule": "Instalment due dates", "fee_allocations": "Receipts set against fee invoices", "fee_credit_notes": "Fee credit notes on withdrawal (FC)", "fee_refunds": "Fee refunds (RF)",
@@ -50,33 +60,39 @@ PURPOSE = {
  "hotel_channels": "Booking channels (direct, walk-in, platforms, agencies)", "hotel_channel_room_map": "Channel room codes", "hotel_charge_items": "Extra charge items (laundry, extra bed)",
  "hotel_reservations": "Bookings: guest, room, dates, channel, status, source", "hotel_room_nights": "One row per booked room night (no double booking)", "hotel_reservation_events": "History of each booking (insert-only)",
  "hotel_room_blocks": "Rooms blocked (maintenance, platform holds)", "hotel_room_status_log": "Housekeeping status changes (insert-only)", "hotel_folio_lines": "Charges on a guest's folio (insert-only)",
- "hotel_payments": "Hotel deposits and payments (only a void flag may change)", "hotel_invoices": "Sulimha tax and abbreviated invoices (insert-only, SD- series)", "hotel_invoice_lines": "Invoice lines (insert-only)",
+ "hotel_payments": "Hotel deposits and payments (only a void flag may change)", "hotel_invoices": "Sulimha invoices (SD-, before its VAT date) and tax invoices (SD-TI-); insert-only", "hotel_invoice_lines": "Invoice lines (insert-only)",
  "hotel_credit_notes": "Hotel credit notes (insert-only, SD-CN- series)", "hotel_credit_note_lines": "Credit note lines (insert-only)", "hotel_print_log": "Every hotel document print and reprint (insert-only)",
  "hotel_ical_exports": "Secret calendar export links (token hash only)", "hotel_ical_feeds": "Calendar import links per room and platform", "hotel_ical_events": "Events read from platform calendars", "hotel_ical_conflicts": "Double bookings found by calendar sync",
  "fx_rates": "USD rates from Nepal Rastra Bank or entered with a reason", "room_stays": "Room stays charged from the café (older stay model)", "stay_events": "History of each stay (insert-only)",
 }
+
+def kind(trigs):
+    # trigger function names say what they allow: *_void_only lets a void flag change, *_guard lets a status move forward only
+    if any('void_only' in f for f in trigs): return 'void flag only'
+    if any(f.endswith('_guard') for f in trigs): return 'status only'
+    return 'yes'
 
 def main():
     data = json.load(open(sys.argv[1], encoding="utf-8"))
     insert_only = defaultdict(list)
     for line in open(sys.argv[2], encoding="utf-8"):
         p = line.strip().split("|")
-        if len(p) >= 5 and p[3] == "t" and p[4] == "t": insert_only[p[0]].append(p[2])
+        if len(p) >= 5 and p[3] == "t" and p[4] == "t": insert_only[p[0]].append(p[1])
     cols = defaultdict(list)
     for c in data["cols"]: cols[c["t"]].append(c)
     pk, fk, uq = defaultdict(list), defaultdict(list), defaultdict(list)
     for c in data["cons"] or []:
         {"p": pk, "f": fk, "u": uq}[c["type"]][c["t"]].append(c["def"])
     for i in data["idx"] or []: uq[i["t"]].append(i["def"].split(" USING ")[1] if " USING " in i["def"] else i["def"])
-    out = [f"# Cafe Nexus database: table list", "",
-           f"Generated from the live schema (all migrations to {sys.argv[4]}), PostgreSQL {sys.argv[5]}. {len(cols)} tables.",
-           "Insert-only tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does.", "",
+    out = [f"# SulimhaDesk database: table list", "",
+           f"Generated from a test copy of the production schema (all migrations to {sys.argv[4]}), PostgreSQL {sys.argv[5]}. {len(cols)} tables.",
+           "Insert-only tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. TRUNCATE and a table owner disabling triggers are not covered by these triggers.", "",
            "| Table | Purpose | Insert-only |", "|---|---|---|"]
     for t in sorted(cols):
-        mark = ('void flag only' if any('void_only' in f for f in insert_only[t]) else 'yes') if t in insert_only else ''
+        mark = kind(insert_only[t]) if t in insert_only else ''
         out.append(f"| [{t}](#{t}) | {PURPOSE.get(t, '(no description)')} | {mark} |")
     for t in sorted(cols):
-        out += ["", f"## {t}", "", PURPOSE.get(t, "(no description)") + ("  **" + ("Only the void flag may change" if any('void_only' in f for f in insert_only[t]) else "Insert-only") + "** (trigger " + ", ".join(sorted(set(insert_only[t]))) + ")." if t in insert_only else ""), ""]
+        out += ["", f"## {t}", "", PURPOSE.get(t, "(no description)") + ("  **" + {"yes": "Insert-only", "void flag only": "Only the void flag may change", "status only": "Only its status may change, one way"}[kind(insert_only[t])] + "** (trigger function " + ", ".join(sorted(set(insert_only[t]))) + ")." if t in insert_only else ""), ""]
         if pk[t]: out.append("Primary key: " + "; ".join(x.replace("PRIMARY KEY ", "") for x in pk[t]))
         if fk[t]: out.append("Foreign keys: " + "; ".join(x.replace("FOREIGN KEY ", "") for x in fk[t]))
         if uq[t]: out.append("Unique: " + "; ".join(x.replace("UNIQUE ", "") for x in uq[t]))

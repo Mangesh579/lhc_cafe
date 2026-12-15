@@ -41,6 +41,7 @@ import Settings from "@/pages/settings";
 import Users from "@/pages/users";
 import Login from "@/pages/login";
 import PublicOrder from "@/pages/public-order";
+import { SOFTWARE_NAME } from "@/lib/release";
 
 function AppLayout({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
@@ -57,7 +58,7 @@ function AppLayout({ children }: { children: React.ReactNode }) {
           <Button aria-label="Open menu" variant="ghost" size="icon" onClick={() => setSidebarOpen(true)}>
             <Menu className="w-5 h-5" />
           </Button>
-          <span className="text-xs text-muted-foreground hidden sm:inline">LHC Cafe</span>
+          <span className="text-xs text-muted-foreground hidden sm:inline">{SOFTWARE_NAME}</span>
           <span className="text-xs text-muted-foreground hidden sm:inline" aria-hidden="true">/</span>
           <h2 className="font-semibold text-sm">{pageTitle(location)}</h2>
         </div>

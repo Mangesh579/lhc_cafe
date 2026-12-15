@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { db, inventoryItemsTable } from "@workspace/db";
 import { Resend } from "resend";
+import { SOFTWARE_NAME } from "../lib/brand";
 
 const router = Router();
 // QA 2026-12-02: built at send time, so a missing RESEND_API_KEY fails only the email, not the whole API at start
@@ -61,7 +62,7 @@ router.get("/alerts/low-stock-check", async (req, res): Promise<void> => {
             </thead>
             <tbody>${rows}</tbody>
           </table>
-          <p style="color:#7a6a5a;font-size:13px;margin-top:20px;">Log in to Cafe Nexus to restock or adjust levels.</p>
+          <p style="color:#7a6a5a;font-size:13px;margin-top:20px;">Log in to ${SOFTWARE_NAME} to restock or adjust levels.</p>
         </div>
       `,
     });

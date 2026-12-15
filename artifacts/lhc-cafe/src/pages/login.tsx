@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Coffee } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { ABOUT_LINE, SOFTWARE_NAME } from "@/lib/release";
 
 export default function Login() {
   const [username, setUsername] = useState("");
@@ -36,7 +37,7 @@ export default function Login() {
         <CardHeader className="space-y-1 flex flex-col items-center text-center pb-8">
           <img src="/LHC_logo.png" alt="LHC Cafe" className="w-50 h-50 rounded-full object-cover mb-4" />
           <CardDescription className="text-base text-muted-foreground">
-            Sign in to access the management system
+            Sign in to {SOFTWARE_NAME}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -74,6 +75,7 @@ export default function Login() {
           </form>
         </CardContent>
       </Card>
+      <p className="fixed bottom-3 inset-x-0 text-center text-xs text-muted-foreground px-4">{ABOUT_LINE}</p>
     </div>
   );
 }

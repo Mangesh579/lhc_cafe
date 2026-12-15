@@ -19,6 +19,7 @@ import { reviewMonth } from "./monthClose";
 import { computeDay } from "../routes/cash";
 import { netDaily } from "../routes/opcosting";
 import { logger } from "./logger";
+import { SOFTWARE_NAME } from "./brand";
 import { LHC } from "./books"; // H2b slice 1: the Owner page is LHC's only
 
 export type OwnerRole = "admin" | "accountant" | "supervisor" | "head_barista";
@@ -344,5 +345,6 @@ export function dailySummaryHtml(s: any) {
     </table>
     <h3 style="margin:16px 0 6px;color:#1A0F0A;font-size:15px;">Needs attention</h3>
     ${(s.attention ?? []).length ? `<ul style="margin:0;padding-left:18px;color:#1A0F0A;font-size:13px;">${s.attention.map((a: any) => `<li>${esc(a.text)}</li>`).join("")}</ul>` : `<p style="font-size:13px;color:#5a4a3a;">Nothing.</p>`}
+    <p style="margin-top:16px;font-size:11px;color:#7a6a5a;">Sent by ${SOFTWARE_NAME}</p>
   </div>`;
 }

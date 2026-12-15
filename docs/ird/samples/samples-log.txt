@@ -1,18 +1,41 @@
-hotel invoice on reservation 3: 200 SD-2083/84-00002
-saved 11a-hotel-invoice-SD-2083-84-00002.pdf 3640 bytes
-hotel credit note: 201 SD-CN-2083/84-00001
-saved 11b-hotel-credit-note-SD-CN-2083-84-00001.pdf 3380 bytes
-saved 11c-hotel-invoice-reprint-SD-2083-84-00001.pdf 3797 bytes
-saved 11d-hotel-sales-register.pdf 4634 bytes
-saved 11d-hotel-sales-register.xlsx 7310 bytes
-saved 1-tax-invoice-TI-2083-84-00004.pdf 49535 bytes
-saved 2-abbreviated-tax-invoice-TI-2083-84-00006.pdf 49439 bytes
-reprint logged: 201 {"id":15,"orderId":396,"billType":"vat","reason":"IRD sample: guest asked for a copy (test data)","printedBy":"qa_admin","copyNo":1,"createdAt":"2026-12-03T07:43:36.348Z"}
-saved 3-reprint-TI-2083-84-00004-copy-1.pdf 50008 bytes
-saved 4-cancelled-bill-TI-2083-84-00019.pdf 50839 bytes
-saved 5-credit-note-CN-2083-84-00002.pdf 47955 bytes
-saved 6-debit-note-DN-2083-84-00001.pdf 48353 bytes
-saved 7-sales-register.pdf 9993 bytes
-saved 8-purchase-register.pdf 4508 bytes
-saved 9-audit-trail.pdf 34500 bytes
-saved 10-sample-invoices-sales-register.xlsx 8759 bytes
+SulimhaDesk IRD pack, Part 4: how the samples were made
+=======================================================
+Made on 2026-12-15 (29 Mangsir 2083) on a LOCAL TEST COPY only, never the server or the live database:
+  dump:       cafenexus_20261214_1400.dump (the server's 14:00 backup of 14 Dec 2026), restored into a local PostgreSQL 18.4
+  migrations: 039 to 053 applied on the copy (the dump already had 001 to 038 recorded as run on the server)
+  code:       branch ird-sulimha, commit tagged release-2083-09 (base main b498028); the API run from that tree
+  users:      qa_admin, qa_reception, qa_accountant, created on the copy only
+  data:       buyers and guests are "Sample ..." (Sample Traders Pvt. Ltd., PAN 609000001; Sample Guest One / Two; Sample Buyer 01-16)
+  script:     node scripts/ird/make-samples-hotel.cjs <out folder>   (API at http://localhost:3000/api)
+The copy already held the hotel's real documents SD-2083/84-00001..00008 and SD-TI-2083/84-00001..00007, SD-CN-00001, SD-RC-00001..00008,
+so the samples start at SD-TI-2083/84-00008. The registers (8, 10, 11, 12) cover 15 Dec 2026 only, the day the samples were made.
+
+Café samples (cafe-after-transfer/) are the older set of 3 Dec 2026 (commit 3584b93, migrations to 038, see cafe-after-transfer/samples-log.txt).
+They are for the notice of change when the café moves under Sulimha's PAN; they are not part of this submission.
+
+Run log
+-------
+hotel samples on 2026-12-15 (test copy), API http://localhost:3000/api
+booking 56 Sample Guest One room table 43 checked in
+room invoice SD-TI-2083/84-00008 Rs. 5650 VAT 650
+guest renamed: Sample Guest One -> Sample Guest One Shrestha
+extras invoice (13% on top) SD-TI-2083/84-00009 Rs. 2147 VAT 247
+credit note SD-CN-2083/84-00002 Rs. 565
+payment receipt SD-RC-2083/84-00009 Rs. 7232
+saved 1-hotel-room-tax-invoice-SD-TI-2083-84-00008.pdf 4528 bytes
+saved 2a-hotel-extras-tax-invoice-vat-on-top-SD-TI-2083-84-00009.pdf 4306 bytes
+saved 4-reprint-SD-TI-2083-84-00008-copy-1.pdf 4626 bytes
+saved 5-hotel-credit-note-SD-CN-2083-84-00002.pdf 3826 bytes
+saved 6-payment-receipt-SD-RC-2083-84-00009.pdf 3536 bytes
+saved 7-guest-statement-booking-56.pdf 4379 bytes
+booking 59 Sample Guest Two room table 46 checked in
+room invoice SD-TI-2083/84-00010 ; extras invoice (already includes VAT) SD-TI-2083/84-00011 Rs. 1130 VAT 130
+saved 2b-hotel-extras-tax-invoice-vat-included-SD-TI-2083-84-00011.pdf 4055 bytes
+counter sales: 16 made, first SD-TI-2083/84-00012
+saved 3-counter-sale-tax-invoice-SD-TI-2083-84-00012.pdf 4047 bytes
+saved 8-hotel-sales-register.pdf 8969 bytes
+saved 8-hotel-sales-register.xlsx 8690 bytes
+saved 10a-payments-by-mode.pdf 7511 bytes
+saved 10b-deposits-held.pdf 3697 bytes
+saved 11-audit-trail.pdf 4296 bytes
+saved 12-sample-invoices-and-credit-notes.xlsx 8690 bytes

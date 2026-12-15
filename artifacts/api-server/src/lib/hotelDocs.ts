@@ -8,6 +8,7 @@ import PdfPrinter from "pdfmake";
 import { FONTS, BUSINESS } from "./reportExport";
 import { bsWithAd, nepalStamp, pdfDrawable } from "./reportFormat";
 import { fmt, rupeesInWords, MODE_LABEL, ID_LABEL, type Folio } from "./hotelFolio";
+import { SOFTWARE_NAME } from "./brand";
 
 const t = (s: unknown) => { const v = String(s ?? ""); return pdfDrawable(v) ? v : v.replace(/[^\x00-\xFF]+/g, "?"); };
 const copyLabel = (copyNo: number) => (copyNo > 0 ? `COPY OF ORIGINAL - ${copyNo}` : "");
@@ -90,7 +91,7 @@ void pairs; void grid;
 
 async function render(content: any[], title: string, printedBy: string): Promise<Buffer> {
   const def: any = {
-    pageSize: "A4", pageMargins: [40, 36, 40, 44], info: { title, author: "Cafe Nexus" }, defaultStyle: { font: "Helvetica", fontSize: 9, color: INK, lineHeight: 1.2 },
+    pageSize: "A4", pageMargins: [40, 36, 40, 44], info: { title, author: SOFTWARE_NAME }, defaultStyle: { font: "Helvetica", fontSize: 9, color: INK, lineHeight: 1.2 },
     footer: (page: number, pages: number) => ({ text: `Printed ${nepalStamp(new Date())} (Nepal time) by ${t(printedBy)} · Page ${page} of ${pages}`, alignment: "right", fontSize: 7.5, margin: [40, 12, 40, 0], color: MUTED }),
     content,
   };

@@ -5,7 +5,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
-import { KeyRound } from "lucide-react";
+import { Info, KeyRound } from "lucide-react";
+import { ABOUT_LINE } from "@/lib/release";
 
 export default function Settings() {
   const [currentPassword, setCurrentPassword] = useState("");
@@ -94,6 +95,13 @@ export default function Settings() {
             </Button>
           </form>
         </CardContent>
+      </Card>
+
+      <Card className="max-w-md">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><Info className="w-5 h-5" /> About</CardTitle>
+        </CardHeader>
+        <CardContent><p className="text-sm">{ABOUT_LINE}</p></CardContent>
       </Card>
     </div>
   );

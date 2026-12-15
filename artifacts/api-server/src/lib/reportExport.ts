@@ -7,6 +7,7 @@ import ExcelJS from "exceljs";
 import PdfPrinter from "pdfmake";
 import type { ReportDoc, Section, XRow, Col, Cell } from "./reports/exportDocs";
 import { money, percent, paisa, bsWithAd, nepalStamp, pdfDrawable } from "./reportFormat";
+import { SOFTWARE_NAME } from "./brand";
 
 export const PDF_LIMIT = 3000;
 export const PDF_TOO_BIG = "Too many lines for a PDF: use Excel, or narrow the period.";
@@ -26,7 +27,7 @@ const sheetName = (t: string, used: Set<string>) => { let n = t.replace(/[\[\]:*
 // ── Excel ──
 export async function toXlsx(doc: ReportDoc, out: Writable, by: { user: string; at: Date }) {
   const wb = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: out, useStyles: true, useSharedStrings: false });
-  wb.creator = "Cafe Nexus";
+  wb.creator = SOFTWARE_NAME;
   const head = headerLines(doc, by);
   const moneyFmt = doc.zero === "dash" ? '#,##0.00;(#,##0.00);"-"' : "#,##0.00;(#,##0.00);0.00";
   const used = new Set<string>();
@@ -125,7 +126,7 @@ export async function toPdf(doc: ReportDoc, by: { user: string; at: Date }, opts
   if (doc.signature) content.push({ columns: [{ text: "Prepared by ____________________" }, { text: "Checked by ____________________" }], margin: [0, 28, 0, 0], fontSize: 9 });
   const def: any = {
     pageSize: "A4", pageOrientation: doc.orientation, pageMargins: [28, 28, 28, 36], compress: opts.compress ?? true,
-    info: { title: `${(doc.business ?? BUSINESS)[0]}: ${doc.title}`, author: "Cafe Nexus" },
+    info: { title: `${(doc.business ?? BUSINESS)[0]}: ${doc.title}`, author: SOFTWARE_NAME },
     defaultStyle: { font: "Helvetica", fontSize: 9 },
     footer: (page: number, pages: number) => ({ text: `${pdfText(doc.title)} · Page ${page} of ${pages}`, alignment: "right", fontSize: 7.5, margin: [28, 10, 28, 0], color: "#475569" }),
     styles: { biz: { fontSize: 13, bold: true }, title: { fontSize: 11, bold: true, margin: [0, 4, 0, 2] }, sub: { fontSize: 8.5, color: "#334155" }, warn: { fontSize: 8.5, color: "#92400e", bold: true },

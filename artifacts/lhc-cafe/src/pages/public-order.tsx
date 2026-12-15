@@ -282,6 +282,7 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
     // a cart saved in the last 3 hours on this phone for this table
     try { const c = JSON.parse(store.get(CART_KEY) ?? "null"); return c && Date.now() - c.at < 3 * 3600_000 && Array.isArray(c.items) ? c.items : []; } catch { return []; }
   });
+  useEffect(() => { document.title = "LHC Cafe"; }, []); // the guest page keeps the café's name (index.html names the staff software)
   useEffect(() => { if (cart.length) store.set(CART_KEY, JSON.stringify({ at: Date.now(), items: cart })); else store.del(CART_KEY); }, [cart]);
   const [notes, setNotes] = useState("");
   const [isSuccess, setIsSuccess] = useState(false);
