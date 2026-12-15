@@ -4072,3 +4072,14 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - H (U8, U9): School (batches, students, enrolment), Batches and Payroll (run, employees) use the Hotel status look (components/hotel/Status.tsx WorkStatus) and show dates BS first, then AD (lib/bsDate.ts bsAd).
 - I (U6): Reports in four sections (Books, Statements, Tax, School) with their tabs underneath, like the Hotel page; ?tab= links still work.
 - No change to posting or money. No migration. Tests: qaPolish.test.ts (3).
+
+## 2026-12-15 (cv): QA polish, the salary correction screen and the browser check (branch qa-polish)
+- Payroll > Employees: each salary row has "Correct" (admin): basic, allowances (edit, add, remove) and a required reason; the server's refusal shows in the form as it is (an approved payroll's row: set it from a later date, pay arrears). No API change; no test (no new logic beyond the form).
+- Browser check of D-I as the admin at 1280 and 390 on the local QA copy: no sideways scroll and no console errors. Fixed:
+  - Accounting > Taxes: the VAT box has a heading; the VAT start date, VAT number and abbreviated-invoice limit moved there from the ledger card (the date is fixed while VAT is on); "Type SWITCH OFF VAT to confirm" added; the start date shows BS first.
+  - Reports: the tabs under a section wrap instead of scrolling sideways (Tax hid three tabs at 390).
+  - School: amounts and BS (AD) dates no longer break mid-value; instalment and receipt amounts stay on one line.
+  - Receivables: the receipt dialog (opened by Record payment) fitted wider than a 390 phone; it fits now.
+  - Payroll: the employee's join date shows BS first; payslip statuses use the status look.
+  - Cash drawer: the quiet Reopen day link is underlined so it reads as a link; cash sale time and amount stay on one line.
+- Not changed: the refusal names the month as 2083-09 (the API's wording); the Employees table scrolls sideways at 390 inside its card.

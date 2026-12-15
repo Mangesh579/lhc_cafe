@@ -136,6 +136,42 @@ function PayrollTab({ role }: { role: string }) {
   );
 }
 
+// QA polish A: correct a mistyped salary row (admin). The server refuses a row an approved payroll used; its words are shown as they are.
+function CorrectSalary({ row, onClose, onDone }: { row: any; onClose: () => void; onDone: () => void }) {
+  const { toast } = useToast();
+  const [basic, setBasic] = useState(String(row.basic ?? ""));
+  const [al, setAl] = useState<{ name: string; amount: string; taxable: boolean }[]>((row.allowances ?? []).map((a: any) => ({ name: a.name, amount: String(a.amount), taxable: a.taxable !== false })));
+  const [reason, setReason] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const setA = (i: number, k: string, v: any) => setAl(xs => xs.map((a, j) => (j === i ? { ...a, [k]: v } : a)));
+  const save = async () => {
+    setBusy(true); setErr(null);
+    try {
+      await apiJson(`/payroll/structures/${row.id}`, "PATCH", { basic: Number(basic), reason, allowances: al.filter(a => a.name.trim()).map(a => ({ name: a.name.trim(), amount: Number(a.amount || 0), taxable: a.taxable })) });
+      toast({ title: "Salary corrected", description: "Draft payrolls were refreshed." }); onDone();
+    } catch (e: any) { setErr(e?.error ?? "The salary was not corrected."); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="mt-1 mb-2 rounded border p-2 space-y-2 text-xs">
+      <p className="font-semibold">Correct the salary from {bsAd(row.effectiveFrom)}</p>
+      <p className="text-muted-foreground">For a typing mistake. A salary an approved payroll already used cannot be corrected: set the new salary from a later date instead.</p>
+      <label className="block space-y-0.5"><span className="text-muted-foreground">Basic</span><Input type="number" inputMode="decimal" className="h-8 w-32" value={basic} onChange={e => setBasic(e.target.value)} /></label>
+      {al.map((a, i) => <div key={i} className="flex flex-wrap items-end gap-2">
+        <label className="space-y-0.5"><span className="block text-muted-foreground">Allowance</span><Input className="h-8 w-32" value={a.name} onChange={e => setA(i, "name", e.target.value)} /></label>
+        <label className="space-y-0.5"><span className="block text-muted-foreground">Amount</span><Input type="number" inputMode="decimal" className="h-8 w-24" value={a.amount} onChange={e => setA(i, "amount", e.target.value)} /></label>
+        <label className="flex h-8 items-center gap-1"><input type="checkbox" checked={a.taxable} onChange={e => setA(i, "taxable", e.target.checked)} /> taxable</label>
+        <button type="button" className="h-8 underline" onClick={() => setAl(xs => xs.filter((_, j) => j !== i))}>remove</button></div>)}
+      <button type="button" className="underline text-primary" onClick={() => setAl(xs => [...xs, { name: "", amount: "", taxable: true }])}>Add an allowance</button>
+      <label className="block space-y-0.5"><span className="text-muted-foreground">Reason (required)</span><Input className="h-8 max-w-md" placeholder="e.g. typed 2,500 for 25,000" value={reason} onChange={e => setReason(e.target.value)} /></label>
+      {err && <p role="alert" className="text-red-700">{err}</p>}
+      <div className="flex gap-2"><Button size="sm" disabled={busy || !reason.trim() || basic === "" || !(Number(basic) >= 0)} onClick={save}>{busy ? "Saving…" : "Save the correction"}</Button>
+        <Button size="sm" variant="outline" onClick={onClose}>Cancel</Button></div>
+    </div>
+  );
+}
+
 // ── Employees ──
 function EmployeesTab({ role }: { role: string }) {
   const run = useToastRun();
@@ -143,6 +179,7 @@ function EmployeesTab({ role }: { role: string }) {
   const [list, setList] = useState<any[]>([]);
   const [f, setF] = useState<Record<string, any>>({ department: "kitchen", joinDate: today() });
   const [open, setOpen] = useState<any>(null);
+  const [fix, setFix] = useState<any>(null); // the salary row being corrected (item A)
   const [s, setS] = useState<Record<string, any>>({ effectiveFrom: today(), allowances: [] });
   const load = useCallback(() => apiJson("/payroll/employees").then(setList).catch(() => {}), []);
   useEffect(() => { load(); }, [load]);
@@ -159,9 +196,11 @@ function EmployeesTab({ role }: { role: string }) {
 
       {open && <Card><CardContent className="p-3 space-y-2 text-sm">
         <div className="flex justify-between"><p className="font-semibold">{open.code} {open.name}</p><Button size="sm" variant="ghost" onClick={() => setOpen(null)}>Close</Button></div>
-        <p className="text-xs text-muted-foreground">{open.department}{open.designation ? ` · ${open.designation}` : ""} · joined {open.joinDate} · tax {open.taxStatus} · paid by {open.payVia}{open.bankAccountNo ? ` (${open.bankName ?? ""} ${open.bankAccountNo})` : ""} · SSF {open.ssfRegistered ? `yes (${open.ssfNo ?? "no number"})` : "no (gratuity provided)"}</p>
+        <p className="text-xs text-muted-foreground">{open.department}{open.designation ? ` · ${open.designation}` : ""} · joined {bsAd(open.joinDate)} · tax {open.taxStatus} · paid by {open.payVia}{open.bankAccountNo ? ` (${open.bankName ?? ""} ${open.bankAccountNo})` : ""} · SSF {open.ssfRegistered ? `yes (${open.ssfNo ?? "no number"})` : "no (gratuity provided)"}</p>
         <p className="text-xs font-semibold uppercase text-muted-foreground">Salary history</p>
-        {open.structures.map((x: any) => <p key={x.id} className="text-xs">From {x.effectiveFrom}: basic {amt(x.basic)}{(x.allowances ?? []).map((a: any) => ` · ${a.name} ${amt(a.amount)}${a.taxable ? "" : " (not taxable)"}`).join("")}{x.note ? ` · ${x.note}` : ""}</p>)}
+        {open.structures.map((x: any) => <div key={x.id}><p className="text-xs">From {bsAd(x.effectiveFrom)}: basic {amt(x.basic)}{(x.allowances ?? []).map((a: any) => ` · ${a.name} ${amt(a.amount)}${a.taxable ? "" : " (not taxable)"}`).join("")}{x.note ? ` · ${x.note}` : ""}
+            {isAdmin && fix?.id !== x.id && <button type="button" className="ml-2 text-primary underline" onClick={() => setFix(x)}>Correct</button>}</p>
+          {isAdmin && fix?.id === x.id && <CorrectSalary row={x} onClose={() => setFix(null)} onDone={() => { setFix(null); show(open.id); load(); }} />}</div>)}
         {isAdmin && <div className="flex flex-wrap gap-2 items-end rounded border p-2">
           <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">From</span><Input type="date" className="h-8" value={s.effectiveFrom} onChange={e => setS(x => ({ ...x, effectiveFrom: e.target.value }))} /></label>
           <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">Basic</span><Input type="number" className="h-8 w-28" value={s.basic ?? ""} onChange={e => setS(x => ({ ...x, basic: e.target.value }))} /></label>
@@ -180,7 +219,7 @@ function EmployeesTab({ role }: { role: string }) {
             if (d && why) { await run(() => apiJson(`/payroll/employees/${open.id}`, "PATCH", { leaveDate: d, leaveReason: why }), "Marked as left"); show(open.id); load(); } }}>Mark as left</Button>}
         </div>}
         <p className="text-xs font-semibold uppercase text-muted-foreground pt-1">Payslips</p>
-        {open.payslips.map((p: any) => <p key={p.id} className="text-xs flex justify-between"><span>{p.month} ({p.status})</span><span>gross {amt(p.gross)} · TDS {amt(p.tds)} · net {amt(p.net)}</span></p>)}
+        {open.payslips.map((p: any) => <p key={p.id} className="text-xs flex justify-between"><span className="flex items-center gap-2">{p.month} <WorkStatus status={p.status} /></span><span>gross {amt(p.gross)} · TDS {amt(p.tds)} · net {amt(p.net)}</span></p>)}
       </CardContent></Card>}
 
       {isAdmin && <Card><CardContent className="p-3 space-y-2"><p className="text-sm font-semibold">Add an employee</p>

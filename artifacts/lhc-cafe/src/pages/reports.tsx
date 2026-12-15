@@ -67,7 +67,7 @@ export default function Reports() {
         {sections.map(x => <button key={x.key} aria-current={x === section ? "page" : undefined} onClick={() => setTab(x.tabs[0][0])}
           className={`${NAV_BTN} min-h-12 border px-4 text-base ${x === section ? "border-primary bg-primary text-primary-foreground shadow-sm" : "bg-card hover:bg-muted"}`}>{x.label}</button>)}
       </nav>
-      <nav aria-label={`${section.label} reports`} className="-mx-4 px-4 flex gap-1 overflow-x-auto border-b pb-1 sm:mx-0 sm:px-0 sm:flex-wrap sm:overflow-visible">
+      <nav aria-label={`${section.label} reports`} className="flex flex-wrap gap-1 border-b pb-1">
         {section.tabs.map(([k, label]) => <button key={k} aria-current={k === tab ? "page" : undefined} onClick={() => setTab(k)}
           className={`${NAV_BTN} ${k === tab ? "bg-muted text-foreground underline decoration-primary decoration-2 underline-offset-8" : "text-muted-foreground hover:text-foreground"}`}>{label}</button>)}
       </nav>

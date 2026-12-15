@@ -217,7 +217,7 @@ export default function CashDrawer() {
               <table className="w-full text-sm">
                 <tbody className="divide-y">
                   {d.cashSales.map((s: any) => (
-                    <tr key={s.id}><td className="px-4 py-1.5">#{s.id}{s.invoice ? ` · ${s.invoice}` : ""}{s.split ? <span className="ml-1.5 text-xs text-muted-foreground">(cash part of a split bill)</span> : null}</td><td className="px-4 py-1.5 text-muted-foreground">{format(nepalWall(s.at), "h:mm a")}</td><td className="px-4 py-1.5 text-right">{money(s.amount)}</td></tr>
+                    <tr key={s.id}><td className="px-4 py-1.5">#{s.id}{s.invoice ? ` · ${s.invoice}` : ""}{s.split ? <span className="ml-1.5 text-xs text-muted-foreground">(cash part of a split bill)</span> : null}</td><td className="px-4 py-1.5 text-muted-foreground whitespace-nowrap">{format(nepalWall(s.at), "h:mm a")}</td><td className="px-4 py-1.5 text-right whitespace-nowrap">{money(s.amount)}</td></tr>
                   ))}
                   {d.cashSales.length === 0 && <tr><td className="px-4 py-4 text-muted-foreground">No cash sales yet.</td></tr>}
                 </tbody>
@@ -227,7 +227,7 @@ export default function CashDrawer() {
 
           <div className="flex gap-2">
             {isOpen && <Button onClick={() => { setCounted(""); setCloseNote(""); setCloseOpen(true); }}>Close day (count the cash)</Button>}
-            {isClosed && role === "admin" && <Button variant="link" size="sm" className="self-center text-muted-foreground" onClick={() => { const reason = window.prompt("Why reopen this day?"); if (reason) act(() => apiJson("/cash/reopen", "POST", { date, reason }), "Day reopened"); }}>Reopen day</Button>}
+            {isClosed && role === "admin" && <Button variant="link" size="sm" className="self-center text-muted-foreground underline" onClick={() => { const reason = window.prompt("Why reopen this day?"); if (reason) act(() => apiJson("/cash/reopen", "POST", { date, reason }), "Day reopened"); }}>Reopen day</Button>}
           </div>
         </>
       )}

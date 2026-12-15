@@ -542,7 +542,7 @@ export default function Receivables() {
       )}
 
       <Dialog open={rvOpen} onOpenChange={setRvOpen}>
-        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto [&>*]:min-w-0">
           <DialogHeader><DialogTitle>{rvTarget ? `Allocate the rest of ${rvTarget.voucherNo}` : "New receipt voucher"}</DialogTitle></DialogHeader>
           <div className="space-y-3 py-1">
             {!rvCustomer ? (
@@ -567,7 +567,7 @@ export default function Receivables() {
             )}
 
             {!rvTarget && (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2 [&>*]:min-w-0">
                 <div className="space-y-1"><Label>Date</Label><Input type="date" value={rvDate} max={nepalToday()} onChange={e => setRvDate(e.target.value)} /></div>
                 <div className="space-y-1"><Label>Received by</Label>
                   <select className={SELECT} value={rvMode} onChange={e => setRvMode(e.target.value)}>{RECEIPT_MODES.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}</select>
