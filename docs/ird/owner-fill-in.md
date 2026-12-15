@@ -27,7 +27,7 @@ Every [square bracket] in SulimhaDesk_IRD_Submission_Pack.docx is listed here. F
 | Crontab | Confirm root's crontab on the server has exactly the two lines in `scripts/server/backups.sh` (08:15 and 16:15 UTC): `sudo crontab -l` |
 | Server restore timing | Run the rehearsal (`scripts/server/rehearsal.sh`, step 10) and copy the dump and restore seconds |
 | Weekly restore check | The name of the person who restores a backup on a spare copy every week |
-| Uploaded files | Receipt pictures and event screenshots (`UPLOAD_DIR`) are **not** in the backup. Decide: add them to the backup (fix F6 in claims-audit.md), or leave the pack saying they are not backed up |
+| Uploaded files (F6, built) | `backups.sh` now copies receipt pictures and event screenshots to `gdrive:CafeNexusBackups/uploads` (rclone copy, never sync). Install it once: (1) find the folder: `grep UPLOAD_DIR /mnt/e/lhc_cafe/artifacts/api-server/.env`; if it is not set, it is `uploads/receipts` under the API's folder (`pm2 info cafe-nexus-api \| grep "exec cwd"`, normally `/mnt/e/lhc_cafe/artifacts/api-server/uploads/receipts`); (2) add the line `UPLOAD_DIR=<that folder>` to `/home/lhc_cafe/backups.env`; (3) after the deploy, `cp /home/lhc_cafe/backups.sh /home/lhc_cafe/backups.sh.old && cp /mnt/e/lhc_cafe/scripts/server/backups.sh /home/lhc_cafe/backups.sh` (as in GO-LIVE.md part 6); (4) run it once by hand, `sudo bash /home/lhc_cafe/backups.sh`: it must print "uploads copied to …/uploads (n files)" and end with "OK cafenexus_…"; (5) check Drive: `rclone ls gdrive:CafeNexusBackups/uploads \| head`. Fill in: the date it was installed and the file count it printed |
 | Drive encryption | Part 2.1's cloud table says "[encrypted: yes or no]": yes only if `CRYPT_REMOTE` is set in `/home/lhc_cafe/backups.env` |
 | Month-end archive | Which dump is kept as the month-end archive, where, and for 6 years [owner to confirm] |
 
@@ -58,6 +58,6 @@ Every [square bracket] in SulimhaDesk_IRD_Submission_Pack.docx is listed here. F
 | Part 3, "If unreachable" | Administrator's name and phone |
 | Part 4 | Print each sample file and attach it behind the list |
 
-## Decisions the claims audit is waiting for (claims-audit.md, end)
+## Decisions the claims audit is still waiting for (claims-audit.md, end)
 
-F1 CANCELLED on a fully credited hotel invoice · F2 a Sulimha audit trail with hotel documents and exports · F3 café triggers before the transfer · F4 TRUNCATE and the table owner · F5 payment voids and month reopens in the audit log · F6 uploaded files in the backup · F7 Sulimha VAT books · F8 the register date column.
+Built on 15 Dec 2026 (branch `ird-fixes`): F1, F2, F5, F6 (installed by the owner, 2.4 above) and F8. Still to decide: F3 café triggers before the transfer · F4 TRUNCATE and the table owner · F7 Sulimha VAT books.

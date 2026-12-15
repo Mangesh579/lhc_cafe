@@ -139,6 +139,9 @@ describe("closing Poush 2083", { timeout: 120000 }, () => {
     const r = await api("POST", `${M}/reopen`, { reason: "rent split was wrong" });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(r.body).toMatchObject({ status: "reopened", reopenedBy: "boss", reopenReason: "rent split was wrong" });
+    // F5: also in the insert-only audit_log
+    const a = (await ctx.client.query(`SELECT username, action, detail FROM audit_log WHERE action = 'month_reopened'`)).rows as any[];
+    expect(a).toEqual([{ username: "boss", action: "month_reopened", detail: "rent split was wrong" }]);
     // the days are still locked by the day rule, but no longer by the month
     const e = await api("POST", "/expenses", { expenseDate: "2026-12-18", type: "indirect", category: "Rent and property maintenance", amount: 10, paymentMethod: "cheque", bankAccount: "hbl" });
     expect(e.body.locked).toBe(true); expect(e.body.error).not.toMatch(/month is closed/);

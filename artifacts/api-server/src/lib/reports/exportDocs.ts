@@ -12,7 +12,7 @@ import { bsLabel as bsLabelOf } from "../fiscal";
 import { dayCount } from "../bsCore";
 
 export type ColType = "text" | "money" | "pct" | "date";
-export type Col = { key: string; label: string; type: ColType; width?: number; toned?: boolean };
+export type Col = { key: string; label: string; type: ColType; width?: number; toned?: boolean; pdfLabel?: string };
 // a cell's value; { text, pdf } when the PDF must show something else (a name its font cannot draw)
 export type Cell = string | number | null | { text: string; pdf: string };
 export type XRow = { cells: Record<string, Cell>; style?: "line" | "heading" | "subtotal" | "total"; tone?: "good" | "bad" | null };
@@ -481,7 +481,11 @@ export function irdRange(q: Record<string, any>): { from: string; to: string } {
 const irdBase = (title: string, fileReport: string, r: { from: string; to: string }, pdfRows: number) => ({ title, fileReport, filePeriod: `${bsCompact(r.from)}_to_${bsCompact(r.to)}`,
   periodText: `${bsWithAd(r.from)} to ${bsWithAd(r.to)}`, postedText: "Every document as issued (figures frozen on the document; not the ledger)", warning: null,
   orientation: "landscape" as const, zero: "dash" as const, pdfRows, signature: true });
-const regCols = (party: string): Col[] => [{ key: "date", label: "Date (BS)", type: "text", width: 11 }, { key: "ad", label: "Date (AD)", type: "date", width: 11 },
+// F8 (owner, 2026-12-15): one date column. The PDF prints a date as the BS date with the AD date under it, so it is headed
+// "Date (BS) · AD"; Excel splits it into "Date (BS)" (text) and "Date (AD)" (a real date). Before, a BS text column sat beside a
+// "Date (AD)" column that printed the BS date again.
+const DATE_COL: Col = { key: "ad", label: "Date", pdfLabel: "Date (BS) · AD", type: "date", width: 13 };
+const regCols = (party: string): Col[] => [DATE_COL,
   { key: "billNo", label: "Bill number", type: "text", width: 18 }, { key: "ref", label: "Reference", type: "text", width: 16 }, { key: "party", label: party, type: "text", width: 24 },
   { key: "pan", label: "PAN", type: "text", width: 11 }, { key: "total", label: "Total", type: "money" }, { key: "nonTaxable", label: "Non-taxable", type: "money" },
   { key: "taxable", label: "Taxable", type: "money" }, { key: "vat", label: "VAT", type: "money" }, { key: "status", label: "Type / state", type: "text", width: 22 }];
@@ -514,7 +518,21 @@ async function auditTrailDoc(q: Record<string, any>): Promise<ReportDoc> {
   const rows: XRow[] = r.lines.map(l => ({ cells: { date: l.dayBs, ad: l.day, time: l.time, user: l.user ?? "", action: l.action, document: l.document ?? "", detail: nameCell(l.detail, "detail", null) } }));
   return { ...irdBase("Audit Trail", "AuditTrail", r, rows.length),
     extraLines: [`Newest first, Nepal time.${user ? ` User: ${user}.` : ""}${r.truncated ? ` Only the newest ${r.limit} lines: narrow the dates.` : ""}`, "From the insert-only logs and the documents' own who/when fields; nothing in this list can be edited."],
-    sections: [{ title: "Events", rows, columns: [{ key: "date", label: "Date (BS)", type: "text", width: 11 }, { key: "ad", label: "Date (AD)", type: "date", width: 11 }, { key: "time", label: "Time", type: "text", width: 9 },
+    sections: [{ title: "Events", rows, columns: [DATE_COL, { key: "time", label: "Time", type: "text", width: 9 },
+      { key: "user", label: "User", type: "text", width: 14 }, { key: "action", label: "Action", type: "text", width: 28 }, { key: "document", label: "Document", type: "text", width: 24 }, { key: "detail", label: "Detail", type: "text", width: 44 }] }] };
+}
+
+// F2 (owner, 2026-12-15): Sulimha's audit trail (Hotel > Books > Accounts), under Sulimha's header; LHC's stays as above
+async function sulimhaAuditTrailDoc(q: Record<string, any>): Promise<ReportDoc> {
+  const { auditTrail } = await import("./irdRegisters");
+  const range = irdRange(q);
+  const user = q.user ? String(q.user).slice(0, 40) : undefined;
+  const r = await auditTrail(range.from, range.to, { user, book: "sulimha" });
+  const rows: XRow[] = r.lines.map(l => ({ cells: { ad: l.day, time: l.time, user: l.user ?? "", action: l.action, document: l.document ?? "", detail: nameCell(l.detail, "detail", null) } }));
+  return { ...irdBase("Sulimha Durbar: Audit Trail", "SulimhaAuditTrail", r, rows.length), business: await sulimhaHeader(),
+    extraLines: [`Newest first, Nepal time.${user ? ` User: ${user}.` : ""}${r.truncated ? ` Only the newest ${r.limit} lines: narrow the dates.` : ""}`,
+      "Hotel invoices, credit notes, payments and voids, prints and reprints, booking history, guest renames and channel changes, Sulimha's day reopens and month closes. From the insert-only logs and the documents' own who/when fields; nothing in this list can be edited."],
+    sections: [{ title: "Events", rows, columns: [DATE_COL, { key: "time", label: "Time", type: "text", width: 9 },
       { key: "user", label: "User", type: "text", width: 14 }, { key: "action", label: "Action", type: "text", width: 28 }, { key: "document", label: "Document", type: "text", width: 24 }, { key: "detail", label: "Detail", type: "text", width: 44 }] }] };
 }
 
@@ -522,7 +540,7 @@ async function auditTrailDoc(q: Record<string, any>): Promise<ReportDoc> {
 async function sulimhaHeader() {
   const { sulimha } = await import("../hotelFolio");
   const s = await sulimha(db);
-  return [s.name, `${s.address} · PAN ${s.pan ?? "(not set)"}`];
+  return [s.name, `${s.address} · ${s.vatEnabled ? "PAN/VAT" : "PAN"} ${s.pan ?? "(not set)"}`]; // PAN/VAT once Sulimha's VAT is on (2026-12-15)
 }
 async function hotelSalesRegisterDoc(q: Record<string, any>): Promise<ReportDoc> {
   const { hotelSalesRegister } = await import("./hotelRegisters");
@@ -544,7 +562,7 @@ async function hotelPaymentsDoc(q: Record<string, any>): Promise<ReportDoc> {
     ...(r.commissionPaidTotal ? [{ style: "subtotal" as const, cells: { date: "Commission paid to platforms (not in the totals)", amount: -r.commissionPaidTotal } }] : [])];
   return { ...irdBase("Sulimha Durbar: Payments by mode", "SulimhaPayments", r, rows.length), business: await sulimhaHeader(),
     extraLines: ["Received by Sulimha: deposits and payments it took (SD-RC- receipts) and platform settlements, less refunds. Owed by platforms: the OTA collect and agency credit shares, money the platforms still owe Sulimha, never money in hand. Kept deposits are listed and in neither total. A void line is shown and not counted."],
-    sections: [{ title: "Payments", rows, columns: [{ key: "date", label: "Date (BS)", type: "text", width: 11 }, { key: "ad", label: "Date (AD)", type: "date", width: 11 }, { key: "receipt", label: "Receipt", type: "text", width: 18 },
+    sections: [{ title: "Payments", rows, columns: [DATE_COL, { key: "receipt", label: "Receipt", type: "text", width: 18 },
       { key: "kind", label: "Kind", type: "text", width: 9 }, { key: "mode", label: "Mode", type: "text", width: 26 }, { key: "guest", label: "Guest", type: "text", width: 20 }, { key: "booking", label: "Booking", type: "text", width: 8 },
       { key: "amount", label: "Amount", type: "money" }, { key: "status", label: "State", type: "text", width: 14 }, { key: "note", label: "Reason / reference", type: "text", width: 22 }] }] };
 }
@@ -653,7 +671,7 @@ async function sulimhaStatementDocs(q: Record<string, any>, which: "pl" | "bs"):
 }
 
 export const EXPORTS: Record<string, (q: Record<string, any>) => Promise<ReportDoc>> = {
-  "sulimha-trial-balance": sulimhaTrialBalanceDoc, "sulimha-profit-loss": q => sulimhaStatementDocs(q, "pl"), "sulimha-balance-sheet": q => sulimhaStatementDocs(q, "bs"),
+  "sulimha-trial-balance": sulimhaTrialBalanceDoc, "sulimha-audit-trail": sulimhaAuditTrailDoc, "sulimha-profit-loss": q => sulimhaStatementDocs(q, "pl"), "sulimha-balance-sheet": q => sulimhaStatementDocs(q, "bs"),
   "hotel-receivables": hotelReceivablesDoc, "hotel-commissions": hotelCommissionsDoc,
   "hotel-sales-register": hotelSalesRegisterDoc, "hotel-payments": hotelPaymentsDoc, "hotel-deposits": hotelDepositsDoc,
   "sales-register": salesRegisterDoc, "purchase-register": purchaseRegisterDoc, "audit-trail": auditTrailDoc,

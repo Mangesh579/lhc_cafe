@@ -25,15 +25,16 @@ Material for **SulimhaDesk_IRD_Submission_Pack.docx** (kept beside the old Cafe_
 | 2a, 2b | extras invoices: 13% on top (SD-TI-00009), amounts already include 13% (SD-TI-00011) |
 | 3 | 3-counter-sale-tax-invoice-SD-TI-2083-84-00012.pdf |
 | 4 | 4-reprint-SD-TI-2083-84-00008-copy-1.pdf ("COPY OF ORIGINAL - 1", lists the credit note) |
+| 4b | 4b-reprint-fully-credited-SD-TI-2083-84-00010-copy-1.pdf ("CANCELLED BY CREDIT NOTE SD-CN-2083/84-00003": credit notes cover the full amount) |
 | 5 | 5-hotel-credit-note-SD-CN-2083-84-00002.pdf |
 | 6 | 6-payment-receipt-SD-RC-2083-84-00009.pdf |
 | 7 | 7-guest-statement-booking-56.pdf ("NOT A TAX INVOICE") |
-| 8 | 8-hotel-sales-register.pdf and .xlsx (with the VAT columns) |
+| 8 | 8-hotel-sales-register.pdf and .xlsx (with the VAT columns; one date column, "Date (BS) · AD" in the PDF) |
 | 9 | none: Sulimha has no VAT return report yet; the sales register carries the VAT |
 | 10 | 10a-payments-by-mode.pdf, 10b-deposits-held.pdf |
-| 11 | 11-audit-trail.pdf: shows the guest rename and logins only (the hotel's documents are not in the audit trail; claims-audit K6, fix F2) |
-| 12 | 12-sample-invoices-and-credit-notes.xlsx (20 tax invoices and 1 credit note) |
+| 11 | 11-sulimha-audit-trail.pdf and .xlsx: Hotel > Books > Accounts > Audit trail under Sulimha's header (invoices, credit notes, receipts, prints and reprints, a payment void, booking events, the guest rename) |
+| 12 | 12-sample-invoices-and-credit-notes.xlsx (20 tax invoices and 2 credit notes) |
 | — | no purchase register: Sulimha's purchases are not entered in the software yet |
 
 ## Backups (Part 2.4), from [scripts/server/backups.sh](../../scripts/server/backups.sh)
-Twice a day at 08:15 and 16:15 UTC (14:00 and 22:00 Nepal); `pg_dump -Fc`, checked with `pg_restore --list`; the newest 28 dumps on the server; `rclone copy` to Google Drive (copy, never sync: Drive keeps every file); a failure emails the owner. The database only: uploaded files (`UPLOAD_DIR`) are not backed up. Restore test on a test copy (2026-12-03): dump 0.3 s, restore 1.7 s, all triggers restored; the server timing is an owner fill-in.
+Twice a day at 08:15 and 16:15 UTC (14:00 and 22:00 Nepal); `pg_dump -Fc`, checked with `pg_restore --list`; the newest 28 dumps on the server; `rclone copy` to Google Drive (copy, never sync: Drive keeps every file); a failure emails the owner. Uploaded files (`UPLOAD_DIR`, set in backups.env) are copied to `CafeNexusBackups/uploads` the same way and checked (F6; installed by the owner, owner-fill-in.md 2.4). Restore test on a test copy (2026-12-03): dump 0.3 s, restore 1.7 s, all triggers restored; the server timing is an owner fill-in.

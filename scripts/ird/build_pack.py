@@ -138,8 +138,9 @@ numbered([
     "invoices before 11 December 2026 are SD-), taken inside the same database transaction as the document, so a refused or failed bill "
     "uses no number. A reprint is made by the admin only, with a reason, and is marked \"COPY OF ORIGINAL - n\" with a running copy "
     "number. A hotel invoice is never cancelled or changed: it is corrected by a credit note, and a reprint of the invoice lists the "
-    "credit notes against it. Every print and reprint is written to an insert-only print log; logins, voids, renames, setting and "
-    "access changes are written to insert-only logs (the audit log and the booking history).",
+    "credit notes against it; an invoice credited in full prints \"CANCELLED BY CREDIT NOTE\" with the note numbers. Every print and "
+    "reprint is written to an insert-only print log; logins, voids, reprints, renames, channel changes, month reopens, setting and "
+    "access changes are written to the insert-only audit log.",
     "All database records are kept for at least 6 years (VAT; 5 years for income tax) [owner to confirm], are backed up twice a day, "
     "and will be produced to the IRD on request in readable (PDF) and Excel form.",
     "I will give IRD officers access to the software, its reports and its logs for inspection whenever they ask.",
@@ -194,10 +195,11 @@ bullets([
     "switching triggers off; the database role the API uses is [owner to confirm].",
     "Invoice, credit note and receipt numbers come from gap-free series, taken in the same transaction as the document, and each number "
     "has a unique index. Reprints are admin only, with a reason, and numbered \"COPY OF ORIGINAL - n\".",
-    "A hotel invoice is never edited, cancelled or deleted; a mistake is corrected by a credit note (whole or by line). After an invoice "
+    "A hotel invoice is never edited, cancelled or deleted; a mistake is corrected by a credit note (whole or by line), and a reprint of an "
+    "invoice credited in full prints \"CANCELLED BY CREDIT NOTE\" with the note numbers. After an invoice "
     "is issued, only the admin corrects a guest's name or the booking channel, with a reason; the change is written to the audit log and "
     "the booking history, and the invoice keeps the name it was issued in.",
-    "A closed month cannot take new postings until the admin reopens it, with a reason; who reopened it, when and why are recorded.",
+    "A closed month cannot take new postings until the admin reopens it, with a reason; every reopening is written to the audit log.",
     "Salary data is seen only by the admin and the accountant.",
     "The admin sets which pages each role may open or change (Users > Page access); every change is written to the audit log.",
     "Not in this submission: the café's own tables (bills, café credit notes and receipts) are protected by the application, not yet by "
@@ -211,7 +213,7 @@ table(["Item", "Setting"], [
     ["Copy kept elsewhere", "Google Drive, copied after every run (copy, never sync: every dump stays), checked by size"],
     ["If a backup fails", "An email to the owner at once; the Owner page shows the backup as old after 26 hours"],
     ["Month-end archive", "The last dump of each Nepali month, kept 6 years [owner to confirm]"],
-    ["Uploaded files", "Receipt pictures and event screenshots are not in the backup [owner to fill in]"],
+    ["Uploaded files", "Receipt pictures and event screenshots are copied to Google Drive with each backup (copy, never sync) and checked; installed on [date] [owner to fill in]"],
     ["Backup checked by", "[name], weekly restore test on a spare copy"],
     ["Recovery target", "Back in service within 30 minutes; at most the time since the last backup is lost (up to 16 hours)"],
     ["Restore test on record", "Test copy (3 Dec 2026): dump 0.3 s, restore 1.7 s, all triggers restored. Server timing: [from rehearsal step 10]"]],
@@ -254,8 +256,6 @@ bullets([
     "No abbreviated tax invoice for the hotel: every hotel invoice is a full tax invoice with the buyer's name.",
     "No VAT return report and no purchase register for Sulimha yet: Sulimha's purchases are not entered in the software, and the hotel "
     "sales register carries the VAT columns.",
-    "Reports > Audit trail does not yet list hotel invoices, credit notes, receipts and reprints; they are in the hotel print log and "
-    "each booking's history.",
 ])
 
 # ── Part 3 ──
@@ -303,11 +303,14 @@ rich(("VAT and numbers. ", True), ("Sulimha's VAT is on from 11 December 2026 (H
      "without gaps. Reprints are the admin's, with a reason, and print \"COPY OF ORIGINAL - n\".", False))
 rich(("Housekeeping, Receivables, Registers and Accounts. ", True), ("After check-out a room is Dirty; Start, Done and Ready move it through "
      "Cleaning and Cleaned to Ready, with who and when logged. Receivables lists what OTAs, agencies and named payers owe. Registers: the sales register, payments by mode and deposits "
-     "held, in Excel and PDF. Accounts: Sulimha's own books, which start on 1 Magh 2083.", False))
+     "held, in Excel and PDF. Accounts: Sulimha's own books, which start on 1 Magh 2083. Accounts > Audit trail (the admin and the "
+     "accountant) lists, for a range of days and optionally one user, every hotel invoice, credit note, receipt, print and reprint, "
+     "payment void, booking event, guest rename and channel change, day reopen and month close, with who and when; it cannot be edited, "
+     "and downloads as PDF and Excel under Sulimha's name and PAN/VAT number.", False))
 for n, t in [("3.2-hotel-today", "Hotel, Today"), ("3.2-hotel-rooms", "Rooms"), ("3.2-hotel-bookings-calendar", "Bookings, Calendar"),
              ("3.2-hotel-bookings-list", "Bookings, List"), ("3.2-hotel-guests", "Guests"), ("3.2-hotel-bills-panel", "The Bills panel of a stay"),
              ("3.2-hotel-counter-sales", "Cash & counter sales"), ("3.2-hotel-housekeeping", "Housekeeping"), ("3.2-hotel-receivables", "Receivables"),
-             ("3.2-hotel-registers", "Registers"), ("3.2-hotel-accounts", "Accounts (Sulimha's books)"), ("3.2-hotel-settings", "Settings"),
+             ("3.2-hotel-registers", "Registers"), ("3.2-hotel-accounts", "Accounts (Sulimha's books)"), ("3.2-hotel-audit-trail", "Accounts, Audit trail"), ("3.2-hotel-settings", "Settings"),
              ("3.2-hotel-exchange-rate", "Exchange rate")]: shot(n, t)
 
 H2("3.3 Money and accounts")
@@ -368,14 +371,15 @@ table(["#", "Sample", "File"], [
     ["2b", "Extras tax invoice, amounts already include 13% VAT", "2b-hotel-extras-tax-invoice-vat-included-SD-TI-2083-84-00011.pdf"],
     ["3", "Counter sale tax invoice (no booking)", "3-counter-sale-tax-invoice-SD-TI-2083-84-00012.pdf"],
     ["4", "Reprint, COPY OF ORIGINAL - 1 (lists the credit note)", "4-reprint-SD-TI-2083-84-00008-copy-1.pdf"],
+    ["4b", "Reprint of an invoice credited in full: CANCELLED BY CREDIT NOTE SD-CN-2083/84-00003", "4b-reprint-fully-credited-SD-TI-2083-84-00010-copy-1.pdf"],
     ["5", "Credit note", "5-hotel-credit-note-SD-CN-2083-84-00002.pdf"],
     ["6", "Payment receipt", "6-payment-receipt-SD-RC-2083-84-00009.pdf"],
     ["7", "Guest statement (NOT A TAX INVOICE)", "7-guest-statement-booking-56.pdf"],
     ["8", "Hotel sales register with VAT, PDF and Excel", "8-hotel-sales-register.pdf, 8-hotel-sales-register.xlsx"],
     ["9", "VAT sales register / VAT return", "The sales register (8) carries the VAT columns; Sulimha has no VAT return report yet"],
     ["10", "Payments by mode; deposits held", "10a-payments-by-mode.pdf, 10b-deposits-held.pdf"],
-    ["11", "Audit trail (shows the guest rename and logins; hotel documents and reprints are in the print log, not yet in this report)", "11-audit-trail.pdf"],
-    ["12", "Sample invoices in Excel (20 tax invoices and 1 credit note)", "12-sample-invoices-and-credit-notes.xlsx"],
+    ["11", "Sulimha audit trail (invoices, credit notes, receipts, prints and reprints, a payment void, booking events, the guest rename), PDF and Excel", "11-sulimha-audit-trail.pdf, 11-sulimha-audit-trail.xlsx"],
+    ["12", "Sample invoices in Excel (20 tax invoices and 2 credit notes)", "12-sample-invoices-and-credit-notes.xlsx"],
     ["-", "Purchase register", "None: Sulimha's purchases are not entered in the software yet"]], [0.4, 3.4, 3.0])
 P(SCOPE)
 P(NO_ABBR)

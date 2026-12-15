@@ -181,6 +181,9 @@ describe("an invoice is never edited", () => {
     expect((await api("admin", "POST", `/hotel/payments/${p.body.id}/void`, {})).status).toBe(400);
     const v = await api("admin", "POST", `/hotel/payments/${p.body.id}/void`, { reason: "typed twice" });
     expect(v.status, JSON.stringify(v.body)).toBe(200);
+    // F5: the void is also in the insert-only audit_log (the booking event stays)
+    const a = await q(`SELECT username, action, detail FROM audit_log WHERE action = 'hotel_payment_voided'`);
+    expect(a).toHaveLength(1); expect(a[0]).toMatchObject({ username: "admin" }); expect(a[0].detail).toMatch(/typed twice$/);
     await expect(ctx.client.exec(`UPDATE hotel_payments SET status = 'active' WHERE id = ${p.body.id}`)).rejects.toThrow(/only be voided/);
   });
 });
@@ -382,5 +385,27 @@ describe("the hotel sales register", () => {
     expect(pdf.status).toBe(200);
     const xl = await api("acct", "GET", "/reports/export/hotel-payments?from=2026-12-01&to=2026-12-31&format=xlsx");
     expect(xl.status).toBe(200);
+  });
+});
+
+describe("F2 (owner, 2026-12-15): Sulimha's audit trail lists the hotel's documents", () => {
+  it("invoices, credit notes, payments, the void, prints and reprints and booking events; admin and accountant only; PDF and Excel", async () => {
+    const r = await api("acct", "GET", "/hotel/books/audit-trail?from=2026-12-01&to=2026-12-31");
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const actions = new Set(r.body.lines.map((l: any) => l.action));
+    for (const a of ["tax invoice issued", "credit note issued", "payment voided", "invoice printed"]) expect(actions, a).toContain(a);
+    expect([...actions].some((a: any) => /^invoice reprinted \(copy of original 1\)$/.test(a))).toBe(true);
+    expect([...actions].some((a: any) => a.startsWith("booking: "))).toBe(true);
+    expect(r.body.lines.filter((l: any) => l.action === "payment voided")).toHaveLength(1); // not twice (audit_log has it too)
+    const mine = await api("acct", "GET", "/hotel/books/audit-trail?from=2026-12-01&to=2026-12-31&user=admin");
+    expect(mine.body.lines.length).toBeGreaterThan(0); expect(mine.body.lines.every((l: any) => l.user === "admin")).toBe(true);
+    expect((await api("rec", "GET", "/hotel/books/audit-trail?from=2026-12-01&to=2026-12-31")).status).toBe(403);
+    // LHC's trail stays without the hotel's documents and the new void line
+    const lhc = await api("admin", "GET", "/reports/audit-trail?from=2026-12-01&to=2026-12-31");
+    expect(lhc.body.lines.some((l: any) => /payment voided|hotel_payment_voided|tax invoice issued/.test(l.action) && /^SD-/.test(l.document ?? ""))).toBe(false);
+    const pdf = await api("acct", "GET", "/reports/export/sulimha-audit-trail?from=2026-12-01&to=2026-12-31&format=pdf");
+    expect(pdf.status).toBe(200); expect(pdf.type).toContain("pdf");
+    expect((await api("acct", "GET", "/reports/export/sulimha-audit-trail?from=2026-12-01&to=2026-12-31&format=xlsx")).status).toBe(200);
+    expect((await api("rec", "GET", "/reports/export/sulimha-audit-trail?from=2026-12-01&to=2026-12-31&format=pdf")).status).toBe(403);
   });
 });

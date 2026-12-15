@@ -10,8 +10,9 @@
 #   2. checks the file is not empty and pg_restore can read it;
 #   3. rclone copy to Google Drive (gdrive:CafeNexusBackups), or to an encrypted rclone crypt remote when CRYPT_REMOTE is set,
 #      then checks the file is there with the same size;
-#   4. keeps the last 28 local dumps (nothing is ever deleted on Drive: copy, never sync);
-#   5. writes the backup stamp the Owner page reads, only when all of that worked.
+#   4. copies the uploaded files (UPLOAD_DIR, set in backups.env) to Drive the same way, and checks them;
+#   5. keeps the last 28 local dumps (nothing is ever deleted on Drive: copy, never sync);
+#   6. writes the backup stamp the Owner page reads, only when all of that worked.
 # On any failure it writes FAILED to the log and sends an email alert (Resend, the app's own key and ADMIN_ALERT_EMAIL).
 # It only reads the live database. Settings can be overridden in /home/lhc_cafe/backups.env.
 set -uo pipefail
@@ -21,6 +22,7 @@ BACKUP_DIR=/home/lhc_cafe/backups              # the folder the old script used:
 REMOTE=gdrive:CafeNexusBackups
 CRYPT_REMOTE=""                                # optional, e.g. gdrive-crypt:  (a crypt remote made with `rclone config`)
 KEEP=28
+UPLOAD_DIR=""                                  # F6: the app's UPLOAD_DIR (receipt pictures, event screenshots); set it in backups.env
 APP_ENV=/mnt/e/lhc_cafe/.env                   # RESEND_API_KEY, RESEND_FROM_EMAIL, ADMIN_ALERT_EMAIL, BACKUP_STAMP_PATH
 STAMP=/mnt/e/lhc_cafe/last_backup.txt
 ENVFILE="${BACKUPS_ENV:-/home/lhc_cafe/backups.env}"; [ -f "$ENVFILE" ] && . "$ENVFILE"
@@ -61,6 +63,18 @@ REMOTE_SIZE=$(rclone lsjson "$TARGET/$NAME" 2>/dev/null | grep -o '"Size":[0-9]*
 # (a crypt remote lists the decrypted size, so the same check holds)
 [ "$REMOTE_SIZE" = "$SIZE" ] || fail "the file on $TARGET has size '${REMOTE_SIZE:-missing}', not $SIZE"
 say "uploaded to $TARGET"
+
+# 3b. F6 (owner, 2026-12-15): the uploaded files, copied (never synced: a file deleted on the server stays on Drive) to
+#     $TARGET/uploads, then checked: every local file must be there with the same size. Skipped, with a line in the log, while
+#     UPLOAD_DIR is not set in backups.env.
+if [ -n "$UPLOAD_DIR" ]; then
+  [ -d "$UPLOAD_DIR" ] || fail "UPLOAD_DIR $UPLOAD_DIR is not a folder"
+  rclone copy "$UPLOAD_DIR" "$TARGET/uploads" --retries 3 || fail "rclone copy of the uploads to $TARGET/uploads returned an error"
+  rclone check "$UPLOAD_DIR" "$TARGET/uploads" --one-way --size-only > /dev/null 2>&1 || fail "the uploads on $TARGET/uploads do not match $UPLOAD_DIR"
+  say "uploads copied to $TARGET/uploads ($(find "$UPLOAD_DIR" -type f | wc -l) files)"
+else
+  say "uploads not copied: UPLOAD_DIR is not set in $ENVFILE"
+fi
 
 # 4. the last 28 local dumps (the old plain .sql files keep the old 14-day rule until they are gone)
 ls -1t "$BACKUP_DIR"/cafenexus_*.dump 2>/dev/null | tail -n +$((KEEP + 1)) | xargs -r rm -f

@@ -130,6 +130,15 @@ export function itemRows(lines: any[]) {
   return out.map(r => ({ ...r, amount: Math.round(r.amount * 100) / 100, usd: r.usd == null ? null : Math.round(r.usd * 100) / 100 }));
 }
 
+// F1 (owner, 2026-12-15): an invoice its credit notes cover in full prints "CANCELLED BY CREDIT NOTE <numbers>" under its
+// heading; a partial credit only has the "Less credit notes" line. The invoice row itself never changes (insert-only).
+export function cancelledBy(inv: { total: unknown; creditNotes?: { noteNo: string; total: unknown }[] }): string | null {
+  const notes = inv.creditNotes ?? [];
+  const credited = notes.reduce((t, n) => t + Number(n.total), 0);
+  if (!notes.length || credited < Number(inv.total) - 0.005) return null;
+  return `CANCELLED BY CREDIT NOTE ${notes.map(n => n.noteNo).join(", ")}`;
+}
+
 // The invoice. pay (optional, from the folio when printed): what was paid on it, what a platform still owes, the balance due.
 export type InvoicePay = { paid: number; owedBy: { payerName: string; owed: number }[]; balance: number; guests?: string | null;
   received?: { label: string; amount: number; reference: string | null }[]; refunded?: number }; // a counter sale (migration 051)
@@ -152,6 +161,7 @@ export async function invoicePdf(inv: any, copyNo: number, printedBy: string, pa
     ...(owed.length && pay.balance < 0.005 ? [] : [["Balance due", rs(Math.max(0, pay.balance)), true] as [string, string, boolean]]));
   const content = [
     ...head({ name: inv.sellerName, address: inv.sellerAddress, pan: inv.sellerPan }, tax ? "TAX INVOICE" : "INVOICE", copyNo, tax, [["No.", inv.invoiceNo], ["Date", bsWithAd(inv.invoiceDate)]]),
+    ...(cancelledBy(inv) ? [{ text: cancelledBy(inv), fontSize: 12, bold: true, color: RED, alignment: "center", margin: [0, 0, 0, 8] }] : []),
     boxes(
       box("Billed to", [["", inv.buyerName], inv.buyerPan && ["PAN", inv.buyerPan], inv.buyerAddress && ["Address", inv.buyerAddress]]),
       counter ? box("Received (counter sale)", [...(pay?.received ?? []).map(p => [p.label, `${rs(p.amount)}${p.reference ? `, ref. ${p.reference}` : ""}`] as [string, string]), ["Date", bsWithAd(inv.invoiceDate)]])

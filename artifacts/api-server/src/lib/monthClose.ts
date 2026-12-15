@@ -138,6 +138,7 @@ export async function reopenMonth(year: number, month: number, reason: unknown, 
   const [c] = await db.select().from(periodClosesTable).where(and(eq(periodClosesTable.book, LHC), eq(periodClosesTable.bsYear, year), eq(periodClosesTable.bsMonth, month), eq(periodClosesTable.status, "closed")));
   if (!c) throw new LedgerError(400, `${r.label} is not closed.`);
   const [row] = await db.update(periodClosesTable).set({ status: "reopened", reopenedBy: user, reopenedAt: new Date(), reopenReason: reason_ }).where(eq(periodClosesTable.id, c.id)).returning(); // book: the LHC row found above
+  await audit({ username: user, action: "month_reopened", ref: r.label, detail: reason_ }); // F5 (owner, 2026-12-15): also in audit_log
   return row;
 }
 

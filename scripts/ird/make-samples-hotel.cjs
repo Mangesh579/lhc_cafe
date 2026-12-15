@@ -75,6 +75,16 @@ const addDay = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).t
   const ext2 = await must("extras invoice 2", call(rec, "POST", `/hotel/reservations/${s2}/invoice`, { extras: true, addVat: false }));
   say("room invoice", room2.invoiceNo, "; extras invoice (already includes VAT)", ext2.invoiceNo, "Rs.", ext2.total, "VAT", ext2.vat);
   save(`2b-hotel-extras-tax-invoice-vat-included-${file(ext2.invoiceNo)}.pdf`, await must("print extras 2", call(rec, "POST", `/hotel/invoices/${ext2.id}/print`, {})));
+  // F1: the room invoice credited in full (the guest moved to another hotel), then reprinted: "CANCELLED BY CREDIT NOTE ..."
+  await must("print room 2", call(rec, "POST", `/hotel/invoices/${room2.id}/print`, {}));
+  const cn2 = await must("full credit note", call(acct, "POST", `/hotel/invoices/${room2.id}/credit-notes`, { reason: "Booking cancelled after invoicing, full credit (sample)",
+    lines: (room2.lines ?? []).map(l => ({ lineId: l.id, amount: Number(l.amount) })) }));
+  say("full credit note", cn2.noteNo, "Rs.", cn2.total, "on", room2.invoiceNo, "Rs.", room2.total);
+  save(`4b-reprint-fully-credited-${file(room2.invoiceNo)}-copy-1.pdf`, await must("reprint 2", call(admin, "POST", `/hotel/invoices/${room2.id}/print`, { reason: "Copy for the guest's file (sample)" })));
+  // F5: a payment typed twice and voided by the admin (in the booking history and the audit log)
+  const dup = await must("payment to void", call(rec, "POST", `/hotel/reservations/${s2}/payments`, { kind: "payment", mode: "cash", amount: 500 }));
+  await must("void", call(admin, "POST", `/hotel/payments/${dup.id}/void`, { reason: "Entered twice by mistake (sample)" }));
+  say("payment voided", dup.receiptNo, "Rs.", dup.amount);
 
   // ── counter sales to non-guests (paid in full at the sale; the invoice is the receipt) ──
   const items = [["Pashmina scarf (sample)", 2500], ["Postcard set (sample)", 300], ["Handmade paper diary (sample)", 750], ["Singing bowl (sample)", 4200]];
@@ -92,7 +102,7 @@ const addDay = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).t
 
   // ── registers for the day (only sample documents are dated today on the test copy) ──
   for (const [n, rep, f] of [["8-hotel-sales-register", "hotel-sales-register", "pdf"], ["8-hotel-sales-register", "hotel-sales-register", "xlsx"],
-    ["10a-payments-by-mode", "hotel-payments", "pdf"], ["10b-deposits-held", "hotel-deposits", "pdf"], ["11-audit-trail", "audit-trail", "pdf"],
+    ["10a-payments-by-mode", "hotel-payments", "pdf"], ["10b-deposits-held", "hotel-deposits", "pdf"], ["11-sulimha-audit-trail", "sulimha-audit-trail", "pdf"], ["11-sulimha-audit-trail", "sulimha-audit-trail", "xlsx"],
     ["12-sample-invoices-and-credit-notes", "hotel-sales-register", "xlsx"]]) {
     const r = await call(acct, "GET", `/reports/export/${rep}?from=${day}&to=${day}&format=${f}`);
     if (r.status === 200) save(`${n}.${f}`, r.body); else say(rep, f, r.status, JSON.stringify(r.body).slice(0, 200));

@@ -92,7 +92,7 @@ export async function toPdf(doc: ReportDoc, by: { user: string; at: Date }, opts
   for (const [si, s] of doc.sections.entries()) {
     const rows: XRow[] = [];
     for await (const r of rowsOf(s)) rows.push(r);
-    const body: any[][] = [s.columns.map(c => ({ text: c.label, style: "th", alignment: c.type === "money" || c.type === "pct" ? "right" : "left" }))];
+    const body: any[][] = [s.columns.map(c => ({ text: c.pdfLabel ?? c.label, style: "th", alignment: c.type === "money" || c.type === "pct" ? "right" : "left" }))];
     for (const r of rows) {
       const bold = r.style === "heading" || r.style === "subtotal" || r.style === "total";
       body.push(s.columns.map(c => {

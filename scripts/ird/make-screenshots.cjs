@@ -17,7 +17,7 @@ const SHOTS = [
   ["3.2-hotel-guests", "qa_reception", "/hotel?tab=guests&view=inhouse"], ["3.2-hotel-bills-panel", "qa_reception", `/stays/${STAY}`, "btn:Bills"],
   ["3.2-hotel-counter-sales", "qa_reception", "/hotel?tab=desk"], ["3.2-hotel-housekeeping", "qa_reception", "/hotel?tab=housekeeping"],
   ["3.2-hotel-receivables", "qa_accountant", "/hotel?tab=receivables"], ["3.2-hotel-registers", "qa_accountant", "/hotel?tab=registers"],
-  ["3.2-hotel-accounts", "qa_admin", "/hotel?tab=accounts"], ["3.2-hotel-settings", "qa_admin", "/hotel?tab=settings"], ["3.2-hotel-exchange-rate", "qa_reception", "/hotel?tab=fx"],
+  ["3.2-hotel-accounts", "qa_admin", "/hotel?tab=accounts"], ["3.2-hotel-audit-trail", "qa_accountant", "/hotel?tab=accounts", "tab:Audit trail"], ["3.2-hotel-settings", "qa_admin", "/hotel?tab=settings"], ["3.2-hotel-exchange-rate", "qa_reception", "/hotel?tab=fx"],
   ["3.3-accounting-post-a-day", "qa_accountant", "/chart-of-accounts", "tab:Post a day"], ["3.3-accounting-month-close", "qa_accountant", "/chart-of-accounts", "tab:Month close"],
   ["3.3-accounting-taxes-vat", "qa_admin", "/chart-of-accounts", "tab:Taxes"], ["3.3-accounting-journals", "qa_accountant", "/chart-of-accounts", "tab:Journals"],
   ["3.3-receivables", "qa_accountant", "/receivables"], ["3.3-receivables-settled", "qa_accountant", "/receivables", "row:default", "text:Settled"],

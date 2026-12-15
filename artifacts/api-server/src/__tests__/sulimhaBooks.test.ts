@@ -239,15 +239,16 @@ describe("a week of Sulimha's documents", () => {
 
 
 describe("R3: one audit log, two trails (owner, 2026-12-07)", () => {
-  it("LHC's Audit trail never lists Sulimha's actions; Hotel > Accounts > Audit trail lists only Sulimha's", async () => {
+  it("LHC's Audit trail never lists Sulimha's actions; Hotel > Accounts > Audit trail lists Sulimha's", async () => {
     const all = await q(`SELECT action FROM audit_log WHERE action LIKE 'sulimha %'`);
     expect(all.length).toBeGreaterThan(0); // the chart was approved and edited above
     const lhc = await ok("acct", "GET", "/reports/audit-trail?from=2026-12-01&to=2027-02-28");
     expect(lhc.lines.filter((l: any) => /^sulimha /.test(l.action))).toEqual([]);
     const sul = await ok("acct", "GET", "/hotel/books/audit-trail?from=2026-12-01&to=2027-02-28");
     expect(sul.lines.map((l: any) => l.action)).toContain("sulimha chart approved");
-    for (const l of sul.lines) expect(l.action, l.action).toMatch(/^(sulimha |posted day reopened|month closed)/);
-    expect(sul.lines.length).toBe(all.length);
+    // F2 (owner, 2026-12-15): the trail also lists the hotel's documents, prints, voids and booking events
+    for (const l of sul.lines) expect(l.action, l.action).toMatch(/^(sulimha |posted day reopened|month closed|(tax )?invoice issued|credit note issued|payment (recorded|voided)|.* (re)?printed|booking: |guest renamed|booking channel changed)/);
+    expect(sul.lines.filter((l: any) => /^sulimha /.test(l.action)).length).toBe(all.length);
     expect((await api("rec", "GET", "/hotel/books/audit-trail")).status).toBe(403); // reception: no hotel_books
   });
 });

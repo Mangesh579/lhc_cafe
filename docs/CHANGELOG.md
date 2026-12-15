@@ -4093,3 +4093,15 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - Samples and screenshots come from a local copy only (cafenexus_20261214_1400.dump plus 039-053); nothing ran against the server.
 - No migration. No change to how anything posts or numbers. Tests: owner8.test.ts asserts "Sent by SulimhaDesk"; full suite run once (API strings changed).
 - Open: the owner's decisions F1-F8 in docs/ird/claims-audit.md; the brackets in docs/ird/owner-fill-in.md.
+
+## 2026-12-15 (cx): IRD fixes F1, F2, F5, F6, F8 and the rebuilt pack (branch ird-fixes, from ird-sulimha bfc88d1)
+- F1: a hotel invoice's PDF (reprints included) prints "CANCELLED BY CREDIT NOTE SD-CN-…" when its credit notes cover its full amount (`cancelledBy`, lib/hotelDocs.ts); a part credit keeps the "Less credit notes" lines only.
+- F2: Hotel > Books > Accounts > Audit trail (admin, accountant) now lists hotel invoices, credit notes, receipts and payments, prints and reprints, payment voids, booking events, guest renames and channel changes, besides Sulimha's book actions, day reopens and month closes; a user filter; PDF and Excel (`/reports/export/sulimha-audit-trail`, area hotel_books) under Sulimha's header. Read-only, no migration, no new route. LHC's Reports > Audit trail is unchanged (it now leaves out the two new audit actions below).
+- F5: a hotel payment void (`hotel_payment_voided`) and a month reopen (`month_reopened`) are also written to audit_log; the booking event and the period_closes row stay.
+- F6: scripts/server/backups.sh copies UPLOAD_DIR (from backups.env) to `$TARGET/uploads` with `rclone copy`, checks it with `rclone check --one-way`, fails the run on either error; skipped with a log line when UPLOAD_DIR is not set. The owner installs it (docs/ird/owner-fill-in.md 2.4).
+- F8: every register PDF has one date column headed "Date (BS) · AD" (BS date, AD under it); Excel keeps "Date (BS)" and "Date (AD)". Also the LHC audit trail and hotel payments PDFs.
+- Sulimha's export header says "PAN/VAT" once Sulimha's VAT is on (was "PAN").
+- Docs: claims-audit.md (3.3, 3.4, B4, K3, K6, K10 now TRUE; 21 · 4 · 2 · 3), owner-fill-in.md, README.md, samples (4b new, 11 is the Sulimha audit trail, 8/10/12 regenerated), screenshots (3.2-hotel-audit-trail new; registers, LHC audit trail, About retaken), build_pack.py; SulimhaDesk_IRD_Submission_Pack.docx rebuilt.
+- Tests: hotelDocs (F1), hotel2a (F2 trail, F5 void), monthClose (F5 reopen); sulimhaBooks R3 widened to the F2 scope.
+- Files: api-server lib/hotelDocs.ts, lib/monthClose.ts, lib/reportExport.ts, lib/reports/exportDocs.ts, lib/reports/irdRegisters.ts, routes/hotelFolio.ts; lhc-cafe components/hotel/SulimhaAccounts.tsx; scripts/server/backups.sh; scripts/ird/*. Tables read: hotel_invoices, hotel_credit_notes, hotel_payments, hotel_print_log, hotel_reservation_events, audit_log. No migration.
+- Held for the owner: F3 (café triggers), F4 (TRUNCATE, table owner), F7 (Sulimha VAT books).

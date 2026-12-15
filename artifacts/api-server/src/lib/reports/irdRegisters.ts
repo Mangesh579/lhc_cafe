@@ -108,11 +108,26 @@ export async function purchaseRegister(from: string, to: string) {
 export type AuditLine = { at: string; day: string; dayBs: string; time: string; user: string | null; action: string; document: string | null; detail: string | null };
 const AUDIT_LIMIT = 20000;
 // R3 (owner, 2026-12-07): LHC's trail leaves out Sulimha's actions (audit actions "sulimha ..."); Sulimha's own trail (Hotel >
-// Accounts) shows those, with its own day reopens and month closes. One audit log, two views, never mixed.
+// Accounts) shows those, with its own day reopens and month closes. One audit log, two views, never mixed. F2 (2026-12-15) adds the
+// hotel's invoices, credit notes, payments and voids, prints and reprints, booking history, guest renames and channel changes.
 async function sulimhaAuditTrail(from: string, to: string, opts: { user?: string }) {
   const u = (x: SQL) => sql`(${x} AT TIME ZONE 'UTC')`;
   const parts: SQL[] = [
     sql`SELECT at, username AS who, action, ref AS doc, detail FROM audit_log WHERE action LIKE 'sulimha %'`,
+    // F2 (owner, 2026-12-15): the hotel's documents, prints, voids and booking history, from their own insert-only rows
+    sql`SELECT at, username, CASE action WHEN 'hotel_guest_renamed' THEN 'guest renamed' ELSE 'booking channel changed' END, ref, detail FROM audit_log WHERE action IN ('hotel_guest_renamed', 'hotel_channel_changed')`,
+    sql`SELECT ${u(sql`i.created_at`)}, i.created_by, CASE WHEN i.kind = 'tax_invoice' THEN 'tax invoice issued' ELSE 'invoice issued' END, i.invoice_no,
+        'Rs ' || i.total || ', ' || i.buyer_name || COALESCE(', booking #' || i.reservation_id, ', counter sale') FROM hotel_invoices i`,
+    sql`SELECT ${u(sql`n.created_at`)}, n.created_by, 'credit note issued', n.note_no, 'on ' || i.invoice_no || ', Rs ' || n.total || ': ' || n.reason FROM hotel_credit_notes n JOIN hotel_invoices i ON i.id = n.invoice_id`,
+    sql`SELECT ${u(sql`p.created_at`)}, p.created_by, 'payment recorded (' || p.kind || ')', COALESCE(p.receipt_no, 'payment #' || p.id),
+        'Rs ' || p.amount || ' by ' || p.mode || COALESCE(', booking #' || p.reservation_id, '') FROM hotel_payments p`,
+    sql`SELECT ${u(sql`p.voided_at`)}, p.voided_by, 'payment voided', COALESCE(p.receipt_no, 'payment #' || p.id), 'Rs ' || p.amount || ': ' || p.void_reason FROM hotel_payments p WHERE p.voided_at IS NOT NULL`,
+    sql`SELECT ${u(sql`l.printed_at`)}, l.printed_by, CASE WHEN l.copy_no = 0 THEN replace(l.doc_type, '_', ' ') || ' printed' ELSE replace(l.doc_type, '_', ' ') || ' reprinted (copy of original ' || l.copy_no || ')' END,
+        COALESCE(CASE l.doc_type WHEN 'invoice' THEN (SELECT invoice_no FROM hotel_invoices WHERE id = l.doc_id) WHEN 'credit_note' THEN (SELECT note_no FROM hotel_credit_notes WHERE id = l.doc_id)
+          WHEN 'receipt' THEN (SELECT receipt_no FROM hotel_payments WHERE id = l.doc_id) END, replace(l.doc_type, '_', ' ') || ' #' || l.doc_id), l.reason FROM hotel_print_log l`,
+    // the booking history; renames and channel changes come from audit_log above, voids from hotel_payments
+    sql`SELECT ${u(sql`e.created_at`)}, e.user_name, 'booking: ' || replace(e.event, '_', ' '), 'booking #' || e.reservation_id, left(e.detail::text, 300)
+        FROM hotel_reservation_events e WHERE e.event NOT IN ('guest_renamed', 'channel_changed', 'payment_voided')`,
     sql`SELECT ${u(sql`r.reopened_at`)}, r.reopened_by, 'posted day reopened', r.day::text, r.reason FROM day_reopens r WHERE r.book = 'sulimha'`,
     sql`SELECT ${u(sql`p.closed_at`)}, p.closed_by, 'month closed', p.bs_year || '-' || lpad(p.bs_month::text, 2, '0'), p.note FROM period_closes p WHERE p.book = 'sulimha' AND p.closed_at IS NOT NULL`,
   ];
@@ -122,7 +137,8 @@ export async function auditTrail(from: string, to: string, opts: { user?: string
   if (opts.book === "sulimha") return sulimhaAuditTrail(from, to, opts);
   const u = (x: SQL) => sql`(${x} AT TIME ZONE 'UTC')`; // timestamp without time zone (UTC) -> timestamptz
   const parts: SQL[] = [
-    sql`SELECT at, username AS who, action, ref AS doc, detail FROM audit_log WHERE action NOT LIKE 'sulimha %'`,
+    // F5: month_reopened is the period_closes line below; hotel_payment_voided belongs to Sulimha's trail (LHC's stays as it was)
+    sql`SELECT at, username AS who, action, ref AS doc, detail FROM audit_log WHERE action NOT LIKE 'sulimha %' AND action NOT IN ('month_reopened', 'hotel_payment_voided')`,
     sql`SELECT ${u(sql`o.paid_at`)}, o.paid_by, CASE WHEN o.is_nc THEN 'complimentary bill issued' WHEN o.tax_invoice_kind = 'abbreviated' THEN 'abbreviated tax invoice issued' WHEN o.tax_invoice_no IS NOT NULL THEN 'tax invoice issued' ELSE 'invoice issued' END,
         COALESCE(o.tax_invoice_no || ' / ', '') || o.invoice_number, 'Order #' || o.id || ', Rs ' || o.total_amount || ', ' || o.payment_method FROM orders o WHERE o.paid_at IS NOT NULL AND o.invoice_number IS NOT NULL`,
     sql`SELECT ${u(sql`l.created_at`)}, l.printed_by, 'bill reprinted (copy of original ' || COALESCE(l.copy_no::text, '?') || ')', COALESCE(o.tax_invoice_no, o.invoice_number, 'Order #' || l.order_id), l.reason FROM bill_print_logs l LEFT JOIN orders o ON o.id = l.order_id`,

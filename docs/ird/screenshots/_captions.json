@@ -15,6 +15,7 @@
   "3.2-hotel-receivables": "accountant",
   "3.2-hotel-registers": "accountant",
   "3.2-hotel-accounts": "admin",
+  "3.2-hotel-audit-trail": "accountant",
   "3.2-hotel-settings": "admin",
   "3.2-hotel-exchange-rate": "reception",
   "3.3-accounting-post-a-day": "accountant",

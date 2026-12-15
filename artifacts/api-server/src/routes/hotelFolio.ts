@@ -198,7 +198,7 @@ router.post("/hotel/reservations/:id/forfeit", authenticate, async (req: AuthReq
 router.post("/hotel/payments/:id/void", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, ["admin"], "Only the admin can void a payment.")) return;
   const reason = clean(req.body?.reason, 300);
-  await run(res, async () => db.transaction(async (tx) => {
+  await run(res, async () => { const done = await db.transaction(async (tx) => {
     if (!reason) throw new HotelError(400, "Give the reason for voiding it.");
     const [p] = await tx.select().from(hotelPaymentsTable).where(eq(hotelPaymentsTable.id, idOf(req.params.id))).for("update");
     if (!p) throw new HotelError(404, "Payment not found.");
@@ -208,8 +208,11 @@ router.post("/hotel/payments/:id/void", authenticate, async (req: AuthRequest, r
     await refuseVoidOfSettled(tx, p, today()); // migration 044: a settled platform share is voided with its settlement first
     await tx.update(hotelPaymentsTable).set({ status: "void", voidReason: reason, voidedBy: userOf(req), voidedAt: new Date() }).where(eq(hotelPaymentsTable.id, p.id));
     await resEvent(tx, p.reservationId, "payment_voided", { paymentId: p.id, receiptNo: p.receiptNo, amount: Number(p.amount), reason }, userOf(req));
-    return { success: true };
-  }));
+    return p;
+  });
+  // F5 (owner, 2026-12-15): also in the insert-only audit_log, beside the booking event (written after the commit, as audit() is)
+  await audit({ username: userOf(req), action: "hotel_payment_voided", ref: done.receiptNo ?? `payment#${done.id}`, detail: `booking #${done.reservationId}, Rs ${done.amount}: ${reason}`, ip: req.ip ?? null });
+  return { success: true }; });
 });
 
 // What the invoice print shows under its total (owner, 2026-12-07): the booking's payments applied to its open invoices oldest

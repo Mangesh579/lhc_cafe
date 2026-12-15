@@ -4,7 +4,7 @@
 import { describe, it, expect } from "vitest";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { invoicePdf, creditNotePdf, receiptPdf, statementPdf, statementRows, itemRows, NOT_TAX } from "../lib/hotelDocs";
+import { invoicePdf, creditNotePdf, receiptPdf, statementPdf, statementRows, itemRows, NOT_TAX, cancelledBy } from "../lib/hotelDocs";
 
 const seller = { name: "Sulimha Durbar", address: "Sulimha-16, Pimbahal, Patan, Nepal", pan: "108826304" };
 const LONG = "Maximilian Alexander Konstantin von Hohenzollern-Sigmaringen-Wittelsbach";
@@ -103,3 +103,15 @@ describe("the guest statement (owner, 2026-12-13): one page, both sellers, not a
   });
 });
 
+
+describe("F1 (owner, 2026-12-15): a fully credited invoice prints CANCELLED BY CREDIT NOTE", () => {
+  const i = { total: 5650, creditNotes: [{ noteNo: "SD-CN-2083/84-00003", total: 5000 }] };
+  it("a partial credit is not cancelled; credit notes covering the total are, listed in order", async () => {
+    expect(cancelledBy(i)).toBeNull();
+    expect(cancelledBy({ total: 5650, creditNotes: [] })).toBeNull();
+    const full = { total: 5650, creditNotes: [...i.creditNotes, { noteNo: "SD-CN-2083/84-00004", total: "650.00" }] };
+    expect(cancelledBy(full)).toBe("CANCELLED BY CREDIT NOTE SD-CN-2083/84-00003, SD-CN-2083/84-00004");
+    const pdf = out("invoice-cancelled", await invoicePdf({ ...inv([night("2026-12-04", 5650)]), ...full, open: 0 }, 1, "admin"));
+    expect(pages(pdf)).toBe(1);
+  });
+});

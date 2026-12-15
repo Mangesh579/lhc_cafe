@@ -119,18 +119,24 @@ function Days() {
   );
 }
 
-// R3 (owner, 2026-12-07): Sulimha's own audit trail (its chart actions, day reopens, month closes); LHC's Audit trail never shows them
+// R3 (owner, 2026-12-07): Sulimha's own audit trail; F2 (2026-12-15) adds the hotel's documents, prints, voids and booking history,
+// a user filter and the PDF and Excel downloads (Sulimha's header). LHC's Audit trail (Reports) never shows them.
 function AuditTrail() {
   const { toast } = useToast();
   const [from, setFrom] = useState(nepalToday().slice(0, 8) + "01"), [to, setTo] = useState(nepalToday());
+  const [user, setUser] = useState("");
   const [d, setD] = useState<any>(null);
-  useEffect(() => { call(`/hotel/books/audit-trail?from=${from}&to=${to}`).then(setD).catch((e: any) => toast({ title: "Could not load", description: e.error, variant: "destructive" })); }, [from, to]);
+  const q = `from=${from}&to=${to}${user.trim() ? `&user=${encodeURIComponent(user.trim())}` : ""}`;
+  useEffect(() => { call(`/hotel/books/audit-trail?${q}`).then(setD).catch((e: any) => toast({ title: "Could not load", description: e.error, variant: "destructive" })); }, [q]);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">From (AD)</span><Input type="date" className="h-9 w-40" value={from} max={to} onChange={e => setFrom(e.target.value)} /></label>
         <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">To (AD)</span><Input type="date" className="h-9 w-40" value={to} onChange={e => setTo(e.target.value)} /></label>
+        <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">User (exact username)</span><Input className="h-9 w-40" value={user} placeholder="everyone" onChange={e => setUser(e.target.value)} /></label>
+        <div className="ml-auto"><DownloadButtons path={`/reports/export/sulimha-audit-trail?${q}`} /></div>
       </div>
+      {d?.truncated && <p className="text-xs text-amber-700">Only the newest {d.limit} lines: narrow the dates.</p>}
       {!d ? <p className="text-sm text-muted-foreground">Loading…</p> : d.lines.length === 0 ? <p className="text-sm text-muted-foreground">Nothing in this period.</p> : <Card><CardContent className="p-0 overflow-x-auto">
         <table className="w-full text-sm min-w-[640px]"><thead className="text-xs text-muted-foreground"><tr><th className={th}>When</th><th className={th}>Who</th><th className={th}>What</th><th className={th}>Document</th><th className={th}>Detail</th></tr></thead>
           <tbody className="divide-y">{d.lines.map((l: any, i: number) => <tr key={i}><td className={`${td} whitespace-nowrap`}><When day={l.day} /> <span className="text-xs text-muted-foreground">{l.time}</span></td>
