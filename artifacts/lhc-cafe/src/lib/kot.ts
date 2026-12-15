@@ -1,3 +1,4 @@
+import { printMark } from "@/lib/demoMode";
 const PAN_NUMBER = "194139113"; // change here if it ever changes
 
 type KotItem = {
@@ -97,7 +98,7 @@ export function wrapReceipt(inner: string): string {
     html, body { margin: 0; padding: 0; background: #fff; }
     body { zoom: ${z}; width: ${(72 / z).toFixed(1)}mm; margin: 0 auto; font-family: monospace; font-size: 12px; line-height: 1.2; color: #000; }
     body > div { padding: 1mm 3mm 3mm !important; }
-  </style></head><body>${inner}</body></html>`;
+  </style></head><body>${printMark()}${inner}</body></html>`;
 }
 
 export function printReceiptHtml(html: string) {

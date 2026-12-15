@@ -1,3 +1,4 @@
+import { printMark } from "@/lib/demoMode";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { newRequestId } from "@/lib/requestId";
 import {
@@ -613,7 +614,7 @@ Place it again?`)) return;
                 h2 { text-align: center; font-size: 16px; font-weight: bold; margin: 0; }
                 p { margin: 2px 0; }
                 .dashed { border-top: 1px dashed #999; margin: 8px 0; padding-top: 8px; }
-              </style></head><body>${receipt.innerHTML}</body></html>`);
+              </style></head><body>${printMark()}${receipt.innerHTML}</body></html>`);
               doc.close();
               setTimeout(() => {
                 iframe.contentWindow?.print();

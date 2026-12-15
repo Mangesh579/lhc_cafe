@@ -4,7 +4,7 @@
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import https from "node:https";
-import { Resend } from "resend";
+import { sendMail as send } from "./mail";
 
 export class IcalFetchError extends Error {}
 
@@ -189,7 +189,7 @@ function httpsGet(o: { url: URL; address: string; family: number; headers: Recor
 
 async function sendMail(to: string[], subject: string, html: string) {
   if (!process.env.RESEND_API_KEY) return;
-  await new Resend(process.env.RESEND_API_KEY).emails.send({ from: process.env.RESEND_FROM_EMAIL ?? "noreply@example.com", to, subject, html });
+  await send({ to, subject, html });
 }
 
 // The network and email, replaceable in tests

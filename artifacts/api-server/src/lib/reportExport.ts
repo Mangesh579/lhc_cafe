@@ -8,6 +8,7 @@ import PdfPrinter from "pdfmake";
 import type { ReportDoc, Section, XRow, Col, Cell } from "./reports/exportDocs";
 import { money, percent, paisa, bsWithAd, nepalStamp, pdfDrawable } from "./reportFormat";
 import { SOFTWARE_NAME } from "./brand";
+import { isDemo, pdfWatermark, WATERMARK } from "./demo";
 
 export const PDF_LIMIT = 3000;
 export const PDF_TOO_BIG = "Too many lines for a PDF: use Excel, or narrow the period.";
@@ -28,7 +29,7 @@ const sheetName = (t: string, used: Set<string>) => { let n = t.replace(/[\[\]:*
 export async function toXlsx(doc: ReportDoc, out: Writable, by: { user: string; at: Date }) {
   const wb = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: out, useStyles: true, useSharedStrings: false });
   wb.creator = SOFTWARE_NAME;
-  const head = headerLines(doc, by);
+  const head = [...(isDemo() ? [WATERMARK] : []), ...headerLines(doc, by)]; // DEMO_MODE: the first line of every sheet
   const moneyFmt = doc.zero === "dash" ? '#,##0.00;(#,##0.00);"-"' : "#,##0.00;(#,##0.00);0.00";
   const used = new Set<string>();
   for (const s of doc.sections) {
@@ -131,7 +132,7 @@ export async function toPdf(doc: ReportDoc, by: { user: string; at: Date }, opts
     footer: (page: number, pages: number) => ({ text: `${pdfText(doc.title)} · Page ${page} of ${pages}`, alignment: "right", fontSize: 7.5, margin: [28, 10, 28, 0], color: "#475569" }),
     styles: { biz: { fontSize: 13, bold: true }, title: { fontSize: 11, bold: true, margin: [0, 4, 0, 2] }, sub: { fontSize: 8.5, color: "#334155" }, warn: { fontSize: 8.5, color: "#92400e", bold: true },
       section: { fontSize: 10, bold: true, margin: [0, 10, 0, 4] }, th: { bold: true, fillColor: "#f1f5f9" }, note: { fontSize: 7.5, italics: true, color: "#475569", margin: [0, 3, 0, 0] } },
-    content,
+    content, watermark: pdfWatermark(),
   };
   const printer = new (PdfPrinter as any)(FONTS);
   const pdf = printer.createPdfKitDocument(def);

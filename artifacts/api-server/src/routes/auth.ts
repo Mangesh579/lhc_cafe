@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { isDemo } from "../lib/demo";
 import { db, usersTable, accessBundlesTable, accessBundleAreasTable, accessBundleVersionsTable, roleBundlesTable } from "@workspace/db";
 import { AREAS, AREA, GRID_ROLES, FIXED_RULES, BUNDLES_PER_ROLE, CONFINED, ROLE_NAME, accessOf, clearAccessCache, loadState, effectiveFrom, builtinAreas, levelsHash, sodWarnings, recommendationsFor, type Levels } from "../lib/access";
 import { eq, and, ne, sql, desc } from "drizzle-orm";
@@ -42,7 +43,7 @@ router.post("/auth/logout", (_req, res): void => {
 
 // Page access: the menu and the page guards are built from `access` (area -> view / edit)
 router.get("/auth/me", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  res.json({ id: req.user!.id, username: req.user!.username, role: req.user!.role, access: await accessOf(req.user!.role) });
+  res.json({ id: req.user!.id, username: req.user!.username, role: req.user!.role, access: await accessOf(req.user!.role), demo: isDemo() });
 });
 
 // ── Users > Page access (the admin): bundles of area permissions given to roles (owner, 2026-12-02) ──

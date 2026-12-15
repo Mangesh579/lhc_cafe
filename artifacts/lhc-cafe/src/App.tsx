@@ -2,6 +2,7 @@ import { useState } from "react";
 import { allows, gateFor, type Access } from "@/lib/access";
 import { Switch, Route, Router as WouterRouter, useLocation, Redirect } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { DemoBanner } from "@/components/DemoBanner";
 import { UpdateNotice } from "@/components/UpdateNotice";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -168,6 +169,7 @@ function App() {
         </WouterRouter>
         <Toaster />
         <UpdateNotice />
+        <DemoBanner />
       </TooltipProvider>
     </QueryClientProvider>
   );
