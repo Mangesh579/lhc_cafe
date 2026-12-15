@@ -10,7 +10,8 @@ const num = (v: unknown) => (v == null ? 0 : Number(v));
 async function rows(q: any): Promise<any[]> { const r = await db.execute(q); return ((r as any).rows ?? r) as any[]; }
 
 export async function hotelSalesRegister(from: string, to: string) {
-  const inv = await rows(sql`SELECT i.invoice_no, i.kind, i.reservation_id, i.invoice_date::text AS day, i.buyer_name, i.buyer_pan, i.channel_name, i.booking_ref, i.net, i.vat, i.total
+  const inv = await rows(sql`SELECT i.invoice_no, i.kind, i.reservation_id, i.invoice_date::text AS day, i.buyer_name, i.buyer_pan, i.channel_name, i.booking_ref, i.net, i.vat, i.total,
+      COALESCE((SELECT -SUM(l.amount) FROM hotel_invoice_lines l WHERE l.invoice_id = i.id AND l.amount < 0), 0) AS discount
     FROM hotel_invoices i WHERE i.invoice_date BETWEEN ${from} AND ${to}`);
   const notes = await rows(sql`SELECT n.note_no, n.kind, n.note_date::text AS day, n.net, n.vat, n.total, i.invoice_no, i.kind AS inv_kind, i.buyer_name, i.buyer_pan
     FROM hotel_credit_notes n JOIN hotel_invoices i ON i.id = n.invoice_id WHERE n.note_date BETWEEN ${from} AND ${to}`);
@@ -18,15 +19,15 @@ export async function hotelSalesRegister(from: string, to: string) {
   for (const i of inv) {
     const tax = i.kind === "tax_invoice";
     lines.push({ day: i.day, dayBs: bsLabel(i.day), billNo: i.invoice_no, ref: i.reservation_id == null ? "Counter sale" : i.channel_name ? `${i.channel_name}${i.booking_ref ? ` ${i.booking_ref}` : ""}` : null, party: i.buyer_name, pan: i.buyer_pan,
-      total: num(i.total), nonTaxable: tax ? 0 : num(i.total), taxable: tax ? num(i.net) : 0, vat: tax ? num(i.vat) : 0, status: tax ? "tax invoice" : "invoice (before VAT)", order: 0 });
+      total: num(i.total), nonTaxable: tax ? 0 : num(i.total), taxable: tax ? num(i.net) : 0, vat: tax ? num(i.vat) : 0, exports: 0, discount: r2(num(i.discount)), status: tax ? "tax invoice" : "invoice (before VAT)", order: 0 });
   }
   for (const n of notes) {
     const tax = n.inv_kind === "tax_invoice";
     lines.push({ day: n.day, dayBs: bsLabel(n.day), billNo: n.note_no, ref: n.invoice_no, party: n.buyer_name, pan: n.buyer_pan,
-      total: -num(n.total), nonTaxable: tax ? 0 : -num(n.total), taxable: tax ? -num(n.net) : 0, vat: tax ? -num(n.vat) : 0, status: n.kind === "cancel" ? "credit note (rest of the invoice)" : "credit note (part)", order: 1 });
+      total: -num(n.total), nonTaxable: tax ? 0 : -num(n.total), taxable: tax ? -num(n.net) : 0, vat: tax ? -num(n.vat) : 0, exports: 0, discount: 0, status: n.kind === "cancel" ? "credit note (rest of the invoice)" : "credit note (part)", order: 1 });
   }
   lines.sort((a, b) => a.day.localeCompare(b.day) || a.order - b.order || a.billNo.localeCompare(b.billNo));
-  const totals = { total: 0, nonTaxable: 0, taxable: 0, vat: 0 };
+  const totals = { total: 0, nonTaxable: 0, taxable: 0, vat: 0, exports: 0, discount: 0 };
   for (const l of lines) for (const k of Object.keys(totals) as (keyof typeof totals)[]) totals[k] = r2(totals[k] + l[k]);
   return { from, to, fromBs: bsLabel(from), toBs: bsLabel(to), count: lines.length, lines: lines.map(({ order, ...l }) => l), totals };
 }

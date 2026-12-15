@@ -489,17 +489,21 @@ const regCols = (party: string): Col[] => [DATE_COL,
   { key: "billNo", label: "Bill number", type: "text", width: 18 }, { key: "ref", label: "Reference", type: "text", width: 16 }, { key: "party", label: party, type: "text", width: 24 },
   { key: "pan", label: "PAN", type: "text", width: 11 }, { key: "total", label: "Total", type: "money" }, { key: "nonTaxable", label: "Non-taxable", type: "money" },
   { key: "taxable", label: "Taxable", type: "money" }, { key: "vat", label: "VAT", type: "money" }, { key: "status", label: "Type / state", type: "text", width: 22 }];
+// Schedule 6 Sales Book (IRD build 1, 2026-12-15): Export sales and Discount after Non-taxable, in Schedule 6's order
+const salesCols = (): Col[] => regCols("Buyer").flatMap(c => c.key === "nonTaxable" ? [c, { key: "exports", label: "Export sales", type: "money" } as Col, { key: "discount", label: "Discount", type: "money" } as Col] : [c]);
+// the BS month and year of the period ("Poush 2083", or "Mangsir 2083 to Poush 2083")
+const bsMonths = (r: { fromBs: string; toBs: string }) => { const m = (s: string) => s.replace(/^\d+\s+/, ""); return m(r.fromBs) === m(r.toBs) ? m(r.fromBs) : `${m(r.fromBs)} to ${m(r.toBs)}`; };
 const regRows = (r: any, kind: string): XRow[] => [...r.lines.map((l: any) => ({ cells: { date: l.dayBs, ad: l.day, billNo: l.billNo, ref: l.ref ?? "", party: nameCell(l.party, kind, null), pan: l.pan ?? "",
-  total: l.total, nonTaxable: l.nonTaxable, taxable: l.taxable, vat: l.vat, status: l.status } })),
-  { style: "total" as const, cells: { date: "Total", total: r.totals.total, nonTaxable: r.totals.nonTaxable, taxable: r.totals.taxable, vat: r.totals.vat } }];
+  total: l.total, nonTaxable: l.nonTaxable, exports: l.exports ?? 0, discount: l.discount ?? 0, taxable: l.taxable, vat: l.vat, status: l.status } })),
+  { style: "total" as const, cells: { date: "Total", total: r.totals.total, nonTaxable: r.totals.nonTaxable, exports: r.totals.exports ?? 0, discount: r.totals.discount ?? 0, taxable: r.totals.taxable, vat: r.totals.vat } }];
 async function salesRegisterDoc(q: Record<string, any>): Promise<ReportDoc> {
   const { salesRegister } = await import("./irdRegisters");
   const range = irdRange(q);
   const r = await salesRegister(range.from, range.to);
   const rows = regRows(r, "customer");
-  return { ...irdBase("Sales Register (Sales Book)", "SalesRegister", r, rows.length),
-    extraLines: ["Every invoice, tax invoice, abbreviated tax invoice, course fee invoice and credit note in date order. A credit note is a negative line on its own date; a cancelled document stays with no amount.", "No exports: sales without VAT are shown as non-taxable."],
-    sections: [{ title: "Sales", rows, columns: regCols("Buyer") }] };
+  return { ...irdBase("Sales Book", "SalesRegister", r, rows.length),
+    extraLines: [`Month: ${bsMonths(r)}`, "Every invoice, tax invoice, abbreviated tax invoice, course fee invoice and credit note in date order. A credit note is a negative line on its own date; a cancelled document stays with no amount.", "No exports: sales without VAT are shown as non-taxable."],
+    sections: [{ title: "Sales", rows, columns: salesCols() }] };
 }
 async function purchaseRegisterDoc(q: Record<string, any>): Promise<ReportDoc> {
   const { purchaseRegister } = await import("./irdRegisters");
@@ -547,9 +551,9 @@ async function hotelSalesRegisterDoc(q: Record<string, any>): Promise<ReportDoc>
   const range = irdRange(q);
   const r = await hotelSalesRegister(range.from, range.to);
   const rows = regRows(r, "customer");
-  return { ...irdBase("Sulimha Durbar: Sales Register", "SulimhaSalesRegister", r, rows.length), business: await sulimhaHeader(),
-    extraLines: ["Every Sulimha invoice (SD-), tax invoice (SD-TI-) and credit note (SD-CN-) in date order. A credit note is a negative line on its own date.", "Invoices before Sulimha's VAT date carry no VAT: their amount is non-taxable."],
-    sections: [{ title: "Sales", rows, columns: regCols("Buyer") }] };
+  return { ...irdBase("Sales Book", "SulimhaSalesRegister", r, rows.length), business: await sulimhaHeader(),
+    extraLines: [`Month: ${bsMonths(r)}`, "Every Sulimha invoice (SD-), tax invoice (SD-TI-) and credit note (SD-CN-) in date order. A credit note is a negative line on its own date.", "Invoices before Sulimha's VAT date carry no VAT: their amount is non-taxable.", "No export sales. Discount: the invoice's discount lines, already taken off its taxable amount."],
+    sections: [{ title: "Sales", rows, columns: salesCols() }] };
 }
 async function hotelPaymentsDoc(q: Record<string, any>): Promise<ReportDoc> {
   const { hotelPayments } = await import("./hotelRegisters");

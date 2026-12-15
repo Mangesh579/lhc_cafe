@@ -4,7 +4,7 @@
 import { describe, it, expect } from "vitest";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { invoicePdf, creditNotePdf, receiptPdf, statementPdf, statementRows, itemRows, NOT_TAX, cancelledBy } from "../lib/hotelDocs";
+import { invoicePdf, creditNotePdf, receiptPdf, statementPdf, statementRows, itemRows, NOT_TAX, cancelledBy, paymentMethod, transactionDate } from "../lib/hotelDocs";
 
 const seller = { name: "Sulimha Durbar", address: "Sulimha-16, Pimbahal, Patan, Nepal", pan: "108826304" };
 const LONG = "Maximilian Alexander Konstantin von Hohenzollern-Sigmaringen-Wittelsbach";
@@ -34,7 +34,7 @@ describe("the documents render", () => {
       buyerName: LONG, buyerPan: "601234567", buyerAddress: "Flat 12B, Very Long Street Name That Keeps Going, Lalitpur Metropolitan City Ward 16, Bagmati Province, Nepal",
       channelName: "Booking.com", bookingRef: "4471298830-XYZ-LONGREFERENCE" }), 0, "reception1",
       { paid: 4500, owedBy: [{ payerName: "Booking.com", owed: 9000 }], balance: 0, guests: "2 adults, 1 child" }));
-    expect(pages(pdf)).toBe(1);
+    expect(pages(pdf)).toBe(2); // the original: two copies, one page each (Schedule 6)
   });
   it("a 12-line invoice, paid in part", async () => {
     const lines = [night("2026-12-01", 4500), night("2026-12-02", 4500), night("2026-12-03", 4500), night("2026-12-04", 5200), night("2026-12-05", 5200),
@@ -49,7 +49,7 @@ describe("the documents render", () => {
   it("a USD invoice before VAT, with the rate note", async () => {
     const lines = [night("2026-12-04", 13550, 100), night("2026-12-05", 13550, 100), night("2026-12-06", 13550, 100)];
     const pdf = out("4-usd", await invoicePdf({ ...inv(lines), kind: "invoice", invoiceNo: "SD-2083/84-00007", vat: 0, net: sum(lines), usdRate: 135.5, usdRateDay: "2026-12-07", usdTotal: 300 }, 0, "reception1", { paid: 40650, owedBy: [], balance: 0, guests: "1 adult" }));
-    expect(pages(pdf)).toBe(1);
+    expect(pages(pdf)).toBe(2);
   });
   it("a credit-noted invoice reprinted as COPY OF ORIGINAL - 2", async () => {
     const lines = [night("2026-12-04", 4500), night("2026-12-05", 4500)];
@@ -113,5 +113,27 @@ describe("F1 (owner, 2026-12-15): a fully credited invoice prints CANCELLED BY C
     expect(cancelledBy(full)).toBe("CANCELLED BY CREDIT NOTE SD-CN-2083/84-00003, SD-CN-2083/84-00004");
     const pdf = out("invoice-cancelled", await invoicePdf({ ...inv([night("2026-12-04", 5650)]), ...full, open: 0 }, 1, "admin"));
     expect(pages(pdf)).toBe(1);
+  });
+});
+
+describe("Schedule 6 (IRD build 1, 2026-12-15): method of payment, transaction date, discount, copies", () => {
+  it("method of payment: the modes paid, Credit for a balance, Credit alone when nothing is paid", () => {
+    expect(paymentMethod(undefined, false)).toBeNull();
+    expect(paymentMethod({ paid: 0, owedBy: [], balance: 9000, modes: [] }, false)).toBe("Credit");
+    expect(paymentMethod({ paid: 9000, owedBy: [], balance: 0, modes: ["Cash (Sulimha's cash box)", "Sulimha Nabil POS"] }, false)).toBe("Cash (Sulimha's cash box), Sulimha Nabil POS");
+    expect(paymentMethod({ paid: 4000, owedBy: [], balance: 5000, modes: ["Sulimha Nabil QR"] }, false)).toBe("Sulimha Nabil QR, Credit (balance due)");
+    expect(paymentMethod({ paid: 0, owedBy: [{ payerName: "Booking.com", owed: 9000 }], balance: 0, modes: ["OTA collect (owed by the platform)"] }, false)).toBe("OTA collect (owed by the platform)");
+    expect(paymentMethod({ paid: 1130, owedBy: [], balance: 0, received: [{ label: "Sulimha HBL POS", amount: 1130, reference: null }] }, true)).toBe("Sulimha HBL POS");
+  });
+  it("transaction date: the invoice's nights, else the stay, else the sale day", () => {
+    expect(transactionDate(inv([night("2026-12-04", 4500), night("2026-12-05", 4500)], { reservationId: 5 }))).toBe("4 Dec 2026 to 6 Dec 2026");
+    expect(transactionDate(inv([charge("Laundry", 500)], { reservationId: 5 }))).toBe("4 Dec 2026 to 7 Dec 2026");
+    expect(transactionDate(inv([charge("Souvenir", 500)], { reservationId: null, arrival: null, departure: null }))).toMatch(/2083.*2026-12-07|7 Dec|2026-12-07/);
+  });
+  it("a discount line is its own totals line, not an item; reprints copy 1 and copy 2 are one page each", async () => {
+    const lines = [night("2026-12-04", 5650), charge("Laundry", 1130), { ...charge("Discount 10% (owner's guest)", -678), kind: "discount" }];
+    const pdf = out("schedule6-discount-original", await invoicePdf(inv(lines, { reservationId: 5 }), 0, "reception1", { paid: 0, owedBy: [], balance: 6102, modes: [] }));
+    expect(pages(pdf)).toBe(2);
+    for (const n of [1, 2]) expect(pages(out(`schedule6-copy-${n}`, await invoicePdf(inv(lines, { reservationId: 5 }), n, "admin", { paid: 6102, owedBy: [], balance: 0, modes: ["Cash (Sulimha's cash box)"] })))).toBe(1);
   });
 });
