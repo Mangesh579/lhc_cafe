@@ -2,6 +2,7 @@
 
 An audit, documents only. It checks the software clause by clause against the procedure itself (विद्युतीय बिजक सम्बन्धी कार्यविधि, २०७४, 19 pages). The earlier [claims-audit.md](claims-audit.md) checked only the pack's own statements.
 
+- **Updated by Build 1** (branch `ird-build-1`: a081d4d, 2b1de1c, d16f6f5, 555cadc): rows 4 क, 4 ङ, 6 छ, 6 झ, 7 क (2), 8 ख, Sch 1, 2, 3 and 6, the counts, and the new section "Series at go-live". The rest is as audited.
 - **Code:** `main` at 81ed2ee (release tag release-2083-09 = 1ac26c2; there is no code change after it).
 - **Database facts:** the local test copy (server backup of 14 Dec 2026 14:00, migrations to 053, PostgreSQL 18.4). Only read-only queries were run. No live server or database was touched, and no application code was changed.
 - **Status** is for the **hotel module and Sulimha's books** (Sulimha Durbar is the applicant). The **Café** column is filled only where the café differs. It matters for the notice of change when the café moves under Sulimha's PAN.
@@ -19,16 +20,16 @@ An audit, documents only. It checks the software clause by clause against the pr
 
 | Status | Hotel and books (45 rows) | Café, where it differs |
 |---|---|---|
-| HAVE | 4 | |
-| PARTLY | 20 | |
-| GAP | 15 | 2 more rows are GAP for the café: 6 ख and 6 ट (no protection in the database) |
+| HAVE | 9 | 3 of them are PARTLY for the café: 6 छ, 6 झ and Sch 6 (invoice) |
+| PARTLY | 19 | |
+| GAP | 11 | 2 more rows are GAP for the café: 6 ख and 6 ट (no protection in the database) |
 | N/A | 6 | |
 
 The rows cover sections 5, 6, 7, 8 and 9, the three parts of section 4 that bind the software (4 क, 4 ख and 4 ङ), and Schedules 1 to 8. Schedule 6 has two rows: the invoice and the sales book.
 
 **Bottom line:** do not sign Schedule 1 or Schedule 3 as things stand.
 - Schedule 1 certifies that *all* provisions are met, and the certifier accepts liability for any one that is not.
-- Today 15 rows are GAP. The heaviest is the CBMS link: section 4 ङ makes it a condition of permission for a cloud-based system, and SulimhaDesk is one, because the bills are issued in a browser and kept on a central server.
+- Today 11 rows are GAP (15 before Build 1). The heaviest is the CBMS link: section 4 ङ makes it a condition of permission for a cloud-based system, and SulimhaDesk is one, because the bills are issued in a browser and kept on a central server.
 
 ## The ten most serious gaps (risk first, then effort)
 
@@ -53,9 +54,9 @@ Next after these: no in-app Help (6 ढ), exports cover reports but not tables a
 
 | Clause | Requirement | Hotel | Café | Proof or why it is a gap | Size | Outside input |
 |---|---|---|---|---|---|---|
-| 4 क | Issue electronic bills only after the office's permission; IRD may tie the user to CBMS | GAP | | SD-TI-2083/84-00001 onward exist from 11 Dec 2026 on the server backup (test copy: 27 tax invoices and 8 earlier SD- invoices, 5 to 15 Dec). No permission yet | S | Owner, accountant, tax office |
+| 4 क | Issue electronic bills only after the office's permission; IRD may tie the user to CBMS | PARTLY | | **Wording done (555cadc):** the pack now says every invoice the app issued before permission is a test document and Sulimha bills on paper until permission (Part 0b, Part 1, 3.2). **Still open:** the SD-TI- test invoices of 11 to 15 Dec stay in the insert-only tables and registers, and the official series cannot restart by a setting (see "Series at go-live") | S | Owner, accountant, tax office: the cut-off and the go-live series |
 | 4 ख | Apply on Schedule 3 to the office concerned; branches use the head office's software | N/A | | One place of business (Pimbahal). The café is another PAN (LHC) today | | |
-| 4 ङ | A cloud-based system must send each bill's data to CBMS at the time of issue; the office checks this before permission | GAP | GAP | No CBMS code anywhere (search for `cbms`, `outbox`, `sync`: nothing; CLAUDE.md "CBMS: outbox only, off" was never built). Pack 2.7 says the reverse ("below the threshold [verify]") | L | IRD CBMS API document |
+| 4 ङ | A cloud-based system must send each bill's data to CBMS at the time of issue; the office checks this before permission | GAP | GAP | Still no CBMS code. The pack no longer contradicts it (555cadc): 2.7 says CBMS is not connected yet and bills will go through IRD's CBMS web API once IRD gives the API document and test credentials; 3.5 says what happens if CBMS is unreachable (billing continues, an outbox, nothing renumbered) | L | IRD CBMS API document |
 
 ### Section 5: the equipment (here: ordinary PCs and phones with a browser)
 
@@ -77,9 +78,9 @@ Next after these: no in-app Help (6 ढ), exports cover reports but not tables a
 | 6 घ | Each record carries its entry date and time, its validity, and the user's identity | PARTLY | | 51 of 146 tables have all three, 55 have two, 16 one, and 24 none (Task 2b). Hotel invoices and credit notes have the time and user. Their validity is implied: insert-only, and cancelled only by a credit note, with no flag column | M | |
 | 6 ङ | A table or materialised view with the Schedule 5 attributes, the bill number running per fiscal year, with a report to view and print | GAP | GAP | None exists. The hotel sales register (`hotelSalesRegister`, `lib/reports/hotelRegisters.ts:12`) shows a subset. Mapping in Task 2f | M | Field names from IRD |
 | 6 च | The front end prints a bill once. A reprint says "Copy of Original" (प्रतिलिपि) with how many times it was printed, and the count is stored and searchable | HAVE | | `logPrint` (`lib/hotelFolio.ts:364`): copy 0 is the original, and any later print is admin only, with a reason and "COPY OF ORIGINAL - n" (`lib/hotelDocs.ts:14`). Stored in `hotel_print_log` (insert-only). Sample 4. Café: `bill_print_logs` (`lib/cafeReprint.ts`) | | |
-| 6 छ | The bill meets the VAT, Income Tax and Excise Acts, in the prescribed format | PARTLY | PARTLY | Field gaps against Schedule 6 (Task 2d). The café tax invoice (`lhc-cafe/src/lib/taxInvoice.ts`) prints the payment and the discount, but no amount in words and no S.No | S to M | Accountant confirms the format |
+| 6 छ | The bill meets the VAT, Income Tax and Excise Acts, in the prescribed format | HAVE | PARTLY | Hotel (2b1de1c): every Schedule 6 field is on the invoice (Task 2d); samples in [samples/demo](samples/demo/). The accountant still confirms the format. Café: S.No and amount in words added (template only); no transaction date or method-of-payment change, no two-copy print | S (café) | Accountant confirms the format |
 | 6 ज | A cancellation records its reason, updates the master bill (Schedule 5), and cancelled bills have a report to view and print | PARTLY | PARTLY | Hotel: an invoice is never cancelled. A credit note with a reason corrects it, and a full credit prints "CANCELLED BY CREDIT NOTE" (F1). There is no master bill to update, and no "cancelled bills" report as such: the credit notes are lines of the sales register. Café: cancel with a reason (`orders.ts` ~819, `audit_log order_cancelled`); the status is on `orders` | S (with 6 ङ) | |
-| 6 झ | Bill and sales details can be viewed and printed in the Schedule 6 format | PARTLY | PARTLY | See Tasks 2d and 2e | S | |
+| 6 झ | Bill and sales details can be viewed and printed in the Schedule 6 format | HAVE | PARTLY | Hotel (2b1de1c): the invoice and the Sales Book in the Schedule 6 format, PDF and Excel (samples 01 to 09 in [samples/demo](samples/demo/)). Café: the Sales Book is in the format; the café invoice still differs (6 छ) | S (café) | |
 | 6 ञ | An audit trail or activity log of every user's actions can be viewed and printed | PARTLY | PARTLY | Hotel > Books > Accounts > Audit trail: documents, prints, voids, booking events, renames, channel changes and reopens, with a user filter and PDF and Excel (sample 11). Logins, settings and access are in `audit_log`. Not shown or not logged as rows: rate edits and deletes, room blocks, charge items, the channel and room map | S to M | |
 | 6 ट | Nothing entered can be deleted; a mistake is corrected by ending the record's validity and adding a new one, with a separate report of corrected records | PARTLY | GAP | Hotel: folio corrections are reversing lines (`reverses_id`), invoices are corrected by credit notes, payments by a void. **No** separate "corrected records" report (they are spread over the sales register, the payments report and the audit trail). The deletes are listed in 6 ख. Café: the database does not protect paid orders | M | |
 | 6 ठ | The database's tables export to Excel or XML and to PDF from the front end | PARTLY | PARTLY | 27 reports export to Excel and PDF (`lib/reports/exportDocs.ts:660-683`), but no XML. The tables themselves cannot be exported: hotel_invoices with their lines, reservations, the raw audit_log, the print log. Sample 12 (20 invoices in Excel) was made by a script, not from a screen | M | |
@@ -94,7 +95,7 @@ Next after these: no in-app Help (6 ढ), exports cover reports but not tables a
 | Clause | Requirement | Hotel | Café | Proof or why it is a gap | Size | Outside input |
 |---|---|---|---|---|---|---|
 | 7 क (1) | Own central server: kept in Nepal, with the location notified to the department and the office beforehand | PARTLY | | The API and PostgreSQL run on the owner's PC in Patan (WSL2, PM2). No notice has been given (pack 2.5 has "[location]"). The full backup dumps are kept on Google Drive, outside Nepal (Task 2i) | S | Owner: the notice; a decision on Drive |
-| 7 क (2) | The department and the office have access to the central server | GAP | | No access arrangement: no IRD login, no read-only database role, no remote access. Part 1 §5 is only an undertaking | S to M | Owner: how (an IRD user with a read-only bundle, or a read-only DB role over a tunnel) |
+| 7 क (2) | The department and the office have access to the central server | GAP | | Offered, not set up (555cadc): Part 1 §5 offers IRD a read-only user with a read-only bundle, "[date set up]". No user, bundle or DB role exists yet | S to M | Owner: set it up before filing, or when IRD asks |
 | 7 ख | Someone else's server: the operator registered in Nepal, the server in Nepal with notice, access, multi-tenant storage, and a Schedule 7 agreement | N/A | | Applies only if the server is rented. Vercel stores no business data and Cloudflare only passes traffic (Task 2i). If IRD treats Cloudflare or Google Drive as "someone else's server", 7 ख and Schedule 7 would apply | | Owner asks the office |
 
 ### Section 8: operation
@@ -102,7 +103,7 @@ Next after these: no in-app Help (6 ढ), exports cover reports but not tables a
 | Clause | Requirement | Hotel | Café | Proof or why it is a gap | Size | Outside input |
 |---|---|---|---|---|---|---|
 | 8 क | Every transaction is billed through the permitted software | HAVE | | Rooms, extras and counter sales are all hotel invoices. Café extras are LHC's bills (another PAN) | | |
-| 8 ख | Other means only with the office's prior approval | GAP | | Pack 3.5 "Write bills on numbered paper and enter them afterwards", and 2.4 step 4 "enter any bills written on paper meanwhile". Neither mentions approval | S | Owner decides the fallback |
+| 8 ख | Other means only with the office's prior approval | HAVE | | Pack wording (555cadc): 2.4 step 4 and 3.5 now allow paper bills only with the tax office's prior approval (8 ख); paper is no longer a normal procedure. The owner still asks the office for that approval | S | Owner asks the office |
 | 8 ग | Designated taxpayers send each bill to CBMS at the time of issue | GAP | | As 4 ङ and 6 ण | L | IRD |
 | 8 घ | Back up the database and the log for every fiscal year, and keep them as long as the accounts must be kept | PARTLY | | Dumps twice a day; the newest 28 on the server; Drive keeps every file; the plan keeps the month-end dump 6 years [owner to confirm]. There is no fiscal-year-end backup step and no log archive (6 ग). Uploads are copied once the owner installs F6 | S | Owner installs it |
 
@@ -119,13 +120,13 @@ Next after these: no in-app Help (6 ढ), exports cover reports but not tables a
 
 | Clause | Requirement | Hotel | Café | Proof or why it is a gap | Size | Outside input |
 |---|---|---|---|---|---|---|
-| Sch 1 | The producer certifies the equipment and software (all provisions met; liable if not) to the Director General for listing, with PAN, registration and tax clearance copies | GAP | | Not drafted. Who the producer is has not been decided (Task 4) | S (paper) | Owner |
-| Sch 2 | The producer's consent letter to the user's tax office | GAP | | Not drafted. If Sulimha is both producer and user, it is a letter about itself | S (paper) | Owner |
-| Sch 3 | The user's application to its tax office: producer, equipment (with the listing approval number and date), software, a server table, the number of terminals, attachments | PARTLY | | **Have:** the manual, architecture, backup and recovery, the sales report (sample 8), credit note (5), audit trail (11), 20 invoices in Excel (12), reprint "COPY OF ORIGINAL - 1" (4). **Missing:** <br>• the first copy "Tax Invoice" and the second copy "Invoice";<br>• Copy of Original (2);<br>• a cancelled bill: a hotel invoice is never cancelled, so 4b (cancelled by credit note) stands in for it;<br>• the official setup file (a web app has none; decide what to give);<br>• the specification of the equipment;<br>• the number of terminals;<br>• the server table;<br>• the report of the CBMS test-server sync;<br>• the listing approval number (only after Sch 1) | S to L | Owner, IRD |
+| Sch 1 | The producer certifies the equipment and software (all provisions met; liable if not) to the Director General for listing, with PAN, registration and tax clearance copies | PARTLY | | Drafted as Part 0a (555cadc): the producer is the owner personally, with his own PAN and tax clearance (brackets in [owner-fill-in.md](owner-fill-in.md)). Do not sign while GAP rows remain | S (paper) | Owner |
+| Sch 2 | The producer's consent letter to the user's tax office | PARTLY | | Drafted as a template, Part 0c (555cadc): the owner (producer) consents to Sulimha Durbar (user) using SulimhaDesk 1.0 | S (paper) | Owner |
+| Sch 3 | The user's application to its tax office: producer, equipment (with the listing approval number and date), software, a server table, the number of terminals, attachments | PARTLY | | Drafted as Part 0b (555cadc), to Sulimha's own tax office. **Have:** the manual, architecture, backup and recovery, the sales report (sample 8), credit note (5), audit trail (11), 20 invoices in Excel (12), reprint "COPY OF ORIGINAL - 1" (4). **Missing:** <br>• (done in d16f6f5: the first copy "Tax Invoice" and second copy "Invoice", Copy of Original (1) and (2), a bill cancelled by credit note, 20 invoices in Excel: [samples/demo](samples/demo/), from the demo copy, watermarked SAMPLE);<br>• the official setup file (a web app has none; decide what to give);<br>• the specification of the equipment;<br>• the number of terminals;<br>• the server table;<br>• the report of the CBMS test-server sync;<br>• the listing approval number (only after Sch 1) | S to L | Owner, IRD |
 | Sch 4 | The office's permission letter | N/A | | The office writes it | | |
 | Sch 5 | The master bill attributes | GAP | GAP | Task 2f: 7 missing, 7 derivable, 6 present | M | |
-| Sch 6 (invoice) | The tax invoice format (and the abbreviated invoice, and the invoice of an income-tax-only registrant) | PARTLY | PARTLY | Task 2d | S | |
-| Sch 6 (sales book) | The Sales Book format | PARTLY | PARTLY | Task 2e: no Export sales and no Discount column; the title and heading differ | S | |
+| Sch 6 (invoice) | The tax invoice format (and the abbreviated invoice, and the invoice of an income-tax-only registrant) | HAVE | PARTLY | Hotel (2b1de1c): Task 2d, all fields. Café: S.No and in words only | S (café) | |
+| Sch 6 (sales book) | The Sales Book format | HAVE | | 2b1de1c: title "Sales Book", Month heading, Export sales and Discount columns, café and hotel, PDF and Excel | S | Accountant: whether sales to foreign guests are exports |
 | Sch 7 | The three-party server agreement | N/A | | Only under 7 ख | | |
 | Sch 8 | The data sent to the payment operator | GAP | GAP | Task 2h | L | |
 
@@ -242,6 +243,8 @@ Strictly read, 6 घ is met for whole documents (header plus lines). It is not m
 
 ### d. The hotel invoice PDF against Schedule 6 (`invoicePdf`, `lib/hotelDocs.ts:145`)
 
+**Build 1 (2b1de1c):** every **missing** item below is now on the invoice: Transaction date beside Invoice issue date, Method of payment (the modes, or "Credit"), S.No, a discount shown as "Amount before discount" and "Less discount", and the original prints two copies ("TAX INVOICE" first copy, buyer; "INVOICE" second copy, seller) in one print and one log entry. Copy of Original (1) and (2) are samples 02 and 03 in [samples/demo](samples/demo/). The table shows the state at the audit.
+
 | Schedule 6 field | On the hotel invoice | State |
 |---|---|---|
 | Title "Tax Invoice" | "TAX INVOICE" (after Sulimha's VAT date). Before it: "INVOICE", which matches the Schedule 6 ख format for income tax only | have |
@@ -270,6 +273,8 @@ The abbreviated tax invoice in Schedule 6 is not used: every hotel invoice is a 
 The credit note (`creditNotePdf`) has no Schedule 6 form. It carries the number, date, invoice and reason, the lines, taxable amount, VAT, in words and a signature.
 
 ### e. The hotel sales register against the Schedule 6 Sales Book
+
+**Build 1 (2b1de1c):** both registers are titled "Sales Book", head with the month (BS), and have Export sales (0; the accountant decides on foreign guests) and Discount columns. The table shows the state at the audit.
 
 | Sales Book | Sulimha Durbar: Sales Register (`hotelSalesRegisterDoc`, `exportDocs.ts:545`) | State |
 |---|---|---|
@@ -380,6 +385,8 @@ Nothing else: there is no Schedule 7 agreement under 7 क.
 
 ### j. Pack wording the procedure contradicts (4 क-ख, 4 ङ, 8 ख)
 
+**Build 1 (555cadc):** every row below is rewritten in `scripts/ird/build_pack.py` (Part 0 split into 0a, 0b and 0c; Part 1 §1 and §5; 2.1; 2.4 step 4; 2.7; 3.5). The table shows the wording at the audit.
+
 The brief named 2.7 and 3.7; the pack's own numbers are used here (its user manual ends at 3.5).
 
 | Place in the pack | Present wording | Conflict | What it must become (draft later) |
@@ -447,6 +454,30 @@ Integrators commonly describe a JSON bill call and a bill-return call with usern
 - the CBMS API document for the current version;
 - test credentials and the test server URL for PAN 108826304;
 - a written answer on whether Sulimha (cloud-based, 4 ङ) must sync from permission day, and how bills issued before permission are treated.
+
+## Series at go-live
+
+The question: once IRD grants permission, can a settings change start the official SD-TI- series, so that the test invoices issued before it are not part of it?
+
+**How the number is made today** (`nextVoucherNumber` in `lib/fiscal.ts`; the hotel calls it from `lib/hotelFolio.ts` and `lib/hotelCounter.ts`):
+- one row in `voucher_sequences` per voucher type and BS fiscal year. The hotel's tax invoice is type `SDTI`, prefix `SD-TI` while Sulimha's VAT is on (else `SD`);
+- each invoice adds 1 to `last_number` inside the invoice's transaction, so the series is gap-free;
+- the number is `prefix-FY-00000`, for example SD-TI-2083/84-00012;
+- the prefix is stored when the row is first made for that year, and never read from the settings again;
+- `hotel_invoices.invoice_no` is unique.
+
+**Finding:** no. No setting, screen or API route changes the prefix or the counter of an existing row. So the official series cannot start at go-live by a settings change alone. There are three ways:
+
+| Way | What it does | Effect |
+|---|---|---|
+| 1. Wait for the new fiscal year | 1 Shrawan 2084 (about mid-July 2027) makes a new row, so numbers start at SD-TI-2084/85-00001 by themselves | No change at all. Only if permission and go-live fall on that date |
+| 2. A one-off data change, run by the owner after a backup | `UPDATE voucher_sequences` for (`SDTI`, 2083/84): a new prefix (for example `SD-TI1`) and `last_number` 0. The next invoice is SD-TI1-2083/84-00001 | A data change on a numbering table; it needs the accountant's and the office's agreement and an audit-log note. Resetting the counter **without** a new prefix fails safely: the next number collides with the unique `invoice_no` and the invoice is refused |
+| 3. A small code change | A go-live prefix setting (admin only, typed confirmation, audited), used only when the year's row is first made or switched once | A build of its own, with a test; no migration if the setting lives in an existing settings table |
+
+Either way the test invoices (SD- and SD-TI- before permission) stay in the insert-only tables, the registers and the audit trail; nothing is deleted or renumbered. A cut-off note is needed: the date, the last test number and the first official number, signed by the owner and given to the office.
+
+**Decision for the owner:** ask the accountant and the tax office which they want (the new year, a new prefix, or the test numbers continuing as official with a cut-off note). Nothing is built until then.
+
 
 ## Proposed build order (branches)
 
