@@ -4060,3 +4060,15 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - LOW fixed: a number too large for its column is a 400 for every route (app.ts, SQLSTATE 22003); allowances that are not a list are refused; an opening advance after the opening is confirmed points to reopening the opening balances; one money format (lib/payments.ts rs: whole rupees bare, else two digits, lakh grouping; cash drawer, expenses, operating costs and events use it, hotel's format follows the same rule); School > Students search, "owes" on phones, detail scrolls into view, link to Receivables; Batches show a hint when a batch's dates say it started or ended, and "(over)" capacity; "1 bill".
 - No change to how anything posts. No migration. Tests: qaPart3.test.ts (7).
 - Not fixed (owner's decision or wording only): correcting a mistyped salary row; the café credit limit applied to course fees; the void wording on a locked credit note. Usability recommendations U4-U12 in the report (rename Chart of Accounts to Accounting, move the VAT switch into Taxes, group the report tabs, Record payment from a student, one status badge, BS dates first, quieter Reopen day, "no salary yet" on employees).
+
+## 2026-12-15 (cu): QA polish (branch qa-polish; decisions on docs/qa/2026-12-3.md)
+- A (finding 13): PATCH /payroll/structures/:id (admin, fixed in access.ts): corrects a salary row's basic and allowances when no approved payroll used it, with a required reason; draft payrolls refresh; audit_log salary_corrected (old -> new and the reason). A row an approved payroll used is refused with "set the correct salary from a later date and pay the difference as arrears".
+- B (finding 15, U11): the café credit limit counts café credit invoices only (lib/receivables.ts cafeOutstanding); the till's warning, the customer summary and Receivables' "over limit" use it, so course fees never put a student over the limit.
+- C (finding 16): voiding a fee credit note or a refund in a locked day says "Ask the admin to reopen the day." (a closed month: "reopen the month", as every lock message).
+- D (U4, U5): "Chart of Accounts" is "Accounting" in the menu, the page title, the access grid label and every message pointing to it; the VAT switch moved from the ledger start card into the Taxes tab (Post a day stays first).
+- E (U7): the student detail has "Record payment · Rs X"; Receivables opens the receipt set to that fee invoice (?receipt=<customer>&fee=<invoice>, cleared from the address once read).
+- F (U12): an employee with no salary shows "No salary yet: set it" on the Employees row.
+- G (U10): Reopen day on the cash drawer is a quiet link (admin only, unchanged).
+- H (U8, U9): School (batches, students, enrolment), Batches and Payroll (run, employees) use the Hotel status look (components/hotel/Status.tsx WorkStatus) and show dates BS first, then AD (lib/bsDate.ts bsAd).
+- I (U6): Reports in four sections (Books, Statements, Tax, School) with their tabs underneath, like the Hotel page; ?tab= links still work.
+- No change to posting or money. No migration. Tests: qaPolish.test.ts (3).

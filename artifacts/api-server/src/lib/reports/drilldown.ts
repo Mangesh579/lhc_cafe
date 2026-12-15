@@ -31,8 +31,8 @@ export const SOURCE_LINKS: Record<string, { page: string; label: string; path: (
   card_refund: { page: "Order Log", label: "Card or QR refund", path: () => "/order-log" },
   consumption: { page: "Reports", label: "Consumption of the day", path: (id) => `/reports?consumption=${keyDay(id)}` },
   stock_adjustment: { page: "Inventory", label: "Stock adjustment (Stock Log)", path: () => "/inventory" },
-  opening: { page: "Chart of Accounts", label: "Opening balances", path: () => "/chart-of-accounts" },
-  tax_payment: { page: "Chart of Accounts", label: "Tax payment (TDS deposit)", path: () => "/chart-of-accounts" },
+  opening: { page: "Accounting", label: "Opening balances", path: () => "/chart-of-accounts" },
+  tax_payment: { page: "Accounting", label: "Tax payment (TDS deposit)", path: () => "/chart-of-accounts" },
   fee_invoice: { page: "School", label: "Fee invoice", path: () => "/school" },
   fee_recognition: { page: "Reports", label: "Course fees earned", path: (id) => `/reports?tab=advance&at=${keyDay(id)}` },
   fee_credit_note: { page: "School", label: "Fee credit note", path: () => "/school" },
@@ -41,7 +41,7 @@ export const SOURCE_LINKS: Record<string, { page: string; label: string; path: (
   salary_payment: { page: "Payroll", label: "Salary payment", path: () => "/payroll" },
   staff_advance: { page: "Payroll", label: "Staff advance", path: () => "/payroll" },
 };
-const MANUAL_LINK = { page: "Chart of Accounts", label: "Journal voucher", path: () => "/chart-of-accounts" };
+const MANUAL_LINK = { page: "Accounting", label: "Journal voucher", path: () => "/chart-of-accounts" };
 export const linkFor = (sourceType: string | null, sourceId: number | null) => {
   const l = sourceType ? SOURCE_LINKS[sourceType] : MANUAL_LINK;
   return l ? { type: sourceType, id: sourceId, page: l.page, label: l.label, path: l.path(sourceId ?? 0), viewable: !!sourceType && sourceType !== "opening" } : null;

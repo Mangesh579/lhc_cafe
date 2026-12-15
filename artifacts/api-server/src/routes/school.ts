@@ -280,7 +280,8 @@ router.post("/school/fee-invoices/:id/void", authenticate, async (req: AuthReque
 router.post("/school/credit-notes/:id/void", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, ["admin"], "Only the admin can void a fee credit note.")) return;
   const [n] = await db.select().from(feeCreditNotesTable).where(eq(feeCreditNotesTable.id, idOf(req.params.id)));
-  if (n && !(await lockGuard(res, n.noteDate, `Fee credit note ${n.noteNo}`))) return;
+  // QA polish (finding 16): a void cannot be "entered on today's date"
+  if (n && !(await lockGuard(res, n.noteDate, `Fee credit note ${n.noteNo}`, { alt: "Ask the admin to reopen the day." }))) return;
   await corrected(res, async () => { await db.transaction(tx => voidCreditNote(tx, idOf(req.params.id), req.body?.reason, userOf(req))); return { success: true }; });
 });
 
@@ -320,7 +321,7 @@ router.post("/school/refunds", authenticate, async (req: AuthRequest, res: Respo
 router.post("/school/refunds/:id/void", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, ["admin"], "Only the admin can void a refund.")) return;
   const [f] = await db.select().from(feeRefundsTable).where(eq(feeRefundsTable.id, idOf(req.params.id)));
-  if (f && !(await lockGuard(res, f.refundDate, `Refund ${f.voucherNo}`))) return;
+  if (f && !(await lockGuard(res, f.refundDate, `Refund ${f.voucherNo}`, { alt: "Ask the admin to reopen the day." }))) return;
   if (f?.paidVia === "drawer" && await isDrawerClosed(f.refundDate)) { res.status(400).json({ error: "That day's cash drawer is closed. Ask the admin to reopen it first." }); return; }
   await corrected(res, async () => { await db.transaction(tx => voidRefund(tx, idOf(req.params.id), req.body?.reason, userOf(req))); return { success: true }; });
 });

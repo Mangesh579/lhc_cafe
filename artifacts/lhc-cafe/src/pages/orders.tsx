@@ -238,8 +238,8 @@ export default function Orders() {
   const creditPartAmount = paymentModalOrder ? round2(paymentParts().filter(p => p.mode === "credit").reduce((s, p) => s + p.amount, 0)) : 0;
   const creditLimitNote = (() => {
     if (!creditInfo || creditInfo.creditLimit == null) return null;
-    const after = round2(creditInfo.balance + creditPartAmount);
-    return after > creditInfo.creditLimit ? `This takes ${creditInfo.name}'s balance to ${rs(after)}, over their credit limit of ${rs(creditInfo.creditLimit)}.` : null;
+    const after = round2((creditInfo.cafeOutstanding ?? creditInfo.balance) + creditPartAmount); // course fees are not on the café limit
+    return after > creditInfo.creditLimit ? `This takes ${creditInfo.name}'s café credit to ${rs(after)}, over their credit limit of ${rs(creditInfo.creditLimit)}.` : null;
   })();
 
   useEffect(() => {

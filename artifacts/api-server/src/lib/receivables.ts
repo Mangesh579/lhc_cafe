@@ -104,6 +104,7 @@ export type CustomerBalance = {
   creditLimit: number | null; creditDays: number; ownCreditLimit: number | null; ownCreditDays: number | null;
   invoiced: number; creditNotes: number; received: number; balance: number; outstanding: number; unallocated: number;
   openInvoices: number; overdue: number; oldestDue: string | null;
+  cafeOutstanding: number; // QA polish (finding 15): what the café's credit limit is checked against; course fees are not
 };
 
 // Balance per customer: credit sales - credit notes - receipts (unallocated receipts still lower the balance).
@@ -145,6 +146,7 @@ export async function customerBalances(customerId?: number, ex: Exec = db): Prom
       openInvoices: open.length + myFees.filter(f => f.outstanding > 0.004).length,
       overdue: round2(open.filter(i => i.daysOverdue > 0).reduce((s, i) => s + i.outstanding, 0) + fsum("overdueAmount")),
       oldestDue: [...open.map(i => i.dueDate), ...myFees.filter(f => f.dueDate).map(f => f.dueDate!)].sort()[0] ?? null,
+      cafeOutstanding: sum(i => i.outstanding),
     };
   }).sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name));
 }

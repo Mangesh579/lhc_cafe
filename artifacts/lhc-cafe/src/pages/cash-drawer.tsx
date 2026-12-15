@@ -227,7 +227,7 @@ export default function CashDrawer() {
 
           <div className="flex gap-2">
             {isOpen && <Button onClick={() => { setCounted(""); setCloseNote(""); setCloseOpen(true); }}>Close day (count the cash)</Button>}
-            {isClosed && role === "admin" && <Button variant="outline" onClick={() => { const reason = window.prompt("Why reopen this day?"); if (reason) act(() => apiJson("/cash/reopen", "POST", { date, reason }), "Day reopened"); }}>Reopen day</Button>}
+            {isClosed && role === "admin" && <Button variant="link" size="sm" className="self-center text-muted-foreground" onClick={() => { const reason = window.prompt("Why reopen this day?"); if (reason) act(() => apiJson("/cash/reopen", "POST", { date, reason }), "Day reopened"); }}>Reopen day</Button>}
           </div>
         </>
       )}

@@ -244,7 +244,7 @@ export type ExpenseSource = { expenseId: number; voucherNo: string | null; day: 
 export function expenseEntry(e: ExpenseSource): Built {
   const ref = e.voucherNo ?? `Expense #${e.expenseId}`;
   const problems: Problem[] = [];
-  if (!e.accountCode) problems.push({ level: "fix", code: "expense_map", message: `${ref}: expense category "${e.category}" has no account (Chart of Accounts > Expense categories).`, ref });
+  if (!e.accountCode) problems.push({ level: "fix", code: "expense_map", message: `${ref}: expense category "${e.category}" has no account (Accounting > Expense categories).`, ref });
   let credit: string | null = null;
   if (e.paidFromDrawer) credit = CASH;
   else if (e.paymentMethod === "cash") problems.push({ level: "fix", code: "expense_cash", message: `${ref}: paid in cash but not from the drawer: say which account it came from.`, ref });

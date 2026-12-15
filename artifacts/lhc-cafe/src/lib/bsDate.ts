@@ -18,6 +18,9 @@ export const bsParts = bs.parts;
 export const adOfBs = bs.adOf;
 
 // A day or a moment as a BS date ("6 Poush 2083"); "" for nothing, the input itself if it cannot be read
+// U9 (QA polish): BS first, then AD in brackets ("6 Poush 2083 (2026-12-21)")
+export const bsAd = (day?: string | null): string => (day ? `${bsDay(day)} (${day})` : "");
+
 export function bsDay(day?: string | Date | null): string {
   if (!day) return "";
   try { return bs.label(day instanceof Date ? day : String(day)); } catch { return String(day); }

@@ -40,7 +40,7 @@ const navItems = [
   { group: "Money", href: "/receivables", label: "Receivables", icon: HandCoins, roles: ["admin", "accountant", "supervisor", "head_barista"] },
   { group: "People & school", href: "/school", label: "School", icon: GraduationCap, roles: ["admin", "accountant", "supervisor", "head_barista"] },
   { group: "People & school", href: "/payroll", label: "Payroll", icon: IdCard, roles: ["admin", "accountant"] },
-  { group: "Money", href: "/chart-of-accounts", label: "Chart of Accounts", icon: Library, roles: ["admin", "accountant"] },
+  { group: "Money", href: "/chart-of-accounts", label: "Accounting", icon: Library, roles: ["admin", "accountant"] },
   { group: "Money", href: "/reports", label: "Reports", icon: ScrollText, roles: ["admin", "accountant"] },
   { group: "Today", href: "/hotel", label: "Hotel", icon: BedDouble, roles: ["admin", "supervisor", "reception", "accountant", "head_barista", "staff", "head_chef", "housekeeping"] },
   { group: "Money", href: "/settlements", label: "Settlements", icon: Landmark, roles: ["admin", "accountant", "supervisor"] },

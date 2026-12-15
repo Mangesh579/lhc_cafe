@@ -2,6 +2,7 @@
 // every other role gets 403 and never sees a salary. The admin edits employees and salaries, sets fines, approves, reopens
 // and voids; the accountant prepares drafts, records payments, advances and deposits, and confirms the rules.
 import { Router } from "express";
+import { audit } from "../lib/audit";
 import type { Response } from "express";
 import { db, employeesTable, salaryStructuresTable, payrollRunsTable, payslipsTable, staffAdvancesTable, salaryPaymentsTable, payrollRulesTable, incomeTaxSlabsTable } from "@workspace/db";
 import { and, eq, ne, desc, asc, sql } from "drizzle-orm";
@@ -141,6 +142,43 @@ router.post("/payroll/employees/:id/structures", authenticate, async (req: AuthR
     await refreshDrafts(tx);
     return row;
   }), 201);
+});
+
+// Finding 13 (QA part 3, owner 2026-12-15): the admin corrects a salary row typed wrong, with a reason, while no approved
+// payroll has used it (a payroll uses the row in force on its last day). A row an approved payroll used stays: a raise or a
+// correction is then a new row from a later date, the difference paid as arrears.
+router.patch("/payroll/structures/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!adminOnly(req, res, "correct a salary")) return;
+  const sid = idOf(req.params.id), b = req.body ?? {};
+  const reason = text(b.reason, 300);
+  if (!reason) { res.status(400).json({ error: "Give the reason for the correction." }); return; }
+  const basic = Number(b.basic);
+  if (!Number.isFinite(basic) || basic < 0) { res.status(400).json({ error: "The basic salary is 0 or more." }); return; }
+  if (b.allowances !== undefined && b.allowances !== null && !Array.isArray(b.allowances)) { res.status(400).json({ error: "Allowances are a list of { name, amount, taxable }." }); return; }
+  const clean: { name: string; amount: number; taxable: boolean }[] = [];
+  for (const a of Array.isArray(b.allowances) ? b.allowances : []) {
+    const name = text(a?.name, 60), amount = Number(a?.amount);
+    if (!name || !Number.isFinite(amount) || amount < 0) { res.status(400).json({ error: "Each allowance needs a name and an amount of 0 or more." }); return; }
+    clean.push({ name, amount: round2(amount), taxable: a?.taxable !== false });
+  }
+  await run(res, async () => { let before: any = null;
+    const row = await db.transaction(async (tx) => {
+    const [st] = await tx.select().from(salaryStructuresTable).where(eq(salaryStructuresTable.id, sid));
+    if (!st) throw new PayrollError(404, "Salary row not found");
+    await tx.execute(sql`SELECT id FROM salary_structures WHERE id = ${sid} FOR UPDATE`);
+    const [used] = (await tx.execute(sql`SELECT r.bs_year, r.bs_month FROM payroll_runs r JOIN payslips p ON p.run_id = r.id
+      WHERE p.employee_id = ${st.employeeId} AND r.status <> 'draft' AND r.to_day >= ${st.effectiveFrom}
+        AND NOT EXISTS (SELECT 1 FROM salary_structures x WHERE x.employee_id = ${st.employeeId} AND x.effective_from > ${st.effectiveFrom} AND x.effective_from <= r.to_day) LIMIT 1`) as any).rows;
+    if (used) throw new PayrollError(400, `The approved payroll of ${used.bs_year}-${String(used.bs_month).padStart(2, "0")} used this salary: set the correct salary from a later date and pay the difference as arrears.`);
+    before = st;
+    const [row] = await tx.update(salaryStructuresTable).set({ basic: String(round2(basic)), allowances: clean }).where(eq(salaryStructuresTable.id, sid)).returning();
+    await refreshDrafts(tx);
+    return row;
+    });
+    await audit({ username: userOf(req), action: "salary_corrected", ref: `employee ${before.employeeId} from ${before.effectiveFrom}`,
+      detail: `basic ${num(before.basic)} -> ${round2(basic)}; allowances ${JSON.stringify(before.allowances)} -> ${JSON.stringify(clean)}; reason: ${reason}`, ip: req.ip });
+    return row;
+  });
 });
 
 // ── Payroll runs ──

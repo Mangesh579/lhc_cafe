@@ -54,7 +54,7 @@ export async function salaryTds(y: number, m: number) {
   const dep = await tdsToDeposit(y, m);
   const ny = m === 12 ? y + 1 : y, nm = m === 12 ? 1 : m + 1, due = adOfBs(ny, nm, 25);
   return { year: y, month: m, label: range.label, fiscalYear: fy, list, totals: { taxable: sum(list, "taxable"), tds: sum(list, "tds") },
-    deposit: { ...dep, note: "TDS on salary is deposited with the other TDS of the month, on one TDS deposit voucher (Chart of Accounts > Taxes)." },
+    deposit: { ...dep, note: "TDS on salary is deposited with the other TDS of the month, on one TDS deposit voucher (Accounting > Taxes)." },
     due: { day: due, dayBs: bsLabel(due), text: `Due by the 25th of ${bsMonthRange(ny, nm).label} (${bsLabel(due)}), as a reminder (UNVERIFIED).` } };
 }
 // The fiscal year's first day (Shrawan 1) for a day

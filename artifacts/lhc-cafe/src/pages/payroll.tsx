@@ -11,6 +11,8 @@ import { useAuth } from "@/contexts/auth";
 import { apiJson } from "@/lib/expenseApi";
 import { printReceiptHtml } from "@/lib/kot";
 import { amt, select, DownloadButtons } from "@/components/reports/common";
+import { bsAd } from "@/lib/bsDate";
+import { WorkStatus } from "@/components/hotel/Status";
 
 const SEL = `${select} w-full`;
 const today = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
@@ -93,8 +95,8 @@ function PayrollTab({ role }: { role: string }) {
       </CardContent></Card>}
       {r?.run && <>
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className={`rounded px-2 py-0.5 text-xs ${approved ? "bg-emerald-100 text-emerald-900" : r.run.status === "no_payroll" ? "bg-muted" : "bg-amber-100 text-amber-900"}`}>{r.run.status === "no_payroll" ? "No payroll" : r.run.status}</span>
-          <span className="text-muted-foreground">{r.label} · {r.from} to {r.to}{r.run.approvedBy ? ` · approved by ${r.run.approvedBy}` : ""}</span>
+          <WorkStatus status={r.run.status} />
+          <span className="text-muted-foreground">{r.label} · {bsAd(r.from)} to {bsAd(r.to)}{r.run.approvedBy ? ` · approved by ${r.run.approvedBy}` : ""}</span>
           {r.posted && <span className="text-xs text-muted-foreground">posted as {r.posted.entryNo}</span>}
           {draft && <Button size="sm" variant="outline" onClick={async () => { await run(() => apiJson(`/payroll/runs/${r.run.id}/refresh`, "POST")); load(); }}>Recalculate</Button>}
           {draft && isAdmin && <Button size="sm" onClick={async () => { await run(() => apiJson(`/payroll/runs/${r.run.id}/approve`, "POST"), "Payroll approved"); load(); }}>Approve</Button>}
@@ -151,8 +153,9 @@ function EmployeesTab({ role }: { role: string }) {
       <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[760px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr><th className={th}>Employee</th><th className={th}>Department</th><th className={th}>Joined</th><th className={thr}>Basic</th><th className={thr}>Allowances</th><th className={thr}>OT rate</th><th className={thr}>Advance owed</th><th className={th}>Status</th></tr></thead>
         <tbody className="divide-y">{list.length === 0 && <tr><td colSpan={8} className="px-3 py-3 text-xs text-muted-foreground">No employee yet.</td></tr>}
           {list.map(e => <tr key={e.id} className="cursor-pointer hover:bg-muted/30" onClick={() => show(e.id)}><td className={td}>{e.name}<span className="block text-xs text-muted-foreground">{e.code}{e.pan ? ` · PAN ${e.pan}` : " · no PAN"}{e.ssfRegistered ? " · SSF" : ""}</span></td>
-            <td className={td}>{e.department}</td><td className={td}>{e.joinDate}</td><td className={tdr}>{amt(e.salary?.basic ?? 0)}</td><td className={tdr}>{amt((e.salary?.allowances ?? []).reduce((t: number, a: any) => t + a.amount, 0))}</td>
-            <td className={tdr}>{e.otRate == null ? "—" : amt(e.otRate)}</td><td className={tdr}>{e.advance?.owed ? amt(e.advance.owed) : ""}</td><td className={td}>{e.status}{e.leaveDate ? ` (${e.leaveDate})` : ""}</td></tr>)}</tbody></table></CardContent></Card>
+            <td className={td}>{e.department}</td><td className={td}>{bsAd(e.joinDate)}</td>{e.salary ? <><td className={tdr}>{amt(e.salary.basic ?? 0)}</td><td className={tdr}>{amt((e.salary.allowances ?? []).reduce((t: number, a: any) => t + a.amount, 0))}</td></>
+              : <td colSpan={2} className={tdr}><button type="button" className="text-xs font-medium text-amber-800 underline" onClick={ev => { ev.stopPropagation(); show(e.id); }}>No salary yet: set it</button></td>}
+            <td className={tdr}>{e.otRate == null ? "—" : amt(e.otRate)}</td><td className={tdr}>{e.advance?.owed ? amt(e.advance.owed) : ""}</td><td className={td}><WorkStatus status={e.status} />{e.leaveDate ? <span className="block text-xs text-muted-foreground">{bsAd(e.leaveDate)}</span> : null}</td></tr>)}</tbody></table></CardContent></Card>
 
       {open && <Card><CardContent className="p-3 space-y-2 text-sm">
         <div className="flex justify-between"><p className="font-semibold">{open.code} {open.name}</p><Button size="sm" variant="ghost" onClick={() => setOpen(null)}>Close</Button></div>
@@ -228,7 +231,7 @@ function AdvancesTab({ role }: { role: string }) {
       </CardContent></Card>
       <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[700px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr><th className={th}>Date</th><th className={th}>Voucher</th><th className={th}>Employee</th><th className={thr}>Amount</th><th className={thr}>Instalment</th><th className={th}>Reason</th><th className={th}></th></tr></thead>
         <tbody className="divide-y">{list.length === 0 && <tr><td colSpan={7} className="px-3 py-3 text-xs text-muted-foreground">No advance yet.</td></tr>}
-          {list.map(a => <tr key={a.id} className={a.status !== "active" ? "line-through opacity-60" : ""}><td className={td}>{a.advanceDate}</td><td className={`${td} text-xs`}>{a.voucherNo ?? "opening"}</td><td className={td}>{a.employee}</td>
+          {list.map(a => <tr key={a.id} className={a.status !== "active" ? "line-through opacity-60" : ""}><td className={td}>{bsAd(a.advanceDate)}</td><td className={`${td} text-xs`}>{a.voucherNo ?? "opening"}</td><td className={td}>{a.employee}</td>
             <td className={tdr}>{amt(a.amount)}</td><td className={tdr}>{amt(a.instalment)}</td><td className={`${td} text-xs`}>{a.reason}</td>
             <td className={td}>{role === "admin" && a.status === "active" && <Button size="sm" variant="ghost" onClick={async () => { const why = prompt("Why void this advance?"); if (why) { await run(() => apiJson(`/payroll/advances/${a.id}/void`, "POST", { reason: why }), "Voided"); load(); } }}>Void</Button>}</td></tr>)}</tbody></table></CardContent></Card>
     </div>

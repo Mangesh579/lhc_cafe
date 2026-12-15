@@ -228,7 +228,7 @@ const PAGE_CATEGORIES = [
 export async function unknownExpenseCategory(category: string, ex: any = db): Promise<string | null> {
   if (PAGE_CATEGORIES.includes(category)) return null;
   const [m] = await ex.select({ c: expenseAccountMapTable.category }).from(expenseAccountMapTable).where(eq(expenseAccountMapTable.category, category));
-  return m ? null : `"${category}" is not an expense category. Choose one from the list, or ask the accountant to add it (Chart of Accounts > Expense categories).`;
+  return m ? null : `"${category}" is not an expense category. Choose one from the list, or ask the accountant to add it (Accounting > Expense categories).`;
 }
 
 export async function expenseMapProblems(ex: any = db) {
