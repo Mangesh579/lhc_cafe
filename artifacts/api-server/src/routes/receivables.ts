@@ -119,7 +119,7 @@ router.get("/receivables/customers/:id/summary", authenticate, async (req: AuthR
   const d = await creditDefaults();
   const own = customer.creditLimit != null ? num(customer.creditLimit) : null;
   res.json({
-    customerId: id, name: customer.name, balance: b?.balance ?? 0, overdue: b?.overdue ?? 0, openInvoices: b?.openInvoices ?? 0,
+    customerId: id, name: customer.name, balance: b?.balance ?? 0, cafeOutstanding: b?.cafeOutstanding ?? 0, overdue: b?.overdue ?? 0, openInvoices: b?.openInvoices ?? 0,
     // the limit that applies: the customer's own, else the default for everyone (warning only)
     creditLimit: own ?? d.defaultCreditLimit, limitIsDefault: own == null && d.defaultCreditLimit != null,
     creditDays: customer.creditDays ?? d.defaultCreditDays,

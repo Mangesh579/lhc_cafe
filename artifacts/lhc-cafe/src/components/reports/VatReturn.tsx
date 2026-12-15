@@ -57,7 +57,7 @@ export function VatReturnTab() {
           {r.posted?.warning && <p role="status" className="text-sm bg-amber-50 text-amber-900 border border-amber-200 rounded-md px-3 py-2">{r.posted.warning}</p>}
           <p className="text-sm bg-sky-50 text-sky-900 border border-sky-200 rounded-md px-3 py-2">{r.due.text}</p>
           {r.filed ? <p className="text-sm text-emerald-700">Filed: {r.filed.voucherNo} on {r.filed.day}{r.filed.reference ? ` (${r.filed.reference})` : ""}, paid Rs. {amt(r.filed.paid)}.</p>
-            : <p className="text-sm text-muted-foreground">Not filed yet. File it in Chart of Accounts &gt; Tax payments once the month is closed.{r.unfiledBefore.length ? ` File the earlier months first: ${r.unfiledBefore.join(", ")}.` : ""}</p>}
+            : <p className="text-sm text-muted-foreground">Not filed yet. File it in Accounting &gt; Tax payments once the month is closed.{r.unfiledBefore.length ? ` File the earlier months first: ${r.unfiledBefore.join(", ")}.` : ""}</p>}
           {r.changedAfterFiling && <p className="text-sm text-red-700">{r.changedAfterFiling.text}</p>}
         </div>
         <Card><CardContent className="p-3 grid sm:grid-cols-2 gap-x-8 gap-y-1 text-sm">

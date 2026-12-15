@@ -43,7 +43,7 @@ async function vatFilingFor(y: number, m: number) {
   const refusals: string[] = [];
   if (!r.vatMonth) refusals.push(`VAT was not in force in ${r.label}.`);
   if (r.filed) refusals.push(`${r.label} is already filed (${r.filed.voucherNo}).`);
-  if (!closed) refusals.push(`Close ${r.label} first (Chart of Accounts > Month close): a VAT return is filed for a closed month.`);
+  if (!closed) refusals.push(`Close ${r.label} first (Accounting > Month close): a VAT return is filed for a closed month.`);
   if (r.unfiledBefore.length) refusals.push(`File the earlier months first: ${r.unfiledBefore.join(", ")}.`);
   if (!r.check.output.agrees || !r.check.input.agrees) refusals.push("The VAT books do not agree with the ledger (2200 / 1450). See Reports > VAT return.");
   return { r, refusals };

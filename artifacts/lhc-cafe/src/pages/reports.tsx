@@ -5,7 +5,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useSearch } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useAuth } from "@/contexts/auth";
 import { apiJson } from "@/lib/expenseApi";
 import { amt, side, drcr, select, PeriodPicker, PeriodLine, Pager, DownloadButtons, EntryDialog, ConsumptionDialog, initialPeriod, periodQuery, type Meta, type Period } from "@/components/reports/common";
@@ -17,6 +17,15 @@ import { VatReturnTab } from "@/components/reports/VatReturn";
 import { AdvanceFeesTab } from "@/components/reports/AdvanceFees";
 import { FeesDueTab, FeesCollectedTab, BatchFeesTab } from "@/components/school/SchoolReports";
 import { ProfitLossTab, BalanceSheetTab, StatementsTab, CompareTab, asAtOf } from "@/components/reports/statements";
+
+// U6 (QA polish): the report tabs in four sections like the Hotel page (big buttons, the tabs underneath)
+const REPORT_SECTIONS: { key: string; label: string; tabs: [string, string][] }[] = [
+  { key: "books", label: "Books", tabs: [["daybook", "Day Book"], ["ledger", "General Ledger"], ["books", "Cash and Bank Books"], ["tb", "Trial Balance"], ["audit", "Audit trail"]] },
+  { key: "statements", label: "Statements", tabs: [["pl", "Profit and Loss"], ["bs", "Balance Sheet"], ["statements", "Statements"], ["compare", "Compare"]] },
+  { key: "tax", label: "Tax", tabs: [["vat", "VAT return"], ["taxinv", "Tax invoices"], ["salesreg", "Sales register"], ["purchreg", "Purchase register"], ["tds", "TDS payable"], ["tdsr", "TDS receivable"]] },
+  { key: "school", label: "School", tabs: [["advance", "Advance course fees"], ["feesdue", "Course fees due"], ["feescollected", "Course fees collected"], ["batchfees", "Fees by batch"]] },
+];
+const NAV_BTN = "min-h-10 shrink-0 rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export default function Reports() {
   const { user } = useAuth();
@@ -30,6 +39,9 @@ export default function Reports() {
   const [consumption, setConsumption] = useState<string | null>(new URLSearchParams(search).get("consumption"));
   const [parties, setParties] = useState<{ customers: any[]; suppliers: any[] }>({ customers: [], suppliers: [] });
   const [accounts, setAccounts] = useState<any[]>([]);
+  const sections = REPORT_SECTIONS.filter(x => fees || x.key !== "school");
+  const [tab, setTab] = useState(() => { const t = new URLSearchParams(search).get("tab"); return t && sections.some(x => x.tabs.some(([k]) => k === t)) ? t : "daybook"; });
+  const section = sections.find(x => x.tabs.some(([k]) => k === tab)) ?? sections[0];
   useEffect(() => {
     if (role !== "admin" && role !== "accountant") return;
     apiJson("/reports/meta").then((m: Meta) => { setMeta(m); setPeriod(initialPeriod(m)); }).catch((e: any) => setErr(e?.error ?? "Could not load the reports"));
@@ -51,28 +63,15 @@ export default function Reports() {
         </div>
         <PeriodPicker meta={meta} value={period} onChange={setPeriod} />
       </div>
-      <Tabs defaultValue={new URLSearchParams(search).get("tab") ?? "daybook"}>
-        <TabsList className="flex-wrap h-auto">
-          <TabsTrigger value="daybook">Day Book</TabsTrigger>
-          <TabsTrigger value="ledger">General Ledger</TabsTrigger>
-          <TabsTrigger value="books">Cash and Bank Books</TabsTrigger>
-          <TabsTrigger value="tb">Trial Balance</TabsTrigger>
-          <TabsTrigger value="pl">Profit and Loss</TabsTrigger>
-          <TabsTrigger value="bs">Balance Sheet</TabsTrigger>
-          <TabsTrigger value="statements">Statements</TabsTrigger>
-          <TabsTrigger value="compare">Compare</TabsTrigger>
-          <TabsTrigger value="tds">TDS payable</TabsTrigger>
-          <TabsTrigger value="tdsr">TDS receivable</TabsTrigger>
-          <TabsTrigger value="taxinv">Tax invoices</TabsTrigger>
-          <TabsTrigger value="vat">VAT return</TabsTrigger>
-          <TabsTrigger value="salesreg">Sales register</TabsTrigger>
-          <TabsTrigger value="purchreg">Purchase register</TabsTrigger>
-          <TabsTrigger value="audit">Audit trail</TabsTrigger>
-          {fees && <TabsTrigger value="advance">Advance course fees</TabsTrigger>}
-          {fees && <TabsTrigger value="feesdue">Course fees due</TabsTrigger>}
-          {fees && <TabsTrigger value="feescollected">Course fees collected</TabsTrigger>}
-          {fees && <TabsTrigger value="batchfees">Fees by batch</TabsTrigger>}
-        </TabsList>
+      <nav aria-label="Report sections" className="-mx-4 px-4 flex gap-2 overflow-x-auto pb-1 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-4 sm:overflow-visible">
+        {sections.map(x => <button key={x.key} aria-current={x === section ? "page" : undefined} onClick={() => setTab(x.tabs[0][0])}
+          className={`${NAV_BTN} min-h-12 border px-4 text-base ${x === section ? "border-primary bg-primary text-primary-foreground shadow-sm" : "bg-card hover:bg-muted"}`}>{x.label}</button>)}
+      </nav>
+      <nav aria-label={`${section.label} reports`} className="flex flex-wrap gap-1 border-b pb-1">
+        {section.tabs.map(([k, label]) => <button key={k} aria-current={k === tab ? "page" : undefined} onClick={() => setTab(k)}
+          className={`${NAV_BTN} ${k === tab ? "bg-muted text-foreground underline decoration-primary decoration-2 underline-offset-8" : "text-muted-foreground hover:text-foreground"}`}>{label}</button>)}
+      </nav>
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsContent value="daybook"><DayBook q={q} meta={meta} parties={parties} accounts={accounts} onEntry={open} /></TabsContent>
         <TabsContent value="ledger"><Ledger q={q} parties={parties} accounts={accounts} onEntry={open} /></TabsContent>
         <TabsContent value="books"><Books q={q} meta={meta} onEntry={open} /></TabsContent>

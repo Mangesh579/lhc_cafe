@@ -16,7 +16,7 @@ export const select = "h-9 max-w-full rounded-md border border-input bg-backgrou
 
 export type Meta = { startDate: string; startDateBs: string; today: string; postedUpTo: string | null; postedUpToBs: string | null; months: { value: string; label: string }[]; fiscalYears: { value: string; label: string }[]; voucherTypes: Record<string, string>; kinds: string[]; books: Record<string, string> };
 export type Period = { kind: "month" | "fy" | "day" | "custom"; month: string; fy: string; day: string; from: string; to: string };
-export const NO_MONTH_YET = "No BS month yet: this report starts with the ledger start date (Chart of Accounts).";
+export const NO_MONTH_YET = "No BS month yet: this report starts with the ledger start date (Accounting).";
 // before the ledger start there is no BS month yet: open on the fiscal year (or today) instead of sending month= empty (a 400 on every tab)
 export const initialPeriod = (m: Meta): Period => ({ kind: m.months[0] ? "month" : m.fiscalYears[0] ? "fy" : "day", month: m.months[0]?.value ?? "", fy: m.fiscalYears[0]?.value ?? "", day: m.today, from: m.months[0] ? m.startDate : m.today, to: m.today });
 export function periodQuery(p: Period) {

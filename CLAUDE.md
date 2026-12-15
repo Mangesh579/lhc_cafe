@@ -65,7 +65,7 @@ General
 
 Receivables (answers of 2026-11-23)
 - Receivables and payables are individual bills. One receipt can settle several invoices, for loyalty customers only.
-- Credit days: 15 by default. Credit limit only warns, never blocks. One default limit amount applies to all customers, with an optional per-customer override. The amount is still to be given by the owner; until it is set there is no limit warning.
+- Credit days: 15 by default. Credit limit only warns, never blocks, and counts café credit invoices only, never course fees (owner, 2026-12-15). One default limit amount applies to all customers, with an optional per-customer override. The amount is still to be given by the owner; until it is set there is no limit warning.
 - Credit notes and debit notes are item-wise (customer and vendor). A credit note reduces the customer's balance; a debit note reduces what we owe the supplier.
 - Refunds: avoid them; refund only when necessary (guest satisfaction), and always record a void with a reason.
 - Card and QR refunds (G1, owner 2026-12-07; migration 049, lib/cardRefund.ts): cancelling or crediting a card or QR bill asks how the money went back. On the machine (or QR): it stays on the machine's receivable and nets that machine's settlement of the refund day ("refunds to net"), so the fee is worked out on what the bank pays; allowed only while today's takings on that machine cover it (a same-day cancel always), Claude's rule to confirm. By bank transfer (Nabil or HBL): posts from the bank; the machine still pays the bill in full. A credit posts 4900 and its VAT share like D1. The drawer is never touched; refunds are never voided.
@@ -236,6 +236,7 @@ Step 5 decisions (owner, 2026-11-28, docs/specs/step5-vat-tds.md section 11; VAT
   - the payroll posts on the BS month's last day (journal PY), which cannot post before the payroll is approved or marked "no payroll";
   - salary payments use journal PP and advances AD;
   - fines go to 4200 (the accountant to confirm).
+  - a mistyped salary row no approved payroll used is corrected by the admin with a reason (audited, drafts refresh); a row an approved payroll used is replaced from a later date and the difference paid as arrears (owner, 2026-12-15).
 - **Room stays (owner, 2026-11-29):** a guest name typed wrong at check-in is corrected on the open stay. Only a hotel guest is renamed this way (a member is changed on the Loyalty page), never once a tax invoice is in that name, and the stay history records it. Stays-fix (2026-11-30): a guest record shared with another stay (same phone) is never renamed; this stay moves to a new hotel guest with the new name (the phone, email and points stay on the original), refused once this room has paid extras or a printed bill (use Wrong customer). Check-in asks before putting a phone already on an open room on a second room.
 - **Menu items and removals (owner, 2026-11-30, migration 031, approved as recommended):**
   - an item never sold is deleted for real (admin, supervisor); a sold item is retired instead, admin only, with a required replacement item (a link for reports, no price or recipe copied) and a reason. It leaves the POS, QR menu, Menu page and menu warnings; old bills, the Order Log, reports, costs and the ledger keep it. Not while it is on an unpaid order. The admin can bring it back.

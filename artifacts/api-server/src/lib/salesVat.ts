@@ -21,7 +21,7 @@ export class SaleVatError extends Error { constructor(message: string) { super(m
 export async function saleVatOn(day: string, ex: any = db): Promise<{ active: false } | { active: true; rate: number }> {
   if (!(await vatActiveOn(day, ex))) return { active: false };
   const rate = await vatRateOn(day, ex);
-  if (rate == null) throw new SaleVatError("No VAT rate is in force today. Ask the accountant to set it (Chart of Accounts > Taxes).");
+  if (rate == null) throw new SaleVatError("No VAT rate is in force today. Ask the accountant to set it (Accounting > Taxes).");
   return { active: true, rate };
 }
 

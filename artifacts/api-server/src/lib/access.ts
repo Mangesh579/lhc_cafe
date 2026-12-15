@@ -56,7 +56,7 @@ export const AREAS: AreaDef[] = [
   { key: "receivables", label: "Receivables and receipts", group: "Money", levels: ["view", "edit"], view: [AC, S, HB], edit: [AC, S, HB] },
   { key: "credit_control", label: "Receivables: PAN, terms and settings", group: "Money", levels: ["edit"], view: [], edit: [AC] },
   { key: "settlements", label: "Settlements", group: "Money", levels: ["view", "edit"], view: [AC, S], edit: [AC] },
-  { key: "accounts", label: "Chart of Accounts, journals, posting", group: "Money", levels: ["view", "edit"], view: [AC], edit: [AC] },
+  { key: "accounts", label: "Accounting: accounts, journals, posting", group: "Money", levels: ["view", "edit"], view: [AC], edit: [AC] },
   { key: "reports", label: "Reports", group: "Money", levels: ["view"], view: [AC], edit: [] },
   { key: "taxes", label: "VAT and TDS payments", group: "Money", levels: ["view", "edit"], view: [AC], edit: [AC] },
 ];
@@ -224,7 +224,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /payroll/reports/salary-tds": "fixed", "GET /payroll/reports/ssf": "fixed", "GET /payroll/rules": "fixed", "GET /payroll/runs": "fixed", "PATCH /payroll/payslips/:id": "fixed",
   "PATCH /payroll/rules/:code": "fixed", "POST /payroll/advances": "fixed", "POST /payroll/payments": "fixed", "POST /payroll/rules/:code/confirm": "fixed", "POST /payroll/runs": "fixed",
   "POST /payroll/runs/:id/refresh": "fixed", "POST /payroll/slabs": "fixed", "POST /payroll/slabs/:id/confirm": "fixed", "PATCH /payroll/employees/:id": "fixed", "POST /payroll/advances/:id/void": "fixed",
-  "POST /payroll/employees": "fixed", "POST /payroll/employees/:id/structures": "fixed", "POST /payroll/no-payroll": "fixed", "POST /payroll/payments/:id/void": "fixed",
+  "POST /payroll/employees": "fixed", "POST /payroll/employees/:id/structures": "fixed", "PATCH /payroll/structures/:id": "fixed", "POST /payroll/no-payroll": "fixed", "POST /payroll/payments/:id/void": "fixed",
   "POST /payroll/runs/:id/approve": "fixed", "POST /payroll/runs/:id/reopen": "fixed",
 };
 // the gl and reports routes: all the accountant's area, except the fixed ones below (listed by pattern to keep the map short)

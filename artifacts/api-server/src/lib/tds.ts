@@ -44,8 +44,8 @@ export { TdsError };
 
 async function checkedType(code: string, ex: any) {
   const t = await typeRow(code, ex);
-  if (!t) throw new TdsError(400, "Choose a TDS type from the list (Chart of Accounts > Taxes).");
-  if (!t.active) throw new TdsError(400, `The TDS type "${t.label}" is not in use. Ask the accountant to switch it on in Chart of Accounts > Taxes.`);
+  if (!t) throw new TdsError(400, "Choose a TDS type from the list (Accounting > Taxes).");
+  if (!t.active) throw new TdsError(400, `The TDS type "${t.label}" is not in use. Ask the accountant to switch it on in Accounting > Taxes.`);
   return t;
 }
 

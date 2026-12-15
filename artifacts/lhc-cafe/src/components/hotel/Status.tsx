@@ -23,6 +23,17 @@ export function stayStatus(r: { status: string; arrival?: string; departure?: st
   return (["checked_out", "cancelled", "no_show"].includes(r.status) ? r.status : "booked") as StatusKey;
 }
 
+// U8 (QA polish): School and Payroll statuses in the same look, their own words on the nearest colour
+const WORK: Record<string, [StatusKey, string]> = {
+  planned: ["booked", "Planned"], running: ["in_house", "Running"], finished: ["checked_out", "Finished"], cancelled: ["cancelled", "Cancelled"],
+  admitted: ["in_house", "Admitted"], completed: ["checked_out", "Completed"], withdrawn: ["no_show", "Withdrawn"],
+  draft: ["part_paid", "Draft"], approved: ["paid", "Approved"], no_payroll: ["checked_out", "No payroll"], active: ["in_house", "Active"], left: ["checked_out", "Left"],
+};
+export function WorkStatus({ status }: { status: string }) {
+  const m = WORK[status];
+  return <StatusPill s={m ? m[0] : "checked_out"} label={m ? m[1] : status} />;
+}
+
 export function StatusPill({ s, label }: { s: StatusKey; label?: string }) {
   const l = STATUS_LOOK[s];
   return <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap ${l.pill}`}>{label ?? l.label}</span>;

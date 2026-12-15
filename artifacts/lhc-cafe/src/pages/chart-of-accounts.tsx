@@ -1,7 +1,7 @@
 // Step 3a (docs/specs/step3-ledger.md): chart of accounts, expense-category map, journals, trial balance, opening balances.
 // Admin and accountant only. The ledger start date is shown at the top of every tab.
 import { useAccess } from "@/lib/access";
-import { dayCount } from "@/lib/bsDate";
+import { dayCount, bsAd } from "@/lib/bsDate";
 import { useState, useEffect, useCallback } from "react";
 import { Link } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
@@ -56,7 +56,7 @@ export default function ChartOfAccounts() {
     <div className="p-4 md:p-6 max-w-6xl mx-auto space-y-4">
       <div className="flex items-start justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-2xl md:text-3xl font-serif font-bold">Chart of Accounts</h1>
+          <h1 className="text-2xl md:text-3xl font-serif font-bold">Accounting</h1>
           <p className="text-sm text-muted-foreground">The accounts, the daily posting of every bill, receipt and payment, the month close and the taxes.</p>
         </div>
         <SettingsCard settings={settings} isAdmin={isAdmin} onSaved={load} />
@@ -87,7 +87,7 @@ export default function ChartOfAccounts() {
         <TabsContent value="post"><PostDayTab /></TabsContent>
         <TabsContent value="month"><MonthCloseTab /></TabsContent>
         <TabsContent value="categories"><MenuCategoriesTab /></TabsContent>
-        <TabsContent value="taxes"><TaxesTab /></TabsContent>
+        <TabsContent value="taxes"><VatSwitch settings={settings} isAdmin={isAdmin} onSaved={load} /><TaxesTab /></TabsContent>
         <TabsContent value="taxpay"><TaxPaymentsTab /></TabsContent>
         <TabsContent value="accounts"><AccountsTab accounts={accounts} onChanged={load} /></TabsContent>
         <TabsContent value="map"><MapTab map={map} postable={postable} onChanged={load} /></TabsContent>
@@ -104,23 +104,9 @@ function SettingsCard({ settings, isAdmin, onSaved }: { settings: any; isAdmin: 
   const [edit, setEdit] = useState(false);
   const [start, setStart] = useState(settings.startDate);
   const [lock, setLock] = useState(String(settings.lockAfterDays));
-  const [vatDate, setVatDate] = useState(settings.vatStartDate ?? "");
-  const [vatNo, setVatNo] = useState(settings.vatNumber ?? "");
-  const [abbr, setAbbr] = useState(String(Number(settings.abbreviatedInvoiceLimit ?? 10000))); // IRD (migration 033)
-  // 5e: switching VAT on (admin, every check passing, the warning words typed) or off
-  const [vatWords, setVatWords] = useState("");
-  const switchVat = async (on: boolean) => {
-    try {
-      await apiJson("/gl/settings", "PATCH", { vatEnabled: on, confirmText: vatWords });
-      toast({ title: on ? "VAT is on" : "VAT is off", description: on ? `From ${settings.vatStartDate}, every bill carries VAT and is a tax invoice.` : "Bills paid from now carry no VAT; everything already paid keeps its VAT." });
-      setVatWords(""); onSaved();
-    } catch (e: any) { toast({ title: on ? "VAT not switched on" : "VAT not switched off", description: e?.error, variant: "destructive" }); }
-  };
   const save = async () => {
     try {
-      const vat = isAdmin ? { ...(vatDate !== (settings.vatStartDate ?? "") ? { vatStartDate: vatDate || null } : {}), ...(vatNo !== (settings.vatNumber ?? "") ? { vatNumber: vatNo } : {}),
-        ...(Number(abbr) !== Number(settings.abbreviatedInvoiceLimit ?? 10000) ? { abbreviatedInvoiceLimit: abbr } : {}) } : {};
-      await apiJson("/gl/settings", "PATCH", { lockAfterDays: Number(lock), ...(isAdmin && start !== settings.startDate ? { startDate: start } : {}), ...vat });
+      await apiJson("/gl/settings", "PATCH", { lockAfterDays: Number(lock), ...(isAdmin && start !== settings.startDate ? { startDate: start } : {}) });
       toast({ title: "Ledger settings saved" }); setEdit(false); onSaved();
     } catch (e: any) { toast({ title: "Not saved", description: e?.error, variant: "destructive" }); }
   };
@@ -129,9 +115,57 @@ function SettingsCard({ settings, isAdmin, onSaved }: { settings: any; isAdmin: 
       <p className="text-xs uppercase tracking-wider text-muted-foreground">Ledger start date</p>
       <p className="text-lg font-bold">{settings.startDateBs} <span className="text-sm font-normal text-muted-foreground">({settings.startDate})</span></p>
       <p className="text-xs text-muted-foreground">Nothing before it is posted. A posted day locks after {dayCount(settings.lockAfterDays)}. Today: {settings.todayBs}.</p>
+      <p className="text-xs">VAT: {settings.vatEnabled ? <strong className="text-green-700">on</strong> : <strong>off</strong>} · its switch, dates and rates are in the Taxes tab</p>
+      {!edit ? <button type="button" className="text-xs underline text-primary" onClick={() => setEdit(true)}>Change</button> : (
+        <div className="space-y-2 pt-1">
+          {isAdmin && <div className="space-y-1"><Label className="text-xs">Start date (AD)</Label><Input type="date" value={start} disabled={settings.entries > 0} onChange={e => setStart(e.target.value)} className="h-8" />
+            {settings.entries > 0 && <p className="text-xs text-muted-foreground">Fixed: entries are already posted.</p>}</div>}
+          <div className="space-y-1"><Label className="text-xs">Lock a posted day after</Label>
+            <select className={SELECT} value={lock} onChange={e => setLock(e.target.value)}><option value="3">3 days</option><option value="2">2 days</option></select></div>
+          <div className="flex gap-2"><Button size="sm" onClick={save}>Save</Button><Button size="sm" variant="outline" onClick={() => setEdit(false)}>Cancel</Button></div>
+        </div>
+      )}
+    </CardContent></Card>
+  );
+}
+
+// U5 (QA polish): the VAT switch lives in the Taxes tab, beside the rates it uses
+function VatSwitch({ settings, isAdmin, onSaved }: { settings: any; isAdmin: boolean; onSaved: () => void }) {
+  const { toast } = useToast();
+  // 5e: switching VAT on (admin, every check passing, the warning words typed) or off
+  const [vatWords, setVatWords] = useState("");
+  const [edit, setEdit] = useState(false);
+  const [vatDate, setVatDate] = useState(settings.vatStartDate ?? "");
+  const [vatNo, setVatNo] = useState(settings.vatNumber ?? "");
+  const [abbr, setAbbr] = useState(String(Number(settings.abbreviatedInvoiceLimit ?? 10000))); // IRD (migration 033)
+  const save = async () => {
+    try {
+      await apiJson("/gl/settings", "PATCH", { ...(vatDate !== (settings.vatStartDate ?? "") ? { vatStartDate: vatDate || null } : {}), ...(vatNo !== (settings.vatNumber ?? "") ? { vatNumber: vatNo } : {}),
+        ...(Number(abbr) !== Number(settings.abbreviatedInvoiceLimit ?? 10000) ? { abbreviatedInvoiceLimit: abbr } : {}) });
+      toast({ title: "VAT settings saved" }); setEdit(false); onSaved();
+    } catch (e: any) { toast({ title: "Not saved", description: e?.error, variant: "destructive" }); }
+  };
+  const switchVat = async (on: boolean) => {
+    try {
+      await apiJson("/gl/settings", "PATCH", { vatEnabled: on, confirmText: vatWords });
+      toast({ title: on ? "VAT is on" : "VAT is off", description: on ? `From ${settings.vatStartDate}, every bill carries VAT and is a tax invoice.` : "Bills paid from now carry no VAT; everything already paid keeps its VAT." });
+      setVatWords(""); onSaved();
+    } catch (e: any) { toast({ title: on ? "VAT not switched on" : "VAT not switched off", description: e?.error, variant: "destructive" }); }
+  };
+  return (
+    <Card className="mt-3"><CardContent className="p-3 text-sm space-y-1">
+      <p className="text-xs uppercase tracking-wider text-muted-foreground">VAT</p>
       <p className="text-xs">VAT: {settings.vatEnabled ? <strong className="text-green-700">on</strong> : <strong>off (VAT bills are refused until LHC is VAT registered)</strong>}
-        {settings.vatStartDate && <span className="text-muted-foreground"> · registered from {settings.vatStartDate}</span>}{settings.vatNumber && <span className="text-muted-foreground"> · VAT no. {settings.vatNumber}</span>}
-        <span className="block text-muted-foreground">Rates: Taxes tab. Abbreviated tax invoice (no buyer named) up to Rs {Number(settings.abbreviatedInvoiceLimit ?? 10000).toLocaleString("en-IN")}; above it, or with a buyer named, a full tax invoice.</span></p>
+        {settings.vatStartDate && <span className="text-muted-foreground"> · registered from {bsAd(settings.vatStartDate)}</span>}{settings.vatNumber && <span className="text-muted-foreground"> · VAT no. {settings.vatNumber}</span>}
+        <span className="block text-muted-foreground">Abbreviated tax invoice (no buyer named) up to Rs {Number(settings.abbreviatedInvoiceLimit ?? 10000).toLocaleString("en-IN")}; above it, or with a buyer named, a full tax invoice.</span></p>
+      {isAdmin && (!edit ? <button type="button" className="text-xs underline text-primary" onClick={() => setEdit(true)}>Change the VAT date, number or invoice limit</button> : (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-md border p-2">
+          <div className="space-y-1"><Label htmlFor="vat-from" className="text-xs">VAT registered from</Label><Input id="vat-from" type="date" className="h-8" value={vatDate} min={settings.today} disabled={settings.vatEnabled} onChange={e => setVatDate(e.target.value)} />
+            {settings.vatEnabled && <p className="text-xs text-muted-foreground">Fixed while VAT is on.</p>}</div>
+          <div className="space-y-1"><Label htmlFor="vat-no" className="text-xs">VAT number (the PAN)</Label><Input id="vat-no" className="h-8" value={vatNo} placeholder="194139113" onChange={e => setVatNo(e.target.value)} /></div>
+          <div className="space-y-1"><Label htmlFor="abbr-limit" className="text-xs">Abbreviated tax invoice up to (Rs, VAT included)</Label><Input id="abbr-limit" className="h-8" inputMode="decimal" value={abbr} onChange={e => setAbbr(e.target.value)} /></div>
+          <div className="flex gap-2 sm:col-span-3"><Button size="sm" onClick={save}>Save</Button><Button size="sm" variant="outline" onClick={() => setEdit(false)}>Cancel</Button></div>
+        </div>))}
       {isAdmin && <div className="rounded-md border p-2 space-y-1 text-xs">
         {!settings.vatEnabled ? <>
           <p className="font-semibold">Switch VAT on</p>
@@ -145,22 +179,9 @@ function SettingsCard({ settings, isAdmin, onSaved }: { settings: any; isAdmin: 
           <p className="text-muted-foreground">Only bills paid after it carry no VAT; every bill already paid keeps its VAT and tax invoice number.</p>
           <div className="flex flex-wrap items-center gap-2"><Input className="h-8 w-48" placeholder={settings.vatOffWords} value={vatWords} onChange={e => setVatWords(e.target.value)} />
             <Button size="sm" variant="outline" className="h-8" disabled={vatWords.trim() !== settings.vatOffWords} onClick={() => switchVat(false)}>Switch VAT off</Button></div>
+          <p className="text-muted-foreground">Type {settings.vatOffWords} to confirm.</p>
         </>}
       </div>}
-      {!edit ? <button type="button" className="text-xs underline text-primary" onClick={() => setEdit(true)}>Change</button> : (
-        <div className="space-y-2 pt-1">
-          {isAdmin && <div className="space-y-1"><Label className="text-xs">Start date (AD)</Label><Input type="date" value={start} disabled={settings.entries > 0} onChange={e => setStart(e.target.value)} className="h-8" />
-            {settings.entries > 0 && <p className="text-xs text-muted-foreground">Fixed: entries are already posted.</p>}</div>}
-          {isAdmin && <div className="grid grid-cols-2 gap-2">
-            <div className="space-y-1"><Label className="text-xs">VAT registered from</Label><Input type="date" className="h-8" value={vatDate} min={settings.today} onChange={e => setVatDate(e.target.value)} /></div>
-            <div className="space-y-1"><Label className="text-xs">VAT number (the PAN)</Label><Input className="h-8" value={vatNo} placeholder="194139113" onChange={e => setVatNo(e.target.value)} /></div>
-            <div className="space-y-1 col-span-2"><Label htmlFor="abbr-limit" className="text-xs">Abbreviated tax invoice up to (Rs, VAT included)</Label><Input id="abbr-limit" className="h-8" inputMode="decimal" value={abbr} onChange={e => setAbbr(e.target.value)} /></div>
-          </div>}
-          <div className="space-y-1"><Label className="text-xs">Lock a posted day after</Label>
-            <select className={SELECT} value={lock} onChange={e => setLock(e.target.value)}><option value="3">3 days</option><option value="2">2 days</option></select></div>
-          <div className="flex gap-2"><Button size="sm" onClick={save}>Save</Button><Button size="sm" variant="outline" onClick={() => setEdit(false)}>Cancel</Button></div>
-        </div>
-      )}
     </CardContent></Card>
   );
 }

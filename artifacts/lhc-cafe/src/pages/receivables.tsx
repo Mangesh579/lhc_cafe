@@ -24,7 +24,7 @@ const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-
 const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-type Customer = { customerId: number; name: string; phone: string | null; kind?: string; creditLimit: number | null; creditDays: number; ownCreditLimit: number | null; ownCreditDays: number | null; invoiced: number; received: number; balance: number; outstanding: number; unallocated: number; openInvoices: number; overdue: number; oldestDue: string | null };
+type Customer = { customerId: number; name: string; phone: string | null; kind?: string; creditLimit: number | null; creditDays: number; ownCreditLimit: number | null; ownCreditDays: number | null; invoiced: number; received: number; balance: number; outstanding: number; cafeOutstanding?: number; unallocated: number; openInvoices: number; overdue: number; oldestDue: string | null };
 
 function printVoucher(r: any) {
   const rows = (r.allocations ?? []).map((a: any) => `<div style="display:flex;justify-content:space-between;"><span>${esc(a.invoiceNumber ?? `Order #${a.orderId}`)}</span><span>Rs. ${Number(a.amount).toFixed(2)}</span></div>`).join("");
@@ -164,6 +164,20 @@ export default function Receivables() {
     loadInvoices(r.customerId);
     setRvOpen(true);
   };
+
+  // U7 (QA polish): School's "Record payment" opens here as ?receipt=<customer>&fee=<fee invoice>: the receipt with that invoice chosen
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search), cid = Number(q.get("receipt")), fee = Number(q.get("fee"));
+    if (!canWrite || !(cid > 0)) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    (async () => {
+      try {
+        const d = await apiJson(`/receivables/customers/${cid}`), cust = { id: cid, name: d.customer.name };
+        const inv = fee > 0 ? (await apiJson(`/receivables/open-invoices?customerId=${cid}`)).find((i: any) => i.feeInvoiceId === fee) : null;
+        if (inv) receiveFor(cust, inv); else openNewReceipt(cust);
+      } catch (e: any) { fail(e, "Could not open the receipt"); }
+    })();
+  }, [canWrite]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const amountNum = round2(parseFloat(rvAmount) || 0);
   const tdsOk = canAdmin && !rvTarget && (rvMode === "cash" || rvMode === "bank");
@@ -472,7 +486,7 @@ export default function Receivables() {
                   {loading && <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">Loading…</td></tr>}
                   {!loading && shown.length === 0 && <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">No credit customers yet. Choose Credit in the Pay dialog to start one.</td></tr>}
                   {shown.map(c => {
-                    const over = c.creditLimit != null && c.balance > c.creditLimit;
+                    const over = c.creditLimit != null && (c.cafeOutstanding ?? c.balance) > c.creditLimit; // QA polish: course fees are not on the café limit
                     return (
                       <tr key={c.customerId} className="cursor-pointer hover:bg-muted/20" onClick={() => openDetail(c.customerId)}>
                         <td className="px-3 py-2">{c.name} {(c.kind) === "hotel_guest" && <span className="ml-1 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-800">hotel guest</span>} <span className="text-xs text-muted-foreground">{c.phone}</span></td>
@@ -528,7 +542,7 @@ export default function Receivables() {
       )}
 
       <Dialog open={rvOpen} onOpenChange={setRvOpen}>
-        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto [&>*]:min-w-0">
           <DialogHeader><DialogTitle>{rvTarget ? `Allocate the rest of ${rvTarget.voucherNo}` : "New receipt voucher"}</DialogTitle></DialogHeader>
           <div className="space-y-3 py-1">
             {!rvCustomer ? (
@@ -553,7 +567,7 @@ export default function Receivables() {
             )}
 
             {!rvTarget && (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2 [&>*]:min-w-0">
                 <div className="space-y-1"><Label>Date</Label><Input type="date" value={rvDate} max={nepalToday()} onChange={e => setRvDate(e.target.value)} /></div>
                 <div className="space-y-1"><Label>Received by</Label>
                   <select className={SELECT} value={rvMode} onChange={e => setRvMode(e.target.value)}>{RECEIPT_MODES.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}</select>

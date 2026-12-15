@@ -617,7 +617,7 @@ router.patch("/orders/:id/payment", authenticate, async (req, res): Promise<void
     const [cust] = await db.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, customerId!));
     if (!cust) { res.status(400).json({ error: "Credit needs a customer from the loyalty list." }); return; }
     const [bal] = await customerBalances(cust.id); // creditLimit there is the customer's own limit, or the default for everyone
-    creditWarning = creditLimitWarning(bal?.creditLimit ?? null, bal?.balance ?? 0, creditPart);
+    creditWarning = creditLimitWarning(bal?.creditLimit ?? null, bal?.cafeOutstanding ?? 0, creditPart); // course fees are not on the café limit
   }
 
   const paidAt = new Date();
