@@ -4111,3 +4111,11 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - scripts/server/backups.sh: the failure email's subject is "SulimhaDesk backup FAILED (...)" (was "Cafe Nexus backup FAILED"). The server copy changes only when the owner copies the script again.
 - scripts/ird/build_pack.py: Part 0 and Part 1 carry the release reference (tag release-2083-09, commit 1ac26c2; later builds show a newer commit; changes are in this changelog, and changes to billing, numbering, the audit trail or backups will be notified to IRD). The pack was rebuilt (42 pages); screenshots not retaken. No migration.
 - Tag release-2083-09 (1ac26c2) pushed.
+
+## 2026-12-15 (cz): IRD procedure audit (documents only), branch ird-procedure-audit
+- New docs/ird/procedure-compliance.md: SulimhaDesk checked against IRD's Electronic Billing Procedure 2074 (4th amendment), clause by clause (sections 4 ka, kha, nga; 5; 6 ka to tha; 7; 8; 9; Schedules 1 to 8), status for the hotel and Sulimha's books with a café column. Counts: 4 HAVE, 20 PARTLY, 15 GAP, 6 N/A (the café adds 2 GAP rows: 6 kha, 6 ta).
+- Facts from the local test copy (read-only queries): archive_mode off, wal_level replica, archive_command disabled; entry time, user and flag columns on all 146 tables (51 have all three, 24 none); the triggers; 27 SD-TI- and 8 SD- invoices from 5 to 15 Dec, 20 of 35 printed.
+- Main findings: no CBMS link, though section 4 nga makes it a condition of permission for a cloud-based system; SD-TI- tax invoices issued before permission (4 ka); the pack's paper-bill fallback needs the office's prior approval (8 kha); Part 0 merges two filings (Schedule 1 to the DG, Schedule 3 to Sulimha's office); no Schedule 5 master bill view; invoice and sales book field gaps against Schedule 6; no IRD access to the server and no location notice (7 ka); Drive backup copies outside Nepal; no backup or Help from the app; no Schedule 8 sending.
+- Includes a CBMS outbox design (no code), the build order B1 to B8, the owner's WAL archive commands (not run) and the owner's paper list.
+- No application code changed, no migration, no tests run (documents only). docs/ird/README.md lists the new file.
+- Open questions for the owner: who the Schedule 1 producer is; billing until permission; the paper fallback; the Drive copies; export sales; whether 6 ta / Schedule 8 applies.

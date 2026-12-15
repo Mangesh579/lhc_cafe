@@ -10,6 +10,7 @@ Material for **SulimhaDesk_IRD_Submission_Pack.docx** (kept beside the old Cafe_
 
 | File | What |
 |---|---|
+| [procedure-compliance.md](procedure-compliance.md) | The software checked clause by clause against IRD's Electronic Billing Procedure 2074 (4th amendment): 45 rows, the ten worst gaps, the CBMS design, the build order, the owner's server commands and paper list |
 | [claims-audit.md](claims-audit.md) | Every claim of the old pack checked against the code: proof, verdict, the wording used now, and the fixes held for the owner |
 | [owner-fill-in.md](owner-fill-in.md) | Every bracket in the pack and how to fill it (server commands for 2.5) |
 | [configuration.md](configuration.md) | Part 2.6: env variable names, where each part runs, build and deploy, the health check |
