@@ -1,6 +1,7 @@
 // Step 10 H2a (docs/specs/step10-hotel.md v3, section 6.3): Sulimha's folio, charges, deposits and payments, refunds and kept
 // deposits, invoices, credit notes by line, A4 prints with the reprint log, the guest statement and the charge list.
 // No ledger row is written (H2b). LHC's drawer, invoices and VAT are never touched.
+import { txAs } from "../lib/actor";
 import { Router } from "express";
 import type { Response } from "express";
 import { db, hotelChargeItemsTable, hotelFolioLinesTable, hotelPaymentsTable, hotelInvoicesTable, hotelCreditNotesTable, hotelCreditNoteLinesTable, hotelInvoiceLinesTable,
@@ -69,7 +70,7 @@ router.post("/hotel/reservations/:id/folio-lines", authenticate, async (req: Aut
   const b = req.body ?? {}, kind = b.kind === "discount" ? "discount" : "charge";
   if (kind === "discount" && !can(req, res, ADJUST, "Only a supervisor, the accountant or the admin can give a discount.")) return;
   let lateAudit: Parameters<typeof audit>[0] | null = null; // written after the commit (audit_log is outside the transaction)
-  await run(res, async () => { const out = await db.transaction(async (tx) => {
+  await run(res, async () => { const out = await txAs(async (tx) => {
     const r = await lockRes(tx, idOf(req.params.id));
     if (!["confirmed", "checked_in", "checked_out"].includes(r.status)) throw new HotelError(400, "Charges go on a confirmed, in-house or checked-out booking.");
     let description = clean(b.description, 120), unit = b.unitAmount === undefined || b.unitAmount === "" ? NaN : money(b.unitAmount), includesVat = b.includesVat === true, itemId: number | null = null;
@@ -103,7 +104,7 @@ router.post("/hotel/reservations/:id/folio-lines", authenticate, async (req: Aut
 router.post("/hotel/folio-lines/:id/reverse", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, ADJUST, "Only a supervisor, the accountant or the admin can reverse a charge.")) return;
   const reason = clean(req.body?.reason, 300);
-  await run(res, async () => db.transaction(async (tx) => {
+  await run(res, async () => txAs(async (tx) => {
     if (!reason) throw new HotelError(400, "Give the reason for the reversal.");
     const [line] = await tx.select().from(hotelFolioLinesTable).where(eq(hotelFolioLinesTable.id, idOf(req.params.id)));
     if (!line) throw new HotelError(404, "Charge not found.");
@@ -125,7 +126,7 @@ router.post("/hotel/folio-lines/:id/reverse", authenticate, async (req: AuthRequ
 // A deposit or a payment. OTA collect / agency credit: the platform's share, owed by that channel (no receipt number).
 router.post("/hotel/reservations/:id/payments", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const b = req.body ?? {};
-  await run(res, async () => db.transaction(async (tx) => {
+  await run(res, async () => txAs(async (tx) => {
     const r = await lockRes(tx, idOf(req.params.id));
     const kind = b.kind === "deposit" ? "deposit" : "payment";
     if (!["confirmed", "checked_in", "checked_out"].includes(r.status)) throw new HotelError(400, "Payments go on a confirmed, in-house or checked-out booking.");
@@ -161,13 +162,13 @@ router.post("/hotel/reservations/:id/payments", authenticate, async (req: AuthRe
 // Owner, 2026-12-08: the balance due at check-out recorded as owed by a company, agency or other payer (the admin)
 router.post("/hotel/reservations/:id/owed-by", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, ["admin"], "Only the admin can record who owes the balance.")) return;
-  await run(res, async () => db.transaction(async (tx) => recordOwedBy(tx, idOf(req.params.id), req.body ?? {}, userOf(req), today())), 201);
+  await run(res, async () => txAs(async (tx) => recordOwedBy(tx, idOf(req.params.id), req.body ?? {}, userOf(req), today())), 201);
 });
 
 // ── money out: a refund (any booking with money left over), or a deposit kept on a cancelled booking or a no-show ──
 async function outflow(req: AuthRequest, res: Response, kind: "refund" | "forfeit") {
   const b = req.body ?? {}, reason = clean(b.reason, 300);
-  await run(res, async () => db.transaction(async (tx) => {
+  await run(res, async () => txAs(async (tx) => {
     const r = await lockRes(tx, idOf(req.params.id));
     if (!reason) throw new HotelError(400, kind === "refund" ? "Give the reason for the refund." : "Give the reason for keeping the deposit.");
     if (kind === "forfeit" && !["cancelled", "no_show"].includes(r.status)) throw new HotelError(400, "A deposit is kept only on a cancelled booking or a no-show.");
@@ -198,7 +199,7 @@ router.post("/hotel/reservations/:id/forfeit", authenticate, async (req: AuthReq
 router.post("/hotel/payments/:id/void", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, ["admin"], "Only the admin can void a payment.")) return;
   const reason = clean(req.body?.reason, 300);
-  await run(res, async () => { const done = await db.transaction(async (tx) => {
+  await run(res, async () => { const done = await txAs(async (tx) => {
     if (!reason) throw new HotelError(400, "Give the reason for voiding it.");
     const [p] = await tx.select().from(hotelPaymentsTable).where(eq(hotelPaymentsTable.id, idOf(req.params.id))).for("update");
     if (!p) throw new HotelError(404, "Payment not found.");
@@ -247,7 +248,7 @@ export async function invoicePay(tx: any, inv: any): Promise<InvoicePay> {
 router.post("/hotel/reservations/:id/invoice", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => {
     await prefetchInvoiceRate(db, idOf(req.params.id), today()); // any network call before the row lock (fix pack 2026-12-03)
-    const id = await db.transaction(async (tx) => {
+    const id = await txAs(async (tx) => {
       const invId = await issueInvoice(tx, idOf(req.params.id), req.body ?? {}, userOf(req), today());
       const [inv] = await tx.select().from(hotelInvoicesTable).where(eq(hotelInvoicesTable.id, invId));
       await resEvent(tx, inv.reservationId!, "invoiced", { invoiceNo: inv.invoiceNo, total: Number(inv.total) }, userOf(req));
@@ -264,7 +265,7 @@ router.get("/hotel/invoices/:id", authenticate, async (req: AuthRequest, res: Re
 
 router.post("/hotel/invoices/:id/credit-notes", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, CREDIT, "Only the accountant or the admin can issue a credit note.")) return;
-  await run(res, async () => db.transaction(async (tx) => {
+  await run(res, async () => txAs(async (tx) => {
     const note = await createCreditNote(tx, idOf(req.params.id), req.body ?? {}, userOf(req), today());
     const [inv] = await tx.select().from(hotelInvoicesTable).where(eq(hotelInvoicesTable.id, note.invoiceId));
     if (inv.reservationId == null) { // a counter sale: the credit is refunded at once (G1's rules for Sulimha's machines)
@@ -283,7 +284,7 @@ router.post("/hotel/invoices/:id/credit-notes", authenticate, async (req: AuthRe
 router.post("/hotel/invoices/:id/print", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await sendPdf(res, async () => {
     const id = idOf(req.params.id);
-    return db.transaction(async (tx) => {
+    return txAs(async (tx) => {
       const [inv] = await tx.select({ id: hotelInvoicesTable.id }).from(hotelInvoicesTable).where(eq(hotelInvoicesTable.id, id)).for("update");
       if (!inv) throw new HotelError(404, "Invoice not found.");
       const copyNo = await logPrint(tx, "invoice", id, roleOf(req), userOf(req), clean(req.body?.reason, 300));
@@ -296,7 +297,7 @@ router.post("/hotel/invoices/:id/print", authenticate, async (req: AuthRequest, 
 router.post("/hotel/credit-notes/:id/print", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await sendPdf(res, async () => {
     const id = idOf(req.params.id);
-    return db.transaction(async (tx) => {
+    return txAs(async (tx) => {
       const [n] = await tx.select({ id: hotelCreditNotesTable.id }).from(hotelCreditNotesTable).where(eq(hotelCreditNotesTable.id, id)).for("update");
       if (!n) throw new HotelError(404, "Credit note not found.");
       const copyNo = await logPrint(tx, "credit_note", id, roleOf(req), userOf(req), clean(req.body?.reason, 300));
@@ -313,7 +314,7 @@ router.post("/hotel/credit-notes/:id/print", authenticate, async (req: AuthReque
 router.post("/hotel/payments/:id/print", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await sendPdf(res, async () => {
     const id = idOf(req.params.id);
-    return db.transaction(async (tx) => {
+    return txAs(async (tx) => {
       const [p] = await tx.select().from(hotelPaymentsTable).where(eq(hotelPaymentsTable.id, id)).for("update");
       if (!p) throw new HotelError(404, "Payment not found.");
       if (!p.receiptNo || p.reservationId == null) throw new HotelError(400, "Only a deposit or a payment received by Sulimha has a receipt (a counter sale's invoice is its receipt).");
@@ -328,7 +329,7 @@ router.post("/hotel/payments/:id/print", authenticate, async (req: AuthRequest, 
 router.post("/hotel/reservations/:id/statement", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await sendPdf(res, async () => {
     const id = idOf(req.params.id);
-    return db.transaction(async (tx) => {
+    return txAs(async (tx) => {
       await lockRes(tx, id);
       await logPrint(tx, "statement", id, roleOf(req), userOf(req), null);
       const f = await folioOf(tx, id, { today: today() });
@@ -356,7 +357,7 @@ router.get("/hotel/counter-sales/:id", authenticate, async (req: AuthRequest, re
 router.post("/hotel/counter-sales", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, ["admin", "reception"], "Only reception (or the admin) records a counter sale.")) return;
   await run(res, async () => {
-    const id = await db.transaction(async (tx) => issueCounterSale(tx, req.body ?? {}, userOf(req), today()));
+    const id = await txAs(async (tx) => issueCounterSale(tx, req.body ?? {}, userOf(req), today()));
     return { ...(await invoiceView(db, id)), payments: await counterPayments(db, id) };
   }, 201);
 });
@@ -389,7 +390,7 @@ router.get("/hotel/charge-items-plus-vat", authenticate, async (req: AuthRequest
 router.post("/hotel/charge-items-plus-vat", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => {
     if (roleOf(req) !== "admin") throw new HotelError(403, "Only the admin can do this.");
-    const n = await db.transaction(async (tx) => {
+    const n = await txAs(async (tx) => {
       await tx.execute(sql`LOCK TABLE hotel_invoices IN SHARE ROW EXCLUSIVE MODE`); // no tax invoice is issued half-way through
       const c = await chargeItemsVatCounts(tx);
       if (c.taxInvoice) throw new HotelError(409, `Sulimha has issued a tax invoice (${c.taxInvoice}): the charge items can no longer be switched all at once. Change them one by one.`);
@@ -408,7 +409,7 @@ router.patch("/hotel/charge-items/:id", authenticate, async (req: AuthRequest, r
     if (b.includesVat !== undefined) set.includesVat = b.includesVat === true;
     if (b.active !== undefined) set.active = b.active !== false;
     if (!Object.keys(set).length) throw new HotelError(400, "Nothing to change.");
-    const [i] = await db.update(hotelChargeItemsTable).set(set).where(eq(hotelChargeItemsTable.id, idOf(req.params.id))).returning();
+    const [i] = await txAs(tx => tx.update(hotelChargeItemsTable).set(set).where(eq(hotelChargeItemsTable.id, idOf(req.params.id))).returning());
     if (!i) throw new HotelError(404, "Charge not found.");
     return { ...i, amount: Number(i.amount) };
   });

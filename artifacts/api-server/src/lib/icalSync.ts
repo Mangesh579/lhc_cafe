@@ -5,6 +5,7 @@
 //   - an event is released only after 2 missed successful fetches, only when it starts after today and inside the feed's
 //     visible window (change B); a completed, paid or invoiced booking is only flagged "Cancelled on the platform?";
 //   - a night already held is never taken: the double booking is recorded and shown loudly until resolved with a note.
+import { txAs } from "./actor";
 import { isDemo } from "./demo";
 import { db, cafeTablesTable, hotelChannelsTable, hotelReservationsTable, hotelRoomBlocksTable, hotelRoomNightsTable, hotelSettingsTable, loyaltyCustomersTable,
   hotelIcalFeedsTable, hotelIcalEventsTable, hotelIcalConflictsTable, hotelIcalExportsTable, hotelPaymentsTable, hotelInvoicesTable, hotelReservationEventsTable } from "@workspace/db";
@@ -289,7 +290,7 @@ export async function syncFeed(feedId: number): Promise<{ ok: boolean; error?: s
       if (!parsed.calendar) throw new IcalFetchError("The link did not return a calendar (no BEGIN:VCALENDAR). Check it on the platform.");
       if (parsed.skipped.length || parsed.events.some(e => e.recurring)) logger.info({ feedId, skipped: parsed.skipped.length, recurring: parsed.events.filter(e => e.recurring).length }, "calendar sync: events skipped");
     }
-    const out = await db.transaction(tx => applyFeed(tx, feed, parsed?.events ?? null, today));
+    const out = await txAs(tx => applyFeed(tx, feed, parsed?.events ?? null, today), SYNC_USER);
     await db.update(hotelIcalFeedsTable).set({
       lastFetchAt: now, lastOkAt: now, lastError: null, failures: 0, failingSince: null, alertedAt: null, windowTo: out.windowTo,
       nextFetchAt: new Date(now.getTime() + 15 * 60000 + Math.floor(Math.random() * 60000)),
@@ -317,12 +318,12 @@ export async function syncFeed(feedId: number): Promise<{ ok: boolean; error?: s
 // ── the poller: every minute, the due feeds (each claimed by one process with SKIP LOCKED) ──
 export async function pollDue(limit = 20): Promise<number[]> {
   const now = new Date();
-  const ids: number[] = await db.transaction(async (tx) => {
+  const ids: number[] = await txAs(async (tx) => {
     const due = await tx.select({ id: hotelIcalFeedsTable.id }).from(hotelIcalFeedsTable).where(and(eq(hotelIcalFeedsTable.active, true), lte(hotelIcalFeedsTable.nextFetchAt, now)))
       .orderBy(asc(hotelIcalFeedsTable.nextFetchAt)).limit(limit).for("update", { skipLocked: true });
     if (due.length) await tx.update(hotelIcalFeedsTable).set({ nextFetchAt: new Date(now.getTime() + 10 * 60000) }).where(inArray(hotelIcalFeedsTable.id, due.map(d => d.id)));
     return due.map(d => d.id);
-  });
+  }, SYNC_USER);
   for (const id of ids) await syncFeed(id);
   return ids;
 }

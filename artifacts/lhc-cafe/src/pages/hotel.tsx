@@ -349,7 +349,7 @@ function NewReservation({ preset, role, onClose, onSaved }: { preset: { tableId?
   }, [f.arrival, f.departure]);
   const channel = setup?.channels.find((c: any) => String(c.id) === String(f.channelId));
   const needsRef = channel && (channel.kind === "ota" || channel.kind === "agency");
-  const mapped = setup?.map.filter((m: any) => String(m.channelId) === String(f.channelId)) ?? [];
+  const mapped = setup?.map.filter((m: any) => m.active !== false && String(m.channelId) === String(f.channelId)) ?? [];
   const typeFilter = mapped.find((m: any) => m.platformRoomName === f.platformRoomName)?.roomTypeId;
   const rooms = (avail ?? []).filter((r: any) => !typeFilter || r.roomTypeId === typeFilter);
   const guests = Number(f.adults) + Number(f.children);
@@ -597,6 +597,8 @@ function SettingsTab() {
   if (!setup || !hs) return <p className="text-sm text-muted-foreground py-6">Loading…</p>;
   const typeName = (id: number) => setup.types.find((t: any) => t.id === id)?.name ?? "?";
   const seasonName = (id: number | null) => id == null ? "Base" : setup.seasons.find((s: any) => s.id === id)?.name ?? "?";
+  // Build 4: rates and mappings are deactivated, not deleted; only the admin removes a mistaken one for good, with a reason
+  const removeForGood = (path: string, what: string) => { const reason = prompt(`Remove this ${what} for good? Its old values stay in the history. Reason:`)?.trim(); if (reason) call(`${path}?remove=1`, "DELETE", { reason }, `${what[0].toUpperCase()}${what.slice(1)} removed`); };
   // a long page: a row of links to its sections (owner, 2026-12-13)
   const parts = ["Room types and rooms", "Rates", "Channels", "Hotel settings", "Calendar sync (iCal)", ...(myRole === "admin" ? ["Sulimha's VAT"] : []), "Extra charges"];
   return (
@@ -621,8 +623,11 @@ function SettingsTab() {
 
       <Section title="Rates" hint="Per room type, for the base (all year) or a season, in NPR or USD. Rates are the final price; after Sulimha's VAT registration the VAT inside is amount × 13 / 113. Booked nights keep their rate.">
         <table className="w-full text-sm"><tbody className="divide-y">{setup.rates.map((x: any) => (
-          <tr key={x.id}><td className="py-1">{typeName(x.roomTypeId)}</td><td>{seasonName(x.seasonId)}</td><td className="text-right">{money(Number(x.rate), x.currency)}{x.extraBedRate ? <span className="block text-xs text-muted-foreground">extra bed {money(Number(x.extraBedRate), x.currency)}</span> : null}</td><td className="text-xs text-muted-foreground pl-2">{x.includesVat ? "incl. VAT" : "+ VAT"}</td>
-            <td className="text-right"><Button size="sm" variant="ghost" className="h-7 text-destructive" onClick={() => confirm("Delete this rate?") && call(`/hotel/rates/${x.id}`, "DELETE", undefined, "Rate deleted")}>Delete</Button></td></tr>))}
+          <tr key={x.id} className={x.active === false ? "text-muted-foreground" : ""}><td className="py-1">{typeName(x.roomTypeId)}{x.active === false && <span className="ml-1 rounded border px-1 text-[10px] uppercase tracking-wide">Inactive</span>}</td><td>{seasonName(x.seasonId)}</td><td className="text-right">{money(Number(x.rate), x.currency)}{x.extraBedRate ? <span className="block text-xs text-muted-foreground">extra bed {money(Number(x.extraBedRate), x.currency)}</span> : null}</td><td className="text-xs text-muted-foreground pl-2">{x.includesVat ? "incl. VAT" : "+ VAT"}</td>
+            <td className="text-right whitespace-nowrap">{x.active === false
+              ? <Button size="sm" variant="ghost" className="h-7" onClick={() => call("/hotel/rates", "POST", { roomTypeId: x.roomTypeId, seasonId: x.seasonId, currency: x.currency, rate: Number(x.rate), extraBedRate: x.extraBedRate, includesVat: x.includesVat }, "Rate turned on")}>Turn on</Button>
+              : <Button size="sm" variant="ghost" className="h-7 text-destructive" onClick={() => confirm("Deactivate this rate? New bookings stop using it; booked nights keep their rate.") && call(`/hotel/rates/${x.id}`, "DELETE", undefined, "Rate deactivated")}>Deactivate</Button>}
+              {myRole === "admin" && <Button size="sm" variant="ghost" className="h-7 text-xs text-muted-foreground" onClick={() => removeForGood(`/hotel/rates/${x.id}`, "rate")}>Remove</Button>}</td></tr>))}
           {!setup.rates.length && <tr><td className="py-1 text-muted-foreground">No rates yet. Add one below: room type, season and the price per night.</td></tr>}
         </tbody></table>
         <div className="grid grid-cols-2 gap-2">
@@ -659,7 +664,11 @@ function SettingsTab() {
         <Button size="sm" variant="outline" disabled={!agency.name.trim()} onClick={async () => { if (await call("/hotel/channels", "POST", agency, "Channel added")) setAgency({ name: "", kind: "agency", commissionPct: "" }); }}>Add channel</Button>
         <div className="border-t pt-3 space-y-2">
           <p className="text-sm font-medium">Platform room names</p>
-          {setup.map.map((m: any) => <div key={m.id} className="flex justify-between text-sm"><span>{setup.channels.find((c: any) => c.id === m.channelId)?.name}: "{m.platformRoomName}" → {typeName(m.roomTypeId)}</span><button className="text-xs text-destructive underline" onClick={() => call(`/hotel/channel-room-map/${m.id}`, "DELETE", undefined, "Removed")}>Remove</button></div>)}
+          {setup.map.map((m: any) => <div key={m.id} className={`flex justify-between gap-2 text-sm ${m.active === false ? "text-muted-foreground" : ""}`}><span>{setup.channels.find((c: any) => c.id === m.channelId)?.name}: "{m.platformRoomName}" → {typeName(m.roomTypeId)}{m.active === false && <span className="ml-1 rounded border px-1 text-[10px] uppercase tracking-wide">Inactive</span>}</span>
+            <span className="flex gap-3 whitespace-nowrap">{m.active === false
+              ? <button className="text-xs underline" onClick={() => call("/hotel/channel-room-map", "POST", { channelId: m.channelId, roomTypeId: m.roomTypeId, platformRoomName: m.platformRoomName }, "Mapping turned on")}>Turn on</button>
+              : <button className="text-xs text-destructive underline" onClick={() => call(`/hotel/channel-room-map/${m.id}`, "DELETE", undefined, "Mapping deactivated")}>Deactivate</button>}
+              {myRole === "admin" && <button className="text-xs text-muted-foreground underline" onClick={() => removeForGood(`/hotel/channel-room-map/${m.id}`, "mapping")}>Remove</button>}</span></div>)}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <select aria-label="Channel" className={SELECT} value={map.channelId} onChange={e => setMap({ ...map, channelId: e.target.value })}><option value="">Channel…</option>{setup.channels.filter((c: any) => c.kind === "ota" || c.kind === "agency").map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
             <Input aria-label="Platform room name" placeholder="Their room name" value={map.platformRoomName} onChange={e => setMap({ ...map, platformRoomName: e.target.value })} />

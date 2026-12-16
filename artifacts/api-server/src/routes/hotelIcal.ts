@@ -1,6 +1,7 @@
 // Step 10 H4 (docs/specs/step10-hotel.md v4, section 10a): calendar sync with the booking platforms. The admin manages the
 // export links and import feeds (hotel_setup); reception completes imported bookings, resolves double bookings, checks the
 // platform holds and answers "Cancelled on the platform?" (hotel_desk edit). The export feed itself is public, by secret link.
+import { txAs } from "../lib/actor";
 import { Router } from "express";
 import type { Request, Response } from "express";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
@@ -70,7 +71,7 @@ router.patch("/hotel/ical/settings", authenticate, async (req: AuthRequest, res:
     const bad = list.find(x => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x));
     if (bad) throw new HotelError(400, `"${bad}" does not look like an email address.`);
     const value = list.join(", ").slice(0, 500) || null;
-    await db.insert(hotelSettingsTable).values({ id: 1, icalAlertEmails: value } as any).onConflictDoUpdate({ target: hotelSettingsTable.id, set: { icalAlertEmails: value } });
+    await txAs(tx => tx.insert(hotelSettingsTable).values({ id: 1, icalAlertEmails: value } as any).onConflictDoUpdate({ target: hotelSettingsTable.id, set: { icalAlertEmails: value } }));
     await log(req, "hotel_ical_alert_emails", "hotel_settings", 1, { alertEmails: value });
     return { alertEmails: value ?? "" };
   });
@@ -97,7 +98,7 @@ router.post("/hotel/ical/exports", authenticate, async (req: AuthRequest, res: R
 router.post("/hotel/ical/exports/:id/rotate", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => {
     const id = idOf(req.params.id);
-    const out = await db.transaction(async (tx) => {
+    const out = await txAs(async (tx) => {
       const [old] = await tx.select().from(hotelIcalExportsTable).where(eq(hotelIcalExportsTable.id, id)).for("update");
       if (!old || old.revokedAt) throw new HotelError(404, "That link is not active.");
       await tx.update(hotelIcalExportsTable).set({ revokedAt: new Date(), revokedBy: userOf(req) }).where(eq(hotelIcalExportsTable.id, id));
@@ -205,7 +206,7 @@ async function activeHold(tx: any, eventId: number) {
 router.post("/hotel/ical/events/:id/ignore", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => {
     const d = today(), user = userOf(req);
-    await db.transaction(async (tx) => {
+    await txAs(async (tx) => {
       const e = await activeHold(tx, idOf(req.params.id));
       await releaseHold(tx, e.blockId, d, user);
       await tx.update(hotelIcalEventsTable).set({ status: "ignored", ignoredBy: user, ignoredAt: new Date() }).where(eq(hotelIcalEventsTable.id, e.id));
@@ -217,7 +218,7 @@ router.post("/hotel/ical/events/:id/ignore", authenticate, async (req: AuthReque
 router.post("/hotel/ical/events/:id/booking", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => {
     const d = today(), user = userOf(req);
-    const id = await db.transaction(async (tx) => {
+    const id = await txAs(async (tx) => {
       const e = await activeHold(tx, idOf(req.params.id));
       return holdToBooking(tx, e, d, user);
     });
@@ -229,7 +230,7 @@ router.post("/hotel/ical/events/:id/booking", authenticate, async (req: AuthRequ
 router.post("/hotel/reservations/:id/complete", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = idOf(req.params.id), b = req.body ?? {}, user = userOf(req);
   await run(res, async () => {
-    await db.transaction(async (tx) => {
+    await txAs(async (tx) => {
       const r = await lockReservation(tx, id);
       if (!r.toComplete) throw new HotelError(400, "This booking is already complete.");
       if (!["confirmed", "checked_in"].includes(r.status)) throw new HotelError(400, "Only a confirmed booking can be completed.");
@@ -255,7 +256,7 @@ router.post("/hotel/reservations/:id/complete", authenticate, async (req: AuthRe
 router.post("/hotel/reservations/:id/manual-close", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = idOf(req.params.id), user = userOf(req);
   await run(res, async () => {
-    await db.transaction(async (tx) => {
+    await txAs(async (tx) => {
       const r = await lockReservation(tx, id);
       if (!["confirmed", "checked_in"].includes(r.status)) throw new HotelError(400, "Only a confirmed or checked-in booking needs closing on the other platforms.");
       const { platforms } = await manualCloseList(tx);
@@ -271,7 +272,7 @@ router.post("/hotel/reservations/:id/platform-alert", authenticate, async (req: 
   await run(res, async () => {
     if (!["keep", "cancel"].includes(action)) throw new HotelError(400, "Choose Keep or Cancel.");
     if (!reason) throw new HotelError(400, "Give a reason (what the platform or the guest said).");
-    await db.transaction(async (tx) => {
+    await txAs(async (tx) => {
       const r = await lockReservation(tx, id);
       if (!r.platformAlert) throw new HotelError(400, "There is nothing to answer on this booking.");
       if (action === "cancel") await cancelReservation(tx, id, reason, user);

@@ -50,6 +50,9 @@ export const hotelRatesTable = pgTable("hotel_rates", {
   includesVat: boolean("includes_vat").notNull().default(true),
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at"),
+  active: boolean("active").notNull().default(true), // migration 056: a rate is deactivated, not deleted
+  deactivatedBy: text("deactivated_by"),
+  deactivatedAt: timestamp("deactivated_at"),
 }, (t) => ({ one: uniqueIndex("hotel_rates_one_idx").on(t.roomTypeId, sql`coalesce(${t.seasonId}, 0)`, t.currency) }));
 
 // An OTA or an agency is a channel row, never an LHC customer (spec 4.4)
@@ -68,6 +71,9 @@ export const hotelChannelRoomMapTable = pgTable("hotel_channel_room_map", {
   channelId: integer("channel_id").notNull(),
   platformRoomName: text("platform_room_name").notNull(),
   roomTypeId: integer("room_type_id").notNull(),
+  active: boolean("active").notNull().default(true), // migration 056: deactivated, not deleted
+  deactivatedBy: text("deactivated_by"),
+  deactivatedAt: timestamp("deactivated_at"),
 }, (t) => ({ one: uniqueIndex("hotel_channel_room_map_one_idx").on(t.channelId, sql`lower(${t.platformRoomName})`) }));
 
 // status: confirmed | checked_in | checked_out | cancelled | no_show

@@ -1,6 +1,7 @@
 // Step 10 H1 (docs/specs/step10-hotel.md v2, sections 4.1-4.11): Sulimha Durbar reservations, the room calendar, housekeeping
 // by reception, out-of-order blocks, the hotel settings and the NRB USD rate. No ledger, invoice or VAT row is touched.
 // Check-in through a reservation opens the existing room stay (routes/stays.ts keeps check-out, the folio and the bills).
+import { txAs } from "../lib/actor";
 import { Router } from "express";
 import type { Response } from "express";
 import { db, cafeTablesTable, loyaltyCustomersTable, roomStaysTable, hotelSettingsTable, hotelRoomTypesTable, hotelRoomsTable, hotelRoomStatusLogTable,
@@ -300,7 +301,7 @@ router.get("/hotel/reservations/:id", authenticate, async (req: AuthRequest, res
 
 router.post("/hotel/reservations", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => {
-    const id = await db.transaction(async (tx) => {
+    const id = await txAs(async (tx) => {
       const guest = await resolveGuest(tx, req.body);
       const r = await readBooking(tx, req.body, roleOf(req), today(), guest.id);
       return (await saveReservation(tx, r, { user: userOf(req), role: roleOf(req), today: today(), status: "confirmed" })).id;
@@ -322,7 +323,7 @@ router.patch("/hotel/reservations/:id", authenticate, async (req: AuthRequest, r
   const id = idOf(req.params.id), b = req.body ?? {}, user = userOf(req);
   const audits: { action: string; detail: string }[] = [];
   await run(res, async () => {
-    await db.transaction(async (tx) => {
+    await txAs(async (tx) => {
       let r = await lockReservation(tx, id);
       // the guest's name and the channel (owner, 2026-12-14; lib/hotelBookingEdit.ts): their own rules, audited after commit
       const editable = ["confirmed", "checked_in"].includes(r.status);
@@ -377,7 +378,7 @@ router.patch("/hotel/reservations/:id", authenticate, async (req: AuthRequest, r
 router.post("/hotel/reservations/:id/dates", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = idOf(req.params.id), b = req.body ?? {}, user = userOf(req), d = today();
   await run(res, async () => {
-    await db.transaction(async (tx) => {
+    await txAs(async (tx) => {
       const r = await lockReservation(tx, id);
       const room = await hotelRoom(tx, r.tableId);
       const arrival = b.arrival === undefined ? r.arrival : b.arrival, departure = b.departure === undefined ? r.departure : b.departure;
@@ -420,7 +421,7 @@ router.post("/hotel/reservations/:id/dates", authenticate, async (req: AuthReque
 router.post("/hotel/reservations/:id/rate", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = idOf(req.params.id), b = req.body ?? {}, user = userOf(req);
   await run(res, async () => {
-    await db.transaction(async (tx) => {
+    await txAs(async (tx) => {
       const r = await lockReservation(tx, id);
       if (!["confirmed", "checked_in", "checked_out"].includes(r.status)) throw new HotelError(400, "Only a confirmed, in-house or checked-out booking has nights to price.");
       const rate = Number(b.rate);
@@ -449,7 +450,7 @@ router.post("/hotel/reservations/:id/move", authenticate, async (req: AuthReques
   const id = idOf(req.params.id), b = req.body ?? {}, user = userOf(req), d = today();
   const tableId = Number(b.tableId), override = clean(b.overrideReason, 300);
   await run(res, async () => {
-    await db.transaction(async (tx) => {
+    await txAs(async (tx) => {
       const r = await lockReservation(tx, id);
       if (!["confirmed", "checked_in"].includes(r.status)) throw new HotelError(400, "Only a confirmed or checked-in reservation can move.");
       if (tableId === r.tableId) throw new HotelError(400, "That is already the reservation's room.");
@@ -493,7 +494,7 @@ export { readyOrOverride };
 router.post("/hotel/reservations/:id/check-in", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = idOf(req.params.id), user = userOf(req), d = today(), override = clean(req.body?.overrideReason, 300);
   await run(res, async () => {
-    const stayId = await db.transaction(async (tx) => {
+    const stayId = await txAs(async (tx) => {
       const r = await lockReservation(tx, id);
       if (r.status !== "confirmed") throw new HotelError(400, "Only a confirmed reservation can be checked in.");
       if (r.arrival > d) throw new HotelError(400, `This booking arrives on ${r.arrival}. To check in early, change the dates first.`);
@@ -536,7 +537,7 @@ router.post("/hotel/reservations/:id/cancel", authenticate, async (req: AuthRequ
   const id = idOf(req.params.id), user = userOf(req), reason = clean(req.body?.reason, 300);
   await run(res, async () => {
     if (!reason) throw new HotelError(400, "Give a reason for the cancellation.");
-    await db.transaction(tx => cancelReservation(tx, id, reason, user));
+    await txAs(tx => cancelReservation(tx, id, reason, user));
     return reservationView(id);
   });
 });
@@ -552,7 +553,7 @@ export async function cancelReservation(tx: any, id: number, reason: string, use
 router.post("/hotel/reservations/:id/no-show", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = idOf(req.params.id), user = userOf(req), d = today();
   await run(res, async () => {
-    await db.transaction(async (tx) => {
+    await txAs(async (tx) => {
       const r = await lockReservation(tx, id);
       if (r.status !== "confirmed") throw new HotelError(400, "Only a confirmed reservation can be a no-show.");
       const dueUntil = (await hotelSettingsFull(tx)).arrivalsDueUntil;
@@ -574,7 +575,7 @@ router.post("/hotel/reservations/:id/no-show", authenticate, async (req: AuthReq
 router.post("/hotel/reservations/:id/reinstate", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = idOf(req.params.id), user = userOf(req);
   await run(res, async () => {
-    await db.transaction(async (tx) => {
+    await txAs(async (tx) => {
       const r = await lockReservation(tx, id);
       if (r.status !== "no_show") throw new HotelError(400, "Only a no-show can be reinstated.");
       const [ev] = await tx.select().from(hotelReservationEventsTable).where(and(eq(hotelReservationEventsTable.reservationId, id), eq(hotelReservationEventsTable.event, "no_show"))).orderBy(desc(hotelReservationEventsTable.id)).limit(1);
@@ -609,7 +610,7 @@ router.post("/hotel/rooms/:tableId/status", authenticate, async (req: AuthReques
   const tableId = idOf(req.params.tableId), to = String(req.body?.to ?? "") as RoomStatus, reason = clean(req.body?.reason, 300), user = userOf(req);
   await run(res, async () => {
     if (!(to in STATUS_LABEL)) throw new HotelError(400, "Choose the new status.");
-    await db.transaction(async (tx) => {
+    await txAs(async (tx) => {
       const room = await hotelRoom(tx, tableId);
       await tx.execute(sql`SELECT 1 FROM cafe_tables WHERE id = ${tableId} FOR UPDATE`);
       const cur = await roomRow(tx, tableId);
@@ -636,7 +637,7 @@ router.post("/hotel/blocks", authenticate, async (req: AuthRequest, res: Respons
     if (!realDay(b.from) || !realDay(b.to) || b.to <= b.from) throw new HotelError(400, "Enter the first blocked night and the first free night.");
     if (b.from < d) throw new HotelError(400, "A block cannot start in the past.");
     if (!reason) throw new HotelError(400, "Give a reason for the block.");
-    const id = await db.transaction(async (tx) => {
+    const id = await txAs(async (tx) => {
       const room = await hotelRoom(tx, tableId);
       const busy = await openStayConflict(tx, tableId, b.from, b.to, d);
       if (busy) throw new HotelError(409, `Room ${room.name} has ${busy.guest} in house until at least ${busy.until}.`);
@@ -652,7 +653,7 @@ router.post("/hotel/blocks", authenticate, async (req: AuthRequest, res: Respons
 router.post("/hotel/blocks/:id/release", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = idOf(req.params.id), user = userOf(req), d = today();
   await run(res, async () => {
-    await db.transaction(async (tx) => {
+    await txAs(async (tx) => {
       const [blk] = await tx.select().from(hotelRoomBlocksTable).where(eq(hotelRoomBlocksTable.id, id));
       if (!blk || blk.releasedAt) throw new HotelError(400, "That block is not active.");
       await tx.delete(hotelRoomNightsTable).where(and(eq(hotelRoomNightsTable.blockId, id), gte(hotelRoomNightsTable.night, d)));
@@ -681,7 +682,7 @@ router.patch("/hotel/room-types/:id", authenticate, async (req: AuthRequest, res
     if (b.active !== undefined) set.active = b.active !== false;
     if (b.sortOrder !== undefined) set.sortOrder = Number(b.sortOrder) || 0;
     if (!Object.keys(set).length) throw new HotelError(400, "Nothing to change.");
-    const [t] = await db.update(hotelRoomTypesTable).set(set).where(eq(hotelRoomTypesTable.id, idOf(req.params.id))).returning();
+    const [t] = await txAs(tx => tx.update(hotelRoomTypesTable).set(set).where(eq(hotelRoomTypesTable.id, idOf(req.params.id))).returning());
     if (!t) throw new HotelError(404, "Room type not found.");
     return t;
   });
@@ -692,7 +693,7 @@ router.patch("/hotel/rooms/:tableId", authenticate, async (req: AuthRequest, res
     await hotelRoom(db, tableId);
     const typeId = req.body?.roomTypeId == null || req.body?.roomTypeId === "" ? null : Number(req.body.roomTypeId);
     if (typeId != null && !(await db.select({ id: hotelRoomTypesTable.id }).from(hotelRoomTypesTable).where(eq(hotelRoomTypesTable.id, typeId)))[0]) throw new HotelError(400, "Choose a room type.");
-    await db.insert(hotelRoomsTable).values({ tableId, roomTypeId: typeId }).onConflictDoUpdate({ target: hotelRoomsTable.tableId, set: { roomTypeId: typeId } });
+    await txAs(tx => tx.insert(hotelRoomsTable).values({ tableId, roomTypeId: typeId }).onConflictDoUpdate({ target: hotelRoomsTable.tableId, set: { roomTypeId: typeId } }));
     return { tableId, roomTypeId: typeId };
   });
 });
@@ -719,7 +720,7 @@ router.patch("/hotel/seasons/:id", authenticate, async (req: AuthRequest, res: R
     const name = req.body?.name === undefined ? s.name : clean(req.body.name, 60), from = req.body?.from ?? s.fromDate, to = req.body?.to ?? s.toDate;
     if (!name || !realDay(from) || !realDay(to) || to < from) throw new HotelError(400, "Enter the season's name, first day and last day.");
     await seasonOverlap(from, to, id);
-    const [u] = await db.update(hotelSeasonsTable).set({ name, fromDate: from, toDate: to }).where(eq(hotelSeasonsTable.id, id)).returning();
+    const [u] = await txAs(tx => tx.update(hotelSeasonsTable).set({ name, fromDate: from, toDate: to }).where(eq(hotelSeasonsTable.id, id)).returning());
     return u;
   });
 });
@@ -735,15 +736,17 @@ router.post("/hotel/rates", authenticate, async (req: AuthRequest, res: Response
     if (seasonId != null && !(await db.select({ id: hotelSeasonsTable.id }).from(hotelSeasonsTable).where(eq(hotelSeasonsTable.id, seasonId)))[0]) throw new HotelError(400, "Choose the season, or none for the base rate.");
     if (!(rate >= 0 && rate <= 10000000)) throw new HotelError(400, "Enter the rate per night.");
     if (extra != null && !(extra >= 0)) throw new HotelError(400, "Enter the extra bed rate (0 or more), or leave it empty.");
-    const vals = { roomTypeId, seasonId, currency, rate: String(rate), extraBedRate: extra == null ? null : String(extra), includesVat: b.includesVat !== false, updatedBy: userOf(req), updatedAt: new Date() };
+    const vals = { roomTypeId, seasonId, currency, rate: String(rate), extraBedRate: extra == null ? null : String(extra), includesVat: b.includesVat !== false, updatedBy: userOf(req), updatedAt: new Date(),
+      active: true, deactivatedBy: null, deactivatedAt: null }; // saving a deactivated rate again turns it back on
     const [cur] = await db.select().from(hotelRatesTable).where(and(eq(hotelRatesTable.roomTypeId, roomTypeId), seasonId == null ? sql`${hotelRatesTable.seasonId} IS NULL` : eq(hotelRatesTable.seasonId, seasonId), eq(hotelRatesTable.currency, currency)));
-    if (cur) return (await db.update(hotelRatesTable).set(vals).where(eq(hotelRatesTable.id, cur.id)).returning())[0];
+    if (cur) return (await txAs(tx => tx.update(hotelRatesTable).set(vals).where(eq(hotelRatesTable.id, cur.id)).returning()))[0];
     res.status(201); return (await db.insert(hotelRatesTable).values(vals).returning())[0];
   });
 });
+// Build 4 (migration 056): a rate is deactivated, never deleted (booked nights keep the rate they were booked at). Saving it
+// again turns it back on. Only the admin removes one for good (a mistake), with a reason: row_history keeps the row.
 router.delete("/hotel/rates/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await db.delete(hotelRatesTable).where(eq(hotelRatesTable.id, idOf(req.params.id)));
-  res.json({ success: true }); // booked nights keep the rate they were booked at
+  await run(res, () => deactivateOrRemove(req, hotelRatesTable, "rate"));
 });
 
 router.post("/hotel/channels", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -768,7 +771,7 @@ router.patch("/hotel/channels/:id", authenticate, async (req: AuthRequest, res: 
     if (b.commissionPct !== undefined) { const p = b.commissionPct === null || b.commissionPct === "" ? null : Number(b.commissionPct); if (p != null && !(p >= 0 && p <= 100)) throw new HotelError(400, "The commission is a % from 0 to 100."); set.commissionPct = p == null ? null : String(p); }
     if (b.active !== undefined) set.active = b.active !== false;
     if (!Object.keys(set).length) throw new HotelError(400, "Nothing to change.");
-    const [c] = await db.update(hotelChannelsTable).set(set).where(eq(hotelChannelsTable.id, idOf(req.params.id))).returning();
+    const [c] = await txAs(tx => tx.update(hotelChannelsTable).set(set).where(eq(hotelChannelsTable.id, idOf(req.params.id))).returning());
     if (!c) throw new HotelError(404, "Channel not found.");
     return c;
   });
@@ -779,16 +782,34 @@ router.post("/hotel/channel-room-map", authenticate, async (req: AuthRequest, re
     if (!name) throw new HotelError(400, "Enter the platform's room name.");
     if (!(await db.select({ id: hotelChannelsTable.id }).from(hotelChannelsTable).where(eq(hotelChannelsTable.id, channelId)))[0]) throw new HotelError(400, "Choose the channel.");
     if (!(await db.select({ id: hotelRoomTypesTable.id }).from(hotelRoomTypesTable).where(eq(hotelRoomTypesTable.id, roomTypeId)))[0]) throw new HotelError(400, "Choose our room type.");
-    const [dup] = await db.select({ id: hotelChannelRoomMapTable.id }).from(hotelChannelRoomMapTable).where(and(eq(hotelChannelRoomMapTable.channelId, channelId), sql`lower(${hotelChannelRoomMapTable.platformRoomName}) = lower(${name})`));
-    if (dup) throw new HotelError(409, "That platform room name is already mapped for this channel.");
+    const [dup] = await db.select({ id: hotelChannelRoomMapTable.id, active: hotelChannelRoomMapTable.active }).from(hotelChannelRoomMapTable).where(and(eq(hotelChannelRoomMapTable.channelId, channelId), sql`lower(${hotelChannelRoomMapTable.platformRoomName}) = lower(${name})`));
+    if (dup?.active) throw new HotelError(409, "That platform room name is already mapped for this channel.");
+    if (dup) return (await txAs(tx => tx.update(hotelChannelRoomMapTable).set({ roomTypeId, platformRoomName: name, active: true, deactivatedBy: null, deactivatedAt: null }).where(eq(hotelChannelRoomMapTable.id, dup.id)).returning()))[0]; // turned back on
     const [m] = await db.insert(hotelChannelRoomMapTable).values({ channelId, roomTypeId, platformRoomName: name }).returning();
     res.status(201); return m;
   });
 });
 router.delete("/hotel/channel-room-map/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await db.delete(hotelChannelRoomMapTable).where(eq(hotelChannelRoomMapTable.id, idOf(req.params.id)));
-  res.json({ success: true });
+  await run(res, () => deactivateOrRemove(req, hotelChannelRoomMapTable, "channel room mapping"));
 });
+
+// DELETE = deactivate (keeps the row; the lists show it as inactive). ?remove=1 with { reason } = the admin removes a
+// mistaken row for good: row_history keeps the old row and audit_log the reason.
+async function deactivateOrRemove(req: AuthRequest, table: typeof hotelRatesTable | typeof hotelChannelRoomMapTable, what: string) {
+  const id = idOf(req.params.id), user = userOf(req);
+  if (req.query.remove === "1") {
+    if ((req.user?.role as string | undefined) !== "admin") throw new HotelError(403, `Only the admin removes a ${what} for good. Deactivate it instead.`);
+    const reason = clean(req.body?.reason, 300);
+    if (!reason) throw new HotelError(400, `Give the reason for removing this ${what} for good.`);
+    const [gone] = await txAs(tx => tx.delete(table).where(eq(table.id, id)).returning());
+    if (!gone) throw new HotelError(404, `That ${what} was not found.`);
+    await audit({ username: user, action: `hotel ${what} removed`, ref: `${what.replace(/ /g, "_")}:${id}`, detail: reason, ip: req.ip ?? null });
+    return { success: true, removed: true };
+  }
+  const [row] = await txAs(tx => tx.update(table).set({ active: false, deactivatedBy: user, deactivatedAt: new Date() }).where(eq(table.id, id)).returning());
+  if (!row) throw new HotelError(404, `That ${what} was not found.`);
+  return { success: true, deactivated: true };
+}
 
 router.patch("/hotel/settings", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => {
@@ -835,7 +856,7 @@ router.patch("/hotel/settings", authenticate, async (req: AuthRequest, res: Resp
       await db.execute(sql`UPDATE ledger_settings SET start_date = ${set.sulimhaBooksStart as string}, updated_by = ${userOf(req)}, updated_at = now() WHERE book = 'sulimha'`);
     }
     const full = { ...set, updatedBy: userOf(req), updatedAt: new Date() };
-    await db.insert(hotelSettingsTable).values({ id: 1, ...full } as any).onConflictDoUpdate({ target: hotelSettingsTable.id, set: full });
+    await txAs(tx => tx.insert(hotelSettingsTable).values({ id: 1, ...full } as any).onConflictDoUpdate({ target: hotelSettingsTable.id, set: full }));
     if (vatAudit) await audit({ username: userOf(req), action: "Sulimha VAT switch", detail: vatAudit, ip: req.ip ?? null });
     return hotelSettingsFull();
   });
@@ -858,7 +879,7 @@ router.post("/hotel/fx", authenticate, async (req: AuthRequest, res: Response): 
     const [cur] = await db.select().from(fxRatesTable).where(and(eq(fxRatesTable.currency, "USD"), eq(fxRatesTable.day, b.day)));
     if (cur?.source === "nrb") throw new HotelError(409, `NRB's rate for ${b.day} is already stored (${cur.sell}). It cannot be overwritten.`);
     const vals = { currency: "USD", day: b.day, sell: String(sell), buy: buy == null ? null : String(buy), source: "manual", reason, enteredBy: userOf(req) };
-    if (cur) await db.update(fxRatesTable).set(vals).where(eq(fxRatesTable.id, cur.id));
+    if (cur) await txAs(tx => tx.update(fxRatesTable).set(vals).where(eq(fxRatesTable.id, cur.id)));
     else await db.insert(fxRatesTable).values(vals);
     return { success: true, inForce: await storedRate(today()) };
   });

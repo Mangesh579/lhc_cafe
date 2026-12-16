@@ -6,6 +6,7 @@
 //    or an amount typed on a row, or skipping a row.
 // 3. Confirm: the ready rows become confirmed bookings and the red rows cancelled history, marked "imported" and audited.
 //    Never a payment, deposit or invoice.
+import { txAs } from "../lib/actor";
 import express, { Router } from "express";
 import type { Response } from "express";
 import { createHash } from "node:crypto";
@@ -72,7 +73,7 @@ router.patch("/hotel/import/:id/rows/:row", authenticate, requireAdmin, async (r
     if (b0.guestName != null && String(b0.guestName).trim()) fix.guestName = String(b0.guestName).trim().slice(0, 120);
     if (b0.amountUsd != null && b0.amountUsd !== "") { const n = Number(b0.amountUsd); if (!(n >= 0 && n < 1000000)) throw new ImportError("Enter the amount in USD (0 or more)."); fix.amountUsd = Math.round(n * 100) / 100; }
     if (b0.skip === true) fix.skip = true;
-    const b = await db.transaction(async (tx) => {
+    const b = await txAs(async (tx) => {
       const cur = await batchOf(tx, id, true);
       if (cur.status !== "draft") throw new ImportError("This import is already confirmed.", 409);
       if (!(cur.rows as any[]).some(r => String(r.row) === row)) throw new ImportError(`Row ${row} is not in this import.`, 404);
@@ -115,7 +116,7 @@ router.post("/hotel/import/:id/confirm", authenticate, requireAdmin, async (req:
   const user = userOf(req), d = today();
   await run(res, async () => {
     const id = idOf(req.params.id);
-    const result = await db.transaction(async (tx) => {
+    const result = await txAs(async (tx) => {
       const b = await batchOf(tx, id, true);
       if (b.status !== "draft") throw new ImportError("This import is already confirmed.", 409);
       const plan = await buildPlan(tx, { id: b.id, rows: b.rows as any, overrides: (b.overrides ?? {}) as any }, d);

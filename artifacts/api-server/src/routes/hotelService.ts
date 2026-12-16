@@ -7,6 +7,7 @@
 //   are fixed; no migration), so it follows the amenity rule: Dirty with the reason and note, on the housekeeping list, and back to
 //   Occupied once housekeeping marks it clean.
 // A free-text room note is shown on Today and Housekeeping. Every step is in the booking's history and the audit log.
+import { txAs } from "../lib/actor";
 import { Router } from "express";
 import type { Response } from "express";
 import { db, hotelServiceRequestsTable, hotelReservationsTable, hotelChargeItemsTable, hotelFolioLinesTable, ordersTable } from "@workspace/db";
@@ -68,7 +69,7 @@ router.post("/hotel/reservations/:id/requests", authenticate, async (req: AuthRe
     const requestedBy = clean(b.requestedBy, 80);
     if (!requestedBy) throw new HotelError(400, "Who asked for it? (the guest's name, or the staff member)");
     const note = clean(b.note, 300);
-    const out = await db.transaction(async (tx) => {
+    const out = await txAs(async (tx) => {
       const r = await lockRes(tx, idOf(req.params.id));
       if (r.status !== "checked_in") throw new HotelError(400, "Requests are for a guest in house (checked in).");
       let item = asked === "cleaning" ? CLEANING : clean(b.item, 120), chargeItemId: number | null = null;
@@ -92,7 +93,7 @@ router.post("/hotel/reservations/:id/requests", authenticate, async (req: AuthRe
 router.post("/hotel/requests/:id/deliver", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const user = userOf(req), orderId = req.body?.orderId == null || req.body?.orderId === "" ? null : Number(req.body.orderId);
   await run(res, async () => {
-    const out = await db.transaction(async (tx) => {
+    const out = await txAs(async (tx) => {
       const s = await lockRequest(tx, idOf(req.params.id));
       const r = await lockRes(tx, s.reservationId);
       let folioLineId: number | null = null;
@@ -126,7 +127,7 @@ router.post("/hotel/requests/:id/cancel", authenticate, async (req: AuthRequest,
   const user = userOf(req), reason = clean(req.body?.reason, 300);
   await run(res, async () => {
     if (!reason) throw new HotelError(400, "Give the reason for cancelling the request.");
-    const out = await db.transaction(async (tx) => {
+    const out = await txAs(async (tx) => {
       const s = await lockRequest(tx, idOf(req.params.id));
       const [row] = await tx.update(hotelServiceRequestsTable).set({ status: "cancelled", doneBy: user, doneAt: new Date(), cancelReason: reason })
         .where(and(eq(hotelServiceRequestsTable.id, s.id), eq(hotelServiceRequestsTable.status, "requested"))).returning();
@@ -143,7 +144,7 @@ router.patch("/hotel/reservations/:id/room-note", authenticate, async (req: Auth
   const user = userOf(req), note = clean(req.body?.note, 500);
   await run(res, async () => {
     const id = idOf(req.params.id);
-    await db.transaction(async (tx) => {
+    await txAs(async (tx) => {
       const r = await lockRes(tx, id);
       if (!["confirmed", "checked_in"].includes(r.status)) throw new HotelError(400, "A room note is for a coming or in-house booking.");
       await tx.update(hotelReservationsTable).set({ roomNote: note, roomNoteBy: note ? user : null, roomNoteAt: note ? new Date() : null }).where(eq(hotelReservationsTable.id, id));
