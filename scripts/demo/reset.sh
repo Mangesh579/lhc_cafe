@@ -9,6 +9,10 @@
 #   DEMO_ENV=/mnt/e/sulimhadesk_demo/.env DEMO_ADMIN_PASSWORD='...' bash scripts/demo/reset.sh
 # Optional: PSQL (how to reach PostgreSQL as its superuser; default "sudo -u postgres psql"), PM2_NAME (default
 # sulimhadesk-demo-api; set PM2_NAME=none when the API is started by hand), DEMO_API (default http://localhost:$PORT/api).
+# Build 4 (docs/ird/db-role.md): when the demo's DATABASE_URL uses the app role sulimhadesk_app, the tables must still be
+# built and owned by postgres: set DEMO_OWNER_URL (in the shell, never in the env file) to the postgres URL of
+# sulimhadesk_demo. The schema, the migrations and the seed's two migration re-runs use it, then db/roles/app_role.sql
+# gives the app role its grants (the password is not touched). The API and the seed's own rows use the app role.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 ENVF="${DEMO_ENV:?Set DEMO_ENV to the env file of the demo API}"
@@ -19,6 +23,15 @@ URL="$(val DATABASE_URL)"; MODE="$(val DEMO_MODE)"; PORT="$(val PORT)"
 urlpart() { node -e 'const u = new URL(process.argv[1]); process.stdout.write(process.argv[2] === "db" ? decodeURIComponent(u.pathname.slice(1)) : (decodeURIComponent(u.username) || "postgres"))' "$URL" "$1"; }
 DBNAME="$(urlpart db)"; DBUSER="$(urlpart user)"
 [ "$DBNAME" = "sulimhadesk_demo" ] || { echo "REFUSED: DATABASE_URL in $ENVF names '$DBNAME', not sulimhadesk_demo"; exit 2; }
+OWNER_URL="$URL"
+if [ "$DBUSER" = "sulimhadesk_app" ]; then
+  OWNER_URL="${DEMO_OWNER_URL:-}"
+  [ -n "$OWNER_URL" ] || { echo "REFUSED: the demo's DATABASE_URL uses sulimhadesk_app; set DEMO_OWNER_URL to postgres's URL of sulimhadesk_demo (see docs/ird/db-role.md)"; exit 2; }
+  ONAME="$(node -e 'process.stdout.write(decodeURIComponent(new URL(process.argv[1]).pathname.slice(1)))' "$OWNER_URL")"
+  DBUSER="$(node -e 'process.stdout.write(decodeURIComponent(new URL(process.argv[1]).username) || "postgres")' "$OWNER_URL")"
+  [ "$ONAME" = "sulimhadesk_demo" ] || { echo "REFUSED: DEMO_OWNER_URL names '$ONAME', not sulimhadesk_demo"; exit 2; }
+  [ "$DBUSER" != "sulimhadesk_app" ] || { echo "REFUSED: DEMO_OWNER_URL must be the owner (postgres), not the app role"; exit 2; }
+fi
 : "${DEMO_ADMIN_PASSWORD:?Set DEMO_ADMIN_PASSWORD (the password of the demo admin, at least 8 characters)}"
 PSQL="${PSQL:-sudo -u postgres psql}"
 PM2_NAME="${PM2_NAME:-sulimhadesk-demo-api}"
@@ -35,12 +48,16 @@ $PSQL -X -v ON_ERROR_STOP=1 -d postgres -c "CREATE DATABASE sulimhadesk_demo OWN
 $PSQL -X -v ON_ERROR_STOP=1 -d postgres -c "ALTER DATABASE sulimhadesk_demo SET timezone TO 'UTC'"
 
 say "tables (drizzle push)"
-(cd "$ROOT/lib/db" && DATABASE_URL="$URL" pnpm run push-force > /dev/null)
+(cd "$ROOT/lib/db" && DATABASE_URL="$OWNER_URL" pnpm run push-force > /dev/null)
 say "migrations"
 for f in "$ROOT"/db/migrations/[0-9][0-9][0-9]_*.sql; do
-  PGOPTIONS="-c client_min_messages=warning" psql "$URL" -X -q -v ON_ERROR_STOP=1 < "$f" > /dev/null || { echo "FAILED: $(basename "$f")"; exit 1; }
+  PGOPTIONS="-c client_min_messages=warning" psql "$OWNER_URL" -X -q -v ON_ERROR_STOP=1 < "$f" > /dev/null || { echo "FAILED: $(basename "$f")"; exit 1; }
 done
 say "$(ls "$ROOT"/db/migrations/[0-9][0-9][0-9]_*.sql | wc -l) migrations run"
+if [ "$OWNER_URL" != "$URL" ]; then
+  say "grants for sulimhadesk_app (db/roles/app_role.sql, the password untouched)"
+  $PSQL -X -q -v ON_ERROR_STOP=1 -d sulimhadesk_demo < "$ROOT/db/roles/app_role.sql" > /dev/null || { echo "FAILED: db/roles/app_role.sql"; exit 1; }
+fi
 
 # a clean start (Build 2): `pm2 restart --update-env` keeps variables that were removed from the env file, so the process is
 # deleted and started again from an environment that holds only the demo's env file (plus PATH and HOME for pm2 itself)
@@ -55,5 +72,5 @@ for i in $(seq 1 60); do
   sleep 1
 done
 say "seeding through the demo API at $API"
-DATABASE_URL="$URL" DEMO_API="$API" DEMO_ADMIN_PASSWORD="$DEMO_ADMIN_PASSWORD" pnpm --dir "$ROOT/scripts" exec tsx demo/seed.ts
+SEED_OWNER_URL="$( [ "$OWNER_URL" != "$URL" ] && echo "$OWNER_URL" )" DATABASE_URL="$URL" DEMO_API="$API" DEMO_ADMIN_PASSWORD="$DEMO_ADMIN_PASSWORD" pnpm --dir "$ROOT/scripts" exec tsx demo/seed.ts
 say "done: sign in as demo_admin with DEMO_ADMIN_PASSWORD"

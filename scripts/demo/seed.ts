@@ -58,7 +58,11 @@ async function main() {
   // 2. the 12 rooms: café tables through the app, named, then made rooms by migrations 012 and 032 as in production
   for (const n of ROOMS) await must(`table ${n}`, call(admin, "POST", "/tables", { tableNumber: Number(n) }));
   await pool.query("UPDATE cafe_tables SET name = table_number::text WHERE name IS NULL AND table_number = ANY($1::int[])", [ROOMS.map(Number)]);
-  for (const f of ["012_room_stays.sql", "032_hotel_reservations.sql"]) await pool.query(readFileSync(join(ROOT, "db", "migrations", f), "utf8"));
+  // Build 4: migrations run as the tables' owner. With the app role (db/roles/app_role.sql) DATABASE_URL cannot run DDL, so
+  // reset.sh passes the owner's URL as SEED_OWNER_URL; with the old single role both are the same.
+  const owner = process.env.SEED_OWNER_URL ? new pg.Pool({ connectionString: process.env.SEED_OWNER_URL }) : pool;
+  for (const f of ["012_room_stays.sql", "032_hotel_reservations.sql"]) await owner.query(readFileSync(join(ROOT, "db", "migrations", f), "utf8"));
+  if (owner !== pool) await owner.end();
   await pool.end();
 
   // 3. Sulimha's settings (its real name, address and PAN, as in production), VAT on from today, rates (include VAT)
