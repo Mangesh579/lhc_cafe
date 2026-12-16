@@ -9,6 +9,17 @@ const r2 = (n: number) => Math.round(n * 100) / 100 || 0;
 const num = (v: unknown) => (v == null ? 0 : Number(v));
 async function rows(q: any): Promise<any[]> { const r = await db.execute(q); return ((r as any).rows ?? r) as any[]; }
 
+// Build 3 A3: bills by date, then number, with each credit note directly after its own invoice (then by its own date and
+// number). A note whose invoice is outside the list sits at its own date, by its invoice's number.
+export function billOrder<T>(list: T[], key: (r: T) => { day: string; no: string; against: string | null }): T[] {
+  const inv = new Map<string, string>();
+  for (const r of list) { const k = key(r); if (!k.against) inv.set(k.no, k.day); }
+  const sortKey = (r: T) => { const k = key(r); return k.against
+    ? [inv.get(k.against) ?? k.day, k.against, "1", k.day, k.no] : [k.day, k.no, "0", "", ""]; };
+  const cmp = (a: string[], b: string[]) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1; return 0; };
+  return list.map(r => [sortKey(r), r] as const).sort((a, b) => cmp(a[0], b[0])).map(x => x[1]);
+}
+
 export async function hotelSalesRegister(from: string, to: string) {
   const inv = await rows(sql`SELECT i.invoice_no, i.kind, i.reservation_id, i.invoice_date::text AS day, i.buyer_name, i.buyer_pan, i.channel_name, i.booking_ref, i.net, i.vat, i.total,
       COALESCE((SELECT -SUM(l.amount) FROM hotel_invoice_lines l WHERE l.invoice_id = i.id AND l.amount < 0), 0) AS discount
@@ -19,17 +30,17 @@ export async function hotelSalesRegister(from: string, to: string) {
   for (const i of inv) {
     const tax = i.kind === "tax_invoice";
     lines.push({ day: i.day, dayBs: bsLabel(i.day), billNo: i.invoice_no, ref: i.reservation_id == null ? "Counter sale" : i.channel_name ? `${i.channel_name}${i.booking_ref ? ` ${i.booking_ref}` : ""}` : null, party: i.buyer_name, pan: i.buyer_pan,
-      total: num(i.total), nonTaxable: tax ? 0 : num(i.total), taxable: tax ? num(i.net) : 0, vat: tax ? num(i.vat) : 0, exports: 0, discount: r2(num(i.discount)), status: tax ? "tax invoice" : "invoice (before VAT)", order: 0 });
+      total: num(i.total), nonTaxable: tax ? 0 : num(i.total), taxable: tax ? num(i.net) : 0, vat: tax ? num(i.vat) : 0, exports: 0, discount: r2(num(i.discount)), status: tax ? "tax invoice" : "invoice (before VAT)" });
   }
   for (const n of notes) {
     const tax = n.inv_kind === "tax_invoice";
     lines.push({ day: n.day, dayBs: bsLabel(n.day), billNo: n.note_no, ref: n.invoice_no, party: n.buyer_name, pan: n.buyer_pan,
-      total: -num(n.total), nonTaxable: tax ? 0 : -num(n.total), taxable: tax ? -num(n.net) : 0, vat: tax ? -num(n.vat) : 0, exports: 0, discount: 0, status: n.kind === "cancel" ? "credit note (rest of the invoice)" : "credit note (part)", order: 1 });
+      total: -num(n.total), nonTaxable: tax ? 0 : -num(n.total), taxable: tax ? -num(n.net) : 0, vat: tax ? -num(n.vat) : 0, exports: 0, discount: 0, status: n.kind === "cancel" ? "credit note (rest of the invoice)" : "credit note (part)", against: n.invoice_no });
   }
-  lines.sort((a, b) => a.day.localeCompare(b.day) || a.order - b.order || a.billNo.localeCompare(b.billNo));
+  const sorted = billOrder(lines, l => ({ day: l.day, no: l.billNo, against: l.against ?? null }));
   const totals = { total: 0, nonTaxable: 0, taxable: 0, vat: 0, exports: 0, discount: 0 };
   for (const l of lines) for (const k of Object.keys(totals) as (keyof typeof totals)[]) totals[k] = r2(totals[k] + l[k]);
-  return { from, to, fromBs: bsLabel(from), toBs: bsLabel(to), count: lines.length, lines: lines.map(({ order, ...l }) => l), totals };
+  return { from, to, fromBs: bsLabel(from), toBs: bsLabel(to), count: sorted.length, lines: sorted.map(({ against, ...l }) => l), totals };
 }
 
 // Money in and out by day and mode; void lines shown, not counted. Two totals (fix pack 2026-12-03): what Sulimha received
@@ -107,9 +118,10 @@ export const MASTER_BILL_COLUMNS = ["Fiscal Year", "Bill_no", "Customer_name", "
   "VAT_Refund_Amount", "Transaction Id"] as const;
 const MONEY_COLS = new Set(["Amount", "Discount", "Taxable_Amount", "Tax_Amount", "Total_Amount", "VAT_Refund_Amount"]);
 export async function hotelMasterBill(from: string, to: string, fy?: string) {
-  const list = await rows(sql`SELECT m.*, m."Bill_Date"::text AS bill_day, to_char(m."Printed_Time", 'YYYY-MM-DD HH24:MI:SS') AS printed_text
+  const raw = await rows(sql`SELECT m.*, m."Bill_Date"::text AS bill_day, to_char(m."Printed_Time", 'YYYY-MM-DD HH24:MI:SS') AS printed_text
     FROM ird_master_bill m WHERE m."Bill_Date" BETWEEN ${from} AND ${to} ${fy ? sql`AND m."Fiscal Year" = ${fy}` : sql``}
     ORDER BY m."Bill_Date", m."Bill_no"`);
+  const list = billOrder(raw, r => ({ day: String(r.bill_day), no: String(r.Bill_no), against: r["Against invoice"] ?? null }));
   const years = (await rows(sql`SELECT DISTINCT "Fiscal Year" AS fy FROM ird_master_bill WHERE "Fiscal Year" IS NOT NULL ORDER BY 1 DESC`)).map(r => String(r.fy));
   const lines = list.map(r => {
     const o: Record<string, string | number | boolean | null> = {};

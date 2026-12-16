@@ -57,7 +57,7 @@ beforeAll(async () => {
   ctx = await freshDb();
   await ctx.client.exec(mig("019_hotel_guests.sql"));
   for (const f of ["032_hotel_reservations.sql", "033_ird_pack.sql", "034_hotel_folio.sql", "044_hotel_platform_settlements.sql", "045_hotel_usd_numbers_bundles.sql", "046_ledger_books.sql", "047_sulimha_chart.sql",
-    "051_hotel_counter_sales.sql", "051_hotel_counter_sales.sql"]) await ctx.client.exec(mig(f)); // 051 twice: safe to run again
+    "051_hotel_counter_sales.sql", "051_hotel_counter_sales.sql", "054_ird_master_bill.sql", "055_ird_master_bill_payment.sql"]) await ctx.client.exec(mig(f)); // 051 twice: safe to run again
   holder.db = ctx.db;
   for (const [username, role] of USERS) [{ id: ids[username] }] = await ctx.db.insert(usersTable).values({ username, passwordHash: "x", role }).returning();
   await at("2027-01-10");
@@ -113,6 +113,16 @@ describe("counter sales", () => {
       payments: [{ mode: "cash", amount: 200 }, { mode: "hbl_pos", amount: 139 }] })).body;
     expect([sale.mix.total, sale.mix.vat, sale.mix.lines.map((l: any) => [l.amount, l.vat, l.includesVat])]).toEqual([339, 39, [[113, 13, false], [226, 26, true]]]);
   });
+  it("Build 3 A2: a counter sale's Method of payment is its own payments, the same on the print and in ird_master_bill", async () => {
+    const { invoicePay } = await import("../routes/hotelFolio");
+    const { invoiceView } = await import("../lib/hotelFolio");
+    const { paymentMethod } = await import("../lib/hotelDocs");
+    const all = ((await ctx.client.query(`SELECT i.id, m."Payment_Method" AS pm FROM hotel_invoices i JOIN ird_master_bill m ON m."Bill_no" = i.invoice_no WHERE i.reservation_id IS NULL`)) as any).rows;
+    expect(all.length).toBeGreaterThanOrEqual(4);
+    for (const r of all) expect(paymentMethod(await invoicePay(ctx.db, await invoiceView(ctx.db, r.id)), true), `sale ${r.id}`).toBe(r.pm);
+    expect(all.find((r: any) => r.id === sale.off.id).pm).toBe("Cash");
+    expect(all.every((r: any) => !/on the booking/.test(r.pm))).toBe(true);
+  });
   it("the PDF is the receipt; a counter sale's payment has no receipt and is never voided", async () => {
     const pdf = await api("rec", "POST", `/hotel/invoices/${sale.qr.id}/print`, {});
     expect([pdf.status, pdf.type]).toEqual([200, "application/pdf"]);
@@ -141,8 +151,9 @@ describe("counter sales", () => {
   it("Sulimha's sales register and payments list them; its VAT is the invoices' VAT less the credit notes'", async () => {
     const reg = await ok("acct", "GET", "/reports/hotel-sales-register?from=2027-01-11&to=2027-01-13");
     expect(reg.lines.map((l: any) => [l.billNo, l.ref, l.pan, l.total, l.vat])).toEqual([
-      ["SD-2083/84-00001", "Counter sale", null, 1000, 0], ["SD-TI-2083/84-00001", "Counter sale", null, 1130, 130], ["SD-TI-2083/84-00002", "Counter sale", "600000001", 1130, 130],
-      ["SD-TI-2083/84-00003", "Counter sale", null, 339, 39], ["SD-CN-2083/84-00001", "SD-TI-2083/84-00002", "600000001", -1130, -130], ["SD-CN-2083/84-00002", "SD-TI-2083/84-00001", null, -565, -65]]);
+      // Build 3 A3: each credit note directly after its own invoice
+      ["SD-2083/84-00001", "Counter sale", null, 1000, 0], ["SD-TI-2083/84-00001", "Counter sale", null, 1130, 130], ["SD-CN-2083/84-00002", "SD-TI-2083/84-00001", null, -565, -65],
+      ["SD-TI-2083/84-00002", "Counter sale", "600000001", 1130, 130], ["SD-CN-2083/84-00001", "SD-TI-2083/84-00002", "600000001", -1130, -130], ["SD-TI-2083/84-00003", "Counter sale", null, 339, 39]]);
     expect(reg.totals.vat).toBe(104);
     const pays = await ok("acct", "GET", "/reports/hotel-payments?from=2027-01-11&to=2027-01-13");
     expect(pays.receivedTotal).toBe(r2(1000 + 1130 + 1130 + 339 - 1130 - 565));

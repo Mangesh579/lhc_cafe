@@ -117,13 +117,13 @@ describe("F1 (owner, 2026-12-15): a fully credited invoice prints CANCELLED BY C
 });
 
 describe("Schedule 6 (IRD build 1, 2026-12-15): method of payment, transaction date, discount, copies", () => {
-  it("method of payment: the modes paid, Credit for a balance, Credit alone when nothing is paid", () => {
+  it("method of payment (Build 3 A2): the master bill's words; a booking's modes say they were paid on the booking", () => {
     expect(paymentMethod(undefined, false)).toBeNull();
     expect(paymentMethod({ paid: 0, owedBy: [], balance: 9000, modes: [] }, false)).toBe("Credit");
-    expect(paymentMethod({ paid: 9000, owedBy: [], balance: 0, modes: ["Cash (Sulimha's cash box)", "Sulimha Nabil POS"] }, false)).toBe("Cash (Sulimha's cash box), Sulimha Nabil POS");
-    expect(paymentMethod({ paid: 4000, owedBy: [], balance: 5000, modes: ["Sulimha Nabil QR"] }, false)).toBe("Sulimha Nabil QR, Credit (balance due)");
-    expect(paymentMethod({ paid: 0, owedBy: [{ payerName: "Booking.com", owed: 9000 }], balance: 0, modes: ["OTA collect (owed by the platform)"] }, false)).toBe("OTA collect (owed by the platform)");
-    expect(paymentMethod({ paid: 1130, owedBy: [], balance: 0, received: [{ label: "Sulimha HBL POS", amount: 1130, reference: null }] }, true)).toBe("Sulimha HBL POS");
+    expect(paymentMethod({ paid: 9000, owedBy: [], balance: 0, modes: ["nabil_pos", "cash", "cash"] }, false)).toBe("Card (Nabil POS), Cash (paid on the booking)");
+    expect(paymentMethod({ paid: 0, owedBy: [{ payerName: "Booking.com", owed: 9000 }], balance: 0, modes: ["on_account", "ota_collect"] }, false)).toBe("OTA collect, On account (paid on the booking)");
+    expect(paymentMethod({ paid: 1130, owedBy: [], balance: 0, modes: ["hbl_pos"] }, true)).toBe("Card (HBL POS)");
+    expect(paymentMethod({ paid: 0, owedBy: [], balance: 0, modes: [] }, true)).toBe("Credit");
   });
   it("transaction date: the invoice's nights, else the stay, else the sale day", () => {
     expect(transactionDate(inv([night("2026-12-04", 4500), night("2026-12-05", 4500)], { reservationId: 5 }))).toBe("4 Dec 2026 to 6 Dec 2026");

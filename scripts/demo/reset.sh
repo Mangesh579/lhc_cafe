@@ -22,6 +22,8 @@ DBNAME="$(urlpart db)"; DBUSER="$(urlpart user)"
 : "${DEMO_ADMIN_PASSWORD:?Set DEMO_ADMIN_PASSWORD (the password of the demo admin, at least 8 characters)}"
 PSQL="${PSQL:-sudo -u postgres psql}"
 PM2_NAME="${PM2_NAME:-sulimhadesk-demo-api}"
+# Build 3 A1: cafe-nexus-api is production's API; this script stops, deletes and restarts the process it names, so it never names that one
+[ "$PM2_NAME" != "cafe-nexus-api" ] || { echo "REFUSED: PM2_NAME=cafe-nexus-api is production's API process; reset.sh would stop and replace it. Use the demo's own name (default sulimhadesk-demo-api) or none."; exit 2; }
 API="${DEMO_API:-http://localhost:${PORT:-3100}/api}"
 say() { echo "[$(date -Is)] $*"; }
 

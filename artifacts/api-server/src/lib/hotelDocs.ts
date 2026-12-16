@@ -142,7 +142,7 @@ export function cancelledBy(inv: { total: unknown; creditNotes?: { noteNo: strin
 
 // The invoice. pay (optional, from the folio when printed): what was paid on it, what a platform still owes, the balance due.
 export type InvoicePay = { paid: number; owedBy: { payerName: string; owed: number }[]; balance: number; guests?: string | null;
-  modes?: string[]; // the booking's payment modes (live deposits and payments), for "Method of payment"
+  modes?: string[]; // the mode codes of the live deposits and payments (the booking's, or the counter sale's), for "Method of payment"
   received?: { label: string; amount: number; reference: string | null }[]; refunded?: number }; // a counter sale (migration 051)
 
 // Schedule 6 (IRD build 1, owner 2026-12-15): the transaction date next to the invoice issue date. A room invoice: its first
@@ -153,13 +153,17 @@ export function transactionDate(inv: any): string {
   if (inv.reservationId != null && inv.arrival && inv.departure) return `${short(inv.arrival)} to ${short(inv.departure)}`;
   return bsWithAd(inv.invoiceDate);
 }
-// Schedule 6 "Method of payment": the modes paid, with "Credit" for what is still due; "Credit" alone when nothing is paid
+// Schedule 6 "Method of payment" (Build 3 A2): the same words as the master bill's Payment_Method (migration 055), so the
+// print and ird_master_bill always agree. A counter sale's own payments are tied to it; a booking's payments are on the
+// booking only (hotel_payments CHECK, migration 051: no per-invoice allocation), so a booking invoice says so.
+export const PAY_METHOD_LABEL: Record<string, string> = { cash: "Cash", nabil_pos: "Card (Nabil POS)", hbl_pos: "Card (HBL POS)",
+  nabil_qr: "QR (Nabil)", hbl_qr: "QR (HBL)", bank_transfer: "Bank transfer", ota_collect: "OTA collect", agency_credit: "Agency credit", on_account: "On account" };
+export const ON_BOOKING = " (paid on the booking)";
 export function paymentMethod(pay: InvoicePay | undefined, counter: boolean): string | null {
   if (!pay) return null;
-  const modes = [...new Set(counter ? (pay.received ?? []).map(p => p.label) : (pay.modes ?? []))];
-  if (!counter && pay.paid < 0.005 && !(pay.owedBy ?? []).some(o => o.owed > 0.005)) return "Credit";
-  if (!counter && pay.balance > 0.005) modes.push("Credit (balance due)");
-  return modes.length ? modes.join(", ") : "Credit";
+  // sorted by code point and distinct, as the view's string_agg(DISTINCT ...) gives them under the C collation of the labels
+  const labels = [...new Set((pay.modes ?? []).map(m => PAY_METHOD_LABEL[m] ?? m))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return labels.length ? labels.join(", ") + (counter ? "" : ON_BOOKING) : "Credit";
 }
 
 // Schedule 6: the original prints as two copies in one print (and one print-log line): the first headed "TAX INVOICE"
