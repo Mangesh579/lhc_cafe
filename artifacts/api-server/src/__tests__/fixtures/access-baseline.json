@@ -245,6 +245,14 @@
   "reception",
   "housekeeping"
  ],
+ "GET /backups/status": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
  "GET /bill-print-logs": [
   "accountant",
   "supervisor",
@@ -341,6 +349,22 @@
   "housekeeping"
  ],
  "GET /dashboard/top-items": [
+  "reception",
+  "housekeeping"
+ ],
+ "GET /data-export/:set": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /data-export/sets": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
   "reception",
   "housekeeping"
  ],
@@ -2126,6 +2150,15 @@
   "housekeeping"
  ],
  "POST /auth/users/:id/reset-password": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "POST /backups/request": [
   "accountant",
   "supervisor",
   "staff",

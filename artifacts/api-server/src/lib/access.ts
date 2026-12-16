@@ -96,6 +96,10 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /alerts/daily-summary": "fixed", "GET /alerts/low-stock-check": "fixed",
   // today
   "GET /owner/summary": v("owner"),
+  // Build 3 Part C: the backup request (admin) and its status (admin and accountant), checked in routes/backups.ts
+  "GET /backups/status": "fixed", "POST /backups/request": "fixed",
+  // Build 3 Part D: Data export, the admin and the accountant (routes/dataExport.ts)
+  "GET /data-export/sets": "fixed", "GET /data-export/:set": "fixed",
   "GET /dashboard/stats": v("dashboard"), "GET /dashboard/activity": v("dashboard"), "GET /dashboard/sales-by-day": v("dashboard"), "GET /dashboard/top-items": v("dashboard"),
   "GET /orders": v("pos", "order_log"), "GET /orders/:id": v("pos", "order_log"), "GET /orders/:id/corrections": v("pos", "order_log"), "GET /orders/:id/vat-preview": v("pos", "order_log", "school"), "GET /orders-signal": v("pos", "order_log"),
   "POST /orders": e("pos"), "PATCH /orders/:id/customer": e("pos"), "PATCH /orders/:id/discount": e("pos"), "PATCH /orders/:id/notes": e("pos"), "PATCH /orders/:id/payment": e("pos"),

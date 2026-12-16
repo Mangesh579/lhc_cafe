@@ -57,7 +57,7 @@ beforeAll(async () => {
   ctx = await freshDb();
   await ctx.client.exec(mig("019_hotel_guests.sql"));
   for (const f of ["032_hotel_reservations.sql", "033_ird_pack.sql", "034_hotel_folio.sql", "044_hotel_platform_settlements.sql", "045_hotel_usd_numbers_bundles.sql", "046_ledger_books.sql", "047_sulimha_chart.sql",
-    "051_hotel_counter_sales.sql", "051_hotel_counter_sales.sql"]) await ctx.client.exec(mig(f)); // 051 twice: safe to run again
+    "051_hotel_counter_sales.sql", "051_hotel_counter_sales.sql", "054_ird_master_bill.sql", "055_ird_master_bill_payment.sql"]) await ctx.client.exec(mig(f)); // 051 twice: safe to run again
   holder.db = ctx.db;
   for (const [username, role] of USERS) [{ id: ids[username] }] = await ctx.db.insert(usersTable).values({ username, passwordHash: "x", role }).returning();
   await at("2027-01-10");
@@ -113,6 +113,16 @@ describe("counter sales", () => {
       payments: [{ mode: "cash", amount: 200 }, { mode: "hbl_pos", amount: 139 }] })).body;
     expect([sale.mix.total, sale.mix.vat, sale.mix.lines.map((l: any) => [l.amount, l.vat, l.includesVat])]).toEqual([339, 39, [[113, 13, false], [226, 26, true]]]);
   });
+  it("Build 3 A2: a counter sale's Method of payment is its own payments, the same on the print and in ird_master_bill", async () => {
+    const { invoicePay } = await import("../routes/hotelFolio");
+    const { invoiceView } = await import("../lib/hotelFolio");
+    const { paymentMethod } = await import("../lib/hotelDocs");
+    const all = ((await ctx.client.query(`SELECT i.id, m."Payment_Method" AS pm FROM hotel_invoices i JOIN ird_master_bill m ON m."Bill_no" = i.invoice_no WHERE i.reservation_id IS NULL`)) as any).rows;
+    expect(all.length).toBeGreaterThanOrEqual(4);
+    for (const r of all) expect(paymentMethod(await invoicePay(ctx.db, await invoiceView(ctx.db, r.id)), true), `sale ${r.id}`).toBe(r.pm);
+    expect(all.find((r: any) => r.id === sale.off.id).pm).toBe("Cash");
+    expect(all.every((r: any) => !/on the booking/.test(r.pm))).toBe(true);
+  });
   it("the PDF is the receipt; a counter sale's payment has no receipt and is never voided", async () => {
     const pdf = await api("rec", "POST", `/hotel/invoices/${sale.qr.id}/print`, {});
     expect([pdf.status, pdf.type]).toEqual([200, "application/pdf"]);
@@ -141,8 +151,9 @@ describe("counter sales", () => {
   it("Sulimha's sales register and payments list them; its VAT is the invoices' VAT less the credit notes'", async () => {
     const reg = await ok("acct", "GET", "/reports/hotel-sales-register?from=2027-01-11&to=2027-01-13");
     expect(reg.lines.map((l: any) => [l.billNo, l.ref, l.pan, l.total, l.vat])).toEqual([
-      ["SD-2083/84-00001", "Counter sale", null, 1000, 0], ["SD-TI-2083/84-00001", "Counter sale", null, 1130, 130], ["SD-TI-2083/84-00002", "Counter sale", "600000001", 1130, 130],
-      ["SD-TI-2083/84-00003", "Counter sale", null, 339, 39], ["SD-CN-2083/84-00001", "SD-TI-2083/84-00002", "600000001", -1130, -130], ["SD-CN-2083/84-00002", "SD-TI-2083/84-00001", null, -565, -65]]);
+      // Build 3 A3: each credit note directly after its own invoice
+      ["SD-2083/84-00001", "Counter sale", null, 1000, 0], ["SD-TI-2083/84-00001", "Counter sale", null, 1130, 130], ["SD-CN-2083/84-00002", "SD-TI-2083/84-00001", null, -565, -65],
+      ["SD-TI-2083/84-00002", "Counter sale", "600000001", 1130, 130], ["SD-CN-2083/84-00001", "SD-TI-2083/84-00002", "600000001", -1130, -130], ["SD-TI-2083/84-00003", "Counter sale", null, 339, 39]]);
     expect(reg.totals.vat).toBe(104);
     const pays = await ok("acct", "GET", "/reports/hotel-payments?from=2027-01-11&to=2027-01-13");
     expect(pays.receivedTotal).toBe(r2(1000 + 1130 + 1130 + 339 - 1130 - 565));
@@ -171,5 +182,53 @@ describe("counter sales", () => {
     const keys = Object.keys(sale.lhcBefore);
     expect(keys.length).toBe(17);
     for (const k of keys) expect([k, after[k]]).toEqual([k, sale.lhcBefore[k]]);
+  });
+});
+
+// Build 3 Part D: the Data export page's API on these sales (after the LHC check above: an export writes an audit line)
+describe("data export", () => {
+  const get = (who: string, path: string) => fetch(base + path, { headers: { Authorization: `Bearer ${tokens[who]}` } });
+  it("the admin and the accountant only; every set exports as Excel and XML with exactly its listed columns", async () => {
+    const { wellFormed } = await import("./xmlCheck");
+    const { DATASETS, xmlName } = await import("../lib/dataExport");
+    const ExcelJS = (await import("exceljs")).default;
+    for (const who of ["rec", "sup"]) {
+      expect((await get(who, "/data-export/sets")).status).toBe(403);
+      expect((await get(who, "/data-export/hotel-invoices?from=2027-01-11&to=2027-01-14&format=xml")).status).toBe(403);
+    }
+    const sets = await ok("acct", "GET", "/data-export/sets");
+    expect(sets.sets.map((s: any) => s.key)).toEqual(DATASETS.map(d => d.key));
+    const counts: Record<string, number> = {};
+    for (const d of DATASETS) {
+      const x = await get("acct", `/data-export/${d.key}?from=2027-01-11&to=2027-01-14&format=xml`);
+      expect(x.status, d.key).toBe(200);
+      const xml = await x.text();
+      expect(wellFormed(xml), d.key).toBeNull();
+      const firstRow = xml.match(/<row>([\s\S]*?)<\/row>/)?.[1] ?? "";
+      counts[d.key] = (xml.match(/<row>/g) ?? []).length;
+      if (counts[d.key]) expect([...firstRow.matchAll(/<([\w.-]+)(?:\/>|>)/g)].map(m => m[1]), d.key).toEqual(d.columns.map(c => xmlName(c.name)));
+      const w = await get("admin", `/data-export/${d.key}?from=2027-01-11&to=2027-01-14&format=xlsx`);
+      expect(w.status, d.key).toBe(200);
+      const wb = new ExcelJS.Workbook(); await wb.xlsx.load(Buffer.from(await w.arrayBuffer()) as any);
+      expect((wb.worksheets[0].getRow(1).values as any[]).slice(1), d.key).toEqual(d.columns.map(c => c.name));
+      expect(wb.worksheets[0].rowCount - 1, d.key).toBe(counts[d.key]);
+    }
+    for (const k of ["hotel-invoices", "hotel-credit-notes", "hotel-payments", "master-bill", "sulimha-journal"]) expect(counts[k], k).toBeGreaterThan(0);
+    const inv = await (await get("acct", "/data-export/hotel-invoices?from=2027-01-11&to=2027-01-11&format=xml")).text();
+    expect(inv).toContain("<invoice_date>2027-01-11</invoice_date>");
+    expect(inv).toMatch(/<created_at>2027-01-1\dT\d\d:\d\d:\d\d\+05:45<\/created_at>/);
+  });
+  it("one audit line per export: who, which set, the range, the rows", async () => {
+    const r = await get("acct", "/data-export/hotel-payments?from=2027-01-11&to=2027-01-13&format=xml");
+    const n = ((await r.text()).match(/<row>/g) ?? []).length;
+    const [a] = await q(`SELECT username, ref, detail FROM audit_log WHERE action = 'data_exported' ORDER BY id DESC LIMIT 1`);
+    expect(a).toEqual({ username: "acct", ref: "hotel-payments", detail: `Payments, 2027-01-11 to 2027-01-13, ${n} rows, xml` });
+  });
+  it("refuses an unknown set, a bad format and a range over the cap, with a clear message", async () => {
+    expect((await get("acct", "/data-export/users?from=2027-01-11&to=2027-01-14&format=xml")).status).toBe(404);
+    expect((await get("acct", "/data-export/audit-log?from=2027-01-11&to=2027-01-14&format=csv")).status).toBe(400);
+    const r = await get("acct", "/data-export/audit-log?from=2025-01-01&to=2027-01-14&format=xml");
+    expect(r.status).toBe(400);
+    expect(((await r.json()) as any).error).toMatch(/at most 400 days/);
   });
 });

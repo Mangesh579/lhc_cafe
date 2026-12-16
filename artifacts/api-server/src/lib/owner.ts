@@ -267,7 +267,7 @@ export function backupStamp(): { at: Date | null } {
   const p = process.env.BACKUP_STAMP_PATH;
   if (!p) return { at: null };
   try {
-    const text = readFileSync(p, "utf8").trim();
+    const text = readFileSync(p, "utf8").trim().split(/\r?\n/)[0]; // Build 3: line 1 the time; then the file name and size
     const at = new Date(text);
     return { at: isNaN(at.getTime()) ? statSync(p).mtime : at };
   } catch { return { at: null }; }

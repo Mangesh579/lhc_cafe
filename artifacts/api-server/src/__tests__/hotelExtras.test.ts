@@ -53,7 +53,7 @@ beforeAll(async () => {
   await ctx.client.exec(mig("019_hotel_guests.sql"));
   for (const [i, n] of ["101", "102", "103", "104", "105"].entries())
     [{ id: room[n] }] = await ctx.db.insert(cafeTablesTable).values({ tableNumber: 100 + i, name: n, token: `t${n}`, isRoom: true }).returning();
-  for (const f of ["032_hotel_reservations.sql", "033_ird_pack.sql", "034_hotel_folio.sql", "044_hotel_platform_settlements.sql", "045_hotel_usd_numbers_bundles.sql", "046_ledger_books.sql", "047_sulimha_chart.sql", "054_ird_master_bill.sql"]) await ctx.client.exec(mig(f));
+  for (const f of ["032_hotel_reservations.sql", "033_ird_pack.sql", "034_hotel_folio.sql", "044_hotel_platform_settlements.sql", "045_hotel_usd_numbers_bundles.sql", "046_ledger_books.sql", "047_sulimha_chart.sql", "054_ird_master_bill.sql", "055_ird_master_bill_payment.sql"]) await ctx.client.exec(mig(f));
   holder.db = ctx.db;
   for (const [username, role] of USERS) [{ id: ids[username] }] = await ctx.db.insert(usersTable).values({ username, passwordHash: "x", role }).returning();
   [{ id: ch.ota }] = await ctx.db.insert(hotelChannelsTable).values({ code: "ota_t", name: "OTA Test", kind: "ota", collectModel: "ota_collects", commissionPct: "15" }).returning();
@@ -320,6 +320,41 @@ describe("the master bill (Schedule 5)", () => {
     expect(o).toMatchObject({ "IS_Bill_Printed": true, "Printed_by": "rec" });
     expect(o.Printed_Time).not.toBeNull();
     expect(o.Payment_Method).not.toBe("Credit");
+  });
+  it("Build 3 A2: the invoice print's Method of payment is the view's Payment_Method, for every booking invoice", async () => {
+    const { invoicePay } = await import("../routes/hotelFolio");
+    const { invoiceView } = await import("../lib/hotelFolio");
+    const { paymentMethod } = await import("../lib/hotelDocs");
+    const all = await q(`SELECT i.id, m."Payment_Method" AS pm, i.reservation_id FROM hotel_invoices i JOIN ird_master_bill m ON m."Bill_no" = i.invoice_no`);
+    expect(all.length).toBeGreaterThan(5);
+    for (const r of all) {
+      const v = await invoiceView(ctx.db, r.id);
+      expect(paymentMethod(await invoicePay(ctx.db, v), r.reservation_id == null), `invoice ${r.id}`).toBe(r.pm);
+      if (r.reservation_id != null && r.pm !== "Credit") expect(r.pm).toMatch(/ \(paid on the booking\)$/);
+    }
+    const notes = await q(`SELECT m."Payment_Method" AS n, (SELECT "Payment_Method" FROM ird_master_bill x WHERE x."Bill_no" = m."Against invoice") AS i FROM ird_master_bill m WHERE m."Document" = 'Credit note'`);
+    for (const r of notes) expect(r.n).toBe(r.i);
+  });
+  it("Build 3 A3: master bill and sales book in date and number order, each credit note directly after its invoice", async () => {
+    const { billOrder } = await import("../lib/reports/hotelRegisters");
+    const k = (r: any) => ({ day: r.d, no: r.n, against: r.a ?? null });
+    expect(billOrder([{ d: "2026-12-16", n: "SD-CN-2", a: "SD-TI-1" }, { d: "2026-12-17", n: "SD-TI-3" }, { d: "2026-12-15", n: "SD-TI-1" }, { d: "2026-12-15", n: "SD-TI-2" },
+      { d: "2026-12-15", n: "SD-CN-1", a: "SD-TI-1" }, { d: "2026-12-14", n: "SD-CN-3", a: "SD-TI-0" }], k).map((r: any) => r.n))
+      .toEqual(["SD-CN-3", "SD-TI-1", "SD-CN-1", "SD-CN-2", "SD-TI-2", "SD-TI-3"]);
+    const check = (ls: { no: string; against: string | null }[]) => {
+      const pos = new Map(ls.map((l, i) => [l.no, i]));
+      for (const [i, l] of ls.entries()) if (l.against && pos.has(l.against)) {
+        const prev = ls[i - 1];
+        expect(prev.no === l.against || prev.against === l.against, `${l.no} after ${l.against}`).toBe(true);
+      }
+      expect(ls.some(l => l.against && pos.has(l.against))).toBe(true);
+    };
+    const m = await ok("acct", "GET", "/reports/hotel-master-bill?from=2026-12-01&to=2026-12-31");
+    check(m.lines.map((l: any) => ({ no: l.Bill_no, against: l.againstInvoice })));
+    expect(m.lines[0].document).not.toBe("Credit note");
+    const sr = await ok("acct", "GET", "/reports/hotel-sales-register?from=2026-12-01&to=2026-12-31");
+    check(sr.lines.map((l: any) => ({ no: l.billNo, against: /credit note/.test(l.status) ? l.ref : null })));
+    expect(sr.lines[0].status).not.toMatch(/credit note/);
   });
   it("the Excel export keeps the 20 column names exactly", async () => {
     const r = await fetch(`${base}/reports/export/hotel-master-bill?from=2026-12-01&to=2026-12-31&format=xlsx`, { headers: { Authorization: `Bearer ${tokens.acct}` } });

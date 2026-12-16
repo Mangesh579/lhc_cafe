@@ -130,7 +130,11 @@ It writes the PDFs and Excel files to `docs/ird/samples/demo/`: the print set (0
    UPLOAD_DIR=/mnt/e/sulimhadesk_demo/uploads
    APP_ENV=/mnt/e/sulimhadesk_demo/.env
    STAMP=/mnt/e/sulimhadesk_demo/last_backup.txt
+   BACKUP_REQUEST_DIR=/mnt/e/sulimhadesk_demo/backup_requests
+   NODE=<the output of: command -v node>
    ```
+
+   The last two are for "Back up now" (Build 3, [backup-now.md](backup-now.md)). The watcher refuses a demo settings file without its own `BACKUP_REQUEST_DIR`, and refuses production's folder.
 
    The script refuses to run in demo mode if:
    - `DB` is not `sulimhadesk_demo`;
@@ -152,6 +156,18 @@ It writes the PDFs and Excel files to `docs/ird/samples/demo/`: the print set (0
    45 8 * * *  BACKUPS_ENV=/home/lhc_cafe/backups-demo.env bash /home/lhc_cafe/backups.sh >> /home/lhc_cafe/backups-demo.log 2>&1
    45 16 * * * BACKUPS_ENV=/home/lhc_cafe/backups-demo.env bash /home/lhc_cafe/backups.sh >> /home/lhc_cafe/backups-demo.log 2>&1
    ```
+
+5. **The "Back up now" watcher (Build 3).** Make the demo's request folder, then add its watcher line next to production's:
+
+   ```bash
+   mkdir -p /mnt/e/sulimhadesk_demo/backup_requests && chmod 770 /mnt/e/sulimhadesk_demo/backup_requests
+   ```
+
+   ```
+   * * * * * bash /home/lhc_cafe/backup-requests.sh /home/lhc_cafe/backups-demo.env >> /home/lhc_cafe/backup-requests-demo.log 2>&1
+   ```
+
+   The demo API finds the folder next to its `BACKUP_STAMP_PATH` (step 3). **Restart the demo after any change to its env file** (`pm2 delete` and `pm2 start`, as in step 9), or its Backups card keeps the old setting. Test: sign in to the demo as its admin, Owner page > Backups > Back up now; within a minute it says "Done", and `tail -3 /home/lhc_cafe/backup-requests-demo.log` ends with "done: sulimhadesk_demo_….dump".
 
 ## 8. Check the email redirect
 
@@ -214,6 +230,8 @@ git status                                      # nothing changed
 
 The demo website updates by itself: Vercel builds the demo project from the same push.
 
+**Build 3** brings migration 055 (it replaces the view `ird_master_bill`; no table changes). Production runs it after 054 with the same backup first (see the Build 3 report); `reset.sh` runs it for the demo. Then do step 7.5 once (the demo's watcher), restart the demo as above, and run `export-samples.ts` again: it now also writes the 13-* data-export samples.
+
 ## Never shared between the demo and production
 
 | | Production | Demo |
@@ -224,4 +242,5 @@ The demo website updates by itself: Vercel builds the demo project from the same
 | Uploads folder | production's `UPLOAD_DIR` | `/mnt/e/sulimhadesk_demo/uploads` |
 | Web | the production Vercel project, `api.sulimhadurbar.com` | the second Vercel project, `demo-api.sulimhadurbar.com` |
 | Backups | `backups.env`, `gdrive:CafeNexusBackups`, crontab minute 15 | `backups-demo.env`, `gdrive-demo:` (other account), minute 45 |
+| Back up now | `/mnt/e/lhc_cafe/backup_requests`, `backup-requests.log` | `/mnt/e/sulimhadesk_demo/backup_requests`, `backup-requests-demo.log` |
 | `SESSION_SECRET` | its own | a different one |

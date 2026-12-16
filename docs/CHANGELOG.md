@@ -4141,3 +4141,60 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - Tables: none changed (one view added). Migration 054 written, NOT run on the server.
 - Tests: hotelExtras (Part A and B3), hotelDocs, hotel2a, irdPack1202, fixPack1202, accessMatrix (baseline: the two new routes as the hotel Sales Book), accessDeps; API and web typecheck; web build; the full API suite once (1181 passed, 2 skipped).
 - Open: the café has no master bill (6 nga, Sch 5 GAP for the café); 6 ta stays PARTLY for the hotel until the real deletes in 6 kha go; Sync with IRD, Is_realtime, VAT_Refund_Amount and Transaction Id wait for CBMS (B7) and Schedule 8 (B8).
+
+## 2026-12-16 (dc): IRD Build 3: in-app Help, "Back up now" and the fiscal-year archive, Data export, review fixes (branch ird-build-3, from main 1928dce)
+- Commits: 48c40d7 (Part A), 93d5c1c (C and D, API and scripts), 390ad96 (B, and the screens of C and D), 0592bf8 (the Help picker on phones, samples 13-*, the screenshot list), then this docs commit. Pushed as a branch; nothing merged; tag release-2083-09 untouched.
+- Part A (48c40d7):
+  - scripts/demo/reset.sh refuses PM2_NAME=cafe-nexus-api (exit 2).
+  - Payment method: migration 055_ird_master_bill_payment.sql (CREATE OR REPLACE VIEW ird_master_bill, the same 22 columns) and lib/hotelDocs.ts paymentMethod now say the same words in the same order. A booking invoice says the booking's modes, then "(paid on the booking)"; a counter sale its own modes; "Credit" when nothing is paid. The words are Cash, Card (Nabil POS), QR (HBL), and so on, sorted by code point. Why the booking's modes: hotel_payments.invoice_id is allowed only on a counter sale (051 CHECK), with no allocation table. The limit is written in procedure-compliance.md (Sch 5).
+  - The master bill and the sales register are ordered by date, then number, and each credit note comes right after its invoice (billOrder in lib/reports/hotelRegisters.ts).
+- Part B (390ad96, 0592bf8): Help in the top bar opens /help:
+  - 16 topics in docs/help/*.md, with topics.json;
+  - search, print, and a topic dropdown on phones;
+  - a "?" link next to the title of every Hotel tab, on the stay page, on the Backups card and on Data export (lib/help.ts HELP_FOR);
+  - the owner's details are left as [bracketed] fill-ins; CBMS is described only as not connected;
+  - helpTopics.test.ts checks that every file is listed, loads and is not empty, that every HELP_FOR target exists, and the CBMS wording.
+- Part C (93d5c1c, 390ad96): Back up now.
+  - POST /backups/request (admin) writes request.json, then the API is done. It is linked into place, and a second request gets 409. GET /backups/status is for the admin and the accountant. The request is audited as backup_requested.
+  - Root's cron runs scripts/server/backup-requests.sh every minute. It:
+    - locks;
+    - accepts only the type regular or fiscal_year, and the label NNNN-NN, read with node;
+    - runs backups.sh;
+    - writes result.json.
+  - The API never runs pg_dump, and no user text reaches a command.
+  - backups.sh FY_LABEL copies the checked dump to BACKUP_DIR/fiscal-year/<FY>/ and to Drive fiscal-year/<FY>/, both size-checked and never pruned. The caller's FY_LABEL and BACKUP_INFO_FILE cannot be set by the settings file. The stamp now has 3 lines (time, file, size); lib/owner.ts reads line 1.
+  - The demo uses its own folder next to its own stamp, and both the API and the watcher refuse production's.
+  - The Backups card is on the Owner page (admin buttons, the accountant sees the status).
+  - scripts/server/test-backup-requests.sh has 23 checks.
+  - The guide is docs/ird/backup-now.md: copy, folders, cron lines, the button test, and the WAL steps with the corrected archive_command (.tmp then mv).
+- Part D (93d5c1c, 390ad96): Money > Data export (admin, accountant). GET /data-export/sets and /data-export/:set serve 8 allowlisted sets:
+  - hotel invoices with their lines;
+  - credit notes;
+  - payments;
+  - the print log;
+  - the audit log, without ip;
+  - the master bill;
+  - corrections;
+  - Sulimha's journal.
+
+  Each set is Excel or XML, and the report-type sets are also PDF through the existing reports. Named columns only; a test refuses column names like password, token, secret, hash, id_no, api_key and session. The limits are 400 days and 50,000 rows (413). Each export is audited as data_exported. The demo's XML carries the comment "SAMPLE – NOT A TAX DOCUMENT", and its Excel a first row saying so.
+- Part E: procedure-compliance.md:
+  - 6 ठ and 6 ढ are now HAVE; 6 ड goes from GAP to PARTLY; 6 ग and 8 घ stay PARTLY, updated. 6 ड and 8 घ become HAVE once the owner switches on the log archive.
+  - Sch 5 has the Payment_Method limit, and Task 2a the corrected archive_command.
+  - The counts are HAVE 14, PARTLY 17, GAP 8, N/A 6.
+
+  demo-setup.md: backups-demo.env BACKUP_REQUEST_DIR and NODE, the demo watcher's cron line, the restart reminder, the Build 3 update. README: samples 13-*, and the 3.5-* screenshots the owner captures. Demo samples regenerated.
+- Tables: none changed. Migration 055_ird_master_bill_payment.sql (replaces the view) written, NOT run on the server; 054 is not run on the server either.
+- Tests:
+  - hotelExtras, hotelCounter, hotelDocs, hotel2a, backups, dataExport, accessMatrix (4 routes added to the baseline in place), helpTopics, accessDeps;
+  - the shell test test-backup-requests.sh, 23 of 23;
+  - API and web typecheck; web build; check-api-base; api-server build;
+  - the full API suite once: 1205 passed, 2 skipped.
+
+  The real cron, root and rclone were not run here; the watcher had an end-to-end dry run on the local demo with a fake backups.sh. Screens were checked with Playwright on the local demo.
+- Open:
+  - WAL archiving is the owner's step (backup-now.md part 5).
+  - The café has no table export (6 ठ PARTLY for the café).
+  - Per-invoice payment methods for bookings would need an allocation table.
+  - Sulimha's books have no month close yet (Help says so).
+  - The owner fills in the [brackets] in docs/help.

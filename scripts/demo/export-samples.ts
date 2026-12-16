@@ -73,6 +73,12 @@ async function main() {
   save("12-corrected-and-cancelled.pdf", await call(tok, "GET", `/reports/export/hotel-corrections?from=${day}&to=${last}&format=pdf`));
   save("12-corrected-and-cancelled.xlsx", await call(tok, "GET", `/reports/export/hotel-corrections?from=${day}&to=${last}&format=xlsx`));
   save("sample-invoices.xlsx", await mb("xlsx"));
+  // IRD Build 3 (D, procedure 6 ठ): Data export's own files: XML with the column names as elements and the demo comment line,
+  // and the audit log in Excel (each export also writes its data_exported line in the demo's audit log)
+  const dx = (set: string, f: string) => call(tok, "GET", `/data-export/${set}?from=${day}&to=${last}&format=${f}`);
+  save("13-data-export-master-bill.xml", await dx("master-bill", "xml"));
+  save("13-data-export-hotel-invoices-with-lines.xml", await dx("hotel-invoices", "xml"));
+  save("13-data-export-audit-log.xlsx", await dx("audit-log", "xlsx"));
   await pool.end();
 }
 

@@ -1,0 +1,550 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SAMPLE – NOT A TAX DOCUMENT: demo data (DEMO_MODE) -->
+<dataset name="hotel-invoices" label="Hotel invoices with lines" from="2026-12-16" to="2026-12-16" rows="21">
+  <row>
+    <invoice_no>SD-TI-2083/84-00001</invoice_no>
+    <kind>tax_invoice</kind>
+    <invoice_date>2026-12-16</invoice_date>
+    <buyer_name>Demo Buyer 01 (fictional)</buyer_name>
+    <buyer_pan>900000001</buyer_pan>
+    <buyer_address>Demo Street, Lalitpur (fictional)</buyer_address>
+    <seller_pan>108826304</seller_pan>
+    <room>103</room>
+    <arrival>2026-12-16</arrival>
+    <departure>2026-12-17</departure>
+    <invoice_net>5000</invoice_net>
+    <invoice_vat>650</invoice_vat>
+    <invoice_total>5650</invoice_total>
+    <created_by>demo_reception</created_by>
+    <created_at>2026-12-16T13:32:49+05:45</created_at>
+    <line_no>1</line_no>
+    <line_kind>night</line_kind>
+    <night>2026-12-16</night>
+    <description>Room 103, night of 2026-12-16</description>
+    <quantity>1</quantity>
+    <amount>5650</amount>
+    <net>5000</net>
+    <vat>650</vat>
+    <includes_vat>true</includes_vat>
+  </row>
+  <row>
+    <invoice_no>SD-TI-2083/84-00002</invoice_no>
+    <kind>tax_invoice</kind>
+    <invoice_date>2026-12-16</invoice_date>
+    <buyer_name>Demo Buyer 01 (fictional)</buyer_name>
+    <buyer_pan>900000001</buyer_pan>
+    <buyer_address>Demo Street, Lalitpur (fictional)</buyer_address>
+    <seller_pan>108826304</seller_pan>
+    <room>103</room>
+    <arrival>2026-12-16</arrival>
+    <departure>2026-12-17</departure>
+    <invoice_net>600</invoice_net>
+    <invoice_vat>78</invoice_vat>
+    <invoice_total>678</invoice_total>
+    <created_by>demo_reception</created_by>
+    <created_at>2026-12-16T13:32:49+05:45</created_at>
+    <line_no>1</line_no>
+    <line_kind>charge</line_kind>
+    <night/>
+    <description>Laundry (demo)</description>
+    <quantity>1</quantity>
+    <amount>678</amount>
+    <net>600</net>
+    <vat>78</vat>
+    <includes_vat>false</includes_vat>
+  </row>
+  <row>
+    <invoice_no>SD-TI-2083/84-00003</invoice_no>
+    <kind>tax_invoice</kind>
+    <invoice_date>2026-12-16</invoice_date>
+    <buyer_name>Demo Buyer 02 (fictional)</buyer_name>
+    <buyer_pan>900000002</buyer_pan>
+    <buyer_address>Demo Street, Lalitpur (fictional)</buyer_address>
+    <seller_pan>108826304</seller_pan>
+    <room>104</room>
+    <arrival>2026-12-16</arrival>
+    <departure>2026-12-17</departure>
+    <invoice_net>6000</invoice_net>
+    <invoice_vat>780</invoice_vat>
+    <invoice_total>6780</invoice_total>
+    <created_by>demo_reception</created_by>
+    <created_at>2026-12-16T13:32:49+05:45</created_at>
+    <line_no>1</line_no>
+    <line_kind>night</line_kind>
+    <night>2026-12-16</night>
+    <description>Room 104, night of 2026-12-16</description>
+    <quantity>1</quantity>
+    <amount>6780</amount>
+    <net>6000</net>
+    <vat>780</vat>
+    <includes_vat>true</includes_vat>
+  </row>
+  <row>
+    <invoice_no>SD-TI-2083/84-00004</invoice_no>
+    <kind>tax_invoice</kind>
+    <invoice_date>2026-12-16</invoice_date>
+    <buyer_name>Demo Buyer 03 (fictional)</buyer_name>
+    <buyer_pan>900000003</buyer_pan>
+    <buyer_address>Demo Street, Lalitpur (fictional)</buyer_address>
+    <seller_pan>108826304</seller_pan>
+    <room>105</room>
+    <arrival>2026-12-16</arrival>
+    <departure>2026-12-17</departure>
+    <invoice_net>5000</invoice_net>
+    <invoice_vat>650</invoice_vat>
+    <invoice_total>5650</invoice_total>
+    <created_by>demo_reception</created_by>
+    <created_at>2026-12-16T13:32:50+05:45</created_at>
+    <line_no>1</line_no>
+    <line_kind>night</line_kind>
+    <night>2026-12-16</night>
+    <description>Room 105, night of 2026-12-16</description>
+    <quantity>1</quantity>
+    <amount>5650</amount>
+    <net>5000</net>
+    <vat>650</vat>
+    <includes_vat>true</includes_vat>
+  </row>
+  <row>
+    <invoice_no>SD-TI-2083/84-00005</invoice_no>
+    <kind>tax_invoice</kind>
+    <invoice_date>2026-12-16</invoice_date>
+    <buyer_name>Demo Buyer 04 (fictional)</buyer_name>
+    <buyer_pan>900000004</buyer_pan>
+    <buyer_address>Demo Street, Lalitpur (fictional)</buyer_address>
+    <seller_pan>108826304</seller_pan>
+    <room>106</room>
+    <arrival>2026-12-16</arrival>
+    <departure>2026-12-17</departure>
+    <invoice_net>5000</invoice_net>
+    <invoice_vat>650</invoice_vat>
+    <invoice_total>5650</invoice_total>
+    <created_by>demo_reception</created_by>
+    <created_at>2026-12-16T13:32:50+05:45</created_at>
+    <line_no>1</line_no>
+    <line_kind>night</line_kind>
+    <night>2026-12-16</night>
+    <description>Room 106, night of 2026-12-16</description>
+    <quantity>1</quantity>
+    <amount>5650</amount>
+    <net>5000</net>
+    <vat>650</vat>
+    <includes_vat>true</includes_vat>
+  </row>
+  <row>
+    <invoice_no>SD-TI-2083/84-00006</invoice_no>
+    <kind>tax_invoice</kind>
+    <invoice_date>2026-12-16</invoice_date>
+    <buyer_name>Demo Buyer 05 (fictional)</buyer_name>
+    <buyer_pan>900000005</buyer_pan>
+    <buyer_address>Demo Street, Lalitpur (fictional)</buyer_address>
+    <seller_pan>108826304</seller_pan>
+    <room>201</room>
+    <arrival>2026-12-16</arrival>
+    <departure>2026-12-17</departure>
+    <invoice_net>7000</invoice_net>
+    <invoice_vat>910</invoice_vat>
+    <invoice_total>7910</invoice_total>
+    <created_by>demo_reception</created_by>
+    <created_at>2026-12-16T13:32:50+05:45</created_at>
+    <line_no>1</line_no>
+    <line_kind>night</line_kind>
+    <night>2026-12-16</night>
+    <description>Room 201, night of 2026-12-16</description>
+    <quantity>1</quantity>
+    <amount>7910</amount>
+    <net>7000</net>
+    <vat>910</vat>
+    <includes_vat>true</includes_vat>
+  </row>
+  <row>
+    <invoice_no>SD-TI-2083/84-00007</invoice_no>
+    <kind>tax_invoice</kind>
+    <invoice_date>2026-12-16</invoice_date>
+    <buyer_name>Demo Buyer 05 (fictional)</buyer_name>
+    <buyer_pan>900000005</buyer_pan>
+    <buyer_address>Demo Street, Lalitpur (fictional)</buyer_address>
+    <seller_pan>108826304</seller_pan>
+    <room>201</room>
+    <arrival>2026-12-16</arrival>
+    <departure>2026-12-17</departure>
+    <invoice_net>2700</invoice_net>
+    <invoice_vat>351</invoice_vat>
+    <invoice_total>3051</invoice_total>
+    <created_by>demo_reception</created_by>
+    <created_at>2026-12-16T13:32:50+05:45</created_at>
+    <line_no>1</line_no>
+    <line_kind>charge</line_kind>
+    <night/>
+    <description>Dinner for two (demo)</description>
+    <quantity>1</quantity>
+    <amount>3390</amount>
+    <net>3000</net>
+    <vat>390</vat>
+    <includes_vat>false</includes_vat>
+  </row>
+  <row>
+    <invoice_no>SD-TI-2083/84-00007</invoice_no>
+    <kind>tax_invoice</kind>
+    <invoice_date>2026-12-16</invoice_date>
+    <buyer_name>Demo Buyer 05 (fictional)</buyer_name>
+    <buyer_pan>900000005</buyer_pan>
+    <buyer_address>Demo Street, Lalitpur (fictional)</buyer_address>
+    <seller_pan>108826304</seller_pan>
+    <room>201</room>
+    <arrival>2026-12-16</arrival>
+    <departure>2026-12-17</departure>
+    <invoice_net>2700</invoice_net>
+    <invoice_vat>351</invoice_vat>
+    <invoice_total>3051</invoice_total>
+    <created_by>demo_reception</created_by>
+    <created_at>2026-12-16T13:32:50+05:45</created_at>
+    <line_no>2</line_no>
+    <line_kind>discount</line_kind>
+    <night/>
+    <description>Discount 10% on dinner (demo)</description>
+    <quantity>1</quantity>
+    <amount>-339</amount>
+    <net>-300</net>
+    <vat>-39</vat>
+    <includes_vat>false</includes_vat>
+  </row>
+  <row>
+    <invoice_no>SD-TI-2083/84-00008</invoice_no>
+    <kind>tax_invoice</kind>
+    <invoice_date>2026-12-16</invoice_date>
+    <buyer_name>Demo Buyer 06 (fictional)</buyer_name>
+    <buyer_pan>900000006</buyer_pan>
+    <buyer_address>Demo Street, Lalitpur (fictional)</buyer_address>
+    <seller_pan>108826304</seller_pan>
+    <room>202</room>
+    <arrival>2026-12-16</arrival>
+    <departure>2026-12-17</departure>
+    <invoice_net>6500</invoice_net>
+    <invoice_vat>845</invoice_vat>
+    <invoice_total>7345</invoice_total>
+    <created_by>demo_reception</created_by>
+    <created_at>2026-12-16T13:32:50+05:45</created_at>
+    <line_no>1</line_no>
+    <line_kind>night</line_kind>
+    <night>2026-12-16</night>
+    <description>Room 202, night of 2026-12-16</description>
+    <quantity>1</quantity>
+    <amount>7345</amount>
+    <net>6500</net>
+    <vat>845</vat>
+    <includes_vat>true</includes_vat>
+  </row>
+  <row>
+    <invoice_no>SD-TI-2083/84-00009</invoice_no>
+    <kind>tax_invoice</kind>
+    <invoice_date>2026-12-16</invoice_date>
+    <buyer_name>Demo Buyer 07 (fictional)</buyer_name>
+    <buyer_pan>900000007</buyer_pan>
+    <buyer_address>Demo Street, Lalitpur (fictional)</buyer_address>
+    <seller_pan>108826304</seller_pan>
+    <room>203</room>
+    <arrival>2026-12-16</arrival>
+    <departure>2026-12-17</departure>
+    <invoice_net>7000</invoice_net>
+    <invoice_vat>910</invoice_vat>
+    <invoice_total>7910</invoice_total>
+    <created_by>demo_reception</created_by>
+    <created_at>2026-12-16T13:32:50+05:45</created_at>
+    <line_no>1</line_no>
+    <line_kind>night</line_kind>
+    <night>2026-12-16</night>
+    <description>Room 203, night of 2026-12-16</description>
+    <quantity>1</quantity>
+    <amount>7910</amount>
+    <net>7000</net>
+    <vat>910</vat>
+    <includes_vat>true</includes_vat>
+  </row>
+  <row>
+    <invoice_no>SD-TI-2083/84-00010</invoice_no>
+    <kind>tax_invoice</kind>
+    <invoice_date>2026-12-16</invoice_date>
+    <buyer_name>Demo Buyer 08 (fictional)</buyer_name>
+    <buyer_pan>900000008</buyer_pan>
+    <buyer_address>Demo Street, Lalitpur (fictional)</buyer_address>
+    <seller_pan>108826304</seller_pan>
+    <room>301</room>
+    <arrival>2026-12-16</arrival>
+    <departure>2026-12-17</departure>
+    <invoice_net>9000</invoice_net>
+    <invoice_vat>1170</invoice_vat>
+    <invoice_total>10170</invoice_total>
+    <created_by>demo_reception</created_by>
+    <created_at>2026-12-16T13:32:50+05:45</created_at>
+    <line_no>1</line_no>
+    <line_kind>night</line_kind>
+    <night>2026-12-16</night>
+    <description>Room 301, night of 2026-12-16</description>
+    <quantity>1</quantity>
+    <amount>10170</amount>
+    <net>9000</net>
+    <vat>1170</vat>
+    <includes_vat>true</includes_vat>
+  </row>
+  <row>
+    <invoice_no>SD-TI-2083/84-00011</invoice_no>
+    <kind>tax_invoice</kind>
+    <invoice_date>2026-12-16</invoice_date>
+    <buyer_name>Demo Buyer 11 (fictional)</buyer_name>
+    <buyer_pan>900000011</buyer_pan>
+    <buyer_address>Demo Street, Lalitpur (fictional)</buyer_address>
+    <seller_pan>108826304</seller_pan>
+    <room/>
+    <arrival/>
+    <departure/>
+    <invoice_net>2500</invoice_net>
+    <invoice_vat>325</invoice_vat>
+    <invoice_total>2825</invoice_total>
+    <created_by>demo_reception</created_by>
+    <created_at>2026-12-16T13:32:50+05:45</created_at>
+    <line_no>1</line_no>
+    <line_kind>charge</line_kind>
+    <night/>
+    <description>Pashmina scarf (demo)</description>
+    <quantity>1</quantity>
+    <amount>2825</amount>
+    <net>2500</net>
+    <vat>325</vat>
+    <includes_vat>false</includes_vat>
+  </row>
+  <row>
+    <invoice_no>SD-TI-2083/84-00012</invoice_no>
+    <kind>tax_invoice</kind>
+    <invoice_date>2026-12-16</invoice_date>
+    <buyer_name>Demo Buyer 12 (fictional)</buyer_name>
+    <buyer_pan>900000012</buyer_pan>
+    <buyer_address>Demo Street, Lalitpur (fictional)</buyer_address>
+    <seller_pan>108826304</seller_pan>
+    <room/>
+    <arrival/>
+    <departure/>
+    <invoice_net>600</invoice_net>
+    <invoice_vat>78</invoice_vat>
+    <invoice_total>678</invoice_total>
+    <created_by>demo_reception</created_by>
+    <created_at>2026-12-16T13:32:50+05:45</created_at>
+    <line_no>1</line_no>
+    <line_kind>charge</line_kind>
+    <night/>
+    <description>Postcard set (demo)</description>
+    <quantity>2</quantity>
+    <amount>678</amount>
+    <net>600</net>
+    <vat>78</vat>
+    <includes_vat>false</includes_vat>
+  </row>
+  <row>
+    <invoice_no>SD-TI-2083/84-00013</invoice_no>
+    <kind>tax_invoice</kind>
+    <invoice_date>2026-12-16</invoice_date>
+    <buyer_name>Demo Buyer 13 (fictional)</buyer_name>
+    <buyer_pan>900000013</buyer_pan>
+    <buyer_address>Demo Street, Lalitpur (fictional)</buyer_address>
+    <seller_pan>108826304</seller_pan>
+    <room/>
+    <arrival/>
+    <departure/>
+    <invoice_net>750</invoice_net>
+    <invoice_vat>97.5</invoice_vat>
+    <invoice_total>847.5</invoice_total>
+    <created_by>demo_reception</created_by>
+    <created_at>2026-12-16T13:32:50+05:45</created_at>
+    <line_no>1</line_no>
+    <line_kind>charge</line_kind>
+    <night/>
+    <description>Handmade paper diary (demo)</description>
+    <quantity>1</quantity>
+    <amount>847.5</amount>
+    <net>750</net>
+    <vat>97.5</vat>
+    <includes_vat>false</includes_vat>
+  </row>
+  <row>
+    <invoice_no>SD-TI-2083/84-00014</invoice_no>
+    <kind>tax_invoice</kind>
+    <invoice_date>2026-12-16</invoice_date>
+    <buyer_name>Demo Buyer 14 (fictional)</buyer_name>
+    <buyer_pan>900000014</buyer_pan>
+    <buyer_address>Demo Street, Lalitpur (fictional)</buyer_address>
+    <seller_pan>108826304</seller_pan>
+    <room/>
+    <arrival/>
+    <departure/>
+    <invoice_net>8400</invoice_net>
+    <invoice_vat>1092</invoice_vat>
+    <invoice_total>9492</invoice_total>
+    <created_by>demo_reception</created_by>
+    <created_at>2026-12-16T13:32:50+05:45</created_at>
+    <line_no>1</line_no>
+    <line_kind>charge</line_kind>
+    <night/>
+    <description>Singing bowl (demo)</description>
+    <quantity>2</quantity>
+    <amount>9492</amount>
+    <net>8400</net>
+    <vat>1092</vat>
+    <includes_vat>false</includes_vat>
+  </row>
+  <row>
+    <invoice_no>SD-TI-2083/84-00015</invoice_no>
+    <kind>tax_invoice</kind>
+    <invoice_date>2026-12-16</invoice_date>
+    <buyer_name>Demo Buyer 15 (fictional)</buyer_name>
+    <buyer_pan>900000015</buyer_pan>
+    <buyer_address>Demo Street, Lalitpur (fictional)</buyer_address>
+    <seller_pan>108826304</seller_pan>
+    <room/>
+    <arrival/>
+    <departure/>
+    <invoice_net>450</invoice_net>
+    <invoice_vat>58.5</invoice_vat>
+    <invoice_total>508.5</invoice_total>
+    <created_by>demo_reception</created_by>
+    <created_at>2026-12-16T13:32:50+05:45</created_at>
+    <line_no>1</line_no>
+    <line_kind>charge</line_kind>
+    <night/>
+    <description>Prayer flags (demo)</description>
+    <quantity>1</quantity>
+    <amount>508.5</amount>
+    <net>450</net>
+    <vat>58.5</vat>
+    <includes_vat>false</includes_vat>
+  </row>
+  <row>
+    <invoice_no>SD-TI-2083/84-00016</invoice_no>
+    <kind>tax_invoice</kind>
+    <invoice_date>2026-12-16</invoice_date>
+    <buyer_name>Demo Buyer 16 (fictional)</buyer_name>
+    <buyer_pan>900000016</buyer_pan>
+    <buyer_address>Demo Street, Lalitpur (fictional)</buyer_address>
+    <seller_pan>108826304</seller_pan>
+    <room/>
+    <arrival/>
+    <departure/>
+    <invoice_net>5000</invoice_net>
+    <invoice_vat>650</invoice_vat>
+    <invoice_total>5650</invoice_total>
+    <created_by>demo_reception</created_by>
+    <created_at>2026-12-16T13:32:50+05:45</created_at>
+    <line_no>1</line_no>
+    <line_kind>charge</line_kind>
+    <night/>
+    <description>Pashmina scarf (demo)</description>
+    <quantity>2</quantity>
+    <amount>5650</amount>
+    <net>5000</net>
+    <vat>650</vat>
+    <includes_vat>false</includes_vat>
+  </row>
+  <row>
+    <invoice_no>SD-TI-2083/84-00017</invoice_no>
+    <kind>tax_invoice</kind>
+    <invoice_date>2026-12-16</invoice_date>
+    <buyer_name>Demo Buyer 17 (fictional)</buyer_name>
+    <buyer_pan>900000017</buyer_pan>
+    <buyer_address>Demo Street, Lalitpur (fictional)</buyer_address>
+    <seller_pan>108826304</seller_pan>
+    <room/>
+    <arrival/>
+    <departure/>
+    <invoice_net>300</invoice_net>
+    <invoice_vat>39</invoice_vat>
+    <invoice_total>339</invoice_total>
+    <created_by>demo_reception</created_by>
+    <created_at>2026-12-16T13:32:50+05:45</created_at>
+    <line_no>1</line_no>
+    <line_kind>charge</line_kind>
+    <night/>
+    <description>Postcard set (demo)</description>
+    <quantity>1</quantity>
+    <amount>339</amount>
+    <net>300</net>
+    <vat>39</vat>
+    <includes_vat>false</includes_vat>
+  </row>
+  <row>
+    <invoice_no>SD-TI-2083/84-00018</invoice_no>
+    <kind>tax_invoice</kind>
+    <invoice_date>2026-12-16</invoice_date>
+    <buyer_name>Demo Buyer 18 (fictional)</buyer_name>
+    <buyer_pan>900000018</buyer_pan>
+    <buyer_address>Demo Street, Lalitpur (fictional)</buyer_address>
+    <seller_pan>108826304</seller_pan>
+    <room/>
+    <arrival/>
+    <departure/>
+    <invoice_net>1500</invoice_net>
+    <invoice_vat>195</invoice_vat>
+    <invoice_total>1695</invoice_total>
+    <created_by>demo_reception</created_by>
+    <created_at>2026-12-16T13:32:50+05:45</created_at>
+    <line_no>1</line_no>
+    <line_kind>charge</line_kind>
+    <night/>
+    <description>Handmade paper diary (demo)</description>
+    <quantity>2</quantity>
+    <amount>1695</amount>
+    <net>1500</net>
+    <vat>195</vat>
+    <includes_vat>false</includes_vat>
+  </row>
+  <row>
+    <invoice_no>SD-TI-2083/84-00019</invoice_no>
+    <kind>tax_invoice</kind>
+    <invoice_date>2026-12-16</invoice_date>
+    <buyer_name>Demo Buyer 19 (fictional)</buyer_name>
+    <buyer_pan>900000019</buyer_pan>
+    <buyer_address>Demo Street, Lalitpur (fictional)</buyer_address>
+    <seller_pan>108826304</seller_pan>
+    <room/>
+    <arrival/>
+    <departure/>
+    <invoice_net>4200</invoice_net>
+    <invoice_vat>546</invoice_vat>
+    <invoice_total>4746</invoice_total>
+    <created_by>demo_reception</created_by>
+    <created_at>2026-12-16T13:32:50+05:45</created_at>
+    <line_no>1</line_no>
+    <line_kind>charge</line_kind>
+    <night/>
+    <description>Singing bowl (demo)</description>
+    <quantity>1</quantity>
+    <amount>4746</amount>
+    <net>4200</net>
+    <vat>546</vat>
+    <includes_vat>false</includes_vat>
+  </row>
+  <row>
+    <invoice_no>SD-TI-2083/84-00020</invoice_no>
+    <kind>tax_invoice</kind>
+    <invoice_date>2026-12-16</invoice_date>
+    <buyer_name>Demo Buyer 20 (fictional)</buyer_name>
+    <buyer_pan>900000020</buyer_pan>
+    <buyer_address>Demo Street, Lalitpur (fictional)</buyer_address>
+    <seller_pan>108826304</seller_pan>
+    <room/>
+    <arrival/>
+    <departure/>
+    <invoice_net>900</invoice_net>
+    <invoice_vat>117</invoice_vat>
+    <invoice_total>1017</invoice_total>
+    <created_by>demo_reception</created_by>
+    <created_at>2026-12-16T13:32:50+05:45</created_at>
+    <line_no>1</line_no>
+    <line_kind>charge</line_kind>
+    <night/>
+    <description>Prayer flags (demo)</description>
+    <quantity>2</quantity>
+    <amount>1017</amount>
+    <net>900</net>
+    <vat>117</vat>
+    <includes_vat>false</includes_vat>
+  </row>
+</dataset>

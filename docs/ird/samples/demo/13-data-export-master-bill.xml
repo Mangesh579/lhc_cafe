@@ -1,0 +1,532 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SAMPLE – NOT A TAX DOCUMENT: demo data (DEMO_MODE) -->
+<dataset name="master-bill" label="Master bill (Schedule 5)" from="2026-12-16" to="2026-12-16" rows="22">
+  <row>
+    <Fiscal_Year>2083/84</Fiscal_Year>
+    <Bill_no>SD-TI-2083/84-00001</Bill_no>
+    <Customer_name>Demo Buyer 01 (fictional)</Customer_name>
+    <Customer_Pan>900000001</Customer_Pan>
+    <Bill_Date>2026-12-16</Bill_Date>
+    <Amount>5000</Amount>
+    <Discount>0</Discount>
+    <Taxable_Amount>5000</Taxable_Amount>
+    <Tax_Amount>650</Tax_Amount>
+    <Total_Amount>5650</Total_Amount>
+    <Sync_with_IRD>Not sent</Sync_with_IRD>
+    <IS_Bill_Printed>false</IS_Bill_Printed>
+    <Is_bill_Active>true</Is_bill_Active>
+    <Printed_Time/>
+    <Entered_By>demo_reception</Entered_By>
+    <Printed_by/>
+    <Is_realtime>false</Is_realtime>
+    <Payment_Method>Card (Nabil POS) (paid on the booking)</Payment_Method>
+    <VAT_Refund_Amount>0</VAT_Refund_Amount>
+    <Transaction_Id/>
+    <Document>Tax invoice</Document>
+    <Against_invoice/>
+  </row>
+  <row>
+    <Fiscal_Year>2083/84</Fiscal_Year>
+    <Bill_no>SD-TI-2083/84-00002</Bill_no>
+    <Customer_name>Demo Buyer 01 (fictional)</Customer_name>
+    <Customer_Pan>900000001</Customer_Pan>
+    <Bill_Date>2026-12-16</Bill_Date>
+    <Amount>600</Amount>
+    <Discount>0</Discount>
+    <Taxable_Amount>600</Taxable_Amount>
+    <Tax_Amount>78</Tax_Amount>
+    <Total_Amount>678</Total_Amount>
+    <Sync_with_IRD>Not sent</Sync_with_IRD>
+    <IS_Bill_Printed>false</IS_Bill_Printed>
+    <Is_bill_Active>true</Is_bill_Active>
+    <Printed_Time/>
+    <Entered_By>demo_reception</Entered_By>
+    <Printed_by/>
+    <Is_realtime>false</Is_realtime>
+    <Payment_Method>Card (Nabil POS) (paid on the booking)</Payment_Method>
+    <VAT_Refund_Amount>0</VAT_Refund_Amount>
+    <Transaction_Id/>
+    <Document>Tax invoice</Document>
+    <Against_invoice/>
+  </row>
+  <row>
+    <Fiscal_Year>2083/84</Fiscal_Year>
+    <Bill_no>SD-TI-2083/84-00003</Bill_no>
+    <Customer_name>Demo Buyer 02 (fictional)</Customer_name>
+    <Customer_Pan>900000002</Customer_Pan>
+    <Bill_Date>2026-12-16</Bill_Date>
+    <Amount>6000</Amount>
+    <Discount>0</Discount>
+    <Taxable_Amount>6000</Taxable_Amount>
+    <Tax_Amount>780</Tax_Amount>
+    <Total_Amount>6780</Total_Amount>
+    <Sync_with_IRD>Not sent</Sync_with_IRD>
+    <IS_Bill_Printed>true</IS_Bill_Printed>
+    <Is_bill_Active>true</Is_bill_Active>
+    <Printed_Time>2026-12-16 13:32:49</Printed_Time>
+    <Entered_By>demo_reception</Entered_By>
+    <Printed_by>demo_reception</Printed_by>
+    <Is_realtime>false</Is_realtime>
+    <Payment_Method>Cash (paid on the booking)</Payment_Method>
+    <VAT_Refund_Amount>0</VAT_Refund_Amount>
+    <Transaction_Id/>
+    <Document>Tax invoice</Document>
+    <Against_invoice/>
+  </row>
+  <row>
+    <Fiscal_Year>2083/84</Fiscal_Year>
+    <Bill_no>SD-TI-2083/84-00004</Bill_no>
+    <Customer_name>Demo Buyer 03 (fictional)</Customer_name>
+    <Customer_Pan>900000003</Customer_Pan>
+    <Bill_Date>2026-12-16</Bill_Date>
+    <Amount>5000</Amount>
+    <Discount>0</Discount>
+    <Taxable_Amount>5000</Taxable_Amount>
+    <Tax_Amount>650</Tax_Amount>
+    <Total_Amount>5650</Total_Amount>
+    <Sync_with_IRD>Not sent</Sync_with_IRD>
+    <IS_Bill_Printed>false</IS_Bill_Printed>
+    <Is_bill_Active>true</Is_bill_Active>
+    <Printed_Time/>
+    <Entered_By>demo_reception</Entered_By>
+    <Printed_by/>
+    <Is_realtime>false</Is_realtime>
+    <Payment_Method>QR (Nabil) (paid on the booking)</Payment_Method>
+    <VAT_Refund_Amount>0</VAT_Refund_Amount>
+    <Transaction_Id/>
+    <Document>Tax invoice</Document>
+    <Against_invoice/>
+  </row>
+  <row>
+    <Fiscal_Year>2083/84</Fiscal_Year>
+    <Bill_no>SD-TI-2083/84-00005</Bill_no>
+    <Customer_name>Demo Buyer 04 (fictional)</Customer_name>
+    <Customer_Pan>900000004</Customer_Pan>
+    <Bill_Date>2026-12-16</Bill_Date>
+    <Amount>5000</Amount>
+    <Discount>0</Discount>
+    <Taxable_Amount>5000</Taxable_Amount>
+    <Tax_Amount>650</Tax_Amount>
+    <Total_Amount>5650</Total_Amount>
+    <Sync_with_IRD>Not sent</Sync_with_IRD>
+    <IS_Bill_Printed>true</IS_Bill_Printed>
+    <Is_bill_Active>true</Is_bill_Active>
+    <Printed_Time>2026-12-16 13:33:01</Printed_Time>
+    <Entered_By>demo_reception</Entered_By>
+    <Printed_by>demo_admin</Printed_by>
+    <Is_realtime>false</Is_realtime>
+    <Payment_Method>Credit</Payment_Method>
+    <VAT_Refund_Amount>0</VAT_Refund_Amount>
+    <Transaction_Id/>
+    <Document>Tax invoice</Document>
+    <Against_invoice/>
+  </row>
+  <row>
+    <Fiscal_Year>2083/84</Fiscal_Year>
+    <Bill_no>SD-TI-2083/84-00006</Bill_no>
+    <Customer_name>Demo Buyer 05 (fictional)</Customer_name>
+    <Customer_Pan>900000005</Customer_Pan>
+    <Bill_Date>2026-12-16</Bill_Date>
+    <Amount>7000</Amount>
+    <Discount>0</Discount>
+    <Taxable_Amount>7000</Taxable_Amount>
+    <Tax_Amount>910</Tax_Amount>
+    <Total_Amount>7910</Total_Amount>
+    <Sync_with_IRD>Not sent</Sync_with_IRD>
+    <IS_Bill_Printed>false</IS_Bill_Printed>
+    <Is_bill_Active>true</Is_bill_Active>
+    <Printed_Time/>
+    <Entered_By>demo_reception</Entered_By>
+    <Printed_by/>
+    <Is_realtime>false</Is_realtime>
+    <Payment_Method>Card (HBL POS) (paid on the booking)</Payment_Method>
+    <VAT_Refund_Amount>0</VAT_Refund_Amount>
+    <Transaction_Id/>
+    <Document>Tax invoice</Document>
+    <Against_invoice/>
+  </row>
+  <row>
+    <Fiscal_Year>2083/84</Fiscal_Year>
+    <Bill_no>SD-TI-2083/84-00007</Bill_no>
+    <Customer_name>Demo Buyer 05 (fictional)</Customer_name>
+    <Customer_Pan>900000005</Customer_Pan>
+    <Bill_Date>2026-12-16</Bill_Date>
+    <Amount>3000</Amount>
+    <Discount>300</Discount>
+    <Taxable_Amount>2700</Taxable_Amount>
+    <Tax_Amount>351</Tax_Amount>
+    <Total_Amount>3051</Total_Amount>
+    <Sync_with_IRD>Not sent</Sync_with_IRD>
+    <IS_Bill_Printed>true</IS_Bill_Printed>
+    <Is_bill_Active>true</Is_bill_Active>
+    <Printed_Time>2026-12-16 13:33:01</Printed_Time>
+    <Entered_By>demo_reception</Entered_By>
+    <Printed_by>demo_admin</Printed_by>
+    <Is_realtime>false</Is_realtime>
+    <Payment_Method>Card (HBL POS) (paid on the booking)</Payment_Method>
+    <VAT_Refund_Amount>0</VAT_Refund_Amount>
+    <Transaction_Id/>
+    <Document>Tax invoice</Document>
+    <Against_invoice/>
+  </row>
+  <row>
+    <Fiscal_Year>2083/84</Fiscal_Year>
+    <Bill_no>SD-TI-2083/84-00008</Bill_no>
+    <Customer_name>Demo Buyer 06 (fictional)</Customer_name>
+    <Customer_Pan>900000006</Customer_Pan>
+    <Bill_Date>2026-12-16</Bill_Date>
+    <Amount>6500</Amount>
+    <Discount>0</Discount>
+    <Taxable_Amount>6500</Taxable_Amount>
+    <Tax_Amount>845</Tax_Amount>
+    <Total_Amount>7345</Total_Amount>
+    <Sync_with_IRD>Not sent</Sync_with_IRD>
+    <IS_Bill_Printed>true</IS_Bill_Printed>
+    <Is_bill_Active>false</Is_bill_Active>
+    <Printed_Time>2026-12-16 13:33:01</Printed_Time>
+    <Entered_By>demo_reception</Entered_By>
+    <Printed_by>demo_admin</Printed_by>
+    <Is_realtime>false</Is_realtime>
+    <Payment_Method>Credit</Payment_Method>
+    <VAT_Refund_Amount>0</VAT_Refund_Amount>
+    <Transaction_Id/>
+    <Document>Tax invoice</Document>
+    <Against_invoice/>
+  </row>
+  <row>
+    <Fiscal_Year>2083/84</Fiscal_Year>
+    <Bill_no>SD-CN-2083/84-00001</Bill_no>
+    <Customer_name>Demo Buyer 06 (fictional)</Customer_name>
+    <Customer_Pan>900000006</Customer_Pan>
+    <Bill_Date>2026-12-16</Bill_Date>
+    <Amount>6500</Amount>
+    <Discount>0</Discount>
+    <Taxable_Amount>6500</Taxable_Amount>
+    <Tax_Amount>845</Tax_Amount>
+    <Total_Amount>7345</Total_Amount>
+    <Sync_with_IRD>Not sent</Sync_with_IRD>
+    <IS_Bill_Printed>true</IS_Bill_Printed>
+    <Is_bill_Active>true</Is_bill_Active>
+    <Printed_Time>2026-12-16 13:33:01</Printed_Time>
+    <Entered_By>demo_accountant</Entered_By>
+    <Printed_by>demo_admin</Printed_by>
+    <Is_realtime>false</Is_realtime>
+    <Payment_Method>Credit</Payment_Method>
+    <VAT_Refund_Amount>0</VAT_Refund_Amount>
+    <Transaction_Id/>
+    <Document>Credit note</Document>
+    <Against_invoice>SD-TI-2083/84-00008</Against_invoice>
+  </row>
+  <row>
+    <Fiscal_Year>2083/84</Fiscal_Year>
+    <Bill_no>SD-TI-2083/84-00009</Bill_no>
+    <Customer_name>Demo Buyer 07 (fictional)</Customer_name>
+    <Customer_Pan>900000007</Customer_Pan>
+    <Bill_Date>2026-12-16</Bill_Date>
+    <Amount>7000</Amount>
+    <Discount>0</Discount>
+    <Taxable_Amount>7000</Taxable_Amount>
+    <Tax_Amount>910</Tax_Amount>
+    <Total_Amount>7910</Total_Amount>
+    <Sync_with_IRD>Not sent</Sync_with_IRD>
+    <IS_Bill_Printed>false</IS_Bill_Printed>
+    <Is_bill_Active>true</Is_bill_Active>
+    <Printed_Time/>
+    <Entered_By>demo_reception</Entered_By>
+    <Printed_by/>
+    <Is_realtime>false</Is_realtime>
+    <Payment_Method>Cash (paid on the booking)</Payment_Method>
+    <VAT_Refund_Amount>0</VAT_Refund_Amount>
+    <Transaction_Id/>
+    <Document>Tax invoice</Document>
+    <Against_invoice/>
+  </row>
+  <row>
+    <Fiscal_Year>2083/84</Fiscal_Year>
+    <Bill_no>SD-CN-2083/84-00002</Bill_no>
+    <Customer_name>Demo Buyer 07 (fictional)</Customer_name>
+    <Customer_Pan>900000007</Customer_Pan>
+    <Bill_Date>2026-12-16</Bill_Date>
+    <Amount>500</Amount>
+    <Discount>0</Discount>
+    <Taxable_Amount>500</Taxable_Amount>
+    <Tax_Amount>65</Tax_Amount>
+    <Total_Amount>565</Total_Amount>
+    <Sync_with_IRD>Not sent</Sync_with_IRD>
+    <IS_Bill_Printed>true</IS_Bill_Printed>
+    <Is_bill_Active>true</Is_bill_Active>
+    <Printed_Time>2026-12-16 13:33:01</Printed_Time>
+    <Entered_By>demo_accountant</Entered_By>
+    <Printed_by>demo_admin</Printed_by>
+    <Is_realtime>false</Is_realtime>
+    <Payment_Method>Cash (paid on the booking)</Payment_Method>
+    <VAT_Refund_Amount>0</VAT_Refund_Amount>
+    <Transaction_Id/>
+    <Document>Credit note</Document>
+    <Against_invoice>SD-TI-2083/84-00009</Against_invoice>
+  </row>
+  <row>
+    <Fiscal_Year>2083/84</Fiscal_Year>
+    <Bill_no>SD-TI-2083/84-00010</Bill_no>
+    <Customer_name>Demo Buyer 08 (fictional)</Customer_name>
+    <Customer_Pan>900000008</Customer_Pan>
+    <Bill_Date>2026-12-16</Bill_Date>
+    <Amount>9000</Amount>
+    <Discount>0</Discount>
+    <Taxable_Amount>9000</Taxable_Amount>
+    <Tax_Amount>1170</Tax_Amount>
+    <Total_Amount>10170</Total_Amount>
+    <Sync_with_IRD>Not sent</Sync_with_IRD>
+    <IS_Bill_Printed>true</IS_Bill_Printed>
+    <Is_bill_Active>true</Is_bill_Active>
+    <Printed_Time>2026-12-16 13:33:01</Printed_Time>
+    <Entered_By>demo_reception</Entered_By>
+    <Printed_by>demo_admin</Printed_by>
+    <Is_realtime>false</Is_realtime>
+    <Payment_Method>Bank transfer (paid on the booking)</Payment_Method>
+    <VAT_Refund_Amount>0</VAT_Refund_Amount>
+    <Transaction_Id>DEMO-TRF-0001</Transaction_Id>
+    <Document>Tax invoice</Document>
+    <Against_invoice/>
+  </row>
+  <row>
+    <Fiscal_Year>2083/84</Fiscal_Year>
+    <Bill_no>SD-TI-2083/84-00011</Bill_no>
+    <Customer_name>Demo Buyer 11 (fictional)</Customer_name>
+    <Customer_Pan>900000011</Customer_Pan>
+    <Bill_Date>2026-12-16</Bill_Date>
+    <Amount>2500</Amount>
+    <Discount>0</Discount>
+    <Taxable_Amount>2500</Taxable_Amount>
+    <Tax_Amount>325</Tax_Amount>
+    <Total_Amount>2825</Total_Amount>
+    <Sync_with_IRD>Not sent</Sync_with_IRD>
+    <IS_Bill_Printed>true</IS_Bill_Printed>
+    <Is_bill_Active>true</Is_bill_Active>
+    <Printed_Time>2026-12-16 13:33:01</Printed_Time>
+    <Entered_By>demo_reception</Entered_By>
+    <Printed_by>demo_admin</Printed_by>
+    <Is_realtime>false</Is_realtime>
+    <Payment_Method>Cash</Payment_Method>
+    <VAT_Refund_Amount>0</VAT_Refund_Amount>
+    <Transaction_Id/>
+    <Document>Tax invoice</Document>
+    <Against_invoice/>
+  </row>
+  <row>
+    <Fiscal_Year>2083/84</Fiscal_Year>
+    <Bill_no>SD-TI-2083/84-00012</Bill_no>
+    <Customer_name>Demo Buyer 12 (fictional)</Customer_name>
+    <Customer_Pan>900000012</Customer_Pan>
+    <Bill_Date>2026-12-16</Bill_Date>
+    <Amount>600</Amount>
+    <Discount>0</Discount>
+    <Taxable_Amount>600</Taxable_Amount>
+    <Tax_Amount>78</Tax_Amount>
+    <Total_Amount>678</Total_Amount>
+    <Sync_with_IRD>Not sent</Sync_with_IRD>
+    <IS_Bill_Printed>false</IS_Bill_Printed>
+    <Is_bill_Active>true</Is_bill_Active>
+    <Printed_Time/>
+    <Entered_By>demo_reception</Entered_By>
+    <Printed_by/>
+    <Is_realtime>false</Is_realtime>
+    <Payment_Method>Card (Nabil POS)</Payment_Method>
+    <VAT_Refund_Amount>0</VAT_Refund_Amount>
+    <Transaction_Id/>
+    <Document>Tax invoice</Document>
+    <Against_invoice/>
+  </row>
+  <row>
+    <Fiscal_Year>2083/84</Fiscal_Year>
+    <Bill_no>SD-TI-2083/84-00013</Bill_no>
+    <Customer_name>Demo Buyer 13 (fictional)</Customer_name>
+    <Customer_Pan>900000013</Customer_Pan>
+    <Bill_Date>2026-12-16</Bill_Date>
+    <Amount>750</Amount>
+    <Discount>0</Discount>
+    <Taxable_Amount>750</Taxable_Amount>
+    <Tax_Amount>97.5</Tax_Amount>
+    <Total_Amount>847.5</Total_Amount>
+    <Sync_with_IRD>Not sent</Sync_with_IRD>
+    <IS_Bill_Printed>false</IS_Bill_Printed>
+    <Is_bill_Active>true</Is_bill_Active>
+    <Printed_Time/>
+    <Entered_By>demo_reception</Entered_By>
+    <Printed_by/>
+    <Is_realtime>false</Is_realtime>
+    <Payment_Method>QR (Nabil)</Payment_Method>
+    <VAT_Refund_Amount>0</VAT_Refund_Amount>
+    <Transaction_Id/>
+    <Document>Tax invoice</Document>
+    <Against_invoice/>
+  </row>
+  <row>
+    <Fiscal_Year>2083/84</Fiscal_Year>
+    <Bill_no>SD-TI-2083/84-00014</Bill_no>
+    <Customer_name>Demo Buyer 14 (fictional)</Customer_name>
+    <Customer_Pan>900000014</Customer_Pan>
+    <Bill_Date>2026-12-16</Bill_Date>
+    <Amount>8400</Amount>
+    <Discount>0</Discount>
+    <Taxable_Amount>8400</Taxable_Amount>
+    <Tax_Amount>1092</Tax_Amount>
+    <Total_Amount>9492</Total_Amount>
+    <Sync_with_IRD>Not sent</Sync_with_IRD>
+    <IS_Bill_Printed>false</IS_Bill_Printed>
+    <Is_bill_Active>true</Is_bill_Active>
+    <Printed_Time/>
+    <Entered_By>demo_reception</Entered_By>
+    <Printed_by/>
+    <Is_realtime>false</Is_realtime>
+    <Payment_Method>QR (HBL)</Payment_Method>
+    <VAT_Refund_Amount>0</VAT_Refund_Amount>
+    <Transaction_Id/>
+    <Document>Tax invoice</Document>
+    <Against_invoice/>
+  </row>
+  <row>
+    <Fiscal_Year>2083/84</Fiscal_Year>
+    <Bill_no>SD-TI-2083/84-00015</Bill_no>
+    <Customer_name>Demo Buyer 15 (fictional)</Customer_name>
+    <Customer_Pan>900000015</Customer_Pan>
+    <Bill_Date>2026-12-16</Bill_Date>
+    <Amount>450</Amount>
+    <Discount>0</Discount>
+    <Taxable_Amount>450</Taxable_Amount>
+    <Tax_Amount>58.5</Tax_Amount>
+    <Total_Amount>508.5</Total_Amount>
+    <Sync_with_IRD>Not sent</Sync_with_IRD>
+    <IS_Bill_Printed>false</IS_Bill_Printed>
+    <Is_bill_Active>true</Is_bill_Active>
+    <Printed_Time/>
+    <Entered_By>demo_reception</Entered_By>
+    <Printed_by/>
+    <Is_realtime>false</Is_realtime>
+    <Payment_Method>Card (HBL POS)</Payment_Method>
+    <VAT_Refund_Amount>0</VAT_Refund_Amount>
+    <Transaction_Id/>
+    <Document>Tax invoice</Document>
+    <Against_invoice/>
+  </row>
+  <row>
+    <Fiscal_Year>2083/84</Fiscal_Year>
+    <Bill_no>SD-TI-2083/84-00016</Bill_no>
+    <Customer_name>Demo Buyer 16 (fictional)</Customer_name>
+    <Customer_Pan>900000016</Customer_Pan>
+    <Bill_Date>2026-12-16</Bill_Date>
+    <Amount>5000</Amount>
+    <Discount>0</Discount>
+    <Taxable_Amount>5000</Taxable_Amount>
+    <Tax_Amount>650</Tax_Amount>
+    <Total_Amount>5650</Total_Amount>
+    <Sync_with_IRD>Not sent</Sync_with_IRD>
+    <IS_Bill_Printed>false</IS_Bill_Printed>
+    <Is_bill_Active>true</Is_bill_Active>
+    <Printed_Time/>
+    <Entered_By>demo_reception</Entered_By>
+    <Printed_by/>
+    <Is_realtime>false</Is_realtime>
+    <Payment_Method>Cash</Payment_Method>
+    <VAT_Refund_Amount>0</VAT_Refund_Amount>
+    <Transaction_Id/>
+    <Document>Tax invoice</Document>
+    <Against_invoice/>
+  </row>
+  <row>
+    <Fiscal_Year>2083/84</Fiscal_Year>
+    <Bill_no>SD-TI-2083/84-00017</Bill_no>
+    <Customer_name>Demo Buyer 17 (fictional)</Customer_name>
+    <Customer_Pan>900000017</Customer_Pan>
+    <Bill_Date>2026-12-16</Bill_Date>
+    <Amount>300</Amount>
+    <Discount>0</Discount>
+    <Taxable_Amount>300</Taxable_Amount>
+    <Tax_Amount>39</Tax_Amount>
+    <Total_Amount>339</Total_Amount>
+    <Sync_with_IRD>Not sent</Sync_with_IRD>
+    <IS_Bill_Printed>false</IS_Bill_Printed>
+    <Is_bill_Active>true</Is_bill_Active>
+    <Printed_Time/>
+    <Entered_By>demo_reception</Entered_By>
+    <Printed_by/>
+    <Is_realtime>false</Is_realtime>
+    <Payment_Method>Card (Nabil POS)</Payment_Method>
+    <VAT_Refund_Amount>0</VAT_Refund_Amount>
+    <Transaction_Id/>
+    <Document>Tax invoice</Document>
+    <Against_invoice/>
+  </row>
+  <row>
+    <Fiscal_Year>2083/84</Fiscal_Year>
+    <Bill_no>SD-TI-2083/84-00018</Bill_no>
+    <Customer_name>Demo Buyer 18 (fictional)</Customer_name>
+    <Customer_Pan>900000018</Customer_Pan>
+    <Bill_Date>2026-12-16</Bill_Date>
+    <Amount>1500</Amount>
+    <Discount>0</Discount>
+    <Taxable_Amount>1500</Taxable_Amount>
+    <Tax_Amount>195</Tax_Amount>
+    <Total_Amount>1695</Total_Amount>
+    <Sync_with_IRD>Not sent</Sync_with_IRD>
+    <IS_Bill_Printed>false</IS_Bill_Printed>
+    <Is_bill_Active>true</Is_bill_Active>
+    <Printed_Time/>
+    <Entered_By>demo_reception</Entered_By>
+    <Printed_by/>
+    <Is_realtime>false</Is_realtime>
+    <Payment_Method>QR (Nabil)</Payment_Method>
+    <VAT_Refund_Amount>0</VAT_Refund_Amount>
+    <Transaction_Id/>
+    <Document>Tax invoice</Document>
+    <Against_invoice/>
+  </row>
+  <row>
+    <Fiscal_Year>2083/84</Fiscal_Year>
+    <Bill_no>SD-TI-2083/84-00019</Bill_no>
+    <Customer_name>Demo Buyer 19 (fictional)</Customer_name>
+    <Customer_Pan>900000019</Customer_Pan>
+    <Bill_Date>2026-12-16</Bill_Date>
+    <Amount>4200</Amount>
+    <Discount>0</Discount>
+    <Taxable_Amount>4200</Taxable_Amount>
+    <Tax_Amount>546</Tax_Amount>
+    <Total_Amount>4746</Total_Amount>
+    <Sync_with_IRD>Not sent</Sync_with_IRD>
+    <IS_Bill_Printed>false</IS_Bill_Printed>
+    <Is_bill_Active>true</Is_bill_Active>
+    <Printed_Time/>
+    <Entered_By>demo_reception</Entered_By>
+    <Printed_by/>
+    <Is_realtime>false</Is_realtime>
+    <Payment_Method>QR (HBL)</Payment_Method>
+    <VAT_Refund_Amount>0</VAT_Refund_Amount>
+    <Transaction_Id/>
+    <Document>Tax invoice</Document>
+    <Against_invoice/>
+  </row>
+  <row>
+    <Fiscal_Year>2083/84</Fiscal_Year>
+    <Bill_no>SD-TI-2083/84-00020</Bill_no>
+    <Customer_name>Demo Buyer 20 (fictional)</Customer_name>
+    <Customer_Pan>900000020</Customer_Pan>
+    <Bill_Date>2026-12-16</Bill_Date>
+    <Amount>900</Amount>
+    <Discount>0</Discount>
+    <Taxable_Amount>900</Taxable_Amount>
+    <Tax_Amount>117</Tax_Amount>
+    <Total_Amount>1017</Total_Amount>
+    <Sync_with_IRD>Not sent</Sync_with_IRD>
+    <IS_Bill_Printed>false</IS_Bill_Printed>
+    <Is_bill_Active>true</Is_bill_Active>
+    <Printed_Time/>
+    <Entered_By>demo_reception</Entered_By>
+    <Printed_by/>
+    <Is_realtime>false</Is_realtime>
+    <Payment_Method>Card (HBL POS)</Payment_Method>
+    <VAT_Refund_Amount>0</VAT_Refund_Amount>
+    <Transaction_Id/>
+    <Document>Tax invoice</Document>
+    <Against_invoice/>
+  </row>
+</dataset>

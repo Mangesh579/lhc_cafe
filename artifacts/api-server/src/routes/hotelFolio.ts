@@ -11,7 +11,7 @@ import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { nepalDay, addDays } from "../lib/ledgerData";
 import { nextVoucherNumber } from "../lib/fiscal";
 import { HotelError, uniqueViolation, resEvent } from "../lib/hotel";
-import { folioOf, issueInvoice, invoiceView, prefetchInvoiceRate, createCreditNote, logPrint, lockRes, sulimha, r2, fmt, PLATFORM_MODES, vatOnDay, MODE_LABEL } from "../lib/hotelFolio";
+import { folioOf, issueInvoice, invoiceView, prefetchInvoiceRate, createCreditNote, logPrint, lockRes, sulimha, r2, fmt, PLATFORM_MODES, vatOnDay } from "../lib/hotelFolio";
 import { owedLines, paymentState, refuseVoidOfSettled, recordOwedBy, syncOtaShare } from "../lib/hotelSettle";
 import { invoicePdf, creditNotePdf, receiptPdf, statementPdf, type InvoicePay } from "../lib/hotelDocs";
 import { issueCounterSale, refundCounterSale, counterPayments, counterSales } from "../lib/hotelCounter";
@@ -217,11 +217,12 @@ router.post("/hotel/payments/:id/void", authenticate, async (req: AuthRequest, r
 
 // What the invoice print shows under its total (owner, 2026-12-07): the booking's payments applied to its open invoices oldest
 // first; of what is covered, the part a platform or payer still owes is "Owed by X"; the rest is "Paid".
-async function invoicePay(tx: any, inv: any): Promise<InvoicePay> {
+export async function invoicePay(tx: any, inv: any): Promise<InvoicePay> {
   if (inv.reservationId == null) { // a counter sale: paid in full at the sale; the PDF is its receipt
     const ps = await counterPayments(tx, inv.id);
     const sum = (k: string) => r2(ps.filter(p => p.kind === k).reduce((t, p) => t + p.amount, 0));
-    return { paid: r2(sum("payment") - sum("refund")), owedBy: [], balance: 0, received: ps.filter(p => p.kind === "payment").map(p => ({ label: p.label, amount: p.amount, reference: p.reference })), refunded: sum("refund") };
+    return { paid: r2(sum("payment") - sum("refund")), owedBy: [], balance: 0, received: ps.filter(p => p.kind === "payment").map(p => ({ label: p.label, amount: p.amount, reference: p.reference })), refunded: sum("refund"),
+      modes: ps.filter(p => p.kind === "payment").map(p => p.mode) };
   }
   const f = await folioOf(tx, inv.reservationId, { today: today() });
   const [r] = await tx.select({ adults: hotelReservationsTable.adults, children: hotelReservationsTable.children }).from(hotelReservationsTable).where(eq(hotelReservationsTable.id, inv.reservationId));
@@ -238,8 +239,7 @@ async function invoicePay(tx: any, inv: any): Promise<InvoicePay> {
   const owedHere = r2(owedBy.reduce((t, o) => t + o.owed, 0));
   const guests = r ? `${r.adults} adult${r.adults === 1 ? "" : "s"}${r.children ? `, ${r.children} child${r.children === 1 ? "" : "ren"}` : ""}` : null;
   // Schedule 6 "Method of payment": the modes of the booking's live deposits and payments (payments are on the booking)
-  const modes = [...new Set((f.payments as any[]).filter(p => p.status === "active" && (p.kind === "deposit" || p.kind === "payment") && p.mode)
-    .map(p => `${MODE_LABEL[p.mode] ?? p.mode}${p.bank ? ` (${p.bank === "nabil" ? "Nabil" : "HBL"})` : ""}`))];
+  const modes = (f.payments as any[]).filter(p => p.status === "active" && (p.kind === "deposit" || p.kind === "payment") && p.mode).map(p => p.mode);
   return { paid: r2(covered - owedHere), owedBy, balance: r2(Math.max(0, inv.open) - covered), guests, modes };
 }
 

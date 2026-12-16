@@ -11,7 +11,8 @@ import { NotificationProvider } from "@/contexts/notifications";
 import NotFound from "@/pages/not-found";
 import { Sidebar, pageTitle } from "@/components/layout/Sidebar";
 import { Button } from "@/components/ui/button";
-import { Menu } from "lucide-react";
+import { Menu, HelpCircle } from "lucide-react";
+import { Link } from "wouter";
 import Staff from "@/pages/staff";
 import Dashboard from "@/pages/dashboard";
 import POS from "@/pages/pos";
@@ -38,6 +39,8 @@ import Tables from "@/pages/tables";
 import Loyalty from "@/pages/loyalty";
 import Events from "@/pages/events";
 import Settings from "@/pages/settings";
+import Help from "@/pages/help";
+import DataExport from "@/pages/data-export";
 
 import Users from "@/pages/users";
 import Login from "@/pages/login";
@@ -51,19 +54,23 @@ function AppLayout({ children }: { children: React.ReactNode }) {
   if (!user) return null; // Will redirect to login
 
   return (
-    <div className="flex h-dvh bg-background">
+    <div className="flex h-dvh bg-background print:block print:h-auto">
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top bar with hamburger trigger — shown on every screen size */}
-        <div className="flex items-center gap-3 px-4 h-14 border-b bg-card shrink-0">
+        <div className="flex items-center gap-3 px-4 h-14 border-b bg-card shrink-0 print:hidden">
           <Button aria-label="Open menu" variant="ghost" size="icon" onClick={() => setSidebarOpen(true)}>
             <Menu className="w-5 h-5" />
           </Button>
           <span className="text-xs text-muted-foreground hidden sm:inline">{SOFTWARE_NAME}</span>
           <span className="text-xs text-muted-foreground hidden sm:inline" aria-hidden="true">/</span>
-          <h2 className="font-semibold text-sm">{pageTitle(location)}</h2>
+          <h2 className="font-semibold text-sm">{location === "/help" ? "Help" : location === "/data-export" ? "Data export" : pageTitle(location)}</h2>
+          {/* Build 3 Part B (6 ढ): the user manual, for every role */}
+          <Link href="/help" className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <HelpCircle className="h-4 w-4" aria-hidden="true" /><span>Help</span>
+          </Link>
         </div>
-        <main className="flex-1 overflow-y-auto">
+        <main className="flex-1 overflow-y-auto print:overflow-visible">
           {children}
         </main>
       </div>
@@ -107,7 +114,7 @@ function Router() {
   // sees the Housekeeping tab only.
   const r = user?.role as string | undefined;
   if (r === "reception" || r === "housekeeping") {
-    return <AppLayout><Switch>{r === "reception" && <Route path="/stays/:id" component={StayFolio} />}<Route path="/hotel" component={Hotel} /><Route><Redirect to="/hotel" /></Route></Switch></AppLayout>;
+    return <AppLayout><Switch>{r === "reception" && <Route path="/stays/:id" component={StayFolio} />}<Route path="/hotel" component={Hotel} /><Route path="/help" component={Help} /><Route><Redirect to="/hotel" /></Route></Switch></AppLayout>;
   }
 
   // Page access: a page the admin's grid does not open for this role says so instead of rendering (the API refuses it too)
@@ -148,6 +155,8 @@ function Router() {
         <Route path="/events" component={Events} />
         <Route path="/users" component={Users} />
         <Route path="/settings" component={Settings} />
+        <Route path="/help" component={Help} />
+        <Route path="/data-export" component={DataExport} />
         <Route path="/staff" component={Staff} />
         <Route path="/" component={Dashboard} />
         <Route component={NotFound} />
