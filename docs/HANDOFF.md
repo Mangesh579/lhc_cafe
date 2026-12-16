@@ -319,6 +319,9 @@
 - 033_ird_pack.sql (recorded 2026-12-02, by the owner; IRD pack): bill_print_logs.copy_no (reprints numbered, insert-only trigger), orders.tax_invoice_kind (abbreviated or full), ledger_settings.abbreviated_invoice_limit (Rs 10,000), the insert-only audit_log.
 
 # Not yet applied on the server
+- **055_ird_master_bill_payment.sql** (IRD Build 3, branch ird-build-3, 2026-12-16): replaces the view ird_master_bill (same columns; Payment_Method in the printed invoice's words, "(paid on the booking)" for a booking). No tables. Runs after 054, after a backup.
+- **054_ird_master_bill.sql** (IRD Build 2, merged 1928dce): the read-only view ird_master_bill (Schedule 5). No tables.
+- **Build 3 server steps** (not SQL): copy backups.sh and backup-requests.sh to /home/lhc_cafe, make the request folders, add the watcher cron lines (docs/ird/backup-now.md); WAL archiving is the owner's step at a quiet hour (part 5).
 - **050_late_arrival.sql** (late check-in, 2026-12-08; shown to the owner for approval): hotel_settings.arrivals_due_until (default '12:00', format CHECK). Only adds. Runs after 049.
 - **049_card_refunds.sql** (G1, branch main-1d, 2026-12-07; shown to the owner for approval): card_refunds (a card or QR part refunded on the machine or by bank; insert-only trigger). Only adds; independent of 045 to 048. Run in order 045, 046, 047, 048, 049 after a backup, before deploy.sh.
 - **047_sulimha_chart.sql** (H2b slice 2: Sulimha's chart, the channel sub-ledger, the chart approval, device settlements, cash counts, chart change requests; approved 2026-12-07; the live hotel_print_log constraint name was confirmed by the owner). Needs 044, 045 and 046 first (it uses 045's trigger function). Branch hotel-h2b: NOT to be merged or run until the owner says so.
