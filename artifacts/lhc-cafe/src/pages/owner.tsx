@@ -7,6 +7,8 @@ import { Link } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { rs } from "@/lib/payments";
+import { useAuth } from "@/contexts/auth";
+import { BackupsCard } from "@/components/BackupsCard";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const pct = (v: number | null | undefined) => (v == null ? "" : `${v > 0 ? "+" : ""}${v.toFixed(1)}%`);
@@ -23,6 +25,7 @@ function Tile({ title, children, to }: { title: string; children: React.ReactNod
 const Row = ({ l, v, strong }: { l: string; v: React.ReactNode; strong?: boolean }) => <p className={`flex justify-between gap-3 text-sm ${strong ? "font-semibold" : ""}`}><span className="text-muted-foreground">{l}</span><span className="tabular-nums text-right">{v}</span></p>;
 
 export default function Owner() {
+  const role = (useAuth().user?.role as string | undefined) ?? "";
   const [s, setS] = useState<any>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -134,6 +137,8 @@ export default function Owner() {
           {s.removals.byPerson.length === 0 ? <p className="text-sm text-muted-foreground">No items removed or KOTs cancelled today.</p>
             : s.removals.byPerson.map((p: any) => <Row key={p.by} l={p.by} v={[p.items ? `${p.items} item${p.items === 1 ? "" : "s"} ${rs(p.itemsAmount)}` : "", p.kots ? `${p.kots} KOT${p.kots === 1 ? "" : "s"} ${rs(p.kotsAmount)}` : ""].filter(Boolean).join(" · ")} />)}
         </Tile>}
+
+        {(role === "admin" || role === "accountant") && <BackupsCard admin={role === "admin"} />}
       </div>
       {s.ledger && <p className="text-xs text-muted-foreground">Ledger posted up to {s.ledger.postedUpToBs ?? "no day yet"}. Today's figures are live; balances and dues refresh every few minutes.</p>}
     </div>

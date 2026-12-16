@@ -2,6 +2,7 @@
 // 2026-12-13: Front desk (Today, Rooms, Bookings, Housekeeping, Guests), Money, Books, Setup. Rooms, History and Guests are the Room Stays
 // views as they were (pages/stays.tsx); the rest is new. No amounts other than room rates are shown here.
 import { useState, useEffect, useCallback, useMemo, type ReactNode } from "react";
+import { HelpLink } from "@/components/HelpLink";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -90,7 +91,7 @@ export default function Hotel() {
     // at phone width every button on the page is at least 40px tall (tap targets, owner 2026-12-13)
     <div data-hotel-page className="p-4 md:p-6 max-w-7xl mx-auto space-y-4 max-sm:[&_button]:min-h-10">
       <div>
-        <h1 className="text-2xl md:text-3xl font-serif font-bold">Hotel</h1>
+        <div className="flex items-center gap-1"><h1 className="text-2xl md:text-3xl font-serif font-bold">Hotel</h1>{tab && <HelpLink page={`hotel:${tab}`} />}</div>
         <p className="text-sm text-muted-foreground">Sulimha Durbar. Check-in from 1 PM, check-out by noon.</p>
       </div>
       {sections.length > 1 && <nav aria-label="Hotel sections" className="-mx-4 px-4 flex gap-2 overflow-x-auto pb-1 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-4 sm:overflow-visible">

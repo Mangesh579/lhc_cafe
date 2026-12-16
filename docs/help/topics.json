@@ -1,0 +1,21 @@
+{
+  "_note": "The in-app Help (Build 3 Part B, procedure 6 ढ). One Markdown file per topic, shown in this order at /help. Owner fill-ins are in [brackets]. helpTopics.test.ts checks every file is listed here, loads and is not empty.",
+  "topics": [
+    { "slug": "signing-in", "title": "Signing in and roles" },
+    { "slug": "booking-check-in", "title": "Booking and check-in" },
+    { "slug": "folio", "title": "The booking's bills (the folio)" },
+    { "slug": "charges", "title": "Charges, extras and discounts" },
+    { "slug": "payments", "title": "Taking payments" },
+    { "slug": "tax-invoice", "title": "Issuing a tax invoice and the two copies" },
+    { "slug": "counter-sales", "title": "Counter sales" },
+    { "slug": "credit-notes", "title": "Credit notes and cancelling a bill" },
+    { "slug": "reprint", "title": "Reprinting a Copy of Original" },
+    { "slug": "day-month-close", "title": "Day close and month close" },
+    { "slug": "registers", "title": "The Sales Book, the Master bill and Corrected and cancelled" },
+    { "slug": "audit-trail", "title": "The audit trail" },
+    { "slug": "backups", "title": "Backups" },
+    { "slug": "data-export", "title": "Exporting data" },
+    { "slug": "offline", "title": "When the internet or the server is down" },
+    { "slug": "contacts", "title": "Who to call" }
+  ]
+}

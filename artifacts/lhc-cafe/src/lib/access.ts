@@ -34,6 +34,7 @@ export const PAGE_GATE: Record<string, Gate> = {
   // the head chef and head barista enter a bill for approval (migration 043; the server keeps them to their department)
   "/purchases/new": { areas: ["purchases"], level: "edit", orRoles: ["head_chef", "head_barista"] },
   "/staff": { areas: ["staff", "shifts"] },
+  "/data-export": { roles: ["admin", "accountant"] }, // Build 3 Part D (fixed in the API too)
   "/settings": { roles: ["admin", "accountant", "supervisor", "staff", "head_chef", "head_barista"] },
 };
 

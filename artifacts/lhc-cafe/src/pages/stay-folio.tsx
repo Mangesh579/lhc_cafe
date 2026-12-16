@@ -2,6 +2,7 @@
 // (who added it and when, who settled it), the totals for LHC's money roles, the history, and Bills (the stay's bills panel; was Print bill, the guest's
 // extras for this stay). Reception sees the stay and its history without amounts, and may print the guest's bill.
 import { useAccess } from "@/lib/access";
+import { HelpLink } from "@/components/HelpLink";
 import { useState, useEffect, useCallback } from "react";
 import { useParams, Link, useSearch } from "wouter";
 import { RequestsPanel } from "@/components/hotel/RoomService";
@@ -73,7 +74,7 @@ export default function StayFolio() {
       <Link href={back} className="text-sm underline text-muted-foreground">← Hotel</Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-serif font-bold">Room {f.room}: {f.guestName}</h1>
+          <div className="flex items-center gap-1"><h1 className="text-2xl font-serif font-bold">Room {f.room}: {f.guestName}</h1><HelpLink page="stay" /></div>
           <div className="text-sm text-muted-foreground">
             {f.guestKind === "hotel_guest" ? <Badge variant="secondary" className="mr-2">Hotel guest</Badge> : <Badge className="mr-2">Loyalty member</Badge>}
             {f.guestPhone ?? "no phone"}{f.guestEmail ? ` · ${f.guestEmail}` : ""}
