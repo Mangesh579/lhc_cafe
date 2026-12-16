@@ -1,7 +1,7 @@
 // DEMO_MODE (owner, 2026-12-15): the Schedule 3 samples from the demo database, right after scripts/demo/reset.sh.
 //   docs/ird/samples/demo/sample-invoices.xlsx   the 20 sample invoices (one sheet of invoices, one of their lines) for the pen drive
-//   docs/ird/samples/demo/*.pdf                  the print set: an original (Tax Invoice and Invoice copies), Copy of Original 1
-//                                                and 2, a credit invoice, a discount, a counter sale, a cancelled bill, the
+//   docs/ird/samples/demo/*.pdf                  the print set: an original (Tax Invoice and Invoice copies), Copy of Original (1)
+//                                                and (2), a credit invoice, a discount, a counter sale, a cancelled bill, the
 //                                                credit notes, the Sales Book (Details of Sales) and the audit trail
 // Prints go through the demo API, so each one is in the print log like a real print. Run once per reset: an original
 // prints only once. Refuses unless the database is sulimhadesk_demo and the API is in demo mode.

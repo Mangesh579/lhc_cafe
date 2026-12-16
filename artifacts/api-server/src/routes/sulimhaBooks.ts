@@ -203,7 +203,7 @@ router.post("/hotel/device-settlements/:id/void", authenticate, async (req: Auth
     return { success: true };
   });
 });
-// the settlement voucher (SD-DS-): the original by anyone who records settlements, a reprint by the admin with a reason (COPY OF ORIGINAL - n)
+// the settlement voucher (SD-DS-): the original by anyone who records settlements, a reprint by the admin with a reason (Copy of Original (n))
 router.post("/hotel/device-settlements/:id/print", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const out = await db.transaction(async (tx) => {

@@ -1,5 +1,5 @@
 // Step 10 H2a: Sulimha's A4 PDFs (owner, 2026-12-02): invoice / tax invoice, credit note, receipt and the guest statement.
-// The original is copy 0; a reprint says "COPY OF ORIGINAL - n" like LHC's bills. Built with the same pdfmake fonts as the
+// The original is copy 0; a reprint says "Copy of Original (n)" like LHC's bills. Built with the same pdfmake fonts as the
 // report exports (Latin text only).
 // Layout (owner, 2026-12-07, "less congested"): a header band (seller left; title, number, date and copy label right), two
 // boxes side by side (who / what), an items table with 6pt padding and light rules whose heading repeats on a new page, a
@@ -12,7 +12,7 @@ import { SOFTWARE_NAME } from "./brand";
 import { pdfWatermark } from "./demo";
 
 const t = (s: unknown) => { const v = String(s ?? ""); return pdfDrawable(v) ? v : v.replace(/[^\x00-\xFF]+/g, "?"); };
-const copyLabel = (copyNo: number) => (copyNo > 0 ? `COPY OF ORIGINAL - ${copyNo}` : "");
+const copyLabel = (copyNo: number) => (copyNo > 0 ? `Copy of Original (${copyNo})` : "");
 type Seller = { name: string; address: string; pan: string | null };
 const INK = "#0f172a", MUTED = "#64748b", RULE = "#e2e8f0", BAND = "#f8fafc", RED = "#b91c1c";
 const rs = (n: number) => `Rs. ${fmt(n)}`;
@@ -163,7 +163,7 @@ export function paymentMethod(pay: InvoicePay | undefined, counter: boolean): st
 }
 
 // Schedule 6: the original prints as two copies in one print (and one print-log line): the first headed "TAX INVOICE"
-// (the buyer's), the second "INVOICE" (the seller's). A reprint is one copy, "COPY OF ORIGINAL - n".
+// (the buyer's), the second "INVOICE" (the seller's). A reprint is one copy, "Copy of Original (n)".
 export async function invoicePdf(inv: any, copyNo: number, printedBy: string, pay?: InvoicePay) {
   const tax = inv.kind === "tax_invoice";
   const nights = inv.arrival && inv.departure ? Math.round((Date.parse(inv.departure) - Date.parse(inv.arrival)) / 86400000) : null;

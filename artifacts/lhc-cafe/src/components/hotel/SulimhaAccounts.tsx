@@ -303,8 +303,8 @@ export function DeskMoney({ role }: { role: string }) {
   const printSettlement = async (s: any) => {
     let reason: string | null = null;
     if (s.prints > 0) {
-      if (role !== "admin") { toast({ title: "Already printed", description: `Only the admin can reprint ${s.settlementNo} (as COPY OF ORIGINAL).`, variant: "destructive" }); return; }
-      reason = window.prompt(`Reprint ${s.settlementNo} as COPY OF ORIGINAL - ${s.prints}. Reason:`);
+      if (role !== "admin") { toast({ title: "Already printed", description: `Only the admin can reprint ${s.settlementNo} (as a Copy of Original).`, variant: "destructive" }); return; }
+      reason = window.prompt(`Reprint ${s.settlementNo} as Copy of Original (${s.prints}). Reason:`);
       if (!reason?.trim()) return;
     }
     try { await openPdf(`/hotel/device-settlements/${s.id}/print`, { reason }); load(); }

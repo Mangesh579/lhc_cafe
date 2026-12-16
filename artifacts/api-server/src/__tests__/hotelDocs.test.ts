@@ -51,7 +51,7 @@ describe("the documents render", () => {
     const pdf = out("4-usd", await invoicePdf({ ...inv(lines), kind: "invoice", invoiceNo: "SD-2083/84-00007", vat: 0, net: sum(lines), usdRate: 135.5, usdRateDay: "2026-12-07", usdTotal: 300 }, 0, "reception1", { paid: 40650, owedBy: [], balance: 0, guests: "1 adult" }));
     expect(pages(pdf)).toBe(2);
   });
-  it("a credit-noted invoice reprinted as COPY OF ORIGINAL - 2", async () => {
+  it("a credit-noted invoice reprinted as Copy of Original (2)", async () => {
     const lines = [night("2026-12-04", 4500), night("2026-12-05", 4500)];
     const pdf = out("5-credit-noted-copy", await invoicePdf(inv(lines, { creditNotes: [{ noteNo: "SD-CN-2083/84-00003", total: 4500 }], open: 4500 }), 2, "admin", { paid: 4500, owedBy: [], balance: 0, guests: "2 adults" }));
     expect(pages(pdf)).toBe(1);

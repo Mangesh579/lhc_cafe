@@ -92,7 +92,7 @@ router.get("/hotel/payment-states", authenticate, async (req: AuthRequest, res: 
 export default router;
 
 // ── migration 045: the printed vouchers. The first print is the original (anyone who may view); a reprint is the admin's,
-// with a reason, and says COPY OF ORIGINAL - n (hotel_print_log, like Sulimha's invoices and receipts) ──
+// with a reason, and says Copy of Original (n) (hotel_print_log, like Sulimha's invoices and receipts) ──
 async function sendPdf(res: Response, fn: () => Promise<{ pdf: Buffer; name: string }>) {
   try {
     const { pdf, name } = await fn();

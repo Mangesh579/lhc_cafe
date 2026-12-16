@@ -1,4 +1,4 @@
-// IRD registration pack (owner, 2026-12-02; migration 033): the abbreviated tax invoice (Rule 17), "COPY OF ORIGINAL - n"
+// IRD registration pack (owner, 2026-12-02; migration 033): the abbreviated tax invoice (Rule 17), "Copy of Original (n)"
 // reprint numbering, the Sales and Purchase Registers and the Audit Trail. PGlite + migrations 013 to 025 and 033, the real
 // routes. VAT is switched on from 21 Dec 2026 as in 5e.
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
@@ -108,7 +108,7 @@ describe("the abbreviated tax invoice rule", () => {
   });
 });
 
-describe("reprints: COPY OF ORIGINAL - n", () => {
+describe("reprints: Copy of Original (n)", () => {
   const reprint = (id: number) => api("admin", "POST", `/orders/${id}/print-log`, { billType: "vat", reason: "guest asked for a copy" });
   it("numbers each bill's reprints 1, 2, ... and never twice, even at the same moment", async () => {
     expect((await reprint(ids.small)).body.copyNo).toBe(1);
@@ -140,7 +140,7 @@ describe("the audit log", () => {
     const r = await api("acct", "GET", "/reports/audit-trail?from=2026-12-20&to=2026-12-21");
     expect(r.status).toBe(200);
     const acts = r.body.lines.map((l: any) => l.action);
-    expect(acts).toEqual(expect.arrayContaining(["bill reprinted (copy of original 4)", "vat_switched_on", "setting_changed", "invoice issued"]));
+    expect(acts).toEqual(expect.arrayContaining(["bill reprinted: Copy of Original (4)", "vat_switched_on", "setting_changed", "invoice issued"]));
     expect(r.body.lines[0].at >= r.body.lines.at(-1).at).toBe(true); // newest first
   });
 });

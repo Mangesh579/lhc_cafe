@@ -783,7 +783,7 @@ export default function OrderLog() {
                     <td className="px-4 py-3 text-xs text-muted-foreground">{format(nepalWall(log.createdAt), 'MMM d, h:mm a')}</td>
                     <td className="px-4 py-3">#{log.orderId} · Rs. {parseFloat(log.orderTotal ?? "0").toFixed(0)}</td>
                     <td className="px-4 py-3 uppercase text-xs">{log.billType}</td>
-                    <td className="px-4 py-3 text-xs whitespace-nowrap">{log.copyNo ? `Copy of original - ${log.copyNo}` : "—"}</td>
+                    <td className="px-4 py-3 text-xs whitespace-nowrap">{log.copyNo ? `Copy of Original (${log.copyNo})` : "—"}</td>
                     <td className="px-4 py-3 text-muted-foreground">{log.reason}</td>
                     <td className="px-4 py-3 text-muted-foreground">{log.printedBy}</td>
                   </tr>

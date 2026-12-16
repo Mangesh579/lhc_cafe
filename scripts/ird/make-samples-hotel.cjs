@@ -60,7 +60,7 @@ const addDay = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).t
   const pay1 = await must("payment", call(rec, "POST", `/hotel/reservations/${s1}/payments`, { kind: "payment", mode: "cash", amount: Math.round(due1 * 100) / 100 }));
   say("payment receipt", pay1.receiptNo, "Rs.", pay1.amount);
 
-  // originals (anyone allowed to print), then the admin's reprint "COPY OF ORIGINAL - 1"
+  // originals (anyone allowed to print), then the admin's reprint "Copy of Original (1)"
   save(`1-hotel-room-tax-invoice-${file(room1.invoiceNo)}.pdf`, await must("print room", call(rec, "POST", `/hotel/invoices/${room1.id}/print`, {})));
   save(`2a-hotel-extras-tax-invoice-vat-on-top-${file(ext1.invoiceNo)}.pdf`, await must("print extras", call(rec, "POST", `/hotel/invoices/${ext1.id}/print`, {})));
   save(`4-reprint-${file(room1.invoiceNo)}-copy-1.pdf`, await must("reprint", call(admin, "POST", `/hotel/invoices/${room1.id}/print`, { reason: "Guest asked for a copy (sample)" })));

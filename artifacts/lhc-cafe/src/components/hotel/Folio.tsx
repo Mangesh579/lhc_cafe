@@ -91,8 +91,8 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
   const print = async (path: string, printed: number, what: string) => {
     let reason: string | null = null;
     if (printed > 0) {
-      if (role !== "admin") { toast({ title: "Already printed", description: `Only the admin can reprint ${what} (as COPY OF ORIGINAL).`, variant: "destructive" }); return; }
-      reason = window.prompt(`Reprint ${what} as COPY OF ORIGINAL - ${printed}. Reason:`);
+      if (role !== "admin") { toast({ title: "Already printed", description: `Only the admin can reprint ${what} (as a Copy of Original).`, variant: "destructive" }); return; }
+      reason = window.prompt(`Reprint ${what} as Copy of Original (${printed}). Reason:`);
       if (!reason?.trim()) return;
     }
     try { await openPdf(path, { reason }); await load(); }
@@ -101,7 +101,7 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
   // a café bill charged to the room: the original printed at the café; a reprint is the admin's, logged in bill_print_logs
   // and printed exactly as the Order log reprints it
   const cafeReprint = async (c: any, given?: string | null) => {
-    const reason = given ?? window.prompt(`Reprint café bill ${c.invoiceNumber} as COPY OF ORIGINAL - ${c.reprints + 1}. Reason:`);
+    const reason = given ?? window.prompt(`Reprint café bill ${c.invoiceNumber} as Copy of Original (${c.reprints + 1}). Reason:`);
     if (!reason?.trim()) return false;
     try {
       const log = await call(`/orders/${c.orderId}/print-log`, "POST", { billType: "pan", reason: reason.trim() });
@@ -125,7 +125,7 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
     }
     if (!docs.length) { toast({ title: "Nothing to print", description: skipped.length ? `Already printed: ${skipped.join(", ")}. A reprint is the admin's.` : "No bill is issued yet." }); return; }
     let reason: string | null = null;
-    if (docs.some(d => d.reprint)) { reason = window.prompt(`Some of these bills were printed before and print as COPY OF ORIGINAL. Reason for the reprints:`); if (!reason?.trim()) return; reason = reason.trim(); }
+    if (docs.some(d => d.reprint)) { reason = window.prompt(`Some of these bills were printed before and print as a Copy of Original. Reason for the reprints:`); if (!reason?.trim()) return; reason = reason.trim(); }
     setQueue({ docs, at: 0, reason, skipped });
   };
   const printNext = async () => {
