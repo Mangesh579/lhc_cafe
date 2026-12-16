@@ -5,6 +5,7 @@ An audit, documents only. It checks the software clause by clause against the pr
 - **Updated by Build 1** (branch `ird-build-1`: a081d4d, 2b1de1c, d16f6f5, 555cadc): rows 4 क, 4 ङ, 6 छ, 6 झ, 7 क (2), 8 ख, Sch 1, 2, 3 and 6, the counts, and the new section "Series at go-live". The rest is as audited.
 - **Updated by Build 2** (branch `ird-build-2`: c476655, e986d42, 3216ccd, c6cea90, c7c5c38): rows 6 च, 6 ङ, 6 ज, 6 ट and Sch 5, and the counts.
 - **Updated by Build 3** (branch `ird-build-3`: 48c40d7, 93d5c1c, 390ad96, 0592bf8, and the docs commit): rows 6 ग, 6 ठ, 6 ड, 6 ढ, 8 घ, Sch 5 (Payment_Method, migration 055), the counts, and Task 2a's corrected `archive_command`. 6 ड and 8 घ become HAVE once the owner switches on the log archive ([backup-now.md](backup-now.md) part 5).
+- **Updated by Build 4** (branch `ird-build-4`: 75171b9, 272a719, 5f9e6b6, and the docs commit): rows 6 ख, 6 ग, 6 घ, 6 ट, the counts, gap 8, Task 2b and 2c, and the new Task 2k (the protection on a real PostgreSQL). Migrations 056, 057, 058 and `db/roles/app_role.sql` are written and tested locally, **not run on the server**; each row says what waits on the owner.
 - **Code:** `main` at 81ed2ee (release tag release-2083-09 = 1ac26c2; there is no code change after it).
 - **Database facts:** the local test copy (server backup of 14 Dec 2026 14:00, migrations to 053, PostgreSQL 18.4). Only read-only queries were run. No live server or database was touched, and no application code was changed.
 - **Status** is for the **hotel module and Sulimha's books** (Sulimha Durbar is the applicant). The **Café** column is filled only where the café differs. It matters for the notice of change when the café moves under Sulimha's PAN.
@@ -22,8 +23,8 @@ An audit, documents only. It checks the software clause by clause against the pr
 
 | Status | Hotel and books (45 rows) | Café, where it differs |
 |---|---|---|
-| HAVE | 14 | 7 of them differ for the café: 6 छ, 6 झ, 6 ज, 6 ठ and Sch 6 (invoice) are PARTLY, 6 ङ and Sch 5 are GAP |
-| PARTLY | 17 | |
+| HAVE | 15 | 7 of them differ for the café: 6 छ, 6 झ, 6 ज, 6 ठ and Sch 6 (invoice) are PARTLY, 6 ङ and Sch 5 are GAP |
+| PARTLY | 16 | |
 | GAP | 8 | 2 more rows are GAP for the café: 6 ख and 6 ट (no protection in the database) |
 | N/A | 6 | |
 
@@ -44,7 +45,7 @@ The rows cover sections 5, 6, 7, 8 and 9, the three parts of section 4 that bind
 | 5 | No master bill table or materialised view with the Schedule 5 attributes | 6 ङ, 6 ज, Sch 5 | It is a named requirement, the source for CBMS, and a Schedule 3 attachment. 7 of 20 attributes are missing outright (see Task 2f) | M | None to start; the field names CBMS wants come from IRD |
 | 6 | The hotel invoice differs from the Schedule 6 format: no S.No, no method of payment, one date instead of transaction date and invoice issue date, no Discount % line. The first copy is not printed "Tax Invoice" with the second copy "Invoice" | 6 छ, 6 झ, Sch 6, Sch 3 list | IRD checks the samples against Schedule 6 field by field. Schedule 3 asks for the first and second copies and for "Copy of Original (1)" and "(2)" | S to M | None |
 | 7 | IRD has no access to the server, and the location of the server has not been notified | 7 क (1), 7 क (2), 9 ख-ग | 7 क requires prior notice of the server's location and access for the department and the office. The backup copies are on Google Drive, outside Nepal | S to M | Owner: an IRD read-only login or a VPN, the location notice, and whether the Drive copies are acceptable (encrypted with the existing `CRYPT_REMOTE` option, or kept in Nepal) |
-| 8 | Protection in the database is incomplete | 6 ख, 6 ग, 6 घ, 6 ट | Specifically: WAL archiving is off (archive_mode off). TRUNCATE and the table owner can bypass the triggers (F4). Bookings, room nights, rates and settings change or are deleted with no history of each row. "Data once entered cannot be deleted" is true for documents only | M | Owner runs the migration and the server commands |
+| 8 | Protection in the database is incomplete | 6 ख, 6 ग, 6 घ, 6 ट | Specifically: WAL archiving is off (archive_mode off). **Build 4** writes the rest (row history on 19 tables, TRUNCATE refused on 22, the API on its own role that cannot disable a trigger, rates and channel codes deactivated, entry time and user on the billing lines; Task 2k), but it is not on the server until the owner runs 056 to 058 and switches the role. Still open: Sulimha's shared ledger masters (owner's decision) and the café | M | Owner runs the migrations, app_role.sql and the server commands |
 | 9 | No backup from the app by an authorised user, and no backup per fiscal year | 6 ड, 8 घ | The procedure wants the front end to back up the database **and** the log archive. Today only the server's cron does it | M | Owner: a server change (a job the app may trigger) |
 | 10 | Nothing sends Schedule 8 data to a payment operator for the 10% VAT refund on electronic payments | 6 त, 6 थ, Sch 8 | Sulimha takes card and QR payments (its own Nabil and HBL POS and QR, which are bank devices outside the software), so the clause applies on its face | L | IRD and the accountant: whether it is in force for hotels; the payment operator's interface (NRB standard) |
 
@@ -75,16 +76,16 @@ Next after these: no in-app Help (6 ढ), exports cover reports but not tables a
 | Clause | Requirement | Hotel | Café | Proof or why it is a gap | Size | Outside input |
 |---|---|---|---|---|---|---|
 | 6 क | Based on a DBMS that runs SQL | HAVE | | PostgreSQL 18.4 on the test copy (server version: owner fill-in 2.5) | | |
-| 6 ख | Data once entered cannot be deleted | PARTLY | GAP | Hotel documents are insert-only by trigger (`hotel_invoices`, lines, credit notes, folio lines, print log, reservation events) or void-only (`hotel_payments` and 3 more). **But:** <br>• `DELETE /hotel/rates/:id` and `/hotel/channel-room-map/:id` delete rows for real.<br>• Room nights are deleted when a booking is cancelled or shortened (`lib/hotel.ts:178`).<br>• `hotel_reservations` and `hotel_settings` are updated in place (each booking change is in `hotel_reservation_events`).<br>• TRUNCATE is not blocked and the table owner can disable triggers (claims audit 2.3).<br>Café: no trigger on `orders`, `order_items` and the rest (claims audit K2). Unpaid bill items and KOTs are deleted (`orders.ts:948`, `:1033`, each with a cancellation or correction row) | M | Owner runs the migration (F3, F4) |
-| 6 ग | "Log Archive Enabled": every action in the database is recorded automatically; backup and recovery of the data | PARTLY | | Backups: `pg_dump -Fc` twice a day, checked, copied to Drive; restore tested (README). **Not met:** `archive_mode` is off on the test copy (`archive_mode=off`, `wal_level=replica`, `archive_command=(disabled)`, and the server's postgresql.conf is the same unless the owner changed it). Also, `audit_log` records the chosen actions, not every row change. See Task 2a. **Build 3:** the steps, with a corrected `archive_command` (write to `.tmp`, then rename), and the hourly Drive copy are in [backup-now.md](backup-now.md) part 5; still off until the owner runs them. The row history (B4) is not built | S (owner) | Owner runs backup-now.md part 5 |
-| 6 घ | Each record carries its entry date and time, its validity, and the user's identity | PARTLY | | 51 of 146 tables have all three, 55 have two, 16 one, and 24 none (Task 2b). Hotel invoices and credit notes have the time and user. Their validity is implied: insert-only, and cancelled only by a credit note, with no flag column | M | |
+| 6 ख | Data once entered cannot be deleted | PARTLY | GAP | Hotel documents are insert-only by trigger (`hotel_invoices`, lines, credit notes, folio lines, print log, reservation events) or void-only (`hotel_payments` and 3 more). **Build 4 (75171b9, 272a719; migrations 056, 057, `db/roles/app_role.sql`; not on the server yet):**<br>• `row_history` (insert-only): every UPDATE and DELETE on 19 hotel and Sulimha tables keeps the old row, the new row, the time and the API user (Task 2c).<br>• `DELETE /hotel/rates/:id` and `/hotel/channel-room-map/:id` now deactivate (who, when); a real removal is the admin's, with a reason, `row_history` and an `audit_log` line.<br>• A booking with a folio line, an invoice or a payment is never deleted (trigger).<br>• Room nights of a cancel or a shortened stay are still deleted, each kept in `row_history`.<br>• TRUNCATE is refused on 22 tables by trigger, for every user; the API's own role `sulimhadesk_app` owns nothing, so it cannot DISABLE or DROP a trigger, set `session_replication_role`, or UPDATE/DELETE an insert-only table (Task 2k, tested on a real PostgreSQL).<br>**Still PARTLY:** a superuser (postgres) and a table owner can still disable or drop a trigger (PostgreSQL allows it; Task 2k): backups, migrations and restores keep using postgres, the app never does. Sulimha's shared ledger masters (`accounts`, `opening_balance_lines`, `ledger_settings`) have no row history (shared with LHC; held for the owner's decision), and a never-used account or a draft opening line is still deleted (audited).<br>Café: no trigger on `orders`, `order_items` and the rest (claims audit K2). Unpaid bill items and KOTs are deleted (`orders.ts:948`, `:1033`, each with a cancellation or correction row) | M | Owner runs 056, 057 and app_role.sql ([db-role.md](db-role.md)); the shared ledger tables and the café (F3) are the owner's decision |
+| 6 ग | "Log Archive Enabled": every action in the database is recorded automatically; backup and recovery of the data | PARTLY | | Backups: `pg_dump -Fc` twice a day, checked, copied to Drive; restore tested (README). **Not met:** `archive_mode` is off on the test copy (`archive_mode=off`, `wal_level=replica`, `archive_command=(disabled)`, and the server's postgresql.conf is the same unless the owner changed it). Also, `audit_log` records the chosen actions, not every row change. See Task 2a. **Build 3:** the steps, with a corrected `archive_command` (write to `.tmp`, then rename), and the hourly Drive copy are in [backup-now.md](backup-now.md) part 5; still off until the owner runs them. **Build 4 (75171b9, migration 056; not on the server yet), part (2):** every change to a row of the 19 tracked hotel and Sulimha tables is recorded automatically in `row_history` by one trigger (old and new row, time, the API user from `app.user`), insert-only and TRUNCATE-proof, so the change log no longer depends on the route writing to `audit_log`. Not tracked: the shared ledger tables (owner's decision), iCal and import bookkeeping (machine state, listed in 056's header), the café | S (owner) | Owner runs backup-now.md part 5 and 056 |
+| 6 घ | Each record carries its entry date and time, its validity, and the user's identity | HAVE | | **Build 4 (75171b9, migration 058; not on the server yet):** every hotel and Sulimha billing table now has all three, or takes the missing one from its header (the table in Task 2b). Added: `created_at` (default now()) and `created_by` (the API user) on invoice lines, credit note lines, room nights and platform settlement lines; rows from before 058 keep NULL and take the header's time and user. Invoice validity is derived, not a flag: insert-only, ended only by a credit note, and shown as Is_bill_Active in the master bill (6 ङ). Reference tables are listed with the reason they need nothing more. Across all 146 tables it is still 51/55/16/24 (the café's are unchanged) | | Owner runs 058 |
 | 6 ङ | A table or materialised view with the Schedule 5 attributes, the bill number running per fiscal year, with a report to view and print | HAVE | GAP | Hotel (c6cea90, migration 054): the read-only view `ird_master_bill` has Schedule 5's 20 attributes with its names, one row per invoice and per credit note; Hotel > Books > Registers > "Master bill (IRD)" by dates and fiscal year, PDF and Excel (sample 11 in [samples/demo](samples/demo/)). Café: none | M (café) | |
 | 6 च | The front end prints a bill once. A reprint says "Copy of Original" (प्रतिलिपि) with how many times it was printed, and the count is stored and searchable | HAVE | | `logPrint` (`lib/hotelFolio.ts:364`): copy 0 is the original, and any later print is admin only, with a reason and "Copy of Original (n)" (`lib/hotelDocs.ts:15`; the label since e986d42, was "COPY OF ORIGINAL - n"). Stored in `hotel_print_log` (insert-only). Sample 4. Café: `bill_print_logs` (`lib/cafeReprint.ts`) | | |
 | 6 छ | The bill meets the VAT, Income Tax and Excise Acts, in the prescribed format | HAVE | PARTLY | Hotel (2b1de1c): every Schedule 6 field is on the invoice (Task 2d); samples in [samples/demo](samples/demo/). The accountant still confirms the format. Café: S.No and amount in words added (template only); no transaction date or method-of-payment change, no two-copy print | S (café) | Accountant confirms the format |
 | 6 ज | A cancellation records its reason, updates the master bill (Schedule 5), and cancelled bills have a report to view and print | HAVE | PARTLY | Hotel: an invoice is never cancelled; a credit note with its reason corrects it, and a full credit prints "CANCELLED BY CREDIT NOTE" (F1) and turns the master bill's Is_bill_Active false (c6cea90). "Corrected and cancelled" report (c6cea90): credit notes, payment voids, renames and channel changes with who, when and why, PDF and Excel (sample 12). Café: cancel with a reason (`orders.ts` ~819, `audit_log order_cancelled`); no master bill | S (café) | |
 | 6 झ | Bill and sales details can be viewed and printed in the Schedule 6 format | HAVE | PARTLY | Hotel (2b1de1c): the invoice and the Sales Book in the Schedule 6 format, PDF and Excel (samples 01 to 09 in [samples/demo](samples/demo/)). Café: the Sales Book is in the format; the café invoice still differs (6 छ) | S (café) | |
 | 6 ञ | An audit trail or activity log of every user's actions can be viewed and printed | PARTLY | PARTLY | Hotel > Books > Accounts > Audit trail: documents, prints, voids, booking events, renames, channel changes and reopens, with a user filter and PDF and Excel (sample 11). Logins, settings and access are in `audit_log`. Not shown or not logged as rows: rate edits and deletes, room blocks, charge items, the channel and room map | S to M | |
-| 6 ट | Nothing entered can be deleted; a mistake is corrected by ending the record's validity and adding a new one, with a separate report of corrected records | PARTLY | GAP | Hotel: folio corrections are reversing lines (`reverses_id`), invoices are corrected by credit notes, payments by a void. **The separate report exists now** (c6cea90: Hotel > Books > Registers > "Corrected and cancelled", sample 12). Still PARTLY because of the real deletes listed in 6 ख. Café: the database does not protect paid orders | M | |
+| 6 ट | Nothing entered can be deleted; a mistake is corrected by ending the record's validity and adding a new one, with a separate report of corrected records | PARTLY | GAP | Hotel: folio corrections are reversing lines (`reverses_id`), invoices are corrected by credit notes, payments by a void. **The separate report exists now** (c6cea90: Hotel > Books > Registers > "Corrected and cancelled", sample 12). **Build 4 (75171b9):** rates and channel codes are deactivated instead of deleted (the admin's removal has a reason and is audited), and every change to a booking, rate, setting or room is kept in `row_history`. Still PARTLY: bookings, rates and settings are still corrected in place (the old row is in `row_history`, not a new valid row), and the corrected-records report shows documents only, not `row_history`. Café: the database does not protect paid orders | M | A row-history view in the report, if IRD asks |
 | 6 ठ | The database's tables export to Excel or XML and to PDF from the front end | HAVE | PARTLY | Build 3 (93d5c1c, 390ad96): Money > **Data export** (admin, accountant): 8 allowlisted data sets: hotel invoices with their lines, credit notes, payments, the print log, the audit log, the master bill, corrections, Sulimha's journal. Excel and XML, and PDF for the report-type sets (the master bill, corrections). Named columns only, never a password, token, hash or ID number (a test checks); at most 400 days and 50,000 rows; each export is in the audit log (`data_exported`). Samples 13-* in [samples/demo](samples/demo/). The 27 reports keep Excel and PDF. Café: its reports only, no table export of orders | S (café) | |
 | 6 ड | An authorised user backs up the database and the log archive from the front end | PARTLY | | Build 3 (93d5c1c, 390ad96): Owner page > Backups: **Back up now** (admin; the accountant sees the status). The API only writes a request file; root's cron (`scripts/server/backup-requests.sh`, every minute) checks it and runs `backups.sh` (dump, check, Drive copy, stamp); the result shows on the card; audited (`backup_requested`). The API never holds the dump tool's rights, and no text from a user reaches a command. **Not yet:** the log archive, until the owner switches it on (6 ग); it is then copied to Drive every hour | S (owner) | Owner installs the cron line and runs backup-now.md part 5 |
 | 6 ढ | A user manual in Nepali or English, printed **and** as Help inside the software | HAVE | | Printed: pack Part 3. Inside the app (390ad96): **Help** in the top bar opens /help: 16 topics from `docs/help/*.md`, searchable, printable, a "?" link next to the title of every Hotel tab, the stay page, the Owner page's Backups card and Data export. The owner's details are left as [bracketed] fill-ins. A test checks every file is listed, loads and is not empty | | Owner fills in the [brackets] |
@@ -216,6 +217,43 @@ Most of these are document lines that take the header's time and user. The rest 
 
 Strictly read, 6 घ is met for whole documents (header plus lines). It is not met for `hotel_room_nights`, the rates and seasons, and the sequences.
 
+**Build 4 (migration 058, local demo database after 056 to 058):** the hotel and Sulimha billing tables.
+
+| Table | Entry time | Validity | User |
+|---|---|---|---|
+| `hotel_invoices` | `created_at` | derived: insert-only; ended only by a credit note (master bill Is_bill_Active) | `created_by` |
+| `hotel_invoice_lines` | `created_at` (058) | its invoice's | `created_by` (058) |
+| `hotel_credit_notes` | `created_at` | insert-only; never ended | `created_by` |
+| `hotel_credit_note_lines` | `created_at` (058) | its credit note's | `created_by` (058) |
+| `hotel_folio_lines` | `created_at` | insert-only; a mistake is a reversing line (`reverses_id`) | `created_by` |
+| `hotel_payments` | `created_at` | `status`, `voided_at`, `void_reason` | `created_by`, `voided_by` |
+| `hotel_print_log` | `printed_at` | insert-only | `printed_by` |
+| `hotel_reservations` | `created_at`, `updated_at` | `status`, `cancel_reason` (history in `row_history`) | `created_by`, `updated_by` |
+| `hotel_reservation_events` | `created_at` | insert-only | `user_name` |
+| `hotel_room_nights` | `created_at` (058) | its booking's; a removed night is in `row_history` | `created_by` (058) |
+| `hotel_platform_settlements` | `created_at` | `status`, `voided_at`, `void_reason` | `created_by`, `voided_by` |
+| `hotel_platform_settlement_lines` | `created_at` (058) | its settlement's | `created_by` (058) |
+| `hotel_commissions` | `created_at` | `status`, `voided_at`, `void_reason` | `created_by`, `voided_by`, `paid_by` |
+| `hotel_device_settlements` | `created_at` | `status`, `voided_at`, `void_reason` | `created_by`, `voided_by` |
+| `hotel_cash_counts` | `counted_at` | `status`, `voided_at`, `void_reason` | `counted_by`, `voided_by` |
+| `account_change_requests` | `requested_at`, `decided_at` | `status` (forward only) | `requested_by`, `decided_by` |
+| `journal_entries` (shared, untouched) | `created_at` | insert-only; corrected by a reversing entry (`reverses_entry_id`) | `created_by` |
+| `journal_lines` (shared, untouched) | its entry's | its entry's | its entry's |
+| `row_history` (056) | `changed_at` | insert-only | `changed_by` |
+
+Rows written before 058 keep NULL in the new columns: giving them the migration's time would be a false entry time.
+
+Reference tables, listed only (what they have, and why nothing is added):
+- `hotel_rates`: `updated_at`, `updated_by`, `active` (056): settings, with each change in `row_history`.
+- `hotel_channel_room_map`: `active`, `deactivated_by`, `deactivated_at` (056): a lookup of channel codes; changes in `row_history`.
+- `hotel_settings`: `updated_at`, `updated_by`: one settings row; each change in `row_history`.
+- `fx_rates`: `created_at`, `entered_by`: one NRB rate per day; corrections in `row_history`.
+- `hotel_room_blocks`: `created_at`, `created_by`, `released_at`, `released_by`: a block is released, not deleted.
+- `hotel_rooms`: `status`, `status_by`, `status_at`: the room list (the café's tables); housekeeping in `hotel_room_status_log`.
+- `hotel_room_types`, `hotel_channels`, `hotel_charge_items`: `active` only: short lists the admin keeps; who changed what is in `row_history`.
+- `hotel_seasons`: none: date ranges for rates; every change in `row_history`.
+- `voucher_sequences`, `ledger_books`, `accounts` (shared): counters and the chart; not billing records (the number on each document is the record).
+
 ### c. Deletes and overwrites, and what protects them (6 ख, 6 ट)
 
 **Hotel and ledger tables**
@@ -231,7 +269,7 @@ Strictly read, 6 घ is met for whole documents (header plus lines). It is not m
 | Issued documents: `hotel_invoices` and their lines, `hotel_credit_notes` and their lines, `hotel_folio_lines`, `hotel_print_log`, `hotel_reservation_events`, `hotel_room_status_log`, `journal_entries`, `journal_lines`, `audit_log` | no route changes them | **insert-only** triggers (UPDATE and DELETE refused) |
 | `hotel_payments`, `hotel_cash_counts`, `hotel_device_settlements`, `hotel_platform_settlements` | void with a reason | **void-only** triggers |
 | `hotel_commissions`, `account_change_requests` | status forward only | guard triggers |
-| Any of the above | TRUNCATE, or the owner disabling triggers | **not protected** (F4) |
+| Any of the above | TRUNCATE, or the owner disabling triggers | **not protected** (F4). **Build 4:** TRUNCATE refused on 22 tables (057); the API on `sulimhadesk_app`, which owns nothing (Task 2k) |
 
 **Café, school and other tables (LHC today)**
 
@@ -242,6 +280,55 @@ Strictly read, 6 घ is met for whole documents (header plus lines). It is not m
   - QR sessions and email codes.
 - **No trigger** on `orders`, `order_items`, `order_payments`, `credit_notes`, `customer_receipts`, `purchase_bills`, `fee_invoices`, `debit_notes`, `expenses`, `supplier_payments` or `voucher_sequences`. The UPDATEs tested in the claims audit (K2) went through.
 - `DELETE /loyalty/customers/:id` archives; it does not delete.
+
+**Build 4 (migration 056, branch `ird-build-4`; not on the server yet).** What each tracked table gets. Every UPDATE and DELETE on these 19 tables writes the old row (and the new one) to `row_history` with `changed_by` = the API user of the transaction (`lib/actor.ts`; NULL for the iCal job's own changes when no person did them, and for the café's `routes/stays.ts`, which is not changed in this build).
+
+| Table | Before | After Build 4 |
+|---|---|---|
+| `hotel_reservations` | updated in place | history; a booking with a folio line, an invoice or a payment is never deleted (trigger); no DELETE right for the app |
+| `hotel_room_nights` | deleted on a cancel or a shorter stay | still deleted, each kept in history; `created_at`, `created_by` (058) |
+| `hotel_rates` | `DELETE /hotel/rates/:id` deleted it | deactivated (`active`, `deactivated_by`, `deactivated_at`); `?remove=1` is the admin's with a reason, history and `audit_log` "hotel rate removed"; saving the rate again turns it back on; the rate lookup ignores inactive rates |
+| `hotel_channel_room_map` | `DELETE` deleted it | the same as rates ("hotel channel room code removed"); adding an inactive code again reactivates it |
+| `hotel_settings`, `hotel_charge_items`, `hotel_rooms`, `hotel_room_types`, `hotel_seasons`, `hotel_channels`, `hotel_room_blocks`, `fx_rates` | updated in place, no row history | history |
+| `hotel_payments`, `hotel_platform_settlements`, `hotel_commissions`, `hotel_device_settlements`, `hotel_cash_counts`, `account_change_requests` | void-only or forward-only triggers | the same, plus the history of each void; no DELETE right for the app |
+| `hotel_service_requests` | updated in place | history |
+
+Not tracked, and why: `accounts`, `opening_balance_lines`, `ledger_settings`, `journal_entries`, `journal_lines` are shared with LHC's book (journal_* are already insert-only; the rest is held for the owner's decision); the iCal feeds, events, exports and conflicts and the import mappings are the sync job's own state, rewritten every 15 minutes, with no money in them; the insert-only documents need none.
+
+### k. The protection on a real PostgreSQL (6 ख, F4; Build 4)
+
+Tested on a local PostgreSQL 18 (never the server), in a fresh database with the migrations, by `src/__tests__/dbProtectionPg.test.ts` (`TEST_PG_URL` and `TEST_PG_APP=1`). Every attempt runs in a transaction that is rolled back.
+
+| Who | Attempt | Result |
+|---|---|---|
+| sulimhadesk_app | TRUNCATE on each of the 22 protected tables | refused: permission denied (and the trigger would refuse it too) |
+| sulimhadesk_app | ALTER TABLE hotel_invoices DISABLE TRIGGER | refused: must be owner of table hotel_invoices |
+| sulimhadesk_app | ALTER TABLE ... DISABLE TRIGGER ALL | refused: must be owner of table row_history |
+| sulimhadesk_app | DROP TRIGGER | refused: must be owner of relation hotel_invoices |
+| sulimhadesk_app | DROP FUNCTION (the guard) | refused: must be owner of function hotel_doc_insert_only |
+| sulimhadesk_app | SET session_replication_role = replica | refused: permission denied to set parameter "session_replication_role" |
+| sulimhadesk_app | UPDATE hotel_invoices (insert-only) | refused: hotel_invoices is insert-only: rows are never changed or deleted |
+| sulimhadesk_app | DELETE FROM hotel_invoices | refused: permission denied for table hotel_invoices |
+| sulimhadesk_app | UPDATE audit_log | refused: permission denied for table audit_log |
+| sulimhadesk_app | INSERT INTO row_history (forge a history row) | refused: permission denied for table row_history |
+| sulimhadesk_app | DELETE FROM hotel_payments (void-only) | refused: permission denied for table hotel_payments |
+| sulimhadesk_app | DROP TABLE | refused: must be owner of table hotel_rates |
+| sulimhadesk_app | ALTER TABLE ... OWNER TO sulimhadesk_app | refused: must be owner of table hotel_invoices |
+| sulimhadesk_app | CREATE TABLE (in schema public) | refused: permission denied for schema public |
+| superuser (postgres) | TRUNCATE hotel_invoices | refused: hotel_invoices is protected: TRUNCATE is refused (rows are never removed) |
+| superuser (postgres) | UPDATE hotel_invoices | refused: hotel_invoices is insert-only: rows are never changed or deleted |
+| superuser (postgres) | ALTER TABLE ... DISABLE TRIGGER, then UPDATE | **allowed** |
+| superuser (postgres) | DROP TRIGGER, then UPDATE | **allowed** |
+| superuser (postgres) | SET session_replication_role = replica, then UPDATE and TRUNCATE | **allowed** |
+| table owner (not superuser) | ALTER TABLE ... DISABLE TRIGGER, then UPDATE | **allowed** |
+| table owner (not superuser) | DROP TRIGGER | **allowed** |
+| table owner (not superuser) | SET session_replication_role = replica | refused: permission denied to set parameter "session_replication_role" |
+
+What this means: the triggers stop every user's ordinary statement, the superuser's included. A superuser can switch them off in three ways, and a table owner in two (not `session_replication_role`, which needs a superuser). PostgreSQL has no setting that takes this away from a superuser. So the API runs as `sulimhadesk_app`, which owns nothing and holds only the rights its routes use (`db/roles/app_role.sql`); postgres is used only by the owner for backups, migrations and restore tests ([db-role.md](db-role.md)).
+
+Also checked locally (Build 4):
+- The whole API suite ran on that PostgreSQL as postgres and as `sulimhadesk_app`, and the demo was reset and seeded with the API on `sulimhadesk_app` (`reset.sh` with `DEMO_OWNER_URL`). One blocker was found and fixed in the grants: `LOCK TABLE hotel_invoices IN SHARE ROW EXCLUSIVE MODE` (the extras invoice) needs a table-level UPDATE right; the insert-only trigger still refuses every UPDATE.
+- `pg_dump -Fc` of the seeded demo restored with `pg_restore --no-owner` into an empty database in 1.8 s: the row counts of 8 tables matched, the 22 TRUNCATE triggers, the 19 history triggers and row_history's own guard came back, and TRUNCATE was refused in the copy. `rehearsal.sh restore-drill` itself needs the server's sudo and was not run; it uses postgres and is unchanged.
 
 ### d. The hotel invoice PDF against Schedule 6 (`invoicePdf`, `lib/hotelDocs.ts:145`)
 

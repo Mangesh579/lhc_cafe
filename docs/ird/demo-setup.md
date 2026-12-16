@@ -232,6 +232,27 @@ The demo website updates by itself: Vercel builds the demo project from the same
 
 **Build 3** brings migration 055 (it replaces the view `ird_master_bill`; no table changes). Production runs it after 054 with the same backup first (see the Build 3 report); `reset.sh` runs it for the demo. Then do step 7.5 once (the demo's watcher), restart the demo as above, and run `export-samples.ts` again: it now also writes the 13-* data-export samples.
 
+**Build 4** brings migrations 056, 057 and 058 (row history, the TRUNCATE guard, entry time and user). Production runs them in order after 054 and 055, each after the same backup, and **before** `deploy.sh`, because the new code writes the columns 056 adds:
+
+```bash
+cd /mnt/e/lhc_cafe
+git status
+git branch --show-current                      # must say: main
+sudo -u postgres pg_dump -Fc cafenexus > /root/cafenexus_before_056_$(date +%Y%m%d_%H%M).dump
+ls -lh /root/cafenexus_before_056_*.dump        # not 0 bytes
+git pull
+for f in 054_ird_master_bill 055_ird_master_bill_payment 056_row_history 057_truncate_guard 058_billing_who_when; do
+  sudo -u postgres psql cafenexus -v ON_ERROR_STOP=1 < db/migrations/$f.sql || break
+done                                            # 054 and 055 only if not run yet; each is safe to run again
+sudo -u postgres psql cafenexus -XAtc "SELECT count(DISTINCT tgrelid) FROM pg_trigger WHERE tgfoid = 'row_history_write'::regproc"   # 19
+sudo -u postgres psql cafenexus -XAtc "SELECT count(*) FROM pg_trigger WHERE tgfoid = 'no_truncate'::regproc"         # 22
+sudo -u postgres psql cafenexus -XAtc "SELECT count(*) FROM row_history"                                                 # 0
+./deploy.sh
+curl -s localhost:3000/api/healthz              # "demo":false
+```
+
+The demo gets them from `reset.sh` (it runs every migration). The app's own role (`db/roles/app_role.sql`) is a separate step, demo first: [db-role.md](db-role.md). Once the demo runs on it, `reset.sh` needs `DEMO_OWNER_URL` in the shell (db-role.md section 3).
+
 ## Never shared between the demo and production
 
 | | Production | Demo |
