@@ -15,6 +15,12 @@
 #   6. writes the backup stamp the Owner page reads, only when all of that worked.
 # On any failure it writes FAILED to the log and sends an email alert (Resend, the app's own key and ADMIN_ALERT_EMAIL).
 # It only reads the live database. Settings can be overridden in /home/lhc_cafe/backups.env.
+# Build 3 Part C ("Back up now", backup-requests.sh): two optional variables from the caller, never from the settings file:
+#   FY_LABEL          a Nepali fiscal year like 2083-84 (^[0-9]{4}-[0-9]{2}$; default empty). When set, the checked dump is
+#                     also copied into BACKUP_DIR/fiscal-year/<label>/ and to Drive <remote>/fiscal-year/<label>/, both checked;
+#                     those copies are never deleted (the 28-dump rule only looks at BACKUP_DIR itself; Drive is copy-only).
+#   BACKUP_INFO_FILE  where to write the dump's file name and size (two lines) when the run succeeds.
+# The stamp now holds three lines: the time, the dump's file name, its size in bytes (the Owner page reads line 1).
 # The demo (DEMO_MODE, docs/ird/demo-setup.md) runs the same script with its own env file:
 #   BACKUPS_ENV=/home/lhc_cafe/backups-demo.env bash /home/lhc_cafe/backups.sh
 # which sets DEMO=true, DB=sulimhadesk_demo and its own BACKUP_DIR, UPLOAD_DIR, APP_ENV, STAMP and rclone REMOTE (a separate
@@ -31,7 +37,10 @@ KEEP=28
 UPLOAD_DIR=""                                  # F6: the app's UPLOAD_DIR (receipt pictures, event screenshots); set it in backups.env
 APP_ENV=/mnt/e/lhc_cafe/.env                   # RESEND_API_KEY, RESEND_FROM_EMAIL, ADMIN_ALERT_EMAIL, BACKUP_STAMP_PATH
 STAMP=/mnt/e/lhc_cafe/last_backup.txt
+FY_IN="${FY_LABEL:-}" INFO_IN="${BACKUP_INFO_FILE:-}"   # the caller's, kept apart from the settings file
 ENVFILE="${BACKUPS_ENV:-/home/lhc_cafe/backups.env}"; [ -f "$ENVFILE" ] && . "$ENVFILE"
+FY_LABEL="$FY_IN" BACKUP_INFO_FILE="$INFO_IN"
+if [ -n "$FY_LABEL" ] && ! [[ "$FY_LABEL" =~ ^[0-9]{4}-[0-9]{2}$ ]]; then echo "REFUSED: FY_LABEL must look like 2083-84"; exit 2; fi
 envval() { [ -f "$APP_ENV" ] && grep -E "^$1=" "$APP_ENV" | tail -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' || true; }
 STAMP_DEFAULT="$STAMP"; STAMP="$(envval BACKUP_STAMP_PATH)"; STAMP="${STAMP:-$STAMP_DEFAULT}"
 
@@ -96,10 +105,22 @@ else
   say "uploads not copied: UPLOAD_DIR is not set in $ENVFILE"
 fi
 
+# 3c. Build 3: the fiscal-year archive, a second copy kept apart and never pruned
+if [ -n "$FY_LABEL" ]; then
+  FYDIR="$BACKUP_DIR/fiscal-year/$FY_LABEL"
+  mkdir -p "$FYDIR" && cp "$FILE" "$FYDIR/$NAME" || fail "cannot copy the dump into $FYDIR"
+  [ "$(stat -c %s "$FYDIR/$NAME")" = "$SIZE" ] || fail "the copy in $FYDIR has the wrong size"
+  rclone copy "$FILE" "$TARGET/fiscal-year/$FY_LABEL" --retries 3 || fail "rclone copy to $TARGET/fiscal-year/$FY_LABEL returned an error"
+  FY_REMOTE_SIZE=$(rclone lsjson "$TARGET/fiscal-year/$FY_LABEL/$NAME" 2>/dev/null | grep -o '"Size":[0-9]*' | head -1 | cut -d: -f2)
+  [ "$FY_REMOTE_SIZE" = "$SIZE" ] || fail "the file on $TARGET/fiscal-year/$FY_LABEL has size '${FY_REMOTE_SIZE:-missing}', not $SIZE"
+  say "fiscal-year archive $FY_LABEL: $FYDIR and $TARGET/fiscal-year/$FY_LABEL"
+fi
+
 # 4. the last 28 local dumps (the old plain .sql files keep the old 14-day rule until they are gone)
 ls -1t "$BACKUP_DIR"/"${DB}"_*.dump 2>/dev/null | tail -n +$((KEEP + 1)) | xargs -r rm -f
 find "$BACKUP_DIR" -maxdepth 1 -name '*.sql' -mtime +14 -delete 2>/dev/null
 
 # 5. the stamp the Owner page reads
-date -Is > "$STAMP" || fail "cannot write the backup stamp $STAMP"
+printf '%s\n%s\n%s\n' "$(date -Is)" "$NAME" "$SIZE" > "$STAMP" || fail "cannot write the backup stamp $STAMP"
+[ -z "$BACKUP_INFO_FILE" ] || printf '%s\n%s\n' "$NAME" "$SIZE" > "$BACKUP_INFO_FILE" || fail "cannot write $BACKUP_INFO_FILE"
 say "OK $NAME in $(( $(date +%s) - t0 )) s"

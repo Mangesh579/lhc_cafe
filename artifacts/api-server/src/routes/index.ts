@@ -33,6 +33,8 @@ import taxesRouter from "./taxes";
 import schoolRouter from "./school";
 import payrollRouter from "./payroll";
 import ownerRouter from "./owner";
+import backupsRouter from "./backups";
+import dataExportRouter from "./dataExport";
 import speedRouter from "./speed";
 import purchasesRouter from "./purchases";
 import purchaseRequestsRouter from "./purchaseRequests";
@@ -75,6 +77,8 @@ router.use(taxesRouter);
 router.use(schoolRouter);
 router.use(payrollRouter);
 router.use(ownerRouter);
+router.use(backupsRouter);
+router.use(dataExportRouter);
 router.use(speedRouter);
 
 export default router;

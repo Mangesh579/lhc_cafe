@@ -184,3 +184,51 @@ describe("counter sales", () => {
     for (const k of keys) expect([k, after[k]]).toEqual([k, sale.lhcBefore[k]]);
   });
 });
+
+// Build 3 Part D: the Data export page's API on these sales (after the LHC check above: an export writes an audit line)
+describe("data export", () => {
+  const get = (who: string, path: string) => fetch(base + path, { headers: { Authorization: `Bearer ${tokens[who]}` } });
+  it("the admin and the accountant only; every set exports as Excel and XML with exactly its listed columns", async () => {
+    const { wellFormed } = await import("./xmlCheck");
+    const { DATASETS, xmlName } = await import("../lib/dataExport");
+    const ExcelJS = (await import("exceljs")).default;
+    for (const who of ["rec", "sup"]) {
+      expect((await get(who, "/data-export/sets")).status).toBe(403);
+      expect((await get(who, "/data-export/hotel-invoices?from=2027-01-11&to=2027-01-14&format=xml")).status).toBe(403);
+    }
+    const sets = await ok("acct", "GET", "/data-export/sets");
+    expect(sets.sets.map((s: any) => s.key)).toEqual(DATASETS.map(d => d.key));
+    const counts: Record<string, number> = {};
+    for (const d of DATASETS) {
+      const x = await get("acct", `/data-export/${d.key}?from=2027-01-11&to=2027-01-14&format=xml`);
+      expect(x.status, d.key).toBe(200);
+      const xml = await x.text();
+      expect(wellFormed(xml), d.key).toBeNull();
+      const firstRow = xml.match(/<row>([\s\S]*?)<\/row>/)?.[1] ?? "";
+      counts[d.key] = (xml.match(/<row>/g) ?? []).length;
+      if (counts[d.key]) expect([...firstRow.matchAll(/<([\w.-]+)(?:\/>|>)/g)].map(m => m[1]), d.key).toEqual(d.columns.map(c => xmlName(c.name)));
+      const w = await get("admin", `/data-export/${d.key}?from=2027-01-11&to=2027-01-14&format=xlsx`);
+      expect(w.status, d.key).toBe(200);
+      const wb = new ExcelJS.Workbook(); await wb.xlsx.load(Buffer.from(await w.arrayBuffer()) as any);
+      expect((wb.worksheets[0].getRow(1).values as any[]).slice(1), d.key).toEqual(d.columns.map(c => c.name));
+      expect(wb.worksheets[0].rowCount - 1, d.key).toBe(counts[d.key]);
+    }
+    for (const k of ["hotel-invoices", "hotel-credit-notes", "hotel-payments", "master-bill", "sulimha-journal"]) expect(counts[k], k).toBeGreaterThan(0);
+    const inv = await (await get("acct", "/data-export/hotel-invoices?from=2027-01-11&to=2027-01-11&format=xml")).text();
+    expect(inv).toContain("<invoice_date>2027-01-11</invoice_date>");
+    expect(inv).toMatch(/<created_at>2027-01-1\dT\d\d:\d\d:\d\d\+05:45<\/created_at>/);
+  });
+  it("one audit line per export: who, which set, the range, the rows", async () => {
+    const r = await get("acct", "/data-export/hotel-payments?from=2027-01-11&to=2027-01-13&format=xml");
+    const n = ((await r.text()).match(/<row>/g) ?? []).length;
+    const [a] = await q(`SELECT username, ref, detail FROM audit_log WHERE action = 'data_exported' ORDER BY id DESC LIMIT 1`);
+    expect(a).toEqual({ username: "acct", ref: "hotel-payments", detail: `Payments, 2027-01-11 to 2027-01-13, ${n} rows, xml` });
+  });
+  it("refuses an unknown set, a bad format and a range over the cap, with a clear message", async () => {
+    expect((await get("acct", "/data-export/users?from=2027-01-11&to=2027-01-14&format=xml")).status).toBe(404);
+    expect((await get("acct", "/data-export/audit-log?from=2027-01-11&to=2027-01-14&format=csv")).status).toBe(400);
+    const r = await get("acct", "/data-export/audit-log?from=2025-01-01&to=2027-01-14&format=xml");
+    expect(r.status).toBe(400);
+    expect((await r.json()).error).toMatch(/at most 400 days/);
+  });
+});
