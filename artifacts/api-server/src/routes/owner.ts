@@ -4,7 +4,7 @@
 import { Router } from "express";
 import type { Response } from "express";
 import { createHash } from "node:crypto";
-import { Resend } from "resend";
+import { sendMail } from "../lib/mail";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { ownerSummary, dailySummaryHtml, OWNER_ROLES, type OwnerRole } from "../lib/owner";
 
@@ -29,7 +29,7 @@ router.get("/alerts/daily-summary", async (req, res): Promise<void> => {
   if (!to) { res.json({ skipped: true, reason: "No ADMIN_ALERT_EMAIL configured" }); return; }
   const s: any = await ownerSummary("admin");
   try {
-    await new Resend(process.env.RESEND_API_KEY).emails.send({ from: process.env.RESEND_FROM_EMAIL ?? "noreply@example.com", to,
+    await sendMail({ to,
       subject: `LHC daily summary · ${s.dayBs} · Rs. ${Number(s.today.sales).toFixed(2)}`, html: dailySummaryHtml(s) });
     res.json({ sent: true });
   } catch (e: any) { res.status(502).json({ error: "The email could not be sent.", detail: String(e?.message ?? e) }); }

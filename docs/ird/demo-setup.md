@@ -1,0 +1,175 @@
+# The SulimhaDesk demo: setting it up on the server
+
+The demo is a second copy of the same SulimhaDesk release. It has its own empty database `sulimhadesk_demo`, its own API process, its own web address and its own backups. You use it to show IRD officers the software, and later to test the CBMS sync against IRD's test server. It never touches production.
+
+What the code does in demo mode (`DEMO_MODE=true`):
+
+- **Banner:** every page shows a red band, "SAMPLE – TEST DATA", including the login page.
+- **Watermark:** every PDF and printed bill carries "SAMPLE – NOT A TAX DOCUMENT" diagonally. Every Excel file has it as its first line.
+- **Email:** every email goes only to `DEMO_EMAIL_TO`, with "[DEMO]" before the subject and a first line "Would have gone to: …". If `DEMO_EMAIL_TO` is empty, nothing is sent and the API logs a warning.
+- **iCal:** the platform calendar sync is off.
+- **Safety at start-up:** the API refuses to start in demo mode on any database other than `sulimhadesk_demo`. It also refuses to start on `sulimhadesk_demo` unless demo mode is on. The log says which check failed.
+- **Backups** stay on, but only to the demo's own folder and its own Google account (step 7).
+
+I ran nothing on the server. I tested every step below on my local test copy: the reset, the 20 invoices of the seed, the sample export, and both start-up refusals.
+
+Commands are for the server's WSL Ubuntu, as root (the server's user), from the repository folder `/mnt/e/lhc_cafe`.
+
+## 1. Deploy the code first
+
+Deploy as usual (`/mnt/e/lhc_cafe/deploy.sh`). This build has no migration. The production API keeps running as before, because `DEMO_MODE` is not set in its `.env`.
+
+## 2. The database
+
+```bash
+sudo -u postgres createdb -O "$(grep -E '^DATABASE_URL=' /mnt/e/lhc_cafe/artifacts/api-server/.env | sed -E 's#.*//([^:@]+).*#\1#')" sulimhadesk_demo
+sudo -u postgres psql -XAtc "ALTER DATABASE sulimhadesk_demo SET timezone TO 'UTC'"
+```
+
+- The first line makes the database owned by the same PostgreSQL role the API already uses. The password stays in `.env`; nothing is copied.
+- `reset.sh` (step 6) drops and recreates this database each time it runs. Creating it here only proves the role can reach it.
+
+## 3. The demo's env file
+
+Make a folder for the demo's own files. Write its env file there. It is not the production `.env`.
+
+```bash
+mkdir -p /mnt/e/sulimhadesk_demo/uploads
+nano /mnt/e/sulimhadesk_demo/.env
+```
+
+Put these lines in the file, with your own values:
+
+```
+DEMO_MODE=true
+DATABASE_URL=postgres://<the same role>:<its password>@localhost:5432/sulimhadesk_demo
+PORT=3100
+SESSION_SECRET=<a new one: node -e "console.log(require('crypto').randomBytes(48).toString('hex'))">
+NODE_ENV=production
+ALLOWED_ORIGINS=https://<the demo's Vercel address, step 5>
+PUBLIC_API_URL=https://demo-api.sulimhadurbar.com
+UPLOAD_DIR=/mnt/e/sulimhadesk_demo/uploads
+ICAL_JOB=off
+RESEND_API_KEY=<the same key as production, or a second one>
+RESEND_FROM_EMAIL=<the same sender>
+DEMO_EMAIL_TO=<an inbox you control, e.g. a new Gmail address for the demo>
+ADMIN_ALERT_EMAIL=<the same demo inbox>
+BACKUP_STAMP_PATH=/mnt/e/sulimhadesk_demo/last_backup.txt
+```
+
+- **Never copy production's `SESSION_SECRET`.** Production logins must not work on the demo.
+- Leave `CRON_SECRET` out. Nothing calls the demo's daily summary.
+- `chmod 600 /mnt/e/sulimhadesk_demo/.env`
+
+## 4. The second pm2 process
+
+The demo runs the same build as production, from the same folder, with its own env file. Start it with that env file loaded, so `DEMO_MODE` and the demo's `DATABASE_URL` are what it sees:
+
+```bash
+cd /mnt/e/lhc_cafe/artifacts/api-server
+set -a; . /mnt/e/sulimhadesk_demo/.env; set +a
+pm2 start dist/index.mjs --name sulimhadesk-demo-api --node-args="--enable-source-maps"
+pm2 save
+```
+
+- **Check it first.** Run `pm2 logs sulimhadesk-demo-api --lines 20`. It must say "DEMO_MODE: sample data only…", not "refusing to start". Its database is still empty until step 6. After step 6, `curl -s localhost:3100/api/healthz` must answer `{"status":"ok","demo":true}`.
+- **Its env stays its own.** pm2 keeps the environment it was started with. Use `pm2 restart sulimhadesk-demo-api --update-env` only from a shell where you have just loaded the demo's file (the `set -a` line above). Never run it from a shell holding production's settings.
+- **deploy.sh restarts only `cafe-nexus-api`.** After a deploy, restart the demo with the `set -a` line, then `pm2 restart sulimhadesk-demo-api --update-env`.
+
+## 5. Web address: Cloudflare tunnel and Vercel
+
+1. **Cloudflare.** Add a second public hostname to the existing tunnel: `demo-api.sulimhadurbar.com` → `http://localhost:3100`. Use the Zero Trust dashboard (Networks > Tunnels > your tunnel > Public hostnames > Add), or add an `ingress` entry to the tunnel's config file and restart cloudflared. Production's `api.sulimhadurbar.com` stays as it is.
+2. **Vercel.** Add a second project from the same GitHub repository: Add New > Project > the same repository. Use the same root directory and build settings as the production project. Set two environment variables:
+   - `VITE_API_BASE=https://demo-api.sulimhadurbar.com`
+   - `VITE_DEMO_MODE=true` (shows the banner even before the API answers)
+
+   Then deploy. Copy its address into `ALLOWED_ORIGINS` in the demo's env file, and restart the demo API as in step 4.
+
+## 6. Fill it: reset.sh
+
+`reset.sh` stops the demo API and drops and recreates **only** the database named `sulimhadesk_demo`. That name is written in the script; it never comes from a setting. It then creates the tables, runs every numbered migration, starts the demo API again and seeds it. It refuses to run unless the env file says `DEMO_MODE=true` and its `DATABASE_URL` names `sulimhadesk_demo`.
+
+```bash
+cd /mnt/e/lhc_cafe
+read -rs -p "Demo admin password: " DEMO_ADMIN_PASSWORD; echo; export DEMO_ADMIN_PASSWORD
+set -a; . /mnt/e/sulimhadesk_demo/.env; set +a   # so pm2 restarts the demo with its own settings
+DEMO_ENV=/mnt/e/sulimhadesk_demo/.env bash scripts/demo/reset.sh
+```
+
+The last lines must say "20 tax invoices: SD-TI-2083/84-00001 to SD-TI-2083/84-00020", name the two credit notes and the reprint, then "done".
+
+- **What the seed makes:**
+  - the 12 rooms and their rates;
+  - Sulimha's settings (its real name, address and PAN), with VAT on from today;
+  - 8 stays: card, cash, QR, credit (nothing paid), a discount, an invoice credited in full, a part credit and a bank transfer;
+  - 10 counter sales;
+  - 2 credit notes and one reprint.
+
+  Every buyer is "Demo Buyer nn (fictional)", with PAN 9000000nn.
+- **Logins:** you sign in as `demo_admin`, with the password you typed. The password is not stored anywhere else. The seed also makes `demo_reception` and `demo_accountant` with random passwords. To use them, reset their passwords in Users.
+
+**The sample set for IRD.** Run this right after a reset. An original prints only once, so to make the set again, reset first.
+
+```bash
+DATABASE_URL="$DATABASE_URL" DEMO_API=http://localhost:3100/api DEMO_ADMIN_PASSWORD="$DEMO_ADMIN_PASSWORD" pnpm --dir scripts exec tsx demo/export-samples.ts
+```
+
+It writes the PDFs and `sample-invoices.xlsx` to `docs/ird/samples/demo/`. Copy `sample-invoices.xlsx` to the pen drive for Schedule 3.
+
+## 7. The demo's backups (a second Google account)
+
+1. **The remote.** Run `rclone config`, then: `n` (new remote) > name `gdrive-demo` > `drive`. Sign in with the **other** Google account, not production's. Check it with `rclone lsd gdrive-demo:`.
+2. **The env file.** Write `/home/lhc_cafe/backups-demo.env`:
+
+   ```
+   DEMO=true
+   DB=sulimhadesk_demo
+   BACKUP_DIR=/home/lhc_cafe/backups-demo
+   REMOTE=gdrive-demo:SulimhaDeskDemoBackups
+   UPLOAD_DIR=/mnt/e/sulimhadesk_demo/uploads
+   APP_ENV=/mnt/e/sulimhadesk_demo/.env
+   STAMP=/mnt/e/sulimhadesk_demo/last_backup.txt
+   ```
+
+   The script refuses to run in demo mode if:
+   - `DB` is not `sulimhadesk_demo`;
+   - the folder is production's;
+   - the remote is `gdrive:` or `CafeNexusBackups` (production's);
+   - the uploads, the app env or the stamp are production's.
+
+   Its failure email says "SulimhaDesk DEMO backup FAILED" and goes to the demo's `ADMIN_ALERT_EMAIL`.
+3. **Run it once by hand.** It must end with "OK sulimhadesk_demo_…":
+
+   ```bash
+   BACKUPS_ENV=/home/lhc_cafe/backups-demo.env bash /mnt/e/lhc_cafe/scripts/server/backups.sh
+   ```
+
+   Then copy the new `backups.sh` over the installed one, as in GO-LIVE part 6. Production's run uses the same file. It behaves as before, because its `backups.env` does not set `DEMO`.
+4. **The cron lines.** Add them to root's crontab (`sudo crontab -e`) at a different minute from production's 08:15 and 16:15 UTC:
+
+   ```
+   45 8 * * *  BACKUPS_ENV=/home/lhc_cafe/backups-demo.env bash /home/lhc_cafe/backups.sh >> /home/lhc_cafe/backups-demo.log 2>&1
+   45 16 * * * BACKUPS_ENV=/home/lhc_cafe/backups-demo.env bash /home/lhc_cafe/backups.sh >> /home/lhc_cafe/backups-demo.log 2>&1
+   ```
+
+## 8. Check the email redirect
+
+Trigger one email from the demo. The simplest is the QR loyalty code: open the demo's QR page for a table and ask for a code with any address, for example `someone@example.com`.
+
+- The message must arrive in the `DEMO_EMAIL_TO` inbox, not at `someone@example.com`.
+- Its subject must start with "[DEMO]".
+- Its first line must be "Would have gone to: someone@example.com".
+
+If nothing arrives, check `pm2 logs sulimhadesk-demo-api` for "DEMO_EMAIL_TO is not set".
+
+## Never shared between the demo and production
+
+| | Production | Demo |
+|---|---|---|
+| Database | `cafenexus` | `sulimhadesk_demo` |
+| API process | `cafe-nexus-api`, port 3000 | `sulimhadesk-demo-api`, port 3100 |
+| Env file | `/mnt/e/lhc_cafe/artifacts/api-server/.env` | `/mnt/e/sulimhadesk_demo/.env` |
+| Uploads folder | production's `UPLOAD_DIR` | `/mnt/e/sulimhadesk_demo/uploads` |
+| Web | the production Vercel project, `api.sulimhadurbar.com` | the second Vercel project, `demo-api.sulimhadurbar.com` |
+| Backups | `backups.env`, `gdrive:CafeNexusBackups`, crontab minute 15 | `backups-demo.env`, `gdrive-demo:` (other account), minute 45 |
+| `SESSION_SECRET` | its own | a different one |

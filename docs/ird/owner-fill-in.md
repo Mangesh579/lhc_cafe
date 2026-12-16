@@ -4,9 +4,18 @@ Every [square bracket] in SulimhaDesk_IRD_Submission_Pack.docx is listed here. F
 
 ## Part 0 and Part 1 (the letters)
 
+Part 0 is three letters since build 1 (2026-12-15): 0a the Schedule 1 listing letter (the producer to the Director General), 0b the Schedule 3 permission letter (Sulimha Durbar to its own tax office) and 0c the Schedule 2 consent (the producer to Sulimha's tax office, a template).
+
 | Where | Fill in |
 |---|---|
-| Part 0, Part 1 | Date, in BS and AD |
+| Cover, 0a, 0c, Part 1 clause 1 | **New:** `[producer's full name]`: the owner personally, who owns SulimhaDesk and its source code |
+| Cover, 0a, 0c | **New:** `[producer's PAN]` and `[producer's address]` (the producer's own PAN, not Sulimha's) |
+| 0a, enclosures | **New:** copies of the producer's PAN certificate and tax clearance certificate |
+| 0b, 0c | **New:** `[name and address of Sulimha Durbar's tax office]` (the office Sulimha's VAT registration is with) |
+| 0b | **New:** `[and listed by the Inland Revenue Department on [listing date and reference]]`: fill in after the listing (0a) is granted, or strike until then |
+| Cover, 0a, 0b, Part 1, Part 3.1 | **New:** `[release tag and commit: filled when the release is tagged]`. No IRD release is tagged yet; fill it in from the About screen once the owner tags it after all builds |
+| Part 1, clause 5 | **New:** `[date set up]`: the date the read-only IRD user and the read-only bundle are created (not set up yet) |
+| 0a, 0b, 0c, Part 1 | Date, in BS and AD |
 | Part 0, Part 1 | Signer's full name and designation (proprietor, partner or director of Sulimha Durbar) |
 | Part 1, clause 1 | Confirm the related-business wording: LHC (PAN 194139113, not VAT registered) uses the same software for its café and school, under the same owner [owner to confirm the ownership sentence exactly] |
 | Part 0 scope, Part 3, Part 4 | The date the café and the school move under Sulimha's PAN and VAT ("to be moved on [date]"). Before that date, send IRD a notice of change with the café samples in `docs/ird/samples/cafe-after-transfer/` |
@@ -18,7 +27,8 @@ Every [square bracket] in SulimhaDesk_IRD_Submission_Pack.docx is listed here. F
 
 | Where | Fill in |
 |---|---|
-| Server location | The room and address of the server PC |
+| Server location | **Renamed:** `[server address]` (was `[location]`): the room and address of the server PC. Part 2.1 also says IRD is told before the server moves |
+| Drive outside Nepal | Part 2.1 now says the backup copies on Google Drive are stored outside Nepal: confirm, and fill in `[encrypted: yes or no]` |
 
 ## 2.4 Backups
 
@@ -49,13 +59,13 @@ Every [square bracket] in SulimhaDesk_IRD_Submission_Pack.docx is listed here. F
 
 | Item | Fill in |
 |---|---|
-| CBMS | Check Sulimha's turnover against the CBMS threshold: "Sulimha's turnover is below the CBMS threshold [verify]". Change the line if IRD requires a connection |
+| CBMS | Nothing to fill in. The "[verify]" threshold line is gone (build 1): the pack now says CBMS is not connected yet and will be, through IRD's web API, once IRD gives the API document and test credentials |
 
 ## Part 3 and Part 4
 
 | Item | Fill in |
 |---|---|
-| Part 3, "If unreachable" | Administrator's name and phone |
+| Part 3.5, "If the software is unreachable" | Administrator's name and phone. The paper-bill sentence is gone: other ways of billing only with the tax office's prior approval (8 ख) |
 | Part 4 | Print each sample file and attach it behind the list |
 
 ## Decisions the claims audit is still waiting for (claims-audit.md, end)

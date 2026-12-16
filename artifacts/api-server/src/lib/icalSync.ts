@@ -5,6 +5,7 @@
 //   - an event is released only after 2 missed successful fetches, only when it starts after today and inside the feed's
 //     visible window (change B); a completed, paid or invoiced booking is only flagged "Cancelled on the platform?";
 //   - a night already held is never taken: the double booking is recorded and shown loudly until resolved with a note.
+import { isDemo } from "./demo";
 import { db, cafeTablesTable, hotelChannelsTable, hotelReservationsTable, hotelRoomBlocksTable, hotelRoomNightsTable, hotelSettingsTable, loyaltyCustomersTable,
   hotelIcalFeedsTable, hotelIcalEventsTable, hotelIcalConflictsTable, hotelIcalExportsTable, hotelPaymentsTable, hotelInvoicesTable, hotelReservationEventsTable } from "@workspace/db";
 import { and, eq, gte, lt, lte, inArray, isNull, asc, sql, count } from "drizzle-orm";
@@ -279,6 +280,7 @@ export async function syncFeed(feedId: number): Promise<{ ok: boolean; error?: s
   const now = new Date(), today = nepalDay(now);
   const [feed] = await db.select().from(hotelIcalFeedsTable).where(eq(hotelIcalFeedsTable.id, feedId));
   if (!feed) return { ok: false, error: "Feed not found." };
+  if (isDemo()) return { ok: false, error: "The calendar sync is off in the demo (DEMO_MODE)." };
   try {
     const got = await icalDeps.fetchFeed(feed.url, { etag: feed.etag, lastModified: feed.lastModified });
     let parsed: ReturnType<typeof parseIcs> | null = null;
@@ -326,7 +328,7 @@ export async function pollDue(limit = 20): Promise<number[]> {
 }
 let timer: NodeJS.Timeout | null = null;
 export function startIcalJob() {
-  if (timer || process.env.VITEST || process.env.NODE_ENV === "test" || process.env.ICAL_JOB === "off") return;
+  if (timer || process.env.VITEST || process.env.NODE_ENV === "test" || process.env.ICAL_JOB === "off" || isDemo()) return;
   let busy = false;
   timer = setInterval(() => {
     if (busy) return;

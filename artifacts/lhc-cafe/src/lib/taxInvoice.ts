@@ -1,3 +1,4 @@
+import { rupeesInWords } from "../../../api-server/src/lib/words";
 // Step 5e: the tax invoice print (docs/specs/step5-vat-tds.md 17.5), for a bill paid while VAT was in force. Every
 // figure comes from what the server froze on the order: the tax invoice number, its date (BS and AD), the taxable
 // amount, the VAT rate and amount, and the total. Used by Active Orders after payment and by the Order Log reprint.
@@ -14,7 +15,8 @@ export function buildTaxInvoiceHtml(o: any, opts: { reprint?: boolean; copyNo?: 
   const abbreviated = o.taxInvoiceKind === "abbreviated";
   const buyer = abbreviated ? "" : o.otherPartyName || o.loyaltyCustomerName || "";
   const pan = abbreviated ? "" : o.otherPartyPan || o.loyaltyCustomerPan || "";
-  const items = (o.items ?? []).map((i: any) => row(`${i.quantity}× ${esc(i.menuItemName ?? "")}`, rs(i.subtotal))).join("");
+  // Schedule 6 (IRD build 1, 2026-12-15): a serial number per line and the amount in words; numbering and posting unchanged
+  const items = (o.items ?? []).map((i: any, n: number) => row(`${n + 1}. ${i.quantity}× ${esc(i.menuItemName ?? "")}`, rs(i.subtotal))).join("");
   const discount = Number(o.discountAmount) || 0;
   return `
     <div style="font-family:monospace;font-size:12px;padding:20px;color:black;background:white;">
@@ -37,6 +39,7 @@ export function buildTaxInvoiceHtml(o: any, opts: { reprint?: boolean; copyNo?: 
       ${row("Taxable amount", rs(o.taxableAmount))}
       ${row(`VAT @ ${Number(o.vatRate) || 13}%`, rs(o.vatAmount))}
       ${row(abbreviated ? "TOTAL (VAT included)" : "TOTAL", rs(o.totalAmount), "font-weight:bold;font-size:14px;border-top:2px solid #1a1a1a;margin-top:6px;padding-top:6px;")}
+      <p style="margin:6px 0 0;font-size:11px;">In words: ${esc(rupeesInWords(Number(o.totalAmount) || 0))}</p>
       <p style="text-align:center;margin-top:16px;font-size:11px;">Thank you for visiting LHC!</p>
     </div>`;
 }

@@ -11,7 +11,7 @@ import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { nepalDay, addDays } from "../lib/ledgerData";
 import { nextVoucherNumber } from "../lib/fiscal";
 import { HotelError, uniqueViolation, resEvent } from "../lib/hotel";
-import { folioOf, issueInvoice, invoiceView, prefetchInvoiceRate, createCreditNote, logPrint, lockRes, sulimha, r2, fmt, PLATFORM_MODES, vatOnDay } from "../lib/hotelFolio";
+import { folioOf, issueInvoice, invoiceView, prefetchInvoiceRate, createCreditNote, logPrint, lockRes, sulimha, r2, fmt, PLATFORM_MODES, vatOnDay, MODE_LABEL } from "../lib/hotelFolio";
 import { owedLines, paymentState, refuseVoidOfSettled, recordOwedBy, syncOtaShare } from "../lib/hotelSettle";
 import { invoicePdf, creditNotePdf, receiptPdf, statementPdf, type InvoicePay } from "../lib/hotelDocs";
 import { issueCounterSale, refundCounterSale, counterPayments, counterSales } from "../lib/hotelCounter";
@@ -237,7 +237,10 @@ async function invoicePay(tx: any, inv: any): Promise<InvoicePay> {
   }
   const owedHere = r2(owedBy.reduce((t, o) => t + o.owed, 0));
   const guests = r ? `${r.adults} adult${r.adults === 1 ? "" : "s"}${r.children ? `, ${r.children} child${r.children === 1 ? "" : "ren"}` : ""}` : null;
-  return { paid: r2(covered - owedHere), owedBy, balance: r2(Math.max(0, inv.open) - covered), guests };
+  // Schedule 6 "Method of payment": the modes of the booking's live deposits and payments (payments are on the booking)
+  const modes = [...new Set((f.payments as any[]).filter(p => p.status === "active" && (p.kind === "deposit" || p.kind === "payment") && p.mode)
+    .map(p => `${MODE_LABEL[p.mode] ?? p.mode}${p.bank ? ` (${p.bank === "nabil" ? "Nabil" : "HBL"})` : ""}`))];
+  return { paid: r2(covered - owedHere), owedBy, balance: r2(Math.max(0, inv.open) - covered), guests, modes };
 }
 
 // ── invoices and credit notes ──

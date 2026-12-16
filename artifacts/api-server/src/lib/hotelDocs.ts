@@ -9,6 +9,7 @@ import { FONTS, BUSINESS } from "./reportExport";
 import { bsWithAd, nepalStamp, pdfDrawable } from "./reportFormat";
 import { fmt, rupeesInWords, MODE_LABEL, ID_LABEL, type Folio } from "./hotelFolio";
 import { SOFTWARE_NAME } from "./brand";
+import { pdfWatermark } from "./demo";
 
 const t = (s: unknown) => { const v = String(s ?? ""); return pdfDrawable(v) ? v : v.replace(/[^\x00-\xFF]+/g, "?"); };
 const copyLabel = (copyNo: number) => (copyNo > 0 ? `COPY OF ORIGINAL - ${copyNo}` : "");
@@ -28,7 +29,7 @@ function head(seller: Seller, title: string, copyNo: number, vatNo: boolean, met
       ] },
       { stack: [
         { text: title, fontSize: 14, bold: true, color: INK, alignment: "right" },
-        ...meta.map(([k, v]) => ({ text: [{ text: `${k}  `, color: MUTED }, { text: t(v), bold: k === "No." }], fontSize: 9, alignment: "right", margin: [0, 2, 0, 0] })),
+        ...meta.map(([k, v]) => ({ text: k ? [{ text: `${k}  `, color: MUTED }, { text: t(v), bold: k === "No." }] : [{ text: t(v), color: MUTED, italics: true }], fontSize: 9, alignment: "right", margin: [0, 2, 0, 0] })),
         ...(copyNo > 0 ? [{ text: copyLabel(copyNo), fontSize: 10, bold: true, color: RED, alignment: "right", margin: [0, 4, 0, 0] }] : []),
       ] },
     ]] },
@@ -93,7 +94,7 @@ async function render(content: any[], title: string, printedBy: string): Promise
   const def: any = {
     pageSize: "A4", pageMargins: [40, 36, 40, 44], info: { title, author: SOFTWARE_NAME }, defaultStyle: { font: "Helvetica", fontSize: 9, color: INK, lineHeight: 1.2 },
     footer: (page: number, pages: number) => ({ text: `Printed ${nepalStamp(new Date())} (Nepal time) by ${t(printedBy)} · Page ${page} of ${pages}`, alignment: "right", fontSize: 7.5, margin: [40, 12, 40, 0], color: MUTED }),
-    content,
+    content, watermark: pdfWatermark(),
   };
   const pdf = new (PdfPrinter as any)(FONTS).createPdfKitDocument(def);
   const chunks: Buffer[] = [];
@@ -141,11 +142,35 @@ export function cancelledBy(inv: { total: unknown; creditNotes?: { noteNo: strin
 
 // The invoice. pay (optional, from the folio when printed): what was paid on it, what a platform still owes, the balance due.
 export type InvoicePay = { paid: number; owedBy: { payerName: string; owed: number }[]; balance: number; guests?: string | null;
+  modes?: string[]; // the booking's payment modes (live deposits and payments), for "Method of payment"
   received?: { label: string; amount: number; reference: string | null }[]; refunded?: number }; // a counter sale (migration 051)
+
+// Schedule 6 (IRD build 1, owner 2026-12-15): the transaction date next to the invoice issue date. A room invoice: its first
+// night to the morning after its last; an extras invoice: the stay; a counter sale: the sale day.
+export function transactionDate(inv: any): string {
+  const nights = (inv.lines ?? []).filter((l: any) => l.kind === "night" && l.night).map((l: any) => String(l.night)).sort();
+  if (nights.length) return `${short(nights[0])} to ${short(nextDay(nights[nights.length - 1]))}`;
+  if (inv.reservationId != null && inv.arrival && inv.departure) return `${short(inv.arrival)} to ${short(inv.departure)}`;
+  return bsWithAd(inv.invoiceDate);
+}
+// Schedule 6 "Method of payment": the modes paid, with "Credit" for what is still due; "Credit" alone when nothing is paid
+export function paymentMethod(pay: InvoicePay | undefined, counter: boolean): string | null {
+  if (!pay) return null;
+  const modes = [...new Set(counter ? (pay.received ?? []).map(p => p.label) : (pay.modes ?? []))];
+  if (!counter && pay.paid < 0.005 && !(pay.owedBy ?? []).some(o => o.owed > 0.005)) return "Credit";
+  if (!counter && pay.balance > 0.005) modes.push("Credit (balance due)");
+  return modes.length ? modes.join(", ") : "Credit";
+}
+
+// Schedule 6: the original prints as two copies in one print (and one print-log line): the first headed "TAX INVOICE"
+// (the buyer's), the second "INVOICE" (the seller's). A reprint is one copy, "COPY OF ORIGINAL - n".
 export async function invoicePdf(inv: any, copyNo: number, printedBy: string, pay?: InvoicePay) {
   const tax = inv.kind === "tax_invoice";
   const nights = inv.arrival && inv.departure ? Math.round((Date.parse(inv.departure) - Date.parse(inv.arrival)) / 86400000) : null;
-  const rows = itemRows(inv.lines).map(r => [
+  const all = inv.lines ?? [];
+  const discount = -all.filter((l: any) => Number(l.amount) < 0).reduce((t: number, l: any) => t + Number(l.amount), 0);
+  const gross = all.filter((l: any) => Number(l.amount) >= 0).reduce((t: number, l: any) => t + Number(l.amount), 0);
+  const rows = itemRows(all.filter((l: any) => Number(l.amount) >= 0)).map((r, i) => [String(i + 1),
     { stack: [{ text: t(r.description) }, ...(r.dates ? [{ text: r.dates, fontSize: 8, color: MUTED, margin: [0, 2, 0, 0] }] : []), ...(r.usd != null ? [{ text: `US$ ${fmt(r.usd)}`, fontSize: 8, color: MUTED }] : [])] },
     fmt(r.qty).replace(/\.00$/, ""), fmt(r.rate), fmt(r.amount)]);
   const owed = (pay?.owedBy ?? []).filter(o => o.owed > 0.005);
@@ -159,27 +184,36 @@ export async function invoicePdf(inv: any, copyNo: number, printedBy: string, pa
     ...(pay.paid > 0.005 ? [["Paid", rs(pay.paid)] as [string, string]] : []),
     ...owed.map(o => [`Owed by ${o.payerName}`, rs(o.owed), true] as [string, string, boolean]),
     ...(owed.length && pay.balance < 0.005 ? [] : [["Balance due", rs(Math.max(0, pay.balance)), true] as [string, string, boolean]]));
-  const content = [
-    ...head({ name: inv.sellerName, address: inv.sellerAddress, pan: inv.sellerPan }, tax ? "TAX INVOICE" : "INVOICE", copyNo, tax, [["No.", inv.invoiceNo], ["Date", bsWithAd(inv.invoiceDate)]]),
+  const method = paymentMethod(pay, counter);
+  const above: [string, number][] = [
+    ...(discount > 0.005 ? [["Amount before discount", r2(gross)], ["Less discount", -r2(discount)]] as [string, number][] : []),
+    ...(tax ? [["Taxable amount", Number(inv.net)], ["VAT 13%", Number(inv.vat)]] as [string, number][] : []),
+  ];
+  const copy = (title: string, copyLine: string | null, n: number) => [
+    ...head({ name: inv.sellerName, address: inv.sellerAddress, pan: inv.sellerPan }, title, n, tax,
+      [["No.", inv.invoiceNo], ["Invoice issue date", bsWithAd(inv.invoiceDate)], ["Transaction date", transactionDate(inv)], ...(copyLine ? [["", copyLine] as [string, string]] : [])]),
     ...(cancelledBy(inv) ? [{ text: cancelledBy(inv), fontSize: 12, bold: true, color: RED, alignment: "center", margin: [0, 0, 0, 8] }] : []),
     boxes(
-      box("Billed to", [["", inv.buyerName], inv.buyerPan && ["PAN", inv.buyerPan], inv.buyerAddress && ["Address", inv.buyerAddress]]),
+      box("Billed to", [["", inv.buyerName], inv.buyerPan && ["PAN", inv.buyerPan], inv.buyerAddress && ["Address", inv.buyerAddress], method && ["Method of payment", method]]),
       counter ? box("Received (counter sale)", [...(pay?.received ?? []).map(p => [p.label, `${rs(p.amount)}${p.reference ? `, ref. ${p.reference}` : ""}`] as [string, string]), ["Date", bsWithAd(inv.invoiceDate)]])
       : box("Stay", [["Room", inv.room ?? "-"], inv.arrival && ["Arrival", bsWithAd(inv.arrival)], inv.departure && ["Departure", bsWithAd(inv.departure)],
         nights != null && ["Nights", String(nights)], pay?.guests && ["Guests", pay.guests],
         inv.channelName && ["Booked through", `${inv.channelName}${inv.bookingRef ? `, ref. ${inv.bookingRef}` : ""}`]]),
     ),
-    items(["*", 34, 78, 84], ["Description", "Qty", "Rate (Rs.)", "Amount (Rs.)"], rows, [1, 2, 3]),
-    totalsBox(tax ? [["Taxable amount", Number(inv.net)], ["VAT 13%", Number(inv.vat)]] : [], ["Total", Number(inv.total)], below),
+    items([24, "*", 34, 78, 84], ["S.No", "Description", "Qty", "Rate (Rs.)", "Amount (Rs.)"], rows, [2, 3, 4]),
+    totalsBox(above, ["Total", Number(inv.total)], below),
     words(Number(inv.total)),
     note(!tax ? "Sulimha Durbar is not VAT-registered on this date: no VAT is charged." : counter ? "Line amounts include VAT 13%: the taxable amount and the VAT are shown above. This invoice is also the receipt." : "Prices include VAT 13% (VAT = amount x 13/113), except lines marked otherwise at booking."),
     // D5 (owner): only a booking priced in US dollars (a USD night on the invoice); also hides it on invoices issued before
-    ...(inv.usdRate && (inv.lines ?? []).some((l: any) => l.currency === "USD") ? [note(`For information: US$ ${fmt(inv.usdTotal)} at NRB's selling rate of Rs. ${inv.usdRate} per US$ (${inv.usdCarriedFrom ? `rate of ${inv.usdCarriedFrom}, carried to ${inv.invoiceDate}` : inv.usdRateDay}). The amount due is in Nepali rupees.`)] : []),
+    ...(inv.usdRate && all.some((l: any) => l.currency === "USD") ? [note(`For information: US$ ${fmt(inv.usdTotal)} at NRB's selling rate of Rs. ${inv.usdRate} per US$ (${inv.usdCarriedFrom ? `rate of ${inv.usdCarriedFrom}, carried to ${inv.invoiceDate}` : inv.usdRateDay}). The amount due is in Nepali rupees.`)] : []),
     ...(inv.creditNotes?.length ? [note(`Credit notes against this invoice: ${inv.creditNotes.map((n: any) => `${n.noteNo} (Rs. ${fmt(n.total)})`).join(", ")}. Open after credit notes: Rs. ${fmt(inv.open ?? inv.total)}.`)] : []),
     sign(inv.createdBy),
   ];
+  const content = copyNo > 0 ? copy(tax ? "TAX INVOICE" : "INVOICE", null, copyNo)
+    : [...copy(tax ? "TAX INVOICE" : "INVOICE", "First copy (buyer)", 0), { text: "", pageBreak: "before" }, ...copy("INVOICE", "Second copy (seller)", 0)];
   return render(content, `${inv.invoiceNo}`, printedBy);
 }
+const r2 = (n: number) => Math.round(n * 100) / 100;
 
 export async function creditNotePdf(note_: any, inv: any, lines: any[], copyNo: number, printedBy: string) {
   const tax = inv.kind === "tax_invoice";

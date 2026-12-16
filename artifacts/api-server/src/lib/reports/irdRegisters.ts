@@ -17,11 +17,12 @@ const ndayTz = (tz: SQL) => sql`to_char(${tz} AT TIME ZONE ${NP}, 'YYYY-MM-DD')`
 export type RegisterLine = {
   day: string; dayBs: string; billNo: string; ref: string | null; party: string | null; pan: string | null;
   total: number; nonTaxable: number; taxable: number; vat: number; status: string; kind: string;
+  exports?: number; discount?: number; // Schedule 6 Sales Book columns (IRD build 1): no exports; the discount already taken off the taxable amount
 };
 const sumOf = (lines: RegisterLine[]) => {
-  const t = { total: 0, nonTaxable: 0, taxable: 0, vat: 0 };
-  for (const l of lines) { t.total += l.total; t.nonTaxable += l.nonTaxable; t.taxable += l.taxable; t.vat += l.vat; }
-  return { total: paisa(t.total), nonTaxable: paisa(t.nonTaxable), taxable: paisa(t.taxable), vat: paisa(t.vat) };
+  const t = { total: 0, nonTaxable: 0, taxable: 0, vat: 0, exports: 0, discount: 0 };
+  for (const l of lines) { t.total += l.total; t.nonTaxable += l.nonTaxable; t.taxable += l.taxable; t.vat += l.vat; t.exports += l.exports ?? 0; t.discount += l.discount ?? 0; }
+  return { total: paisa(t.total), nonTaxable: paisa(t.nonTaxable), taxable: paisa(t.taxable), vat: paisa(t.vat), exports: paisa(t.exports), discount: paisa(t.discount) };
 };
 // within a day: invoices and bills first, then credit and debit notes, each in number order
 const NOTE_KINDS = new Set(["credit_note", "fee_credit_note", "debit_note"]);
@@ -35,7 +36,7 @@ const zero = { total: 0, nonTaxable: 0, taxable: 0, vat: 0 };
 // ── Sales Register (IRD Sales Book): every sales invoice, fee invoice and credit note in the range ──
 export async function salesRegister(from: string, to: string) {
   const when = sql`COALESCE(o.paid_at AT TIME ZONE 'UTC', o.backdated_at AT TIME ZONE 'UTC', o.created_at)`;
-  const orders = await rows(sql`SELECT o.id, o.invoice_number, o.tax_invoice_no, o.tax_invoice_kind, o.payment_status, o.is_nc, o.total_amount, o.vat_amount, o.taxable_amount,
+  const orders = await rows(sql`SELECT o.id, o.invoice_number, o.tax_invoice_no, o.tax_invoice_kind, o.payment_status, o.is_nc, o.total_amount, o.vat_amount, o.taxable_amount, o.discount_amount,
       ${ndayTz(when)} AS day, COALESCE(o.other_party_name, c.name) AS buyer, COALESCE(o.other_party_pan, c.pan) AS pan, o.nc_person_name
     FROM orders o LEFT JOIN loyalty_customers c ON c.id = o.loyalty_customer_id
     WHERE o.invoice_number IS NOT NULL AND ${ndayTz(when)} BETWEEN ${from} AND ${to}`);
@@ -53,7 +54,7 @@ export async function salesRegister(from: string, to: string) {
     const status = !paid ? String(o.payment_status) : o.is_nc ? "complimentary (NC)" : o.tax_invoice_kind === "abbreviated" ? "abbreviated tax invoice" : o.tax_invoice_no ? "tax invoice" : "invoice";
     const amounts = paid && !o.is_nc ? split(num(o.total_amount), num(o.vat_amount), o.taxable_amount == null ? null : num(o.taxable_amount)) : zero;
     lines.push({ day, dayBs: bsLabel(day), billNo: o.tax_invoice_no ?? o.invoice_number, ref: o.tax_invoice_no ? o.invoice_number : null,
-      party: o.is_nc ? (o.nc_person_name ?? null) : o.tax_invoice_kind === "abbreviated" ? null : (o.buyer ?? null), pan: o.is_nc ? null : (o.pan ?? null), ...amounts, status, kind: "sale" });
+      party: o.is_nc ? (o.nc_person_name ?? null) : o.tax_invoice_kind === "abbreviated" ? null : (o.buyer ?? null), pan: o.is_nc ? null : (o.pan ?? null), ...amounts, exports: 0, discount: paid && !o.is_nc ? paisa(num(o.discount_amount)) : 0, status, kind: "sale" });
   }
   for (const n of notes) {
     const active = n.status === "active";

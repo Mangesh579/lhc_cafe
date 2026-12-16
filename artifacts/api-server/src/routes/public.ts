@@ -15,14 +15,13 @@ import { RS_PER_POINT } from "../lib/receivableRules";
 import { eventRewards, eventRules, eventSteps } from "./events";
 import { takeForSale, splitUse } from "../lib/stockMoves";
 import { expandRecipeLines } from "../lib/ingredientUsage";
-import { Resend } from "resend";
+import { sendMail } from "../lib/mail";
 import { signQrLoyalty, verifyQrLoyalty } from "../lib/auth";
 import { saleVatOn } from "../lib/salesVat";
 import { nepalDay } from "../lib/ledgerData";
 import type { Request, Response, NextFunction } from "express";
 
 // QA 2026-12-02: built at send time, so a missing RESEND_API_KEY fails only the email, not the whole API at start
-const mail = () => new Resend(process.env.RESEND_API_KEY);
 const FROM_EMAIL = process.env.RESEND_FROM_EMAIL ?? "noreply@example.com";
 
 const router = Router();
@@ -579,7 +578,7 @@ router.post("/loyalty/request-otp", requireCafeWifi, publicOrderRateLimiter, asy
       lastRequestedAt: new Date(),
     });
 
-    await mail().emails.send({
+    await sendMail({
       from: FROM_EMAIL,
       to: email,
       subject: "Your LHC Cafe loyalty verification code",

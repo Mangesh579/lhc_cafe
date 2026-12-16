@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { HealthCheckResponse } from "@workspace/api-zod";
 import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
+import { isDemo } from "../lib/demo";
 
 const router: IRouter = Router();
 
@@ -9,9 +10,9 @@ const router: IRouter = Router();
 router.get("/healthz", async (_req, res) => {
   try {
     await Promise.race([db.execute(sql`SELECT 1`), new Promise((_, no) => setTimeout(() => no(new Error("database timeout")), 3000))]);
-    res.json(HealthCheckResponse.parse({ status: "ok" }));
+    res.json({ ...HealthCheckResponse.parse({ status: "ok" }), demo: isDemo() }); // DEMO_MODE: the web shows its banner (also before sign-in)
   } catch {
-    res.status(503).json({ status: "database unavailable" });
+    res.status(503).json({ status: "database unavailable", demo: isDemo() });
   }
 });
 

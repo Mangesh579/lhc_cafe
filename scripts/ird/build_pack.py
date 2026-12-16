@@ -13,10 +13,20 @@ from docx.shared import Inches, Pt
 OLD, NEW, COMMIT, RELEASE = sys.argv[1:5]
 ROOT = Path(__file__).resolve().parents[2]
 IRD = ROOT / "docs" / "ird"
-ABOUT = f"SulimhaDesk 1.0 · release {RELEASE} · commit {COMMIT} · database migration 053"
-RELREF = (f"Release reference: tag release-2083-09 (commit {COMMIT}). The About screen of a later build shows the newest commit; changes "
-          "after the release are listed in docs/CHANGELOG.md, and any change to billing, numbering, the audit trail or backups will be "
-          "notified to IRD.")
+# IRD build 1 (owner, 2026-12-15): no release is tagged for IRD yet, so the release is a bracket the owner fills in when it is
+# tagged; COMMIT and RELEASE stay as arguments for that day.
+ABOUT = "SulimhaDesk 1.0 · [release tag and commit: filled when the release is tagged] · database migration 053"
+RELREF = ("Release reference: [release tag and commit: filled when the release is tagged]. The About screen of a later build shows "
+          "the newest commit; changes after the release are listed in docs/CHANGELOG.md, and any change to billing, numbering, the "
+          "audit trail or backups will be notified to IRD.")
+PRODUCER = "[producer's full name]"
+OFFICE = "[name and address of Sulimha Durbar's tax office]"
+TEST = ("Until IRD's permission, every document made in SulimhaDesk (including the SD- and SD-TI- numbers issued since "
+        "December 2026) is a test document, not an official tax invoice, and Sulimha Durbar issues its bills on its paper bill "
+        "books. Electronic tax invoices start only from the date of IRD's permission.")
+CBMS = ("CBMS is not connected yet. The software will send each bill to IRD's Central Billing Monitoring System (CBMS) through "
+        "IRD's web API once IRD provides the API document and test credentials; the connection is tested on IRD's test server "
+        "before it is used.")
 CAPTIONS = json.loads((IRD / "screenshots" / "_captions.json").read_text(encoding="utf-8"))["captions"]
 
 d = docx.Document(OLD)
@@ -75,15 +85,20 @@ def shot(name, title):
     pic.add_run().add_picture(str(IRD / "screenshots" / f"{name}.png"), width=Inches(5.2))
     P(f"{name.split('-')[0]}: {title} (screen as the {CAPTIONS[name]})" if CAPTIONS[name] != "signed out" else f"{name.split('-')[0]}: {title} (before signing in)", italic=True, center=True)
 
-def letter_head(subject):
-    P("[Letterhead: Sulimha Durbar, Sulimha-16, Pimbahal, Patan, Nepal. PAN/VAT 108826304]")
+SULIMHA_HEAD = "[Letterhead: Sulimha Durbar, Sulimha-16, Pimbahal, Patan, Nepal. PAN/VAT 108826304]"
+DG = "To,\nThe Director General\nInland Revenue Department\nLazimpat, Kathmandu"
+def letter_head(subject, head=SULIMHA_HEAD, to=DG):
+    P(head)
     P("Date: [date, BS and AD]")
-    P("To,\nThe Director General\nInland Revenue Department\nLazimpat, Kathmandu")
+    P(to)
     P(f"Subject: {subject}")
     P("Dear Sir/Madam,")
 
 def sign_block():
     P("Yours faithfully,\n\n______________________  [Signature]\nName: [full name]     Designation: [designation]\nPAN/VAT: 108826304     Date: [date]     [Office stamp]")
+
+def producer_sign():
+    P(f"Yours faithfully,\n\n______________________  [Signature]\nName: {PRODUCER} (producer of SulimhaDesk)\nPAN: [producer's PAN]     Date: [date]")
 
 SCOPE = ("This submission covers Sulimha Durbar's hotel billing and books: room and extras tax invoices, counter sales, credit notes, "
          "payment receipts, guest statements and the hotel registers. The café and the barista school in the same building are "
@@ -95,30 +110,59 @@ NO_ABBR = "No abbreviated tax invoice is requested for the hotel: every hotel in
 # ── cover ──
 P(); d.add_heading("SulimhaDesk", 0)
 P("Software submission pack for the Inland Revenue Department", bold=True)
-P("Applicant: Sulimha Durbar, Sulimha-16, Pimbahal, Patan. PAN/VAT 108826304 (VAT registration certificate dated 9 December 2026; tax invoices from 11 December 2026)")
+P(f"Producer (Schedule 1): {PRODUCER}, PAN [producer's PAN], who owns SulimhaDesk and its source code")
+P("User and applicant for permission (Schedule 3): Sulimha Durbar, Sulimha-16, Pimbahal, Patan. PAN/VAT 108826304 (VAT registration certificate dated 9 December 2026)")
+P(TEST, italic=True)
 P("Related business (not the applicant): Legendary House Cafe & Barista Coffee School (LHC), Sulimha Durbar, Patan. PAN 194139113, not VAT registered")
 P("Prepared 29 Mangsir 2083 (15 December 2026). Items in [square brackets] are to be filled in before printing.", italic=True)
 P()
 table(["Part", "Contents", "Owner action"], [
-    ["0", "Application letter: software enlistment and electronic billing permission", "Print on Sulimha's letterhead, sign and stamp"],
+    ["0a", "Schedule 1: listing letter, from the producer to the Director General", "The producer signs"],
+    ["0b", "Schedule 3: permission letter, from Sulimha Durbar to its own tax office", "Print on Sulimha's letterhead, sign and stamp"],
+    ["0c", "Schedule 2: the producer's consent letter to Sulimha's tax office (template)", "The producer signs"],
     ["1", "Self-declaration and guarantee letter", "Print on Sulimha's letterhead, sign and stamp"],
     ["2", "Technical and system documentation", "Fill in the bracketed server and device details"],
     ["3", "User manual (English)", "Sign and stamp every page"],
     ["4", "Sample bills and reports (hotel)", "Print the sample files and attach"],
     ["A", "Appendix A: database table list", "None"]], [0.6, 3.6, 2.6])
 
-# ── Part 0 ──
-H1("Part 0: Application letter")
-letter_head('Application for enlistment of the billing and accounting software "SulimhaDesk" and for permission to issue electronic bills')
-P('Sulimha Durbar (PAN/VAT 108826304) applies for (1) the enlistment of its billing and accounting software "SulimhaDesk", and '
-  "(2) permission to issue tax invoices from this software (electronic billing user permission) under PAN 108826304.")
+# ── Part 0 ── (IRD build 1: two filings, procedure 4 क and 4 ख; plus the producer's consent, Schedule 2)
+H1("Part 0a: Listing letter (Schedule 1)")
+letter_head('Application for listing of the billing software "SulimhaDesk 1.0" (Schedule 1)', head=f"[{PRODUCER}, [producer's address]. PAN [producer's PAN]]")
+P(f"I, {PRODUCER} (PAN [producer's PAN]), am the producer of the billing and accounting software \"SulimhaDesk\" and own it and its "
+  "source code. I apply for the listing of SulimhaDesk 1.0 under the Electronic Billing Procedure, with the details of Schedule 1 "
+  "in the attached technical documentation (Part 2), user manual (Part 3) and samples (Part 4).")
 P(f"Software release: {ABOUT}. {RELREF}")
+P("The software is made for its first user, Sulimha Durbar (PAN/VAT 108826304), which applies separately to its own tax office "
+  "for permission to issue bills from it (Schedule 3, Part 0b). It is not offered for sale.")
+P(CBMS)
+P("Enclosures:")
+numbered(["Technical and system documentation (Part 2)", "User manual (Part 3)", "Sample bills and reports of the hotel (Part 4)",
+          "Copy of the producer's PAN certificate [attach]", "Copy of the producer's tax clearance certificate [attach]"])
+producer_sign()
+
+H1("Part 0b: Permission letter (Schedule 3)")
+letter_head('Application for permission to issue bills from the listed software "SulimhaDesk" (Schedule 3)', to=f"To,\nThe Chief Tax Administrator\n{OFFICE}")
+P('Sulimha Durbar (PAN/VAT 108826304) applies for permission to issue its bills from the billing software "SulimhaDesk", produced by '
+  f"{PRODUCER} [and listed by the Inland Revenue Department on [listing date and reference]].")
+P(f"Software release: {ABOUT}. {RELREF}")
+P(TEST)
 P(SCOPE)
 P(NO_ABBR)
+P(CBMS)
 P("Enclosures:")
 numbered(["Self-declaration and guarantee (Part 1)", "Technical and system documentation (Part 2)", "User manual (Part 3)",
-          "Sample bills and reports of the hotel (Part 4)", "Copy of the PAN/VAT registration certificate dated 9 December 2026 [attach]"])
+          "Sample bills and reports of the hotel (Part 4), with the sample invoices in Excel on a pen drive",
+          "The producer's consent (Part 0c)", "Copy of the PAN/VAT registration certificate dated 9 December 2026 [attach]"])
 sign_block()
+
+H1("Part 0c: Producer's consent (Schedule 2), template")
+letter_head('Consent for Sulimha Durbar to use the billing software "SulimhaDesk" (Schedule 2)', head=f"[{PRODUCER}, [producer's address]. PAN [producer's PAN]]",
+            to=f"To,\nThe Chief Tax Administrator\n{OFFICE}")
+P(f'I, {PRODUCER}, the producer of the billing software "SulimhaDesk 1.0", consent to Sulimha Durbar (PAN/VAT 108826304) using it to '
+  "issue its bills. I will not change how it numbers, stores or prints bills without notifying the Inland Revenue Department first, "
+  "and I will give IRD access to it for inspection.")
+producer_sign()
 
 # ── Part 1 ──
 H1("Part 1: Self-declaration and guarantee letter")
@@ -126,10 +170,10 @@ letter_head('Self-declaration and guarantee for the billing and accounting softw
 P(f'I, [full name], [designation] of Sulimha Durbar (PAN/VAT 108826304), declare and guarantee the following about the billing and '
   f'accounting software "SulimhaDesk" (release as shown on its login page and in Settings > About: {ABOUT}). {RELREF} I declare:')
 numbered([
-    "The software was developed for the proprietary internal use of Sulimha Durbar and of its related business Legendary House Cafe & "
-    "Barista Coffee School (PAN 194139113), [which has the same owner] [owner to confirm]. SulimhaDesk and its source code are owned by "
-    "[owner's name] [owner to confirm]. It is not licensed, sold, rented or offered to any other person or business, and we will not sell "
-    "or commercialise it.",
+    f"SulimhaDesk and its source code are owned by {PRODUCER}, who developed it and is its producer (Schedule 1); the producer is that "
+    "person, not Sulimha Durbar. Sulimha Durbar is its user, with the related business Legendary House Cafe & Barista Coffee School "
+    "(PAN 194139113) [which has the same owner] [owner to confirm]. It is not licensed, sold, rented or offered to any other person or "
+    "business.",
     "No screen or function of the software edits or deletes an issued hotel invoice, credit note or receipt, or a journal entry. A hotel "
     "invoice is corrected only by a credit note with its own number; a payment only by a void with a reason, which keeps the original "
     "record. Both stay visible with the user, date and reason. The database itself refuses UPDATE and DELETE on these records, on the "
@@ -147,7 +191,10 @@ numbered([
     "access changes are written to the insert-only audit log.",
     "All database records are kept for at least 6 years (VAT; 5 years for income tax) [owner to confirm], are backed up twice a day, "
     "and will be produced to the IRD on request in readable (PDF) and Excel form.",
-    "I will give IRD officers access to the software, its reports and its logs for inspection whenever they ask.",
+    "IRD access (procedure 7 क). Offered: a read-only IRD user login, which sees the registers, the audit trail and the documents but "
+    "cannot issue, change or void anything, and a read-only bundle of the data (the sales book, audit trail and sample invoices in "
+    "Excel and PDF). Not yet set up: they will be created and their details given to the tax office [date set up].",
+    TEST,
     "The statements in the attached technical documentation, user manual and samples are true of the software at the commit named above.",
 ])
 P("If any of this is found to be untrue, I accept the consequences under the prevailing law.")
@@ -156,8 +203,12 @@ sign_block()
 # ── Part 2 ──
 H1("Part 2: Technical and system documentation")
 H2("2.1 System architecture")
-P("Staff use a web application in a browser. Its screens are static files served by Vercel; every rule and every record is on one "
-  "server owned by the owner, in one PostgreSQL database.")
+P("This is a cloud-based system under section 7 of the procedure: staff open the software in a browser, and bills are issued and "
+  "kept on one central server. The screens are static files served by Vercel (outside Nepal; they hold no business data). Every "
+  "rule and every record is on the owner's own server at [server address], in one PostgreSQL database. Requests reach it through "
+  "a Cloudflare tunnel, and Cloudflare ends the https connection, so requests and answers pass through its network decrypted. "
+  "Backup copies are kept on the owner's Google Drive, stored outside Nepal [encrypted: yes or no]. IRD will be told before the "
+  "server moves.")
 d.add_paragraph().add_run().add_picture(str(IRD / "architecture.png"), width=Inches(6.5))
 P("Figure 1: System architecture", italic=True, center=True)
 table(["Layer", "What it is", "Where it runs"], [
@@ -173,14 +224,14 @@ P("Every request carries a signed login token. The server checks the user's role
 P("Cloud services and what data each sees", bold=True).paragraph_format.keep_with_next = True
 table(["Service", "Used for", "What it sees", "What it keeps"], [
     ["Vercel", "Serving the screens", "Requests for the app's files from staff browsers; no business data", "The app's code only"],
-    ["Cloudflare", "The https tunnel to the server", "All API traffic passes through it (https to Cloudflare, then the tunnel)", "No records"],
+    ["Cloudflare", "The https tunnel to the server", "All API traffic: Cloudflare ends the https connection, so every request and answer passes through its network decrypted", "No records"],
     ["Resend", "Sending emails", "The daily summary (sales totals) and alerts sent to the owner", "The sent emails"],
     ["Google Drive (owner's account)", "Off-site backup copy", "The database dumps [encrypted: yes or no]", "Every dump"],
     ["Nepal Rastra Bank", "USD exchange rate", "Nothing is sent; the rate is read", "Nothing"],
     ["Booking platforms", "Room calendars (iCal)", "Each room's link shows its booked nights as \"Not available\", no guest data", "The calendar they read"]],
     [1.4, 1.5, 2.4, 1.5])
-P("No data-centre (hosting or co-location) agreement is needed: the API and the database run on the owner's own server at [location], "
-  "and no cloud service above keeps accounting records apart from the backup copies on the owner's Google Drive.")
+P("No data-centre (hosting or co-location) agreement is needed: the API and the database run on the owner's own server at [server address]. "
+  "No cloud service above keeps accounting records apart from the backup copies on the owner's Google Drive, which are outside Nepal.")
 
 H2("2.2 Database overview")
 P("146 tables, generated from a test copy of the production schema with all migrations 001 to 053. Schema changes are numbered SQL "
@@ -224,7 +275,8 @@ table(["Item", "Setting"], [
     [1.8, 5.0])
 numbered(["Stop the server (pm2 stop).", "Restore the latest good backup into a fresh PostgreSQL database.",
           "Start the server against it and check the health page.",
-          "Compare the day's totals with the printed day-end reports; enter any bills written on paper meanwhile.",
+          "Compare the day's totals with the printed day-end reports. Bills are issued any other way (for example on paper) only "
+          "with the tax office's prior approval (procedure section 8 ख), and are then entered as the office approved.",
           "Record the incident with the time lost."])
 
 H2("2.5 Server and devices")
@@ -256,7 +308,7 @@ P("Health check: https://api.sulimhadurbar.com/api/healthz answers only when the
 
 H2("2.7 What this software does not do (today)")
 bullets([
-    "No CBMS connection. Sulimha's turnover is below the CBMS threshold [verify]; a connection will be added with IRD's API document if IRD requires it.",
+    CBMS,
     "No abbreviated tax invoice for the hotel: every hotel invoice is a full tax invoice with the buyer's name.",
     "No VAT return report and no purchase register for Sulimha yet: Sulimha's purchases are not entered in the software, and the hotel "
     "sales register carries the VAT columns.",
@@ -302,7 +354,8 @@ rich(("Payments, receipts and credit notes. ", True), ("Payments are cash, Sulim
      "refunds the money at once.", False))
 rich(("USD. ", True), ("A foreign guest can be quoted in USD at the Nepal Rastra Bank selling rate of the invoice date (Setup > Exchange "
      "rate, read daily; the accountant enters a missing day with a reason). Invoices always show NPR, with the USD amount and rate as information.", False))
-rich(("VAT and numbers. ", True), ("Sulimha's VAT is on from 11 December 2026 (Hotel > Settings, admin only). Invoices before that day "
+rich(("VAT and numbers. ", True), ("Until IRD's permission every number below is a test document, not an official tax invoice. "
+     "Sulimha's VAT is on from 11 December 2026 (Hotel > Settings, admin only). Invoices before that day "
      "are SD-2083/84-00001 onward; from it, tax invoices are SD-TI-2083/84-00001 onward, credit notes SD-CN-, receipts SD-RC-, each series "
      "without gaps. Reprints are the admin's, with a reason, and print \"COPY OF ORIGINAL - n\".", False))
 rich(("Housekeeping, Receivables, Registers and Accounts. ", True), ("After check-out a room is Dirty; Start, Done and Ready move it through "
@@ -362,7 +415,11 @@ for n, t in [("3.4-pos", "POS"), ("3.4-active-orders", "Active orders"), ("3.4-o
              ("3.4-owner", "Owner page")]: shot(n, t)
 
 H2("3.5 If the software is unreachable")
-P("Write bills on numbered paper and enter them afterwards with the correct date. Report problems to [administrator, phone].")
+P("If IRD's CBMS cannot be reached, billing continues: each bill waits in the software's outbox (once the CBMS connection is built) "
+  "and is sent when the link is back. Nothing is renumbered; the outbox only records what was sent.")
+P("If the SulimhaDesk server cannot be reached, no bill is issued until it is back (Part 2.4). Numbers are given only by the server, "
+  "so nothing is renumbered. Issuing bills any other way needs the tax office's prior approval (procedure section 8 ख). Report "
+  "problems to [administrator, phone].")
 
 # ── Part 4 ──
 H1("Part 4: Sample bills and reports")
@@ -384,7 +441,17 @@ table(["#", "Sample", "File"], [
     ["10", "Payments by mode; deposits held", "10a-payments-by-mode.pdf, 10b-deposits-held.pdf"],
     ["11", "Sulimha audit trail (invoices, credit notes, receipts, prints and reprints, a payment void, booking events, the guest rename), PDF and Excel", "11-sulimha-audit-trail.pdf, 11-sulimha-audit-trail.xlsx"],
     ["12", "Sample invoices in Excel (20 tax invoices and 2 credit notes)", "12-sample-invoices-and-credit-notes.xlsx"],
-    ["-", "Purchase register", "None: Sulimha's purchases are not entered in the software yet"]], [0.4, 3.4, 3.0])
+    ["-", "Purchase register", "None: Sulimha's purchases are not entered in the software yet"],
+    # IRD build 1 (2026-12-15): the Schedule 6 format, made on the demo database (scripts/demo/export-samples.ts, fictional buyers)
+    ["13", "An original printed as two copies: \"Tax Invoice\" (buyer) and \"Invoice\" (seller), with S.No, method of payment, transaction and issue dates", "demo/01-tax-invoice-original-two-copies-SD-TI-2083-84-00010.pdf"],
+    ["14", "Copy of Original - 1 and Copy of Original - 2", "demo/02-copy-of-original-1-SD-TI-2083-84-00010.pdf, demo/03-copy-of-original-2-SD-TI-2083-84-00010.pdf"],
+    ["15", "A credit invoice (method of payment: Credit); an extras invoice with a discount line; a counter sale", "demo/04-, demo/05-, demo/06-"],
+    ["16", "A cancelled bill (CANCELLED BY CREDIT NOTE) and the two credit notes", "demo/07-, demo/08a-, demo/08b-"],
+    ["17", "Sales Book (Details of Sales) with Export sales and Discount columns, PDF and Excel; the audit trail", "demo/09-sales-book-details-of-sales.pdf and .xlsx, demo/10-audit-trail.pdf"],
+    ["18", "The 20 sample invoices with their lines, in Excel (for the pen drive)", "demo/sample-invoices.xlsx"]], [0.4, 3.4, 3.0])
+P("Samples 13 to 18 are in the Schedule 6 format and every page carries \"SAMPLE – NOT A TAX DOCUMENT\". They were made on the demo "
+  "copy of the software (its own empty database, fictional buyers). Samples 1 to 12 are from before the Schedule 6 changes; where they "
+  "overlap, 13 to 18 replace them.")
 P(SCOPE)
 P(NO_ABBR)
 
