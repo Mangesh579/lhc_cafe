@@ -108,13 +108,18 @@ export async function purchaseRegister(from: string, to: string) {
 // ── Audit Trail: who did what to a bill or a book, and when (newest first) ──
 export type AuditLine = { at: string; day: string; dayBs: string; time: string; user: string | null; action: string; document: string | null; detail: string | null };
 const AUDIT_LIMIT = 20000;
+// Build 4 / E1: Sulimha's and the hotel's own audit_log actions, one definition for the Sulimha audit trail and the Data
+// export "Audit log": "sulimha ..." (any case, so "Sulimha VAT switch" too) and "hotel ...", and the three hotel_ actions. Never
+// LHC's or the café's, and never the shared admin actions (backup_requested, data_exported, logins).
+export const sulimhaAuditAction = (col: SQL) => sql`(lower(${col}) LIKE 'sulimha %' OR ${col} LIKE 'hotel %' OR ${col} IN ('hotel_guest_renamed', 'hotel_channel_changed', 'hotel_payment_voided'))`;
 // R3 (owner, 2026-12-07): LHC's trail leaves out Sulimha's actions (audit actions "sulimha ..."); Sulimha's own trail (Hotel >
 // Accounts) shows those, with its own day reopens and month closes. One audit log, two views, never mixed. F2 (2026-12-15) adds the
 // hotel's invoices, credit notes, payments and voids, prints and reprints, booking history, guest renames and channel changes.
 async function sulimhaAuditTrail(from: string, to: string, opts: { user?: string }) {
   const u = (x: SQL) => sql`(${x} AT TIME ZONE 'UTC')`;
   const parts: SQL[] = [
-    sql`SELECT at, username AS who, action, ref AS doc, detail FROM audit_log WHERE action LIKE 'sulimha %'`,
+    // the renames and channel changes are relabelled below, and voids come from hotel_payments
+    sql`SELECT at, username AS who, action, ref AS doc, detail FROM audit_log WHERE ${sulimhaAuditAction(sql`action`)} AND action NOT IN ('hotel_guest_renamed', 'hotel_channel_changed', 'hotel_payment_voided')`,
     // F2 (owner, 2026-12-15): the hotel's documents, prints, voids and booking history, from their own insert-only rows
     sql`SELECT at, username, CASE action WHEN 'hotel_guest_renamed' THEN 'guest renamed' ELSE 'booking channel changed' END, ref, detail FROM audit_log WHERE action IN ('hotel_guest_renamed', 'hotel_channel_changed')`,
     sql`SELECT ${u(sql`i.created_at`)}, i.created_by, CASE WHEN i.kind = 'tax_invoice' THEN 'tax invoice issued' ELSE 'invoice issued' END, i.invoice_no,

@@ -7,6 +7,7 @@ import { db } from "@workspace/db";
 import { sql, type SQL } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { isDemo, WATERMARK } from "./demo";
+import { sulimhaAuditAction } from "./reports/irdRegisters";
 
 export type Col = { name: string; type?: "text" | "number" | "date" | "datetime" | "boolean" };
 export type DataSet = { key: string; label: string; columns: Col[]; pdfReport?: string; load: (from: string, to: string, limit: number) => Promise<Record<string, unknown>[]> };
@@ -49,9 +50,9 @@ export const DATASETS: DataSet[] = [
           WHEN 'receipt' THEN (SELECT receipt_no FROM hotel_payments WHERE id = l.doc_id) END, l.doc_type || ' #' || l.doc_id) AS document_no, l.copy_no, l.reason
       FROM hotel_print_log l WHERE ${npDay(sql`l.printed_at`)} BETWEEN ${f} AND ${t} ORDER BY l.printed_at, l.id LIMIT ${lim}`) },
   // the IP address is left out on purpose (not needed to read the trail)
-  { key: "audit-log", label: "Audit log", columns: [DT("at"), T("user"), T("action"), T("document"), T("detail")],
+  { key: "audit-log", label: "Audit log (Sulimha and the hotel)", columns: [DT("at"), T("user"), T("action"), T("document"), T("detail")],
     load: (f, t, lim) => rows(sql`SELECT ${isoTz(sql`a.at`)} AS at, a.username AS "user", a.action, a.ref AS document, a.detail
-      FROM audit_log a WHERE (${nptz(sql`a.at`)})::date BETWEEN ${f} AND ${t} ORDER BY a.at, a.id LIMIT ${lim}`) },
+      FROM audit_log a WHERE ${sulimhaAuditAction(sql`a.action`)} AND (${nptz(sql`a.at`)})::date BETWEEN ${f} AND ${t} ORDER BY a.at, a.id LIMIT ${lim}`) }, // Build 4: Sulimha's actions only
   { key: "master-bill", label: "Master bill (Schedule 5)", pdfReport: "hotel-master-bill",
     columns: [T("Fiscal Year"), T("Bill_no"), T("Customer_name"), T("Customer_Pan"), D("Bill_Date"), N("Amount"), N("Discount"), N("Taxable_Amount"), N("Tax_Amount"), N("Total_Amount"),
       T("Sync with IRD"), B("IS_Bill_Printed"), B("Is_bill_Active"), T("Printed_Time"), T("Entered_By"), T("Printed_by"), B("Is_realtime"), T("Payment_Method"), N("VAT_Refund_Amount"),

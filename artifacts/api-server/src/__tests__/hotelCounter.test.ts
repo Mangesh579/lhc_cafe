@@ -224,6 +224,21 @@ describe("data export", () => {
     const [a] = await q(`SELECT username, ref, detail FROM audit_log WHERE action = 'data_exported' ORDER BY id DESC LIMIT 1`);
     expect(a).toEqual({ username: "acct", ref: "hotel-payments", detail: `Payments, 2027-01-11 to 2027-01-13, ${n} rows, xml` });
   });
+  it("Build 4 E1: the audit log export holds Sulimha's and the hotel's actions only, the same as Sulimha's audit trail", async () => {
+    await ctx.client.query(`INSERT INTO audit_log (at, username, action, ref, detail) VALUES
+      ('2027-01-12 06:00+00', 'admin', 'order_cancelled', 'order:1', 'café'), ('2027-01-12 06:01+00', 'admin', 'login', NULL, NULL),
+      ('2027-01-12 06:02+00', 'admin', 'backup_requested', 'b1', 'regular backup'), ('2027-01-12 06:03+00', 'acct', 'month_closed', '2083-09', 'LHC'),
+      ('2027-01-12 06:04+00', 'admin', 'sulimha account added', 'S6100', 'e1'), ('2027-01-12 06:05+00', 'admin', 'Sulimha VAT switch', NULL, 'e1 on'),
+      ('2027-01-12 06:06+00', 'admin', 'hotel rate removed', 'rate:9', 'e1 typo'), ('2027-01-12 06:07+00', 'rec', 'hotel_guest_renamed', 'reservation:1', 'e1 A to B')`);
+    const xml = await (await get("acct", "/data-export/audit-log?from=2027-01-12&to=2027-01-12&format=xml")).text();
+    const actions = [...xml.matchAll(/<action>([^<]*)<\/action>/g)].map(m => m[1]);
+    expect(actions).toEqual(expect.arrayContaining(["sulimha account added", "Sulimha VAT switch", "hotel rate removed", "hotel_guest_renamed"]));
+    for (const a of ["order_cancelled", "login", "backup_requested", "month_closed", "data_exported"]) expect(actions, a).not.toContain(a);
+    const trail = await ok("acct", "GET", "/hotel/books/audit-trail?from=2027-01-12&to=2027-01-12");
+    const lines = JSON.stringify(trail);
+    for (const d of ["e1", "e1 on", "e1 typo", "e1 A to B"]) expect(lines).toContain(d);
+    for (const d of ["café", "regular backup", "LHC"]) expect(lines).not.toContain(`"${d}"`);
+  });
   it("refuses an unknown set, a bad format and a range over the cap, with a clear message", async () => {
     expect((await get("acct", "/data-export/users?from=2027-01-11&to=2027-01-14&format=xml")).status).toBe(404);
     expect((await get("acct", "/data-export/audit-log?from=2027-01-11&to=2027-01-14&format=csv")).status).toBe(400);
