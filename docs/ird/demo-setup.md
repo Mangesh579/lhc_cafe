@@ -17,7 +17,7 @@ Commands are for the server's WSL Ubuntu, as root (the server's user), from the 
 
 ## 1. Deploy the code first
 
-Deploy as usual (`/mnt/e/lhc_cafe/deploy.sh`). This build has no migration. The production API keeps running as before, because `DEMO_MODE` is not set in its `.env`.
+Deploy as usual (`/mnt/e/lhc_cafe/deploy.sh`), after any migration the build brings (Build 2 brings 054; see step 9). The production API keeps running as before, because `DEMO_MODE` is not set in its `.env`.
 
 ## 2. The database
 
@@ -73,8 +73,9 @@ pm2 save
 ```
 
 - **Check it first.** Run `pm2 logs sulimhadesk-demo-api --lines 20`. It must say "DEMO_MODE: sample data only…", not "refusing to start". Its database is still empty until step 6. After step 6, `curl -s localhost:3100/api/healthz` must answer `{"status":"ok","demo":true}`.
-- **Its env stays its own.** pm2 keeps the environment it was started with. Use `pm2 restart sulimhadesk-demo-api --update-env` only from a shell where you have just loaded the demo's file (the `set -a` line above). Never run it from a shell holding production's settings.
-- **deploy.sh restarts only `cafe-nexus-api`.** After a deploy, restart the demo with the `set -a` line, then `pm2 restart sulimhadesk-demo-api --update-env`.
+- **Its env stays its own.** pm2 keeps the environment it was started with. Never restart the demo from a shell holding production's settings.
+- **`pm2 restart --update-env` keeps old variables.** It adds and changes variables from the shell, but a variable you **removed** from the env file stays in the process. So after changing or removing a variable, do not restart: `pm2 delete sulimhadesk-demo-api`, then start it fresh as above (step 9 has the exact lines). `reset.sh` does the same clean delete and start itself.
+- **deploy.sh restarts only `cafe-nexus-api`.** After a deploy, restart the demo cleanly as in step 9.
 
 ## 5. Web address: Cloudflare tunnel and Vercel
 
@@ -92,7 +93,7 @@ pm2 save
 ```bash
 cd /mnt/e/lhc_cafe
 read -rs -p "Demo admin password: " DEMO_ADMIN_PASSWORD; echo; export DEMO_ADMIN_PASSWORD
-set -a; . /mnt/e/sulimhadesk_demo/.env; set +a   # so pm2 restarts the demo with its own settings
+set -a; . /mnt/e/sulimhadesk_demo/.env; set +a   # the demo's DATABASE_URL, for the export below
 DEMO_ENV=/mnt/e/sulimhadesk_demo/.env bash scripts/demo/reset.sh
 ```
 
@@ -114,7 +115,7 @@ The last lines must say "20 tax invoices: SD-TI-2083/84-00001 to SD-TI-2083/84-0
 DATABASE_URL="$DATABASE_URL" DEMO_API=http://localhost:3100/api DEMO_ADMIN_PASSWORD="$DEMO_ADMIN_PASSWORD" pnpm --dir scripts exec tsx demo/export-samples.ts
 ```
 
-It writes the PDFs and `sample-invoices.xlsx` to `docs/ird/samples/demo/`. Copy `sample-invoices.xlsx` to the pen drive for Schedule 3.
+It writes the PDFs and Excel files to `docs/ird/samples/demo/`: the print set (01 to 08), the Sales Book (09), the audit trail (10), the master bill, Schedule 5 (11), the corrected and cancelled records (12), and `sample-invoices.xlsx` (the master bill, for the pen drive). Copy them out of the repository folder and put the repository back, as in step 9.
 
 ## 7. The demo's backups (a second Google account)
 
@@ -161,6 +162,57 @@ Trigger one email from the demo. The simplest is the QR loyalty code: open the d
 - Its first line must be "Would have gone to: someone@example.com".
 
 If nothing arrives, check `pm2 logs sulimhadesk-demo-api` for "DEMO_EMAIL_TO is not set".
+
+## 9. After every update (Build 2 and later)
+
+Production first, then the demo. `pnpm install` and the build are shared: `deploy.sh` builds once for both.
+
+**Production** (Build 2 brings migration 054, a read-only view; no table changes):
+
+```bash
+cd /mnt/e/lhc_cafe
+git status
+git branch --show-current                      # must say: main
+sudo -u postgres pg_dump -Fc cafenexus > /root/cafenexus_before_054_$(date +%Y%m%d_%H%M).dump
+ls -lh /root/cafenexus_before_054_*.dump        # not 0 bytes
+git pull                                        # brings db/migrations/054_ird_master_bill.sql
+sudo -u postgres psql cafenexus -v ON_ERROR_STOP=1 < db/migrations/054_ird_master_bill.sql
+sudo -u postgres psql cafenexus -XAtc "SELECT count(*) FROM ird_master_bill"      # the number of hotel invoices plus credit notes
+sudo -u postgres psql cafenexus -XAtc "SELECT viewowner = (SELECT tableowner FROM pg_tables WHERE tablename = 'hotel_invoices') FROM pg_views WHERE viewname = 'ird_master_bill'"   # t
+./deploy.sh
+curl -s localhost:3000/api/healthz              # "demo":false
+```
+
+**The demo**, from a **new terminal** (so no production setting is in the shell):
+
+```bash
+cd /mnt/e/lhc_cafe/artifacts/api-server
+pm2 delete sulimhadesk-demo-api                 # a clean start: --update-env would keep removed variables
+set -a; . /mnt/e/sulimhadesk_demo/.env; set +a
+pm2 start dist/index.mjs --name sulimhadesk-demo-api --node-args="--enable-source-maps"
+pm2 save
+curl -s localhost:3100/api/healthz              # {"status":"ok","demo":true}
+```
+
+Then fill it again. `reset.sh` runs every numbered migration, 054 included, and restarts the demo cleanly itself:
+
+```bash
+cd /mnt/e/lhc_cafe
+read -rs -p "Demo admin password: " DEMO_ADMIN_PASSWORD; echo; export DEMO_ADMIN_PASSWORD
+DEMO_ENV=/mnt/e/sulimhadesk_demo/.env bash scripts/demo/reset.sh
+DATABASE_URL="$DATABASE_URL" DEMO_API=http://localhost:3100/api DEMO_ADMIN_PASSWORD="$DEMO_ADMIN_PASSWORD" pnpm --dir scripts exec tsx demo/export-samples.ts
+```
+
+The export writes into the repository folder. Copy the samples out, then put the repository back, so the next `git pull` and `deploy.sh` are not blocked by changed files:
+
+```bash
+mkdir -p /mnt/e/sulimhadesk_demo/samples_$(date +%Y%m%d)
+cp docs/ird/samples/demo/* /mnt/e/sulimhadesk_demo/samples_$(date +%Y%m%d)/
+git checkout -- docs/ird/samples/demo
+git status                                      # nothing changed
+```
+
+The demo website updates by itself: Vercel builds the demo project from the same push.
 
 ## Never shared between the demo and production
 

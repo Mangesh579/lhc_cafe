@@ -40,7 +40,13 @@ for f in "$ROOT"/db/migrations/[0-9][0-9][0-9]_*.sql; do
 done
 say "$(ls "$ROOT"/db/migrations/[0-9][0-9][0-9]_*.sql | wc -l) migrations run"
 
-if [ "$PM2_NAME" != "none" ]; then pm2 restart "$PM2_NAME" --update-env > /dev/null; fi
+# a clean start (Build 2): `pm2 restart --update-env` keeps variables that were removed from the env file, so the process is
+# deleted and started again from an environment that holds only the demo's env file (plus PATH and HOME for pm2 itself)
+if [ "$PM2_NAME" != "none" ]; then
+  pm2 delete "$PM2_NAME" > /dev/null 2>&1 || true
+  env -i PATH="$PATH" HOME="$HOME" bash -c 'set -a; . "$1"; set +a; cd "$2/artifacts/api-server" && exec pm2 start dist/index.mjs --name "$3" --node-args="--enable-source-maps"' _ "$ENVF" "$ROOT" "$PM2_NAME" > /dev/null
+  pm2 save > /dev/null
+fi
 for i in $(seq 1 60); do
   if curl -fsS "$API/healthz" 2>/dev/null | grep -q '"demo":true'; then break; fi
   [ "$i" = 60 ] && { echo "FAILED: the demo API at $API did not answer as a demo"; exit 1; }

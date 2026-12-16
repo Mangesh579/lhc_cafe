@@ -25,7 +25,7 @@ Material for **SulimhaDesk_IRD_Submission_Pack.docx** (kept beside the old Cafe_
 | 1 | 1-hotel-room-tax-invoice-SD-TI-2083-84-00008.pdf (room nights, VAT inside the rate) |
 | 2a, 2b | extras invoices: 13% on top (SD-TI-00009), amounts already include 13% (SD-TI-00011) |
 | 3 | 3-counter-sale-tax-invoice-SD-TI-2083-84-00012.pdf |
-| 4 | 4-reprint-SD-TI-2083-84-00008-copy-1.pdf ("COPY OF ORIGINAL - 1", lists the credit note) |
+| 4 | 4-reprint-SD-TI-2083-84-00008-copy-1.pdf (lists the credit note; made before Build 2, so it still shows the old label "COPY OF ORIGINAL - 1": the demo set prints "Copy of Original (1)" and "(2)") |
 | 4b | 4b-reprint-fully-credited-SD-TI-2083-84-00010-copy-1.pdf ("CANCELLED BY CREDIT NOTE SD-CN-2083/84-00003": credit notes cover the full amount) |
 | 5 | 5-hotel-credit-note-SD-CN-2083-84-00002.pdf |
 | 6 | 6-payment-receipt-SD-RC-2083-84-00009.pdf |
@@ -36,6 +36,17 @@ Material for **SulimhaDesk_IRD_Submission_Pack.docx** (kept beside the old Cafe_
 | 11 | 11-sulimha-audit-trail.pdf and .xlsx: Hotel > Books > Accounts > Audit trail under Sulimha's header (invoices, credit notes, receipts, prints and reprints, a payment void, booking events, the guest rename) |
 | 12 | 12-sample-invoices-and-credit-notes.xlsx (20 tax invoices and 2 credit notes) |
 | — | no purchase register: Sulimha's purchases are not entered in the software yet |
+
+## Demo samples ([samples/demo/](samples/demo/), `scripts/demo/export-samples.ts`, watermarked SAMPLE)
+| # | File |
+|---|---|
+| 01 to 03 | an original printed as two copies (TAX INVOICE, INVOICE), then Copy of Original (1) and (2) |
+| 04 to 08 | a credit invoice, an extras invoice with a discount, a counter sale, an invoice cancelled by credit note, the two credit notes |
+| 09 | the Sales Book, PDF and Excel |
+| 10 | the audit trail |
+| 11 | the master bill (Schedule 5, migration 054), PDF (two tables: attributes 1-10, then 11-20) and Excel (one sheet) |
+| 12 | the corrected and cancelled records (procedure 6 ta), PDF and Excel |
+| sample-invoices.xlsx | the master bill again, for the pen drive (Schedule 3) |
 
 ## Backups (Part 2.4), from [scripts/server/backups.sh](../../scripts/server/backups.sh)
 Twice a day at 08:15 and 16:15 UTC (14:00 and 22:00 Nepal); `pg_dump -Fc`, checked with `pg_restore --list`; the newest 28 dumps on the server; `rclone copy` to Google Drive (copy, never sync: Drive keeps every file); a failure emails the owner. Uploaded files (`UPLOAD_DIR`, set in backups.env) are copied to `CafeNexusBackups/uploads` the same way and checked (F6; installed by the owner, owner-fill-in.md 2.4). Restore test on a test copy (2026-12-03): dump 0.3 s, restore 1.7 s, all triggers restored; the server timing is an owner fill-in.
