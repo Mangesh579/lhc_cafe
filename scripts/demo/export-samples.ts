@@ -1,8 +1,9 @@
 // DEMO_MODE (owner, 2026-12-15): the Schedule 3 samples from the demo database, right after scripts/demo/reset.sh.
-//   docs/ird/samples/demo/sample-invoices.xlsx   the 20 sample invoices (one sheet of invoices, one of their lines) for the pen drive
-//   docs/ird/samples/demo/*.pdf                  the print set: an original (Tax Invoice and Invoice copies), Copy of Original 1
-//                                                and 2, a credit invoice, a discount, a counter sale, a cancelled bill, the
-//                                                credit notes, the Sales Book (Details of Sales) and the audit trail
+//   docs/ird/samples/demo/sample-invoices.xlsx   the master bill (Schedule 5: the 20 sample invoices and the 2 credit notes) for the pen drive
+//   docs/ird/samples/demo/*.pdf                  the print set: an original (Tax Invoice and Invoice copies), Copy of Original (1)
+//                                                and (2), a credit invoice, a discount, a counter sale, a cancelled bill, the
+//                                                credit notes, the Sales Book (Details of Sales), the audit trail, the master bill
+//                                                (Schedule 5) and the corrected and cancelled records
 // Prints go through the demo API, so each one is in the print log like a real print. Run once per reset: an original
 // prints only once. Refuses unless the database is sulimhadesk_demo and the API is in demo mode.
 //   DATABASE_URL=... DEMO_API=http://localhost:3100/api DEMO_ADMIN_PASSWORD=... pnpm --dir scripts exec tsx demo/export-samples.ts
@@ -13,7 +14,7 @@ import { createRequire } from "node:module";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const apiRequire = createRequire(join(ROOT, "artifacts", "api-server", "package.json"));
-const pg = apiRequire("pg"), ExcelJS = apiRequire("exceljs");
+const pg = apiRequire("pg");
 const API = process.env.DEMO_API ?? "http://localhost:3100/api";
 const OUT = join(ROOT, "docs", "ird", "samples", "demo");
 const file = (no: string) => no.replace(/\//g, "-");
@@ -64,28 +65,14 @@ async function main() {
   save("09-sales-book-details-of-sales.xlsx", await call(tok, "GET", `/reports/export/hotel-sales-register?from=${day}&to=${last}&format=xlsx`));
   save("10-audit-trail.pdf", await call(tok, "GET", `/reports/export/sulimha-audit-trail?from=${day}&to=${last}&format=pdf`));
 
-  // the 20 invoices for the pen drive: one row per invoice, and every line with its serial number
-  const lines = await q(`SELECT i.invoice_no, l.kind, l.description, l.quantity, l.amount, l.net, l.vat FROM hotel_invoice_lines l JOIN hotel_invoices i ON i.id = l.invoice_id ORDER BY i.id, l.id`);
-  const modes = await q(`SELECT i.invoice_no, string_agg(DISTINCT p.mode, ', ') AS modes FROM hotel_invoices i
-      JOIN hotel_payments p ON p.status = 'active' AND p.kind IN ('deposit','payment') AND (p.invoice_id = i.id OR (i.reservation_id IS NOT NULL AND p.reservation_id = i.reservation_id)) GROUP BY i.invoice_no`);
-  const modeOf = new Map(modes.map((m: any) => [m.invoice_no, m.modes]));
-  const wb = new ExcelJS.Workbook();
-  wb.creator = "SulimhaDesk (demo)";
-  const head = (ws: any, cols: [string, number][]) => {
-    ws.addRow(["SAMPLE – NOT A TAX DOCUMENT. Sulimha Durbar, PAN/VAT 108826304. Fictional buyers, made on the demo database."]).font = { bold: true, color: { argb: "FFB91C1C" } };
-    ws.addRow([]);
-    const h = ws.addRow(cols.map(c => c[0])); h.font = { bold: true };
-    cols.forEach((c, i) => { ws.getColumn(i + 1).width = c[1]; });
-  };
-  const money = '#,##0.00;(#,##0.00);"-"';
-  const a = wb.addWorksheet("Invoices");
-  head(a, [["Invoice no.", 22], ["Invoice issue date (AD)", 14], ["Buyer", 30], ["Buyer PAN", 12], ["Method of payment", 22], ["Taxable amount", 14], ["VAT 13%", 12], ["Total", 14], ["Credited", 12]]);
-  for (const i of inv) { const r = a.addRow([i.invoice_no, i.day, i.buyer_name, i.buyer_pan, modeOf.get(i.invoice_no) ?? "credit", Number(i.net), Number(i.vat), Number(i.total), Number(i.credited)]); [6, 7, 8, 9].forEach(c => { r.getCell(c).numFmt = money; }); }
-  const b = wb.addWorksheet("Lines");
-  head(b, [["Invoice no.", 22], ["S.No", 6], ["Kind", 10], ["Description", 40], ["Qty", 6], ["Amount", 14], ["Taxable", 14], ["VAT", 12]]);
-  let n = 0, prev = "";
-  for (const l of lines) { n = l.invoice_no === prev ? n + 1 : 1; prev = l.invoice_no; const r = b.addRow([l.invoice_no, n, l.kind, l.description, Number(l.quantity), Number(l.amount), Number(l.net), Number(l.vat)]); [6, 7, 8].forEach(c => { r.getCell(c).numFmt = money; }); }
-  save("sample-invoices.xlsx", Buffer.from(await wb.xlsx.writeBuffer()));
+  // IRD Build 2 (B3): Schedule 5's master bill (migration 054) and procedure 6 ta's corrected and cancelled records; the pen
+  // drive's sample-invoices.xlsx is the master bill itself, so it has Schedule 5's 20 columns (the 20 invoices and the 2 notes)
+  const mb = (f: string) => call(tok, "GET", `/reports/export/hotel-master-bill?from=${day}&to=${last}&format=${f}`);
+  save("11-master-bill-schedule-5.pdf", await mb("pdf"));
+  save("11-master-bill-schedule-5.xlsx", await mb("xlsx"));
+  save("12-corrected-and-cancelled.pdf", await call(tok, "GET", `/reports/export/hotel-corrections?from=${day}&to=${last}&format=pdf`));
+  save("12-corrected-and-cancelled.xlsx", await call(tok, "GET", `/reports/export/hotel-corrections?from=${day}&to=${last}&format=xlsx`));
+  save("sample-invoices.xlsx", await mb("xlsx"));
   await pool.end();
 }
 

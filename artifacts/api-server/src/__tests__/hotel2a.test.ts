@@ -394,7 +394,7 @@ describe("F2 (owner, 2026-12-15): Sulimha's audit trail lists the hotel's docume
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     const actions = new Set(r.body.lines.map((l: any) => l.action));
     for (const a of ["tax invoice issued", "credit note issued", "payment voided", "invoice printed"]) expect(actions, a).toContain(a);
-    expect([...actions].some((a: any) => /^invoice reprinted \(copy of original 1\)$/.test(a))).toBe(true);
+    expect([...actions].some((a: any) => /^invoice reprinted: Copy of Original \(1\)$/.test(a))).toBe(true);
     expect([...actions].some((a: any) => a.startsWith("booking: "))).toBe(true);
     expect(r.body.lines.filter((l: any) => l.action === "payment voided")).toHaveLength(1); // not twice (audit_log has it too)
     const mine = await api("acct", "GET", "/hotel/books/audit-trail?from=2026-12-01&to=2026-12-31&user=admin");

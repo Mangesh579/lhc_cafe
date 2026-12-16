@@ -43,11 +43,11 @@ function UsdFields({ v, set, id }: { v: any; set: (x: any) => void; id: string }
 }
 const usdBody = (v: any) => v.currency === "USD" ? { currency: "USD", usdAmount: Number(v.usdAmount), ...(v.usdRate !== "" ? { usdRate: Number(v.usdRate), usdRateReason: v.usdRateReason } : {}) } : { currency: "NPR" };
 const USD0 = { currency: "NPR", usdAmount: "", usdRate: "", usdRateReason: "" };
-// a voucher print: the first is the original; a reprint is the admin's, with a reason (COPY OF ORIGINAL)
+// a voucher print: the first is the original; a reprint is the admin's, with a reason (Copy of Original)
 async function printVoucher(path: string, role: string, toast: any) {
   try { await openPdf(path, { reason: null }); }
   catch (e: any) {
-    if (role === "admin" && /reprint|Give the reason/.test(e.error ?? "")) { const why = window.prompt("Reprint as COPY OF ORIGINAL. Reason:"); if (why?.trim()) { try { await openPdf(path, { reason: why.trim() }); } catch (x: any) { toast({ title: "Not printed", description: x.error, variant: "destructive" }); } } return; }
+    if (role === "admin" && /reprint|Give the reason/.test(e.error ?? "")) { const why = window.prompt("Reprint as a Copy of Original. Reason:"); if (why?.trim()) { try { await openPdf(path, { reason: why.trim() }); } catch (x: any) { toast({ title: "Not printed", description: x.error, variant: "destructive" }); } } return; }
     toast({ title: "Not printed", description: e.error, variant: "destructive" });
   }
 }

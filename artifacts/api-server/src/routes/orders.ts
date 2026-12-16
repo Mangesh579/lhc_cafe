@@ -1216,7 +1216,7 @@ router.post("/orders/:id/print-log", authenticate, requireAdmin, async (req: any
   const id = parseId(req.params.id);
   const billType = String(req.body?.billType ?? "").trim().slice(0, 20), reason = String(req.body?.reason ?? "").trim().slice(0, 300);
   if (!billType || !reason) { res.status(400).json({ error: "billType and reason are required" }); return; }
-  // IRD (migration 033): every reprint is numbered per bill ("COPY OF ORIGINAL - n"); the bill row is locked so two
+  // IRD (migration 033): every reprint is numbered per bill ("Copy of Original (n)"); the bill row is locked so two
   // reprints at once never get the same number
   const log = await db.transaction(async (tx) => {
     const locked = await tx.execute(sql`SELECT id FROM orders WHERE id = ${id} AND payment_status = 'paid' FOR UPDATE`);

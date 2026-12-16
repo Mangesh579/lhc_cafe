@@ -184,7 +184,7 @@ numbered([
     "issued invoice keeps the name it was issued in.",
     "Every hotel tax invoice, credit note and receipt carries a unique, gap-free number from its own series (SD-TI-, SD-CN-, SD-RC-; "
     "invoices before 11 December 2026 are SD-), taken inside the same database transaction as the document, so a refused or failed bill "
-    "uses no number. A reprint is made by the admin only, with a reason, and is marked \"COPY OF ORIGINAL - n\" with a running copy "
+    "uses no number. A reprint is made by the admin only, with a reason, and is marked \"Copy of Original (n)\" with a running copy "
     "number. A hotel invoice is never cancelled or changed: it is corrected by a credit note, and a reprint of the invoice lists the "
     "credit notes against it; an invoice credited in full prints \"CANCELLED BY CREDIT NOTE\" with the note numbers. Every print and "
     "reprint is written to an insert-only print log; logins, voids, reprints, renames, channel changes, month reopens, setting and "
@@ -249,7 +249,7 @@ bullets([
     "account_change_requests (decided once). These are 25 triggers on 21 tables. They do not cover TRUNCATE, nor a database owner "
     "switching triggers off; the database role the API uses is [owner to confirm].",
     "Invoice, credit note and receipt numbers come from gap-free series, taken in the same transaction as the document, and each number "
-    "has a unique index. Reprints are admin only, with a reason, and numbered \"COPY OF ORIGINAL - n\".",
+    "has a unique index. Reprints are admin only, with a reason, and numbered \"Copy of Original (n)\".",
     "A hotel invoice is never edited, cancelled or deleted; a mistake is corrected by a credit note (whole or by line), and a reprint of an "
     "invoice credited in full prints \"CANCELLED BY CREDIT NOTE\" with the note numbers. After an invoice "
     "is issued, only the admin corrects a guest's name or the booking channel, with a reason; the change is written to the audit log and "
@@ -357,7 +357,7 @@ rich(("USD. ", True), ("A foreign guest can be quoted in USD at the Nepal Rastra
 rich(("VAT and numbers. ", True), ("Until IRD's permission every number below is a test document, not an official tax invoice. "
      "Sulimha's VAT is on from 11 December 2026 (Hotel > Settings, admin only). Invoices before that day "
      "are SD-2083/84-00001 onward; from it, tax invoices are SD-TI-2083/84-00001 onward, credit notes SD-CN-, receipts SD-RC-, each series "
-     "without gaps. Reprints are the admin's, with a reason, and print \"COPY OF ORIGINAL - n\".", False))
+     "without gaps. Reprints are the admin's, with a reason, and print \"Copy of Original (n)\".", False))
 rich(("Housekeeping, Receivables, Registers and Accounts. ", True), ("After check-out a room is Dirty; Start, Done and Ready move it through "
      "Cleaning and Cleaned to Ready, with who and when logged. Receivables lists what OTAs, agencies and named payers owe. Registers: the sales register, payments by mode and deposits "
      "held, in Excel and PDF. Accounts: Sulimha's own books, which start on 1 Magh 2083. Accounts > Audit trail (the admin and the "
@@ -431,7 +431,7 @@ table(["#", "Sample", "File"], [
     ["2a", "Extras tax invoice, 13% VAT added on top", "2a-hotel-extras-tax-invoice-vat-on-top-SD-TI-2083-84-00009.pdf"],
     ["2b", "Extras tax invoice, amounts already include 13% VAT", "2b-hotel-extras-tax-invoice-vat-included-SD-TI-2083-84-00011.pdf"],
     ["3", "Counter sale tax invoice (no booking)", "3-counter-sale-tax-invoice-SD-TI-2083-84-00012.pdf"],
-    ["4", "Reprint, COPY OF ORIGINAL - 1 (lists the credit note)", "4-reprint-SD-TI-2083-84-00008-copy-1.pdf"],
+    ["4", "Reprint, Copy of Original (1) (lists the credit note)", "4-reprint-SD-TI-2083-84-00008-copy-1.pdf"],
     ["4b", "Reprint of an invoice credited in full: CANCELLED BY CREDIT NOTE SD-CN-2083/84-00003", "4b-reprint-fully-credited-SD-TI-2083-84-00010-copy-1.pdf"],
     ["5", "Credit note", "5-hotel-credit-note-SD-CN-2083-84-00002.pdf"],
     ["6", "Payment receipt", "6-payment-receipt-SD-RC-2083-84-00009.pdf"],
@@ -444,7 +444,7 @@ table(["#", "Sample", "File"], [
     ["-", "Purchase register", "None: Sulimha's purchases are not entered in the software yet"],
     # IRD build 1 (2026-12-15): the Schedule 6 format, made on the demo database (scripts/demo/export-samples.ts, fictional buyers)
     ["13", "An original printed as two copies: \"Tax Invoice\" (buyer) and \"Invoice\" (seller), with S.No, method of payment, transaction and issue dates", "demo/01-tax-invoice-original-two-copies-SD-TI-2083-84-00010.pdf"],
-    ["14", "Copy of Original - 1 and Copy of Original - 2", "demo/02-copy-of-original-1-SD-TI-2083-84-00010.pdf, demo/03-copy-of-original-2-SD-TI-2083-84-00010.pdf"],
+    ["14", "Copy of Original (1) and Copy of Original (2)", "demo/02-copy-of-original-1-SD-TI-2083-84-00010.pdf, demo/03-copy-of-original-2-SD-TI-2083-84-00010.pdf"],
     ["15", "A credit invoice (method of payment: Credit); an extras invoice with a discount line; a counter sale", "demo/04-, demo/05-, demo/06-"],
     ["16", "A cancelled bill (CANCELLED BY CREDIT NOTE) and the two credit notes", "demo/07-, demo/08a-, demo/08b-"],
     ["17", "Sales Book (Details of Sales) with Export sales and Discount columns, PDF and Excel; the audit trail", "demo/09-sales-book-details-of-sales.pdf and .xlsx, demo/10-audit-trail.pdf"],

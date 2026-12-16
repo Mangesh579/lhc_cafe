@@ -174,8 +174,8 @@ export function CounterSales({ role }: { role: string }) {
   const print = async (s: any) => {
     let reason: string | null = null;
     if (s.prints > 0) {
-      if (role !== "admin") { toast({ title: "Already printed", description: `Only the admin can reprint ${s.invoiceNo} (as COPY OF ORIGINAL).`, variant: "destructive" }); return; }
-      reason = window.prompt(`Reprint ${s.invoiceNo} as COPY OF ORIGINAL - ${s.prints}. Reason:`);
+      if (role !== "admin") { toast({ title: "Already printed", description: `Only the admin can reprint ${s.invoiceNo} (as a Copy of Original).`, variant: "destructive" }); return; }
+      reason = window.prompt(`Reprint ${s.invoiceNo} as Copy of Original (${s.prints}). Reason:`);
       if (!reason?.trim()) return;
     }
     try { await openPdf(`/hotel/invoices/${s.id}/print`, { reason }); load(); } catch (e: any) { toast({ title: "Not printed", description: e.error, variant: "destructive" }); }

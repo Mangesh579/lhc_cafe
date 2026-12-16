@@ -24,15 +24,16 @@ function useLoad(path: string | null) {
 }
 
 export function HotelRegisters() {
-  const [view, setView] = useState<"sales" | "payments" | "deposits" | "receivables" | "commissions">("sales");
+  const [view, setView] = useState<"sales" | "master-bill" | "corrections" | "payments" | "deposits" | "receivables" | "commissions">("sales");
+  const [fy, setFy] = useState("");
   const [from, setFrom] = useState(today().slice(0, 8) + "01");
   const [to, setTo] = useState(today());
-  const q = from && to && from <= to ? `from=${from}&to=${to}` : null;
+  const q = from && to && from <= to ? `from=${from}&to=${to}${view === "master-bill" && fy ? `&fy=${encodeURIComponent(fy)}` : ""}` : null;
   const api = view === "sales" ? "hotel-sales-register" : view === "payments" ? "hotel-payments" : `hotel-${view}`;
   const asAt = view === "deposits" || view === "receivables" || view === "commissions"; // as at today, no dates
   const { r, err } = useLoad(asAt ? `/reports/${api}` : q ? `/reports/${api}?${q}` : null);
   const exportPath = asAt ? `/reports/export/${api}` : q ? `/reports/export/${api}?${q}` : null;
-  const tabs: [typeof view, string][] = [["sales", "Sales register"], ["payments", "Payments by mode"], ["deposits", "Deposits held"], ["receivables", "Platform receivables"], ["commissions", "Commission register"]];
+  const tabs: [typeof view, string][] = [["sales", "Sales register"], ["master-bill", "Master bill (IRD)"], ["corrections", "Corrected and cancelled"], ["payments", "Payments by mode"], ["deposits", "Deposits held"], ["receivables", "Platform receivables"], ["commissions", "Commission register"]];
   return (
     <div className="space-y-3 mt-3">
       <div className="flex flex-wrap gap-1.5" role="tablist">{tabs.map(([v, l]) => <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}
@@ -41,6 +42,9 @@ export function HotelRegisters() {
         {!asAt ? <div className="flex flex-wrap items-end gap-3">
           <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">From (AD)</span><Input type="date" className="h-9 w-40" value={from} max={to} onChange={e => setFrom(e.target.value)} /></label>
           <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">To (AD)</span><Input type="date" className="h-9 w-40" value={to} min={from} onChange={e => setTo(e.target.value)} /></label>
+          {view === "master-bill" && <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">Fiscal year</span>
+            <select className="h-9 w-32 rounded-md border bg-background px-2 text-sm" value={fy} onChange={e => setFy(e.target.value)}>
+              <option value="">All</option>{(r?.years ?? []).map((y: string) => <option key={y} value={y}>{y}</option>)}</select></label>}
         </div> : <p className="text-sm text-muted-foreground">As at today.</p>}
         <DownloadButtons path={exportPath} />
       </div>
@@ -55,6 +59,15 @@ export function HotelRegisters() {
               <td className={`${td} font-medium`}>{l.billNo}{l.ref && <span className="block text-xs font-normal text-muted-foreground">{l.ref}</span>}</td><td className={td}>{l.party ?? "—"}</td><td className={td}>{l.pan ?? "—"}</td>
               <td className={tdr}>{amt(l.total)}</td><td className={tdr}>{amt(l.nonTaxable)}</td><td className={tdr}>{amt(l.taxable)}</td><td className={tdr}>{amt(l.vat)}</td><td className={`${td} text-xs`}>{l.status}</td></tr>)}
             <tr className="font-semibold border-t-2"><td className={td} colSpan={4}>Total</td><td className={tdr}>{amt(r.totals.total)}</td><td className={tdr}>{amt(r.totals.nonTaxable)}</td><td className={tdr}>{amt(r.totals.taxable)}</td><td className={tdr}>{amt(r.totals.vat)}</td><td /></tr>
+          </tbody></table></CardContent></Card>}
+      {r && view === "master-bill" && <MasterBill r={r} />}
+      {r && view === "corrections" && <Card><CardContent className="p-0 overflow-x-auto">
+        <table className="w-full text-sm min-w-[760px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr>
+          <th className={th}>When</th><th className={th}>Who</th><th className={th}>What</th><th className={th}>Document</th><th className={th}>Why / detail</th></tr></thead>
+          <tbody className="divide-y">
+            {r.lines.length === 0 && <tr><td colSpan={5} className="px-3 py-3 text-xs text-muted-foreground">No credit note, void, rename or channel change in these dates.</td></tr>}
+            {r.lines.map((l: any, i: number) => <tr key={i}><td className={`${td} whitespace-nowrap`}>{l.dayBs}<span className="block text-xs text-muted-foreground">{l.day} {l.time}</span></td>
+              <td className={td}>{l.user ?? "—"}</td><td className={td}>{l.action}</td><td className={td}>{l.document ?? ""}</td><td className={`${td} text-xs break-words max-w-[26rem]`}>{l.detail ?? ""}</td></tr>)}
           </tbody></table></CardContent></Card>}
       {r && view === "payments" && <Card><CardContent className="p-0 overflow-x-auto">
         <table className="w-full text-sm min-w-[820px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr>
@@ -102,4 +115,27 @@ export function HotelRegisters() {
       <p className="text-xs text-muted-foreground">Sulimha Durbar's own documents and money (its PAN), kept apart from LHC's registers. Nothing here is posted to a ledger yet: Sulimha's books start with H2b.</p>
     </div>
   );
+}
+
+// IRD Schedule 5 (Build 2 / B3): the master bill, with its 20 attribute names as headings (migration 054's view)
+const MB = ["Fiscal Year", "Bill_no", "Customer_name", "Customer_Pan", "Bill_Date", "Amount", "Discount", "Taxable_Amount", "Tax_Amount", "Total_Amount", "Sync with IRD",
+  "IS_Bill_Printed", "Is_bill_Active", "Printed_Time", "Entered_By", "Printed_by", "Is_realtime", "Payment_Method", "VAT_Refund_Amount", "Transaction Id"];
+const MB_MONEY = new Set(["Amount", "Discount", "Taxable_Amount", "Tax_Amount", "Total_Amount", "VAT_Refund_Amount"]);
+function MasterBill({ r }: { r: any }) {
+  const cell = (l: any, c: string) => c === "Bill_Date" ? <>{l.billDateBs}<span className="block text-xs text-muted-foreground">{l.Bill_Date}</span></>
+    : MB_MONEY.has(c) ? amt(l[c]) : typeof l[c] === "boolean" ? String(l[c]) : l[c] ?? "—";
+  const total = (label: string, s: any) => <tr className="font-semibold border-t-2"><td className={td} colSpan={5}>{label}</td>
+    {MB.slice(5).map(c => <td key={c} className={MB_MONEY.has(c) ? tdr : td}>{MB_MONEY.has(c) ? amt(s[c]) : ""}</td>)}<td className={td} colSpan={2} /></tr>;
+  return <Card><CardContent className="p-0 overflow-x-auto">
+    <table className="w-full text-sm min-w-[2200px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr>
+      {MB.map(c => <th key={c} className={MB_MONEY.has(c) ? thr : th}>{c}</th>)}<th className={th}>Document</th><th className={th}>Against invoice</th></tr></thead>
+      <tbody className="divide-y">
+        {r.lines.length === 0 && <tr><td colSpan={22} className="px-3 py-3 text-xs text-muted-foreground">No Sulimha invoice or credit note in these dates.</td></tr>}
+        {r.lines.map((l: any) => <tr key={l.Bill_no}>{MB.map(c => <td key={c} className={MB_MONEY.has(c) ? tdr : `${td} whitespace-nowrap`}>{cell(l, c)}</td>)}
+          <td className={td}>{l.document}</td><td className={td}>{l.againstInvoice ?? ""}</td></tr>)}
+        {total("Total bills", r.totals.bills)}
+        {total("Total credit notes", r.totals.creditNotes)}
+      </tbody></table>
+    <p className="px-3 py-2 text-xs text-muted-foreground">Sync with IRD and Is_realtime: not sent (CBMS is not connected yet). VAT_Refund_Amount: 0 until Schedule 8. Transaction Id: the payment references entered.</p>
+  </CardContent></Card>;
 }

@@ -62,7 +62,7 @@ describe("the audit log never breaks what it records", () => {
 describe("the Audit Trail: every source on the right Nepal day and time", () => {
   // 18:20 UTC on 21 Dec is 00:05 on 22 Dec in Nepal (UTC+5:45): a wrong conversion lands on the wrong day
   const T = "2026-12-21 18:20:00", TZ = "2026-12-21 18:20:00+00";
-  const EXPECTED = ["login", "invoice issued", "bill reprinted (copy of original 1)", "bill corrected (refund)", "KOT cancelled", "credit note issued", "credit note voided",
+  const EXPECTED = ["login", "invoice issued", "bill reprinted: Copy of Original (1)", "bill corrected (refund)", "KOT cancelled", "credit note issued", "credit note voided",
     "receipt issued", "receipt voided", "fee invoice issued", "fee invoice voided", "fee credit note issued", "fee credit note voided", "refund paid",
     "purchase bill entered", "purchase bill voided", "debit note issued", "debit note voided", "supplier payment", "supplier payment voided", "expense voided",
     "posted day reopened", "month closed", "month reopened", "cash drawer closed"];

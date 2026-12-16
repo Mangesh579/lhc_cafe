@@ -242,6 +242,9 @@ router.get("/reports/sales-register", authenticate, irdRoute(r => salesRegister(
 router.get("/reports/purchase-register", authenticate, irdRoute(r => purchaseRegister(r.from, r.to)));
 // step 10 H2a: Sulimha Durbar's own registers (its own PAN), never mixed into LHC's
 router.get("/reports/hotel-sales-register", authenticate, irdRoute(async r => (await import("../lib/reports/hotelRegisters")).hotelSalesRegister(r.from, r.to)));
+// IRD Build 2 (B3): Schedule 5's master bill (migration 054's view) and procedure 6 ta's corrected and cancelled records
+router.get("/reports/hotel-master-bill", authenticate, irdRoute(async (r, req) => (await import("../lib/reports/hotelRegisters")).hotelMasterBill(r.from, r.to, req.query.fy ? String(req.query.fy).slice(0, 7) : undefined)));
+router.get("/reports/hotel-corrections", authenticate, irdRoute(async r => (await import("../lib/reports/hotelRegisters")).hotelCorrections(r.from, r.to)));
 router.get("/reports/hotel-payments", authenticate, irdRoute(async r => (await import("../lib/reports/hotelRegisters")).hotelPayments(r.from, r.to)));
 router.get("/reports/hotel-receivables", authenticate, async (_req: AuthRequest, res: Response): Promise<void> => { res.json(await (await import("../lib/reports/hotelRegisters")).hotelReceivables()); });
 router.get("/reports/hotel-commissions", authenticate, async (req: AuthRequest, res: Response): Promise<void> => { res.json(await (await import("../lib/reports/hotelRegisters")).hotelCommissions(req.query.status ? String(req.query.status) : undefined)); });

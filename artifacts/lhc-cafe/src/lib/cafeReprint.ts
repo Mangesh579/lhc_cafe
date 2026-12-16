@@ -1,4 +1,4 @@
-// A café bill's reprint (IRD: "COPY OF ORIGINAL - n"), moved out of the Order log on 2026-12-13 so the hotel's Bills panel
+// A café bill's reprint (IRD: "Copy of Original (n)"), moved out of the Order log on 2026-12-13 so the hotel's Bills panel
 // prints a café bill charged to a room exactly as the Order log does. The caller logs the reprint first
 // (POST /orders/:id/print-log, admin) and passes the copy number it got back; this only builds and prints the HTML.
 import { buildTaxInvoiceHtml, copyLabel, cancelledLine } from "@/lib/taxInvoice";
@@ -18,7 +18,7 @@ function stayBillLines(o: any): string {
 
 // order: a row of GET /orders (items, stay, creditNoteList, tax invoice fields)
 export function printCafeReprint(order: any, copyNo: number, printBillType: string) {
-  const copy = copyLabel(copyNo); // IRD: "COPY OF ORIGINAL - n"
+  const copy = copyLabel(copyNo); // IRD: "Copy of Original (n)"
   const cancelNote = ((order as any).creditNoteList ?? []).find((n: any) => n.kind === "cancel" || n.kind === "reissue") ?? null;
 
   // Build and print a simple receipt using the same data pattern as POS

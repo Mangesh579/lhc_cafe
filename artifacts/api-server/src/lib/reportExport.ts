@@ -90,7 +90,7 @@ export async function toPdf(doc: ReportDoc, by: { user: string; at: Date }, opts
     ...head.slice(3).map(t => ({ text: pdfText(t), style: t === doc.warning ? "warn" : "sub" })),
   ];
   const wide = doc.orientation === "landscape";
-  for (const [si, s] of doc.sections.entries()) {
+  for (const [si, s] of (doc.pdfSections ?? doc.sections).entries()) {
     const rows: XRow[] = [];
     for await (const r of rowsOf(s)) rows.push(r);
     const body: any[][] = [s.columns.map(c => ({ text: c.pdfLabel ?? c.label, style: "th", alignment: c.type === "money" || c.type === "pct" ? "right" : "left" }))];

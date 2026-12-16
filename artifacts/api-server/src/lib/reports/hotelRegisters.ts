@@ -99,3 +99,37 @@ export async function hotelCommissions(status?: string) {
   const r = await commissionList(db, day, status);
   return { ...r, dayBs: bsLabel(day), lines: r.lines.map(l => ({ ...l, dueBs: bsLabel(l.dueDay), paidBs: l.paidDay ? bsLabel(l.paidDay) : null })) };
 }
+
+// ── IRD Schedule 5: the master bill (migration 054's view ird_master_bill), Build 2 / B3 ──
+// The 20 attribute names exactly as Schedule 5 has them, in its order; the view adds "Document" and "Against invoice".
+export const MASTER_BILL_COLUMNS = ["Fiscal Year", "Bill_no", "Customer_name", "Customer_Pan", "Bill_Date", "Amount", "Discount", "Taxable_Amount", "Tax_Amount",
+  "Total_Amount", "Sync with IRD", "IS_Bill_Printed", "Is_bill_Active", "Printed_Time", "Entered_By", "Printed_by", "Is_realtime", "Payment_Method",
+  "VAT_Refund_Amount", "Transaction Id"] as const;
+const MONEY_COLS = new Set(["Amount", "Discount", "Taxable_Amount", "Tax_Amount", "Total_Amount", "VAT_Refund_Amount"]);
+export async function hotelMasterBill(from: string, to: string, fy?: string) {
+  const list = await rows(sql`SELECT m.*, m."Bill_Date"::text AS bill_day, to_char(m."Printed_Time", 'YYYY-MM-DD HH24:MI:SS') AS printed_text
+    FROM ird_master_bill m WHERE m."Bill_Date" BETWEEN ${from} AND ${to} ${fy ? sql`AND m."Fiscal Year" = ${fy}` : sql``}
+    ORDER BY m."Bill_Date", m."Bill_no"`);
+  const years = (await rows(sql`SELECT DISTINCT "Fiscal Year" AS fy FROM ird_master_bill WHERE "Fiscal Year" IS NOT NULL ORDER BY 1 DESC`)).map(r => String(r.fy));
+  const lines = list.map(r => {
+    const o: Record<string, string | number | boolean | null> = {};
+    for (const c of MASTER_BILL_COLUMNS) o[c] = MONEY_COLS.has(c) ? num(r[c]) : c === "Bill_Date" ? String(r.bill_day) : c === "Printed_Time" ? (r.printed_text ?? null) : (r[c] ?? null);
+    return { ...o, billDateBs: bsLabel(String(r.bill_day)), document: String(r.Document), againstInvoice: r["Against invoice"] ?? null };
+  });
+  const sum = (doc: (d: string) => boolean) => {
+    const ls = lines.filter(l => doc(l.document));
+    return Object.fromEntries([...MONEY_COLS].map(c => [c, r2(ls.reduce((t, l: any) => t + l[c], 0))])) as Record<string, number>;
+  };
+  return { from, to, fromBs: bsLabel(from), toBs: bsLabel(to), fy: fy ?? null, years, lines, count: lines.length,
+    totals: { bills: sum(d => d !== "Credit note"), creditNotes: sum(d => d === "Credit note") } };
+}
+
+// ── Procedure 6 ट: corrected and cancelled records (credit notes, payment voids, guest renames, channel changes) ──
+// From Sulimha's audit trail (the insert-only logs and the documents' own who/when/why), filtered to the corrections.
+export const CORRECTION_ACTIONS = ["credit note issued", "payment voided", "guest renamed", "booking channel changed"];
+export async function hotelCorrections(from: string, to: string) {
+  const { auditTrail } = await import("./irdRegisters");
+  const t = await auditTrail(from, to, { book: "sulimha" });
+  const lines = t.lines.filter(l => CORRECTION_ACTIONS.includes(l.action));
+  return { ...t, lines, count: lines.length };
+}

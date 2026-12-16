@@ -303,7 +303,7 @@ export const hotelCreditNoteLinesTable = pgTable("hotel_credit_note_lines", {
   vat: numeric("vat", { precision: 12, scale: 2 }).notNull(),
 }, (t) => ({ byLine: index("hotel_credit_note_lines_line_idx").on(t.invoiceLineId) }));
 
-// Every print of a Sulimha document. copy_no 0 = the original; 1, 2... = "COPY OF ORIGINAL - n". Insert-only.
+// Every print of a Sulimha document. copy_no 0 = the original; 1, 2... = "Copy of Original (n)". Insert-only.
 // doc_type: invoice | credit_note | receipt | statement
 export const hotelPrintLogTable = pgTable("hotel_print_log", {
   id: serial("id").primaryKey(),

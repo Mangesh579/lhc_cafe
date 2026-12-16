@@ -229,7 +229,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
 };
 // the gl and reports routes: all the accountant's area, except the fixed ones below (listed by pattern to keep the map short)
 const GL_FIXED = new Set(["POST /gl/opening/reopen", "PATCH /gl/report-settings", "POST /gl/days/:day/reopen", "POST /gl/months/:y/:m/reopen", "POST /gl/months/:y/:m/close", "POST /gl/opening/confirm", "PATCH /gl/settings"]);
-const HOTEL_REPORTS = new Set(["GET /reports/hotel-sales-register", "GET /reports/hotel-payments", "GET /reports/hotel-deposits", "GET /reports/hotel-receivables", "GET /reports/hotel-commissions"]);
+const HOTEL_REPORTS = new Set(["GET /reports/hotel-sales-register", "GET /reports/hotel-master-bill", "GET /reports/hotel-corrections", "GET /reports/hotel-payments", "GET /reports/hotel-deposits", "GET /reports/hotel-receivables", "GET /reports/hotel-commissions"]);
 
 // The rule of a route (key = "METHOD " + the Express route path). Unknown routes answer undefined.
 export function specOf(key: string): Spec | undefined {

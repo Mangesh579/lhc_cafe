@@ -6,9 +6,9 @@ const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g,
 const rs = (v: unknown) => `Rs. ${(Number(v) || 0).toFixed(2)}`;
 const row = (l: string, r: string, extra = "") => `<div style="display:flex;justify-content:space-between;gap:8px;${extra}"><span>${l}</span><span>${r}</span></div>`;
 
-// IRD (migration 033): a reprint says "COPY OF ORIGINAL - n" (n from the server's print log); an abbreviated tax invoice
+// IRD (migration 033): a reprint says "Copy of Original (n)" (n from the server's print log); an abbreviated tax invoice
 // (Rule 17: up to the limit, buyer not named) has its own title and no buyer lines
-export const copyLabel = (n: number | null | undefined) => `COPY OF ORIGINAL - ${n ?? 1}`;
+export const copyLabel = (n: number | null | undefined) => `Copy of Original (${n ?? 1})`;
 // a cancelled bill (a cancel credit note, or moved to the right customer) reprints with this line under the title
 export const cancelledLine = (note: { noteNo: string; noteDate: string } | null | undefined) => note ? `<p style="font-size:13px;font-weight:bold;margin:6px 0;border:2px solid #1a1a1a;padding:2px 8px;display:inline-block;">CANCELLED by credit note ${esc(note.noteNo)} (${esc(note.noteDate)})</p>` : "";
 export function buildTaxInvoiceHtml(o: any, opts: { reprint?: boolean; copyNo?: number; payLabel?: string; cancelledBy?: { noteNo: string; noteDate: string } | null } = {}): string {
