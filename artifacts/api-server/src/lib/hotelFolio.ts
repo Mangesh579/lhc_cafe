@@ -126,9 +126,9 @@ export async function folioOf(ex: any, reservationId: number, opts: { nightsBefo
   const r = x.r;
   const invLines = await invoiceLinesOf(ex, reservationId);
   const liveNight = new Set(invLines.filter((l: any) => l.kind === "night" && l.left > 0.005).map((l: any) => String(l.night)));
-  // a billed discount (a negative line, never credited) stays billed: before (found 2026-12-15) it showed as "not billed yet"
-  // again, so the balance was the discount too low and the last payment was refused
-  const liveLine = new Set(invLines.filter((l: any) => l.folioLineId != null && (l.left > 0.005 || l.amount < 0)).map((l: any) => l.folioLineId));
+  // a line stays billed while some of it is left after credit notes; a discount (a negative line) has a negative rest until a
+  // full credit note takes it back with its charges (Build 2). Before 2026-12-15 a billed discount showed as "not billed yet"
+  const liveLine = new Set(invLines.filter((l: any) => l.folioLineId != null && (l.amount < 0 ? l.left < -0.005 : l.left > 0.005)).map((l: any) => l.folioLineId));
 
   const nightRows = (await ex.select().from(hotelRoomNightsTable).where(eq(hotelRoomNightsTable.reservationId, reservationId)).orderBy(asc(hotelRoomNightsTable.night)))
     .filter((n: any) => !opts.nightsBefore || n.night < opts.nightsBefore);
@@ -316,7 +316,12 @@ export async function createCreditNote(tx: any, invoiceId: number, b: any, user:
   const [inv] = await tx.select().from(hotelInvoicesTable).where(eq(hotelInvoicesTable.id, invoiceId)).for("update");
   if (!inv) throw new HotelError(404, "Invoice not found.");
   const view = await invoiceView(tx, invoiceId);
-  const asked: { lineId: number; amount: number }[] = b?.all === true ? view.lines.filter((l: any) => l.left > 0.005).map((l: any) => ({ lineId: l.id, amount: l.left }))
+  // the cap is what is left on the invoice after its discounts and earlier notes (Build 2: a full note used to skip the
+  // discount lines, so it credited the charges in full and came to more than the invoice)
+  if (view.open <= 0.005) throw new HotelError(400, `Nothing is left to credit on ${inv.invoiceNo}: its credit notes already cover it.`);
+  const rest = (l: any) => (l.amount < 0 ? l.left < -0.005 : l.left > 0.005);
+  // "credit everything" takes every line's rest, discounts included (a discount's rest is negative)
+  const asked: { lineId: number; amount: number }[] = b?.all === true ? view.lines.filter(rest).map((l: any) => ({ lineId: l.id, amount: l.left }))
     : (Array.isArray(b?.lines) ? b.lines : []).map((l: any) => ({ lineId: Number(l?.lineId), amount: r2(Number(l?.amount)) }));
   if (!asked.length) throw new HotelError(400, "Choose the lines to credit and the amounts.");
   const out: { invoiceLineId: number; amount: number; net: number; vat: number }[] = [];
@@ -324,16 +329,29 @@ export async function createCreditNote(tx: any, invoiceId: number, b: any, user:
     const line = view.lines.find((l: any) => l.id === a.lineId);
     if (!line) throw new HotelError(400, "That line is not on this invoice.");
     if (out.some(o => o.invoiceLineId === line.id)) throw new HotelError(400, "Each line once per credit note.");
+    const vatLeft = r2(line.vat - r2(view.creditNotes.length ? await creditedVat(tx, line.id) : 0));
+    if (line.amount < 0) {
+      if (b?.all !== true) throw new HotelError(400, "A discount line cannot be credited on its own: credit the charges (the discount is taken into account), or credit the whole invoice.");
+      out.push({ invoiceLineId: line.id, amount: line.left, net: r2(line.left - vatLeft), vat: vatLeft });
+      continue;
+    }
     if (!(a.amount > 0)) throw new HotelError(400, `Enter the amount to credit on "${line.description}".`);
-    if (line.amount < 0) throw new HotelError(400, "A discount line cannot be credited.");
     if (a.amount > line.left + 0.005) throw new HotelError(400, `"${line.description}" has Rs. ${fmt(line.left)} left to credit.`);
     // the whole rest of a line takes exactly its VAT left; a part takes VAT out of the amount like the line did
-    const vatLeft = r2(line.vat - r2(view.creditNotes.length ? await creditedVat(tx, line.id) : 0));
     const vat = Math.abs(a.amount - line.left) < 0.005 ? vatLeft : line.vat === 0 ? 0 : r2((a.amount * 13) / 113);
     out.push({ invoiceLineId: line.id, amount: a.amount, net: r2(a.amount - vat), vat });
   }
-  const total = r2(out.reduce((t, o) => t + o.amount, 0)), vat = r2(out.reduce((t, o) => t + o.vat, 0));
-  const everything = view.lines.filter((l: any) => l.left > 0.005).every((l: any) => { const o = out.find(x => x.invoiceLineId === l.id); return o && Math.abs(o.amount - l.left) < 0.005; });
+  const total = r2(out.reduce((t, o) => t + o.amount, 0));
+  if (total > view.open + 0.005) throw new HotelError(400, `Only Rs. ${fmt(view.open)} is left to credit on ${inv.invoiceNo} (after its discounts and earlier credit notes). Credit less.`);
+  if (!(total > 0.005)) throw new HotelError(400, "The credit note would be Rs. 0 or less.");
+  const everything = view.open - total < 0.005;
+  if (everything) { // the note that closes the invoice takes exactly the VAT still on it, so the notes add up to the invoice to the paisa
+    const vatOpen = r2(num(inv.vat) - view.creditNotes.reduce((t: number, n: any) => t + n.vat, 0));
+    const diff = r2(vatOpen - out.reduce((t, o) => t + o.vat, 0));
+    const big = out.filter(o => o.vat !== 0).sort((x, y) => y.amount - x.amount)[0];
+    if (big && Math.abs(diff) >= 0.005) { big.vat = r2(big.vat + diff); big.net = r2(big.amount - big.vat); }
+  }
+  const vat = r2(out.reduce((t, o) => t + o.vat, 0));
   const noteNo = await nextVoucherNumber(tx, "SDCN", "SD-CN", new Date());
   const [note] = await tx.insert(hotelCreditNotesTable).values({ noteNo, invoiceId, noteDate: today, kind: everything ? "cancel" : "part", reason, net: String(r2(total - vat)), vat: String(vat), total: String(total), createdBy: user }).returning();
   await tx.insert(hotelCreditNoteLinesTable).values(out.map(o => ({ noteId: note.id, invoiceLineId: o.invoiceLineId, amount: String(o.amount), net: String(o.net), vat: String(o.vat) })));
@@ -349,7 +367,7 @@ export async function logPrint(tx: any, docType: "invoice" | "credit_note" | "re
   const [last] = await tx.select({ n: sql<number>`MAX(${hotelPrintLogTable.copyNo})` }).from(hotelPrintLogTable).where(and(eq(hotelPrintLogTable.docType, docType), eq(hotelPrintLogTable.docId, docId)));
   const copyNo = last?.n == null ? 0 : Number(last.n) + 1;
   if (copyNo > 0 && docType !== "statement") {
-    if (role !== "admin") throw new HotelError(403, "This document was printed already. Only the admin can reprint it (as COPY OF ORIGINAL).");
+    if (role !== "admin") throw new HotelError(403, "This document was printed already. Only the admin can reprint it (as a Copy of Original).");
     if (!reason) throw new HotelError(400, "Give the reason for the reprint.");
   }
   try {
