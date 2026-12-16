@@ -15,6 +15,7 @@ vi.mock("@workspace/db", async (importOriginal) => {
 
 import { usersTable, cafeTablesTable, hotelChannelsTable } from "@workspace/db";
 import { freshDb } from "./pgliteDb";
+import ExcelJS from "exceljs";
 
 const mig = (f: string) => readFileSync(fileURLToPath(new URL(`../../../../db/migrations/${f}`, import.meta.url)), "utf8");
 let ctx: Awaited<ReturnType<typeof freshDb>>;
@@ -52,7 +53,7 @@ beforeAll(async () => {
   await ctx.client.exec(mig("019_hotel_guests.sql"));
   for (const [i, n] of ["101", "102", "103", "104", "105"].entries())
     [{ id: room[n] }] = await ctx.db.insert(cafeTablesTable).values({ tableNumber: 100 + i, name: n, token: `t${n}`, isRoom: true }).returning();
-  for (const f of ["032_hotel_reservations.sql", "033_ird_pack.sql", "034_hotel_folio.sql", "044_hotel_platform_settlements.sql", "045_hotel_usd_numbers_bundles.sql", "046_ledger_books.sql", "047_sulimha_chart.sql"]) await ctx.client.exec(mig(f));
+  for (const f of ["032_hotel_reservations.sql", "033_ird_pack.sql", "034_hotel_folio.sql", "044_hotel_platform_settlements.sql", "045_hotel_usd_numbers_bundles.sql", "046_ledger_books.sql", "047_sulimha_chart.sql", "054_ird_master_bill.sql"]) await ctx.client.exec(mig(f));
   holder.db = ctx.db;
   for (const [username, role] of USERS) [{ id: ids[username] }] = await ctx.db.insert(usersTable).values({ username, passwordHash: "x", role }).returning();
   [{ id: ch.ota }] = await ctx.db.insert(hotelChannelsTable).values({ code: "ota_t", name: "OTA Test", kind: "ota", collectModel: "ota_collects", commissionPct: "15" }).returning();
@@ -273,6 +274,7 @@ describe("credit notes on an invoice with a discount", () => {
   });
   it("a discount line is still never credited on its own", async () => {
     const t = await stay("105");
+    ids.ext105 = t.ext.id;
     const r = await credit(t.ext.id, { lines: [{ lineId: t.ext.lines.find((l: any) => l.kind === "discount").id, amount: 339 }] });
     expect(r.status).toBe(400);
     expect(r.body.error).toMatch(/discount line cannot be credited/);
@@ -290,3 +292,56 @@ describe("credit notes on an invoice with a discount", () => {
   });
 });
 
+// Build 2 Part C (B3): migration 054's view ird_master_bill, IRD Schedule 5's 20 attributes, on the fixtures above
+describe("the master bill (Schedule 5)", () => {
+  const COLS = ["Fiscal Year", "Bill_no", "Customer_name", "Customer_Pan", "Bill_Date", "Amount", "Discount", "Taxable_Amount", "Tax_Amount", "Total_Amount", "Sync with IRD",
+    "IS_Bill_Printed", "Is_bill_Active", "Printed_Time", "Entered_By", "Printed_by", "Is_realtime", "Payment_Method", "VAT_Refund_Amount", "Transaction Id"];
+  const row = async (billNo: string) => (await ctx.client.query(`SELECT * FROM ird_master_bill WHERE "Bill_no" = $1`, [billNo]) as any).rows[0];
+  it("has the 20 attributes in Schedule 5's order, then Document and Against invoice", async () => {
+    const r = await ctx.client.query(`SELECT * FROM ird_master_bill LIMIT 0`) as any;
+    expect(r.fields.map((f: any) => f.name)).toEqual([...COLS, "Document", "Against invoice"]);
+  });
+  it("a discounted invoice credited in full: amount before discount, the discount, taxable, VAT; not active", async () => {
+    const i = await row((ids as any).cnExtNo);
+    expect(i).toMatchObject({ "Fiscal Year": "2083/84", Document: "Tax invoice", "Is_bill_Active": false, "Sync with IRD": "Not sent", "Is_realtime": false, "Entered_By": "rec", "Payment_Method": "Credit" });
+    expect([i.Amount, i.Discount, i.Taxable_Amount, i.Tax_Amount, i.Total_Amount, i.VAT_Refund_Amount].map(Number)).toEqual([3000, 300, 2700, 351, 3051, 0]);
+    const n = await row((ids as any).cnExtNote);
+    expect(n).toMatchObject({ Document: "Credit note", "Against invoice": (ids as any).cnExtNo, "Is_bill_Active": true, "Entered_By": "acct" });
+    expect([n.Amount, n.Discount, n.Taxable_Amount, n.Tax_Amount, n.Total_Amount].map(Number)).toEqual([3000, 300, 2700, 351, 3051]);
+  });
+  it("a part-credited invoice stays active; a printed one has its first print's user and time; a paid one its modes", async () => {
+    const inv = await ok("acct", "GET", `/hotel/invoices/${ids.ext105}`);
+    await ok("acct", "POST", `/hotel/invoices/${ids.ext105}/credit-notes`, { reason: "Part", lines: [{ lineId: inv.lines.find((l: any) => l.kind === "charge").id, amount: 1000 }] });
+    expect((await row(inv.invoiceNo))["Is_bill_Active"]).toBe(true);
+    const [sh] = (await ctx.client.query(`SELECT invoice_no FROM hotel_invoices WHERE id = $1`, [ids.shuttleInv]) as any).rows;
+    expect((await row(sh.invoice_no))["Is_bill_Active"]).toBe(false); // its one line credited in full
+    const [ox] = (await ctx.client.query(`SELECT invoice_no FROM hotel_invoices WHERE id = $1`, [ids.otaExtrasInv]) as any).rows;
+    const o = await row(ox.invoice_no);
+    expect(o).toMatchObject({ "IS_Bill_Printed": true, "Printed_by": "rec" });
+    expect(o.Printed_Time).not.toBeNull();
+    expect(o.Payment_Method).not.toBe("Credit");
+  });
+  it("the Excel export keeps the 20 column names exactly", async () => {
+    const r = await fetch(`${base}/reports/export/hotel-master-bill?from=2026-12-01&to=2026-12-31&format=xlsx`, { headers: { Authorization: `Bearer ${tokens.acct}` } });
+    expect(r.status).toBe(200);
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(Buffer.from(await r.arrayBuffer()) as any);
+    const ws = wb.worksheets[0];
+    let head: string[] = [];
+    ws.eachRow(rw => { const v = (rw.values as any[]).slice(1).map(x => String(x ?? "")); if (v[0] === "Fiscal Year") head = v; });
+    expect(head).toEqual([...COLS, "Document", "Against invoice"]);
+  });
+  it("the PDF prints, and the corrected-and-cancelled report lists the credit notes with who and why", async () => {
+    const p = await fetch(`${base}/reports/export/hotel-master-bill?from=2026-12-01&to=2026-12-31&format=pdf`, { headers: { Authorization: `Bearer ${tokens.acct}` } });
+    expect(p.status).toBe(200);
+    const c = await ok("acct", "GET", "/reports/hotel-corrections?from=2026-12-01&to=2026-12-31");
+    const note = c.lines.find((l: any) => l.document === (ids as any).cnExtNote);
+    expect(note).toMatchObject({ action: "credit note issued", user: "acct" });
+    expect(note.detail).toMatch(/Test/);
+    expect(c.lines.every((l: any) => ["credit note issued", "payment voided", "guest renamed", "booking channel changed"].includes(l.action))).toBe(true);
+    const x = await fetch(`${base}/reports/export/hotel-corrections?from=2026-12-01&to=2026-12-31&format=xlsx`, { headers: { Authorization: `Bearer ${tokens.acct}` } });
+    expect(x.status).toBe(200);
+  });
+  it("reception cannot open the master bill (Sulimha registers area)", async () => {
+    expect((await api("rec", "GET", "/reports/hotel-master-bill?from=2026-12-01&to=2026-12-31")).status).toBe(403);
+  });
+});

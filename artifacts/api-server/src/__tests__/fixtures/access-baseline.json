@@ -3695,5 +3695,21 @@
   "head_barista",
   "reception",
   "housekeeping"
+ ],
+ "GET /reports/hotel-master-bill": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
+ ],
+ "GET /reports/hotel-corrections": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping"
  ]
 }

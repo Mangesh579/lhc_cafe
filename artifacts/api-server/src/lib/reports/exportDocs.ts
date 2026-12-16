@@ -546,6 +546,36 @@ async function sulimhaHeader() {
   const s = await sulimha(db);
   return [s.name, `${s.address} · ${s.vatEnabled ? "PAN/VAT" : "PAN"} ${s.pan ?? "(not set)"}`]; // PAN/VAT once Sulimha's VAT is on (2026-12-15)
 }
+// IRD Schedule 5 (Build 2 / B3): the master bill, the 20 attribute names exactly as Schedule 5 has them (Bill_Date prints the
+// BS date with the AD date after it), then "Document" and "Against invoice"
+async function hotelMasterBillDoc(q: Record<string, any>): Promise<ReportDoc> {
+  const { hotelMasterBill, MASTER_BILL_COLUMNS } = await import("./hotelRegisters");
+  const range = irdRange(q);
+  const fy = q.fy ? String(q.fy).slice(0, 7) : undefined;
+  const r = await hotelMasterBill(range.from, range.to, fy);
+  const money = new Set(["Amount", "Discount", "Taxable_Amount", "Tax_Amount", "Total_Amount", "VAT_Refund_Amount"]);
+  const columns: Col[] = [...MASTER_BILL_COLUMNS.map(c => ({ key: c, label: c, type: (money.has(c) ? "money" : "text") as ColType, width: c === "Customer_name" ? 20 : c === "Bill_Date" ? 18 : c === "Bill_no" ? 18 : c === "Payment_Method" ? 16 : 11 })),
+    { key: "Document", label: "Document", type: "text", width: 11 }, { key: "Against invoice", label: "Against invoice", type: "text", width: 18 }];
+  const text = (v: unknown) => (v == null ? "" : typeof v === "boolean" ? String(v) : String(v));
+  const rows: XRow[] = r.lines.map((l: any) => ({ cells: Object.fromEntries(columns.map(c => [c.key, c.key === "Bill_Date" ? bsWithAd(l.Bill_Date) : c.key === "Customer_name" ? nameCell(l.Customer_name, "customer", null)
+    : c.key === "Document" ? l.document : c.key === "Against invoice" ? text(l.againstInvoice) : money.has(c.key) ? l[c.key] : text(l[c.key])])) }));
+  const tot = (label: string, s: Record<string, number>): XRow => ({ style: "total", cells: { "Bill_no": label, ...s } });
+  return { ...irdBase("Master bill (IRD Schedule 5)", "SulimhaMasterBill", r, rows.length + 2), business: await sulimhaHeader(),
+    extraLines: [`Fiscal year: ${fy ?? "all in these dates"}.`, "One row per invoice and per credit note (a credit note is its own row, against its invoice; its amounts are what it credits).",
+      "Sync with IRD and Is_realtime: not sent, CBMS is not connected yet. VAT_Refund_Amount: 0 (no Schedule 8 refund yet). Transaction Id: the payment references entered, if any. Printed_Time: Nepal time."],
+    sections: [{ title: "Master bill", columns, rows: [...rows, tot("Total bills", r.totals.bills), tot("Total credit notes", r.totals.creditNotes)] }] };
+}
+// Procedure 6 ट: corrected and cancelled records, who, when and why
+async function hotelCorrectionsDoc(q: Record<string, any>): Promise<ReportDoc> {
+  const { hotelCorrections } = await import("./hotelRegisters");
+  const range = irdRange(q);
+  const r = await hotelCorrections(range.from, range.to);
+  const rows: XRow[] = r.lines.map(l => ({ cells: { ad: l.day, time: l.time, user: l.user ?? "", action: l.action, document: l.document ?? "", detail: nameCell(l.detail, "detail", null) } }));
+  return { ...irdBase("Corrected and cancelled records", "SulimhaCorrections", r, rows.length), business: await sulimhaHeader(),
+    extraLines: ["Credit notes (corrections and cancellations), payment voids, guest renames and booking channel changes, newest first, Nepal time.", "Nothing is edited or deleted: each correction is its own record with who, when and why."],
+    sections: [{ title: "Corrections", rows, columns: [DATE_COL, { key: "time", label: "Time", type: "text", width: 9 }, { key: "user", label: "Who", type: "text", width: 14 },
+      { key: "action", label: "What", type: "text", width: 24 }, { key: "document", label: "Document", type: "text", width: 24 }, { key: "detail", label: "Why / detail", type: "text", width: 48 }] }] };
+}
 async function hotelSalesRegisterDoc(q: Record<string, any>): Promise<ReportDoc> {
   const { hotelSalesRegister } = await import("./hotelRegisters");
   const range = irdRange(q);
@@ -677,7 +707,7 @@ async function sulimhaStatementDocs(q: Record<string, any>, which: "pl" | "bs"):
 export const EXPORTS: Record<string, (q: Record<string, any>) => Promise<ReportDoc>> = {
   "sulimha-trial-balance": sulimhaTrialBalanceDoc, "sulimha-audit-trail": sulimhaAuditTrailDoc, "sulimha-profit-loss": q => sulimhaStatementDocs(q, "pl"), "sulimha-balance-sheet": q => sulimhaStatementDocs(q, "bs"),
   "hotel-receivables": hotelReceivablesDoc, "hotel-commissions": hotelCommissionsDoc,
-  "hotel-sales-register": hotelSalesRegisterDoc, "hotel-payments": hotelPaymentsDoc, "hotel-deposits": hotelDepositsDoc,
+  "hotel-sales-register": hotelSalesRegisterDoc, "hotel-master-bill": hotelMasterBillDoc, "hotel-corrections": hotelCorrectionsDoc, "hotel-payments": hotelPaymentsDoc, "hotel-deposits": hotelDepositsDoc,
   "sales-register": salesRegisterDoc, "purchase-register": purchaseRegisterDoc, "audit-trail": auditTrailDoc,
   "payroll-register": payrollRegisterDoc, "salary-tds": salaryTdsDoc, ssf: ssfDoc,
   "fees-due": feesDueDoc, "fees-collected": feesCollectedDoc, "batch-fees": batchFeesDoc,
