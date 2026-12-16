@@ -25,8 +25,9 @@ import { format } from "date-fns";
 import MenuGapsBanner from "@/components/MenuGapsBanner";
 import { useAuth } from "@/contexts/auth";
 
-const API = (path: string) => fetch(`/api${path}`, { headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` } });
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
+// through the base like every other call (Build 2): a relative /api went through vercel.json's rewrite to production, even on the demo site
+const API = (path: string) => fetch(`${API_BASE}/api${path}`, { headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` } });
 const APIJSON = (path: string, method = "GET", body?: object) =>
   fetch(`${API_BASE}/api${path}`, {
     method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` }, body: body ? JSON.stringify(body) : undefined }).then(r => r.json());
