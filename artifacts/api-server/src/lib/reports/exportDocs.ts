@@ -23,6 +23,7 @@ export type ReportDoc = {
   // the table rows the PDF would draw (headings, lines, subtotals and totals): checked against PDF_LIMIT before it is built
   pdfRows: number; sections: Section[]; signature?: boolean;
   business?: string[]; // the header's two business lines; LHC's when not given (Sulimha's registers give Sulimha's)
+  pdfSections?: Section[]; // the PDF's tables when they differ from Excel's (a table too wide for one page is split in two)
 };
 export class ExportError extends Error { constructor(public status: number, message: string) { super(message); } }
 
@@ -560,10 +561,13 @@ async function hotelMasterBillDoc(q: Record<string, any>): Promise<ReportDoc> {
   const rows: XRow[] = r.lines.map((l: any) => ({ cells: Object.fromEntries(columns.map(c => [c.key, c.key === "Bill_Date" ? bsWithAd(l.Bill_Date) : c.key === "Customer_name" ? nameCell(l.Customer_name, "customer", null)
     : c.key === "Document" ? l.document : c.key === "Against invoice" ? text(l.againstInvoice) : money.has(c.key) ? l[c.key] : text(l[c.key])])) }));
   const tot = (label: string, s: Record<string, number>): XRow => ({ style: "total", cells: { "Bill_no": label, ...s } });
-  return { ...irdBase("Master bill (IRD Schedule 5)", "SulimhaMasterBill", r, rows.length + 2), business: await sulimhaHeader(),
+  return { ...irdBase("Master bill (IRD Schedule 5)", "SulimhaMasterBill", r, rows.length * 2 + 2), business: await sulimhaHeader(),
     extraLines: [`Fiscal year: ${fy ?? "all in these dates"}.`, "One row per invoice and per credit note (a credit note is its own row, against its invoice; its amounts are what it credits).",
       "Sync with IRD and Is_realtime: not sent, CBMS is not connected yet. VAT_Refund_Amount: 0 (no Schedule 8 refund yet). Transaction Id: the payment references entered, if any. Printed_Time: Nepal time."],
-    sections: [{ title: "Master bill", columns, rows: [...rows, tot("Total bills", r.totals.bills), tot("Total credit notes", r.totals.creditNotes)] }] };
+    sections: [{ title: "Master bill", columns, rows: [...rows, tot("Total bills", r.totals.bills), tot("Total credit notes", r.totals.creditNotes)] }],
+    // 22 columns do not fit one A4 page: the PDF prints attributes 1-10 (the amounts), then Bill_no with 11-20 (the status)
+    pdfSections: [{ title: "Master bill (1 of 2): attributes 1 to 10", columns: columns.slice(0, 10), rows: [...rows, tot("Total bills", r.totals.bills), tot("Total credit notes", r.totals.creditNotes)] },
+      { title: "Master bill (2 of 2): Bill_no and attributes 11 to 20", columns: [columns[1], ...columns.slice(10)], rows }] };
 }
 // Procedure 6 ट: corrected and cancelled records, who, when and why
 async function hotelCorrectionsDoc(q: Record<string, any>): Promise<ReportDoc> {
