@@ -3,7 +3,7 @@
 // is shown (one topic, the filtered topics, or the whole manual). The Markdown is rendered to React elements here (no HTML
 // is injected): headings, paragraphs, lists, tables, **bold**, *italic*, `code`, and [owner fill-ins] marked.
 import { useMemo, useState, type ReactNode } from "react";
-import { Link, useSearch } from "wouter";
+import { Link, useSearch, useLocation } from "wouter";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Printer, Search } from "lucide-react";
@@ -77,6 +77,7 @@ const matches = (t: HelpTopic, q: string) => !q || `${t.title}\n${t.body}`.toLow
 
 export default function Help() {
   const params = new URLSearchParams(useSearch());
+  const [, go] = useLocation();
   const one = params.get("topic");
   const [q, setQ] = useState("");
   const needle = q.trim().toLowerCase();
@@ -96,7 +97,13 @@ export default function Help() {
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
             <Input type="search" aria-label="Filter the help" placeholder="Filter, e.g. reprint" className="pl-8" value={q} onChange={e => setQ(e.target.value)} />
           </div>
-          <ol className="space-y-0.5 text-sm">
+          {/* on a phone the list would push the text down: a dropdown instead */}
+          <select aria-label="Help topic" className="h-10 w-full rounded-md border bg-background px-2 text-sm md:hidden" value={one ?? ""}
+            onChange={e => { setQ(""); go(e.target.value ? helpHref(e.target.value) : "/help"); }}>
+            <option value="">The whole manual</option>
+            {HELP_TOPICS.map(t => <option key={t.slug} value={t.slug}>{t.title}</option>)}
+          </select>
+          <ol className="hidden space-y-0.5 text-sm md:block">
             <li><Link href="/help" className={`block rounded px-2 py-1.5 hover:bg-muted ${!one && !needle ? "font-semibold" : ""}`}>The whole manual</Link></li>
             {HELP_TOPICS.map(t => {
               const hit = matches(t, needle);

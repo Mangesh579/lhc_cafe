@@ -12,7 +12,7 @@ Sulimha's books start on 1 Magh 2083. No day before that posts.
 
 ## Month close
 
-- **LHC (the café):** the accountant closes each Nepali month on the **Chart of accounts** page, in order: a month closes only after every earlier month is closed. Only the admin reopens a day or a month, with a reason.
+- **LHC (the café):** the accountant closes each Nepali month on the **Accounting** page (**Month close** tab), in order: a month closes only after every earlier month is closed. Only the admin reopens a day or a month, with a reason.
 - **Sulimha Durbar:** the app has no month close for Sulimha's books yet. Each day is posted as above. [Owner: how the month is reviewed with the accountant until a month close is added.]
 
 ## LHC's cash drawer

@@ -229,6 +229,6 @@ describe("data export", () => {
     expect((await get("acct", "/data-export/audit-log?from=2027-01-11&to=2027-01-14&format=csv")).status).toBe(400);
     const r = await get("acct", "/data-export/audit-log?from=2025-01-01&to=2027-01-14&format=xml");
     expect(r.status).toBe(400);
-    expect((await r.json()).error).toMatch(/at most 400 days/);
+    expect(((await r.json()) as any).error).toMatch(/at most 400 days/);
   });
 });
