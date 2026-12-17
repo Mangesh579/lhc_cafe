@@ -40,7 +40,16 @@
   "3.4-school": "admin",
   "3.4-staff": "staff",
   "3.4-loyalty": "supervisor",
-  "3.4-owner": "admin"
+  "3.4-owner": "admin",
+  "3.5-help": "reception",
+  "3.5-help-topic-credit-notes": "reception",
+  "3.5-help-filter": "admin",
+  "3.5-owner-backups": "admin",
+  "3.5-owner-backups-accountant": "accountant",
+  "3.5-data-export": "accountant",
+  "3.6-users-ird-create": "admin",
+  "3.6-ird-sales-register": "IRD officer",
+  "3.6-audit-trail-ird-sign-in": "accountant"
  },
  "notes": []
 }
