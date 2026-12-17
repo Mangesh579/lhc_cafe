@@ -1,73 +1,91 @@
 # SulimhaDesk IRD pack: what the owner fills in
 
-Every [square bracket] in SulimhaDesk_IRD_Submission_Pack.docx is listed here. Fill in each one, or strike the line, before printing. Nothing here could be proved from the code; each needs the owner's knowledge or a look at the server.
+Every [square bracket] left in SulimhaDesk_IRD_Submission_Pack.docx (Build 6, 2026-12-18) is listed here, word for word, grouped by
+who finds it. `scripts/ird/check_pack.py` fails if the pack has a bracket this file does not list. Fill each in on the printed
+pack (or in `scripts/ird/build_pack.py` and rebuild), or strike the line.
 
-## Part 0 and Part 1 (the letters)
+Filled in by Build 6 from the owner's facts: the producer (Mangesh Shrestha, PAN 148521788, Lalitpur-9, Chyashal Ombahal, Patan),
+the applicant (Sulimha Durbar, Sulimha-16, Pimbahal, Patan, PAN/VAT 108826304), the server hours (07:00 to 23:00 Nepal time) and
+the backup times (14:00 and 22:00 Nepal time).
 
-Part 0 is three letters since build 1 (2026-12-15): 0a the Schedule 1 listing letter (the producer to the Director General), 0b the Schedule 3 permission letter (Sulimha Durbar to its own tax office) and 0c the Schedule 2 consent (the producer to Sulimha's tax office, a template).
+## 1. Signing and sending (every letter: Parts 0a to 0d, Part 1)
 
-| Where | Fill in |
+| Bracket | Where | Where the owner finds it |
+|---|---|---|
+| `[date, BS and AD]` | Every letter | The day of signing |
+| `[signer's full name]`, `[designation]` | 0b, 0d, Part 1 | Sulimha Durbar's proprietor, partner or director |
+| `[signature]`, `[office stamp]` | Under every letter (and the footer of every page) | By hand |
+| `[Letterhead: Sulimha Durbar, Sulimha-16, Pimbahal, Patan, Nepal. PAN/VAT 108826304]` | Top of 0b, 0d, Part 1 | Print these pages on Sulimha's letterhead and strike the line |
+| `[attach]` | Cover 1, Cover 2, 0a, 0b | The producer's PAN certificate and tax clearance certificate (Cover 1, 0a); Sulimha's PAN/VAT certificate (Cover 2, 0b) |
+| `[BS date as printed on the certificate: 9 December 2026 is 23 Mangsir 2083; 29 Mangsir 2083 is 15 December 2026]` | Title page, Cover 2, 0b | The brief gave "9 Dec 2026 (29 Mangsir 2083)", but those are two different days (the app's converter, `nepali-date-converter`). Copy the date the certificate prints |
+
+## 2. From IRD and the tax office
+
+| Bracket | Where | Where the owner finds it |
+|---|---|---|
+| `[name and address of Sulimha Durbar's tax office]` | Step 2 of "What to send", Cover 2, 0b, 0c, 0d | The office on Sulimha's VAT certificate |
+| `[listing date and reference, once IRD lists the software]` | 0b | IRD's answer to the listing (Cover 1). Send Cover 2 only after it |
+| `[owner to confirm with the office what each pen drive must hold]` | Cover 2, 0b | Ask the office. The pack puts the Part 4 sample files and `demo/sample-invoices.xlsx` on each |
+
+## 3. The release (after every build is merged)
+
+| Bracket | Where | Where the owner finds it |
+|---|---|---|
+| `[release day and commit, from the About screen once the release is tagged]` | Title page, 0a, 0b, Part 1, Part 3.1 | The owner tags the release (not done by any build), deploys, and copies the About line (Settings > About). The migration number (060) is already filled in |
+
+## 4. The server (look at the server; nothing here is in the code)
+
+| Bracket | Where | How to find it |
+|---|---|---|
+| `[server address: room, building, street, ward]` | 0d, 2.1, 2.5 | Where the server PC stands |
+| `[the app's web address]` | 0d | The Vercel address staff open (Vercel dashboard > the project > Domains) |
+| `[how the server is switched off and on: scheduled (Windows Task Scheduler, BIOS power-on) or by hand]` | 0d, 2.5 | Windows: Task Scheduler (a shutdown task near 23:00); the BIOS setup (an RTC or "power on by alarm" time near 07:00). Then set `server_schedule_confirmed` in pack-status.json if both are scheduled |
+| `[server machine: make, model, RAM, disk]` | 2.5 | Windows Settings > System > About, or `systeminfo` |
+| `[Node.js version: node -v]` | 2.5 | `node -v` in WSL |
+| `[PostgreSQL version: psql --version]` | 2.5 | `sudo -u postgres psql -XAtc 'select version()'` |
+| `[UPS make and model, and how long it lasts]`, `[internet provider and backup line]` | 2.5 | The UPS label; the internet bill |
+| `[number of PCs, tablets and phones at the hotel desk and the café]`, `[bill printers: make, model, connection]` | 2.5 | Count them |
+| `[administrator: name and phone]` | 2.5, 3.7 | Who looks after the server |
+| `[administrator, phone]` | Appendix B, row 9 ग (copied from the audit) | The same person |
+
+## 5. Backups (run on the server)
+
+| Bracket | Where | How to find it |
+|---|---|---|
+| `[who restores a backup on a spare copy each week]` | 2.4 | A name |
+| `[server restore timing: rehearsal.sh step 10]` | 2.4 | Run `scripts/server/rehearsal.sh` (step 10) and copy the dump and restore seconds |
+| `[date the uploads copy was installed, and its file count]` | 2.4 | Install the uploads copy once: (1) `grep UPLOAD_DIR /mnt/e/lhc_cafe/artifacts/api-server/.env` (unset means `uploads/receipts` under the API's folder); (2) add `UPLOAD_DIR=<that folder>` to `/home/lhc_cafe/backups.env`; (3) `cp /home/lhc_cafe/backups.sh /home/lhc_cafe/backups.sh.old && cp /mnt/e/lhc_cafe/scripts/server/backups.sh /home/lhc_cafe/backups.sh`; (4) `sudo bash /home/lhc_cafe/backups.sh` prints "uploads copied to …/uploads (n files)"; (5) `rclone ls gdrive:CafeNexusBackups/uploads \| head` |
+
+## 6. The owner's own statements
+
+| Bracket | Where | What to decide |
+|---|---|---|
+| `[owner to confirm: LHC has the same owner as Sulimha Durbar]` | Part 1, clause 1 | Confirm the exact ownership sentence, or strike it |
+| `[owner to confirm: 6 years (VAT), 5 years (income tax)]` | Part 1, clause 4 | The retention periods (ask the accountant) |
+| `[date the café moves under Sulimha's PAN]` | "What to send" step 3, the scope paragraph (0b, Part 4) | The planned date. Before it, send the notice of change with the café samples |
+
+## 7. The switches (docs/ird/pack-status.json)
+
+All seven are `false` in this pack. Change one to `true` only after its check, then rebuild (`python scripts/ird/build_pack.py <old pack.docx> <new pack.docx>`) and run `python scripts/ird/check_pack.py <new pack.docx>`. Each switch's check is written beside it in the file.
+
+| Switch | The check |
 |---|---|
-| Cover, 0a, 0c, Part 1 clause 1 | **New:** `[producer's full name]`: the owner personally, who owns SulimhaDesk and its source code |
-| Cover, 0a, 0c | **New:** `[producer's PAN]` and `[producer's address]` (the producer's own PAN, not Sulimha's) |
-| 0a, enclosures | **New:** copies of the producer's PAN certificate and tax clearance certificate |
-| 0b, 0c | **New:** `[name and address of Sulimha Durbar's tax office]` (the office Sulimha's VAT registration is with) |
-| 0b | **New:** `[and listed by the Inland Revenue Department on [listing date and reference]]`: fill in after the listing (0a) is granted, or strike until then |
-| Cover, 0a, 0b, Part 1, Part 3.1 | **New:** `[release tag and commit: filled when the release is tagged]`. No IRD release is tagged yet; fill it in from the About screen once the owner tags it after all builds |
-| Part 1, clause 5 | **New:** `[date set up]`: the date the read-only IRD user and the read-only bundle are created (not set up yet) |
-| 0a, 0b, 0c, Part 1 | Date, in BS and AD |
-| Part 0, Part 1 | Signer's full name and designation (proprietor, partner or director of Sulimha Durbar) |
-| Part 1, clause 1 | Confirm the related-business wording: LHC (PAN 194139113, not VAT registered) uses the same software for its café and school, under the same owner [owner to confirm the ownership sentence exactly] |
-| Part 0 scope, Part 3, Part 4 | The date the café and the school move under Sulimha's PAN and VAT ("to be moved on [date]"). Before that date, send IRD a notice of change with the café samples in `docs/ird/samples/cafe-after-transfer/` |
-| Part 1, clause 4 | Retention: 6 years (VAT), 5 years (income tax). Confirm, and confirm the month-end archive is kept 6 years |
-| Part 0, Part 1 | Office stamp and signature on every page (the footer has the lines) |
-| Part 0, enclosures | Attach a copy of the PAN/VAT registration certificate (dated 9 December 2026) |
+| `wal_archive_on` | `sudo -u postgres psql -XAtc 'show archive_mode'` gives `on` (docs/ird/backup-now.md part 5) |
+| `app_role_on_production` | The user in `DATABASE_URL` is `sulimhadesk_app` (docs/ird/db-role.md); never copy the password |
+| `drive_copies_encrypted` | `CRYPT_REMOTE` is set in `/home/lhc_cafe/backups.env` |
+| `cbms_connected` | IRD's test server report is in hand and the link is live |
+| `server_schedule_confirmed` | Section 4 above: both the shutdown and the start are scheduled |
+| `ird_login_created_for_dept` | Users shows an IRD officer login made for the Department; then fill in `[the IRD login's username and last day]` (it appears only once this is true) |
+| `backup_watcher_on_production` | Owner page > Backups > Back up now ends in "Done" (docs/ird/backup-now.md parts 1 to 4) |
 
-## 2.1 Architecture
+## 8. Before printing: checks on the server (read only)
 
-| Where | Fill in |
-|---|---|
-| Server location | **Renamed:** `[server address]` (was `[location]`): the room and address of the server PC. Part 2.1 also says IRD is told before the server moves |
-| Drive outside Nepal | Part 2.1 now says the backup copies on Google Drive are stored outside Nepal: confirm, and fill in `[encrypted: yes or no]` |
+```sql
+-- 22 tables keep history, 25 refuse TRUNCATE (the pack's numbers; migration 059 must have been run)
+SELECT count(*) FILTER (WHERE tgfoid = 'row_history_write'::regproc) AS history,
+       count(*) FILTER (WHERE tgfoid = 'no_truncate'::regproc)       AS truncate_guards
+FROM pg_trigger WHERE NOT tgisinternal;
+-- expected: history 22, truncate_guards 25
+```
 
-## 2.4 Backups
-
-| Item | Fill in |
-|---|---|
-| Crontab | Confirm root's crontab on the server has exactly the two lines in `scripts/server/backups.sh` (08:15 and 16:15 UTC): `sudo crontab -l` |
-| Server restore timing | Run the rehearsal (`scripts/server/rehearsal.sh`, step 10) and copy the dump and restore seconds |
-| Weekly restore check | The name of the person who restores a backup on a spare copy every week |
-| Uploaded files (F6, built) | `backups.sh` now copies receipt pictures and event screenshots to `gdrive:CafeNexusBackups/uploads` (rclone copy, never sync). Install it once: (1) find the folder: `grep UPLOAD_DIR /mnt/e/lhc_cafe/artifacts/api-server/.env`; if it is not set, it is `uploads/receipts` under the API's folder (`pm2 info cafe-nexus-api \| grep "exec cwd"`, normally `/mnt/e/lhc_cafe/artifacts/api-server/uploads/receipts`); (2) add the line `UPLOAD_DIR=<that folder>` to `/home/lhc_cafe/backups.env`; (3) after the deploy, `cp /home/lhc_cafe/backups.sh /home/lhc_cafe/backups.sh.old && cp /mnt/e/lhc_cafe/scripts/server/backups.sh /home/lhc_cafe/backups.sh` (as in GO-LIVE.md part 6); (4) run it once by hand, `sudo bash /home/lhc_cafe/backups.sh`: it must print "uploads copied to …/uploads (n files)" and end with "OK cafenexus_…"; (5) check Drive: `rclone ls gdrive:CafeNexusBackups/uploads \| head`. Fill in: the date it was installed and the file count it printed |
-| Drive encryption | Part 2.1's cloud table says "[encrypted: yes or no]": yes only if `CRYPT_REMOTE` is set in `/home/lhc_cafe/backups.env` |
-| Month-end archive | Which dump is kept as the month-end archive, where, and for 6 years [owner to confirm] |
-
-## 2.5 Server and devices (run these on the server and copy the answers)
-
-| Item | How to find it |
-|---|---|
-| Node.js version | `node -v` |
-| PostgreSQL version | `sudo -u postgres psql -XAtc 'select version()'` |
-| Machine | Make, model, RAM, disk: Windows Settings > System > About, or `systeminfo` in Windows |
-| Power | UPS make and model, and how long it lasts |
-| Internet | Provider and any backup line |
-| Devices | Number of PCs, tablets and phones at the hotel desk (and at the café) |
-| Printers | Make, model and connection of each bill printer |
-| Administrator | Name and phone of the person who looks after the server |
-| Database role | Which PostgreSQL role the API logs in as, and whether it owns the tables: `sudo -u postgres psql cafenexus -XAtc "select tableowner, count(*) from pg_tables where schemaname='public' group by 1"` and the user in `DATABASE_URL` (do not copy the password). A role that owns the tables can switch off the triggers (claims-audit 2.3, fix F4) |
-
-## 2.7 What the software does not do
-
-| Item | Fill in |
-|---|---|
-| CBMS | Nothing to fill in. The "[verify]" threshold line is gone (build 1): the pack now says CBMS is not connected yet and will be, through IRD's web API, once IRD gives the API document and test credentials |
-
-## Part 3 and Part 4
-
-| Item | Fill in |
-|---|---|
-| Part 3.5, "If the software is unreachable" | Administrator's name and phone. The paper-bill sentence is gone: other ways of billing only with the tax office's prior approval (8 ख) |
-| Part 4 | Print each sample file and attach it behind the list |
-
-## Decisions the claims audit is still waiting for (claims-audit.md, end)
-
-Built on 15 Dec 2026 (branch `ird-fixes`): F1, F2, F5, F6 (installed by the owner, 2.4 above) and F8. Still to decide: F3 café triggers before the transfer · F4 TRUNCATE and the table owner · F7 Sulimha VAT books.
+If the numbers differ, the server is missing a migration: do not print the pack until they match.
