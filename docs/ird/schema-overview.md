@@ -1,20 +1,20 @@
 # SulimhaDesk database: table list
 
-Generated from a test copy of the production schema (all migrations to 053), PostgreSQL 18.4. 146 tables.
-Insert-only tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. TRUNCATE and a table owner disabling triggers are not covered by these triggers.
+Generated from the demo database built from the code (scripts/demo/reset.sh, Build 5, commit 91e3807) (all migrations to 060), PostgreSQL 18.4. 148 tables.
+Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. 'history kept': every UPDATE and DELETE writes the old and new row to row_history, with the user and the time; nothing is refused. 'TRUNCATE refused': a trigger refuses TRUNCATE, for every user. A superuser or the table's owner can still switch triggers off; the API is meant to connect as its own role, which owns nothing (docs/ird/db-role.md).
 
-| Table | Purpose | Insert-only |
+| Table | Purpose | Database protection |
 |---|---|---|
 | [access_bundle_areas](#access_bundle_areas) | The areas and levels in each bundle |  |
 | [access_bundle_versions](#access_bundle_versions) | Every saved version of a bundle |  |
 | [access_bundles](#access_bundles) | Named bundles of page permissions |  |
-| [account_change_requests](#account_change_requests) | Requests to move a ledger account, decided once by the admin or accountant | status only |
+| [account_change_requests](#account_change_requests) | Requests to move a ledger account, decided once by the admin or accountant | status only; TRUNCATE refused; history kept |
 | [account_conversion_invoices](#account_conversion_invoices) | The invoices made by each conversion |  |
 | [account_conversions](#account_conversions) | Monthly-bill customers converted to invoices (step 5) |  |
-| [accounts](#accounts) | Chart of accounts: code, name, type and normal side |  |
+| [accounts](#accounts) | Chart of accounts: code, name, type and normal side | TRUNCATE refused; history kept |
 | [attendance_comments](#attendance_comments) | Comments on attendance |  |
 | [attendance_punches](#attendance_punches) | Attendance punches in and out |  |
-| [audit_log](#audit_log) | Who did what and when (insert-only): logins, prints, voids, settings, access changes | yes |
+| [audit_log](#audit_log) | Who did what and when (insert-only): logins, prints, voids, settings, access changes | yes; TRUNCATE refused |
 | [bestseller_cache](#bestseller_cache) | Cached best-seller figures for the dashboard |  |
 | [bill_print_logs](#bill_print_logs) | Every bill print and reprint (insert-only): copy number, reason, user | yes |
 | [cafe_tables](#cafe_tables) | Café tables and hotel rooms kept as tables, with QR codes |  |
@@ -51,39 +51,39 @@ Insert-only tables refuse UPDATE and DELETE in the database itself (a trigger), 
 | [fee_invoices](#fee_invoices) | Course fee invoices (FI) |  |
 | [fee_refunds](#fee_refunds) | Fee refunds (RF) |  |
 | [fee_schedule](#fee_schedule) | Instalment due dates |  |
-| [fx_rates](#fx_rates) | USD rates from Nepal Rastra Bank or entered with a reason |  |
-| [hotel_cash_counts](#hotel_cash_counts) | Sulimha cash box counts per day (only a void may change) | void flag only |
-| [hotel_channel_room_map](#hotel_channel_room_map) | Channel room codes |  |
-| [hotel_channels](#hotel_channels) | Booking channels (direct, walk-in, platforms, agencies) |  |
-| [hotel_charge_items](#hotel_charge_items) | Extra charge items (laundry, extra bed) |  |
-| [hotel_commissions](#hotel_commissions) | OTA and agency commission lines: open, paid or void | status only |
-| [hotel_credit_note_lines](#hotel_credit_note_lines) | Credit note lines (insert-only) | yes |
-| [hotel_credit_notes](#hotel_credit_notes) | Hotel credit notes (insert-only, SD-CN- series) | yes |
-| [hotel_device_settlements](#hotel_device_settlements) | Sulimha card machine and QR settlements (SD-ST-; only a void may change) | void flag only |
-| [hotel_folio_lines](#hotel_folio_lines) | Charges on a guest's folio (insert-only) | yes |
+| [fx_rates](#fx_rates) | USD rates from Nepal Rastra Bank or entered with a reason | history kept |
+| [hotel_cash_counts](#hotel_cash_counts) | Sulimha cash box counts per day (only a void may change) | void flag only; TRUNCATE refused; history kept |
+| [hotel_channel_room_map](#hotel_channel_room_map) | Channel room codes | history kept |
+| [hotel_channels](#hotel_channels) | Booking channels (direct, walk-in, platforms, agencies) | history kept |
+| [hotel_charge_items](#hotel_charge_items) | Extra charge items (laundry, extra bed) | history kept |
+| [hotel_commissions](#hotel_commissions) | OTA and agency commission lines: open, paid or void | status only; TRUNCATE refused; history kept |
+| [hotel_credit_note_lines](#hotel_credit_note_lines) | Credit note lines (insert-only) | yes; TRUNCATE refused |
+| [hotel_credit_notes](#hotel_credit_notes) | Hotel credit notes (insert-only, SD-CN- series) | yes; TRUNCATE refused |
+| [hotel_device_settlements](#hotel_device_settlements) | Sulimha card machine and QR settlements (SD-ST-; only a void may change) | void flag only; TRUNCATE refused; history kept |
+| [hotel_folio_lines](#hotel_folio_lines) | Charges on a guest's folio (insert-only) | yes; TRUNCATE refused |
 | [hotel_ical_conflicts](#hotel_ical_conflicts) | Double bookings found by calendar sync |  |
 | [hotel_ical_events](#hotel_ical_events) | Events read from platform calendars |  |
 | [hotel_ical_exports](#hotel_ical_exports) | Secret calendar export links (token hash only) |  |
 | [hotel_ical_feeds](#hotel_ical_feeds) | Calendar import links per room and platform |  |
 | [hotel_import_batches](#hotel_import_batches) | Bookings imported from the old booking sheet |  |
 | [hotel_import_mappings](#hotel_import_mappings) | How sheet texts map to rooms and channels in the import |  |
-| [hotel_invoice_lines](#hotel_invoice_lines) | Invoice lines (insert-only) | yes |
-| [hotel_invoices](#hotel_invoices) | Sulimha invoices (SD-, before its VAT date) and tax invoices (SD-TI-); insert-only | yes |
-| [hotel_payments](#hotel_payments) | Hotel deposits and payments (only a void flag may change) | void flag only |
-| [hotel_platform_settlement_lines](#hotel_platform_settlement_lines) | The bookings each platform settlement covers (insert-only) | yes |
-| [hotel_platform_settlements](#hotel_platform_settlements) | Money received from an OTA or agency (only a void may change) | void flag only |
-| [hotel_print_log](#hotel_print_log) | Every hotel document print and reprint (insert-only) | yes |
-| [hotel_rates](#hotel_rates) | Room rates per type, season and channel |  |
-| [hotel_reservation_events](#hotel_reservation_events) | History of each booking (insert-only) | yes |
-| [hotel_reservations](#hotel_reservations) | Bookings: guest, room, dates, channel, status, source |  |
-| [hotel_room_blocks](#hotel_room_blocks) | Rooms blocked (maintenance, platform holds) |  |
-| [hotel_room_nights](#hotel_room_nights) | One row per booked room night (no double booking) |  |
-| [hotel_room_status_log](#hotel_room_status_log) | Housekeeping status changes (insert-only) | yes |
-| [hotel_room_types](#hotel_room_types) | Room types |  |
-| [hotel_rooms](#hotel_rooms) | Hotel rooms |  |
-| [hotel_seasons](#hotel_seasons) | Rate seasons |  |
-| [hotel_service_requests](#hotel_service_requests) | Guest requests from a room (items, cleaning) and what they became |  |
-| [hotel_settings](#hotel_settings) | Sulimha Durbar's name, PAN, address, times, VAT switch, calendar alert emails |  |
+| [hotel_invoice_lines](#hotel_invoice_lines) | Invoice lines (insert-only) | yes; TRUNCATE refused |
+| [hotel_invoices](#hotel_invoices) | Sulimha invoices (SD-, before its VAT date) and tax invoices (SD-TI-); insert-only | yes; TRUNCATE refused |
+| [hotel_payments](#hotel_payments) | Hotel deposits and payments (only a void flag may change) | void flag only; TRUNCATE refused; history kept |
+| [hotel_platform_settlement_lines](#hotel_platform_settlement_lines) | The bookings each platform settlement covers (insert-only) | yes; TRUNCATE refused |
+| [hotel_platform_settlements](#hotel_platform_settlements) | Money received from an OTA or agency (only a void may change) | void flag only; TRUNCATE refused; history kept |
+| [hotel_print_log](#hotel_print_log) | Every hotel document print and reprint (insert-only) | yes; TRUNCATE refused |
+| [hotel_rates](#hotel_rates) | Room rates per type, season and channel | history kept |
+| [hotel_reservation_events](#hotel_reservation_events) | History of each booking (insert-only) | yes; TRUNCATE refused |
+| [hotel_reservations](#hotel_reservations) | Bookings: guest, room, dates, channel, status, source | a billed booking is never deleted; TRUNCATE refused; history kept |
+| [hotel_room_blocks](#hotel_room_blocks) | Rooms blocked (maintenance, platform holds) | history kept |
+| [hotel_room_nights](#hotel_room_nights) | One row per booked room night (no double booking) | TRUNCATE refused; history kept |
+| [hotel_room_status_log](#hotel_room_status_log) | Housekeeping status changes (insert-only) | yes; TRUNCATE refused |
+| [hotel_room_types](#hotel_room_types) | Room types | history kept |
+| [hotel_rooms](#hotel_rooms) | Hotel rooms | history kept |
+| [hotel_seasons](#hotel_seasons) | Rate seasons | history kept |
+| [hotel_service_requests](#hotel_service_requests) | Guest requests from a room (items, cleaning) and what they became | history kept |
+| [hotel_settings](#hotel_settings) | Sulimha Durbar's name, PAN, address, times, VAT switch, calendar alert emails | history kept |
 | [income_tax_slabs](#income_tax_slabs) | Salary tax slabs per year |  |
 | [ingredient_components](#ingredient_components) | Ingredients made from other ingredients (prepared items) |  |
 | [ingredient_price_history](#ingredient_price_history) | Ingredient cost changes over time |  |
@@ -92,10 +92,11 @@ Insert-only tables refuse UPDATE and DELETE in the database itself (a trigger), 
 | [inventory_items](#inventory_items) | Ingredients: unit, stock, cost, minimum level, department |  |
 | [inventory_logs](#inventory_logs) | Every stock movement (sale, purchase, waste, count, return) |  |
 | [invoice_sequences](#invoice_sequences) | Gap-free invoice number series per fiscal year |  |
-| [journal_entries](#journal_entries) | Journal entry headers (insert-only): number, date, voucher type, source document | yes |
-| [journal_lines](#journal_lines) | Journal entry lines (insert-only): account, debit, credit, customer, supplier or employee | yes |
+| [ird_logins](#ird_logins) | The IRD officer login's optional last day and who set it (060) |  |
+| [journal_entries](#journal_entries) | Journal entry headers (insert-only): number, date, voucher type, source document | yes; TRUNCATE refused |
+| [journal_lines](#journal_lines) | Journal entry lines (insert-only): account, debit, credit, customer, supplier or employee | yes; TRUNCATE refused |
 | [ledger_books](#ledger_books) | The two books in one ledger: LHC and Sulimha Durbar |  |
-| [ledger_settings](#ledger_settings) | Ledger start date, lock days, opening status, VAT switch and VAT number, TDS base, abbreviated-invoice limit |  |
+| [ledger_settings](#ledger_settings) | Ledger start date, lock days, opening status, VAT switch and VAT number, TDS base, abbreviated-invoice limit | TRUNCATE refused; history kept |
 | [loyalty_customers](#loyalty_customers) | Customers: members, hotel guests, credit customers, PAN, credit terms |  |
 | [loyalty_email_verifications](#loyalty_email_verifications) | Email codes for loyalty sign-in |  |
 | [loyalty_point_logs](#loyalty_point_logs) | Every change to a member's points |  |
@@ -104,7 +105,7 @@ Insert-only tables refuse UPDATE and DELETE in the database itself (a trigger), 
 | [menu_categories](#menu_categories) | Menu categories, each Food or Beverage |  |
 | [menu_changelogs](#menu_changelogs) | History of menu changes |  |
 | [menu_items](#menu_items) | Menu items: price, category, availability, retired |  |
-| [opening_balance_lines](#opening_balance_lines) | Opening balances per account and party, before confirmation |  |
+| [opening_balance_lines](#opening_balance_lines) | Opening balances per account and party, before confirmation | TRUNCATE refused; history kept |
 | [opening_balance_log](#opening_balance_log) | History of opening-balance changes and the confirmation |  |
 | [operating_profile_usage](#operating_profile_usage) | Resource use per operating profile |  |
 | [operating_profiles](#operating_profiles) | Operating cost profiles (gas, electricity per item) |  |
@@ -131,6 +132,7 @@ Insert-only tables refuse UPDATE and DELETE in the database itself (a trigger), 
 | [role_area_access](#role_area_access) | Older per-role page access (before bundles) |  |
 | [role_bundles](#role_bundles) | Which bundles each role has |  |
 | [room_stays](#room_stays) | Room stays charged from the café (older stay model) |  |
+| [row_history](#row_history) | The old and new row of every update and delete on the tracked tables, with who and when (insert-only; 056) | yes; TRUNCATE refused |
 | [salary_payments](#salary_payments) | Salary payments |  |
 | [salary_structures](#salary_structures) | Salary structure per employee |  |
 | [settlement_machines](#settlement_machines) | Card machines and QR accounts settled |  |
@@ -149,7 +151,7 @@ Insert-only tables refuse UPDATE and DELETE in the database itself (a trigger), 
 | [tax_rates](#tax_rates) | VAT rate(s) with their confirmation |  |
 | [tds_types](#tds_types) | TDS types and rates with their confirmation |  |
 | [users](#users) | Logins: username, password hash, role, token version |  |
-| [voucher_sequences](#voucher_sequences) | Gap-free number series for vouchers (RV, CV, PV, JV, CN, DN, FI ...) |  |
+| [voucher_sequences](#voucher_sequences) | Gap-free number series for vouchers (RV, CV, PV, JV, CN, DN, FI ...) | TRUNCATE refused |
 | [waste_logs](#waste_logs) | Waste entries with reason |  |
 
 ## access_bundle_areas
@@ -157,7 +159,6 @@ Insert-only tables refuse UPDATE and DELETE in the database itself (a trigger), 
 The areas and levels in each bundle
 
 Primary key: (bundle_id, area)
-Foreign keys: (bundle_id) REFERENCES access_bundles(id) ON DELETE CASCADE
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -170,7 +171,6 @@ Foreign keys: (bundle_id) REFERENCES access_bundles(id) ON DELETE CASCADE
 Every saved version of a bundle
 
 Primary key: (id)
-Foreign keys: (bundle_id) REFERENCES access_bundles(id) ON DELETE CASCADE
 Unique: btree (bundle_id, version)
 
 | Column | Type | Null | Default |
@@ -207,10 +207,9 @@ Unique: btree (builtin_key); btree (name)
 
 ## account_change_requests
 
-Requests to move a ledger account, decided once by the admin or accountant  **Only its status may change, one way** (trigger function account_change_request_guard).
+Requests to move a ledger account, decided once by the admin or accountant  **Only its status may change, one way** (trigger function account_change_request_guard). Truncate refused; history kept.
 
 Primary key: (id)
-Foreign keys: (account_code) REFERENCES accounts(code); (book) REFERENCES ledger_books(code)
 Unique: btree (account_code) WHERE (status = 'pending'::text)
 
 | Column | Type | Null | Default |
@@ -234,7 +233,6 @@ Unique: btree (account_code) WHERE (status = 'pending'::text)
 The invoices made by each conversion
 
 Primary key: (id)
-Foreign keys: (conversion_id) REFERENCES account_conversions(id); (new_order_id) REFERENCES orders(id)
 Unique: btree (new_order_id)
 
 | Column | Type | Null | Default |
@@ -255,7 +253,6 @@ Unique: btree (new_order_id)
 Monthly-bill customers converted to invoices (step 5)
 
 Primary key: (id)
-Foreign keys: (customer_id) REFERENCES loyalty_customers(id); (old_order_id) REFERENCES orders(id)
 Unique: btree (old_order_id)
 
 | Column | Type | Null | Default |
@@ -277,14 +274,14 @@ Unique: btree (old_order_id)
 
 ## accounts
 
-Chart of accounts: code, name, type and normal side
+Chart of accounts: code, name, type and normal side Truncate refused; history kept.
 
 Primary key: (code)
-Foreign keys: (book) REFERENCES ledger_books(code); (parent_code) REFERENCES accounts(code)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
 | code | text | no |  |
+| book | text | no | 'lhc'::text |
 | name | text | no |  |
 | type | text | no |  |
 | normal_side | text | no |  |
@@ -297,7 +294,6 @@ Foreign keys: (book) REFERENCES ledger_books(code); (parent_code) REFERENCES acc
 | created_at | timestamp without time zone | no | now() |
 | updated_by | text | yes |  |
 | updated_at | timestamp without time zone | yes |  |
-| book | text | no | 'lhc'::text |
 
 ## attendance_comments
 
@@ -331,7 +327,7 @@ Foreign keys: (user_id) REFERENCES users(id) ON DELETE CASCADE
 
 ## audit_log
 
-Who did what and when (insert-only): logins, prints, voids, settings, access changes  **Insert-only** (trigger function ird_insert_only).
+Who did what and when (insert-only): logins, prints, voids, settings, access changes  **Insert-only** (trigger function ird_insert_only). Truncate refused.
 
 Primary key: (id)
 
@@ -376,8 +372,8 @@ Unique: btree (order_id, copy_no)
 | bill_type | text | no |  |
 | reason | text | no |  |
 | printed_by | text | no |  |
-| created_at | timestamp without time zone | no | now() |
 | copy_no | integer | yes |  |
+| created_at | timestamp without time zone | no | now() |
 
 ## cafe_tables
 
@@ -390,21 +386,20 @@ Unique: (table_number); (token)
 |---|---|---|---|
 | id | integer | no | nextval('cafe_tables_id_seq'::regclass) |
 | table_number | integer | no |  |
+| name | text | yes |  |
 | qr_code | text | yes |  |
 | token | text | no |  |
 | is_active | boolean | no | true |
-| created_at | timestamp with time zone | no | now() |
 | is_occupied | boolean | no | false |
-| opened_at | text | yes |  |
-| name | text | yes |  |
 | is_room | boolean | no | false |
+| opened_at | text | yes |  |
+| created_at | timestamp with time zone | no | now() |
 
 ## card_refunds
 
 Card and QR refunds on cancelled or credited bills (insert-only)  **Insert-only** (trigger function card_refunds_insert_only).
 
 Primary key: (id)
-Foreign keys: (order_id) REFERENCES orders(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -429,7 +424,7 @@ Primary key: (day)
 | Column | Type | Null | Default |
 |---|---|---|---|
 | day | date | no |  |
-| opening_balance | numeric | no | 0 |
+| opening_balance | numeric | no | '0'::numeric |
 | status | text | no | 'open'::text |
 | expected_closing | numeric | yes |  |
 | counted_closing | numeric | yes |  |
@@ -445,7 +440,6 @@ Primary key: (day)
 Cash in and out of the drawer (petty cash, deposits) with voucher numbers
 
 Primary key: (id)
-Foreign keys: (account_code) REFERENCES accounts(code)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -455,12 +449,12 @@ Foreign keys: (account_code) REFERENCES accounts(code)
 | amount | numeric | no |  |
 | description | text | yes |  |
 | reference | text | yes |  |
+| bank_account | text | yes |  |
+| account_code | text | yes |  |
 | status | text | no | 'active'::text |
 | void_reason | text | yes |  |
 | created_by | text | no |  |
 | created_at | timestamp without time zone | no | now() |
-| bank_account | text | yes |  |
-| account_code | text | yes |  |
 
 ## costing_settings
 
@@ -482,7 +476,6 @@ Primary key: (id)
 Course batches and dates
 
 Primary key: (id)
-Foreign keys: (course_id) REFERENCES courses(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -503,7 +496,6 @@ Foreign keys: (course_id) REFERENCES courses(id)
 Extra course charges
 
 Primary key: (id)
-Foreign keys: (course_id) REFERENCES courses(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -540,7 +532,6 @@ Unique: (code)
 Items and amounts on each credit note
 
 Primary key: (id)
-Foreign keys: (note_id) REFERENCES credit_notes(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -557,7 +548,6 @@ Foreign keys: (note_id) REFERENCES credit_notes(id)
 Credit notes against sales invoices (gap-free CN numbers)
 
 Primary key: (id)
-Foreign keys: (customer_id) REFERENCES loyalty_customers(id); (order_id) REFERENCES orders(id); (reissued_order_id) REFERENCES orders(id)
 Unique: (note_no)
 
 | Column | Type | Null | Default |
@@ -569,7 +559,7 @@ Unique: (note_no)
 | note_date | date | no |  |
 | reason | text | no |  |
 | subtotal | numeric | no |  |
-| vat_amount | numeric | no | 0 |
+| vat_amount | numeric | no | '0'::numeric |
 | total | numeric | no |  |
 | status | text | no | 'active'::text |
 | void_reason | text | yes |  |
@@ -600,7 +590,6 @@ Primary key: (id)
 Receipts from customers (RV), with TDS withheld and certificate number
 
 Primary key: (id)
-Foreign keys: (customer_id) REFERENCES loyalty_customers(id)
 Unique: (voucher_no)
 
 | Column | Type | Null | Default |
@@ -612,6 +601,7 @@ Unique: (voucher_no)
 | mode | text | no |  |
 | amount | numeric | no |  |
 | reference | text | yes |  |
+| bank_account | text | yes |  |
 | notes | text | yes |  |
 | status | text | no | 'active'::text |
 | void_reason | text | yes |  |
@@ -619,8 +609,7 @@ Unique: (voucher_no)
 | voided_at | timestamp with time zone | yes |  |
 | created_by | text | no |  |
 | created_at | timestamp with time zone | no | now() |
-| bank_account | text | yes |  |
-| tds_amount | numeric | no | 0 |
+| tds_amount | numeric | no | '0'::numeric |
 | tds_reference | text | yes |  |
 | tds_reference_by | text | yes |  |
 | tds_reference_at | timestamp with time zone | yes |  |
@@ -631,23 +620,22 @@ Unique: (voucher_no)
 Every admin reopen of a locked day: who, when, why
 
 Primary key: (id)
-Foreign keys: (book, day) REFERENCES posting_days(book, day); (book) REFERENCES ledger_books(code)
+Foreign keys: (book, day) REFERENCES posting_days(book, day)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
 | id | integer | no | nextval('day_reopens_id_seq'::regclass) |
+| book | text | no | 'lhc'::text |
 | day | date | no |  |
 | reason | text | no |  |
 | reopened_by | text | no |  |
 | reopened_at | timestamp without time zone | no | now() |
-| book | text | no | 'lhc'::text |
 
 ## debit_note_allocations
 
 Debit notes set against bills
 
 Primary key: (id)
-Foreign keys: (bill_id) REFERENCES purchase_bills(id); (debit_note_id) REFERENCES debit_notes(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -663,7 +651,6 @@ Foreign keys: (bill_id) REFERENCES purchase_bills(id); (debit_note_id) REFERENCE
 Items on a debit note
 
 Primary key: (id)
-Foreign keys: (bill_item_id) REFERENCES purchase_bill_items(id); (debit_note_id) REFERENCES debit_notes(id); (expense_id) REFERENCES expenses(id); (inventory_item_id) REFERENCES inventory_items(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -676,7 +663,7 @@ Foreign keys: (bill_item_id) REFERENCES purchase_bill_items(id); (debit_note_id)
 | quantity | numeric | no |  |
 | unit | text | no |  |
 | amount | numeric | no |  |
-| vat_amount | numeric | no | 0 |
+| vat_amount | numeric | no | '0'::numeric |
 | line_total | numeric | no |  |
 | reason | text | yes |  |
 | stock_before | numeric | no |  |
@@ -688,7 +675,6 @@ Foreign keys: (bill_item_id) REFERENCES purchase_bill_items(id); (debit_note_id)
 Debit notes (goods returned to a supplier)
 
 Primary key: (id)
-Foreign keys: (bill_id) REFERENCES purchase_bills(id); (supplier_id) REFERENCES suppliers(id)
 Unique: btree (note_no)
 
 | Column | Type | Null | Default |
@@ -700,7 +686,7 @@ Unique: btree (note_no)
 | note_date | date | no |  |
 | reason | text | no |  |
 | subtotal | numeric | no |  |
-| vat_amount | numeric | no | 0 |
+| vat_amount | numeric | no | '0'::numeric |
 | total | numeric | no |  |
 | status | text | no | 'active'::text |
 | void_reason | text | yes |  |
@@ -748,7 +734,6 @@ Unique: (code)
 Students enrolled in batches
 
 Primary key: (id)
-Foreign keys: (batch_id) REFERENCES course_batches(id); (bill_to_id) REFERENCES loyalty_customers(id); (customer_id) REFERENCES loyalty_customers(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -758,22 +743,22 @@ Foreign keys: (batch_id) REFERENCES course_batches(id); (bill_to_id) REFERENCES 
 | batch_id | integer | no |  |
 | admitted_on | date | no |  |
 | standard_fee | numeric | no |  |
-| charges_total | numeric | no | 0 |
-| discount | numeric | no | 0 |
+| charges_total | numeric | no | '0'::numeric |
+| discount | numeric | no | '0'::numeric |
 | discount_reason | text | yes |  |
 | discount_by | text | yes |  |
 | net_fee | numeric | no |  |
 | status | text | no | 'admitted'::text |
 | certificate_no | text | yes |  |
 | certificate_date | date | yes |  |
-| notes | text | yes |  |
-| admitted_by | text | no |  |
-| created_at | timestamp without time zone | no | now() |
 | withdrawn_on | date | yes |  |
 | withdraw_reason | text | yes |  |
 | withdrawn_by | text | yes |  |
 | completed_by | text | yes |  |
 | completed_at | timestamp without time zone | yes |  |
+| notes | text | yes |  |
+| admitted_by | text | no |  |
+| created_at | timestamp without time zone | no | now() |
 
 ## equipment_items
 
@@ -787,12 +772,12 @@ Primary key: (id)
 | name | text | no |  |
 | description | text | yes |  |
 | purchase_date | text | yes |  |
+| quantity | integer | no | 1 |
+| unit_price | numeric | yes |  |
 | purchase_price | numeric | yes |  |
 | condition | text | no | 'good'::text |
 | notes | text | yes |  |
 | created_at | timestamp without time zone | no | now() |
-| quantity | integer | no | 1 |
-| unit_price | numeric | yes |  |
 | department | text | no | 'kitchen'::text |
 
 ## equipment_logs
@@ -807,20 +792,19 @@ Primary key: (id)
 | equipment_item_id | integer | no | nextval('equipment_logs_equipment_item_id_seq'::regclass) |
 | action | text | no |  |
 | notes | text | yes |  |
-| cost | numeric | yes |  |
-| changed_by | text | yes | 'staff'::text |
-| created_at | timestamp without time zone | no | now() |
 | equipment_name | text | yes |  |
 | department | text | yes |  |
 | quantity_before | integer | yes |  |
 | quantity_after | integer | yes |  |
+| cost | numeric | yes |  |
+| changed_by | text | yes | 'staff'::text |
+| created_at | timestamp without time zone | no | now() |
 
 ## event_claim_entries
 
 The links of one events claim, per platform
 
 Primary key: (id)
-Foreign keys: (claim_id) REFERENCES event_claims(id)
 Unique: btree (link_key) WHERE active
 
 | Column | Type | Null | Default |
@@ -838,7 +822,6 @@ Unique: btree (link_key) WHERE active
 Events reward claims: the member, the post, the checks, the reward given or voided
 
 Primary key: (id)
-Foreign keys: (customer_id) REFERENCES loyalty_customers(id); (order_id) REFERENCES orders(id); (reward_id) REFERENCES event_rewards(id)
 Unique: btree (customer_id, reward_id) WHERE (status = 'active'::text)
 
 | Column | Type | Null | Default |
@@ -871,7 +854,6 @@ Unique: btree (customer_id, reward_id) WHERE (status = 'active'::text)
 Events reward levels (views or likes needed, free item)
 
 Primary key: (id)
-Foreign keys: (menu_item_id) REFERENCES menu_items(id)
 Unique: btree (kind, threshold)
 
 | Column | Type | Null | Default |
@@ -899,16 +881,15 @@ Primary key: (id)
 |---|---|---|---|
 | id | integer | no | 1 |
 | rules | text | no |  |
+| how_steps | jsonb | no | '[]'::jsonb |
 | updated_by | text | yes |  |
 | updated_at | timestamp without time zone | yes |  |
-| how_steps | jsonb | no | '[]'::jsonb |
 
 ## expense_account_map
 
 Expense category to ledger account, with the accountant's confirmation
 
 Primary key: (category)
-Foreign keys: (account_code) REFERENCES accounts(code)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -924,7 +905,6 @@ Foreign keys: (account_code) REFERENCES accounts(code)
 Receipt pictures attached to expenses
 
 Primary key: (id)
-Foreign keys: (expense_id) REFERENCES expenses(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -942,7 +922,6 @@ Foreign keys: (expense_id) REFERENCES expenses(id)
 History of every expense edit and void
 
 Primary key: (id)
-Foreign keys: (expense_id) REFERENCES expenses(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -958,7 +937,6 @@ Foreign keys: (expense_id) REFERENCES expenses(id)
 Expenses other than stock: category, bill, PAN or VAT bill, payment, TDS
 
 Primary key: (id)
-Foreign keys: (debit_note_id) REFERENCES debit_notes(id); (purchase_bill_id) REFERENCES purchase_bills(id); (purchase_bill_item_id) REFERENCES purchase_bill_items(id)
 Unique: btree (voucher_no)
 
 | Column | Type | Null | Default |
@@ -972,7 +950,14 @@ Unique: btree (voucher_no)
 | vendor | text | yes |  |
 | amount | numeric | no |  |
 | payment_method | text | no | 'cash'::text |
+| bank_account | text | yes |  |
 | is_recurring | boolean | no | false |
+| paid_from_drawer | boolean | no | false |
+| bill_number | text | yes |  |
+| voucher_no | text | yes |  |
+| purchase_bill_id | integer | yes |  |
+| purchase_bill_item_id | integer | yes |  |
+| debit_note_id | integer | yes |  |
 | frequency | text | yes |  |
 | inventory_item_id | integer | yes |  |
 | purchase_quantity | numeric | yes |  |
@@ -984,27 +969,19 @@ Unique: btree (voucher_no)
 | created_at | timestamp without time zone | no | now() |
 | updated_by | text | yes |  |
 | updated_at | timestamp without time zone | yes |  |
-| paid_from_drawer | boolean | no | false |
-| bill_number | text | yes |  |
-| purchase_bill_id | integer | yes |  |
-| purchase_bill_item_id | integer | yes |  |
-| debit_note_id | integer | yes |  |
-| voucher_no | text | yes |  |
-| bank_account | text | yes |  |
 | bill_type | text | yes |  |
-| vat_amount | numeric | no | 0 |
+| input_vat_claimed | boolean | no | false |
+| vat_amount | numeric | no | '0'::numeric |
 | supplier_pan | text | yes |  |
 | tds_type | text | yes |  |
 | tds_rate | numeric | yes |  |
-| tds_amount | numeric | no | 0 |
-| input_vat_claimed | boolean | no | false |
+| tds_amount | numeric | no | '0'::numeric |
 
 ## fee_allocations
 
 Receipts set against fee invoices
 
 Primary key: (id)
-Foreign keys: (fee_invoice_id) REFERENCES fee_invoices(id); (receipt_id) REFERENCES customer_receipts(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -1012,16 +989,15 @@ Foreign keys: (fee_invoice_id) REFERENCES fee_invoices(id); (receipt_id) REFEREN
 | receipt_id | integer | no |  |
 | fee_invoice_id | integer | no |  |
 | amount | numeric | no |  |
+| released_by_note_id | integer | yes |  |
 | created_by | text | yes |  |
 | created_at | timestamp without time zone | no | now() |
-| released_by_note_id | integer | yes |  |
 
 ## fee_credit_notes
 
 Fee credit notes on withdrawal (FC)
 
 Primary key: (id)
-Foreign keys: (customer_id) REFERENCES loyalty_customers(id); (enrolment_id) REFERENCES enrolments(id); (invoice_id) REFERENCES fee_invoices(id)
 Unique: (note_no)
 
 | Column | Type | Null | Default |
@@ -1034,10 +1010,10 @@ Unique: (note_no)
 | note_date | date | no |  |
 | kind | text | no |  |
 | fee | numeric | no |  |
-| vat_amount | numeric | no | 0 |
+| vat_amount | numeric | no | '0'::numeric |
 | total | numeric | no |  |
-| part_2350 | numeric | no | 0 |
-| part_4100 | numeric | no | 0 |
+| part_2350 | numeric | no | '0'::numeric |
+| part_4100 | numeric | no | '0'::numeric |
 | default_fee | numeric | yes |  |
 | reason | text | no |  |
 | status | text | no | 'active'::text |
@@ -1052,7 +1028,6 @@ Unique: (note_no)
 Lines on fee invoices
 
 Primary key: (id)
-Foreign keys: (invoice_id) REFERENCES fee_invoices(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -1068,7 +1043,6 @@ Foreign keys: (invoice_id) REFERENCES fee_invoices(id)
 Course fee invoices (FI)
 
 Primary key: (id)
-Foreign keys: (customer_id) REFERENCES loyalty_customers(id); (enrolment_id) REFERENCES enrolments(id)
 Unique: (invoice_no); btree (tax_invoice_no) WHERE (tax_invoice_no IS NOT NULL)
 
 | Column | Type | Null | Default |
@@ -1080,26 +1054,25 @@ Unique: (invoice_no); btree (tax_invoice_no) WHERE (tax_invoice_no IS NOT NULL)
 | invoice_date | date | no |  |
 | vat_treatment | text | no |  |
 | net | numeric | no |  |
-| taxable | numeric | no | 0 |
-| non_taxable | numeric | no | 0 |
+| taxable | numeric | no | '0'::numeric |
+| non_taxable | numeric | no | '0'::numeric |
 | vat_rate | numeric | yes |  |
-| vat_amount | numeric | no | 0 |
+| vat_amount | numeric | no | '0'::numeric |
 | total | numeric | no |  |
 | tax_invoice_no | text | yes |  |
 | tax_invoice_at | timestamp without time zone | yes |  |
 | status | text | no | 'active'::text |
-| created_by | text | no |  |
-| created_at | timestamp without time zone | no | now() |
 | void_reason | text | yes |  |
 | voided_by | text | yes |  |
 | voided_at | timestamp without time zone | yes |  |
+| created_by | text | no |  |
+| created_at | timestamp without time zone | no | now() |
 
 ## fee_refunds
 
 Fee refunds (RF)
 
 Primary key: (id)
-Foreign keys: (customer_id) REFERENCES loyalty_customers(id); (receipt_id) REFERENCES customer_receipts(id)
 Unique: (voucher_no)
 
 | Column | Type | Null | Default |
@@ -1127,7 +1100,6 @@ Unique: (voucher_no)
 Instalment due dates
 
 Primary key: (id)
-Foreign keys: (enrolment_id) REFERENCES enrolments(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -1139,7 +1111,7 @@ Foreign keys: (enrolment_id) REFERENCES enrolments(id)
 
 ## fx_rates
 
-USD rates from Nepal Rastra Bank or entered with a reason
+USD rates from Nepal Rastra Bank or entered with a reason History kept.
 
 Primary key: (id)
 Unique: btree (currency, day)
@@ -1158,7 +1130,7 @@ Unique: btree (currency, day)
 
 ## hotel_cash_counts
 
-Sulimha cash box counts per day (only a void may change)  **Only the void flag may change** (trigger function hotel_settlement_void_only).
+Sulimha cash box counts per day (only a void may change)  **Only the void flag may change** (trigger function hotel_settlement_void_only). Truncate refused; history kept.
 
 Primary key: (id)
 Unique: btree (day) WHERE (status = 'active'::text)
@@ -1180,10 +1152,9 @@ Unique: btree (day) WHERE (status = 'active'::text)
 
 ## hotel_channel_room_map
 
-Channel room codes
+Channel room codes History kept.
 
 Primary key: (id)
-Foreign keys: (channel_id) REFERENCES hotel_channels(id); (room_type_id) REFERENCES hotel_room_types(id)
 Unique: btree (channel_id, lower(platform_room_name))
 
 | Column | Type | Null | Default |
@@ -1192,10 +1163,13 @@ Unique: btree (channel_id, lower(platform_room_name))
 | channel_id | integer | no |  |
 | platform_room_name | text | no |  |
 | room_type_id | integer | no |  |
+| active | boolean | no | true |
+| deactivated_by | text | yes |  |
+| deactivated_at | timestamp without time zone | yes |  |
 
 ## hotel_channels
 
-Booking channels (direct, walk-in, platforms, agencies)
+Booking channels (direct, walk-in, platforms, agencies) History kept.
 
 Primary key: (id)
 Unique: btree (code)
@@ -1212,7 +1186,7 @@ Unique: btree (code)
 
 ## hotel_charge_items
 
-Extra charge items (laundry, extra bed)
+Extra charge items (laundry, extra bed) History kept.
 
 Primary key: (id)
 Unique: btree (name)
@@ -1228,10 +1202,9 @@ Unique: btree (name)
 
 ## hotel_commissions
 
-OTA and agency commission lines: open, paid or void  **Only its status may change, one way** (trigger function hotel_commission_guard).
+OTA and agency commission lines: open, paid or void  **Only its status may change, one way** (trigger function hotel_commission_guard). Truncate refused; history kept.
 
 Primary key: (id)
-Foreign keys: (channel_id) REFERENCES hotel_channels(id); (reservation_id) REFERENCES hotel_reservations(id); (settlement_id) REFERENCES hotel_platform_settlements(id)
 Unique: btree (reservation_id) WHERE (status <> 'void'::text); btree (payment_no) WHERE (payment_no IS NOT NULL)
 
 | Column | Type | Null | Default |
@@ -1252,11 +1225,6 @@ Unique: btree (reservation_id) WHERE (status <> 'void'::text); btree (payment_no
 | paid_reference | text | yes |  |
 | paid_by | text | yes |  |
 | paid_at | timestamp without time zone | yes |  |
-| void_reason | text | yes |  |
-| voided_by | text | yes |  |
-| voided_at | timestamp without time zone | yes |  |
-| created_by | text | no |  |
-| created_at | timestamp without time zone | no | now() |
 | payment_no | text | yes |  |
 | paid_currency | text | yes |  |
 | paid_usd_amount | numeric | yes |  |
@@ -1265,13 +1233,17 @@ Unique: btree (reservation_id) WHERE (status <> 'void'::text); btree (payment_no
 | paid_usd_rate_reason | text | yes |  |
 | paid_npr | numeric | yes |  |
 | paid_fx_difference | numeric | yes |  |
+| void_reason | text | yes |  |
+| voided_by | text | yes |  |
+| voided_at | timestamp without time zone | yes |  |
+| created_by | text | no |  |
+| created_at | timestamp without time zone | no | now() |
 
 ## hotel_credit_note_lines
 
-Credit note lines (insert-only)  **Insert-only** (trigger function hotel_doc_insert_only).
+Credit note lines (insert-only)  **Insert-only** (trigger function hotel_doc_insert_only). Truncate refused.
 
 Primary key: (id)
-Foreign keys: (invoice_line_id) REFERENCES hotel_invoice_lines(id); (note_id) REFERENCES hotel_credit_notes(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -1281,13 +1253,14 @@ Foreign keys: (invoice_line_id) REFERENCES hotel_invoice_lines(id); (note_id) RE
 | amount | numeric | no |  |
 | net | numeric | no |  |
 | vat | numeric | no |  |
+| created_at | timestamp without time zone | yes | now() |
+| created_by | text | yes | NULLIF(current_setting('app.user'::text, true), ''::text) |
 
 ## hotel_credit_notes
 
-Hotel credit notes (insert-only, SD-CN- series)  **Insert-only** (trigger function hotel_doc_insert_only).
+Hotel credit notes (insert-only, SD-CN- series)  **Insert-only** (trigger function hotel_doc_insert_only). Truncate refused.
 
 Primary key: (id)
-Foreign keys: (invoice_id) REFERENCES hotel_invoices(id)
 Unique: btree (note_no)
 
 | Column | Type | Null | Default |
@@ -1306,7 +1279,7 @@ Unique: btree (note_no)
 
 ## hotel_device_settlements
 
-Sulimha card machine and QR settlements (SD-ST-; only a void may change)  **Only the void flag may change** (trigger function hotel_settlement_void_only).
+Sulimha card machine and QR settlements (SD-ST-; only a void may change)  **Only the void flag may change** (trigger function hotel_settlement_void_only). Truncate refused; history kept.
 
 Primary key: (id)
 Unique: btree (settlement_no) WHERE (settlement_no IS NOT NULL); btree (device, sales_day) WHERE (status = 'active'::text)
@@ -1318,7 +1291,7 @@ Unique: btree (settlement_no) WHERE (settlement_no IS NOT NULL); btree (device, 
 | device | text | no |  |
 | sales_day | date | no |  |
 | gross | numeric | no |  |
-| fee | numeric | no | 0 |
+| fee | numeric | no | '0'::numeric |
 | net_received | numeric | no |  |
 | bank | text | no |  |
 | received_day | date | no |  |
@@ -1332,10 +1305,9 @@ Unique: btree (settlement_no) WHERE (settlement_no IS NOT NULL); btree (device, 
 
 ## hotel_folio_lines
 
-Charges on a guest's folio (insert-only)  **Insert-only** (trigger function hotel_doc_insert_only).
+Charges on a guest's folio (insert-only)  **Insert-only** (trigger function hotel_doc_insert_only). Truncate refused.
 
 Primary key: (id)
-Foreign keys: (charge_item_id) REFERENCES hotel_charge_items(id); (reservation_id) REFERENCES hotel_reservations(id); (reverses_id) REFERENCES hotel_folio_lines(id)
 Unique: btree (reverses_id) WHERE (reverses_id IS NOT NULL)
 
 | Column | Type | Null | Default |
@@ -1346,7 +1318,7 @@ Unique: btree (reverses_id) WHERE (reverses_id IS NOT NULL)
 | kind | text | no |  |
 | charge_item_id | integer | yes |  |
 | description | text | no |  |
-| quantity | numeric | no | 1 |
+| quantity | numeric | no | '1'::numeric |
 | unit_amount | numeric | no |  |
 | amount | numeric | no |  |
 | includes_vat | boolean | no | true |
@@ -1501,10 +1473,9 @@ Unique: btree (kind, source_text)
 
 ## hotel_invoice_lines
 
-Invoice lines (insert-only)  **Insert-only** (trigger function hotel_doc_insert_only).
+Invoice lines (insert-only)  **Insert-only** (trigger function hotel_doc_insert_only). Truncate refused.
 
 Primary key: (id)
-Foreign keys: (folio_line_id) REFERENCES hotel_folio_lines(id); (invoice_id) REFERENCES hotel_invoices(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -1514,20 +1485,21 @@ Foreign keys: (folio_line_id) REFERENCES hotel_folio_lines(id); (invoice_id) REF
 | night | date | yes |  |
 | folio_line_id | integer | yes |  |
 | description | text | no |  |
-| quantity | numeric | no | 1 |
+| quantity | numeric | no | '1'::numeric |
 | currency | text | no | 'NPR'::text |
 | foreign_amount | numeric | yes |  |
 | includes_vat | boolean | no |  |
 | amount | numeric | no |  |
 | net | numeric | no |  |
 | vat | numeric | no |  |
+| created_at | timestamp without time zone | yes | now() |
+| created_by | text | yes | NULLIF(current_setting('app.user'::text, true), ''::text) |
 
 ## hotel_invoices
 
-Sulimha invoices (SD-, before its VAT date) and tax invoices (SD-TI-); insert-only  **Insert-only** (trigger function hotel_doc_insert_only).
+Sulimha invoices (SD-, before its VAT date) and tax invoices (SD-TI-); insert-only  **Insert-only** (trigger function hotel_doc_insert_only). Truncate refused.
 
 Primary key: (id)
-Foreign keys: (reservation_id) REFERENCES hotel_reservations(id)
 Unique: btree (invoice_no)
 
 | Column | Type | Null | Default |
@@ -1560,10 +1532,9 @@ Unique: btree (invoice_no)
 
 ## hotel_payments
 
-Hotel deposits and payments (only a void flag may change)  **Only the void flag may change** (trigger function hotel_payment_void_only).
+Hotel deposits and payments (only a void flag may change)  **Only the void flag may change** (trigger function hotel_payment_void_only). Truncate refused; history kept.
 
 Primary key: (id)
-Foreign keys: (channel_id) REFERENCES hotel_channels(id); (invoice_id) REFERENCES hotel_invoices(id); (reservation_id) REFERENCES hotel_reservations(id)
 Unique: btree (receipt_no) WHERE (receipt_no IS NOT NULL)
 
 | Column | Type | Null | Default |
@@ -1571,6 +1542,7 @@ Unique: btree (receipt_no) WHERE (receipt_no IS NOT NULL)
 | id | integer | no | nextval('hotel_payments_id_seq'::regclass) |
 | receipt_no | text | yes |  |
 | reservation_id | integer | yes |  |
+| invoice_id | integer | yes |  |
 | kind | text | no |  |
 | mode | text | yes |  |
 | bank | text | yes |  |
@@ -1580,24 +1552,22 @@ Unique: btree (receipt_no) WHERE (receipt_no IS NOT NULL)
 | usd_amount | numeric | yes |  |
 | reference | text | yes |  |
 | reason | text | yes |  |
+| payer_kind | text | yes |  |
+| payer_name | text | yes |  |
+| due_day | date | yes |  |
 | status | text | no | 'active'::text |
 | void_reason | text | yes |  |
 | voided_by | text | yes |  |
 | voided_at | timestamp without time zone | yes |  |
 | created_by | text | no |  |
 | created_at | timestamp without time zone | no | now() |
-| payer_kind | text | yes |  |
-| payer_name | text | yes |  |
-| due_day | date | yes |  |
-| invoice_id | integer | yes |  |
 
 ## hotel_platform_settlement_lines
 
-The bookings each platform settlement covers (insert-only)  **Insert-only** (trigger function hotel_doc_insert_only).
+The bookings each platform settlement covers (insert-only)  **Insert-only** (trigger function hotel_doc_insert_only). Truncate refused.
 
 Primary key: (id)
-Foreign keys: (reservation_id) REFERENCES hotel_reservations(id); (settlement_id) REFERENCES hotel_platform_settlements(id)
-Unique: (settlement_id, reservation_id)
+Unique: btree (settlement_id, reservation_id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -1605,14 +1575,15 @@ Unique: (settlement_id, reservation_id)
 | settlement_id | integer | no |  |
 | reservation_id | integer | no |  |
 | booking_amount | numeric | no |  |
-| commission_deducted | numeric | no | 0 |
+| commission_deducted | numeric | no | '0'::numeric |
+| created_at | timestamp without time zone | yes | now() |
+| created_by | text | yes | NULLIF(current_setting('app.user'::text, true), ''::text) |
 
 ## hotel_platform_settlements
 
-Money received from an OTA or agency (only a void may change)  **Only the void flag may change** (trigger function hotel_settlement_void_only).
+Money received from an OTA or agency (only a void may change)  **Only the void flag may change** (trigger function hotel_settlement_void_only). Truncate refused; history kept.
 
 Primary key: (id)
-Foreign keys: (channel_id) REFERENCES hotel_channels(id)
 Unique: btree (settlement_no) WHERE (settlement_no IS NOT NULL)
 
 | Column | Type | Null | Default |
@@ -1625,23 +1596,23 @@ Unique: btree (settlement_no) WHERE (settlement_no IS NOT NULL)
 | day | date | no |  |
 | amount_received | numeric | no |  |
 | reference | text | yes |  |
-| status | text | no | 'active'::text |
-| void_reason | text | yes |  |
-| voided_by | text | yes |  |
-| voided_at | timestamp without time zone | yes |  |
-| created_by | text | no |  |
-| created_at | timestamp without time zone | no | now() |
 | settlement_no | text | yes |  |
 | currency | text | no | 'NPR'::text |
 | usd_amount | numeric | yes |  |
 | usd_rate | numeric | yes |  |
 | usd_rate_day | date | yes |  |
 | usd_rate_reason | text | yes |  |
-| fx_difference | numeric | no | 0 |
+| fx_difference | numeric | no | '0'::numeric |
+| status | text | no | 'active'::text |
+| void_reason | text | yes |  |
+| voided_by | text | yes |  |
+| voided_at | timestamp without time zone | yes |  |
+| created_by | text | no |  |
+| created_at | timestamp without time zone | no | now() |
 
 ## hotel_print_log
 
-Every hotel document print and reprint (insert-only)  **Insert-only** (trigger function hotel_doc_insert_only).
+Every hotel document print and reprint (insert-only)  **Insert-only** (trigger function hotel_doc_insert_only). Truncate refused.
 
 Primary key: (id)
 Unique: btree (doc_type, doc_id, copy_no)
@@ -1658,10 +1629,9 @@ Unique: btree (doc_type, doc_id, copy_no)
 
 ## hotel_rates
 
-Room rates per type, season and channel
+Room rates per type, season and channel History kept.
 
 Primary key: (id)
-Foreign keys: (room_type_id) REFERENCES hotel_room_types(id); (season_id) REFERENCES hotel_seasons(id)
 Unique: btree (room_type_id, COALESCE(season_id, 0), currency)
 
 | Column | Type | Null | Default |
@@ -1675,13 +1645,15 @@ Unique: btree (room_type_id, COALESCE(season_id, 0), currency)
 | includes_vat | boolean | no | true |
 | updated_by | text | yes |  |
 | updated_at | timestamp without time zone | yes |  |
+| active | boolean | no | true |
+| deactivated_by | text | yes |  |
+| deactivated_at | timestamp without time zone | yes |  |
 
 ## hotel_reservation_events
 
-History of each booking (insert-only)  **Insert-only** (trigger function hotel_history_insert_only).
+History of each booking (insert-only)  **Insert-only** (trigger function hotel_history_insert_only). Truncate refused.
 
 Primary key: (id)
-Foreign keys: (reservation_id) REFERENCES hotel_reservations(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -1694,10 +1666,9 @@ Foreign keys: (reservation_id) REFERENCES hotel_reservations(id)
 
 ## hotel_reservations
 
-Bookings: guest, room, dates, channel, status, source
+Bookings: guest, room, dates, channel, status, source A billed booking is never deleted; truncate refused; history kept.
 
 Primary key: (id)
-Foreign keys: (channel_id) REFERENCES hotel_channels(id); (customer_id) REFERENCES loyalty_customers(id); (stay_id) REFERENCES room_stays(id); (table_id) REFERENCES cafe_tables(id)
 Unique: btree (channel_id, booking_ref) WHERE (booking_ref IS NOT NULL)
 
 | Column | Type | Null | Default |
@@ -1717,6 +1688,9 @@ Unique: btree (channel_id, booking_ref) WHERE (booking_ref IS NOT NULL)
 | extra_bed | boolean | no | false |
 | breakfast_included | boolean | no | true |
 | currency | text | no | 'NPR'::text |
+| nationality | text | yes |  |
+| id_type | text | yes |  |
+| id_no | text | yes |  |
 | status | text | no | 'confirmed'::text |
 | stay_id | integer | yes |  |
 | notes | text | yes |  |
@@ -1726,9 +1700,6 @@ Unique: btree (channel_id, booking_ref) WHERE (booking_ref IS NOT NULL)
 | created_at | timestamp without time zone | no | now() |
 | updated_by | text | yes |  |
 | updated_at | timestamp without time zone | yes |  |
-| nationality | text | yes |  |
-| id_type | text | yes |  |
-| id_no | text | yes |  |
 | source | text | no | 'app'::text |
 | to_complete | boolean | no | false |
 | ical_event_id | integer | yes |  |
@@ -1743,10 +1714,9 @@ Unique: btree (channel_id, booking_ref) WHERE (booking_ref IS NOT NULL)
 
 ## hotel_room_blocks
 
-Rooms blocked (maintenance, platform holds)
+Rooms blocked (maintenance, platform holds) History kept.
 
 Primary key: (id)
-Foreign keys: (table_id) REFERENCES cafe_tables(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -1763,10 +1733,9 @@ Foreign keys: (table_id) REFERENCES cafe_tables(id)
 
 ## hotel_room_nights
 
-One row per booked room night (no double booking)
+One row per booked room night (no double booking) Truncate refused; history kept.
 
 Primary key: (id)
-Foreign keys: (block_id) REFERENCES hotel_room_blocks(id); (reservation_id) REFERENCES hotel_reservations(id); (table_id) REFERENCES cafe_tables(id)
 Unique: btree (table_id, night)
 
 | Column | Type | Null | Default |
@@ -1780,13 +1749,14 @@ Unique: btree (table_id, night)
 | rate | numeric | yes |  |
 | currency | text | yes |  |
 | includes_vat | boolean | yes |  |
+| created_at | timestamp without time zone | yes | now() |
+| created_by | text | yes | NULLIF(current_setting('app.user'::text, true), ''::text) |
 
 ## hotel_room_status_log
 
-Housekeeping status changes (insert-only)  **Insert-only** (trigger function hotel_history_insert_only).
+Housekeeping status changes (insert-only)  **Insert-only** (trigger function hotel_history_insert_only). Truncate refused.
 
 Primary key: (id)
-Foreign keys: (table_id) REFERENCES cafe_tables(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -1800,7 +1770,7 @@ Foreign keys: (table_id) REFERENCES cafe_tables(id)
 
 ## hotel_room_types
 
-Room types
+Room types History kept.
 
 Primary key: (id)
 Unique: btree (name)
@@ -1815,10 +1785,9 @@ Unique: btree (name)
 
 ## hotel_rooms
 
-Hotel rooms
+Hotel rooms History kept.
 
 Primary key: (table_id)
-Foreign keys: (room_type_id) REFERENCES hotel_room_types(id); (table_id) REFERENCES cafe_tables(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -1831,7 +1800,7 @@ Foreign keys: (room_type_id) REFERENCES hotel_room_types(id); (table_id) REFEREN
 
 ## hotel_seasons
 
-Rate seasons
+Rate seasons History kept.
 
 Primary key: (id)
 
@@ -1844,7 +1813,7 @@ Primary key: (id)
 
 ## hotel_service_requests
 
-Guest requests from a room (items, cleaning) and what they became
+Guest requests from a room (items, cleaning) and what they became History kept.
 
 Primary key: (id)
 
@@ -1855,7 +1824,7 @@ Primary key: (id)
 | table_id | integer | no |  |
 | kind | text | no |  |
 | item | text | no |  |
-| quantity | numeric | no | 1 |
+| quantity | numeric | no | '1'::numeric |
 | charge_item_id | integer | yes |  |
 | note | text | yes |  |
 | requested_by | text | no |  |
@@ -1870,18 +1839,15 @@ Primary key: (id)
 
 ## hotel_settings
 
-Sulimha Durbar's name, PAN, address, times, VAT switch, calendar alert emails
+Sulimha Durbar's name, PAN, address, times, VAT switch, calendar alert emails History kept.
 
 Primary key: (id)
-Foreign keys: (sulimha_customer_id) REFERENCES loyalty_customers(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
 | id | integer | no |  |
-| breakfast_price | numeric | no | 800 |
+| breakfast_price | numeric | no | '800'::numeric |
 | sulimha_customer_id | integer | yes |  |
-| updated_by | text | yes |  |
-| updated_at | timestamp without time zone | yes |  |
 | check_in_time | text | no | '13:00'::text |
 | check_out_time | text | no | '12:00'::text |
 | clean_before_check_in | boolean | no | true |
@@ -1899,6 +1865,8 @@ Foreign keys: (sulimha_customer_id) REFERENCES loyalty_customers(id)
 | commission_due_day | integer | no | 15 |
 | commission_month_basis | text | no | 'ad'::text |
 | arrivals_due_until | text | no | '12:00'::text |
+| updated_by | text | yes |  |
+| updated_at | timestamp without time zone | yes |  |
 
 ## income_tax_slabs
 
@@ -1926,7 +1894,6 @@ Unique: (fiscal_year, tax_status, seq)
 Ingredients made from other ingredients (prepared items)
 
 Primary key: (parent_item_id, child_item_id)
-Foreign keys: (child_item_id) REFERENCES inventory_items(id) ON DELETE CASCADE; (parent_item_id) REFERENCES inventory_items(id) ON DELETE CASCADE
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -1939,7 +1906,6 @@ Foreign keys: (child_item_id) REFERENCES inventory_items(id) ON DELETE CASCADE; 
 Ingredient cost changes over time
 
 Primary key: (id)
-Foreign keys: (bill_id) REFERENCES purchase_bills(id); (bill_item_id) REFERENCES purchase_bill_items(id); (inventory_item_id) REFERENCES inventory_items(id); (supplier_id) REFERENCES suppliers(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -1953,16 +1919,15 @@ Foreign keys: (bill_id) REFERENCES purchase_bills(id); (bill_item_id) REFERENCES
 | unit | text | no |  |
 | rate | numeric | no |  |
 | landed_unit_cost | numeric | no |  |
+| returned_quantity | numeric | no | '0'::numeric |
 | status | text | no | 'active'::text |
 | created_at | timestamp with time zone | no | now() |
-| returned_quantity | numeric | no | 0 |
 
 ## ingredient_suppliers
 
 Which supplier supplies each ingredient
 
 Primary key: (id)
-Foreign keys: (inventory_item_id) REFERENCES inventory_items(id); (supplier_id) REFERENCES suppliers(id)
 Unique: btree (inventory_item_id, supplier_id); btree (inventory_item_id) WHERE (is_preferred = true)
 
 | Column | Type | Null | Default |
@@ -1979,7 +1944,6 @@ Unique: btree (inventory_item_id, supplier_id); btree (inventory_item_id) WHERE 
 Stock changes waiting for approval
 
 Primary key: (id)
-Foreign keys: (inventory_item_id) REFERENCES inventory_items(id) ON DELETE CASCADE
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -2011,7 +1975,7 @@ Primary key: (id)
 | created_at | timestamp with time zone | no | now() |
 | updated_at | timestamp with time zone | no | now() |
 | department | text | no | 'kitchen'::text |
-| batch_yield | numeric | no | 1 |
+| batch_yield | numeric | no | '1'::numeric |
 | category | text | yes |  |
 | cost_per_unit | numeric | yes |  |
 | last_purchase_price | numeric | yes |  |
@@ -2036,11 +2000,11 @@ Primary key: (id)
 | stock_after | numeric | no |  |
 | reason | text | no |  |
 | order_id | integer | yes |  |
-| changed_by | text | yes |  |
-| created_at | timestamp with time zone | no | now() |
 | menu_item_id | integer | yes |  |
+| changed_by | text | yes |  |
 | kind | text | yes |  |
 | unit_cost | numeric | yes |  |
+| created_at | timestamp with time zone | no | now() |
 | movement_type | text | no | 'other'::text |
 | count_id | integer | yes |  |
 
@@ -2055,12 +2019,25 @@ Primary key: (fiscal_year)
 | fiscal_year | text | no |  |
 | last_number | integer | no | 0 |
 
+## ird_logins
+
+The IRD officer login's optional last day and who set it (060)
+
+Primary key: (user_id)
+Foreign keys: (user_id) REFERENCES users(id)
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| user_id | integer | no |  |
+| expires_on | date | yes |  |
+| updated_by | text | yes |  |
+| updated_at | timestamp with time zone | no | now() |
+
 ## journal_entries
 
-Journal entry headers (insert-only): number, date, voucher type, source document  **Insert-only** (trigger function gl_immutable).
+Journal entry headers (insert-only): number, date, voucher type, source document  **Insert-only** (trigger function gl_immutable). Truncate refused.
 
 Primary key: (id)
-Foreign keys: (book) REFERENCES ledger_books(code); (reverses_entry_id) REFERENCES journal_entries(id)
 Unique: btree (entry_no); btree (reverses_entry_id) WHERE (reverses_entry_id IS NOT NULL); btree (book, source_type, source_id, revision) WHERE ((source_type IS NOT NULL) AND (kind = ANY (ARRAY['post'::text, 'opening'::text])))
 
 | Column | Type | Null | Default |
@@ -2075,18 +2052,17 @@ Unique: btree (entry_no); btree (reverses_entry_id) WHERE (reverses_entry_id IS 
 | source_id | integer | yes |  |
 | source_ref | text | yes |  |
 | kind | text | no |  |
+| revision | integer | no | 1 |
 | reverses_entry_id | integer | yes |  |
 | created_by | text | no |  |
 | created_at | timestamp without time zone | no | now() |
-| revision | integer | no | 1 |
 | book | text | no | 'lhc'::text |
 
 ## journal_lines
 
-Journal entry lines (insert-only): account, debit, credit, customer, supplier or employee  **Insert-only** (trigger function gl_immutable).
+Journal entry lines (insert-only): account, debit, credit, customer, supplier or employee  **Insert-only** (trigger function gl_immutable). Truncate refused.
 
 Primary key: (id)
-Foreign keys: (account_code) REFERENCES accounts(code); (channel_id) REFERENCES hotel_channels(id); (customer_id) REFERENCES loyalty_customers(id); (entry_id) REFERENCES journal_entries(id); (supplier_id) REFERENCES suppliers(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -2094,13 +2070,13 @@ Foreign keys: (account_code) REFERENCES accounts(code); (channel_id) REFERENCES 
 | entry_id | integer | no |  |
 | line_no | integer | no |  |
 | account_code | text | no |  |
-| debit | numeric | no | 0 |
-| credit | numeric | no | 0 |
+| debit | numeric | no | '0'::numeric |
+| credit | numeric | no | '0'::numeric |
 | customer_id | integer | yes |  |
 | supplier_id | integer | yes |  |
-| memo | text | yes |  |
 | employee_id | integer | yes |  |
 | channel_id | integer | yes |  |
+| memo | text | yes |  |
 
 ## ledger_books
 
@@ -2115,23 +2091,21 @@ Primary key: (code)
 
 ## ledger_settings
 
-Ledger start date, lock days, opening status, VAT switch and VAT number, TDS base, abbreviated-invoice limit
+Ledger start date, lock days, opening status, VAT switch and VAT number, TDS base, abbreviated-invoice limit Truncate refused; history kept.
 
 Primary key: (id)
-Foreign keys: (book) REFERENCES ledger_books(code); (opening_entry_id) REFERENCES journal_entries(id)
 Unique: btree (book)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
 | id | integer | no |  |
+| book | text | no | 'lhc'::text |
 | start_date | date | no |  |
 | lock_after_days | integer | no | 3 |
 | opening_status | text | no | 'draft'::text |
 | opening_entry_id | integer | yes |  |
 | opening_confirmed_by | text | yes |  |
 | opening_confirmed_at | timestamp without time zone | yes |  |
-| updated_by | text | yes |  |
-| updated_at | timestamp without time zone | yes |  |
 | vat_enabled | boolean | no | false |
 | vat_start_date | date | yes |  |
 | vat_number | text | yes |  |
@@ -2139,10 +2113,11 @@ Unique: btree (book)
 | tds_receivable_rate | numeric | no | 15.00 |
 | tds_receivable_rate_confirmed_by | text | yes |  |
 | tds_receivable_rate_confirmed_at | timestamp without time zone | yes |  |
-| abbreviated_invoice_limit | numeric | no | 10000 |
-| book | text | no | 'lhc'::text |
 | chart_approved_by | text | yes |  |
 | chart_approved_at | timestamp without time zone | yes |  |
+| abbreviated_invoice_limit | numeric | no | '10000'::numeric |
+| updated_by | text | yes |  |
+| updated_at | timestamp without time zone | yes |  |
 
 ## loyalty_customers
 
@@ -2157,20 +2132,20 @@ Unique: (phone); btree (email) WHERE ((kind = 'member'::text) AND (email IS NOT 
 | name | text | no |  |
 | phone | text | yes |  |
 | email | text | yes |  |
-| total_points | integer | no | 0 |
-| total_orders | integer | no | 0 |
-| total_spent | numeric | no | '0'::numeric |
-| created_at | timestamp with time zone | no | now() |
-| loop_number | integer | no | 1 |
-| pays_monthly | boolean | no | false |
-| credit_limit | numeric | yes |  |
-| credit_days | integer | yes |  |
 | kind | text | no | 'member'::text |
 | archived | boolean | no | false |
 | archived_by | text | yes |  |
 | archived_at | timestamp without time zone | yes |  |
 | promoted_by | text | yes |  |
 | promoted_at | timestamp without time zone | yes |  |
+| total_points | integer | no | 0 |
+| total_orders | integer | no | 0 |
+| total_spent | numeric | no | '0'::numeric |
+| loop_number | integer | no | 1 |
+| created_at | timestamp with time zone | no | now() |
+| pays_monthly | boolean | no | false |
+| credit_limit | numeric | yes |  |
+| credit_days | integer | yes |  |
 | pan | text | yes |  |
 
 ## loyalty_email_verifications
@@ -2187,9 +2162,9 @@ Primary key: (id)
 | otp | text | no |  |
 | expires_at | timestamp without time zone | no |  |
 | verified | boolean | no | false |
-| created_at | timestamp without time zone | no | now() |
 | request_count | integer | no | 1 |
 | last_requested_at | timestamp without time zone | no | now() |
+| created_at | timestamp without time zone | no | now() |
 
 ## loyalty_point_logs
 
@@ -2258,8 +2233,8 @@ Primary key: (id)
 | id | integer | no | nextval('menu_categories_id_seq'::regclass) |
 | name | text | no |  |
 | display_order | integer | no | 0 |
-| created_at | timestamp with time zone | no | now() |
 | revenue_kind | text | yes |  |
+| created_at | timestamp with time zone | no | now() |
 
 ## menu_changelogs
 
@@ -2294,9 +2269,9 @@ Primary key: (id)
 | category_id | integer | yes |  |
 | is_available | boolean | no | true |
 | image_url | text | yes |  |
+| video_url | text | yes |  |
 | calories | integer | yes |  |
 | created_at | timestamp with time zone | no | now() |
-| video_url | text | yes |  |
 | operating_profile_id | integer | yes |  |
 | is_breakfast | boolean | no | false |
 | retired_at | timestamp with time zone | yes |  |
@@ -2306,54 +2281,51 @@ Primary key: (id)
 
 ## opening_balance_lines
 
-Opening balances per account and party, before confirmation
+Opening balances per account and party, before confirmation Truncate refused; history kept.
 
 Primary key: (id)
-Foreign keys: (account_code) REFERENCES accounts(code); (book) REFERENCES ledger_books(code); (channel_id) REFERENCES hotel_channels(id); (customer_id) REFERENCES loyalty_customers(id); (supplier_id) REFERENCES suppliers(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
 | id | integer | no | nextval('opening_balance_lines_id_seq'::regclass) |
+| book | text | no | 'lhc'::text |
 | account_code | text | no |  |
 | customer_id | integer | yes |  |
 | supplier_id | integer | yes |  |
-| debit | numeric | no | 0 |
-| credit | numeric | no | 0 |
+| channel_id | integer | yes |  |
+| debit | numeric | no | '0'::numeric |
+| credit | numeric | no | '0'::numeric |
 | source | text | no | 'typed'::text |
 | memo | text | yes |  |
 | updated_by | text | yes |  |
 | updated_at | timestamp without time zone | no | now() |
-| book | text | no | 'lhc'::text |
-| channel_id | integer | yes |  |
 
 ## opening_balance_log
 
 History of opening-balance changes and the confirmation
 
 Primary key: (id)
-Foreign keys: (book) REFERENCES ledger_books(code)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
 | id | integer | no | nextval('opening_balance_log_id_seq'::regclass) |
+| book | text | no | 'lhc'::text |
 | action | text | no |  |
 | details | text | yes |  |
 | changed_by | text | no |  |
 | changed_at | timestamp without time zone | no | now() |
-| book | text | no | 'lhc'::text |
 
 ## operating_profile_usage
 
 Resource use per operating profile
 
 Primary key: (profile_id, resource_id)
-Foreign keys: (profile_id) REFERENCES operating_profiles(id) ON DELETE CASCADE; (resource_id) REFERENCES operating_resources(id) ON DELETE CASCADE
 
 | Column | Type | Null | Default |
 |---|---|---|---|
 | profile_id | integer | no |  |
 | resource_id | integer | no |  |
-| quantity | numeric | no | 0 |
+| quantity | numeric | no | '0'::numeric |
 
 ## operating_profiles
 
@@ -2418,17 +2390,16 @@ Primary key: (id)
 | kot_at | timestamp without time zone | yes |  |
 | kot_note | text | yes |  |
 | kot_by | text | yes |  |
+| kot_table | text | yes |  |
 | unit_cost | numeric | yes |  |
 | cost_complete | boolean | no | false |
 | cost_estimated | boolean | no | false |
-| kot_table | text | yes |  |
 
 ## order_kot_cancellations
 
 Kitchen ticket cancellations, with reason and user
 
 Primary key: (id)
-Foreign keys: (order_id) REFERENCES orders(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -2450,7 +2421,6 @@ Foreign keys: (order_id) REFERENCES orders(id)
 Payment parts of a bill by mode (cash, QR, card machine, credit)
 
 Primary key: (id)
-Foreign keys: (order_id) REFERENCES orders(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -2482,7 +2452,6 @@ Primary key: (request_id)
 Bills: table, status, totals, discount, VAT, invoice and tax-invoice numbers, paid date
 
 Primary key: (id)
-Foreign keys: (converted_from_order_id) REFERENCES orders(id); (room_stay_id) REFERENCES room_stays(id)
 Unique: btree (tax_invoice_no) WHERE (tax_invoice_no IS NOT NULL)
 
 | Column | Type | Null | Default |
@@ -2496,10 +2465,9 @@ Unique: btree (tax_invoice_no) WHERE (tax_invoice_no IS NOT NULL)
 | loyalty_customer_id | integer | yes |  |
 | loyalty_points_earned | integer | yes |  |
 | notes | text | yes |  |
-| created_at | timestamp with time zone | no | now() |
-| updated_at | timestamp with time zone | no | now() |
-| discount_amount | numeric | no | 0 |
+| discount_amount | numeric | no | '0'::numeric |
 | created_by | text | yes |  |
+| paid_by | text | yes |  |
 | backdated_at | timestamp without time zone | yes |  |
 | vat_amount | numeric | yes | '0'::numeric |
 | bill_type | text | yes |  |
@@ -2507,22 +2475,23 @@ Unique: btree (tax_invoice_no) WHERE (tax_invoice_no IS NOT NULL)
 | other_party_pan | text | yes |  |
 | non_taxable_amount | numeric | yes | '0'::numeric |
 | invoice_number | text | yes |  |
-| is_nc | boolean | no | false |
-| nc_person_name | text | yes |  |
-| nc_reason | text | yes |  |
-| account_bill | boolean | no | false |
-| paid_at | timestamp without time zone | yes |  |
-| loyalty_paid_basis | numeric | yes |  |
-| converted_from_order_id | integer | yes |  |
-| room_stay_id | integer | yes |  |
-| stay_charge | text | yes |  |
-| breakfast_count | integer | yes |  |
-| paid_by | text | yes |  |
 | vat_rate | numeric | yes |  |
 | taxable_amount | numeric | yes |  |
 | tax_invoice_no | text | yes |  |
-| tax_invoice_at | timestamp without time zone | yes |  |
 | tax_invoice_kind | text | yes |  |
+| tax_invoice_at | timestamp without time zone | yes |  |
+| is_nc | boolean | no | false |
+| nc_person_name | text | yes |  |
+| nc_reason | text | yes |  |
+| paid_at | timestamp without time zone | yes |  |
+| loyalty_paid_basis | numeric | yes |  |
+| converted_from_order_id | integer | yes |  |
+| account_bill | boolean | no | false |
+| room_stay_id | integer | yes |  |
+| stay_charge | text | yes |  |
+| breakfast_count | integer | yes |  |
+| created_at | timestamp with time zone | no | now() |
+| updated_at | timestamp with time zone | no | now() |
 
 ## payables_settings
 
@@ -2582,7 +2551,6 @@ Unique: (bs_year, bs_month)
 Payslips per employee and month
 
 Primary key: (id)
-Foreign keys: (employee_id) REFERENCES employees(id); (run_id) REFERENCES payroll_runs(id)
 Unique: (run_id, employee_id)
 
 | Column | Type | Null | Default |
@@ -2593,30 +2561,30 @@ Unique: (run_id, employee_id)
 | department | text | no |  |
 | days_in_month | integer | no |  |
 | days_employed | numeric | no |  |
-| unpaid_days | numeric | no | 0 |
-| basic | numeric | no | 0 |
-| earned_basic | numeric | no | 0 |
-| allowances | numeric | no | 0 |
-| ot_hours | numeric | no | 0 |
-| ot_rate | numeric | no | 0 |
-| ot_amount | numeric | no | 0 |
-| festival | numeric | no | 0 |
-| bonus | numeric | no | 0 |
+| unpaid_days | numeric | no | '0'::numeric |
+| basic | numeric | no | '0'::numeric |
+| earned_basic | numeric | no | '0'::numeric |
+| allowances | numeric | no | '0'::numeric |
+| ot_hours | numeric | no | '0'::numeric |
+| ot_rate | numeric | no | '0'::numeric |
+| ot_amount | numeric | no | '0'::numeric |
+| festival | numeric | no | '0'::numeric |
+| bonus | numeric | no | '0'::numeric |
 | bonus_reason | text | yes |  |
-| arrears | numeric | no | 0 |
+| arrears | numeric | no | '0'::numeric |
 | arrears_reason | text | yes |  |
-| gross | numeric | no | 0 |
-| taxable | numeric | no | 0 |
-| ssf_employee | numeric | no | 0 |
-| ssf_employer | numeric | no | 0 |
-| gratuity | numeric | no | 0 |
-| tds | numeric | no | 0 |
-| advance_recovery | numeric | no | 0 |
-| fine | numeric | no | 0 |
+| gross | numeric | no | '0'::numeric |
+| taxable | numeric | no | '0'::numeric |
+| ssf_employee | numeric | no | '0'::numeric |
+| ssf_employer | numeric | no | '0'::numeric |
+| gratuity | numeric | no | '0'::numeric |
+| tds | numeric | no | '0'::numeric |
+| advance_recovery | numeric | no | '0'::numeric |
+| fine | numeric | no | '0'::numeric |
 | fine_reason | text | yes |  |
-| other_deduction | numeric | no | 0 |
+| other_deduction | numeric | no | '0'::numeric |
 | other_reason | text | yes |  |
-| net | numeric | no | 0 |
+| net | numeric | no | '0'::numeric |
 | detail | jsonb | no | '{}'::jsonb |
 
 ## period_closes
@@ -2624,12 +2592,12 @@ Unique: (run_id, employee_id)
 Month closes and reopens
 
 Primary key: (id)
-Foreign keys: (book) REFERENCES ledger_books(code)
 Unique: btree (book, bs_year, bs_month) WHERE (status = 'closed'::text)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
 | id | integer | no | nextval('period_closes_id_seq'::regclass) |
+| book | text | no | 'lhc'::text |
 | bs_year | integer | no |  |
 | bs_month | integer | no |  |
 | from_day | date | no |  |
@@ -2642,17 +2610,16 @@ Unique: btree (book, bs_year, bs_month) WHERE (status = 'closed'::text)
 | reopened_by | text | yes |  |
 | reopened_at | timestamp without time zone | yes |  |
 | reopen_reason | text | yes |  |
-| book | text | no | 'lhc'::text |
 
 ## posting_days
 
 Each posted day: status (posted or locked), totals, acknowledged problems
 
 Primary key: (book, day)
-Foreign keys: (book) REFERENCES ledger_books(code)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
+| book | text | no | 'lhc'::text |
 | day | date | no |  |
 | status | text | no | 'posted'::text |
 | entries | integer | no | 0 |
@@ -2662,14 +2629,12 @@ Foreign keys: (book) REFERENCES ledger_books(code)
 | posted_by | text | no |  |
 | posted_at | timestamp without time zone | no | now() |
 | reopened_on | date | yes |  |
-| book | text | no | 'lhc'::text |
 
 ## purchase_bill_items
 
 Items on a purchase bill
 
 Primary key: (id)
-Foreign keys: (bill_id) REFERENCES purchase_bills(id); (expense_id) REFERENCES expenses(id); (inventory_item_id) REFERENCES inventory_items(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -2682,7 +2647,7 @@ Foreign keys: (bill_id) REFERENCES purchase_bills(id); (expense_id) REFERENCES e
 | unit | text | no |  |
 | rate | numeric | no |  |
 | amount | numeric | no |  |
-| vat_amount | numeric | no | 0 |
+| vat_amount | numeric | no | '0'::numeric |
 | line_total | numeric | no |  |
 | stock_before | numeric | no |  |
 | stock_after | numeric | no |  |
@@ -2726,13 +2691,13 @@ Unique: btree (pan, bill_number_key) WHERE (status = 'pending'::text)
 Supplier bills: number, date, PAN or VAT bill, taxable, VAT, TDS
 
 Primary key: (id)
-Foreign keys: (supplier_id) REFERENCES suppliers(id)
 Unique: btree (supplier_pan, bill_number_key) WHERE (status = 'active'::text); btree (pj_number)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
 | id | integer | no | nextval('purchase_bills_id_seq'::regclass) |
 | pj_number | text | no |  |
+| kind | text | no | 'purchase'::text |
 | supplier_id | integer | no |  |
 | supplier_name | text | no |  |
 | supplier_pan | text | no |  |
@@ -2742,11 +2707,12 @@ Unique: btree (supplier_pan, bill_number_key) WHERE (status = 'active'::text); b
 | terms | text | no |  |
 | paid_via | text | yes |  |
 | payment_reference | text | yes |  |
+| paid_from_account | text | yes |  |
 | credit_days | integer | no | 0 |
 | due_date | date | no |  |
 | cost_method | text | no | 'average'::text |
 | subtotal | numeric | no |  |
-| vat_amount | numeric | no | 0 |
+| vat_amount | numeric | no | '0'::numeric |
 | total | numeric | no |  |
 | notes | text | yes |  |
 | status | text | no | 'active'::text |
@@ -2755,8 +2721,6 @@ Unique: btree (supplier_pan, bill_number_key) WHERE (status = 'active'::text); b
 | voided_at | timestamp with time zone | yes |  |
 | created_by | text | no |  |
 | created_at | timestamp with time zone | no | now() |
-| paid_from_account | text | yes |  |
-| kind | text | no | 'purchase'::text |
 | bill_type | text | no | 'pan'::text |
 | input_vat_claimed | boolean | no | false |
 
@@ -2777,7 +2741,6 @@ Primary key: (session_token)
 How each receipt is set against invoices
 
 Primary key: (id)
-Foreign keys: (order_id) REFERENCES orders(id); (receipt_id) REFERENCES customer_receipts(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -2799,7 +2762,7 @@ Primary key: (menu_item_id, inventory_item_id)
 | menu_item_id | integer | no |  |
 | inventory_item_id | integer | no |  |
 | quantity_required | numeric | no |  |
-| waste_quantity | numeric | no | 0 |
+| waste_quantity | numeric | no | '0'::numeric |
 
 ## report_settings
 
@@ -2810,8 +2773,8 @@ Primary key: (id)
 | Column | Type | Null | Default |
 |---|---|---|---|
 | id | integer | no |  |
-| highlight_pct | numeric | no | 20 |
-| highlight_min | numeric | no | 1000 |
+| highlight_pct | numeric | no | '20'::numeric |
+| highlight_min | numeric | no | '1000'::numeric |
 | updated_by | text | no |  |
 | updated_at | timestamp without time zone | no | now() |
 
@@ -2835,7 +2798,6 @@ Primary key: (role, area)
 Which bundles each role has
 
 Primary key: (role, bundle_id)
-Foreign keys: (bundle_id) REFERENCES access_bundles(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -2849,7 +2811,6 @@ Foreign keys: (bundle_id) REFERENCES access_bundles(id)
 Room stays charged from the café (older stay model)
 
 Primary key: (id)
-Foreign keys: (customer_id) REFERENCES loyalty_customers(id); (reservation_id) REFERENCES hotel_reservations(id); (table_id) REFERENCES cafe_tables(id)
 Unique: btree (table_id) WHERE (status = 'open'::text)
 
 | Column | Type | Null | Default |
@@ -2863,20 +2824,36 @@ Unique: btree (table_id) WHERE (status = 'open'::text)
 | check_in | date | no |  |
 | check_out | date | no |  |
 | status | text | no | 'open'::text |
+| reservation_id | integer | yes |  |
 | notes | text | yes |  |
 | close_reason | text | yes |  |
 | closed_by | text | yes |  |
 | closed_at | timestamp without time zone | yes |  |
 | created_by | text | no |  |
 | created_at | timestamp without time zone | no | now() |
-| reservation_id | integer | yes |  |
+
+## row_history
+
+The old and new row of every update and delete on the tracked tables, with who and when (insert-only; 056)  **Insert-only** (trigger function row_history_insert_only). Truncate refused.
+
+Primary key: (id)
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| id | bigint | no | nextval('row_history_id_seq'::regclass) |
+| table_name | text | no |  |
+| row_key | text | no |  |
+| operation | text | no |  |
+| old_row | jsonb | no |  |
+| new_row | jsonb | yes |  |
+| changed_at | timestamp without time zone | no | now() |
+| changed_by | text | yes |  |
 
 ## salary_payments
 
 Salary payments
 
 Primary key: (id)
-Foreign keys: (employee_id) REFERENCES employees(id); (run_id) REFERENCES payroll_runs(id)
 Unique: (voucher_no)
 
 | Column | Type | Null | Default |
@@ -2902,7 +2879,6 @@ Unique: (voucher_no)
 Salary structure per employee
 
 Primary key: (id)
-Foreign keys: (employee_id) REFERENCES employees(id)
 Unique: (employee_id, effective_from)
 
 | Column | Type | Null | Default |
@@ -2951,7 +2927,6 @@ Primary key: (id)
 Card and QR money reaching the bank, with the fee
 
 Primary key: (id)
-Foreign keys: (expense_id) REFERENCES expenses(id); (machine) REFERENCES settlement_machines(machine)
 Unique: btree (machine, sales_day) WHERE (status = 'active'::text)
 
 | Column | Type | Null | Default |
@@ -2969,6 +2944,7 @@ Unique: btree (machine, sales_day) WHERE (status = 'active'::text)
 | reference | text | no |  |
 | note | text | yes |  |
 | warning | text | yes |  |
+| sulimha_account | text | yes |  |
 | expense_id | integer | yes |  |
 | status | text | no | 'active'::text |
 | void_reason | text | yes |  |
@@ -2976,14 +2952,12 @@ Unique: btree (machine, sales_day) WHERE (status = 'active'::text)
 | voided_at | timestamp with time zone | yes |  |
 | created_by | text | no |  |
 | created_at | timestamp with time zone | no | now() |
-| sulimha_account | text | yes |  |
 
 ## staff_advances
 
 Staff advances and their recovery
 
 Primary key: (id)
-Foreign keys: (employee_id) REFERENCES employees(id)
 Unique: (voucher_no)
 
 | Column | Type | Null | Default |
@@ -2997,7 +2971,7 @@ Unique: (voucher_no)
 | paid_via | text | yes |  |
 | bank_account | text | yes |  |
 | reference | text | yes |  |
-| instalment | numeric | no | 0 |
+| instalment | numeric | no | '0'::numeric |
 | reason | text | no |  |
 | status | text | no | 'active'::text |
 | void_reason | text | yes |  |
@@ -3027,7 +3001,6 @@ Unique: (user_id, day_of_week)
 History of each stay (insert-only)  **Insert-only** (trigger function stay_events_insert_only).
 
 Primary key: (id)
-Foreign keys: (stay_id) REFERENCES room_stays(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -3073,7 +3046,6 @@ Primary key: (id)
 How each payment is set against bills
 
 Primary key: (id)
-Foreign keys: (bill_id) REFERENCES purchase_bills(id); (payment_id) REFERENCES supplier_payments(id)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -3089,7 +3061,6 @@ Foreign keys: (bill_id) REFERENCES purchase_bills(id); (payment_id) REFERENCES s
 Payments to suppliers (CV or PV)
 
 Primary key: (id)
-Foreign keys: (supplier_id) REFERENCES suppliers(id)
 Unique: btree (voucher_no)
 
 | Column | Type | Null | Default |
@@ -3112,7 +3083,7 @@ Unique: btree (voucher_no)
 | created_at | timestamp with time zone | no | now() |
 | tds_type | text | yes |  |
 | tds_rate | numeric | yes |  |
-| tds_amount | numeric | no | 0 |
+| tds_amount | numeric | no | '0'::numeric |
 
 ## suppliers
 
@@ -3259,12 +3230,12 @@ Unique: (username)
 | username | text | no |  |
 | password_hash | text | no |  |
 | role | text | no | 'staff'::text |
-| created_at | timestamp with time zone | no | now() |
 | token_version | integer | no | 0 |
+| created_at | timestamp with time zone | no | now() |
 
 ## voucher_sequences
 
-Gap-free number series for vouchers (RV, CV, PV, JV, CN, DN, FI ...)
+Gap-free number series for vouchers (RV, CV, PV, JV, CN, DN, FI ...) Truncate refused.
 
 Primary key: (voucher_type, fiscal_year)
 
@@ -3286,6 +3257,7 @@ Primary key: (id)
 | id | integer | no | nextval('waste_logs_id_seq'::regclass) |
 | inventory_item_id | integer | yes |  |
 | menu_item_id | integer | yes |  |
+| equipment_item_id | integer | yes |  |
 | item_name | text | no |  |
 | quantity | numeric | no |  |
 | unit | text | no |  |
@@ -3293,7 +3265,6 @@ Primary key: (id)
 | waste_value | numeric | yes | '0'::numeric |
 | changed_by | text | yes | 'staff'::text |
 | created_at | timestamp without time zone | no | now() |
-| equipment_item_id | integer | yes |  |
 | department | text | no | 'kitchen'::text |
 | order_id | integer | yes |  |
 | kot_number | integer | yes |  |
