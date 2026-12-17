@@ -43,11 +43,11 @@ const navItems = [
   { group: "People & school", href: "/payroll", label: "Payroll", icon: IdCard, roles: ["admin", "accountant"] },
   { group: "Money", href: "/chart-of-accounts", label: "Accounting", icon: Library, roles: ["admin", "accountant"] },
   { group: "Money", href: "/reports", label: "Reports", icon: ScrollText, roles: ["admin", "accountant"] },
-  { group: "Today", href: "/hotel", label: "Hotel", icon: BedDouble, roles: ["admin", "supervisor", "reception", "accountant", "head_barista", "staff", "head_chef", "housekeeping"] },
+  { group: "Today", href: "/hotel", label: "Hotel", icon: BedDouble, roles: ["admin", "supervisor", "reception", "accountant", "head_barista", "staff", "head_chef", "housekeeping", "ird"] },
   { group: "Money", href: "/settlements", label: "Settlements", icon: Landmark, roles: ["admin", "accountant", "supervisor"] },
   { group: "Stock & menu", href: "/suppliers", label: "Suppliers", icon: Truck, roles: ["admin", "accountant", "supervisor", "head_chef", "head_barista"] },
   { group: "People & school", href: "/staff", label: "Staff", icon: CalendarCheck, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista"] },
-  { group: "Money", href: "/data-export", label: "Data export", icon: Download, roles: ["admin", "accountant"] },
+  { group: "Money", href: "/data-export", label: "Data export", icon: Download, roles: ["admin", "accountant", "ird"] },
   { group: "System", href: "/settings", label: "Settings", icon: Settings, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista", "accountant"] },
 ];
 
@@ -59,7 +59,7 @@ export function pageTitle(path: string) {
   if (path.startsWith("/purchases")) return "Suppliers";
   return navItems.find(i => i.href === path)?.label ?? SOFTWARE_NAME;
 }
-const ROLE_LABEL: Record<string, string> = { admin: "Admin", accountant: "Accountant", supervisor: "Supervisor", staff: "Staff", head_chef: "Head chef", head_barista: "Head barista", reception: "Reception", housekeeping: "Housekeeping" };
+const ROLE_LABEL: Record<string, string> = { admin: "Admin", accountant: "Accountant", supervisor: "Supervisor", staff: "Staff", head_chef: "Head chef", head_barista: "Head barista", reception: "Reception", housekeeping: "Housekeeping", ird: "IRD officer (read only)" };
 
 export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [location] = useLocation();

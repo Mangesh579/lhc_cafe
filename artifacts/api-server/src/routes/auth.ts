@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { isDemo } from "../lib/demo";
-import { db, usersTable, accessBundlesTable, accessBundleAreasTable, accessBundleVersionsTable, roleBundlesTable } from "@workspace/db";
+import { db, usersTable, irdLoginsTable, accessBundlesTable, accessBundleAreasTable, accessBundleVersionsTable, roleBundlesTable } from "@workspace/db";
 import { AREAS, AREA, GRID_ROLES, FIXED_RULES, BUNDLES_PER_ROLE, CONFINED, ROLE_NAME, accessOf, clearAccessCache, loadState, effectiveFrom, builtinAreas, levelsHash, sodWarnings, recommendationsFor, type Levels } from "../lib/access";
 import { eq, and, ne, sql, desc } from "drizzle-orm";
 import { audit } from "../lib/audit";
@@ -9,12 +9,20 @@ import { authenticate, requireAdmin, type AuthRequest } from "../middlewares/aut
 import { authRateLimiter } from "../middlewares/rateLimit";
 import type { Response } from "express";
 import { randomUUID } from "node:crypto";
+import { IRD_ROLE, irdExpiresOn, irdExpired } from "../lib/ird";
+import { nepalDay } from "../lib/ledgerData";
 
 const router = Router();
 // audit 2026-11-29: the roles a login may have ("disabled" keeps a removed user's history, see DELETE below)
-export const ROLES = ["admin", "accountant", "supervisor", "staff", "head_chef", "head_barista", "reception", "housekeeping"]; // housekeeping: step 10 H1, Hotel page Housekeeping tab only (not used yet)
+export const ROLES = ["admin", "accountant", "supervisor", "staff", "head_chef", "head_barista", "reception", "housekeeping", "ird"]; // housekeeping: step 10 H1, Hotel page Housekeeping tab only (not used yet); ird: Build 5 Part D, lib/ird.ts
 const MIN_PASSWORD = 8; // fix-pack 2026-12-01 (was 6): only new and reset passwords; existing ones stay valid
 const str = (v: unknown) => (typeof v === "string" ? v : "");
+// Build 5 Part D: an IRD login's last day: "" / null / absent = no end; else a YYYY-MM-DD that is today (Nepal) or later; false = invalid
+const LAST_DAY_ERROR = "The last day is a date (YYYY-MM-DD), today or later, or empty for no end.";
+function lastDay(v: unknown): string | null | false {
+  if (v === undefined || v === null || v === "") return null;
+  return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && v >= nepalDay(new Date()) ? v : false;
+}
 const adminsBesides = async (id: number) => Number((await db.select({ n: sql<number>`count(*)::int` }).from(usersTable).where(and(eq(usersTable.role, "admin"), ne(usersTable.id, id))))[0]?.n ?? 0);
 
 router.post("/auth/login", authRateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -24,13 +32,22 @@ router.post("/auth/login", authRateLimiter, async (req: AuthRequest, res: Respon
     return;
   }
   const [user] = await db.select().from(usersTable).where(eq(usersTable.username, username));
+  const ird = user?.role === IRD_ROLE; // Build 5 Part D: an IRD login's sign-ins go to Sulimha's audit trail ("sulimha ird ...")
   if (!user || user.role === "disabled" || !comparePassword(password, user.passwordHash)) {
-    await audit({ username: username.slice(0, 40), action: "login_failed", ip: req.ip });
+    await audit({ username: username.slice(0, 40), action: ird ? "sulimha ird login failed" : "login_failed", ip: req.ip });
     res.status(401).json({ error: "Invalid credentials" });
     return;
   }
+  if (ird) {
+    const last = await irdExpiresOn(user.id);
+    if (irdExpired(last)) {
+      await audit({ username: user.username, action: "sulimha ird login refused", detail: `the login's last day was ${last}`, ip: req.ip });
+      res.status(401).json({ error: "This IRD login has expired." });
+      return;
+    }
+  }
   const token = signToken({ id: user.id, username: user.username, role: user.role, tokenVersion: user.tokenVersion });
-  await audit({ username: user.username, action: "login", detail: `role ${user.role}`, ip: req.ip });
+  await audit({ username: user.username, action: ird ? "sulimha ird login" : "login", detail: `role ${user.role}`, ip: req.ip });
   res.json({
     user: { id: user.id, username: user.username, role: user.role, createdAt: user.createdAt },
     token,
@@ -307,7 +324,9 @@ router.post("/auth/change-password", authRateLimiter, authenticate, async (req: 
 
 router.get("/auth/users", authenticate, requireAdmin, async (_req, res): Promise<void> => {
   const users = await db.select({ id: usersTable.id, username: usersTable.username, role: usersTable.role, createdAt: usersTable.createdAt }).from(usersTable);
-  res.json(users);
+  // Build 5 Part D: an IRD login's last day (read only when there is one, so the list never depends on migration 060)
+  const last = users.some(u => u.role === IRD_ROLE) ? new Map((await db.select().from(irdLoginsTable)).map(r => [r.userId, r.expiresOn])) : new Map();
+  res.json(users.map(u => (u.role === IRD_ROLE ? { ...u, expiresOn: last.get(u.id) ?? null } : u)));
 });
 
 router.post("/auth/users", authenticate, requireAdmin, async (req, res): Promise<void> => {
@@ -324,23 +343,56 @@ router.post("/auth/users", authenticate, requireAdmin, async (req, res): Promise
     res.status(400).json({ error: "Username already exists" });
     return;
   }
-  const [user] = await db.insert(usersTable).values({ username, passwordHash: hashPassword(password), role }).returning();
-  await audit({ username: (req as any).user?.username, action: "user_created", ref: user.username, detail: `role ${role}`, ip: req.ip });
-  res.status(201).json({ id: user.id, username: user.username, role: user.role, createdAt: user.createdAt });
+  if (role !== IRD_ROLE) {
+    const [user] = await db.insert(usersTable).values({ username, passwordHash: hashPassword(password), role }).returning();
+    await audit({ username: (req as any).user?.username, action: "user_created", ref: user.username, detail: `role ${role}`, ip: req.ip });
+    res.status(201).json({ id: user.id, username: user.username, role: user.role, createdAt: user.createdAt });
+    return;
+  }
+  const expiresOn = lastDay(req.body?.expiresOn);
+  if (expiresOn === false) { res.status(400).json({ error: LAST_DAY_ERROR }); return; }
+  const by = (req as any).user?.username ?? null;
+  const user = await db.transaction(async tx => {
+    const [u] = await tx.insert(usersTable).values({ username, passwordHash: hashPassword(password), role }).returning();
+    await tx.insert(irdLoginsTable).values({ userId: u.id, expiresOn, updatedBy: by });
+    return u;
+  });
+  await audit({ username: by, action: "user_created", ref: user.username, detail: `role ird, last day ${expiresOn ?? "none"}`, ip: req.ip });
+  res.status(201).json({ id: user.id, username: user.username, role: user.role, createdAt: user.createdAt, expiresOn });
 });
 
 router.patch("/auth/users/:id", authenticate, requireAdmin, async (req, res): Promise<void> => {
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const username = str(req.body?.username).trim(), role = str(req.body?.role);
-  if (!username && !role) { res.status(400).json({ error: "Nothing to change: send a username or a role." }); return; }
+  const expiryGiven = req.body?.expiresOn !== undefined; // Build 5 Part D: an IRD login's last day ("" or null = no end)
+  if (!username && !role && !expiryGiven) { res.status(400).json({ error: "Nothing to change: send a username or a role." }); return; }
   if (role && !ROLES.includes(role)) { res.status(400).json({ error: `Choose a role: ${ROLES.join(", ")}.` }); return; }
   const [before] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!before) { res.status(404).json({ error: "User not found" }); return; }
   if (before.role === "admin" && role && role !== "admin" && (await adminsBesides(id)) === 0) { res.status(400).json({ error: "This is the last admin: make someone else admin first." }); return; }
-  // a role change logs the person out (their next login carries the new role)
-  const [user] = await db.update(usersTable).set({ ...(username && { username }), ...(role && { role }), ...(role && role !== before.role ? { tokenVersion: before.tokenVersion + 1 } : {}) }).where(eq(usersTable.id, id)).returning();
-  await audit({ username: (req as any).user?.username, action: "user_changed", ref: before.username, detail: [username && username !== before.username ? `username to ${username}` : "", role && role !== before.role ? `role ${before.role} to ${role}` : ""].filter(Boolean).join("; ") || "no change", ip: req.ip });
-  res.json({ id: user.id, username: user.username, role: user.role, createdAt: user.createdAt });
+  const finalRole = role || before.role, irdTouched = finalRole === IRD_ROLE || before.role === IRD_ROLE;
+  if (!irdTouched) {
+    if (!username && !role) { res.status(400).json({ error: "Nothing to change: send a username or a role." }); return; }
+    // a role change logs the person out (their next login carries the new role)
+    const [user] = await db.update(usersTable).set({ ...(username && { username }), ...(role && { role }), ...(role && role !== before.role ? { tokenVersion: before.tokenVersion + 1 } : {}) }).where(eq(usersTable.id, id)).returning();
+    await audit({ username: (req as any).user?.username, action: "user_changed", ref: before.username, detail: [username && username !== before.username ? `username to ${username}` : "", role && role !== before.role ? `role ${before.role} to ${role}` : ""].filter(Boolean).join("; ") || "no change", ip: req.ip });
+    res.json({ id: user.id, username: user.username, role: user.role, createdAt: user.createdAt });
+    return;
+  }
+  // Build 5 Part D: a login becoming, staying or leaving "ird" keeps its ird_logins row in step, in one transaction
+  const expiresOn = expiryGiven ? lastDay(req.body.expiresOn) : finalRole === IRD_ROLE && before.role === IRD_ROLE ? await irdExpiresOn(id) : null;
+  if (expiresOn === false) { res.status(400).json({ error: LAST_DAY_ERROR }); return; }
+  const by = (req as any).user?.username ?? null, wasLast = before.role === IRD_ROLE ? await irdExpiresOn(id) : null;
+  const user = await db.transaction(async tx => {
+    const set = { ...(username && { username }), ...(role && { role }), ...(role && role !== before.role ? { tokenVersion: before.tokenVersion + 1 } : {}) };
+    const [u] = Object.keys(set).length ? await tx.update(usersTable).set(set).where(eq(usersTable.id, id)).returning() : [before];
+    if (finalRole === IRD_ROLE) await tx.insert(irdLoginsTable).values({ userId: id, expiresOn, updatedBy: by }).onConflictDoUpdate({ target: irdLoginsTable.userId, set: { expiresOn, updatedBy: by, updatedAt: new Date() } });
+    else await tx.delete(irdLoginsTable).where(eq(irdLoginsTable.userId, id));
+    return u;
+  });
+  await audit({ username: by, action: "user_changed", ref: before.username, detail: [username && username !== before.username ? `username to ${username}` : "", role && role !== before.role ? `role ${before.role} to ${role}` : "",
+    finalRole === IRD_ROLE && (expiresOn ?? null) !== (wasLast ?? null) ? `last day ${wasLast ?? "none"} to ${expiresOn ?? "none"}` : ""].filter(Boolean).join("; ") || "no change", ip: req.ip });
+  res.json({ id: user.id, username: user.username, role: user.role, createdAt: user.createdAt, ...(finalRole === IRD_ROLE ? { expiresOn } : {}) });
 });
 
 router.delete("/auth/users/:id", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -357,6 +409,7 @@ router.delete("/auth/users/:id", authenticate, requireAdmin, async (req: AuthReq
     res.json({ success: true, disabled: true, message: "This login has attendance history, so it is disabled (kept) instead of deleted." });
     return;
   }
+  if (u.role === IRD_ROLE) await db.delete(irdLoginsTable).where(eq(irdLoginsTable.userId, id)); // Build 5 Part D
   await db.delete(usersTable).where(eq(usersTable.id, id));
   await audit({ username: req.user?.username, action: "user_deleted", ref: u.username, detail: `role ${u.role}`, ip: req.ip });
   res.sendStatus(204);

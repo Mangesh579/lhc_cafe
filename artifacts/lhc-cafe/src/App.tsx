@@ -113,6 +113,10 @@ function Router() {
   // Step 10 H1: the Hotel page replaced Room Stays; a stay's folio stays at /stays/:id. The housekeeping role (not used yet)
   // sees the Housekeeping tab only.
   const r = user?.role as string | undefined;
+  // Build 5 Part D: an IRD officer's read-only login: the Hotel page's Registers, the Data export and Help, nothing else
+  if (r === "ird") {
+    return <AppLayout><Switch><Route path="/hotel" component={Hotel} /><Route path="/data-export" component={DataExport} /><Route path="/help" component={Help} /><Route><Redirect to="/hotel?tab=registers" /></Route></Switch></AppLayout>;
+  }
   if (r === "reception" || r === "housekeeping") {
     return <AppLayout><Switch>{r === "reception" && <Route path="/stays/:id" component={StayFolio} />}<Route path="/hotel" component={Hotel} /><Route path="/help" component={Help} /><Route><Redirect to="/hotel" /></Route></Switch></AppLayout>;
   }

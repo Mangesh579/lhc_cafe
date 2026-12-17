@@ -126,7 +126,7 @@ export default function Hotel() {
         {tab === "accounts" && <SulimhaAccounts role={role} />}
         {tab === "receivables" && <HotelReceivables key={bump} role={role} />}
         {tab === "commissions" && <HotelCommissions key={bump} role={role} />}
-        {tab === "registers" && <HotelRegisters />}
+        {tab === "registers" && <HotelRegisters ird={role === "ird"} />}
         {tab === "settings" && <SettingsTab />}
         {tab === "fx" && <FxTab canEdit={can("usd_rate", "edit")} />}
       </div>

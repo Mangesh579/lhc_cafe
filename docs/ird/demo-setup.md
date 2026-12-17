@@ -253,6 +253,36 @@ curl -s localhost:3000/api/healthz              # "demo":false
 
 The demo gets them from `reset.sh` (it runs every migration). The app's own role (`db/roles/app_role.sql`) is a separate step, demo first: [db-role.md](db-role.md). Once the demo runs on it, `reset.sh` needs `DEMO_OWNER_URL` in the shell (db-role.md section 3).
 
+**Build 5** brings migrations 059 (row history on the three shared ledger tables) and 060 (the table `ird_logins`, the IRD officer's last day). Production runs them after 056 to 058, after the same backup, **before** `deploy.sh` (the new sign-in reads `ird_logins` for an IRD user):
+
+```bash
+cd /mnt/e/lhc_cafe
+git status
+git branch --show-current                      # must say: main
+sudo -u postgres pg_dump -Fc cafenexus > /root/cafenexus_before_059_$(date +%Y%m%d_%H%M).dump
+ls -lh /root/cafenexus_before_059_*.dump        # not 0 bytes
+git pull
+sudo -u postgres psql cafenexus -v ON_ERROR_STOP=1 < db/migrations/059_ledger_history.sql
+sudo -u postgres psql cafenexus -v ON_ERROR_STOP=1 < db/migrations/060_ird_login.sql
+sudo -u postgres psql cafenexus -XAtc "SELECT count(DISTINCT tgrelid) FROM pg_trigger WHERE tgfoid = 'row_history_write'::regproc"   # 22
+sudo -u postgres psql cafenexus -XAtc "SELECT count(*) FROM pg_trigger WHERE tgfoid = 'no_truncate'::regproc"         # 25
+sudo -u postgres psql cafenexus -XAtc "SELECT count(*) FROM pg_trigger WHERE tgrelid IN ('accounts'::regclass, 'opening_balance_lines'::regclass, 'ledger_settings'::regclass) AND (tgname LIKE '%_row_history' OR tgname LIKE '%_no_truncate')"   # 6
+sudo -u postgres psql cafenexus -XAtc "SELECT to_regclass('ird_logins') IS NOT NULL, (SELECT count(*) FROM ird_logins)"   # t|0
+./deploy.sh
+curl -s localhost:3000/api/healthz              # "demo":false
+```
+
+If the API already runs on `sulimhadesk_app`, run `SELECT sulimhadesk_app_grants();` after 060 (db-role.md), so the app may read and write `ird_logins`.
+
+For the demo, `reset.sh` runs 059 and 060 and the seed now also makes the login `ird_officer` (role IRD officer, no last day). Its password comes from `DEMO_IRD_PASSWORD` in the shell (at least 8 characters); without it the seed sets a random one and says so, and the admin sets a new one on the Users screen:
+
+```bash
+cd /mnt/e/lhc_cafe
+read -rs -p "Demo admin password: " DEMO_ADMIN_PASSWORD; echo; export DEMO_ADMIN_PASSWORD
+read -rs -p "Demo IRD officer password (Enter for a random one): " DEMO_IRD_PASSWORD; echo; export DEMO_IRD_PASSWORD
+DEMO_ENV=/mnt/e/sulimhadesk_demo/.env bash scripts/demo/reset.sh
+```
+
 ## Never shared between the demo and production
 
 | | Production | Demo |

@@ -16,6 +16,8 @@ const apiRequire = createRequire(join(ROOT, "artifacts", "api-server", "package.
 const pg = apiRequire("pg"), bcrypt = apiRequire("bcryptjs");
 const API = process.env.DEMO_API ?? "http://localhost:3100/api";
 const PASSWORD = process.env.DEMO_ADMIN_PASSWORD ?? "";
+// Build 5 Part D: the demo IRD officer's password, given like DEMO_ADMIN_PASSWORD (never stored here); without it a random one
+const IRD_PASSWORD = process.env.DEMO_IRD_PASSWORD ?? "";
 const ROOMS = ["103", "104", "105", "106", "201", "202", "203", "301", "302", "303", "401", "402"];
 const RATE: Record<string, number> = { "Heritage Twin": 5650, "Heritage Queen Deluxe": 6780, "Heritage Family Room": 7910, "Heritage Deluxe Room (king)": 7345, "Durbar Suite": 10170, "Legendary Suite": 13560 };
 const say = (...a: unknown[]) => console.log(...a);
@@ -36,6 +38,7 @@ const login = async (username: string, password: string) => (await must(`login $
 
 async function main() {
   if (PASSWORD.length < 8) throw new Error("Set DEMO_ADMIN_PASSWORD (at least 8 characters).");
+  if (IRD_PASSWORD && IRD_PASSWORD.length < 8) throw new Error("DEMO_IRD_PASSWORD needs at least 8 characters (or leave it unset).");
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
   const [{ name }] = (await pool.query("SELECT current_database() AS name")).rows;
   if (name !== "sulimhadesk_demo") throw new Error(`REFUSED: DATABASE_URL is "${name}", not sulimhadesk_demo.`);
@@ -54,6 +57,9 @@ async function main() {
     await must(`user ${username}`, call(admin, "POST", "/auth/users", { username, password: users[role], role }));
   }
   const rec = await login("demo_reception", users.reception), acct = await login("demo_accountant", users.accountant);
+  // Build 5 Part D: the read-only IRD officer login, so officers can be shown their view (no last day in the demo)
+  await must("user ird_officer", call(admin, "POST", "/auth/users", { username: "ird_officer", password: IRD_PASSWORD || pw(), role: "ird" }));
+  say(IRD_PASSWORD ? "ird_officer: sign in with DEMO_IRD_PASSWORD" : "ird_officer: made with a random password (the admin resets it on Users to show the IRD view)");
 
   // 2. the 12 rooms: café tables through the app, named, then made rooms by migrations 012 and 032 as in production
   for (const n of ROOMS) await must(`table ${n}`, call(admin, "POST", "/tables", { tableNumber: Number(n) }));

@@ -28,6 +28,7 @@ Cafe management system for LHC Cafe & Barista School (Sulimha Durbar, Patan, Nep
 - Costs and profit are visible to admin and accountant only (hideCosts middleware strips cost fields).
 - Secrets only in .env, never in code.
 - After every change: typecheck and build both artifacts, and run `pnpm test` (vitest, artifacts/api-server/src/__tests__, no database needed).
+- After a change to API routes, access rules or a migration, also run `pnpm test:pg` against a local PostgreSQL 18 (TEST_PG_URL; never the server). docs/ird/real-postgres-tests.md.
 - Tax rates, thresholds and limits are configurable settings or tables, never hard-coded.
 
 ## Payments and cash rules
@@ -318,6 +319,7 @@ Step 5 decisions (owner, 2026-11-28, docs/specs/step5-vat-tds.md section 11; VAT
   - when VAT is on, a bill up to Rs 10,000 (a setting, UNVERIFIED until the accountant confirms) with no buyer named is an abbreviated tax invoice; a named buyer or a larger bill gets a full tax invoice; frozen at payment;
   - every reprint is numbered per bill and prints "COPY OF ORIGINAL - n"; the reprint log and the audit log are insert-only (database triggers);
   - Reports has a Sales register, a Purchase register and an Audit trail for any range of days.
+  - IRD officer login (Build 5, owner's brief 2026-12-17; migration 060): role `ird`, made by the admin on the Users screen with an optional last day (sign-in refused after it, Nepal day). Read only: Hotel > Books > Registers (Sales register, Master bill, Corrected and cancelled, Sulimha's audit trail), their downloads, Data export and Help; guest ID numbers hidden. Outside the access grid (lib/ird.ts IRD_ROUTES is the whole list). Every sign-in, refusal and export is in audit_log. No print or reprint (a print writes the print log).
 - **Owner live view (step 8, owner 2026-11-29, docs/specs/step8-owner-live-view.md, approved as recommended):**
   - the Owner page is the admin's start page and refreshes every 60 s;
   - one API summary per role:

@@ -27,14 +27,14 @@ export const PAGE_GATE: Record<string, Gate> = {
   "/payroll": { roles: ["admin", "accountant"] },
   "/chart-of-accounts": { areas: ["accounts"] },
   "/reports": { areas: ["reports"] },
-  "/hotel": { areas: ["hotel_rooms", "hotel_desk", "housekeeping", "hotel_money", "hotel_platform", "hotel_books", "usd_rate", "sulimha_registers", "hotel_setup"] },
+  "/hotel": { areas: ["hotel_rooms", "hotel_desk", "housekeeping", "hotel_money", "hotel_platform", "hotel_books", "usd_rate", "sulimha_registers", "hotel_setup"], orRoles: ["ird"] },
   "/stays": { areas: ["hotel_rooms", "hotel_desk", "pos"] },
   "/settlements": { areas: ["settlements"] },
   "/suppliers": { areas: ["suppliers", "purchases"] },
   // the head chef and head barista enter a bill for approval (migration 043; the server keeps them to their department)
   "/purchases/new": { areas: ["purchases"], level: "edit", orRoles: ["head_chef", "head_barista"] },
   "/staff": { areas: ["staff", "shifts"] },
-  "/data-export": { roles: ["admin", "accountant"] }, // Build 3 Part D (fixed in the API too)
+  "/data-export": { roles: ["admin", "accountant", "ird"] }, // Build 3 Part D (fixed in the API too); Build 5 Part D: the IRD officer's read-only login
   "/settings": { roles: ["admin", "accountant", "supervisor", "staff", "head_chef", "head_barista"] },
 };
 

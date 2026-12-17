@@ -23,11 +23,12 @@ function UserDialog({ user, open, onClose, onSaved }: { user?: any; open: boolea
   const [username, setUsername] = useState(user?.username ?? "");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState(user?.role ?? "staff");
+  const [expiresOn, setExpiresOn] = useState<string>(user?.expiresOn ?? ""); // Build 5 Part D: an IRD login's last day
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
-    if (open) { setUsername(user?.username ?? ""); setPassword(""); setRole(user?.role ?? "staff"); }
+    if (open) { setUsername(user?.username ?? ""); setPassword(""); setRole(user?.role ?? "staff"); setExpiresOn(user?.expiresOn ?? ""); }
   }, [open, user]);
 
   const handleSave = async () => {
@@ -36,9 +37,9 @@ function UserDialog({ user, open, onClose, onSaved }: { user?: any; open: boolea
     setLoading(true);
     try {
       if (user) {
-        await APIJSON(`/auth/users/${user.id}`, "PATCH", { username, role });
+        await APIJSON(`/auth/users/${user.id}`, "PATCH", { username, role, ...(role === "ird" ? { expiresOn } : {}) });
       } else {
-        await APIJSON(`/auth/users`, "POST", { username, password, role });
+        await APIJSON(`/auth/users`, "POST", { username, password, role, ...(role === "ird" ? { expiresOn } : {}) });
       }
       toast({ title: user ? "User updated" : "User created" }); onSaved(); onClose();
     } catch (err: any) { toast({ title: "Error", description: err?.error ?? "Failed to save", variant: "destructive" }); }
@@ -65,9 +66,15 @@ function UserDialog({ user, open, onClose, onSaved }: { user?: any; open: boolea
                 <SelectItem value="housekeeping">Housekeeping (Hotel cleaning screen only)</SelectItem>
                 <SelectItem value="supervisor">Supervisor</SelectItem>
                 <SelectItem value="admin">Admin</SelectItem>
+                <SelectItem value="ird">IRD officer (read only: Sulimha's registers and Data export)</SelectItem>
               </SelectContent>
             </Select>
           </div>
+          {role === "ird" && <div className="space-y-1">
+            <Label htmlFor="ird-last-day">Last day (optional)</Label>
+            <Input id="ird-last-day" type="date" value={expiresOn} onChange={e => setExpiresOn(e.target.value)} />
+            <p className="text-xs text-muted-foreground text-pretty">After this day (Nepal time) the sign-in is refused. Leave it empty for no end. The officer sees only Sulimha's registers, its audit trail, the Data export and Help, and cannot change anything.</p>
+          </div>}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
@@ -175,8 +182,10 @@ export default function Users() {
                   <td className="px-5 py-3">
                     <Badge variant={user.role === "admin" ? "default" : user.role === "supervisor" ? "outline" : "secondary"} className="gap-1">
                       {user.role === "admin" ? <UserCheck className="w-3 h-3" /> : <UserX className="w-3 h-3" />}
-                      {user.role}
+                      {user.role === "ird" ? "IRD officer" : user.role}
                     </Badge>
+                    {user.role === "ird" && <span className={`block mt-1 text-xs tabular-nums ${user.expiresOn && user.expiresOn < new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10) ? "text-red-700" : "text-muted-foreground"}`}>
+                      {user.expiresOn ? `${user.expiresOn < new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10) ? "Expired" : "Last day"} ${user.expiresOn}` : "No last day"}</span>}
                   </td>
                   <td className="px-5 py-3 text-muted-foreground">{user.createdAt ? format(nepalWall(user.createdAt), 'MMM d, yyyy') : "—"}</td>
                   <td className="px-5 py-3 text-right">

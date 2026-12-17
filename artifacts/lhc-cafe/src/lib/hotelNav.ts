@@ -22,7 +22,8 @@ export function hotelNav(role: string, can: Can) {
     guests: [...(can("hotel_desk") ? ["inhouse"] : []), ...(can("hotel_rooms") ? ["past"] : []), ...(can("hotel_desk") ? ["all"] : [])],
   };
   const hk = ["admin", "supervisor", "reception", "housekeeping"].includes(role); // pressing Start, Done and Ready (a fixed rule)
-  const allowed = (t: TabKey): boolean => role === "housekeeping" ? t === "housekeeping" : ({
+  // Build 5 Part D: an IRD officer's read-only login sees the Registers tab only (the API allows nothing else of the hotel)
+  const allowed = (t: TabKey): boolean => role === "housekeeping" ? t === "housekeeping" : role === "ird" ? t === "registers" : ({
     today: can("hotel_desk"), rooms: can("hotel_rooms"), bookings: !!views.bookings?.length, housekeeping: hk && can("housekeeping"), guests: !!views.guests?.length,
     desk: can("hotel_money"), receivables: can("hotel_platform"), commissions: can("hotel_platform"), accounts: can("hotel_books"), registers: can("sulimha_registers"),
     settings: can("hotel_setup", "edit"), fx: can("usd_rate"),

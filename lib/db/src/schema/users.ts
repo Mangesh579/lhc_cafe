@@ -1,4 +1,4 @@
-import { pgTable, text, serial, timestamp, integer } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, date } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -9,6 +9,15 @@ export const usersTable = pgTable("users", {
   role: text("role").notNull().default("staff"),
   tokenVersion: integer("token_version").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Build 5 / B5 Part D (migration 060): an IRD officer's login (role "ird") and its optional last day (a Nepal day). Kept apart from
+// users so the café's logins never depend on this table.
+export const irdLoginsTable = pgTable("ird_logins", {
+  userId: integer("user_id").primaryKey().references(() => usersTable.id),
+  expiresOn: date("expires_on"),
+  updatedBy: text("updated_by"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const insertUserSchema = createInsertSchema(usersTable).omit({ id: true, createdAt: true });

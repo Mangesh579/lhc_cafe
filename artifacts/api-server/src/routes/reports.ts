@@ -1,6 +1,8 @@
 // Step 4a: the books from the ledger (docs/specs/step4-reports.md). GET only; admin and accountant only. Every report
 // carries its period (in BS and AD) and the "Posted up to" line with the unposted-days warning.
 import { exportArea, can as canAccess, AREA } from "../lib/access";
+import { IRD_ROLE, irdExport } from "../lib/ird";
+import { audit } from "../lib/audit";
 import { Router } from "express";
 import type { Response, NextFunction } from "express";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
@@ -130,16 +132,18 @@ const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.s
 router.get("/reports/export/:report", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   // page access: each export needs View on its own report's area (Reports, Sulimha registers or the school's fee reports)
   const area = exportArea(String(req.params.report));
-  if (!(await canAccess(req.user?.role ?? "", area, "view"))) { res.status(403).json({ error: `Your role cannot open ${AREA.get(area)?.label ?? "this report"}. Ask the admin.` }); return; }
+  const ird = req.user?.role === IRD_ROLE; // Build 5 Part D: an IRD login downloads only lib/ird.ts's reports
+  if (ird ? !irdExport(String(req.params.report)) : !(await canAccess(req.user?.role ?? "", area, "view"))) { res.status(403).json({ error: `Your role cannot open ${AREA.get(area)?.label ?? "this report"}. Ask the admin.` }); return; }
   const format = String(req.query.format ?? "");
   if (format !== "xlsx" && format !== "pdf") { res.status(400).json({ error: "Choose the format: xlsx or pdf." }); return; }
   const make = EXPORTS[String(req.params.report)];
   if (!make) { res.status(404).json({ error: "No such report." }); return; }
   let doc;
-  try { doc = await make(req.query as Record<string, any>); }
+  try { doc = await make(ird ? { ...(req.query as Record<string, any>), hideGuestIds: "1" } : req.query as Record<string, any>); }
   catch (e) { if (e instanceof ExportError) { res.status(e.status).json({ error: e.message }); return; } throw e; }
   if (format === "pdf" && doc.pdfRows > PDF_LIMIT) { res.status(400).json({ error: PDF_TOO_BIG, count: doc.pdfRows, limit: PDF_LIMIT }); return; }
   const by = { user: req.user?.username ?? "user", at: new Date() };
+  if (ird) await audit({ username: by.user, action: "sulimha ird report exported", ref: String(req.params.report), detail: `${format}, ${new URLSearchParams(req.query as Record<string, string>).toString().slice(0, 200)}`, ip: req.ip ?? null });
   res.setHeader("Content-Disposition", `attachment; filename="${fileName(doc.fileReport, doc.filePeriod, format)}"`);
   res.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
   res.setHeader("Cache-Control", "no-store");

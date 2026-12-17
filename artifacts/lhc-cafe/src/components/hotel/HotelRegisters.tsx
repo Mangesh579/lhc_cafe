@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { apiJson } from "@/lib/expenseApi";
 import { amt, DownloadButtons } from "@/components/reports/common";
 import { dayCount } from "@/lib/bsDate";
+import { AuditTrail } from "@/components/hotel/SulimhaAccounts";
 
 const th = "px-3 py-1.5 text-left", thr = "px-3 py-1.5 text-right", td = "px-3 py-1.5", tdr = "px-3 py-1.5 text-right tabular-nums";
 const today = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
@@ -23,21 +24,25 @@ function useLoad(path: string | null) {
   return { r: got && got.path === path ? got.data : null, err: err && err.path === path ? err.text : "" };
 }
 
-export function HotelRegisters() {
-  const [view, setView] = useState<"sales" | "master-bill" | "corrections" | "payments" | "deposits" | "receivables" | "commissions">("sales");
+// Build 5 Part D: an IRD officer's read-only login (ird) sees the Sales register, the Master bill, Corrected and cancelled and
+// Sulimha's audit trail (the same one as Hotel > Accounts), with their downloads; nothing else
+export function HotelRegisters({ ird = false }: { ird?: boolean }) {
+  const [view, setView] = useState<"sales" | "master-bill" | "corrections" | "payments" | "deposits" | "receivables" | "commissions" | "audit">("sales");
   const [fy, setFy] = useState("");
   const [from, setFrom] = useState(today().slice(0, 8) + "01");
   const [to, setTo] = useState(today());
   const q = from && to && from <= to ? `from=${from}&to=${to}${view === "master-bill" && fy ? `&fy=${encodeURIComponent(fy)}` : ""}` : null;
   const api = view === "sales" ? "hotel-sales-register" : view === "payments" ? "hotel-payments" : `hotel-${view}`;
   const asAt = view === "deposits" || view === "receivables" || view === "commissions"; // as at today, no dates
-  const { r, err } = useLoad(asAt ? `/reports/${api}` : q ? `/reports/${api}?${q}` : null);
+  const { r, err } = useLoad(view === "audit" ? null : asAt ? `/reports/${api}` : q ? `/reports/${api}?${q}` : null);
   const exportPath = asAt ? `/reports/export/${api}` : q ? `/reports/export/${api}?${q}` : null;
   const tabs: [typeof view, string][] = [["sales", "Sales register"], ["master-bill", "Master bill (IRD)"], ["corrections", "Corrected and cancelled"], ["payments", "Payments by mode"], ["deposits", "Deposits held"], ["receivables", "Platform receivables"], ["commissions", "Commission register"]];
+  if (ird) tabs.splice(0, tabs.length, ["sales", "Sales register"], ["master-bill", "Master bill (IRD)"], ["corrections", "Corrected and cancelled"], ["audit", "Audit trail"]);
   return (
     <div className="space-y-3 mt-3">
       <div className="flex flex-wrap gap-1.5" role="tablist">{tabs.map(([v, l]) => <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}
         className={`rounded-md border px-3 py-1.5 text-sm ${view === v ? "bg-primary text-primary-foreground border-primary" : "bg-background"}`}>{l}</button>)}</div>
+      {view === "audit" ? <AuditTrail /> : <>
       <div className="flex flex-wrap items-end justify-between gap-3">
         {!asAt ? <div className="flex flex-wrap items-end gap-3">
           <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">From (AD)</span><Input type="date" className="h-9 w-40" value={from} max={to} onChange={e => setFrom(e.target.value)} /></label>
@@ -112,6 +117,7 @@ export function HotelRegisters() {
             <tr className="font-semibold border-t-2"><td className={td} colSpan={6}>Open</td><td className={tdr}>{amt(r.totals.open)}</td><td /></tr>
             <tr className="font-semibold"><td className={td} colSpan={6}>Paid or deducted</td><td className={tdr}>{amt(r.totals.paid)}</td><td /></tr>
           </tbody></table></CardContent></Card>}
+      </>}
       <p className="text-xs text-muted-foreground">Sulimha Durbar's own documents and money (its PAN), kept apart from LHC's registers. Nothing here is posted to a ledger yet: Sulimha's books start with H2b.</p>
     </div>
   );

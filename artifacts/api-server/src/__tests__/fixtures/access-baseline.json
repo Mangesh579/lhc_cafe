@@ -6,7 +6,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "DELETE /auth/users/:id": [
   "accountant",
@@ -15,7 +16,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "DELETE /costing/profiles/:id": [
   "supervisor",
@@ -23,7 +25,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "DELETE /costing/resources/:id": [
   "supervisor",
@@ -31,7 +34,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "DELETE /equipment/:id": [
   "accountant",
@@ -40,7 +44,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "DELETE /expenses/attachments/:aid": [
   "supervisor",
@@ -48,7 +53,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "DELETE /gl/opening/lines/:id": [
   "supervisor",
@@ -56,7 +62,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "DELETE /hotel/books/accounts/:code": [
   "supervisor",
@@ -64,7 +71,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "DELETE /hotel/books/opening/lines/:id": [
   "supervisor",
@@ -72,7 +80,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "DELETE /hotel/channel-room-map/:id": [
   "accountant",
@@ -81,7 +90,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "DELETE /hotel/rates/:id": [
   "accountant",
@@ -90,7 +100,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "DELETE /ingredient-suppliers/:id": [
   "supervisor",
@@ -98,7 +109,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "DELETE /inventory/:id": [
   "accountant",
@@ -107,7 +119,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "DELETE /loyalty/customers/:id": [
   "accountant",
@@ -115,7 +128,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "DELETE /menu-categories/:id": [
   "accountant",
@@ -123,7 +137,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "DELETE /menu-items/:id": [
   "accountant",
@@ -131,7 +146,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "DELETE /menu-items/:id/recipes/:ingredientId": [
   "accountant",
@@ -139,12 +155,14 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "DELETE /staff/comments/:id": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "DELETE /tables/:id": [
   "accountant",
@@ -152,7 +170,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "DELETE /waste/:id": [
   "accountant",
@@ -161,11 +180,13 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /accounts": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /accounts/conversion-preview": [
   "supervisor",
@@ -173,7 +194,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /accounts/conversion/customers/:id/preview": [
   "accountant",
@@ -182,7 +204,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /accounts/conversions": [
   "supervisor",
@@ -190,12 +213,14 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /accounts/customers": [
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /alerts/daily-summary": [
   "admin",
@@ -205,7 +230,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /alerts/low-stock-check": [
   "admin",
@@ -215,7 +241,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /auth/access": [
   "accountant",
@@ -224,7 +251,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /auth/bundles/:id/versions": [
   "accountant",
@@ -233,7 +261,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /auth/me": [],
  "GET /auth/users": [
@@ -243,7 +272,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /backups/status": [
   "supervisor",
@@ -251,7 +281,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /bill-print-logs": [
   "accountant",
@@ -260,19 +291,22 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /cash/day": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /cash/history": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /costing/break-even": [
   "supervisor",
@@ -280,7 +314,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /costing/config": [
   "supervisor",
@@ -288,7 +323,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /costing/menu-summary": [
   "supervisor",
@@ -296,7 +332,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /costing/month-summary": [
   "supervisor",
@@ -304,7 +341,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /costing/pnl": [
   "supervisor",
@@ -312,7 +350,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /costing/pnl-year": [
   "supervisor",
@@ -320,7 +359,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /costing/rates": [
   "supervisor",
@@ -328,29 +368,35 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /credit-notes": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /dashboard/activity": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /dashboard/sales-by-day": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /dashboard/stats": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /dashboard/top-items": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /data-export/:set": [
   "supervisor",
@@ -374,7 +420,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /debit-notes/:id": [
   "supervisor",
@@ -382,35 +429,42 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /equipment": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /equipment/logs": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /events/claims": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /events/claims/:id/proof": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /events/guests": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /events/rewards": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /expenses": [
   "supervisor",
@@ -418,7 +472,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /expenses/:id/attachments": [
   "supervisor",
@@ -426,7 +481,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /expenses/:id/history": [
   "supervisor",
@@ -434,7 +490,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /expenses/attachments/:aid/file": [
   "supervisor",
@@ -442,7 +499,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /expenses/summary": [
   "supervisor",
@@ -450,7 +508,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /gl/accounts": [
   "supervisor",
@@ -458,7 +517,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /gl/accounts/:code/ledger": [
   "supervisor",
@@ -466,7 +526,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /gl/day-reopens": [
   "supervisor",
@@ -474,7 +535,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /gl/days": [
   "supervisor",
@@ -482,7 +544,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /gl/days/:day": [
   "supervisor",
@@ -490,7 +553,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /gl/expense-map": [
   "supervisor",
@@ -498,7 +562,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /gl/journals": [
   "supervisor",
@@ -506,7 +571,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /gl/journals/:id": [
   "supervisor",
@@ -514,7 +580,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /gl/menu-categories": [
   "supervisor",
@@ -522,7 +589,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /gl/months": [
   "supervisor",
@@ -530,7 +598,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /gl/months/:y/:m": [
   "supervisor",
@@ -538,7 +607,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /gl/opening": [
   "supervisor",
@@ -546,7 +616,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /gl/preview/:day": [
   "supervisor",
@@ -554,7 +625,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /gl/settings": [
   "supervisor",
@@ -562,7 +634,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /gl/tax-rates": [
   "supervisor",
@@ -570,12 +643,14 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /gl/tds-types": [
   "staff",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /gl/trial-balance": [
   "supervisor",
@@ -583,18 +658,21 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /gl/vat-status": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /healthz": [],
  "GET /hotel/availability": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/books/accounts": [
   "supervisor",
@@ -602,7 +680,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/books/audit-trail": [
   "supervisor",
@@ -618,7 +697,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/books/days": [
   "supervisor",
@@ -626,7 +706,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/books/days/:day": [
   "supervisor",
@@ -634,7 +715,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/books/opening": [
   "supervisor",
@@ -642,7 +724,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/books/profit-loss": [
   "supervisor",
@@ -650,7 +733,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/books/settings": [
   "supervisor",
@@ -658,7 +742,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/books/trial-balance": [
   "supervisor",
@@ -666,25 +751,29 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/calendar": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/cash-counts": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/charge-items": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/charge-items-plus-vat": [
   "accountant",
@@ -693,54 +782,63 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/commissions": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/counter-sales": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/counter-sales/:id": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/device-settlements": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/fx": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/housekeeping": [
   "staff",
   "head_chef",
-  "head_barista"
+  "head_barista",
+  "ird"
  ],
  "GET /hotel/ical": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/ical/feeds/:id/events": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/import": [
   "accountant",
@@ -749,7 +847,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/import/:id": [
   "accountant",
@@ -758,192 +857,232 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/invoices/:id": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/payment-states": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/platform-receivables": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/platform-settlements": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/requests/open": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/reservations": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/reservations/:id": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/reservations/:id/folio": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/reservations/:id/requests": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /hotel/setup": [
   "staff",
   "head_chef",
-  "head_barista"
+  "head_barista",
+  "ird"
  ],
  "GET /hotel/today": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /ingredient-suppliers": [
   "staff",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /ingredient-suppliers/unmapped": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /inventory": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /inventory/components": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /inventory/count-status": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /inventory/counts": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /inventory/export-data": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /inventory/logs": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /inventory/requests": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /inventory/stock-log": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /inventory/stock-log/export": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /inventory/summary": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /inventory/unlinked": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /inventory/usage-map": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /inventory/usage-report": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /ledger/collections": [
   "staff",
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /ledger/mode": [
   "staff",
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /loyalty/customers": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /loyalty/customers/:id/orders": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /loyalty/customers/:id/point-logs": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /loyalty/point-logs": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /loyalty/redemption-logs": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /loyalty/rewards": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /menu-categories": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /menu-changelog": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /menu-gaps/no-ingredients": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /menu-items": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /menu-items/:id": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /menu-items/:id/costing": [
   "accountant",
@@ -952,11 +1091,13 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /menu-items/:id/recipes": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /order-corrections": [
   "accountant",
@@ -965,33 +1106,40 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /orders": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /orders-signal": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /orders/:id": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /orders/:id/corrections": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /orders/:id/vat-preview": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /owner/summary": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /payables/aging": [
   "supervisor",
@@ -999,7 +1147,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /payables/settings": [
   "supervisor",
@@ -1007,7 +1156,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /payroll/advances": [
   "supervisor",
@@ -1015,7 +1165,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /payroll/employees": [
   "supervisor",
@@ -1023,7 +1174,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /payroll/employees/:id": [
   "supervisor",
@@ -1031,7 +1183,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /payroll/payments": [
   "supervisor",
@@ -1039,7 +1192,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /payroll/register": [
   "supervisor",
@@ -1047,7 +1201,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /payroll/reports/salary-tds": [
   "supervisor",
@@ -1055,7 +1210,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /payroll/reports/ssf": [
   "supervisor",
@@ -1063,7 +1219,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /payroll/rules": [
   "supervisor",
@@ -1071,7 +1228,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /payroll/runs": [
   "supervisor",
@@ -1079,7 +1237,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /price-history": [
   "supervisor",
@@ -1087,7 +1246,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /profit/daily": [
   "accountant",
@@ -1096,7 +1256,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /profit/net-daily": [
   "supervisor",
@@ -1104,7 +1265,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /purchase-bills": [
   "supervisor",
@@ -1112,7 +1274,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /purchase-bills/:id": [
   "supervisor",
@@ -1120,7 +1283,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /purchase-bills/:id/returnable": [
   "supervisor",
@@ -1128,75 +1292,88 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /purchase-bills/check": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /purchase-bills/requests": [
   "staff",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /receipts": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /receipts/:id": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /receivables/customers": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /receivables/customers/:id": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /receivables/customers/:id/summary": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /receivables/invoices/:orderId": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /receivables/open-invoices": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /receivables/overdue": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /receivables/settings": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/advance-course-fees": [
   "supervisor",
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/audit-trail": [
   "supervisor",
@@ -1204,7 +1381,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/balance-sheet": [
   "supervisor",
@@ -1212,14 +1390,16 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/batch-fees": [
   "supervisor",
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/book/:code": [
   "supervisor",
@@ -1227,7 +1407,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/compare": [
   "supervisor",
@@ -1235,7 +1416,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/consumption/:day": [
   "supervisor",
@@ -1243,7 +1425,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/customers": [
   "supervisor",
@@ -1251,7 +1434,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/customers/:id/statement": [
   "supervisor",
@@ -1259,7 +1443,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/day-book": [
   "supervisor",
@@ -1267,7 +1452,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/entries/:id": [
   "supervisor",
@@ -1275,7 +1461,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/export/:report": [
   "supervisor",
@@ -1283,23 +1470,35 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/fees-collected": [
   "supervisor",
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/fees-due": [
   "supervisor",
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/hotel-commissions": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "GET /reports/hotel-corrections": [
   "supervisor",
   "staff",
   "head_chef",
@@ -1313,6 +1512,15 @@
   "head_chef",
   "head_barista",
   "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "GET /reports/hotel-master-bill": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
   "housekeeping"
  ],
  "GET /reports/hotel-payments": [
@@ -1321,7 +1529,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/hotel-receivables": [
   "supervisor",
@@ -1329,7 +1538,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/hotel-sales-register": [
   "supervisor",
@@ -1345,7 +1555,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/meta": [
   "supervisor",
@@ -1353,7 +1564,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/parties": [
   "supervisor",
@@ -1361,7 +1573,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/profit-loss": [
   "supervisor",
@@ -1369,7 +1582,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/purchase-register": [
   "supervisor",
@@ -1377,7 +1591,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/sales-register": [
   "supervisor",
@@ -1385,7 +1600,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/source/:type/:id": [
   "supervisor",
@@ -1393,7 +1609,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/suppliers": [
   "supervisor",
@@ -1401,7 +1618,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/suppliers/:id/statement": [
   "supervisor",
@@ -1409,7 +1627,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/tax-invoices": [
   "supervisor",
@@ -1417,7 +1636,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/tds-payable": [
   "supervisor",
@@ -1425,7 +1645,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/tds-receivable": [
   "supervisor",
@@ -1433,7 +1654,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/trial-balance": [
   "supervisor",
@@ -1441,7 +1663,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /reports/vat-return": [
   "supervisor",
@@ -1449,37 +1672,43 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /school/batches": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /school/courses": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /school/credit-notes": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /school/enrolments": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /school/enrolments/:id": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /school/enrolments/:id/withdrawal": [
   "supervisor",
@@ -1487,7 +1716,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /school/refundable": [
   "supervisor",
@@ -1495,27 +1725,31 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /school/refunds": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /settlements": [
   "staff",
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /settlements/preview": [
   "staff",
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /speed/ping": [],
  "GET /speed/server": [
@@ -1525,12 +1759,14 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /staff/comments": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /staff/members": [
   "accountant",
@@ -1538,38 +1774,46 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /staff/punches": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /staff/shifts": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /stays": [
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /stays/:id": [
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /stays/:id/history": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /stays/guests": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /stays/rooms": [
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /supplier-payments": [
   "supervisor",
@@ -1577,7 +1821,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /supplier-payments/:id": [
   "supervisor",
@@ -1585,11 +1830,13 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /suppliers": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /suppliers/:id/ledger": [
   "supervisor",
@@ -1597,7 +1844,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /system/health": [
   "accountant",
@@ -1606,7 +1854,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /system/server-stats": [
   "accountant",
@@ -1615,15 +1864,18 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /table-requests": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /tables": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /tax-payments": [
   "supervisor",
@@ -1631,7 +1883,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /tax-payments/suggest": [
   "supervisor",
@@ -1639,7 +1892,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /tax-payments/vat-suggest": [
   "supervisor",
@@ -1647,19 +1901,23 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /waste": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "GET /waste/monthly-report": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /accounts/:id": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /auth/bundles/:id": [
   "accountant",
@@ -1668,7 +1926,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /auth/users/:id": [
   "accountant",
@@ -1677,7 +1936,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /costing/profiles/:id": [
   "supervisor",
@@ -1685,7 +1945,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /costing/resources/:id": [
   "supervisor",
@@ -1693,13 +1954,15 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /equipment/:id": [
   "accountant",
   "staff",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /events/rewards/:id": [
   "accountant",
@@ -1708,7 +1971,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /expenses/:id": [
   "supervisor",
@@ -1716,7 +1980,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /gl/accounts/:code": [
   "supervisor",
@@ -1724,7 +1989,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /gl/expense-map": [
   "supervisor",
@@ -1732,7 +1998,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /gl/menu-categories/:id": [
   "supervisor",
@@ -1740,7 +2007,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /gl/opening/lines/:id": [
   "supervisor",
@@ -1748,7 +2016,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /gl/report-settings": [
   "accountant",
@@ -1757,7 +2026,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /gl/settings": [
   "supervisor",
@@ -1765,7 +2035,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /gl/tax-rates/:id": [
   "supervisor",
@@ -1773,7 +2044,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /gl/tds-types/:id": [
   "supervisor",
@@ -1781,7 +2053,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /hotel/books/accounts/:code": [
   "supervisor",
@@ -1789,7 +2062,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /hotel/channels/:id": [
   "accountant",
@@ -1798,7 +2072,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /hotel/charge-items/:id": [
   "accountant",
@@ -1807,7 +2082,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /hotel/ical/feeds/:id": [
   "accountant",
@@ -1816,7 +2092,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /hotel/ical/settings": [
   "accountant",
@@ -1825,7 +2102,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /hotel/import/:id/rows/:row": [
   "accountant",
@@ -1834,21 +2112,24 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /hotel/reservations/:id": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /hotel/reservations/:id/room-note": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /hotel/room-types/:id": [
   "accountant",
@@ -1857,7 +2138,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /hotel/rooms/:tableId": [
   "accountant",
@@ -1866,7 +2148,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /hotel/seasons/:id": [
   "accountant",
@@ -1875,7 +2158,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /hotel/settings": [
   "accountant",
@@ -1884,13 +2168,15 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /inventory/:id": [
   "accountant",
   "staff",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /inventory/:id/count-settings": [
   "accountant",
@@ -1899,12 +2185,14 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /loyalty/customers/:id": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /loyalty/rewards/:id": [
   "accountant",
@@ -1913,7 +2201,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /menu-categories/:id": [
   "accountant",
@@ -1921,11 +2210,13 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /menu-items/:id": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /menu-items/:id/recipes/:ingredientId": [
   "accountant",
@@ -1933,7 +2224,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /orders/:id/cancel": [
   "accountant",
@@ -1941,37 +2233,44 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /orders/:id/customer": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /orders/:id/discount": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /orders/:id/notes": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /orders/:id/payment": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /orders/:id/status": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /orders/:id/table": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /payables/settings": [
   "supervisor",
@@ -1979,7 +2278,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /payroll/employees/:id": [
   "accountant",
@@ -1988,7 +2288,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /payroll/payslips/:id": [
   "supervisor",
@@ -1996,7 +2297,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /payroll/rules/:code": [
   "supervisor",
@@ -2004,7 +2306,18 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
+ ],
+ "PATCH /payroll/structures/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
  ],
  "PATCH /receivables/customers/:id/pan": [
   "supervisor",
@@ -2012,7 +2325,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /receivables/customers/:id/terms": [
   "supervisor",
@@ -2020,7 +2334,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /receivables/receipts/:id/tds-reference": [
   "supervisor",
@@ -2028,7 +2343,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /receivables/settings": [
   "supervisor",
@@ -2036,7 +2352,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /school/batches/:id": [
   "accountant",
@@ -2044,7 +2361,8 @@
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /school/courses/:id": [
   "accountant",
@@ -2052,7 +2370,8 @@
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /settlements/settings": [
   "supervisor",
@@ -2060,7 +2379,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /stays-settings": [
   "accountant",
@@ -2069,14 +2389,16 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /stays/:id": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /suppliers/:id": [
   "supervisor",
@@ -2084,17 +2406,20 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /table-requests/:id/resolve": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /tables/:id/occupy": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PATCH /tables/:id/rename": [
   "accountant",
@@ -2102,7 +2427,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /accounts/conversion/customers/:id/convert": [
   "accountant",
@@ -2111,7 +2437,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /auth/bundles": [
   "accountant",
@@ -2120,7 +2447,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /auth/bundles/:id/restore": [
   "accountant",
@@ -2129,7 +2457,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /auth/roles/:role/add-area": [
   "accountant",
@@ -2138,7 +2467,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /auth/users": [
   "accountant",
@@ -2147,7 +2477,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /auth/users/:id/reset-password": [
   "accountant",
@@ -2156,7 +2487,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /backups/request": [
   "accountant",
@@ -2165,31 +2497,36 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /cash/close": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /cash/movements": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /cash/movements/:id/void": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /cash/open": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /cash/opening": [
   "accountant",
@@ -2198,13 +2535,15 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /cash/payout": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /cash/reopen": [
   "accountant",
@@ -2213,7 +2552,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /costing/profiles": [
   "supervisor",
@@ -2221,7 +2561,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /costing/resources": [
   "supervisor",
@@ -2229,7 +2570,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /costing/seed-defaults": [
   "supervisor",
@@ -2237,7 +2579,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /credit-notes": [
   "supervisor",
@@ -2245,7 +2588,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /credit-notes/:id/void": [
   "supervisor",
@@ -2253,7 +2597,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /debit-notes": [
   "supervisor",
@@ -2261,7 +2606,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /debit-notes/:id/allocate": [
   "supervisor",
@@ -2269,7 +2615,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /debit-notes/:id/void": [
   "supervisor",
@@ -2277,29 +2624,34 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /equipment": [
   "accountant",
   "staff",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /equipment/:id/log": [
   "accountant",
   "staff",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /events/claims": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /events/claims/:id/give": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /events/claims/:id/void": [
   "accountant",
@@ -2308,17 +2660,20 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /events/claims/check": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /events/proofs": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /events/rewards": [
   "accountant",
@@ -2327,7 +2682,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /expenses": [
   "supervisor",
@@ -2335,7 +2691,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /expenses/:id/attachments": [
   "supervisor",
@@ -2343,7 +2700,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /expenses/:id/void": [
   "supervisor",
@@ -2351,7 +2709,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /expenses/copy-recurring": [
   "supervisor",
@@ -2359,7 +2718,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /gl/accounts": [
   "supervisor",
@@ -2367,7 +2727,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /gl/days/:day/post": [
   "supervisor",
@@ -2375,7 +2736,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /gl/days/:day/reopen": [
   "accountant",
@@ -2384,7 +2746,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /gl/journals": [
   "supervisor",
@@ -2392,7 +2755,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /gl/journals/:id/reverse": [
   "supervisor",
@@ -2400,7 +2764,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /gl/months/:y/:m/close": [
   "supervisor",
@@ -2408,7 +2773,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /gl/months/:y/:m/reopen": [
   "accountant",
@@ -2417,7 +2783,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /gl/opening/confirm": [
   "accountant",
@@ -2426,7 +2793,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /gl/opening/fill": [
   "supervisor",
@@ -2434,7 +2802,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /gl/opening/lines": [
   "supervisor",
@@ -2442,7 +2811,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /gl/opening/reopen": [
   "accountant",
@@ -2451,7 +2821,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /gl/settings/tds-receivable-rate/confirm": [
   "supervisor",
@@ -2459,7 +2830,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /gl/tax-rates": [
   "supervisor",
@@ -2467,7 +2839,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /gl/tax-rates/:id/confirm": [
   "supervisor",
@@ -2475,7 +2848,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /gl/tds-types": [
   "supervisor",
@@ -2483,7 +2857,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /gl/tds-types/:id/confirm": [
   "supervisor",
@@ -2491,7 +2866,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/blocks": [
   "accountant",
@@ -2500,7 +2876,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/blocks/:id/release": [
   "accountant",
@@ -2509,7 +2886,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/books/accounts": [
   "supervisor",
@@ -2517,7 +2895,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/books/accounts/:code/requests": [
   "supervisor",
@@ -2525,7 +2904,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/books/chart/approve": [
   "supervisor",
@@ -2533,7 +2913,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/books/days/:day/post": [
   "supervisor",
@@ -2541,7 +2922,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/books/lhc-links/:id/journal": [
   "supervisor",
@@ -2549,7 +2931,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/books/opening/confirm": [
   "supervisor",
@@ -2557,7 +2940,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/books/opening/fill": [
   "supervisor",
@@ -2565,7 +2949,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/books/opening/lines": [
   "supervisor",
@@ -2573,7 +2958,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/books/opening/reopen": [
   "accountant",
@@ -2582,16 +2968,19 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/books/requests/:id/decide": [
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/cash-counts": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/cash-counts/:id/void": [
   "supervisor",
@@ -2599,7 +2988,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/channel-room-map": [
   "accountant",
@@ -2608,7 +2998,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/channels": [
   "accountant",
@@ -2617,7 +3008,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/charge-items": [
   "accountant",
@@ -2626,7 +3018,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/charge-items-plus-vat": [
   "accountant",
@@ -2635,7 +3028,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/commissions": [
   "supervisor",
@@ -2643,7 +3037,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/commissions/:id/pay": [
   "supervisor",
@@ -2651,7 +3046,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/commissions/:id/print": [
   "supervisor",
@@ -2659,7 +3055,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/commissions/:id/void": [
   "supervisor",
@@ -2667,7 +3064,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/counter-sales": [
   "accountant",
@@ -2675,25 +3073,29 @@
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/credit-notes/:id/print": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/device-settlements": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/device-settlements/:id/print": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/device-settlements/:id/void": [
   "supervisor",
@@ -2701,14 +3103,16 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/folio-lines/:id/reverse": [
   "staff",
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/fx": [
   "supervisor",
@@ -2716,7 +3120,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/fx/fetch": [
   "supervisor",
@@ -2724,28 +3129,32 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/ical/conflicts/:id/resolve": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/ical/events/:id/booking": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/ical/events/:id/ignore": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/ical/exports": [
   "accountant",
@@ -2754,7 +3163,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/ical/exports/:id/revoke": [
   "accountant",
@@ -2763,7 +3173,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/ical/exports/:id/rotate": [
   "accountant",
@@ -2772,7 +3183,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/ical/feeds": [
   "accountant",
@@ -2781,7 +3193,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/ical/feeds/:id/fetch": [
   "accountant",
@@ -2790,7 +3203,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/import/:id/confirm": [
   "accountant",
@@ -2799,7 +3213,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/import/dry-run": [
   "accountant",
@@ -2808,7 +3223,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/invoices/:id/credit-notes": [
   "supervisor",
@@ -2816,19 +3232,22 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/invoices/:id/print": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/payments/:id/print": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/payments/:id/void": [
   "accountant",
@@ -2837,7 +3256,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/platform-settlements": [
   "supervisor",
@@ -2845,7 +3265,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/platform-settlements/:id/print": [
   "supervisor",
@@ -2853,7 +3274,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/platform-settlements/:id/void": [
   "supervisor",
@@ -2861,7 +3283,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/rates": [
   "accountant",
@@ -2870,62 +3293,71 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/requests/:id/cancel": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/requests/:id/deliver": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/reservations": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/reservations/:id/cancel": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/reservations/:id/check-in": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/reservations/:id/complete": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/reservations/:id/dates": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/reservations/:id/folio-lines": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/reservations/:id/forfeit": [
   "accountant",
@@ -2933,34 +3365,39 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/reservations/:id/invoice": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/reservations/:id/manual-close": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/reservations/:id/move": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/reservations/:id/no-show": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/reservations/:id/owed-by": [
   "accountant",
@@ -2969,27 +3406,31 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/reservations/:id/payments": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/reservations/:id/platform-alert": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/reservations/:id/rate": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/reservations/:id/refund": [
   "accountant",
@@ -2997,27 +3438,31 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/reservations/:id/reinstate": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/reservations/:id/requests": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/reservations/:id/statement": [
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /hotel/room-types": [
   "accountant",
@@ -3026,9 +3471,12 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
- "POST /hotel/rooms/:tableId/status": [],
+ "POST /hotel/rooms/:tableId/status": [
+  "ird"
+ ],
  "POST /hotel/seasons": [
   "accountant",
   "supervisor",
@@ -3036,7 +3484,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /ingredient-suppliers": [
   "supervisor",
@@ -3044,23 +3493,27 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /inventory": [
   "accountant",
   "staff",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /inventory/:id/adjust": [
   "accountant",
   "staff",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /inventory/:id/count": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /inventory/:id/purchase": [
   "supervisor",
@@ -3068,7 +3521,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /inventory/counts/:id/approve": [
   "accountant",
@@ -3077,7 +3531,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /inventory/counts/:id/reject": [
   "accountant",
@@ -3086,7 +3541,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /inventory/counts/:id/review": [
   "accountant",
@@ -3095,7 +3551,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /inventory/requests/:id/approve": [
   "accountant",
@@ -3104,11 +3561,13 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /inventory/requests/:id/cancel": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /inventory/requests/:id/reject": [
   "accountant",
@@ -3117,12 +3576,14 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /loyalty/customers": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /loyalty/customers/:id/archive": [
   "accountant",
@@ -3130,7 +3591,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /loyalty/customers/:id/points": [
   "accountant",
@@ -3139,7 +3601,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /loyalty/customers/:id/promote": [
   "accountant",
@@ -3147,7 +3610,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /loyalty/customers/:id/unarchive": [
   "accountant",
@@ -3155,7 +3619,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /loyalty/rewards": [
   "accountant",
@@ -3164,7 +3629,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /menu-categories": [
   "accountant",
@@ -3172,7 +3638,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /menu-items": [
   "accountant",
@@ -3180,7 +3647,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /menu-items/:id/recipes": [
   "accountant",
@@ -3188,7 +3656,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /menu-items/:id/restore": [
   "accountant",
@@ -3197,7 +3666,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /menu-items/:id/retire": [
   "accountant",
@@ -3206,7 +3676,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /opening-bills": [
   "supervisor",
@@ -3214,12 +3685,14 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /orders": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /orders/:id/corrections": [
   "accountant",
@@ -3228,14 +3701,16 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /orders/:id/items/:itemId/remove": [
   "accountant",
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /orders/:id/kots/:kot/cancel": [
   "accountant",
@@ -3244,7 +3719,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /orders/:id/print-log": [
   "accountant",
@@ -3253,7 +3729,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /payroll/advances": [
   "supervisor",
@@ -3261,7 +3738,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /payroll/advances/:id/void": [
   "accountant",
@@ -3270,7 +3748,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /payroll/employees": [
   "accountant",
@@ -3279,7 +3758,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /payroll/employees/:id/structures": [
   "accountant",
@@ -3288,7 +3768,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /payroll/no-payroll": [
   "accountant",
@@ -3297,7 +3778,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /payroll/payments": [
   "supervisor",
@@ -3305,7 +3787,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /payroll/payments/:id/void": [
   "accountant",
@@ -3314,7 +3797,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /payroll/rules/:code/confirm": [
   "supervisor",
@@ -3322,7 +3806,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /payroll/runs": [
   "supervisor",
@@ -3330,7 +3815,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /payroll/runs/:id/approve": [
   "accountant",
@@ -3339,7 +3825,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /payroll/runs/:id/refresh": [
   "supervisor",
@@ -3347,7 +3834,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /payroll/runs/:id/reopen": [
   "accountant",
@@ -3356,7 +3844,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /payroll/slabs": [
   "supervisor",
@@ -3364,7 +3853,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /payroll/slabs/:id/confirm": [
   "supervisor",
@@ -3372,7 +3862,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /profit/recalculate": [
   "accountant",
@@ -3381,7 +3872,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /purchase-bills": [
   "supervisor",
@@ -3389,7 +3881,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /purchase-bills/:id/void": [
   "supervisor",
@@ -3397,7 +3890,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /purchase-bills/requests": [
   "admin",
@@ -3405,34 +3899,40 @@
   "supervisor",
   "staff",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /purchase-bills/requests/:id/approve": [
   "staff",
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /purchase-bills/requests/:id/cancel": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /purchase-bills/requests/:id/reject": [
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /receipts": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /receipts/:id/allocate": [
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /receipts/:id/void": [
   "supervisor",
@@ -3440,7 +3940,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /receivables/invoices/:orderId/cancel": [
   "supervisor",
@@ -3448,7 +3949,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /receivables/invoices/:orderId/move": [
   "supervisor",
@@ -3456,7 +3958,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /school/batches": [
   "accountant",
@@ -3464,7 +3967,8 @@
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /school/courses": [
   "accountant",
@@ -3472,7 +3976,8 @@
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /school/credit-notes/:id/void": [
   "accountant",
@@ -3481,14 +3986,16 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /school/enrolments": [
   "accountant",
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /school/enrolments/:id/adjust": [
   "accountant",
@@ -3497,7 +4004,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /school/enrolments/:id/cancel": [
   "supervisor",
@@ -3505,7 +4013,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /school/enrolments/:id/complete": [
   "accountant",
@@ -3513,7 +4022,8 @@
   "staff",
   "head_chef",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /school/enrolments/:id/withdraw": [
   "supervisor",
@@ -3521,7 +4031,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /school/fee-invoices/:id/void": [
   "accountant",
@@ -3530,7 +4041,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /school/refunds": [
   "supervisor",
@@ -3538,7 +4050,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /school/refunds/:id/void": [
   "accountant",
@@ -3547,7 +4060,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /settlements": [
   "supervisor",
@@ -3555,7 +4069,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /settlements/:id/void": [
   "accountant",
@@ -3564,50 +4079,58 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /staff/comments": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /staff/punch": [
   "accountant",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /stays": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /stays/:id/bill": [
   "staff",
   "head_chef",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /stays/:id/cancel": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /stays/:id/close": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /stays/guests/:customerId/promote": [
   "accountant",
   "staff",
   "head_chef",
   "head_barista",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /supplier-payments": [
   "supervisor",
@@ -3615,7 +4138,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /supplier-payments/:id/allocate": [
   "supervisor",
@@ -3623,7 +4147,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /supplier-payments/:id/void": [
   "supervisor",
@@ -3631,7 +4156,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /suppliers": [
   "supervisor",
@@ -3639,7 +4165,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /tables": [
   "accountant",
@@ -3647,7 +4174,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /tax-payments": [
   "supervisor",
@@ -3655,7 +4183,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /tax-payments/:id/void": [
   "supervisor",
@@ -3663,13 +4192,15 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "POST /waste": [
   "accountant",
   "staff",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PUT /auth/roles/:role/bundles": [
   "accountant",
@@ -3678,7 +4209,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PUT /costing/assign-profile": [
   "supervisor",
@@ -3686,7 +4218,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PUT /costing/settings": [
   "supervisor",
@@ -3694,7 +4227,8 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PUT /events/rules": [
   "accountant",
@@ -3703,7 +4237,18 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
+ ],
+ "PUT /events/steps": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
  ],
  "PUT /hotel/import/mappings": [
   "accountant",
@@ -3712,13 +4257,15 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PUT /inventory/:id/components": [
   "accountant",
   "staff",
   "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ],
  "PUT /staff/shifts/:userId": [
   "accountant",
@@ -3727,22 +4274,7 @@
   "head_chef",
   "head_barista",
   "reception",
-  "housekeeping"
- ],
- "GET /reports/hotel-master-bill": [
-  "supervisor",
-  "staff",
-  "head_chef",
-  "head_barista",
-  "reception",
-  "housekeeping"
- ],
- "GET /reports/hotel-corrections": [
-  "supervisor",
-  "staff",
-  "head_chef",
-  "head_barista",
-  "reception",
-  "housekeeping"
+  "housekeeping",
+  "ird"
  ]
 }
