@@ -532,7 +532,7 @@ async function sulimhaAuditTrailDoc(q: Record<string, any>): Promise<ReportDoc> 
   const { auditTrail } = await import("./irdRegisters");
   const range = irdRange(q);
   const user = q.user ? String(q.user).slice(0, 40) : undefined;
-  const r = await auditTrail(range.from, range.to, { user, book: "sulimha" });
+  const r = await auditTrail(range.from, range.to, { user, book: "sulimha", hideGuestIds: q.hideGuestIds === "1" }); // set by the export route for an IRD login
   const rows: XRow[] = r.lines.map(l => ({ cells: { ad: l.day, time: l.time, user: l.user ?? "", action: l.action, document: l.document ?? "", detail: nameCell(l.detail, "detail", null) } }));
   return { ...irdBase("Sulimha Durbar: Audit Trail", "SulimhaAuditTrail", r, rows.length), business: await sulimhaHeader(),
     extraLines: [`Newest first, Nepal time.${user ? ` User: ${user}.` : ""}${r.truncated ? ` Only the newest ${r.limit} lines: narrow the dates.` : ""}`,

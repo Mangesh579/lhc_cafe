@@ -7,7 +7,7 @@
 #
 # Usage (on the server, from the repository folder):
 #   DEMO_ENV=/mnt/e/sulimhadesk_demo/.env DEMO_ADMIN_PASSWORD='...' bash scripts/demo/reset.sh
-# Optional: PSQL (how to reach PostgreSQL as its superuser; default "sudo -u postgres psql"), PM2_NAME (default
+# Optional: DEMO_IRD_PASSWORD (Build 5: the demo ird_officer login's password, at least 8 characters; else a random one). PSQL (how to reach PostgreSQL as its superuser; default "sudo -u postgres psql"), PM2_NAME (default
 # sulimhadesk-demo-api; set PM2_NAME=none when the API is started by hand), DEMO_API (default http://localhost:$PORT/api).
 # Build 4 (docs/ird/db-role.md): when the demo's DATABASE_URL uses the app role sulimhadesk_app, the tables must still be
 # built and owned by postgres: set DEMO_OWNER_URL (in the shell, never in the env file) to the postgres URL of
@@ -72,5 +72,5 @@ for i in $(seq 1 60); do
   sleep 1
 done
 say "seeding through the demo API at $API"
-SEED_OWNER_URL="$( [ "$OWNER_URL" != "$URL" ] && echo "$OWNER_URL" )" DATABASE_URL="$URL" DEMO_API="$API" DEMO_ADMIN_PASSWORD="$DEMO_ADMIN_PASSWORD" pnpm --dir "$ROOT/scripts" exec tsx demo/seed.ts
+SEED_OWNER_URL="$( [ "$OWNER_URL" != "$URL" ] && echo "$OWNER_URL" )" DATABASE_URL="$URL" DEMO_API="$API" DEMO_ADMIN_PASSWORD="$DEMO_ADMIN_PASSWORD" DEMO_IRD_PASSWORD="${DEMO_IRD_PASSWORD:-}" pnpm --dir "$ROOT/scripts" exec tsx demo/seed.ts
 say "done: sign in as demo_admin with DEMO_ADMIN_PASSWORD"

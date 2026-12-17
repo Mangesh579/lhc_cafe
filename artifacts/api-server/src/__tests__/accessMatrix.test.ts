@@ -23,7 +23,7 @@ import { freshDb } from "./pgliteDb";
 const dir = fileURLToPath(new URL("../../../../db/migrations/", import.meta.url));
 const MIGS = readdirSync(dir).filter(f => /^\d{3}_.*\.sql$/.test(f) && f >= "013").sort();
 const BASELINE = fileURLToPath(new URL("./fixtures/access-baseline.json", import.meta.url));
-export const ROLES = ["admin", "accountant", "supervisor", "staff", "head_chef", "head_barista", "reception", "housekeeping"];
+export const ROLES = ["admin", "accountant", "supervisor", "staff", "head_chef", "head_barista", "reception", "housekeeping", "ird"]; // ird: Build 5 Part D (lib/ird.ts), refused everywhere but its fixed list
 let ctx: Awaited<ReturnType<typeof freshDb>>;
 let server: any, base = "";
 const tokens: Record<string, string> = {};

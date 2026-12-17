@@ -115,7 +115,7 @@ export const sulimhaAuditAction = (col: SQL) => sql`(lower(${col}) LIKE 'sulimha
 // R3 (owner, 2026-12-07): LHC's trail leaves out Sulimha's actions (audit actions "sulimha ..."); Sulimha's own trail (Hotel >
 // Accounts) shows those, with its own day reopens and month closes. One audit log, two views, never mixed. F2 (2026-12-15) adds the
 // hotel's invoices, credit notes, payments and voids, prints and reprints, booking history, guest renames and channel changes.
-async function sulimhaAuditTrail(from: string, to: string, opts: { user?: string }) {
+async function sulimhaAuditTrail(from: string, to: string, opts: { user?: string; hideGuestIds?: boolean }) {
   const u = (x: SQL) => sql`(${x} AT TIME ZONE 'UTC')`;
   const parts: SQL[] = [
     // the renames and channel changes are relabelled below, and voids come from hotel_payments
@@ -132,14 +132,16 @@ async function sulimhaAuditTrail(from: string, to: string, opts: { user?: string
         COALESCE(CASE l.doc_type WHEN 'invoice' THEN (SELECT invoice_no FROM hotel_invoices WHERE id = l.doc_id) WHEN 'credit_note' THEN (SELECT note_no FROM hotel_credit_notes WHERE id = l.doc_id)
           WHEN 'receipt' THEN (SELECT receipt_no FROM hotel_payments WHERE id = l.doc_id) END, replace(l.doc_type, '_', ' ') || ' #' || l.doc_id), l.reason FROM hotel_print_log l`,
     // the booking history; renames and channel changes come from audit_log above, voids from hotel_payments
-    sql`SELECT ${u(sql`e.created_at`)}, e.user_name, 'booking: ' || replace(e.event, '_', ' '), 'booking #' || e.reservation_id, left(e.detail::text, 300)
+    // Build 5 Part D: an IRD login never sees a guest's ID number (a booking edit keeps the old and new one in its detail)
+    sql`SELECT ${u(sql`e.created_at`)}, e.user_name, 'booking: ' || replace(e.event, '_', ' '), 'booking #' || e.reservation_id,
+        CASE WHEN ${opts.hideGuestIds === true} AND (e.detail::jsonb ? 'idNo' OR e.detail::jsonb ->> 'field' = 'idNo') THEN '(guest ID details hidden)' ELSE left(e.detail::text, 300) END
         FROM hotel_reservation_events e WHERE e.event NOT IN ('guest_renamed', 'channel_changed', 'payment_voided')`,
     sql`SELECT ${u(sql`r.reopened_at`)}, r.reopened_by, 'posted day reopened', r.day::text, r.reason FROM day_reopens r WHERE r.book = 'sulimha'`,
     sql`SELECT ${u(sql`p.closed_at`)}, p.closed_by, 'month closed', p.bs_year || '-' || lpad(p.bs_month::text, 2, '0'), p.note FROM period_closes p WHERE p.book = 'sulimha' AND p.closed_at IS NOT NULL`,
   ];
   return auditLines(from, to, opts, parts);
 }
-export async function auditTrail(from: string, to: string, opts: { user?: string; book?: "lhc" | "sulimha" } = {}) {
+export async function auditTrail(from: string, to: string, opts: { user?: string; book?: "lhc" | "sulimha"; hideGuestIds?: boolean } = {}) {
   if (opts.book === "sulimha") return sulimhaAuditTrail(from, to, opts);
   const u = (x: SQL) => sql`(${x} AT TIME ZONE 'UTC')`; // timestamp without time zone (UTC) -> timestamptz
   const parts: SQL[] = [

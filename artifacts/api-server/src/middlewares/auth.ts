@@ -4,6 +4,7 @@ import { db, usersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { decide } from "../lib/access";
 import { logger } from "../lib/logger";
+import { IRD_ROLE, irdRefusal, irdExpiresOn, irdExpired } from "../lib/ird";
 
 export interface AuthRequest extends Request {
   user?: { id: number; username: string; role: string };
@@ -48,6 +49,15 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
   // audit 2026-11-29: the role and name come from the database, so a demoted or disabled user loses the old powers
   // at once (the token's copy could be up to 8 hours old)
   if (dbUser.role === "disabled") { res.status(401).json({ error: "This login is disabled." }); return; }
+  // Build 5 / B5 Part D: an IRD officer's login reaches only lib/ird.ts's fixed list (all reads), and only until its last day
+  if (dbUser.role === IRD_ROLE) {
+    const refusal = irdRefusal(req.route?.path ? `${req.method === "HEAD" ? "GET" : req.method} ${req.route.path}` : "");
+    if (refusal) { res.status(403).json({ error: refusal }); return; }
+    if (irdExpired(await irdExpiresOn(dbUser.id))) { res.status(401).json({ error: "This IRD login has expired." }); return; }
+    req.user = { id: dbUser.id, username: dbUser.username, role: dbUser.role };
+    next();
+    return;
+  }
   req.user = { id: dbUser.id, username: dbUser.username, role: dbUser.role };
   // Page access (owner, 2026-12-02): the admin's grid decides each area's routes (lib/access.ts); fixed routes leave it to
   // the handler, as before. authenticate is always route middleware, so req.route is the matched Express route.

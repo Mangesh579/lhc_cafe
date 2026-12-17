@@ -121,7 +121,7 @@ function Days() {
 
 // R3 (owner, 2026-12-07): Sulimha's own audit trail; F2 (2026-12-15) adds the hotel's documents, prints, voids and booking history,
 // a user filter and the PDF and Excel downloads (Sulimha's header). LHC's Audit trail (Reports) never shows them.
-function AuditTrail() {
+export function AuditTrail() {
   const { toast } = useToast();
   const [from, setFrom] = useState(nepalToday().slice(0, 8) + "01"), [to, setTo] = useState(nepalToday());
   const [user, setUser] = useState("");
