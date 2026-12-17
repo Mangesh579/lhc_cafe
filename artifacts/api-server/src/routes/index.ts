@@ -21,6 +21,7 @@ import settlementsRouter from "./settlements";
 import accountConversionRouter from "./accountConversion";
 import staysRouter from "./stays";
 import hotelRouter from "./hotel";
+import { actorContext } from "../lib/actor";
 import hotelFolioRouter from "./hotelFolio";
 import hotelSettleRouter from "./hotelSettle";
 import sulimhaBooksRouter from "./sulimhaBooks";
@@ -64,6 +65,7 @@ router.use(accountConversionRouter);
 router.use(purchaseRequestsRouter); // before purchasesRouter: /purchase-bills/requests is not a bill id
 router.use(purchasesRouter);
 router.use(staysRouter);
+router.use("/hotel", actorContext); // Build 4: the user named in row_history (lib/actor.ts)
 router.use(hotelRouter);
 router.use(hotelFolioRouter);
 router.use(hotelSettleRouter);

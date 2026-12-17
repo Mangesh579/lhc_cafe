@@ -319,6 +319,8 @@
 - 033_ird_pack.sql (recorded 2026-12-02, by the owner; IRD pack): bill_print_logs.copy_no (reprints numbered, insert-only trigger), orders.tax_invoice_kind (abbreviated or full), ledger_settings.abbreviated_invoice_limit (Rs 10,000), the insert-only audit_log.
 
 # Not yet applied on the server
+- **056_row_history.sql, 057_truncate_guard.sql, 058_billing_who_when.sql** (IRD Build 4, branch ird-build-4, 2026-12-16): row history on 19 hotel and Sulimha tables; TRUNCATE refused on 22 tables; entry time and user on four line tables; rates and channel codes deactivated. Run in order after 054 and 055, after a backup, BEFORE deploy.sh (the new code writes the `active` columns). docs/ird/demo-setup.md section 9.
+- **db/roles/app_role.sql** (IRD Build 4): the API's own role sulimhadesk_app. Not applied anywhere. Demo first, then production, by docs/ird/db-role.md; after every later migration run `SELECT sulimhadesk_app_grants();`.
 - **055_ird_master_bill_payment.sql** (IRD Build 3, branch ird-build-3, 2026-12-16): replaces the view ird_master_bill (same columns; Payment_Method in the printed invoice's words, "(paid on the booking)" for a booking). No tables. Runs after 054, after a backup.
 - **054_ird_master_bill.sql** (IRD Build 2, merged 1928dce): the read-only view ird_master_bill (Schedule 5). No tables.
 - **Build 3 server steps** (not SQL): copy backups.sh and backup-requests.sh to /home/lhc_cafe, make the request folders, add the watcher cron lines (docs/ird/backup-now.md); WAL archiving is the owner's step at a quiet hour (part 5).

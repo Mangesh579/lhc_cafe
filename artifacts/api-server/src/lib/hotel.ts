@@ -140,7 +140,7 @@ export async function tableRates(tx: any, roomTypeId: number | null, currency: s
   const out = new Map<string, { rate: number; includesVat: boolean } | null>();
   const nights = nightsOf(from, to);
   if (roomTypeId == null) { for (const n of nights) out.set(n, null); return out; }
-  const rates = await tx.select().from(hotelRatesTable).where(eq(hotelRatesTable.roomTypeId, roomTypeId));
+  const rates = await tx.select().from(hotelRatesTable).where(and(eq(hotelRatesTable.roomTypeId, roomTypeId), eq(hotelRatesTable.active, true))); // a deactivated rate is not offered
   const seasons = await tx.select().from(hotelSeasonsTable);
   for (const n of nights) out.set(n, pickRate(rates, seasons, n, currency));
   return out;

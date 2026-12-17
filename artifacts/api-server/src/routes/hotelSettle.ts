@@ -1,6 +1,7 @@
 // Hotel: paying later, platform settlements and commissions (owner, 2026-12-06; migration 044; lib/hotelSettle.ts).
 // The grid's area "hotel_platform" decides who views (accountant, supervisor, reception) and who records (accountant);
 // the admin always can. Voids are fixed in code: the admin and the accountant, with a reason. Nothing is posted (H2b).
+import { txAs } from "../lib/actor";
 import { Router } from "express";
 import type { Response } from "express";
 import { db } from "@workspace/db";
@@ -48,13 +49,13 @@ const prefetchUsd = async (b: any) => { if (b?.currency === "USD") await invoice
 router.post("/hotel/platform-settlements", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => {
     await prefetchUsd(req.body);
-    return db.transaction(tx => createSettlement(tx, req.body ?? {}, userOf(req), today()));
+    return txAs(tx => createSettlement(tx, req.body ?? {}, userOf(req), today()));
   }, 201);
 });
 
 router.post("/hotel/platform-settlements/:id/void", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!VOIDERS.includes(roleOf(req))) { res.status(403).json({ error: "Only the admin or the accountant can void a settlement." }); return; }
-  await run(res, () => db.transaction(tx => voidSettlement(tx, idOf(req.params.id), clean(req.body?.reason, 300), userOf(req))));
+  await run(res, () => txAs(tx => voidSettlement(tx, idOf(req.params.id), clean(req.body?.reason, 300), userOf(req))));
 });
 
 // ── commissions ──
@@ -64,14 +65,14 @@ router.get("/hotel/commissions", authenticate, async (req: AuthRequest, res: Res
 // a commission typed by hand: the admin or the accountant (a fixed rule; the Hotel manager bundle edits the area but not this)
 router.post("/hotel/commissions", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!VOIDERS.includes(roleOf(req))) { res.status(403).json({ error: "Only the admin or the accountant can enter a commission by hand." }); return; }
-  await run(res, () => db.transaction(tx => addCommission(tx, req.body ?? {}, userOf(req))), 201);
+  await run(res, () => txAs(tx => addCommission(tx, req.body ?? {}, userOf(req))), 201);
 });
 router.post("/hotel/commissions/:id/pay", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await run(res, async () => { await prefetchUsd(req.body); return db.transaction(tx => payCommission(tx, idOf(req.params.id), req.body ?? {}, userOf(req), today())); });
+  await run(res, async () => { await prefetchUsd(req.body); return txAs(tx => payCommission(tx, idOf(req.params.id), req.body ?? {}, userOf(req), today())); });
 });
 router.post("/hotel/commissions/:id/void", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!VOIDERS.includes(roleOf(req))) { res.status(403).json({ error: "Only the admin or the accountant can void a commission." }); return; }
-  await run(res, () => db.transaction(tx => voidCommission(tx, idOf(req.params.id), clean(req.body?.reason, 300), userOf(req))));
+  await run(res, () => txAs(tx => voidCommission(tx, idOf(req.params.id), clean(req.body?.reason, 300), userOf(req))));
 });
 
 // ── payment state badges for a list of bookings (rooms list, check-out list): ?ids=1,2,3 (at most 100) ──
@@ -107,7 +108,7 @@ async function sendPdf(res: Response, fn: () => Promise<{ pdf: Buffer; name: str
   }
 }
 router.post("/hotel/platform-settlements/:id/print", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await sendPdf(res, () => db.transaction(async (tx) => {
+  await sendPdf(res, () => txAs(async (tx) => {
     const id = idOf(req.params.id);
     const [s] = await tx.select().from(hotelPlatformSettlementsTable).where(eq(hotelPlatformSettlementsTable.id, id)).for("update");
     if (!s) throw new HotelError(404, "Settlement not found.");
@@ -118,7 +119,7 @@ router.post("/hotel/platform-settlements/:id/print", authenticate, async (req: A
   }));
 });
 router.post("/hotel/commissions/:id/print", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await sendPdf(res, () => db.transaction(async (tx) => {
+  await sendPdf(res, () => txAs(async (tx) => {
     const id = idOf(req.params.id);
     const [c] = await tx.select().from(hotelCommissionsTable).where(eq(hotelCommissionsTable.id, id)).for("update");
     if (!c) throw new HotelError(404, "Commission not found.");

@@ -1,6 +1,7 @@
 // Hotel H2b slice 2 (owner, 2026-12-07): Sulimha Durbar's books, inside Hotel only. Every route here is fixed to the
 // sulimha book (lib/sulimhaBooks.ts, lib/sulimhaChart.ts); LHC's routes are fixed to lhc. Area hotel_books (admin and
 // accountant) for the books; device settlements and cash counts are front-desk documents (area hotel_money).
+import { txAs } from "../lib/actor";
 import { Router } from "express";
 import type { Response } from "express";
 import { db } from "@workspace/db";
@@ -18,7 +19,7 @@ import { unmirrorable, postLinkedJournal } from "../lib/sulimhaMirror";
 // a chart change: the transaction first, then its audit rows (written only when the change committed)
 async function audited<T>(fn: (tx: any, log: AuditRow[]) => Promise<T>): Promise<T> {
   const log: AuditRow[] = [];
-  const out = await db.transaction(tx => fn(tx, log));
+  const out = await txAs(tx => fn(tx, log));
   for (const l of log) await audit(l);
   return out;
 }
@@ -55,7 +56,7 @@ router.post("/hotel/books/lhc-links/:id/journal", authenticate, async (req: Auth
   if (!["admin", "accountant"].includes(roleOf(req))) { res.status(403).json({ error: "The admin or the accountant posts Sulimha's journals." }); return; }
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) { res.status(400).json({ error: "Choose the LHC entry." }); return; }
-  await run(res, async () => { const s = await bookState(db); return db.transaction(tx => postLinkedJournal(tx, id, req.body, userOf(req), s.startDate, today())); }, 201);
+  await run(res, async () => { const s = await bookState(db); return txAs(tx => postLinkedJournal(tx, id, req.body, userOf(req), s.startDate, today())); }, 201);
 });
 router.get("/hotel/books/days/:day", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => {
@@ -66,7 +67,7 @@ router.get("/hotel/books/days/:day", authenticate, async (req: AuthRequest, res:
   });
 });
 router.post("/hotel/books/days/:day/post", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await run(res, () => db.transaction(tx => postDay(tx, dayParam(req), today(), userOf(req))), 201);
+  await run(res, () => txAs(tx => postDay(tx, dayParam(req), today(), userOf(req))), 201);
 });
 
 // ── reports: the sulimha book only ──
@@ -113,21 +114,21 @@ router.post("/hotel/books/chart/approve", authenticate, async (req: AuthRequest,
 
 // ── opening balances (as at the day before the start) ──
 router.get("/hotel/books/opening", authenticate, async (_req: AuthRequest, res: Response): Promise<void> => { await run(res, () => openingDraft(db)); });
-router.post("/hotel/books/opening/fill", authenticate, async (req: AuthRequest, res: Response): Promise<void> => { await run(res, () => db.transaction(tx => fillOpening(tx, userOf(req)))); });
-router.post("/hotel/books/opening/lines", authenticate, async (req: AuthRequest, res: Response): Promise<void> => { await run(res, () => db.transaction(tx => addOpeningLine(tx, req.body ?? {}, userOf(req))), 201); });
-router.delete("/hotel/books/opening/lines/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => { await run(res, () => db.transaction(tx => removeOpeningLine(tx, Number(req.params.id), userOf(req)))); });
+router.post("/hotel/books/opening/fill", authenticate, async (req: AuthRequest, res: Response): Promise<void> => { await run(res, () => txAs(tx => fillOpening(tx, userOf(req)))); });
+router.post("/hotel/books/opening/lines", authenticate, async (req: AuthRequest, res: Response): Promise<void> => { await run(res, () => txAs(tx => addOpeningLine(tx, req.body ?? {}, userOf(req))), 201); });
+router.delete("/hotel/books/opening/lines/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => { await run(res, () => txAs(tx => removeOpeningLine(tx, Number(req.params.id), userOf(req)))); });
 // Owner, 2026-12-13: the admin reopens Sulimha's confirmed opening to correct it (reverse now, confirm again to repost)
 router.post("/hotel/books/opening/reopen", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!["admin"].includes(String(req.user?.role ?? ""))) { res.status(403).json({ error: "Only the admin reopens Sulimha's confirmed opening balances." }); return; }
   await run(res, async () => {
-    const r = await db.transaction(tx => reopenOpening(tx, SULIMHA, req.body?.reason, req.user?.username ?? "user"));
+    const r = await txAs(tx => reopenOpening(tx, SULIMHA, req.body?.reason, req.user?.username ?? "user"));
     await audit({ username: req.user?.username ?? "user", action: "sulimha opening reopened", ref: "opening#sulimha", detail: JSON.stringify(r), ip: req.ip ?? null });
     return { ...r, ...(await openingDraft(db)) };
   });
 });
 router.post("/hotel/books/opening/confirm", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!["admin", "accountant"].includes(roleOf(req))) { res.status(403).json({ error: "The admin or the accountant confirms the opening balances." }); return; }
-  await run(res, () => db.transaction(tx => confirmOpening(tx, userOf(req))));
+  await run(res, () => txAs(tx => confirmOpening(tx, userOf(req))));
 });
 
 // ── device settlements: a day's takings on one of Sulimha's four devices, settled to its bank less the fee ──
@@ -174,7 +175,7 @@ router.get("/hotel/device-settlements", authenticate, async (req: AuthRequest, r
 });
 router.post("/hotel/device-settlements", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const b = req.body ?? {};
-  await run(res, () => db.transaction(async (tx) => {
+  await run(res, () => txAs(async (tx) => {
     const device = String(b.device ?? ""), salesDay = String(b.salesDay ?? ""), receivedDay = isDay(b.receivedDay) ? b.receivedDay : today();
     if (!DEVICES.includes(device)) throw new HotelError(400, "Choose the device: Sulimha Nabil POS, HBL POS, Nabil QR or HBL QR.");
     if (!isDay(salesDay) || salesDay >= today()) throw new HotelError(400, "Choose a day that has ended.");
@@ -206,7 +207,7 @@ router.post("/hotel/device-settlements/:id/void", authenticate, async (req: Auth
 // the settlement voucher (SD-DS-): the original by anyone who records settlements, a reprint by the admin with a reason (Copy of Original (n))
 router.post("/hotel/device-settlements/:id/print", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const out = await db.transaction(async (tx) => {
+    const out = await txAs(async (tx) => {
       const [d] = await rows(tx, sql`SELECT * FROM hotel_device_settlements WHERE id = ${Number(req.params.id)} FOR UPDATE`);
       if (!d) throw new HotelError(404, "Settlement not found.");
       if (!d.settlement_no) throw new HotelError(400, "This settlement was recorded before settlements were numbered: it has no voucher.");
@@ -248,7 +249,7 @@ router.get("/hotel/cash-counts", authenticate, async (req: AuthRequest, res: Res
 });
 router.post("/hotel/cash-counts", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const b = req.body ?? {};
-  await run(res, () => db.transaction(async (tx) => {
+  await run(res, () => txAs(async (tx) => {
     const day = isDay(b.day) ? b.day : today();
     if (day > today()) throw new HotelError(400, "A count cannot be for a future day.");
     const counted = r2(Number(b.counted));
