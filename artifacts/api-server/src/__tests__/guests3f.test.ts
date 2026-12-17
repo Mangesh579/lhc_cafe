@@ -434,7 +434,8 @@ describe("3f-fix: the Guests view counts bills in one grouped query", () => {
     }
     // the number of database queries does not grow with the guests
     const count = async (q: string) => {
-      const spy = vi.spyOn(ctx.client, "query");
+      // on PGlite the routes use the test's client; on a real PostgreSQL their own pool (B5 Part A)
+      const spy = vi.spyOn(((ctx as any).pool ?? ctx.client) as any, "query");
       try { expect((await api("super", "GET", `/stays/guests?q=${q}`)).status).toBe(200); return spy.mock.calls.length; } finally { spy.mockRestore(); }
     };
     const thirty = await count("Bulk%20Guest"), three = await count("Bulk%20Guest%200");

@@ -1,0 +1,28 @@
+// Build 5 / B5 Part A: the API tests on a real, local PostgreSQL (never the server's). docs/ird/real-postgres-tests.md.
+//   TEST_PG_URL=postgres://postgres@localhost:15545/postgres pnpm test:pg            the listed files below
+//   TEST_PG_URL=... pnpm test:pg --all                                              the whole suite
+//   TEST_PG_URL=... TEST_PG_APP=1 pnpm test:pg                                       the routes connect as sulimhadesk_app
+// TEST_PG_URL is a superuser URL of a local test cluster: each test file creates its own database t_<...> there and drops it.
+// TEST_PG_APP=1 needs the role made once with db/roles/app_role.sql (its password in TEST_PG_APP_PASSWORD, default "test").
+import { spawnSync } from "node:child_process";
+
+// the files that check something only a real PostgreSQL shows (roles, real concurrency, triggers on a real cluster), and the
+// files that once failed there only because of a PGlite assumption (kept on the list so they stay fixed)
+export const PG_FILES = [
+  // real PostgreSQL only, or real concurrency
+  "dbProtectionPg", "punchRace", "rowHistory", "ledgerHistory", "irdRole", "accessMatrix",
+  // B5 Part A: failed in Build 4 / Build 5 on PostgreSQL 18 before the fixes (the fake clock, the hook timeout, the query count)
+  "appScan", "accountConversionRun", "accountsMonth", "d1Refunds", "eventsRewards", "g1CardRefunds", "guests3f", "hotelCounter", "hotelExtras", "hotelIcal",
+  "hotelLate", "hotelSettle", "irdPack1202", "monthClose", "owner8", "ownerRequests1213", "purchaseBills", "qrMyOrdersScope", "reports4b",
+  "reportsPerf", "routeSweep", "school6a", "stockAdjustments", "stockCounts", "stockIntegrity", "vatReturn5f",
+].map(f => `src/__tests__/${f}.test.ts`);
+
+if (!process.env.TEST_PG_URL) {
+  console.error("Set TEST_PG_URL to a superuser URL of a LOCAL PostgreSQL (never the server's), e.g. postgres://postgres@localhost:15545/postgres");
+  process.exit(2);
+}
+if (/sulimhadurbar|cafenexus/i.test(process.env.TEST_PG_URL)) { console.error("REFUSED: TEST_PG_URL looks like the production database."); process.exit(2); }
+const all = process.argv.includes("--all");
+const extra = process.argv.slice(2).filter(a => a !== "--all");
+const r = spawnSync("npx", ["vitest", "run", ...(all ? [] : PG_FILES), ...extra], { stdio: "inherit", shell: process.platform === "win32", env: { ...process.env, TZ: "UTC" } });
+process.exit(r.status ?? 1);

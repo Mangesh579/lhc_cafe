@@ -43,9 +43,33 @@ async function freshPgDb() {
   await admin.connect();
   await admin.query(`CREATE DATABASE ${name}`);
   await admin.query(`ALTER DATABASE ${name} SET timezone TO 'UTC'`);
+  // B5 Part A: many tests fake Date (vi.useFakeTimers({ toFake: ["Date"] })). PGlite's now() follows that clock; a real
+  // PostgreSQL's does not, so a column default or a "within 24 hours" check saw the real date. Here now() resolves to
+  // testclock.now() (search_path puts testclock before pg_catalog, also for the column defaults made below): the test's
+  // faked time when Date is faked, else the real now(). Production is untouched: the API and the database share one clock.
+  await admin.query(`ALTER DATABASE ${name} SET search_path = public, testclock, pg_catalog`);
   await admin.end();
   const at = (user?: string, password?: string) => { const u = new URL(adminUrl); u.pathname = `/${name}`; if (user) { u.username = user; u.password = password ?? ""; } return u.toString(); };
   const owner = new pg.Pool({ connectionString: at(), max: 3 });
+  const rawOwnerQuery = owner.query.bind(owner);
+  await rawOwnerQuery(`CREATE SCHEMA testclock; CREATE TABLE testclock.state (at timestamptz); INSERT INTO testclock.state VALUES (NULL);
+    CREATE FUNCTION testclock.now() RETURNS timestamptz LANGUAGE sql STABLE AS $$ SELECT COALESCE((SELECT at FROM testclock.state), pg_catalog.now()) $$;
+    GRANT USAGE ON SCHEMA testclock TO PUBLIC; GRANT SELECT ON testclock.state TO PUBLIC;`);
+  let synced: number | null = null;
+  const sync = async () => {
+    const real = performance.timeOrigin + performance.now(), t = Date.now(); // performance is not faked (toFake: ["Date"])
+    const fake = Math.abs(t - real) > 5000 ? t : null;
+    if (fake === synced) return;
+    synced = fake;
+    await rawOwnerQuery(`UPDATE testclock.state SET at = $1`, [fake === null ? null : new Date(fake).toISOString()]);
+  };
+  const withClock = (pool: any) => {
+    const q = pool.query.bind(pool), c = pool.connect.bind(pool);
+    pool.query = async (...a: any[]) => { await sync(); return q(...a); };
+    pool.connect = (...a: any[]) => (typeof a[0] === "function" ? c(...a) : sync().then(() => c())); // pg's own query() passes a callback
+    return pool;
+  };
+  withClock(owner);
   for (const stmt of await schemaSql()) await owner.query(stmt);
   const asApp = process.env.TEST_PG_APP === "1";
   if (asApp) {
@@ -55,7 +79,7 @@ async function freshPgDb() {
     }
     await owner.query(grantsSql);
   }
-  const app = asApp ? new pg.Pool({ connectionString: at("sulimhadesk_app", process.env.TEST_PG_APP_PASSWORD ?? "test"), max: 5 }) : owner;
+  const app = asApp ? withClock(new pg.Pool({ connectionString: at("sulimhadesk_app", process.env.TEST_PG_APP_PASSWORD ?? "test"), max: 5 })) : owner;
   const regrant = async () => { if (asApp) await owner.query("SELECT sulimhadesk_app_grants()"); };
   const client = {
     exec: async (sqlText: string) => { const r = await owner.query(sqlText); await regrant(); return r; },
@@ -66,5 +90,6 @@ async function freshPgDb() {
       await a.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); await a.end();
     },
   };
-  return { client: client as unknown as PGlite, db: drizzlePg(app, { schema }) as any };
+  // pool: the routes' own connection pool (a test that counts the routes' queries spies on it; on PGlite it is the client)
+  return { client: client as unknown as PGlite, db: drizzlePg(app, { schema }) as any, pool: app };
 }
