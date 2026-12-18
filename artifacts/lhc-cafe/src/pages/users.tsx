@@ -50,13 +50,13 @@ function UserDialog({ user, open, onClose, onSaved }: { user?: any; open: boolea
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader><DialogTitle>{user ? "Edit User" : "Add User"}</DialogTitle></DialogHeader>
-        <div className="space-y-4 py-4">
+        <div className="space-y-4 py-4 min-w-0">{/* Build 7: min-w-0 lets the dialog's grid shrink to a 360 px phone */}
           <div className="space-y-1"><Label>Username *</Label><Input value={username} onChange={e => setUsername(e.target.value)} placeholder="staff_username" /></div>
           {!user && <div className="space-y-1"><Label>Password *</Label><Input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Minimum 8 characters" /></div>}
           <div className="space-y-1">
-            <Label>Role</Label>
+            <Label htmlFor="user-role">Role</Label>
             <Select value={role} onValueChange={setRole}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger id="user-role" aria-describedby={role === "ird" ? "ird-role-help" : undefined}><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="staff">Staff</SelectItem>
                 <SelectItem value="head_chef">Head Chef</SelectItem>
@@ -66,14 +66,15 @@ function UserDialog({ user, open, onClose, onSaved }: { user?: any; open: boolea
                 <SelectItem value="housekeeping">Housekeeping (Hotel cleaning screen only)</SelectItem>
                 <SelectItem value="supervisor">Supervisor</SelectItem>
                 <SelectItem value="admin">Admin</SelectItem>
-                <SelectItem value="ird">IRD officer (read only: Sulimha's registers and Data export)</SelectItem>
+                <SelectItem value="ird">IRD officer (read only)</SelectItem>
               </SelectContent>
             </Select>
+            {role === "ird" && <p id="ird-role-help" className="text-xs text-muted-foreground text-pretty">Read only: Sulimha's registers, its audit trail, the Data export and Help. The officer cannot issue, change, print or void anything.</p>}
           </div>
           {role === "ird" && <div className="space-y-1">
             <Label htmlFor="ird-last-day">Last day (optional)</Label>
             <Input id="ird-last-day" type="date" value={expiresOn} onChange={e => setExpiresOn(e.target.value)} />
-            <p className="text-xs text-muted-foreground text-pretty">After this day (Nepal time) the sign-in is refused. Leave it empty for no end. The officer sees only Sulimha's registers, its audit trail, the Data export and Help, and cannot change anything.</p>
+            <p className="text-xs text-muted-foreground text-pretty">After this day (Nepal time) the sign-in is refused. Leave it empty for no end.</p>
           </div>}
         </div>
         <DialogFooter>
