@@ -117,7 +117,7 @@ Next after these: no in-app Help (6 ढ), exports cover reports but not tables a
 |---|---|---|---|---|---|---|
 | 9 क | IRD may link the system to CBMS and watch it continuously | GAP | | As 6 ण. **Build 5:** the IRD login (7 क (2)) lets an officer watch the registers and the audit trail at any time, but there is still no CBMS link, which is what 9 क names | L | IRD |
 | 9 ख | IRD may inspect and test the system, the equipment and the software at any time | PARTLY | | Possible on site (the PC in Patan). No remote access (7 क (2)) | S | Owner |
-| 9 ग | Give the documents, technology, equipment and technical staff needed for an inspection | PARTLY | | The documents exist (pack, schema, configuration). Naming a technical contact is an owner fill-in ([administrator, phone]) | S | Owner |
+| 9 ग | Give the documents, technology, equipment and technical staff needed for an inspection | PARTLY | | The documents exist (pack, schema, configuration). The technical contacts are named in the pack (Part 2.5: the administrator and a second person who can restart the server; their phone numbers are kept out of the repository, Build 7). Still open: the owner signs Part 0d, which promises the inspection | S | Owner |
 | 9 घ | Action under the law if a breach is found | N/A | | Consequence, not a requirement | | |
 
 ### Schedules

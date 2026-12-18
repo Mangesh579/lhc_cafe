@@ -4,11 +4,71 @@
   "app_role_on_production": "not yet",
   "wal_archive_on": "not yet",
   "drive_copies_encrypted": "not yet",
-  "backup_watcher_on_production": "not yet",
+  "backup_watcher_on_production": "done",
   "server_schedule_confirmed": "not yet",
   "ird_login_created_for_dept": "not yet"
  },
+ "switch_texts": {
+  "cbms_connected": [
+   {
+    "done": "SulimhaDesk sends each bill to IRD's Central Billing Monitoring System (CBMS) through IRD's web API at the time it is issued; the link was tested on IRD's test server.",
+    "not yet": "CBMS is not connected yet. The software will send each bill to IRD's Central Billing Monitoring System (CBMS) through IRD's web API once IRD provides the API document and test credentials; the connection is tested on IRD's test server before it is used. Until then the Master bill's \"Sync with IRD\" column reads \"Not sent\"."
+   },
+   {
+    "done": "If IRD's CBMS cannot be reached, billing continues: each bill waits in the software's outbox and is sent when the link is back.",
+    "not yet": "There is no CBMS link yet (Part 2.7). Once it is built, a bill that cannot reach CBMS waits in an outbox and is sent when the link is back; nothing is renumbered."
+   }
+  ],
+  "app_role_on_production": [
+   {
+    "done": "The API connects to the database as its own role, sulimhadesk_app, which owns no table: the app's own login cannot switch a trigger off, drop it or remove rows from an insert-only table.",
+    "not yet": "The API's own database role, sulimhadesk_app, which owns no table and so cannot switch a trigger off, is written and tested but not in use on the server yet: today the API connects with the database owner's role. Moving it is the owner's next step (docs/ird/db-role.md)."
+   }
+  ],
+  "wal_archive_on": [
+   {
+    "done": "PostgreSQL's log archive (WAL archiving) is on: it started on 18 December 2026, a base backup was taken, and the archived segments are copied to Google Drive every hour with rclone copy. These copies are not encrypted yet.",
+    "not yet": "PostgreSQL's log archive (WAL archiving) is not switched on yet. The steps are written (docs/ird/backup-now.md part 5) and the owner switches it on at a quiet hour. Until then a restore returns to the last backup."
+   },
+   {
+    "done": "The log archive and its base backups are in the same disk file.",
+    "not yet": "The log archive and its base backups will be kept in the same disk file once the archive is switched on."
+   }
+  ],
+  "drive_copies_encrypted": [
+   {
+    "done": "The copies on Google Drive are encrypted on the server before they are sent (rclone crypt).",
+    "not yet": "The copies on Google Drive are not encrypted yet; encrypting them before they leave the server (the CRYPT_REMOTE option of backups.sh) is the owner's next step."
+   }
+  ],
+  "backup_watcher_on_production": [
+   {
+    "done": "On the server the buttons are in use: the server checks for a request every minute. Back up now was tested on production on 16 December 2026: it wrote the dump cafenexus_20261216_2217.dump and the card said Done.",
+    "not yet": "The buttons need a watcher on the server (docs/ird/backup-now.md parts 1 to 4); until the owner installs it, the card says backups from the app are not set up, and the twice-daily backups run as before."
+   }
+  ],
+  "server_schedule_confirmed": [
+   {
+    "done": "The shutdown at about 23:00 and the start at about 07:00 are scheduled on the server (Windows Task Scheduler and BIOS power-on).",
+    "not yet": "The administrator switches the server off at about 23:00 and on at about 07:00 by hand (07:00 to 23:00 Nepal time); a scheduled shutdown and start (Task Scheduler and BIOS power-on) is planned."
+   }
+  ],
+  "ird_login_created_for_dept": [
+   {
+    "done": "A login of this kind has been created for the Department ([the IRD login's username and last day]); its password is given to the office separately, never in writing with the username.",
+    "not yet": "No such login exists on the server yet: Sulimha's admin creates it when IRD asks, gives the office the username and last day in a letter, and the password separately."
+   }
+  ]
+ },
  "claims": [
+  {
+   "part": "Front",
+   "text": "VAT registered on 23 Mangsir 2083 (9 December 2026)",
+   "sources": [
+    "owner:2026-12-18",
+    "code:artifacts/lhc-cafe/src/lib/bsDate.ts > nepali-date-converter"
+   ]
+  },
   {
    "part": "Front",
    "text": "CBMS is not connected yet. The software will send each bill to IRD's Central Billing Monitoring System (CBMS) through IRD's web API once IRD provides the API document and test credentials; the connection is tested on IRD's test server before it is used. Until then the Master bill's \"Sync with IRD\" column reads \"Not sent\".",
@@ -71,9 +131,53 @@
   },
   {
    "part": "Part 0d",
-   "text": "The server is the owner's own computer at [server address: room, building, street, ward], in Nepal. It holds the database and the program that issues the bills; no other server holds Sulimha's billing records. The screens are served from Vercel and the backup copies are kept on Google Drive (Part 2.1). The Department and the office will be told before the server moves.",
+   "text": "The server is the owner's own computer at the ground-floor lobby reception of Sulimha Durbar, Sulimha-16, Pimbahal, Patan, in Nepal. It holds the database and the program that issues the bills; no other server holds Sulimha's billing records. The screens are served from Vercel and the backup copies are kept on Google Drive (Part 2.1). The Department and the office will be told before the server moves.",
    "sources": [
     "owner's declaration"
+   ]
+  },
+  {
+   "part": "Part 0d",
+   "text": "It is a desktop PC at the reception desk (Part 2.5). The PC is protected by a Windows password and is locked when nobody is at the desk.",
+   "sources": [
+    "owner:2026-12-18"
+   ]
+  },
+  {
+   "part": "Part 0d",
+   "text": "The PostgreSQL database is inside WSL's Ubuntu disk file on the SSD (C:); the application folder is on the hard disk (E:). The log archive and its base backups will be kept in the same disk file once the archive is switched on.",
+   "sources": [
+    "owner:2026-12-18",
+    "switch:wal_archive_on"
+   ]
+  },
+  {
+   "part": "Part 0d",
+   "text": "The administrator switches the server off at about 23:00 and on at about 07:00 by hand (07:00 to 23:00 Nepal time); a scheduled shutdown and start (Task Scheduler and BIOS power-on) is planned.",
+   "sources": [
+    "owner:2026-12-18",
+    "switch:server_schedule_confirmed"
+   ]
+  },
+  {
+   "part": "Part 0d",
+   "text": "It is switched off with Windows \"Shut down\"; nothing is stopped first by hand. The administrator's rule: never between 22:00 and 22:10 Nepal time (the evening backup), and never while the Backups card on the Owner page shows \"Running\".",
+   "sources": [
+    "owner:2026-12-18"
+   ]
+  },
+  {
+   "part": "Part 0d",
+   "text": "The server PC, the router and the modem are plugged into an inverter: a Smarten Bravo Series pure sine wave home UPS, 7.5 kVA, 96 V (read from its display), running on 8 tubular batteries (96 V). Its battery-capacity switch is set to 100 to 135 Ah and its input range to 90 to 290 V; these are the display's settings, not a measured battery size. The same inverter also runs the hotel's lights; the room outlets are not on it. The longest power cut the owner remembers lasted about 2 hours, with no problem for the server; this is the owner's recollection, not a tested run time.",
+   "sources": [
+    "owner:2026-12-18"
+   ]
+  },
+  {
+   "part": "Part 0d",
+   "text": "Nepal Telecom (NTC), corporate package, 500 Mbps; no second line.",
+   "sources": [
+    "owner:2026-12-18"
    ]
   },
   {
@@ -93,7 +197,7 @@
   },
   {
    "part": "Part 0d",
-   "text": "IRD officers sign in at [the app's web address] with a read-only IRD officer login, which Sulimha's admin creates on the Users screen with an optional last day; after that day the sign-in is refused.",
+   "text": "IRD officers sign in at https://lhc-cafe-lhc-cafe.vercel.app/ with a read-only IRD officer login, which Sulimha's admin creates on the Users screen with an optional last day; after that day the sign-in is refused.",
    "sources": [
     "test:irdRole.test.ts > role ird with an optional last day",
     "test:irdRole.test.ts > after it the sign-in is refused",
@@ -130,7 +234,7 @@
   },
   {
    "part": "Part 0d",
-   "text": "IRD may inspect the server, the software and the records at any time during those hours, and Sulimha Durbar will give the documents, equipment and technical staff the inspection needs (procedure 9 ख, 9 ग).",
+   "text": "IRD may inspect the server, the software and the records at any time during those hours, and Sulimha Durbar will give the documents, equipment and technical staff the inspection needs (procedure 9 ख, 9 ग). The administrator and a second person who can restart the server are named in Part 2.5.",
    "sources": [
     "owner's declaration"
    ]
@@ -226,7 +330,16 @@
   },
   {
    "part": "Part 1",
-   "text": "All database records are kept for at least [owner to confirm: 6 years (VAT), 5 years (income tax)], are backed up twice a day, and will be produced to the IRD on request in readable (PDF) and Excel or XML form.",
+   "text": "Records, the yearly archive and the backups are kept for at least six years from the end of the fiscal year they belong to, longer if the Department notifies; the software deletes nothing (procedure 6 ख).",
+   "sources": [
+    "owner:2026-12-18",
+    "law:Income Tax Act 2058 s.81(2) > five years from the end of the income year",
+    "law:VAT Rules 2053 rule 23(7) > six years"
+   ]
+  },
+  {
+   "part": "Part 1",
+   "text": "They are backed up twice a day, and will be produced to the IRD on request in readable (PDF) and Excel or XML form.",
    "sources": [
     "owner's declaration"
    ]
@@ -268,7 +381,7 @@
   },
   {
    "part": "Part 2",
-   "text": "Every rule and every record is on the owner's own server at [server address: room, building, street, ward], in one PostgreSQL database.",
+   "text": "Every rule and every record is on the owner's own server at the ground-floor lobby reception of Sulimha Durbar, Sulimha-16, Pimbahal, Patan, in one PostgreSQL database.",
    "sources": [
     "owner's declaration"
    ]
@@ -490,7 +603,7 @@
   },
   {
    "part": "Part 2",
-   "text": "The buttons need a watcher on the server (docs/ird/backup-now.md parts 1 to 4); until the owner installs it, the card says backups from the app are not set up, and the twice-daily backups run as before.",
+   "text": "On the server the buttons are in use: the server checks for a request every minute. Back up now was tested on production on 16 December 2026: it wrote the dump cafenexus_20261216_2217.dump and the card said Done.",
    "sources": [
     "switch:backup_watcher_on_production"
    ]
@@ -511,6 +624,13 @@
   },
   {
    "part": "Part 2",
+   "text": "Mangesh Shrestha, the administrator, or [private: private-facts.json]: a restore of a backup on a spare copy every week",
+   "sources": [
+    "owner:2026-12-18"
+   ]
+  },
+  {
+   "part": "Part 2",
    "text": "Back in service within 30 minutes. At most the bills since the last backup are lost: with backups at 14:00 and 22:00 and the server off from 23:00 to 07:00, that is at most 8 hours of opening time",
    "sources": [
     "owner's declaration"
@@ -521,6 +641,85 @@
    "text": "Test copy: dump of the seeded demo restored into an empty database in 1.8 s, every trigger back and TRUNCATE refused in the copy",
    "sources": [
     "doc:docs/ird/procedure-compliance.md > restored with `pg_restore --no-owner` into an empty database in 1.8 s"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "A desktop PC (Intel H110 board, 8 GB RAM: 8,107 MB) with Windows 11 Home and WSL (Ubuntu Linux). Two disks: a 128 GB SSD, the system disk (C:), and a 1 TB hard disk (Seagate ST1000DM014, drive E:, 931 GB), which holds the application folder.",
+   "sources": [
+    "owner:2026-12-18"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "The PostgreSQL database is inside WSL's Ubuntu disk file on the SSD (C:); the application folder is on the hard disk (E:). The log archive and its base backups will be kept in the same disk file once the archive is switched on.",
+   "sources": [
+    "owner:2026-12-18",
+    "switch:wal_archive_on"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "Node.js v20.20.2; PostgreSQL 18.7 (Ubuntu 18.7-0ubuntu0.26.04.1); Express 5, React, Vite, Drizzle ORM, pdfmake 0.2.20, exceljs 4.4.0",
+   "sources": [
+    "owner:2026-12-18"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "The ground-floor lobby reception of Sulimha Durbar, Sulimha-16, Pimbahal, Patan. The PC is protected by a Windows password and is locked when nobody is at the desk.",
+   "sources": [
+    "owner:2026-12-18"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "The administrator switches the server off at about 23:00 and on at about 07:00 by hand (07:00 to 23:00 Nepal time); a scheduled shutdown and start (Task Scheduler and BIOS power-on) is planned.",
+   "sources": [
+    "owner:2026-12-18",
+    "switch:server_schedule_confirmed"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "It is switched off with Windows \"Shut down\"; nothing is stopped first by hand. The administrator's rule: never between 22:00 and 22:10 Nepal time (the evening backup), and never while the Backups card on the Owner page shows \"Running\".",
+   "sources": [
+    "owner:2026-12-18"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "The server PC, the router and the modem are plugged into an inverter: a Smarten Bravo Series pure sine wave home UPS, 7.5 kVA, 96 V (read from its display), running on 8 tubular batteries (96 V). Its battery-capacity switch is set to 100 to 135 Ah and its input range to 90 to 290 V; these are the display's settings, not a measured battery size. The same inverter also runs the hotel's lights; the room outlets are not on it. The longest power cut the owner remembers lasted about 2 hours, with no problem for the server; this is the owner's recollection, not a tested run time.",
+   "sources": [
+    "owner:2026-12-18"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "Nepal Telecom (NTC), corporate package, 500 Mbps; no second line.",
+   "sources": [
+    "owner:2026-12-18"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "Hotel desk: one PC, the server itself, used at the reception desk to bill and to print the A4 invoices. Café: one smartphone (Redmi) and the thermal receipt printer. Any current browser. More devices may be added later; the owner will notify the change.",
+   "sources": [
+    "owner:2026-12-18"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "Hotel desk: an A4 printer, Epson L3250 Series (USB), for the A4 invoices. Café: a thermal receipt printer, POS CP-Q1UN (network).",
+   "sources": [
+    "owner:2026-12-18"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "Mangesh Shrestha (administrator), [private: private-facts.json]; if the administrator cannot be reached, [private: private-facts.json], [private: private-facts.json], can restart the server",
+   "sources": [
+    "owner:2026-12-18"
    ]
   },
   {
@@ -693,7 +892,7 @@
   },
   {
    "part": "Part 3",
-   "text": "The buttons need a watcher on the server (docs/ird/backup-now.md parts 1 to 4); until the owner installs it, the card says backups from the app are not set up, and the twice-daily backups run as before.",
+   "text": "On the server the buttons are in use: the server checks for a request every minute. Back up now was tested on production on 16 December 2026: it wrote the dump cafenexus_20261216_2217.dump and the card said Done.",
    "sources": [
     "switch:backup_watcher_on_production"
    ]
@@ -767,7 +966,7 @@
   },
   {
    "part": "Part 3",
-   "text": "If the SulimhaDesk server cannot be reached, no bill is issued until it is back (Part 2.4). Numbers are given only by the server, so nothing is renumbered. Issuing bills any other way needs the tax office's prior approval (procedure section 8 ख). Report problems to [administrator: name and phone].",
+   "text": "If the SulimhaDesk server cannot be reached, no bill is issued until it is back (Part 2.4). Numbers are given only by the server, so nothing is renumbered. Issuing bills any other way needs the tax office's prior approval (procedure section 8 ख). Report problems to Mangesh Shrestha (administrator), [private: private-facts.json]; if the administrator cannot be reached, [private: private-facts.json], [private: private-facts.json], can restart the server.",
    "sources": [
     "owner's declaration"
    ]
