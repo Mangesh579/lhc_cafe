@@ -35,6 +35,12 @@ describe("the Help topics", () => {
       for (const s of md.split(/(?<=[.!?])\s+/).filter(x => /CBMS/.test(x))) expect(s, t.slug).toMatch(/\bnot\*{0,2} connected/);
     }
   });
+  it("has no owner fill-in in [brackets] (Build 8: IRD officers read the Help in the app)", () => {
+    for (const t of index.topics) {
+      const left = body(t.slug).match(/\[[^\]\n]+\](?!\()/g) ?? []; // a [link](address) is fine
+      expect(left, t.slug).toEqual([]);
+    }
+  });
   it("the page links name real topics", () => {
     const src = readFileSync(fileURLToPath(new URL("../../../lhc-cafe/src/lib/help.ts", import.meta.url)), "utf8");
     const at = src.indexOf("export const HELP_FOR");

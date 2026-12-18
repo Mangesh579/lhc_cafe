@@ -1,5 +1,5 @@
 {
-  "_note": "The in-app Help (Build 3 Part B, procedure 6 ढ). One Markdown file per topic, shown in this order at /help. Owner fill-ins are in [brackets]. helpTopics.test.ts checks every file is listed here, loads and is not empty.",
+  "_note": "The in-app Help (Build 3 Part B, procedure 6 ढ). One Markdown file per topic, shown in this order at /help. Build 8: no owner fill-ins (IRD officers read this in the app); helpTopics.test.ts refuses a [bracket]. helpTopics.test.ts checks every file is listed here, loads and is not empty.",
   "topics": [
     { "slug": "signing-in", "title": "Signing in and roles" },
     { "slug": "booking-check-in", "title": "Booking and check-in" },

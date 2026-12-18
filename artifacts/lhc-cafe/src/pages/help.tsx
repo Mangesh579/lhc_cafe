@@ -87,7 +87,7 @@ export default function Help() {
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3 print:hidden">
         <div>
           <h1 className="text-2xl font-serif font-bold text-balance">Help: the user manual</h1>
-          <p className="text-sm text-muted-foreground">SulimhaDesk, for Sulimha Durbar's front desk and accounts. Items in <mark className="rounded bg-amber-100 px-1 text-amber-900">[brackets]</mark> are filled in by the owner.</p>
+          <p className="text-sm text-muted-foreground">SulimhaDesk, for Sulimha Durbar's front desk and accounts.</p>
         </div>
         <Button variant="outline" size="sm" onClick={() => window.print()}><Printer className="mr-1.5 h-4 w-4" aria-hidden="true" />Print {needle ? "these topics" : one ? "this topic" : "the manual"}</Button>
       </div>

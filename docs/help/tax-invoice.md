@@ -32,4 +32,4 @@ This is one print and one line in the print log. After that, the invoice can onl
 - the taxable amount, VAT 13% and the total in figures and in words;
 - the method of payment.
 
-[Signature and stamp: added by hand on every printed page.]
+The signature and stamp are added by hand on every printed page.

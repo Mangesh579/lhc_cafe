@@ -1,0 +1,186 @@
+{
+ "3.1-login": {
+  "fill": 0.987,
+  "sha1": "f0b8bf735f6dba2e9678a26109de58d4ea92340a"
+ },
+ "3.1-page-access": {
+  "fill": 0.998,
+  "sha1": "9eecc4ef9f983820c4dcefccb2285cf767b05f2b"
+ },
+ "3.1-settings-about": {
+  "fill": 0.702,
+  "sha1": "0d2a3cab8b94f80658852e97e5d7490eaec49a74"
+ },
+ "3.1-users": {
+  "fill": 0.515,
+  "sha1": "8ee7449c06f1fa933464eabb3dcbf6dc818570b2"
+ },
+ "3.2-hotel-audit-trail": {
+  "fill": 1.0,
+  "sha1": "c519eee508dabf9f7397aa2359661ae3407e41b8"
+ },
+ "3.2-hotel-bills-panel": {
+  "fill": 0.862,
+  "sha1": "3c710a2cd8c5a34d093889a8fccf5464c5b24799"
+ },
+ "3.2-hotel-bookings-calendar": {
+  "fill": 1.0,
+  "sha1": "373375468eab35c86ae3ac1b7b72728634d17ede"
+ },
+ "3.2-hotel-bookings-list": {
+  "fill": 1.0,
+  "sha1": "597490bbb1d4157aa2ae1bc2dd5bad50401876c3"
+ },
+ "3.2-hotel-counter-sales": {
+  "fill": 1.0,
+  "sha1": "861cea10463c796433c246ac7874e7ae0633e0c1"
+ },
+ "3.2-hotel-exchange-rate": {
+  "fill": 0.983,
+  "sha1": "cf0bf699ec0e3242fba557de4d1a0c67c2f0bf43"
+ },
+ "3.2-hotel-guests": {
+  "fill": 0.629,
+  "sha1": "0b19cf1ef23f1838ba798730ebba98ca20a48af9"
+ },
+ "3.2-hotel-housekeeping": {
+  "fill": 0.757,
+  "sha1": "c5c72fc31652ee6164cfabcec286a6a1852c2600"
+ },
+ "3.2-hotel-receivables": {
+  "fill": 0.764,
+  "sha1": "717ea9781225f3289dfdeac5e7635f5b72d6e164"
+ },
+ "3.2-hotel-registers": {
+  "fill": 0.999,
+  "sha1": "f0db8afec33f478e6b8ce6c5f118858a6db1bb97"
+ },
+ "3.2-hotel-rooms": {
+  "fill": 1.0,
+  "sha1": "ff4c68cf86b16858a8b3294b1af3edb2e3657ab4"
+ },
+ "3.2-hotel-settings": {
+  "fill": 1.0,
+  "sha1": "f5d15bd8b86bb969228d90243552198064f21f98"
+ },
+ "3.2-hotel-today": {
+  "fill": 1.0,
+  "sha1": "9fb5ec4a410cbf5c55b1eea121667a8ca8ab9d6c"
+ },
+ "3.3-accounting-journals": {
+  "fill": 0.608,
+  "sha1": "ae6cc05bee4da67b142f54874db1a4ddadad2133"
+ },
+ "3.3-accounting-post-a-day": {
+  "fill": 0.707,
+  "sha1": "ae6823fc281eaab77a7c185a6be119e254b44db5"
+ },
+ "3.3-accounting-taxes-vat": {
+  "fill": 0.991,
+  "sha1": "d30ab312673bf12407a0ea6af360dd5eec5749eb"
+ },
+ "3.3-cash-drawer": {
+  "fill": 0.997,
+  "sha1": "47ea0c669a6e81eb23fe60265357f80a5d278c07"
+ },
+ "3.3-expenses": {
+  "fill": 0.989,
+  "sha1": "5a72b2578b7e65d986291a15630c81796a033b97"
+ },
+ "3.3-payroll-employees": {
+  "fill": 0.58,
+  "sha1": "61e5b0cbcfd5f3d005555da47130a12ffb5cdb90"
+ },
+ "3.3-receivables": {
+  "fill": 1.0,
+  "sha1": "4d950d725a94a76ab6d52b6fd9e9d788995ecb91"
+ },
+ "3.3-receivables-settled": {
+  "fill": 1.0,
+  "sha1": "8a15f083bed562593187e9c6fe9b7c3330b1762a"
+ },
+ "3.3-reports": {
+  "fill": 0.503,
+  "sha1": "804f2013f1166071fff190b1fc661631b4608c31"
+ },
+ "3.3-reports-audit-trail": {
+  "fill": 1.0,
+  "sha1": "c015e5870a240085a910c756fd4e23948fc92dd6"
+ },
+ "3.4-active-orders": {
+  "fill": 0.45,
+  "sha1": "8b1ffaed319145e3991ac05020d4c9484cc20b43"
+ },
+ "3.4-inventory": {
+  "fill": 0.997,
+  "sha1": "6468b98857b167522a78d710aae5f4682a5892ac"
+ },
+ "3.4-loyalty": {
+  "fill": 1.0,
+  "sha1": "74a8b6056398295d1fa0bf31ec8be98c2147648d"
+ },
+ "3.4-menu": {
+  "fill": 1.0,
+  "sha1": "039dc8f877cea3b4b4197bbd8d1fee71bcfdbb26"
+ },
+ "3.4-order-log": {
+  "fill": 1.0,
+  "sha1": "7245c2764f03bc2577441ff3e57695223d69e4c2"
+ },
+ "3.4-owner": {
+  "fill": 1.0,
+  "sha1": "7296786b9d4f80ea275ca0adabe5d1eccaedf5ed"
+ },
+ "3.4-pos": {
+  "fill": 0.986,
+  "sha1": "3398a9ac0b3cf42f16a07b27664b482514a0306a"
+ },
+ "3.4-settlements": {
+  "fill": 1.0,
+  "sha1": "0e44dd8608ea9629b2f1172fa69c971567545bc4"
+ },
+ "3.4-staff": {
+  "fill": 0.998,
+  "sha1": "5056bbdf126756063d9e7a3a2ce47c0bedf09f29"
+ },
+ "3.4-suppliers": {
+  "fill": 0.986,
+  "sha1": "74558cf9b91b675ab2c27b172361dcaeb06d3cc7"
+ },
+ "3.5-data-export": {
+  "fill": 0.99,
+  "sha1": "d763517c797b3ace72f777ed52fb85e1b4cdee9d"
+ },
+ "3.5-help": {
+  "fill": 1.0,
+  "sha1": "4111d76e3d45e22827f2c601e264e38a3ee52ff9"
+ },
+ "3.5-help-filter": {
+  "fill": 1.0,
+  "sha1": "bf7aed5351389a02e4aadbdf5737be790ee3c41d"
+ },
+ "3.5-help-topic-credit-notes": {
+  "fill": 1.0,
+  "sha1": "288f58ade5da931816dec05aa692808299b28d35"
+ },
+ "3.5-owner-backups": {
+  "fill": 1.0,
+  "sha1": "e8570cf9e43a063cae71179f962cdaf0ebff0e9d"
+ },
+ "3.5-owner-backups-accountant": {
+  "fill": 0.986,
+  "sha1": "16e6839266c001a6b3643ae5bc897cf1efc60770"
+ },
+ "3.6-audit-trail-ird-sign-in": {
+  "fill": 0.996,
+  "sha1": "fc12c75f8fb6b5bc690ecb7e7fb14cd61266d819"
+ },
+ "3.6-ird-sales-register": {
+  "fill": 1.0,
+  "sha1": "c17394fb78494987027d443721f7528527e18cc5"
+ },
+ "3.6-users-ird-create": {
+  "fill": 0.773,
+  "sha1": "a3ef009959ad29bd30d702c3bcb847dc3daa1dbe"
+ }
+}

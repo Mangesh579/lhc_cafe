@@ -30,4 +30,4 @@ The button only asks the server to run its own backup. The app never runs the ba
 
 ## Restoring
 
-A restore is done on the server, never from the app, by [who restores: name and phone], following the restore steps in the IRD pack (README). Restore only after a backup of the current state.
+A restore is done on the server, never from the app, by the administrator, following the restore steps in the IRD pack (README). Restore only after a backup of the current state.

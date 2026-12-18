@@ -15,15 +15,20 @@ Build 6 (owner, 2026-12-18):
 Build 7 (owner, 2026-12-18): the owner's server facts are O(text), sourced "owner:2026-12-18". Phone numbers and the second
 contact's name live only in scripts/ird/private-facts.json (git-ignored); the build stops without it, and pack-claims.json gets
 them redacted. Each switch's two texts go to pack-claims.json, so check_pack.py can prove its forbidden phrases catch the "done" text.
+Build 8 (owner, 2026-12-18): A4 with 19 mm sides; Appendix B in its own landscape section, full text, no commit hashes; each
+letter's enclosures and signature kept with its last paragraph; screenshots cropped below their content (cached in
+docs/ird/screenshots/_fill.json), and four that show only an empty list dropped.
 """
-import json, re, sys
+import hashlib, json, re, sys
 from collections import Counter
 from pathlib import Path
 import docx
+from docx.enum.section import WD_ORIENT, WD_SECTION
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Inches, Pt
+from docx.shared import Inches, Mm, Pt
+sys.path.insert(0, str(Path(__file__).parent)); from png_fill import fill
 
 OLD, NEW = sys.argv[1:3]
 ROOT = Path(__file__).resolve().parents[2]
@@ -170,6 +175,9 @@ d = docx.Document(OLD)
 body = d.element.body
 for el in list(body):
     if not el.tag.endswith("}sectPr"): body.remove(el)
+sec = d.sections[0]  # Build 8: A4 (Nepal prints A4); the old pack was US Letter
+sec.page_width, sec.page_height = Mm(210), Mm(297)
+sec.left_margin = sec.right_margin = Mm(19); sec.top_margin = sec.bottom_margin = Mm(18)
 for t in d.sections[0].footer._element.iter(qn("w:t")): t.text = t.text.replace("Cafe Nexus", "SulimhaDesk")  # text nodes only
 for end in list(d.sections[0].footer._element.iter(qn("w:fldChar"))):  # PAGE/NUMPAGES fields need a separate + result
     if end.get(qn("w:fldCharType")) == "end":
@@ -178,6 +186,12 @@ for end in list(d.sections[0].footer._element.iter(qn("w:fldChar"))):  # PAGE/NU
         sep = OxmlElement("w:fldChar"); sep.set(qn("w:fldCharType"), "separate"); run.insert(list(run).index(end), sep)
         t = OxmlElement("w:t"); t.text = "1"; run.insert(list(run).index(end), t)
 
+HASH = r"(?=[0-9a-f]{7,40}\b)(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}"  # a git commit id; kept only in pack-claims.json
+def nohash(s):
+    s = re.sub(rf"\(\s*(?:commit )?\b{HASH}\b\s*[,;]\s*", "(", s); s = re.sub(rf"\s*[,;]\s*(?:commit )?\b{HASH}\b\s*\)", ")", s)
+    s = re.sub(rf"\s*\((?:commit |merge |main |branch \S+ at )?\b{HASH}\b(?:\s*(?:,|;|and|to|\.\.)\s*\b{HASH}\b)*\)", "", s)
+    s = re.sub(rf"(?:\b(?:commit|merge|main) )?\b{HASH}\b\s*", "", s)
+    return re.sub(r"\(\s*[,;]?\s*\)", "", re.sub(r"\s+([,.;:)])", r"\1", s)).replace("  ", " ").strip()
 def P(text="", bold=False, italic=False, style=None, center=False):
     p = d.add_paragraph(style=style)
     if text: r = p.add_run(text); r.bold = bold; r.italic = italic
@@ -187,29 +201,46 @@ def rich(*parts):
     p = d.add_paragraph()
     for t, b in parts: p.add_run(t).bold = b
     return p
-def H1(text):
+def H1(text, landscape=False):
     SECTION[0] = text.split(":")[0]
-    d.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
-    d.add_heading(text, 1)
+    if landscape:  # Build 8: its own section, A4 landscape; the footer follows the previous section
+        s = d.add_section(WD_SECTION.NEW_PAGE); s.orientation = WD_ORIENT.LANDSCAPE
+        s.page_width, s.page_height = Mm(297), Mm(210)
+        s.left_margin = s.right_margin = Mm(15); s.top_margin = s.bottom_margin = Mm(15)
+    h = d.add_heading(text, 1)
+    if not landscape: h.paragraph_format.page_break_before = True  # Build 8: no break paragraph that can spill onto an empty page
 def H2(text): d.add_heading(text, 2)
 def bullets(items):
     for t in items: P(t, style="List Bullet")
 def numbered(items):
     for i, t in enumerate(items, 1): P(f"{i}.  {t}")
-def table(header, rows, widths=None, size=9.5):
+def table(header, rows, widths=None, size=9.5, gap=True):
     t = d.add_table(rows=1, cols=len(header)); t.style = "Table Grid"
     for cell, h in zip(t.rows[0].cells, header):
         r = cell.paragraphs[0].add_run(h); r.bold = True; r.font.size = Pt(size)
     for row in rows:
         for cell, v in zip(t.add_row().cells, row): cell.paragraphs[0].add_run(str(v)).font.size = Pt(size)
     if widths:
+        sc = d.sections[-1]; room = (sc.page_width - sc.left_margin - sc.right_margin) / 914400
+        widths = [w * min(1, room / sum(widths)) for w in widths]  # never wider than the page's text area
+        t.autofit = False
+        for col, w in zip(t.columns, widths): col.width = Inches(w)
         for row in t.rows:
             for cell, w in zip(row.cells, widths): cell.width = Inches(w)
-    d.add_paragraph()
+    if gap: d.add_paragraph()
     return t
+FILLF = IRD / "screenshots" / "_fill.json"
+FILL = json.loads(FILLF.read_text(encoding="utf-8")) if FILLF.exists() else {}
 def shot(name, title):
+    f = IRD / "screenshots" / f"{name}.png"; sha = hashlib.sha1(f.read_bytes()).hexdigest()
+    if FILL.get(name, {}).get("sha1") != sha: FILL[name] = {"sha1": sha, "fill": fill(f)}
+    keep = min(1.0, max(0.35, FILL[name]["fill"] + 0.03))  # the empty page background below the content is cut off
     pic = d.add_paragraph(); pic.paragraph_format.keep_with_next = True
-    pic.add_run().add_picture(str(IRD / "screenshots" / f"{name}.png"), width=Inches(5.2))
+    shape = pic.add_run().add_picture(str(f), width=Inches(5.2))
+    if keep < 0.97:
+        shape.height = int(shape.height * keep)
+        blip = shape._inline.graphic.graphicData.pic.blipFill
+        rect = OxmlElement("a:srcRect"); rect.set("b", str(int((1 - keep) * 100000))); blip.insert(1, rect)
     who = CAPTIONS[name]
     P(f"{name.split('-')[0]}: {title} " + ("(before signing in)" if who == "signed out" else f"(screen as the {who})"), italic=True, center=True)
 
@@ -219,9 +250,15 @@ DG = "To,\nThe Director General\nInland Revenue Department\nLazimpat, Kathmandu"
 TO_OFFICE = f"To,\nThe Chief Tax Administrator\n{OFFICE}"
 def letter_head(subject, head=SULIMHA_HEAD, to=DG):
     P(head); P(f"Date: {DATE}"); P(to); P(f"Subject: {subject}"); P("Dear Sir/Madam,")
+def keep_tail():  # Build 8: the enclosures (or the last paragraph) stay on the page of the signature
+    ps = d.paragraphs; k = j = len(ps) - 1
+    while j > 0 and re.match(r"\d+\.  ", ps[j].text): j -= 1
+    for p in (ps[j:k + 1] if j < k and ps[j].text == "Enclosures:" else ps[k:]): p.paragraph_format.keep_with_next = True
 def sign_block():
+    keep_tail()
     P(f"Yours faithfully,\n\n______________________  [signature]\nName: {SIGNER}     Designation: {DESIG}\nPAN/VAT: 108826304     Date: {DATE}     [office stamp]")
 def producer_sign():
+    keep_tail()
     P(f"Yours faithfully,\n\n______________________  [signature]\nName: {PRODUCER} (producer of SulimhaDesk)\nPAN: {PRODUCER_PAN}     Date: {DATE}")
 
 SCOPE = D("This submission covers Sulimha Durbar's hotel billing and books: room and extras tax invoices, counter sales, credit notes, "
@@ -259,7 +296,7 @@ table(["Part", "Contents", "Owner action"], [
     ["3", "User manual (English)", "Sign and stamp every page"],
     ["4", "Sample bills and reports (hotel)", "Print the sample files and attach"],
     ["A", "Appendix A: database table list", "None"],
-    ["B", "Appendix B: the procedure, clause by clause, with this software's status", "None"]], [0.8, 4.0, 2.0])
+    ["B", "Appendix B: the procedure, clause by clause, with this software's status", "None"]], [0.8, 4.0, 2.0], gap=False)
 
 H1("What to send to whom, in what order")
 P("One pack serves both filings. The software is listed first (Schedule 1, by the producer), then Sulimha Durbar asks its own tax "
@@ -573,8 +610,9 @@ bullets([
 
 # ════════════════════ Part 3 ════════════════════
 H1("Part 3: User manual")
-P("Sign and stamp the bottom of every page by hand (the footer has the lines). Screenshots 3.1 to 3.4 were taken on a test copy, with "
-  "real customer details masked; 3.5 and 3.6 on the demo copy, which holds only fictional data. Each shows the role named under it.")
+P("Sign and stamp the bottom of every page by hand (the footer has the lines). The login, Users and Page access screens "
+  "(3.1), 3.5 and 3.6 were taken on the demo copy, which holds only fictional data; the other screens of 3.1 to 3.4 on a test copy, "
+  "with real customer details masked. Screens that showed only an empty list are left out, and each picture is cut below its content. Each shows the role named under it.")
 P(C("The same manual is inside the software: Help (top right of every page) has one topic per task, a filter, and Print these topics.",
     "test:helpTopics.test.ts > every topic file is listed once", "shot:3.5-help", "shot:3.5-help-filter"))
 H2("3.1 Signing in and roles")
@@ -648,7 +686,7 @@ rich(("Housekeeping, Receivables and Accounts. ", True), ("After check-out a roo
 for n, t in [("3.2-hotel-today", "Hotel, Today"), ("3.2-hotel-rooms", "Rooms"), ("3.2-hotel-bookings-calendar", "Bookings, Calendar"),
              ("3.2-hotel-bookings-list", "Bookings, List"), ("3.2-hotel-guests", "Guests"), ("3.2-hotel-bills-panel", "The Bills panel of a stay"),
              ("3.2-hotel-counter-sales", "Cash & counter sales"), ("3.2-hotel-housekeeping", "Housekeeping"), ("3.2-hotel-receivables", "Receivables"),
-             ("3.2-hotel-registers", "Registers"), ("3.2-hotel-accounts", "Accounts (Sulimha's books)"), ("3.2-hotel-audit-trail", "Accounts, Audit trail"), ("3.2-hotel-settings", "Settings"),
+             ("3.2-hotel-registers", "Registers"), ("3.2-hotel-audit-trail", "Accounts, Audit trail"), ("3.2-hotel-settings", "Settings"),
              ("3.2-hotel-exchange-rate", "Exchange rate")]: shot(n, t)
 
 H2("3.3 Money and accounts")
@@ -673,7 +711,7 @@ rich(("Expenses and payroll. ", True), ("Expenses with category, payment and bil
      "paid as arrears.", False))
 rich(("School. ", True), ("Students can be searched by name, phone or invoice number; the student's detail has \"Record payment\", which opens the receipt "
      "for that fee invoice.", False))
-for n, t in [("3.3-accounting-post-a-day", "Accounting, Post a day"), ("3.3-accounting-month-close", "Accounting, Month close"),
+for n, t in [("3.3-accounting-post-a-day", "Accounting, Post a day"), 
              ("3.3-accounting-taxes-vat", "Accounting, Taxes and the VAT switch"), ("3.3-accounting-journals", "Accounting, Journals"),
              ("3.3-receivables", "Receivables"), ("3.3-receivables-settled", "Receivables, the Settled folder"), ("3.3-reports", "Reports"),
              ("3.3-reports-audit-trail", "Reports, Audit trail"), ("3.3-cash-drawer", "Cash drawer"), ("3.3-expenses", "Expenses"),
@@ -691,8 +729,8 @@ rich(("School, Staff, Loyalty and the Owner page. ", True), ("Courses, batches, 
      "members and points; the Owner page with each role's sections.", False))
 P("Guests can also order from the table QR page on the café Wi-Fi, members earn loyalty rewards, and events rewards give a free item for a tagged post.")
 for n, t in [("3.4-pos", "POS"), ("3.4-active-orders", "Active orders"), ("3.4-order-log", "Order log"), ("3.4-menu", "Menu"),
-             ("3.4-inventory", "Inventory"), ("3.4-suppliers", "Suppliers"), ("3.4-purchase-bills", "Purchase bills"),
-             ("3.4-settlements", "Settlements"), ("3.4-school", "School"), ("3.4-staff", "Staff"), ("3.4-loyalty", "Loyalty"),
+             ("3.4-inventory", "Inventory"), ("3.4-suppliers", "Suppliers"),
+             ("3.4-settlements", "Settlements"), ("3.4-staff", "Staff"), ("3.4-loyalty", "Loyalty"),
              ("3.4-owner", "Owner page")]: shot(n, t)
 
 H2("3.5 Help, backups and data export")
@@ -788,22 +826,22 @@ for line in (IRD / "schema-overview.md").read_text(encoding="utf-8").splitlines(
         rows.append([cells[0].split("]")[0].lstrip("["), cells[1], cells[2]])
 table(["Table", "Purpose", "Database protection"], rows, [2.0, 3.4, 1.4], size=8.5)
 
-def plain(s): return re.sub(r"\*\*|`|<br>", " ", re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", s)).replace("  ", " ").strip()
+def plain(s): return nohash(re.sub(r"\*\*|`|<br>", " ", re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", s)).replace("  ", " ").strip())
 def open_part(r):
     if r["hotel"] in ("HAVE", "N/A") and r["cafe"] in ("", "HAVE", "N/A"): return "-"
     m = re.search(r"(?:\*\*)?(Still PARTLY|Still open|Not met|Still GAP)[:.]?(?:\*\*)?:?\s*(.+)", r["proof"])
     text = plain(m.group(2)) if m else plain(r["proof"])
-    text = text[:260].rsplit(" ", 1)[0] + " ..." if len(text) > 260 else text
     who = plain(r["input"])
     return f"{text} Next: {who}" if who and who != "None" else text
-H1("Appendix B: The procedure, clause by clause")
+H1("Appendix B: The procedure, clause by clause", landscape=True)
 P(f"From the audit of the software against the procedure (docs/ird/procedure-compliance.md, {NROWS} rows). Status for the hotel and "
   f"Sulimha's books: HAVE {COUNT['HAVE']}, PARTLY {COUNT['PARTLY']}, GAP {COUNT['GAP']}, N/A {COUNT['N/A']}. The café column is filled only where "
   "the café differs. A PARTLY or GAP row is not met yet; the last column says what is open and who acts.", italic=True)
 table(["Clause", "Requirement", "Hotel", "Café", "What is open, and next"],
-      [[r["clause"], plain(r["req"]), r["hotel"], r["cafe"], open_part(r)] for r in ROWS], [0.7, 2.3, 0.6, 0.6, 2.6], size=8)
+      [[r["clause"], plain(r["req"]), r["hotel"], r["cafe"], open_part(r)] for r in ROWS], [0.75, 2.85, 0.65, 0.65, 5.4], size=8)  # landscape: 10.3 in
 
 d.save(NEW)
+FILLF.write_text(json.dumps(FILL, indent=1, sort_keys=True) + "\n", encoding="utf-8")
 (IRD / "pack-claims.json").write_text(json.dumps({"switches": USED, "switch_texts": SWTEXT, "claims": CLAIMS, "counts": dict(COUNT), "rows": NROWS,
     "tables": NTABLES, "history": len(HISTORY), "truncate": len(TRUNC), "guarded": len(INSERT_ONLY + VOID_ONLY + STATUS_ONLY)}, ensure_ascii=False, indent=1), encoding="utf-8")
 print("saved", NEW, f"{NTABLES} tables, {NROWS} rows", dict(COUNT), f"history {len(HISTORY)}, truncate {len(TRUNC)}, {len(CLAIMS)} claims")
