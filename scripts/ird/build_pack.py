@@ -83,15 +83,14 @@ def sw(key, done, notyet):
 # ── the owner's facts (brief of 2026-12-18) and the remaining brackets (all listed in owner-fill-in.md) ──
 PRODUCER, PRODUCER_PAN, PRODUCER_ADDR = "Mangesh Shrestha", "148521788", "Lalitpur-9, Chyashal Ombahal, Patan"
 SULIMHA = "Sulimha Durbar (hotel), Sulimha-16, Pimbahal, Patan"
-VATCERT = "VAT registration certificate dated 9 December 2026 [BS date as printed on the certificate: 9 December 2026 is 23 Mangsir 2083; 29 Mangsir 2083 is 15 December 2026]"
+VATCERT_TEXT = "VAT registered on 23 Mangsir 2083 (9 December 2026)"  # certificate 23/08/2083 BS; nepali-date-converter: 2026-12-09
 DATE, SIGNER, DESIG = "[date, BS and AD]", "[signer's full name]", "[designation]"
-OFFICE = "[name and address of Sulimha Durbar's tax office]"
+OFFICE = "Inland Revenue Office, Lalitpur-2, near Patan Hospital, Lagankhel"
 LISTING = "[listing date and reference, once IRD lists the software]"
 RELEASE = "[release day and commit, from the About screen once the release is tagged]"
 SERVER_ADDR = "the ground-floor lobby reception of Sulimha Durbar, Sulimha-16, Pimbahal, Patan"
 APP_ADDR = "https://lhc-cafe-lhc-cafe.vercel.app/"
 IRD_LOGIN = "[the IRD login's username and last day]"
-RETENTION = "[owner to confirm: 6 years (VAT), 5 years (income tax)]"
 SAME_OWNER = "[owner to confirm: LHC has the same owner as Sulimha Durbar]"
 CAFE_DATE = "[date the café moves under Sulimha's PAN]"
 PEN = "[owner to confirm with the office what each pen drive must hold]"
@@ -118,6 +117,7 @@ PRINTERS = ("Hotel desk: an A4 printer, Epson L3250 Series (USB), for the A4 inv
 SHUTDOWN = ("It is switched off with Windows \"Shut down\"; nothing is stopped first by hand. The administrator's rule: never between "
             "22:00 and 22:10 Nepal time (the evening backup), and never while the Backups card on the Owner page shows \"Running\".")
 
+VATCERT = O(VATCERT_TEXT, "code:artifacts/lhc-cafe/src/lib/bsDate.ts > nepali-date-converter")
 ABOUT = f"SulimhaDesk 1.0 · release {RELEASE} · database migration {MIG}"
 RELREF = ("Changes after the release are listed in docs/CHANGELOG.md; any change to billing, numbering, the audit trail or "
           "backups will be notified to IRD first.")
@@ -240,7 +240,7 @@ BACKUP_TIMES = C("The database is backed up twice a day, at 14:00 and 22:00 Nepa
 P(); d.add_heading("SulimhaDesk", 0)
 P("Software submission pack for the Inland Revenue Department", bold=True)
 P(f"Producer (Schedule 1): {PRODUCER}, PAN {PRODUCER_PAN}, {PRODUCER_ADDR}, who owns SulimhaDesk and its source code")
-P(f"User and applicant for permission (Schedule 3): {SULIMHA}. PAN/VAT 108826304 ({VATCERT})")
+P(f"User and applicant for permission (Schedule 3): {SULIMHA}. PAN/VAT 108826304, {VATCERT}")
 P(TEST, italic=True)
 P("Related business (not the applicant): Legendary House Cafe & Barista Coffee School (LHC), Sulimha Durbar, Patan. PAN 194139113, not VAT registered")
 P(f"Software release: {ABOUT}.")
@@ -291,7 +291,7 @@ numbered(["Part 0b: permission letter (Schedule 3)", "Part 1: self-declaration a
           "Part 2: technical and system documentation", "Part 3: user manual", "Part 4: sample bills and reports (printed)",
           "Part 0c: the producer's consent (Schedule 2), signed by the producer",
           "Part 0d: notice of the server's location and hours, and IRD's access",
-          f"Copy of the PAN/VAT registration certificate ({VATCERT}) [attach]",
+          f"Copy of the PAN/VAT registration certificate, {VATCERT} [attach]",
           f"Two pen drives, each with the sample files of Part 4 and the sample invoices in Excel {PEN}",
           "CBMS test-server report: to follow when IRD gives the test server"])
 
@@ -327,7 +327,7 @@ P("Enclosures:")
 numbered(["Self-declaration and guarantee (Part 1)", "Technical and system documentation (Part 2)", "User manual (Part 3)",
           "Sample bills and reports of the hotel (Part 4), printed", "The producer's consent (Part 0c)",
           "Notice of the server's location and hours, and IRD's access (Part 0d)",
-          f"Copy of the PAN/VAT registration certificate ({VATCERT}) [attach]",
+          f"Copy of the PAN/VAT registration certificate, {VATCERT} [attach]",
           f"Two pen drives with the sample files and the sample invoices in Excel {PEN}",
           "CBMS test-server report: to follow when IRD gives the test server"])
 sign_block()
@@ -406,8 +406,10 @@ numbered([
       "setting and access changes are written to the insert-only audit log.", "test:irdPack1202.test.ts > records logins and failed logins",
       "test:irdPack1202.test.ts > lists reprints with their copy number", "test:monthClose.test.ts > only the admin reopens the month, with a reason (logged)",
       "test:pageAccess.test.ts > every change is in the audit log"),
-    D(f"All database records are kept for at least {RETENTION}, are backed up twice a day, and will be produced to the IRD on request in "
-      "readable (PDF) and Excel or XML form."),
+    O("Records, the yearly archive and the backups are kept for at least six years from the end of the fiscal year they belong to, "
+      "longer if the Department notifies; the software deletes nothing (procedure 6 ख).",
+      "law:Income Tax Act 2058 s.81(2) > five years from the end of the income year", "law:VAT Rules 2053 rule 23(7) > six years") + " " +
+    D("They are backed up twice a day, and will be produced to the IRD on request in readable (PDF) and Excel or XML form."),
     D("IRD access (procedure 7 क): a read-only IRD officer login, described in Part 0d. ") + C(IRDLOGIN, "switch:ird_login_created_for_dept"),
     TEST,
     D("The statements in the attached technical documentation, user manual and samples are true of the software at the release named above."),
@@ -517,7 +519,7 @@ table(["Item", "Setting"], [
                       "shot:3.5-owner-backups", "shot:3.5-owner-backups-accountant") + C(WATCHER, "switch:backup_watcher_on_production")],
     ["Log archive", C(WAL, "switch:wal_archive_on")],
     ["Uploaded files", D("Receipt pictures and event screenshots are copied to Google Drive with each backup (copy, never sync) and checked; installed on [date the uploads copy was installed, and its file count]")],
-    ["Backup checked by", "[who restores a backup on a spare copy each week], weekly restore test on a spare copy"],
+    ["Backup checked by", O(f"{PRODUCER}, the administrator, or {PRIV['second_name']}: a restore of a backup on a spare copy every week")],
     ["Recovery target", D("Back in service within 30 minutes. At most the bills since the last backup are lost: with backups at 14:00 and 22:00 and the server off from 23:00 to 07:00, that is at most 8 hours of opening time")],
     ["Restore test on record", C("Test copy: dump of the seeded demo restored into an empty database in 1.8 s, every trigger back and TRUNCATE refused in the copy", "doc:docs/ird/procedure-compliance.md > restored with `pg_restore --no-owner` into an empty database in 1.8 s") + ". Server timing: [server restore timing: rehearsal.sh step 10]"]],
     [1.8, 5.0])

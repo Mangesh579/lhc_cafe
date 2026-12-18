@@ -63,6 +63,14 @@
  "claims": [
   {
    "part": "Front",
+   "text": "VAT registered on 23 Mangsir 2083 (9 December 2026)",
+   "sources": [
+    "owner:2026-12-18",
+    "code:artifacts/lhc-cafe/src/lib/bsDate.ts > nepali-date-converter"
+   ]
+  },
+  {
+   "part": "Front",
    "text": "CBMS is not connected yet. The software will send each bill to IRD's Central Billing Monitoring System (CBMS) through IRD's web API once IRD provides the API document and test credentials; the connection is tested on IRD's test server before it is used. Until then the Master bill's \"Sync with IRD\" column reads \"Not sent\".",
    "sources": [
     "switch:cbms_connected",
@@ -322,7 +330,16 @@
   },
   {
    "part": "Part 1",
-   "text": "All database records are kept for at least [owner to confirm: 6 years (VAT), 5 years (income tax)], are backed up twice a day, and will be produced to the IRD on request in readable (PDF) and Excel or XML form.",
+   "text": "Records, the yearly archive and the backups are kept for at least six years from the end of the fiscal year they belong to, longer if the Department notifies; the software deletes nothing (procedure 6 ख).",
+   "sources": [
+    "owner:2026-12-18",
+    "law:Income Tax Act 2058 s.81(2) > five years from the end of the income year",
+    "law:VAT Rules 2053 rule 23(7) > six years"
+   ]
+  },
+  {
+   "part": "Part 1",
+   "text": "They are backed up twice a day, and will be produced to the IRD on request in readable (PDF) and Excel or XML form.",
    "sources": [
     "owner's declaration"
    ]
@@ -603,6 +620,13 @@
    "text": "Receipt pictures and event screenshots are copied to Google Drive with each backup (copy, never sync) and checked; installed on [date the uploads copy was installed, and its file count]",
    "sources": [
     "owner's declaration"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "Mangesh Shrestha, the administrator, or [private: private-facts.json]: a restore of a backup on a spare copy every week",
+   "sources": [
+    "owner:2026-12-18"
    ]
   },
   {

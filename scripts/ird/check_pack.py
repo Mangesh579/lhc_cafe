@@ -33,6 +33,7 @@ def resolve(src):
     kind, _, rest = src.partition(":")
     path, _, needle = rest.partition(" > ")
     if kind == "owner": return bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", path))
+    if kind == "law": return bool(path.strip() and needle.strip())  # a citation of the law and its words; not checkable here
     if kind == "switch": return path in STATUS
     if kind == "shot": return (IRD / "screenshots" / f"{path}.png").exists()
     f = {"test": TESTS / path, "mig": ROOT / "db" / "migrations" / path, "doc": ROOT / path, "code": ROOT / path}.get(kind)
@@ -134,6 +135,7 @@ def src_md(s):
     if s == "owner's declaration": return "owner's declaration"
     kind, _, rest = s.partition(":"); path, _, needle = rest.partition(" > ")
     if kind == "owner": return f"owner's statement of {path}"
+    if kind == "law": return f"law: {path.strip()} > \"{needle.strip()}\""
     label = {"test": "test", "mig": "migration", "doc": "doc", "code": "code", "shot": "screenshot", "switch": "switch"}[kind]
     where = {"test": f"artifacts/api-server/src/__tests__/{path}", "mig": f"db/migrations/{path}", "shot": f"docs/ird/screenshots/{path}.png",
              "switch": f"docs/ird/pack-status.json `{path}` = {str(STATUS.get(path)).lower()}"}.get(kind, path)
