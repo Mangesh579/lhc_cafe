@@ -12,7 +12,7 @@ The app runs in the browser and talks to the server over the internet. It has no
 1. Do not keep pressing the same button. When the app works again, open the booking and check what was saved before you try again. This avoids taking a payment twice.
 2. Check the desk's own internet. Try another site, or the phone's data.
 3. If other sites work but the app does not, the server may be down. Call the administrator (see *Who to call*).
-4. Meanwhile, nothing can be recorded in the app. Note on paper what happened, to enter it in order when the app works again. No bill is issued any other way (for example from a paper bill book) unless the tax office has approved it first (procedure 8 ख).
+4. Meanwhile, nothing can be recorded in the app. Note on paper what happened, to enter it in order when the app works again. Bills during an outage are handled as agreed with the tax office.
 
 ## Afterwards
 
