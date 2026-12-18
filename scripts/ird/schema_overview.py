@@ -1,7 +1,10 @@
 """Builds docs/ird/schema-overview.md from the live schema (IRD pack, Part 2.2).
 
 Input: a JSON dump of information_schema and pg_constraint, made read-only with psql (see docs/ird/README.md).
-Usage: python scripts/ird/schema_overview.py <schema.json> <triggers.txt> <out.md> <migration> <pg version>
+Usage: python scripts/ird/schema_overview.py <schema.json> <triggers.txt> <out.md> <migration> <pg version> [source]
+triggers.txt (Build 6): one line per trigger, table|function|before|update|delete|truncate (t or f), from pg_trigger's tgtype.
+A BEFORE UPDATE and DELETE trigger is the insert-only kind; row_history_write (056, 059) keeps the history (AFTER, so it never
+refuses); no_truncate (057, 059) refuses TRUNCATE; hotel_reservation_no_delete refuses deleting a billed booking.
 """
 import json, sys
 from collections import defaultdict
@@ -63,6 +66,8 @@ PURPOSE = {
  "hotel_payments": "Hotel deposits and payments (only a void flag may change)", "hotel_invoices": "Sulimha invoices (SD-, before its VAT date) and tax invoices (SD-TI-); insert-only", "hotel_invoice_lines": "Invoice lines (insert-only)",
  "hotel_credit_notes": "Hotel credit notes (insert-only, SD-CN- series)", "hotel_credit_note_lines": "Credit note lines (insert-only)", "hotel_print_log": "Every hotel document print and reprint (insert-only)",
  "hotel_ical_exports": "Secret calendar export links (token hash only)", "hotel_ical_feeds": "Calendar import links per room and platform", "hotel_ical_events": "Events read from platform calendars", "hotel_ical_conflicts": "Double bookings found by calendar sync",
+ "row_history": "The old and new row of every update and delete on the tracked tables, with who and when (insert-only; 056)",
+ "ird_logins": "The IRD officer login's optional last day and who set it (060)",
  "fx_rates": "USD rates from Nepal Rastra Bank or entered with a reason", "room_stays": "Room stays charged from the café (older stay model)", "stay_events": "History of each stay (insert-only)",
 }
 
@@ -74,10 +79,16 @@ def kind(trigs):
 
 def main():
     data = json.load(open(sys.argv[1], encoding="utf-8"))
-    insert_only = defaultdict(list)
+    insert_only, guards = defaultdict(list), defaultdict(list)
     for line in open(sys.argv[2], encoding="utf-8"):
         p = line.strip().split("|")
-        if len(p) >= 5 and p[3] == "t" and p[4] == "t": insert_only[p[0]].append(p[1])
+        if len(p) < 6: continue
+        if p[2] == "t" and p[3] == "t" and p[4] == "t": insert_only[p[0]].append(p[1])
+        if p[1] == "row_history_write": guards[p[0]].append("history kept")
+        if p[1] == "no_truncate": guards[p[0]].append("TRUNCATE refused")
+        if p[1] == "hotel_reservation_no_delete": guards[p[0]].append("a billed booking is never deleted")
+    def protection(t):
+        return "; ".join(([kind(insert_only[t])] if t in insert_only else []) + guards[t])
     cols = defaultdict(list)
     for c in data["cols"]: cols[c["t"]].append(c)
     pk, fk, uq = defaultdict(list), defaultdict(list), defaultdict(list)
@@ -85,14 +96,14 @@ def main():
         {"p": pk, "f": fk, "u": uq}[c["type"]][c["t"]].append(c["def"])
     for i in data["idx"] or []: uq[i["t"]].append(i["def"].split(" USING ")[1] if " USING " in i["def"] else i["def"])
     out = [f"# SulimhaDesk database: table list", "",
-           f"Generated from a test copy of the production schema (all migrations to {sys.argv[4]}), PostgreSQL {sys.argv[5]}. {len(cols)} tables.",
-           "Insert-only tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. TRUNCATE and a table owner disabling triggers are not covered by these triggers.", "",
-           "| Table | Purpose | Insert-only |", "|---|---|---|"]
+           f"Generated from {sys.argv[6] if len(sys.argv) > 6 else 'a test copy of the production schema'} (all migrations to {sys.argv[4]}), PostgreSQL {sys.argv[5]}. {len(cols)} tables.",
+           "Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. 'history kept': every UPDATE and DELETE writes the old and new row to row_history, with the user and the time; nothing is refused. 'TRUNCATE refused': a trigger refuses TRUNCATE, for every user. A superuser or the table's owner can still switch triggers off; the API is meant to connect as its own role, which owns nothing (docs/ird/db-role.md).", "",
+           "| Table | Purpose | Database protection |", "|---|---|---|"]
     for t in sorted(cols):
-        mark = kind(insert_only[t]) if t in insert_only else ''
+        mark = protection(t)
         out.append(f"| [{t}](#{t}) | {PURPOSE.get(t, '(no description)')} | {mark} |")
     for t in sorted(cols):
-        out += ["", f"## {t}", "", PURPOSE.get(t, "(no description)") + ("  **" + {"yes": "Insert-only", "void flag only": "Only the void flag may change", "status only": "Only its status may change, one way"}[kind(insert_only[t])] + "** (trigger function " + ", ".join(sorted(set(insert_only[t]))) + ")." if t in insert_only else ""), ""]
+        out += ["", f"## {t}", "", PURPOSE.get(t, "(no description)") + ("  **" + {"yes": "Insert-only", "void flag only": "Only the void flag may change", "status only": "Only its status may change, one way"}[kind(insert_only[t])] + "** (trigger function " + ", ".join(sorted(set(insert_only[t]))) + ")." if t in insert_only else "") + (" " + "; ".join(guards[t]).capitalize() + "." if guards[t] else ""), ""]
         if pk[t]: out.append("Primary key: " + "; ".join(x.replace("PRIMARY KEY ", "") for x in pk[t]))
         if fk[t]: out.append("Foreign keys: " + "; ".join(x.replace("FOREIGN KEY ", "") for x in fk[t]))
         if uq[t]: out.append("Unique: " + "; ".join(x.replace("UNIQUE ", "") for x in uq[t]))

@@ -1,0 +1,787 @@
+{
+ "switches": {
+  "cbms_connected": "not yet",
+  "app_role_on_production": "not yet",
+  "wal_archive_on": "not yet",
+  "drive_copies_encrypted": "not yet",
+  "backup_watcher_on_production": "not yet",
+  "server_schedule_confirmed": "not yet",
+  "ird_login_created_for_dept": "not yet"
+ },
+ "claims": [
+  {
+   "part": "Front",
+   "text": "CBMS is not connected yet. The software will send each bill to IRD's Central Billing Monitoring System (CBMS) through IRD's web API once IRD provides the API document and test credentials; the connection is tested on IRD's test server before it is used. Until then the Master bill's \"Sync with IRD\" column reads \"Not sent\".",
+   "sources": [
+    "switch:cbms_connected",
+    "mig:055_ird_master_bill_payment.sql > 'Not sent'::text",
+    "test:helpTopics.test.ts > never says CBMS is connected"
+   ]
+  },
+  {
+   "part": "Front",
+   "text": "This submission covers Sulimha Durbar's hotel billing and books: room and extras tax invoices, counter sales, credit notes, payment receipts, guest statements and the hotel registers. The café and the barista school in the same building are currently billed under Legendary House Cafe & Barista Coffee School (LHC, PAN 194139113, not VAT registered) with the same software; the café is to be moved under Sulimha's PAN and VAT on [date the café moves under Sulimha's PAN], and LHC keeps only the barista school, which is not running. Before that date IRD will receive a notice of change with the café samples.",
+   "sources": [
+    "owner's declaration"
+   ]
+  },
+  {
+   "part": "Front",
+   "text": "No abbreviated tax invoice is requested for the hotel: every hotel invoice is a full tax invoice with the buyer's name.",
+   "sources": [
+    "test:hotel2a.test.ts > lists every Sulimha invoice and credit note, separate from LHC's, with an Excel and a PDF",
+    "doc:docs/help/tax-invoice.md > buyer"
+   ]
+  },
+  {
+   "part": "Front",
+   "text": "The server is switched on at about 07:00 and off at about 23:00 Nepal time: SulimhaDesk can be reached from 07:00 to 23:00. Neither the hotel nor the café bills at night; if night billing is ever needed, the server stays on.",
+   "sources": [
+    "owner's declaration"
+   ]
+  },
+  {
+   "part": "Front",
+   "text": "The database is backed up twice a day, at 14:00 and 22:00 Nepal time (08:15 and 16:15 UTC), while the server is on.",
+   "sources": [
+    "doc:docs/help/backups.md > at 14:00 and 22:00 Nepal time",
+    "code:scripts/server/backups.sh > 15 16 * * *"
+   ]
+  },
+  {
+   "part": "Part 0a",
+   "text": "The software is made for its first user, Sulimha Durbar (PAN/VAT 108826304), which applies separately to its own tax office for permission to issue bills from it (Schedule 3, Part 0b). It is not offered for sale.",
+   "sources": [
+    "owner's declaration"
+   ]
+  },
+  {
+   "part": "Part 0c",
+   "text": "I, Mangesh Shrestha (PAN 148521788), the producer of the billing software \"SulimhaDesk 1.0\", consent to Sulimha Durbar (PAN/VAT 108826304) using it to issue its bills. I will not change how it numbers, stores or prints bills without notifying the Inland Revenue Department first, and I will give IRD access to it for inspection.",
+   "sources": [
+    "owner's declaration"
+   ]
+  },
+  {
+   "part": "Part 0d",
+   "text": "Sulimha Durbar (PAN/VAT 108826304) gives notice, under section 7 क of the Electronic Billing Procedure, of where the central server of its billing software SulimhaDesk is kept, when it runs, and how the Department and the office reach it.",
+   "sources": [
+    "owner's declaration"
+   ]
+  },
+  {
+   "part": "Part 0d",
+   "text": "The server is the owner's own computer at [server address: room, building, street, ward], in Nepal. It holds the database and the program that issues the bills; no other server holds Sulimha's billing records. The screens are served from Vercel and the backup copies are kept on Google Drive (Part 2.1). The Department and the office will be told before the server moves.",
+   "sources": [
+    "owner's declaration"
+   ]
+  },
+  {
+   "part": "Part 0d",
+   "text": "Each backup is checked and copied to Google Drive; a failed backup emails the owner at once.",
+   "sources": [
+    "doc:docs/help/backups.md > is checked",
+    "doc:docs/help/backups.md > A failed backup emails the admin"
+   ]
+  },
+  {
+   "part": "Part 0d",
+   "text": "The copies on Google Drive are not encrypted yet; encrypting them before they leave the server (the CRYPT_REMOTE option of backups.sh) is the owner's next step.",
+   "sources": [
+    "switch:drive_copies_encrypted"
+   ]
+  },
+  {
+   "part": "Part 0d",
+   "text": "IRD officers sign in at [the app's web address] with a read-only IRD officer login, which Sulimha's admin creates on the Users screen with an optional last day; after that day the sign-in is refused.",
+   "sources": [
+    "test:irdRole.test.ts > role ird with an optional last day",
+    "test:irdRole.test.ts > after it the sign-in is refused",
+    "shot:3.6-users-ird-create"
+   ]
+  },
+  {
+   "part": "Part 0d",
+   "text": "The login opens Sulimha's Sales register, its Master bill (Schedule 5), the Corrected and cancelled report and its audit trail, with their Excel and PDF downloads, the Data export (Excel and XML) and the Help; it cannot issue, change, print or void anything, and sees nothing of the café, LHC's books, staff, payroll, stock, settings, users or backups.",
+   "sources": [
+    "test:irdRole.test.ts > the three registers and Sulimha's audit trail",
+    "test:irdRole.test.ts > downloads only its four reports",
+    "test:irdRole.test.ts > the Data export: the list of sets and an export",
+    "test:irdRole.test.ts > every other API route is refused",
+    "test:irdRole.test.ts > refuses writes and everything else",
+    "shot:3.6-ird-sales-register"
+   ]
+  },
+  {
+   "part": "Part 0d",
+   "text": "Every sign-in of the login, every refused sign-in and every export is written to the audit log and shows in Sulimha's audit trail.",
+   "sources": [
+    "test:irdRole.test.ts > a sign-in and a failed one are in the audit log",
+    "test:irdRole.test.ts > shows the IRD login's sign-ins and exports",
+    "shot:3.6-audit-trail-ird-sign-in"
+   ]
+  },
+  {
+   "part": "Part 0d",
+   "text": "No such login exists on the server yet: Sulimha's admin creates it when IRD asks, gives the office the username and last day in a letter, and the password separately.",
+   "sources": [
+    "switch:ird_login_created_for_dept"
+   ]
+  },
+  {
+   "part": "Part 0d",
+   "text": "IRD may inspect the server, the software and the records at any time during those hours, and Sulimha Durbar will give the documents, equipment and technical staff the inspection needs (procedure 9 ख, 9 ग).",
+   "sources": [
+    "owner's declaration"
+   ]
+  },
+  {
+   "part": "Part 1",
+   "text": "SulimhaDesk and its source code are owned by Mangesh Shrestha (PAN 148521788), who developed it and is its producer (Schedule 1); the producer is that person, not Sulimha Durbar. Sulimha Durbar is its user, with the related business Legendary House Cafe & Barista Coffee School (PAN 194139113) [owner to confirm: LHC has the same owner as Sulimha Durbar]. It is not licensed, sold, rented or offered to any other person or business.",
+   "sources": [
+    "owner's declaration"
+   ]
+  },
+  {
+   "part": "Part 1",
+   "text": "No screen or function of the software edits or deletes an issued hotel invoice, credit note or receipt, or a journal entry.",
+   "sources": [
+    "test:hotel2a.test.ts > the database refuses changing or deleting invoices, lines, credit notes, folio lines and the print log",
+    "test:gl.test.ts > the database itself refuses edits, deletes, unbalanced entries and header lines"
+   ]
+  },
+  {
+   "part": "Part 1",
+   "text": "A hotel invoice is corrected only by a credit note with its own number; a payment only by a void with a reason, which keeps the original record.",
+   "sources": [
+    "test:hotel2a.test.ts > a payment only ever changes by being voided",
+    "test:hotel2a.test.ts > only the admin or the accountant; a part credit of one night"
+   ]
+  },
+  {
+   "part": "Part 1",
+   "text": "The database itself refuses UPDATE and DELETE on these records, the journal, the audit log and the print logs (22 tables in all, listed in Part 2.3), keeps the old row of every change on 22 tables with the user and the time, and refuses TRUNCATE on 25 tables.",
+   "sources": [
+    "doc:docs/ird/schema-overview.md > Database protection",
+    "test:ledgerHistory.test.ts > 22 tables with history, 25 guards",
+    "test:rowHistory.test.ts > every tracked table: an update keeps the old and the new row"
+   ]
+  },
+  {
+   "part": "Part 1",
+   "text": "The API's own database role, sulimhadesk_app, which owns no table and so cannot switch a trigger off, is written and tested but not in use on the server yet: today the API connects with the database owner's role. Moving it is the owner's next step (docs/ird/db-role.md).",
+   "sources": [
+    "switch:app_role_on_production",
+    "test:dbProtectionPg.test.ts > as sulimhadesk_app every way round the protection is refused"
+   ]
+  },
+  {
+   "part": "Part 1",
+   "text": "Sulimha's books in the software start on 1 Magh 2083 (15 January 2027): from then each document posts one journal entry, and a correction is a reversing entry plus a new entry.",
+   "sources": [
+    "test:gl.test.ts > a reversal mirrors the entry once",
+    "doc:CLAUDE.md > They start on **1 Magh 2083 (2027-01-15)**"
+   ]
+  },
+  {
+   "part": "Part 1",
+   "text": "A guest's name or booking channel after an invoice is issued, opening balances and a drawer day's opening cash are changed by the admin only, with a required reason, written to the audit log; an issued invoice keeps the name it was issued in.",
+   "sources": [
+    "test:hotelBookingEdit.test.ts > after a bill: reception is refused, the admin needs a reason",
+    "test:gl.test.ts > fill from the app, type and change with a log"
+   ]
+  },
+  {
+   "part": "Part 1",
+   "text": "Every hotel tax invoice, credit note and receipt carries a unique, gap-free number from its own series (SD-TI-, SD-CN-, SD-RC-; invoices before 11 December 2026 are SD-), taken inside the same database transaction as the document, so a refused or failed bill uses no number.",
+   "sources": [
+    "test:hotel2a.test.ts > a night without a rate cannot be invoiced, and the refusal takes no number",
+    "test:hotel2a.test.ts > from the VAT date: SD-TI-2083/84-00001"
+   ]
+  },
+  {
+   "part": "Part 1",
+   "text": "A reprint is made by the admin only, with a reason, and is marked \"Copy of Original (n)\" with a running copy number.",
+   "sources": [
+    "test:hotel2a.test.ts > a reprint is the admin's, with a reason, numbered 1, 2",
+    "test:hotelDocs.test.ts > a credit-noted invoice reprinted as Copy of Original (2)"
+   ]
+  },
+  {
+   "part": "Part 1",
+   "text": "An invoice credited in full prints \"CANCELLED BY CREDIT NOTE\" with the note numbers.",
+   "sources": [
+    "test:hotelDocs.test.ts > a partial credit is not cancelled; credit notes covering the total are"
+   ]
+  },
+  {
+   "part": "Part 1",
+   "text": "Every print and reprint is written to an insert-only print log; logins, voids, reprints, renames, channel changes, month reopens, setting and access changes are written to the insert-only audit log.",
+   "sources": [
+    "test:irdPack1202.test.ts > records logins and failed logins",
+    "test:irdPack1202.test.ts > lists reprints with their copy number",
+    "test:monthClose.test.ts > only the admin reopens the month, with a reason (logged)",
+    "test:pageAccess.test.ts > every change is in the audit log"
+   ]
+  },
+  {
+   "part": "Part 1",
+   "text": "All database records are kept for at least [owner to confirm: 6 years (VAT), 5 years (income tax)], are backed up twice a day, and will be produced to the IRD on request in readable (PDF) and Excel or XML form.",
+   "sources": [
+    "owner's declaration"
+   ]
+  },
+  {
+   "part": "Part 1",
+   "text": "IRD access (procedure 7 क): a read-only IRD officer login, described in Part 0d. ",
+   "sources": [
+    "owner's declaration"
+   ]
+  },
+  {
+   "part": "Part 1",
+   "text": "No such login exists on the server yet: Sulimha's admin creates it when IRD asks, gives the office the username and last day in a letter, and the password separately.",
+   "sources": [
+    "switch:ird_login_created_for_dept"
+   ]
+  },
+  {
+   "part": "Part 1",
+   "text": "The statements in the attached technical documentation, user manual and samples are true of the software at the release named above.",
+   "sources": [
+    "owner's declaration"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "This is a cloud-based system under section 7 of the procedure: staff open the software in a browser, and bills are issued and kept on one central server.",
+   "sources": [
+    "doc:docs/ird/procedure-compliance.md > ### Section 7: cloud-based computing (it applies"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "The screens are static files served by Vercel (outside Nepal; they hold no business data).",
+   "sources": [
+    "doc:docs/ird/configuration.md > Vercel"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "Every rule and every record is on the owner's own server at [server address: room, building, street, ward], in one PostgreSQL database.",
+   "sources": [
+    "owner's declaration"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "Requests reach it through a Cloudflare tunnel, and Cloudflare ends the https connection, so requests and answers pass through its network decrypted.",
+   "sources": [
+    "doc:docs/ird/procedure-compliance.md > ### i. The real topology"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "Backup copies are kept on the owner's Google Drive, stored outside Nepal. The copies on Google Drive are not encrypted yet; encrypting them before they leave the server (the CRYPT_REMOTE option of backups.sh) is the owner's next step.",
+   "sources": [
+    "switch:drive_copies_encrypted",
+    "doc:docs/help/backups.md > Google Drive"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "IRD will be told before the server moves (Part 0d).",
+   "sources": [
+    "owner's declaration"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "Every request carries a signed login token. The server checks the user's role against a list of pages and actions on every call, so hiding a button is never the only protection.",
+   "sources": [
+    "test:accessMatrix.test.ts > every route refuses exactly the roles it refused before the grid"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "No data-centre (hosting or co-location) agreement is needed: the API and the database run on the owner's own server. No cloud service above keeps accounting records apart from the backup copies on the owner's Google Drive, which are outside Nepal.",
+   "sources": [
+    "owner's declaration"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "148 tables, generated from a database built from the code with all migrations 001 to 060.",
+   "sources": [
+    "doc:docs/ird/schema-overview.md > tables."
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "Schema changes are numbered SQL migrations that the owner runs on the server after a backup; they never run by themselves.",
+   "sources": [
+    "doc:CLAUDE.md > Migrations are NOT automatic"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "The journal is append-only, enforced by a database trigger; a second trigger refuses an unbalanced entry. A correction is a reversal plus a new entry.",
+   "sources": [
+    "test:gl.test.ts > the database itself refuses edits, deletes, unbalanced entries and header lines",
+    "test:gl.test.ts > a reversal mirrors the entry once"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "These 16 tables refuse UPDATE and DELETE in the database itself: audit_log, bill_print_logs, card_refunds, hotel_credit_note_lines, hotel_credit_notes, hotel_folio_lines, hotel_invoice_lines, hotel_invoices, hotel_platform_settlement_lines, hotel_print_log, hotel_reservation_events, hotel_room_status_log, journal_entries, journal_lines, row_history, stay_events. On 4 only the void fields may change, once, from active to void: hotel_cash_counts, hotel_device_settlements, hotel_payments, hotel_platform_settlements. On 2 a status may only move forward: account_change_requests, hotel_commissions.",
+   "sources": [
+    "doc:docs/ird/schema-overview.md > Database protection",
+    "test:hotel2a.test.ts > the database refuses changing or deleting invoices",
+    "test:rowHistory.test.ts > row_history itself refuses update, delete and truncate"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "History of every change: an UPDATE or DELETE on any of these 22 tables writes the old row (and the new one) to row_history, with the time and the user of the change: account_change_requests, accounts, fx_rates, hotel_cash_counts, hotel_channel_room_map, hotel_channels, hotel_charge_items, hotel_commissions, hotel_device_settlements, hotel_payments, hotel_platform_settlements, hotel_rates, hotel_reservations, hotel_room_blocks, hotel_room_nights, hotel_room_types, hotel_rooms, hotel_seasons, hotel_service_requests, hotel_settings, ledger_settings, opening_balance_lines. Nothing is refused by it, and row_history itself cannot be changed.",
+   "sources": [
+    "mig:056_row_history.sql",
+    "mig:059_ledger_history.sql",
+    "test:rowHistory.test.ts > every tracked table: an update keeps the old and the new row, a delete the old row, each with the user of the transaction",
+    "test:ledgerHistory.test.ts > adds history and the TRUNCATE guard to the three ledger tables"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "TRUNCATE (emptying a table at once) is refused by a trigger, for every user, on 25 tables: the documents, the payments, the journal, the audit and print logs, the number series, row_history and the ledger masters.",
+   "sources": [
+    "mig:057_truncate_guard.sql",
+    "mig:059_ledger_history.sql",
+    "test:rowHistory.test.ts > is refused on every protected table",
+    "test:ledgerHistory.test.ts > TRUNCATE is refused on each"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "A booking with a folio line, an invoice or a payment is never deleted (a database trigger). Rates and channel room codes are deactivated, not deleted; only the admin removes one for good, with a reason, kept in the history and the audit log.",
+   "sources": [
+    "test:rowHistory.test.ts > a booking with a folio line, an invoice or a payment is never deleted",
+    "test:rowHistory.test.ts > only the admin removes one for good with a reason",
+    "test:rowHistory.test.ts > channel mapping: deactivate"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "The API's own database role, sulimhadesk_app, which owns no table and so cannot switch a trigger off, is written and tested but not in use on the server yet: today the API connects with the database owner's role. Moving it is the owner's next step (docs/ird/db-role.md). A database superuser can still switch triggers off; PostgreSQL has no setting against it, so the superuser is used only by the owner for backups, migrations and restore tests.",
+   "sources": [
+    "switch:app_role_on_production",
+    "test:dbProtectionPg.test.ts > for the record: what a table owner and a superuser can still do"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "Invoice, credit note and receipt numbers come from gap-free series, taken in the same transaction as the document, and each number has a unique index. Reprints are admin only, with a reason, and numbered \"Copy of Original (n)\".",
+   "sources": [
+    "test:hotel2a.test.ts > the refusal takes no number",
+    "test:hotel2a.test.ts > numbered 1, 2, ... even at the same moment"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "A hotel invoice is never edited, cancelled or deleted; a mistake is corrected by a credit note, whole or by line, issued by the accountant or the admin, never for more than is left on the invoice. A reprint of an invoice credited in full prints \"CANCELLED BY CREDIT NOTE\" with the note numbers. A counter sale's credit note refunds the money at once.",
+   "sources": [
+    "test:hotel2a.test.ts > only the admin or the accountant; a part credit of one night; never more than is left",
+    "test:hotelDocs.test.ts > credit notes covering the total are",
+    "test:hotelCounter.test.ts > credit notes refund at once"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "After an invoice is issued, only the admin corrects a guest's name or the booking channel, with a reason; the change is written to the audit log and the booking history, and the invoice keeps the name it was issued in.",
+   "sources": [
+    "test:hotelBookingEdit.test.ts > the issued invoice keeps the old name",
+    "test:hotelBookingEdit.test.ts > reception moves a booking to another OTA"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "A closed month cannot take new postings until the admin reopens it, with a reason; every reopening is written to the audit log.",
+   "sources": [
+    "test:monthClose.test.ts > after the close a late edit dated in the month is refused",
+    "test:monthClose.test.ts > only the admin reopens the month, with a reason (logged)"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "Salary data is seen only by the admin and the accountant.",
+   "sources": [
+    "test:payroll7.test.ts > other roles never see payroll"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "The admin sets which pages each role may open or change (Users > Page access); every change is written to the audit log.",
+   "sources": [
+    "test:pageAccess.test.ts > every change is in the audit log"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "PostgreSQL's log archive (WAL archiving) is not switched on yet. The steps are written (docs/ird/backup-now.md part 5) and the owner switches it on at a quiet hour. Until then a restore returns to the last backup.",
+   "sources": [
+    "switch:wal_archive_on",
+    "doc:docs/ird/backup-now.md > ## 5. The log archive"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "These protections are tested with every change, and on a real PostgreSQL 18 database as well as the test database (pnpm test:pg): the whole test suite passed there, as the API's own role, before this release.",
+   "sources": [
+    "doc:docs/ird/real-postgres-tests.md > **1241 passed, 2 skipped, 0 failed**",
+    "test:dbProtectionPg.test.ts > as sulimhadesk_app every way round the protection is refused"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "Not in this submission: the café's own tables (bills, café credit notes and receipts) are protected by the application, not yet by database triggers; the triggers are to be added before the café moves under Sulimha's PAN.",
+   "sources": [
+    "owner's declaration"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "Twice a day, at 14:00 and 22:00 Nepal time (08:15 and 16:15 UTC), a compressed pg_dump of the whole database, checked readable by pg_restore before it counts",
+   "sources": [
+    "code:scripts/server/backups.sh > pg_restore",
+    "doc:docs/help/backups.md > at 14:00 and 22:00 Nepal time"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "The newest 28 dumps (14 days)",
+   "sources": [
+    "code:scripts/server/backups.sh > 28"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "Google Drive, copied after every run (copy, never sync: every dump stays), checked by size. The copies on Google Drive are not encrypted yet; encrypting them before they leave the server (the CRYPT_REMOTE option of backups.sh) is the owner's next step.",
+   "sources": [
+    "code:scripts/server/backups.sh > rclone copy",
+    "switch:drive_copies_encrypted"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "An email to the owner at once; the Owner page shows the backup as old after 26 hours",
+   "sources": [
+    "doc:docs/help/backups.md > more than 26 hours old"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "The admin presses Back up now or Fiscal-year archive on the Owner page (Backups card); the accountant sees the card without the buttons. The app only writes a request; the server's own backup runs it. A fiscal-year archive is also kept in its own folder, on the server and on Drive, and is never deleted. Each request is written to the audit log; a second is refused while one waits or runs. ",
+   "sources": [
+    "test:backups.test.ts > access: only the admin requests; the admin and the accountant see the status",
+    "test:backups.test.ts > a fiscal-year request carries the FY label",
+    "test:backups.test.ts > a second is refused while it waits; an audit line",
+    "shot:3.5-owner-backups",
+    "shot:3.5-owner-backups-accountant"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "The buttons need a watcher on the server (docs/ird/backup-now.md parts 1 to 4); until the owner installs it, the card says backups from the app are not set up, and the twice-daily backups run as before.",
+   "sources": [
+    "switch:backup_watcher_on_production"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "PostgreSQL's log archive (WAL archiving) is not switched on yet. The steps are written (docs/ird/backup-now.md part 5) and the owner switches it on at a quiet hour. Until then a restore returns to the last backup.",
+   "sources": [
+    "switch:wal_archive_on"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "Receipt pictures and event screenshots are copied to Google Drive with each backup (copy, never sync) and checked; installed on [date the uploads copy was installed, and its file count]",
+   "sources": [
+    "owner's declaration"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "Back in service within 30 minutes. At most the bills since the last backup are lost: with backups at 14:00 and 22:00 and the server off from 23:00 to 07:00, that is at most 8 hours of opening time",
+   "sources": [
+    "owner's declaration"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "Test copy: dump of the seeded demo restored into an empty database in 1.8 s, every trigger back and TRUNCATE refused in the copy",
+   "sources": [
+    "doc:docs/ird/procedure-compliance.md > restored with `pg_restore --no-owner` into an empty database in 1.8 s"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "Health check: https://api.sulimhadurbar.com/api/healthz answers only when the API runs and reaches the database. The server calls it every 5 minutes; after two failures in a row it restarts the API once and logs it.",
+   "sources": [
+    "doc:docs/ird/configuration.md > after two failures in a row"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "Schedule 8: nothing is sent to a payment operator for the VAT refund on electronic payments; the Master bill's VAT_Refund_Amount is 0 and its Transaction Id holds the payment references typed at the desk.",
+   "sources": [
+    "mig:055_ird_master_bill_payment.sql > VAT_Refund_Amount",
+    "doc:docs/ird/procedure-compliance.md > | 6 त |"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "No VAT return report and no purchase register for Sulimha yet: Sulimha's purchases are not entered in the software, and the hotel sales register carries the VAT columns.",
+   "sources": [
+    "doc:docs/ird/procedure-compliance.md > | Sch 6 (sales book) |"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "The IRD officer login cannot print or reprint: a print writes the print log, and reprints are the admin's.",
+   "sources": [
+    "test:irdRole.test.ts > refuses writes and everything else"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "The same manual is inside the software: Help (top right of every page) has one topic per task, a filter, and Print these topics.",
+   "sources": [
+    "test:helpTopics.test.ts > every topic file is listed once",
+    "shot:3.5-help",
+    "shot:3.5-help-filter"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Each person has their own username and password (at least 8 characters). The admin creates logins in Users and gives each a role: admin, accountant, supervisor, staff, head chef, head barista, reception, housekeeping or IRD officer (read only).",
+   "sources": [
+    "test:irdRole.test.ts > role ird with an optional last day",
+    "doc:docs/help/signing-in.md > IRD officer"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "What a role may open or change is set by the admin in Users > Page access, as bundles of pages with View or Edit level; some rules are fixed in the software and cannot be switched: voids and reversals, credit notes, month close and reopen, salaries, the VAT switches, reprints, cost and profit figures, and the IRD officer's reach.",
+   "sources": [
+    "test:accessMatrix.test.ts > every route refuses exactly the roles",
+    "test:irdRole.test.ts > also routes the grid would open"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Changing or resetting a password signs the person out of every device; five wrong passwords lock a login for 15 minutes.",
+   "sources": [
+    "doc:docs/help/signing-in.md > signed out on every device",
+    "test:irdRole.test.ts > five wrong passwords lock the login for 15 minutes"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Check-in needs the room Ready and the main guest's ID (type and number) for every guest; children need none.",
+   "sources": [
+    "test:hotel2a.test.ts > every main guest needs an ID type and number"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "A guest's name typed wrong, or the booking channel, is corrected on the booking; once an invoice is issued only the admin may do it, with a reason, and the change is written to the audit log and the booking history. The issued invoice keeps the name it was issued in.",
+   "sources": [
+    "test:hotelBookingEdit.test.ts > after a bill: reception is refused, the admin needs a reason"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "The room invoice holds the room nights only; room prices include 13% VAT (VAT = amount × 13/113). Extras go on their own extras invoice in the same series; the desk chooses \"Add 13% VAT on top\" (the default) or \"These amounts already include 13% VAT\".",
+   "sources": [
+    "test:hotel2a.test.ts > VAT inside the final rate is amount x 13/113"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Check-out needs every night and extra invoiced and nothing owed; no one checks out with a balance: it is paid, or the admin first records it as owed by a named company, agency or payer.",
+   "sources": [
+    "test:hotelSettle.test.ts > no one checks out with a balance"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Lists the room, extras and café bills with their sellers and totals, and prints \"NOT A TAX INVOICE\".",
+   "sources": [
+    "test:hotelDocs.test.ts > lists the room, extras and café bills with their sellers"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Only the admin voids a payment, with a reason. Credit notes SD-CN- (the accountant or the admin) correct an invoice in whole or by line; a counter sale's credit note refunds the money at once.",
+   "sources": [
+    "test:hotel2a.test.ts > reception cannot discount, reverse, keep a deposit, credit, reprint, void",
+    "test:hotelCounter.test.ts > credit notes refund at once"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Books > Registers has the Sales register (the Sales Book), the Master bill (IRD, Schedule 5), Corrected and cancelled, Payments by mode, Deposits held, Platform receivables and the Commission register, each for a range of dates, in Excel and PDF.",
+   "sources": [
+    "doc:docs/help/registers.md > ## The other tabs",
+    "shot:3.2-hotel-registers"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "The Master bill has the 20 attributes of Schedule 5 in IRD's order and names, one row per invoice and one per credit note, each credit note directly after its invoice.",
+   "sources": [
+    "test:hotelExtras.test.ts > has the 20 attributes in Schedule 5's order",
+    "test:hotelExtras.test.ts > each credit note directly after its invoice"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Four of its columns stay open until CBMS and Schedule 8 are connected: Sync with IRD reads \"Not sent\", Is_realtime reads false, VAT_Refund_Amount is 0, and Transaction Id holds the payment references typed at the desk.",
+   "sources": [
+    "mig:055_ird_master_bill_payment.sql > 'Not sent'::text",
+    "mig:055_ird_master_bill_payment.sql > false                                                                AS \"Is_realtime\"",
+    "mig:055_ird_master_bill_payment.sql > 0::numeric(12,2)                                                     AS \"VAT_Refund_Amount\"",
+    "mig:055_ird_master_bill_payment.sql > p.refs"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Corrected and cancelled lists every correction in the dates with who, when and why: credit notes issued, payments voided, guest names corrected and a booking's channel changed.",
+   "sources": [
+    "doc:docs/help/registers.md > ## Corrected and cancelled",
+    "test:hotelExtras.test.ts > the corrected-and-cancelled report lists the credit notes with who and why"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Accounts > Audit trail (the admin and the accountant, and the IRD officer) lists, for a range of days and optionally one user, every hotel invoice, credit note, receipt, print and reprint, payment void, booking event, guest rename and channel change, day reopen and month close, and every IRD sign-in and export, with who and when; it cannot be edited, and downloads as PDF and Excel under Sulimha's name and PAN/VAT number.",
+   "sources": [
+    "test:hotel2a.test.ts > invoices, credit notes, payments, the void, prints and reprints and booking events",
+    "test:irdRole.test.ts > shows the IRD login's sign-ins and exports",
+    "shot:3.2-hotel-audit-trail"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Help (top right) opens the manual in the software: one topic per task (signing in, bookings and check-in, the bills, charges, payments, the tax invoice and its two copies, counter sales, credit notes, reprints, day and month close, the registers, the audit trail, backups, exporting data, when the server is down, who to call). A filter finds every topic that mentions a word; Print these topics prints them.",
+   "sources": [
+    "test:helpTopics.test.ts > covers the topics of the brief",
+    "doc:docs/help/topics.json > \"slug\": \"contacts\"",
+    "shot:3.5-help",
+    "shot:3.5-help-topic-credit-notes",
+    "shot:3.5-help-filter"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "The Owner page's Backups card shows the last backup's time and size and the last result. The admin has Back up now and Fiscal-year archive; the accountant sees the card without the buttons.",
+   "sources": [
+    "test:backups.test.ts > access: only the admin requests",
+    "shot:3.5-owner-backups",
+    "shot:3.5-owner-backups-accountant"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "The buttons need a watcher on the server (docs/ird/backup-now.md parts 1 to 4); until the owner installs it, the card says backups from the app are not set up, and the twice-daily backups run as before.",
+   "sources": [
+    "switch:backup_watcher_on_production"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Data export (admin, accountant and the IRD officer) exports, for a range of dates of at most 400 days, Sulimha's hotel invoices with lines, credit notes with lines, payments, the print log, the audit log, the Master bill, Corrected and cancelled, and Sulimha's journal entries, each as Excel or XML (the Master bill and Corrected and cancelled also as PDF).",
+   "sources": [
+    "test:dataExport.test.ts > has the eight sets the procedure lists",
+    "test:dataExport.test.ts > needs both dates, in order, at most the cap",
+    "test:hotelCounter.test.ts > every set exports as Excel and XML with exactly its listed columns",
+    "shot:3.5-data-export"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Passwords, tokens and guest ID numbers are never exported, and every export is written to the audit log with who, which set, the dates and the number of rows.",
+   "sources": [
+    "test:dataExport.test.ts > no set has a column named like password, token, secret, hash or id_no",
+    "test:hotelCounter.test.ts > one audit line per export: who, which set, the range, the rows"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "The admin creates the login in Users > Add User, with the role \"IRD officer\" and an optional last day; the Users list shows the role and the last day, or Expired. After the last day (Nepal time) the sign-in is refused and an open session ends.",
+   "sources": [
+    "test:irdRole.test.ts > the list shows the role and the day; a past or broken day is refused",
+    "test:irdRole.test.ts > after it the sign-in is refused and a live session ends",
+    "shot:3.6-users-ird-create"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "The officer's menu has Hotel and Data export, and Help. Hotel opens on Books > Registers with four tabs: Sales register, Master bill (IRD), Corrected and cancelled, and Audit trail, each with its Excel and PDF.",
+   "sources": [
+    "shot:3.6-ird-sales-register",
+    "test:irdRole.test.ts > the three registers and Sulimha's audit trail",
+    "test:irdRole.test.ts > downloads only its four reports"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Guest ID numbers are never shown to the officer.",
+   "sources": [
+    "test:irdRole.test.ts > never shows a guest's ID number to an IRD login"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "The officer cannot issue, change, print, reprint or void anything, cannot change a password, and reaches nothing of the café, LHC's books, staff, payroll, stock, settings, users or backups.",
+   "sources": [
+    "test:irdRole.test.ts > every other API route is refused",
+    "test:irdRole.test.ts > refuses writes and everything else"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Every sign-in, refused sign-in and export of the officer is in the audit log and in Sulimha's audit trail. Five wrong passwords lock the login for 15 minutes, as for everyone.",
+   "sources": [
+    "test:irdRole.test.ts > a sign-in and a failed one are in the audit log",
+    "test:irdRole.test.ts > five wrong passwords lock the login for 15 minutes",
+    "shot:3.6-audit-trail-ird-sign-in"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "There is no CBMS link yet (Part 2.7). Once it is built, a bill that cannot reach CBMS waits in an outbox and is sent when the link is back; nothing is renumbered.",
+   "sources": [
+    "switch:cbms_connected"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "If the SulimhaDesk server cannot be reached, no bill is issued until it is back (Part 2.4). Numbers are given only by the server, so nothing is renumbered. Issuing bills any other way needs the tax office's prior approval (procedure section 8 ख). Report problems to [administrator: name and phone].",
+   "sources": [
+    "owner's declaration"
+   ]
+  }
+ ],
+ "counts": {
+  "PARTLY": 17,
+  "N/A": 6,
+  "GAP": 7,
+  "HAVE": 15
+ },
+ "rows": 45,
+ "tables": 148,
+ "history": 22,
+ "truncate": 25,
+ "guarded": 22
+}

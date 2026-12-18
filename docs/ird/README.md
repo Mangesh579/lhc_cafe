@@ -1,6 +1,6 @@
 # IRD pack: material produced from the app and the code
 
-Material for **SulimhaDesk_IRD_Submission_Pack.docx** (kept beside the old Cafe_Nexus pack, outside the repo), produced on 2026-12-15 (29 Mangsir 2083). It replaces the LHC-only pack of 2026-12-03.
+Material for **SulimhaDesk_IRD_Submission_Pack.docx** (kept beside the old Cafe_Nexus pack, outside the repo), produced on 2026-12-15 and rebuilt from the final code on 2026-12-18 (Build 6). It replaces the LHC-only pack of 2026-12-03.
 
 **Applicant:** Sulimha Durbar, Sulimha-16, Pimbahal, Patan; PAN/VAT 108826304; VAT from 11 Dec 2026 (SD-TI- invoices from that day). The software is **SulimhaDesk** (the code, repository and database keep the name Cafe Nexus / cafenexus). LHC (PAN 194139113, not VAT registered) is a related business, not the applicant.
 
@@ -15,7 +15,9 @@ Material for **SulimhaDesk_IRD_Submission_Pack.docx** (kept beside the old Cafe_
 | [db-role.md](db-role.md) | Build 4: the API's own database role `sulimhadesk_app` (no owner rights, so no DISABLE or DROP TRIGGER): demo first, the .env change, checks with the expected output, the way back |
 | [owner-fill-in.md](owner-fill-in.md) | Every bracket in the pack and how to fill it (server commands for 2.5) |
 | [configuration.md](configuration.md) | Part 2.6: env variable names, where each part runs, build and deploy, the health check |
-| [schema-overview.md](schema-overview.md) | All 146 tables (migrations to 053) with columns, keys, purpose and the trigger protection. `python scripts/ird/schema_overview.py <schema.json> <triggers.txt> docs/ird/schema-overview.md 053 18.4` |
+| [schema-overview.md](schema-overview.md) | All 148 tables (migrations to 060, from the demo database built from the code) with columns, keys, purpose and the database protection (insert-only, history kept, TRUNCATE refused). `python scripts/ird/schema_overview.py <schema.json> <triggers.txt> docs/ird/schema-overview.md 060 18.4 "<source>"`; triggers.txt is `table|function|before|update|delete|truncate` |
+| [pack-status.json](pack-status.json) | Build 6: the switches the pack reads (log archive, the app's database role, Drive encryption, CBMS, the server schedule, the IRD login, the backup watcher), each with its check; all false today |
+| [pack-claims-audit.md](pack-claims-audit.md), [pack-claims.json](pack-claims.json) | Build 6: every sentence of the pack about what the software does, with its source; what was removed. `python scripts/ird/build_pack.py <old.docx> <new.docx>` then `python scripts/ird/check_pack.py <new.docx>` (fails on an unresolved source, a forbidden claim, an unlisted bracket, a missing Part or a wrong count) |
 | [architecture.svg](architecture.svg), [architecture.png](architecture.png) | Part 2.1 figure (the PNG is the SVG rendered at 2x) |
 | [screenshots/](screenshots/) | Part 3, `node scripts/ird/make-screenshots.cjs`; `_captions.json` names the role of each shot |
 | [samples/](samples/) | Part 4, `node scripts/ird/make-samples-hotel.cjs <out>`; [samples-log.txt](samples/samples-log.txt) says what, from which dump and which commit |
@@ -50,7 +52,7 @@ Material for **SulimhaDesk_IRD_Submission_Pack.docx** (kept beside the old Cafe_
 | sample-invoices.xlsx | the master bill again, for the pen drive (Schedule 3) |
 | 13 | Data export (Build 3, procedure 6 ठ): the master bill and the hotel invoices with their lines in XML (each with the comment "SAMPLE – NOT A TAX DOCUMENT"), the audit log in Excel |
 
-**Screenshots to add (Build 3).** Capture them on the masked test copy with `node scripts/ird/make-screenshots.cjs` (the shots are in its list): `3.5-help.png` (Help, all topics), `3.5-help-topic-credit-notes.png`, `3.5-help-filter.png` (the search), `3.5-owner-backups.png` (the admin's Backups card with the two buttons), `3.5-owner-backups-accountant.png` (status only), `3.5-data-export.png`. They were tried on the local demo only; none is in [screenshots/](screenshots/) yet.
+**Screenshots 3.5 and 3.6 (Build 6).** Taken on the local demo (fictional data, never production) with `node scripts/ird/make-screenshots.cjs` and its SHOT_USERS file (outside the repo): Help, a Help topic, the Help filter, the admin's and the accountant's Backups card, Data export; adding an IRD officer with a last day (not saved), the officer's menu and Sales register, Sulimha's audit trail with the officer's sign-ins.
 
 ## Backups (Part 2.4), from [scripts/server/backups.sh](../../scripts/server/backups.sh)
 Twice a day at 08:15 and 16:15 UTC (14:00 and 22:00 Nepal); `pg_dump -Fc`, checked with `pg_restore --list`; the newest 28 dumps on the server; `rclone copy` to Google Drive (copy, never sync: Drive keeps every file); a failure emails the owner. Uploaded files (`UPLOAD_DIR`, set in backups.env) are copied to `CafeNexusBackups/uploads` the same way and checked (F6; installed by the owner, owner-fill-in.md 2.4). **Build 3:** Back up now and the fiscal-year archive from the Owner page, through a request file and root's cron (`scripts/server/backup-requests.sh`); the log archive steps. See [backup-now.md](backup-now.md). Restore test on a test copy (2026-12-03): dump 0.3 s, restore 1.7 s, all triggers restored; the server timing is an owner fill-in.

@@ -1,45 +1,140 @@
 """Builds SulimhaDesk_IRD_Submission_Pack.docx (IRD pack for Sulimha Durbar) from the old pack's .docx as its template.
 
 The old file gives the look: styles, page size and margins, and the footer with the signature and stamp lines. Its body is
-replaced; the footer's software name is changed. Every statement here was checked in docs/ird/claims-audit.md.
-Usage: python scripts/ird/build_pack.py <old pack.docx> <new pack.docx> <commit> <release BS date>
+replaced; the footer's software name is changed.
+Usage: python scripts/ird/build_pack.py <old pack.docx> <new pack.docx>
+
+Build 6 (owner, 2026-12-18):
+- docs/ird/pack-status.json holds switches (log archive, the app's own database role, Drive encryption, CBMS, the server
+  schedule, the IRD login, the backup watcher). Each picks one of two honest texts; the build prints which.
+- The compliance counts and each row's status come from docs/ird/procedure-compliance.md, and the table counts and the
+  protection lists from docs/ird/schema-overview.md, so the pack and the audit cannot disagree.
+- Every sentence that says what the software does is written with C(text, source, ...): the sources (a test file and test
+  name, a migration, a doc, a screenshot, a code file) go to docs/ird/pack-claims.json, which scripts/ird/check_pack.py checks
+  and turns into docs/ird/pack-claims-audit.md. An owner's declaration is D(text).
 """
-import json, sys
+import json, re, sys
+from collections import Counter
 from pathlib import Path
 import docx
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from docx.shared import Inches, Pt
 
-OLD, NEW, COMMIT, RELEASE = sys.argv[1:5]
+OLD, NEW = sys.argv[1:3]
 ROOT = Path(__file__).resolve().parents[2]
 IRD = ROOT / "docs" / "ird"
-# IRD build 1 (owner, 2026-12-15): no release is tagged for IRD yet, so the release is a bracket the owner fills in when it is
-# tagged; COMMIT and RELEASE stay as arguments for that day.
-ABOUT = "SulimhaDesk 1.0 · [release tag and commit: filled when the release is tagged] · database migration 053"
-RELREF = ("Release reference: [release tag and commit: filled when the release is tagged]. The About screen of a later build shows "
-          "the newest commit; changes after the release are listed in docs/CHANGELOG.md, and any change to billing, numbering, the "
-          "audit trail or backups will be notified to IRD.")
-PRODUCER = "[producer's full name]"
+STATUS = json.loads((IRD / "pack-status.json").read_text(encoding="utf-8"))
+CAPTIONS = json.loads((IRD / "screenshots" / "_captions.json").read_text(encoding="utf-8"))["captions"]
+MIG = max(p.name[:3] for p in (ROOT / "db" / "migrations").glob("[0-9][0-9][0-9]_*.sql"))
+
+# ── facts read from the audit and the schema, never typed here ──
+def compliance_rows():
+    s = (IRD / "procedure-compliance.md").read_text(encoding="utf-8")
+    a = s.index("## Task 1"); b = s.index("\n## ", a + 5)
+    rows, section = [], ""
+    for line in s[a:b].splitlines():
+        if line.startswith("### "): section = line[4:].split(" (")[0]
+        elif line.startswith("| ") and not line.startswith("| Clause") and not line.startswith("|---"):
+            c = [x.strip() for x in line.strip().strip("|").split("|")]
+            rows.append({"section": section, "clause": c[0], "req": c[1], "hotel": c[2], "cafe": c[3], "proof": c[4], "size": c[5], "input": c[6]})
+    return rows
+ROWS = compliance_rows()
+COUNT = Counter(r["hotel"] for r in ROWS)
+NROWS = len(ROWS)
+
+def schema_facts():
+    s = (IRD / "schema-overview.md").read_text(encoding="utf-8")
+    tables = re.search(r"\. (\d+) tables\.", s).group(1)
+    prot = {}
+    for line in s.splitlines():
+        if line.startswith("| ["):
+            c = [x.strip() for x in line.strip("|").split("|")]
+            prot[c[0].split("]")[0].lstrip("[")] = c[2]
+    has = lambda w: sorted(t for t, p in prot.items() if w in p.split("; "))
+    return int(tables), has("yes"), has("void flag only"), has("status only"), has("history kept"), has("TRUNCATE refused")
+NTABLES, INSERT_ONLY, VOID_ONLY, STATUS_ONLY, HISTORY, TRUNC = schema_facts()
+
+# ── claims, declarations and switches ──
+CLAIMS, SECTION, USED = [], ["Front"], {}
+def C(text, *src):
+    assert src, text
+    CLAIMS.append({"part": SECTION[0], "text": text, "sources": list(src)}); return text
+def D(text):
+    CLAIMS.append({"part": SECTION[0], "text": text, "sources": ["owner's declaration"]}); return text
+def sw(key, done, notyet):
+    v = bool(STATUS[key]); USED[key] = "done" if v else "not yet"; return done if v else notyet
+
+# ── the owner's facts (brief of 2026-12-18) and the remaining brackets (all listed in owner-fill-in.md) ──
+PRODUCER, PRODUCER_PAN, PRODUCER_ADDR = "Mangesh Shrestha", "148521788", "Lalitpur-9, Chyashal Ombahal, Patan"
+SULIMHA = "Sulimha Durbar (hotel), Sulimha-16, Pimbahal, Patan"
+VATCERT = "VAT registration certificate dated 9 December 2026 [BS date as printed on the certificate: 9 December 2026 is 23 Mangsir 2083; 29 Mangsir 2083 is 15 December 2026]"
+DATE, SIGNER, DESIG = "[date, BS and AD]", "[signer's full name]", "[designation]"
 OFFICE = "[name and address of Sulimha Durbar's tax office]"
+LISTING = "[listing date and reference, once IRD lists the software]"
+RELEASE = "[release day and commit, from the About screen once the release is tagged]"
+SERVER_ADDR = "[server address: room, building, street, ward]"
+APP_ADDR = "[the app's web address]"
+SCHEDULE = "[how the server is switched off and on: scheduled (Windows Task Scheduler, BIOS power-on) or by hand]"
+IRD_LOGIN = "[the IRD login's username and last day]"
+RETENTION = "[owner to confirm: 6 years (VAT), 5 years (income tax)]"
+SAME_OWNER = "[owner to confirm: LHC has the same owner as Sulimha Durbar]"
+CAFE_DATE = "[date the café moves under Sulimha's PAN]"
+PEN = "[owner to confirm with the office what each pen drive must hold]"
+ADMIN = "[administrator: name and phone]"
+
+ABOUT = f"SulimhaDesk 1.0 · release {RELEASE} · database migration {MIG}"
+RELREF = ("Changes after the release are listed in docs/CHANGELOG.md; any change to billing, numbering, the audit trail or "
+          "backups will be notified to IRD first.")
 TEST = ("Until IRD's permission, every document made in SulimhaDesk (including the SD- and SD-TI- numbers issued since "
         "December 2026) is a test document, not an official tax invoice, and Sulimha Durbar issues its bills on its paper bill "
         "books. Electronic tax invoices start only from the date of IRD's permission.")
-CBMS = ("CBMS is not connected yet. The software will send each bill to IRD's Central Billing Monitoring System (CBMS) through "
-        "IRD's web API once IRD provides the API document and test credentials; the connection is tested on IRD's test server "
-        "before it is used.")
-CAPTIONS = json.loads((IRD / "screenshots" / "_captions.json").read_text(encoding="utf-8"))["captions"]
+CBMS = C(sw("cbms_connected",
+            "SulimhaDesk sends each bill to IRD's Central Billing Monitoring System (CBMS) through IRD's web API at the time it is "
+            "issued; the link was tested on IRD's test server.",
+            "CBMS is not connected yet. The software will send each bill to IRD's Central Billing Monitoring System (CBMS) through "
+            "IRD's web API once IRD provides the API document and test credentials; the connection is tested on IRD's test server "
+            "before it is used. Until then the Master bill's \"Sync with IRD\" column reads \"Not sent\"."),
+         "switch:cbms_connected", "mig:055_ird_master_bill_payment.sql > 'Not sent'::text", "test:helpTopics.test.ts > never says CBMS is connected")
+APPROLE = sw("app_role_on_production",
+             "The API connects to the database as its own role, sulimhadesk_app, which owns no table: the app's own login cannot "
+             "switch a trigger off, drop it or remove rows from an insert-only table.",
+             "The API's own database role, sulimhadesk_app, which owns no table and so cannot switch a trigger off, is written and "
+             "tested but not in use on the server yet: today the API connects with the database owner's role. Moving it is the "
+             "owner's next step (docs/ird/db-role.md).")
+WAL = sw("wal_archive_on",
+         "PostgreSQL's log archive (WAL archiving) is on: every change in the database is also written to the archive, which is "
+         "backed up with the database.",
+         "PostgreSQL's log archive (WAL archiving) is not switched on yet. The steps are written (docs/ird/backup-now.md part 5) "
+         "and the owner switches it on at a quiet hour. Until then a restore returns to the last backup.")
+DRIVE = sw("drive_copies_encrypted",
+           "The copies on Google Drive are encrypted on the server before they are sent (rclone crypt).",
+           "The copies on Google Drive are not encrypted yet; encrypting them before they leave the server (the CRYPT_REMOTE "
+           "option of backups.sh) is the owner's next step.")
+WATCHER = sw("backup_watcher_on_production",
+             "On the server the buttons are in use: the server checks for a request every minute.",
+             "The buttons need a watcher on the server (docs/ird/backup-now.md parts 1 to 4); until the owner installs it, the "
+             "card says backups from the app are not set up, and the twice-daily backups run as before.")
+SCHED = sw("server_schedule_confirmed",
+           f"The shutdown and the start are scheduled on the server ({SCHEDULE}).",
+           f"Whether the shutdown and the start are scheduled or done by hand: {SCHEDULE}.")
+IRDLOGIN = sw("ird_login_created_for_dept",
+              f"A login of this kind has been created for the Department ({IRD_LOGIN}); its password is given to the office "
+              "separately, never in writing with the username.",
+              "No such login exists on the server yet: Sulimha's admin creates it when IRD asks, gives the office the username and "
+              "last day in a letter, and the password separately.")
 
+# ── document plumbing (as in the build-1 pack) ──
 d = docx.Document(OLD)
 body = d.element.body
 for el in list(body):
     if not el.tag.endswith("}sectPr"): body.remove(el)
-from docx.oxml import OxmlElement
-from docx.oxml.ns import qn
-for t in d.sections[0].footer._element.iter(qn("w:t")): t.text = t.text.replace("Cafe Nexus", "SulimhaDesk")  # text nodes only: run.text= drops the field codes
-# the old footer's PAGE and NUMPAGES fields have no result part, so a PDF export printed "page  of "; give each a separate + result
-for end in list(d.sections[0].footer._element.iter(qn("w:fldChar"))):
+for t in d.sections[0].footer._element.iter(qn("w:t")): t.text = t.text.replace("Cafe Nexus", "SulimhaDesk")  # text nodes only
+for end in list(d.sections[0].footer._element.iter(qn("w:fldChar"))):  # PAGE/NUMPAGES fields need a separate + result
     if end.get(qn("w:fldCharType")) == "end":
         run = end.getparent()
+        if any(x.get(qn("w:fldCharType")) == "separate" for x in run.iter(qn("w:fldChar"))): continue
         sep = OxmlElement("w:fldChar"); sep.set(qn("w:fldCharType"), "separate"); run.insert(list(run).index(end), sep)
         t = OxmlElement("w:t"); t.text = "1"; run.insert(list(run).index(end), t)
 
@@ -48,103 +143,141 @@ def P(text="", bold=False, italic=False, style=None, center=False):
     if text: r = p.add_run(text); r.bold = bold; r.italic = italic
     if center: p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     return p
-
-def rich(*parts):  # P with a bold lead: rich(("Bookings. ", True), ("text", False))
+def rich(*parts):
     p = d.add_paragraph()
     for t, b in parts: p.add_run(t).bold = b
     return p
-
 def H1(text):
+    SECTION[0] = text.split(":")[0]
     d.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
     d.add_heading(text, 1)
-
 def H2(text): d.add_heading(text, 2)
-
 def bullets(items):
     for t in items: P(t, style="List Bullet")
-
 def numbered(items):
     for i, t in enumerate(items, 1): P(f"{i}.  {t}")
-
-def table(header, rows, widths=None):
+def table(header, rows, widths=None, size=9.5):
     t = d.add_table(rows=1, cols=len(header)); t.style = "Table Grid"
     for cell, h in zip(t.rows[0].cells, header):
-        r = cell.paragraphs[0].add_run(h); r.bold = True; r.font.size = Pt(9.5)
+        r = cell.paragraphs[0].add_run(h); r.bold = True; r.font.size = Pt(size)
     for row in rows:
-        cells = t.add_row().cells
-        for cell, v in zip(cells, row):
-            cell.paragraphs[0].add_run(str(v)).font.size = Pt(9.5)
+        for cell, v in zip(t.add_row().cells, row): cell.paragraphs[0].add_run(str(v)).font.size = Pt(size)
     if widths:
         for row in t.rows:
             for cell, w in zip(row.cells, widths): cell.width = Inches(w)
     d.add_paragraph()
     return t
-
 def shot(name, title):
     pic = d.add_paragraph(); pic.paragraph_format.keep_with_next = True
     pic.add_run().add_picture(str(IRD / "screenshots" / f"{name}.png"), width=Inches(5.2))
-    P(f"{name.split('-')[0]}: {title} (screen as the {CAPTIONS[name]})" if CAPTIONS[name] != "signed out" else f"{name.split('-')[0]}: {title} (before signing in)", italic=True, center=True)
+    who = CAPTIONS[name]
+    P(f"{name.split('-')[0]}: {title} " + ("(before signing in)" if who == "signed out" else f"(screen as the {who})"), italic=True, center=True)
 
 SULIMHA_HEAD = "[Letterhead: Sulimha Durbar, Sulimha-16, Pimbahal, Patan, Nepal. PAN/VAT 108826304]"
+PRODUCER_HEAD = f"{PRODUCER}, {PRODUCER_ADDR}. PAN {PRODUCER_PAN}"
 DG = "To,\nThe Director General\nInland Revenue Department\nLazimpat, Kathmandu"
+TO_OFFICE = f"To,\nThe Chief Tax Administrator\n{OFFICE}"
 def letter_head(subject, head=SULIMHA_HEAD, to=DG):
-    P(head)
-    P("Date: [date, BS and AD]")
-    P(to)
-    P(f"Subject: {subject}")
-    P("Dear Sir/Madam,")
-
+    P(head); P(f"Date: {DATE}"); P(to); P(f"Subject: {subject}"); P("Dear Sir/Madam,")
 def sign_block():
-    P("Yours faithfully,\n\n______________________  [Signature]\nName: [full name]     Designation: [designation]\nPAN/VAT: 108826304     Date: [date]     [Office stamp]")
-
+    P(f"Yours faithfully,\n\n______________________  [signature]\nName: {SIGNER}     Designation: {DESIG}\nPAN/VAT: 108826304     Date: {DATE}     [office stamp]")
 def producer_sign():
-    P(f"Yours faithfully,\n\n______________________  [Signature]\nName: {PRODUCER} (producer of SulimhaDesk)\nPAN: [producer's PAN]     Date: [date]")
+    P(f"Yours faithfully,\n\n______________________  [signature]\nName: {PRODUCER} (producer of SulimhaDesk)\nPAN: {PRODUCER_PAN}     Date: {DATE}")
 
-SCOPE = ("This submission covers Sulimha Durbar's hotel billing and books: room and extras tax invoices, counter sales, credit notes, "
-         "payment receipts, guest statements and the hotel registers. The café and the barista school in the same building are "
-         "currently billed under Legendary House Cafe & Barista Coffee School (LHC, PAN 194139113, not VAT registered) with the same "
-         "software; they are to be moved under Sulimha's PAN and VAT on [date]. Before that date IRD will receive a notice of change "
-         "with the café samples.")
-NO_ABBR = "No abbreviated tax invoice is requested for the hotel: every hotel invoice is a full tax invoice with the buyer's name."
+SCOPE = D("This submission covers Sulimha Durbar's hotel billing and books: room and extras tax invoices, counter sales, credit notes, "
+          "payment receipts, guest statements and the hotel registers. The café and the barista school in the same building are "
+          "currently billed under Legendary House Cafe & Barista Coffee School (LHC, PAN 194139113, not VAT registered) with the same "
+          f"software; the café is to be moved under Sulimha's PAN and VAT on {CAFE_DATE}, and LHC keeps only the barista school, "
+          "which is not running. Before that date IRD will receive a notice of change with the café samples.")
+NO_ABBR = C("No abbreviated tax invoice is requested for the hotel: every hotel invoice is a full tax invoice with the buyer's name.",
+            "test:hotel2a.test.ts > lists every Sulimha invoice and credit note, separate from LHC's, with an Excel and a PDF", "doc:docs/help/tax-invoice.md > buyer")
+SERVER_HOURS = D("The server is switched on at about 07:00 and off at about 23:00 Nepal time: SulimhaDesk can be reached from 07:00 to "
+                 "23:00. Neither the hotel nor the café bills at night; if night billing is ever needed, the server stays on.")
+BACKUP_TIMES = C("The database is backed up twice a day, at 14:00 and 22:00 Nepal time (08:15 and 16:15 UTC), while the server is on.",
+                 "doc:docs/help/backups.md > at 14:00 and 22:00 Nepal time", "code:scripts/server/backups.sh > 15 16 * * *")
 
-# ── cover ──
+# ════════════════════ front matter ════════════════════
 P(); d.add_heading("SulimhaDesk", 0)
 P("Software submission pack for the Inland Revenue Department", bold=True)
-P(f"Producer (Schedule 1): {PRODUCER}, PAN [producer's PAN], who owns SulimhaDesk and its source code")
-P("User and applicant for permission (Schedule 3): Sulimha Durbar, Sulimha-16, Pimbahal, Patan. PAN/VAT 108826304 (VAT registration certificate dated 9 December 2026)")
+P(f"Producer (Schedule 1): {PRODUCER}, PAN {PRODUCER_PAN}, {PRODUCER_ADDR}, who owns SulimhaDesk and its source code")
+P(f"User and applicant for permission (Schedule 3): {SULIMHA}. PAN/VAT 108826304 ({VATCERT})")
 P(TEST, italic=True)
 P("Related business (not the applicant): Legendary House Cafe & Barista Coffee School (LHC), Sulimha Durbar, Patan. PAN 194139113, not VAT registered")
-P("Prepared 29 Mangsir 2083 (15 December 2026). Items in [square brackets] are to be filled in before printing.", italic=True)
+P(f"Software release: {ABOUT}.")
+P("Prepared 3 Poush 2083 (18 December 2026). Items in square brackets are filled in by the owner before printing (docs/ird/owner-fill-in.md).", italic=True)
 P()
 table(["Part", "Contents", "Owner action"], [
-    ["0a", "Schedule 1: listing letter, from the producer to the Director General", "The producer signs"],
-    ["0b", "Schedule 3: permission letter, from Sulimha Durbar to its own tax office", "Print on Sulimha's letterhead, sign and stamp"],
-    ["0c", "Schedule 2: the producer's consent letter to Sulimha's tax office (template)", "The producer signs"],
+    ["-", "What to send to whom, in what order", "Read first"],
+    ["Cover 1", "Schedule 1 listing: the producer to the Director General (Part 0a with Parts 0d, 2, 3, 4)", "The producer signs and sends"],
+    ["Cover 2", "Schedule 3 permission: Sulimha Durbar to its tax office (Part 0b with Parts 1 to 4, 0c, 0d)", "Sign, stamp and send after Cover 1"],
+    ["0a", "Schedule 1: listing letter", "The producer signs"],
+    ["0b", "Schedule 3: permission letter", "Print on Sulimha's letterhead, sign and stamp"],
+    ["0c", "Schedule 2: the producer's consent letter (template)", "The producer signs"],
+    ["0d", "Notice of the server's location and hours, and IRD's access (procedure 7 क)", "Sign and stamp"],
     ["1", "Self-declaration and guarantee letter", "Print on Sulimha's letterhead, sign and stamp"],
-    ["2", "Technical and system documentation", "Fill in the bracketed server and device details"],
+    ["2", "Technical and system documentation", "Fill in the bracketed server details"],
     ["3", "User manual (English)", "Sign and stamp every page"],
     ["4", "Sample bills and reports (hotel)", "Print the sample files and attach"],
-    ["A", "Appendix A: database table list", "None"]], [0.6, 3.6, 2.6])
+    ["A", "Appendix A: database table list", "None"],
+    ["B", "Appendix B: the procedure, clause by clause, with this software's status", "None"]], [0.8, 4.0, 2.0])
 
-# ── Part 0 ── (IRD build 1: two filings, procedure 4 क and 4 ख; plus the producer's consent, Schedule 2)
+H1("What to send to whom, in what order")
+P("One pack serves both filings. The software is listed first (Schedule 1, by the producer), then Sulimha Durbar asks its own tax "
+  "office for permission to bill from it (Schedule 3). Send in this order:")
+table(["Step", "From and to", "What goes in it", "When"], [
+    ["1", f"{PRODUCER} (producer) to the Director General, IRD, Lazimpat", "Cover 1 and Part 0a, with Parts 0d, 2, 3 and 4, a copy of the producer's PAN certificate and tax clearance certificate", "First"],
+    ["2", f"Sulimha Durbar to {OFFICE}", "Cover 2 and Part 0b, with Parts 1, 2, 3, 4, 0c (signed by the producer) and 0d, a copy of the PAN/VAT certificate, the two pen drives and the printed samples. The CBMS test-server report follows when IRD gives the test server", "After the listing (step 1) is granted"],
+    ["3", "Sulimha Durbar to its tax office", "A notice of change with the café samples", f"Before the café moves under Sulimha's PAN ({CAFE_DATE})"],
+    ["4", "Sulimha Durbar to the Department and its tax office", "A new Part 0d", "Before the server moves or its hours change"]], [0.5, 2.0, 3.2, 1.1])
+P("Part 0d goes with both filings because procedure 7 क (1) asks for the server's location to be notified to the Department and to the office.")
+P(f"Counts used throughout: the procedure has {NROWS} rows in Appendix B; for the hotel and Sulimha's books {COUNT['HAVE']} are met in full, "
+  f"{COUNT['PARTLY']} in part, {COUNT['GAP']} not yet, and {COUNT['N/A']} do not apply. The database has {NTABLES} tables.", italic=True)
+
+H1("Cover 1: Schedule 1 listing")
+P(f"From: {PRODUCER}, producer of SulimhaDesk. PAN {PRODUCER_PAN}. {PRODUCER_ADDR}")
+P("To: The Director General, Inland Revenue Department, Lazimpat, Kathmandu")
+P('Subject: Listing of the billing software "SulimhaDesk 1.0" (Schedule 1)', bold=True)
+P("Contents, in this order:")
+numbered(["Part 0a: listing letter (Schedule 1)", "Part 0d: notice of the server's location and hours, and IRD's access",
+          "Part 2: technical and system documentation", "Part 3: user manual", "Part 4: sample bills and reports",
+          "Appendices A and B", "Copy of the producer's PAN certificate [attach]", "Copy of the producer's tax clearance certificate [attach]"])
+
+H1("Cover 2: Schedule 3 permission")
+P("From: Sulimha Durbar, Sulimha-16, Pimbahal, Patan. PAN/VAT 108826304")
+P(f"To: The Chief Tax Administrator, {OFFICE}")
+P('Subject: Permission to issue bills from the listed software "SulimhaDesk" (Schedule 3)', bold=True)
+P("Contents, in this order:")
+numbered(["Part 0b: permission letter (Schedule 3)", "Part 1: self-declaration and guarantee",
+          "Part 2: technical and system documentation", "Part 3: user manual", "Part 4: sample bills and reports (printed)",
+          "Part 0c: the producer's consent (Schedule 2), signed by the producer",
+          "Part 0d: notice of the server's location and hours, and IRD's access",
+          f"Copy of the PAN/VAT registration certificate ({VATCERT}) [attach]",
+          f"Two pen drives, each with the sample files of Part 4 and the sample invoices in Excel {PEN}",
+          "CBMS test-server report: to follow when IRD gives the test server"])
+
+# ════════════════════ Part 0 ════════════════════
 H1("Part 0a: Listing letter (Schedule 1)")
-letter_head('Application for listing of the billing software "SulimhaDesk 1.0" (Schedule 1)', head=f"[{PRODUCER}, [producer's address]. PAN [producer's PAN]]")
-P(f"I, {PRODUCER} (PAN [producer's PAN]), am the producer of the billing and accounting software \"SulimhaDesk\" and own it and its "
-  "source code. I apply for the listing of SulimhaDesk 1.0 under the Electronic Billing Procedure, with the details of Schedule 1 "
-  "in the attached technical documentation (Part 2), user manual (Part 3) and samples (Part 4).")
+letter_head('Application for listing of the billing software "SulimhaDesk 1.0" (Schedule 1)', head=PRODUCER_HEAD)
+P(f"I, {PRODUCER} (PAN {PRODUCER_PAN}), of {PRODUCER_ADDR}, am the producer of the billing and accounting software \"SulimhaDesk\" "
+  "and own it and its source code. I apply for the listing of SulimhaDesk 1.0 under the Electronic Billing Procedure, with the "
+  "details of Schedule 1 in the attached notice of the server (Part 0d), technical documentation (Part 2), user manual (Part 3) "
+  "and samples (Part 4).")
 P(f"Software release: {ABOUT}. {RELREF}")
-P("The software is made for its first user, Sulimha Durbar (PAN/VAT 108826304), which applies separately to its own tax office "
-  "for permission to issue bills from it (Schedule 3, Part 0b). It is not offered for sale.")
+P(D("The software is made for its first user, Sulimha Durbar (PAN/VAT 108826304), which applies separately to its own tax office "
+    "for permission to issue bills from it (Schedule 3, Part 0b). It is not offered for sale."))
+P(f"The software meets {COUNT['HAVE']} of the procedure's {NROWS} rows in full and {COUNT['PARTLY']} in part; {COUNT['GAP']} are not met "
+  f"yet and {COUNT['N/A']} do not apply. Appendix B lists every row with what is still open and who acts on it.")
 P(CBMS)
 P("Enclosures:")
-numbered(["Technical and system documentation (Part 2)", "User manual (Part 3)", "Sample bills and reports of the hotel (Part 4)",
+numbered(["Notice of the server's location and hours, and IRD's access (Part 0d)", "Technical and system documentation (Part 2)",
+          "User manual (Part 3)", "Sample bills and reports of the hotel (Part 4)",
           "Copy of the producer's PAN certificate [attach]", "Copy of the producer's tax clearance certificate [attach]"])
 producer_sign()
 
 H1("Part 0b: Permission letter (Schedule 3)")
-letter_head('Application for permission to issue bills from the listed software "SulimhaDesk" (Schedule 3)', to=f"To,\nThe Chief Tax Administrator\n{OFFICE}")
+letter_head('Application for permission to issue bills from the listed software "SulimhaDesk" (Schedule 3)', to=TO_OFFICE)
 P('Sulimha Durbar (PAN/VAT 108826304) applies for permission to issue its bills from the billing software "SulimhaDesk", produced by '
-  f"{PRODUCER} [and listed by the Inland Revenue Department on [listing date and reference]].")
+  f"{PRODUCER} (PAN {PRODUCER_PAN}) and listed by the Inland Revenue Department on {LISTING}.")
 P(f"Software release: {ABOUT}. {RELREF}")
 P(TEST)
 P(SCOPE)
@@ -152,126 +285,198 @@ P(NO_ABBR)
 P(CBMS)
 P("Enclosures:")
 numbered(["Self-declaration and guarantee (Part 1)", "Technical and system documentation (Part 2)", "User manual (Part 3)",
-          "Sample bills and reports of the hotel (Part 4), with the sample invoices in Excel on a pen drive",
-          "The producer's consent (Part 0c)", "Copy of the PAN/VAT registration certificate dated 9 December 2026 [attach]"])
+          "Sample bills and reports of the hotel (Part 4), printed", "The producer's consent (Part 0c)",
+          "Notice of the server's location and hours, and IRD's access (Part 0d)",
+          f"Copy of the PAN/VAT registration certificate ({VATCERT}) [attach]",
+          f"Two pen drives with the sample files and the sample invoices in Excel {PEN}",
+          "CBMS test-server report: to follow when IRD gives the test server"])
 sign_block()
 
 H1("Part 0c: Producer's consent (Schedule 2), template")
-letter_head('Consent for Sulimha Durbar to use the billing software "SulimhaDesk" (Schedule 2)', head=f"[{PRODUCER}, [producer's address]. PAN [producer's PAN]]",
-            to=f"To,\nThe Chief Tax Administrator\n{OFFICE}")
-P(f'I, {PRODUCER}, the producer of the billing software "SulimhaDesk 1.0", consent to Sulimha Durbar (PAN/VAT 108826304) using it to '
-  "issue its bills. I will not change how it numbers, stores or prints bills without notifying the Inland Revenue Department first, "
-  "and I will give IRD access to it for inspection.")
+letter_head('Consent for Sulimha Durbar to use the billing software "SulimhaDesk" (Schedule 2)', head=PRODUCER_HEAD, to=TO_OFFICE)
+P(D(f'I, {PRODUCER} (PAN {PRODUCER_PAN}), the producer of the billing software "SulimhaDesk 1.0", consent to Sulimha Durbar '
+    "(PAN/VAT 108826304) using it to issue its bills. I will not change how it numbers, stores or prints bills without notifying "
+    "the Inland Revenue Department first, and I will give IRD access to it for inspection."))
 producer_sign()
 
-# ── Part 1 ──
+H1("Part 0d: Notice of the server's location and hours, and IRD's access (procedure 7 क)")
+letter_head('Notice of the location of the central server of "SulimhaDesk" and of the access of the Department and the office', to=DG + f"\nand\n{OFFICE}")
+P(D(f"Sulimha Durbar (PAN/VAT 108826304) gives notice, under section 7 क of the Electronic Billing Procedure, of where the central "
+    f"server of its billing software SulimhaDesk is kept, when it runs, and how the Department and the office reach it."))
+rich(("Where. ", True), (D(f"The server is the owner's own computer at {SERVER_ADDR}, in Nepal. It holds the database and the program "
+     "that issues the bills; no other server holds Sulimha's billing records. The screens are served from Vercel and the backup "
+     "copies are kept on Google Drive (Part 2.1). The Department and the office will be told before the server moves."), False))
+rich(("Hours. ", True), (SERVER_HOURS + " " + SCHED, False))
+rich(("Backups. ", True), (BACKUP_TIMES + " " + C("Each backup is checked and copied to Google Drive; a failed backup emails the owner at once.",
+     "doc:docs/help/backups.md > is checked", "doc:docs/help/backups.md > A failed backup emails the admin") + " " + C(DRIVE, "switch:drive_copies_encrypted"), False))
+rich(("Access for the Department and the office. ", True), (C(
+     f"IRD officers sign in at {APP_ADDR} with a read-only IRD officer login, which Sulimha's admin creates on the Users screen with an "
+     "optional last day; after that day the sign-in is refused.",
+     "test:irdRole.test.ts > role ird with an optional last day", "test:irdRole.test.ts > after it the sign-in is refused", "shot:3.6-users-ird-create") + " " + C(
+     "The login opens Sulimha's Sales register, its Master bill (Schedule 5), the Corrected and cancelled report and its audit trail, "
+     "with their Excel and PDF downloads, the Data export (Excel and XML) and the Help; it cannot issue, change, print or void anything, "
+     "and sees nothing of the café, LHC's books, staff, payroll, stock, settings, users or backups.",
+     "test:irdRole.test.ts > the three registers and Sulimha's audit trail", "test:irdRole.test.ts > downloads only its four reports",
+     "test:irdRole.test.ts > the Data export: the list of sets and an export", "test:irdRole.test.ts > every other API route is refused",
+     "test:irdRole.test.ts > refuses writes and everything else", "shot:3.6-ird-sales-register") + " " + C(
+     "Every sign-in of the login, every refused sign-in and every export is written to the audit log and shows in Sulimha's audit trail.",
+     "test:irdRole.test.ts > a sign-in and a failed one are in the audit log", "test:irdRole.test.ts > shows the IRD login's sign-ins and exports",
+     "shot:3.6-audit-trail-ird-sign-in") + " " + C(IRDLOGIN, "switch:ird_login_created_for_dept"), False))
+rich(("Inspection. ", True), (D("IRD may inspect the server, the software and the records at any time during those hours, and Sulimha "
+     "Durbar will give the documents, equipment and technical staff the inspection needs (procedure 9 ख, 9 ग)."), False))
+sign_block()
+
+# ════════════════════ Part 1 ════════════════════
 H1("Part 1: Self-declaration and guarantee letter")
 letter_head('Self-declaration and guarantee for the billing and accounting software "SulimhaDesk"')
-P(f'I, [full name], [designation] of Sulimha Durbar (PAN/VAT 108826304), declare and guarantee the following about the billing and '
+P(f'I, {SIGNER}, {DESIG} of Sulimha Durbar (PAN/VAT 108826304), declare and guarantee the following about the billing and '
   f'accounting software "SulimhaDesk" (release as shown on its login page and in Settings > About: {ABOUT}). {RELREF} I declare:')
 numbered([
-    f"SulimhaDesk and its source code are owned by {PRODUCER}, who developed it and is its producer (Schedule 1); the producer is that "
-    "person, not Sulimha Durbar. Sulimha Durbar is its user, with the related business Legendary House Cafe & Barista Coffee School "
-    "(PAN 194139113) [which has the same owner] [owner to confirm]. It is not licensed, sold, rented or offered to any other person or "
-    "business.",
-    "No screen or function of the software edits or deletes an issued hotel invoice, credit note or receipt, or a journal entry. A hotel "
-    "invoice is corrected only by a credit note with its own number; a payment only by a void with a reason, which keeps the original "
-    "record. Both stay visible with the user, date and reason. The database itself refuses UPDATE and DELETE on these records, on the "
-    "journal, the audit log and the print logs (database triggers, listed in Part 2.3). Sulimha's books in the software start on 1 Magh "
-    "2083 (15 January 2027): from then each document posts one journal entry, and a correction is a reversing entry plus a new entry. "
-    "Master data is changed only with a record of it: a guest's name or booking channel after an invoice is issued, opening balances "
-    "and the opening cash of a drawer day are changed by the admin only, with a required reason, and written to the audit log; an "
-    "issued invoice keeps the name it was issued in.",
-    "Every hotel tax invoice, credit note and receipt carries a unique, gap-free number from its own series (SD-TI-, SD-CN-, SD-RC-; "
-    "invoices before 11 December 2026 are SD-), taken inside the same database transaction as the document, so a refused or failed bill "
-    "uses no number. A reprint is made by the admin only, with a reason, and is marked \"Copy of Original (n)\" with a running copy "
-    "number. A hotel invoice is never cancelled or changed: it is corrected by a credit note, and a reprint of the invoice lists the "
-    "credit notes against it; an invoice credited in full prints \"CANCELLED BY CREDIT NOTE\" with the note numbers. Every print and "
-    "reprint is written to an insert-only print log; logins, voids, reprints, renames, channel changes, month reopens, setting and "
-    "access changes are written to the insert-only audit log.",
-    "All database records are kept for at least 6 years (VAT; 5 years for income tax) [owner to confirm], are backed up twice a day, "
-    "and will be produced to the IRD on request in readable (PDF) and Excel form.",
-    "IRD access (procedure 7 क). Offered: a read-only IRD user login, which sees the registers, the audit trail and the documents but "
-    "cannot issue, change or void anything, and a read-only bundle of the data (the sales book, audit trail and sample invoices in "
-    "Excel and PDF). Not yet set up: they will be created and their details given to the tax office [date set up].",
+    D(f"SulimhaDesk and its source code are owned by {PRODUCER} (PAN {PRODUCER_PAN}), who developed it and is its producer (Schedule 1); "
+      "the producer is that person, not Sulimha Durbar. Sulimha Durbar is its user, with the related business Legendary House Cafe & "
+      f"Barista Coffee School (PAN 194139113) {SAME_OWNER}. It is not licensed, sold, rented or offered to any other person or business."),
+    C("No screen or function of the software edits or deletes an issued hotel invoice, credit note or receipt, or a journal entry.",
+      "test:hotel2a.test.ts > the database refuses changing or deleting invoices, lines, credit notes, folio lines and the print log",
+      "test:gl.test.ts > the database itself refuses edits, deletes, unbalanced entries and header lines") + " " +
+    C("A hotel invoice is corrected only by a credit note with its own number; a payment only by a void with a reason, which keeps the "
+      "original record.", "test:hotel2a.test.ts > a payment only ever changes by being voided",
+      "test:hotel2a.test.ts > only the admin or the accountant; a part credit of one night") + " " +
+    C(f"The database itself refuses UPDATE and DELETE on these records, the journal, the audit log and the print logs ({len(INSERT_ONLY + VOID_ONLY + STATUS_ONLY)} "
+      f"tables in all, listed in Part 2.3), keeps the old row of every change on {len(HISTORY)} tables with the user and the time, and refuses "
+      f"TRUNCATE on {len(TRUNC)} tables.", "doc:docs/ird/schema-overview.md > Database protection",
+      "test:ledgerHistory.test.ts > 22 tables with history, 25 guards", "test:rowHistory.test.ts > every tracked table: an update keeps the old and the new row") + " " +
+    C(APPROLE, "switch:app_role_on_production", "test:dbProtectionPg.test.ts > as sulimhadesk_app every way round the protection is refused") + " " +
+    C("Sulimha's books in the software start on 1 Magh 2083 (15 January 2027): from then each document posts one journal entry, and a "
+      "correction is a reversing entry plus a new entry.", "test:gl.test.ts > a reversal mirrors the entry once", "doc:CLAUDE.md > They start on **1 Magh 2083 (2027-01-15)**") + " " +
+    C("A guest's name or booking channel after an invoice is issued, opening balances and a drawer day's opening cash are changed by "
+      "the admin only, with a required reason, written to the audit log; an issued invoice keeps the name it was issued in.",
+      "test:hotelBookingEdit.test.ts > after a bill: reception is refused, the admin needs a reason", "test:gl.test.ts > fill from the app, type and change with a log"),
+    C("Every hotel tax invoice, credit note and receipt carries a unique, gap-free number from its own series (SD-TI-, SD-CN-, SD-RC-; "
+      "invoices before 11 December 2026 are SD-), taken inside the same database transaction as the document, so a refused or failed "
+      "bill uses no number.", "test:hotel2a.test.ts > a night without a rate cannot be invoiced, and the refusal takes no number",
+      "test:hotel2a.test.ts > from the VAT date: SD-TI-2083/84-00001") + " " +
+    C("A reprint is made by the admin only, with a reason, and is marked \"Copy of Original (n)\" with a running copy number.",
+      "test:hotel2a.test.ts > a reprint is the admin's, with a reason, numbered 1, 2", "test:hotelDocs.test.ts > a credit-noted invoice reprinted as Copy of Original (2)") + " " +
+    C("An invoice credited in full prints \"CANCELLED BY CREDIT NOTE\" with the note numbers.",
+      "test:hotelDocs.test.ts > a partial credit is not cancelled; credit notes covering the total are") + " " +
+    C("Every print and reprint is written to an insert-only print log; logins, voids, reprints, renames, channel changes, month reopens, "
+      "setting and access changes are written to the insert-only audit log.", "test:irdPack1202.test.ts > records logins and failed logins",
+      "test:irdPack1202.test.ts > lists reprints with their copy number", "test:monthClose.test.ts > only the admin reopens the month, with a reason (logged)",
+      "test:pageAccess.test.ts > every change is in the audit log"),
+    D(f"All database records are kept for at least {RETENTION}, are backed up twice a day, and will be produced to the IRD on request in "
+      "readable (PDF) and Excel or XML form."),
+    D("IRD access (procedure 7 क): a read-only IRD officer login, described in Part 0d. ") + C(IRDLOGIN, "switch:ird_login_created_for_dept"),
     TEST,
-    "The statements in the attached technical documentation, user manual and samples are true of the software at the commit named above.",
+    D("The statements in the attached technical documentation, user manual and samples are true of the software at the release named above."),
 ])
 P("If any of this is found to be untrue, I accept the consequences under the prevailing law.")
 sign_block()
 
-# ── Part 2 ──
+# ════════════════════ Part 2 ════════════════════
 H1("Part 2: Technical and system documentation")
 H2("2.1 System architecture")
-P("This is a cloud-based system under section 7 of the procedure: staff open the software in a browser, and bills are issued and "
-  "kept on one central server. The screens are static files served by Vercel (outside Nepal; they hold no business data). Every "
-  "rule and every record is on the owner's own server at [server address], in one PostgreSQL database. Requests reach it through "
-  "a Cloudflare tunnel, and Cloudflare ends the https connection, so requests and answers pass through its network decrypted. "
-  "Backup copies are kept on the owner's Google Drive, stored outside Nepal [encrypted: yes or no]. IRD will be told before the "
-  "server moves.")
+P(C("This is a cloud-based system under section 7 of the procedure: staff open the software in a browser, and bills are issued and "
+    "kept on one central server.", "doc:docs/ird/procedure-compliance.md > ### Section 7: cloud-based computing (it applies") + " " +
+  C("The screens are static files served by Vercel (outside Nepal; they hold no business data).", "doc:docs/ird/configuration.md > Vercel") + " " +
+  D(f"Every rule and every record is on the owner's own server at {SERVER_ADDR}, in one PostgreSQL database.") + " " +
+  C("Requests reach it through a Cloudflare tunnel, and Cloudflare ends the https connection, so requests and answers pass through its "
+    "network decrypted.", "doc:docs/ird/procedure-compliance.md > ### i. The real topology") + " " +
+  C(f"Backup copies are kept on the owner's Google Drive, stored outside Nepal. {DRIVE}", "switch:drive_copies_encrypted", "doc:docs/help/backups.md > Google Drive") + " " +
+  D("IRD will be told before the server moves (Part 0d)."))
 d.add_paragraph().add_run().add_picture(str(IRD / "architecture.png"), width=Inches(6.5))
 P("Figure 1: System architecture", italic=True, center=True)
 table(["Layer", "What it is", "Where it runs"], [
     ["Screens", "SulimhaDesk web app in React (TypeScript), opened in a browser; static files only, no data", "Vercel"],
-    ["Server (API)", "Express 5 (Node.js, TypeScript): all rules, numbering, posting and printing", "Owner's server [location], under pm2"],
+    ["Server (API)", "Express 5 (Node.js, TypeScript): all rules, numbering, posting and printing", f"Owner's server, {SERVER_ADDR}, under pm2"],
     ["Public link", "api.sulimhadurbar.com, a Cloudflare tunnel, https only", "Cloudflare"],
-    ["Database", "PostgreSQL through Drizzle; schema changes are numbered migrations (001 to 053)", "Same server"],
+    ["Database", f"PostgreSQL through Drizzle; schema changes are numbered migrations (001 to {MIG})", "Same server"],
     ["Email", "Daily summary and alerts", "Resend"],
     ["Outside reads", "NRB exchange rates daily; booking platforms' room calendars (iCal) every 15 minutes", "Server, outgoing https only"]],
     [1.2, 3.6, 2.0])
-P("Every request carries a signed login token. The server checks the user's role against a list of pages and actions on every call, "
-  "so hiding a button is never the only protection.")
+P(C("Every request carries a signed login token. The server checks the user's role against a list of pages and actions on every call, "
+    "so hiding a button is never the only protection.", "test:accessMatrix.test.ts > every route refuses exactly the roles it refused before the grid"))
 P("Cloud services and what data each sees", bold=True).paragraph_format.keep_with_next = True
 table(["Service", "Used for", "What it sees", "What it keeps"], [
     ["Vercel", "Serving the screens", "Requests for the app's files from staff browsers; no business data", "The app's code only"],
     ["Cloudflare", "The https tunnel to the server", "All API traffic: Cloudflare ends the https connection, so every request and answer passes through its network decrypted", "No records"],
     ["Resend", "Sending emails", "The daily summary (sales totals) and alerts sent to the owner", "The sent emails"],
-    ["Google Drive (owner's account)", "Off-site backup copy", "The database dumps [encrypted: yes or no]", "Every dump"],
+    ["Google Drive (owner's account)", "Off-site backup copy", "The database dumps (" + ("encrypted" if STATUS["drive_copies_encrypted"] else "not encrypted yet") + ")", "Every dump"],
     ["Nepal Rastra Bank", "USD exchange rate", "Nothing is sent; the rate is read", "Nothing"],
     ["Booking platforms", "Room calendars (iCal)", "Each room's link shows its booked nights as \"Not available\", no guest data", "The calendar they read"]],
     [1.4, 1.5, 2.4, 1.5])
-P("No data-centre (hosting or co-location) agreement is needed: the API and the database run on the owner's own server at [server address]. "
-  "No cloud service above keeps accounting records apart from the backup copies on the owner's Google Drive, which are outside Nepal.")
+P(D("No data-centre (hosting or co-location) agreement is needed: the API and the database run on the owner's own server. No cloud "
+    "service above keeps accounting records apart from the backup copies on the owner's Google Drive, which are outside Nepal."))
 
 H2("2.2 Database overview")
-P("146 tables, generated from a test copy of the production schema with all migrations 001 to 053. Schema changes are numbered SQL "
-  "migrations that the owner runs on the server after a backup; they never run by themselves. The complete list with every column, "
-  "key and purpose is the attached file schema-overview; Appendix A gives each table, its purpose and its database protection.")
+P(C(f"{NTABLES} tables, generated from a database built from the code with all migrations 001 to {MIG}.", "doc:docs/ird/schema-overview.md > tables.") + " " +
+  C("Schema changes are numbered SQL migrations that the owner runs on the server after a backup; they never run by themselves.", "doc:CLAUDE.md > Migrations are NOT automatic") +
+  " The complete list with every column, key and purpose is the attached file schema-overview; Appendix A gives each table, its purpose and its database protection.")
 
 H2("2.3 How financial data is protected")
 bullets([
-    "The journal is append-only, enforced by a database trigger; a second trigger refuses an unbalanced entry. A correction is a reversal plus a new entry.",
-    "These 15 tables refuse UPDATE and DELETE in the database itself: journal_entries, journal_lines, audit_log, bill_print_logs, "
-    "hotel_invoices, hotel_invoice_lines, hotel_credit_notes, hotel_credit_note_lines, hotel_folio_lines, hotel_print_log, "
-    "hotel_platform_settlement_lines, hotel_reservation_events, hotel_room_status_log, stay_events, card_refunds. On 4 tables only the "
-    "void fields may change, once, from active to void: hotel_payments, hotel_cash_counts, hotel_device_settlements, "
-    "hotel_platform_settlements. On 2 a status may only move forward: hotel_commissions (open to paid or void) and "
-    "account_change_requests (decided once). These are 25 triggers on 21 tables. They do not cover TRUNCATE, nor a database owner "
-    "switching triggers off; the database role the API uses is [owner to confirm].",
-    "Invoice, credit note and receipt numbers come from gap-free series, taken in the same transaction as the document, and each number "
-    "has a unique index. Reprints are admin only, with a reason, and numbered \"Copy of Original (n)\".",
-    "A hotel invoice is never edited, cancelled or deleted; a mistake is corrected by a credit note (whole or by line), and a reprint of an "
-    "invoice credited in full prints \"CANCELLED BY CREDIT NOTE\" with the note numbers. After an invoice "
-    "is issued, only the admin corrects a guest's name or the booking channel, with a reason; the change is written to the audit log and "
-    "the booking history, and the invoice keeps the name it was issued in.",
-    "A closed month cannot take new postings until the admin reopens it, with a reason; every reopening is written to the audit log.",
-    "Salary data is seen only by the admin and the accountant.",
-    "The admin sets which pages each role may open or change (Users > Page access); every change is written to the audit log.",
-    "Not in this submission: the café's own tables (bills, café credit notes and receipts) are protected by the application, not yet by "
-    "database triggers; the triggers are to be added before the café moves under Sulimha's PAN.",
+    C("The journal is append-only, enforced by a database trigger; a second trigger refuses an unbalanced entry. A correction is a reversal plus a new entry.",
+      "test:gl.test.ts > the database itself refuses edits, deletes, unbalanced entries and header lines", "test:gl.test.ts > a reversal mirrors the entry once"),
+    C(f"These {len(INSERT_ONLY)} tables refuse UPDATE and DELETE in the database itself: {', '.join(INSERT_ONLY)}. On {len(VOID_ONLY)} only the "
+      f"void fields may change, once, from active to void: {', '.join(VOID_ONLY)}. On {len(STATUS_ONLY)} a status may only move forward: "
+      f"{', '.join(STATUS_ONLY)}.", "doc:docs/ird/schema-overview.md > Database protection", "test:hotel2a.test.ts > the database refuses changing or deleting invoices",
+      "test:rowHistory.test.ts > row_history itself refuses update, delete and truncate"),
+    C(f"History of every change: an UPDATE or DELETE on any of these {len(HISTORY)} tables writes the old row (and the new one) to "
+      f"row_history, with the time and the user of the change: {', '.join(HISTORY)}. Nothing is refused by it, and row_history itself "
+      "cannot be changed.", "mig:056_row_history.sql", "mig:059_ledger_history.sql",
+      "test:rowHistory.test.ts > every tracked table: an update keeps the old and the new row, a delete the old row, each with the user of the transaction",
+      "test:ledgerHistory.test.ts > adds history and the TRUNCATE guard to the three ledger tables"),
+    C(f"TRUNCATE (emptying a table at once) is refused by a trigger, for every user, on {len(TRUNC)} tables: the documents, the payments, "
+      "the journal, the audit and print logs, the number series, row_history and the ledger masters.", "mig:057_truncate_guard.sql", "mig:059_ledger_history.sql",
+      "test:rowHistory.test.ts > is refused on every protected table", "test:ledgerHistory.test.ts > TRUNCATE is refused on each"),
+    C("A booking with a folio line, an invoice or a payment is never deleted (a database trigger). Rates and channel room codes are "
+      "deactivated, not deleted; only the admin removes one for good, with a reason, kept in the history and the audit log.",
+      "test:rowHistory.test.ts > a booking with a folio line, an invoice or a payment is never deleted",
+      "test:rowHistory.test.ts > only the admin removes one for good with a reason", "test:rowHistory.test.ts > channel mapping: deactivate"),
+    C(APPROLE + " A database superuser can still switch triggers off; PostgreSQL has no setting against it, so the superuser is used "
+      "only by the owner for backups, migrations and restore tests.", "switch:app_role_on_production",
+      "test:dbProtectionPg.test.ts > for the record: what a table owner and a superuser can still do"),
+    C("Invoice, credit note and receipt numbers come from gap-free series, taken in the same transaction as the document, and each number "
+      "has a unique index. Reprints are admin only, with a reason, and numbered \"Copy of Original (n)\".",
+      "test:hotel2a.test.ts > the refusal takes no number", "test:hotel2a.test.ts > numbered 1, 2, ... even at the same moment"),
+    C("A hotel invoice is never edited, cancelled or deleted; a mistake is corrected by a credit note, whole or by line, issued by the "
+      "accountant or the admin, never for more than is left on the invoice. A reprint of an invoice credited in full prints "
+      "\"CANCELLED BY CREDIT NOTE\" with the note numbers. A counter sale's credit note refunds the money at once.",
+      "test:hotel2a.test.ts > only the admin or the accountant; a part credit of one night; never more than is left",
+      "test:hotelDocs.test.ts > credit notes covering the total are", "test:hotelCounter.test.ts > credit notes refund at once"),
+    C("After an invoice is issued, only the admin corrects a guest's name or the booking channel, with a reason; the change is written "
+      "to the audit log and the booking history, and the invoice keeps the name it was issued in.",
+      "test:hotelBookingEdit.test.ts > the issued invoice keeps the old name", "test:hotelBookingEdit.test.ts > reception moves a booking to another OTA"),
+    C("A closed month cannot take new postings until the admin reopens it, with a reason; every reopening is written to the audit log.",
+      "test:monthClose.test.ts > after the close a late edit dated in the month is refused", "test:monthClose.test.ts > only the admin reopens the month, with a reason (logged)"),
+    C("Salary data is seen only by the admin and the accountant.", "test:payroll7.test.ts > other roles never see payroll"),
+    C("The admin sets which pages each role may open or change (Users > Page access); every change is written to the audit log.",
+      "test:pageAccess.test.ts > every change is in the audit log"),
+    C(WAL, "switch:wal_archive_on", "doc:docs/ird/backup-now.md > ## 5. The log archive"),
+    C("These protections are tested with every change, and on a real PostgreSQL 18 database as well as the test database "
+      "(pnpm test:pg): the whole test suite passed there, as the API's own role, before this release.",
+      "doc:docs/ird/real-postgres-tests.md > **1241 passed, 2 skipped, 0 failed**", "test:dbProtectionPg.test.ts > as sulimhadesk_app every way round the protection is refused"),
+    D("Not in this submission: the café's own tables (bills, café credit notes and receipts) are protected by the application, not yet by "
+      "database triggers; the triggers are to be added before the café moves under Sulimha's PAN."),
 ])
 
 H2("2.4 Backup and recovery")
 table(["Item", "Setting"], [
-    ["Database backup", "Twice a day, at 14:00 and 22:00 Nepal time (08:15 and 16:15 UTC), a compressed pg_dump of the whole database, checked readable by pg_restore before it counts"],
-    ["Kept on the server", "The newest 28 dumps (14 days)"],
-    ["Copy kept elsewhere", "Google Drive, copied after every run (copy, never sync: every dump stays), checked by size"],
-    ["If a backup fails", "An email to the owner at once; the Owner page shows the backup as old after 26 hours"],
-    ["Month-end archive", "The last dump of each Nepali month, kept 6 years [owner to confirm]"],
-    ["Uploaded files", "Receipt pictures and event screenshots are copied to Google Drive with each backup (copy, never sync) and checked; installed on [date] [owner to fill in]"],
-    ["Backup checked by", "[name], weekly restore test on a spare copy"],
-    ["Recovery target", "Back in service within 30 minutes; at most the time since the last backup is lost (up to 16 hours)"],
-    ["Restore test on record", "Test copy (3 Dec 2026): dump 0.3 s, restore 1.7 s, all triggers restored. Server timing: [from rehearsal step 10]"]],
+    ["Database backup", C("Twice a day, at 14:00 and 22:00 Nepal time (08:15 and 16:15 UTC), a compressed pg_dump of the whole database, checked readable by pg_restore before it counts",
+                          "code:scripts/server/backups.sh > pg_restore", "doc:docs/help/backups.md > at 14:00 and 22:00 Nepal time")],
+    ["Kept on the server", C("The newest 28 dumps (14 days)", "code:scripts/server/backups.sh > 28")],
+    ["Copy kept elsewhere", C("Google Drive, copied after every run (copy, never sync: every dump stays), checked by size. " + DRIVE, "code:scripts/server/backups.sh > rclone copy", "switch:drive_copies_encrypted")],
+    ["If a backup fails", C("An email to the owner at once; the Owner page shows the backup as old after 26 hours", "doc:docs/help/backups.md > more than 26 hours old")],
+    ["Back up now", C("The admin presses Back up now or Fiscal-year archive on the Owner page (Backups card); the accountant sees the card without the buttons. "
+                      "The app only writes a request; the server's own backup runs it. A fiscal-year archive is also kept in its own folder, on the server and on Drive, and is never deleted. "
+                      "Each request is written to the audit log; a second is refused while one waits or runs. ",
+                      "test:backups.test.ts > access: only the admin requests; the admin and the accountant see the status",
+                      "test:backups.test.ts > a fiscal-year request carries the FY label", "test:backups.test.ts > a second is refused while it waits; an audit line",
+                      "shot:3.5-owner-backups", "shot:3.5-owner-backups-accountant") + C(WATCHER, "switch:backup_watcher_on_production")],
+    ["Log archive", C(WAL, "switch:wal_archive_on")],
+    ["Uploaded files", D("Receipt pictures and event screenshots are copied to Google Drive with each backup (copy, never sync) and checked; installed on [date the uploads copy was installed, and its file count]")],
+    ["Backup checked by", "[who restores a backup on a spare copy each week], weekly restore test on a spare copy"],
+    ["Recovery target", D("Back in service within 30 minutes. At most the bills since the last backup are lost: with backups at 14:00 and 22:00 and the server off from 23:00 to 07:00, that is at most 8 hours of opening time")],
+    ["Restore test on record", C("Test copy: dump of the seeded demo restored into an empty database in 1.8 s, every trigger back and TRUNCATE refused in the copy", "doc:docs/ird/procedure-compliance.md > restored with `pg_restore --no-owner` into an empty database in 1.8 s") + ". Server timing: [server restore timing: rehearsal.sh step 10]"]],
     [1.8, 5.0])
 numbered(["Stop the server (pm2 stop).", "Restore the latest good backup into a fresh PostgreSQL database.",
           "Start the server against it and check the health page.",
@@ -281,13 +486,15 @@ numbered(["Stop the server (pm2 stop).", "Restore the latest good backup into a 
 
 H2("2.5 Server and devices")
 table(["Item", "Detail"], [
-    ["Server machine", "[make, model, RAM, disk], Windows with WSL (Linux)"],
-    ["Versions", "Node.js [server: node -v]; PostgreSQL [server: sudo -u postgres psql -XAtc 'select version()']; Express 5, React, Vite, Drizzle ORM, pdfmake 0.2.20, exceljs 4.4.0"],
-    ["Location", "[room, address]"],
-    ["Power and internet", "[UPS model, internet provider, backup line]"],
-    ["Staff devices", "[number] PCs or tablets at the hotel desk, [number] at the café, [number] phones; any current browser"],
-    ["Printers", "[make and model, connection]"],
-    ["Administrator", "[name, phone]"]], [1.8, 5.0])
+    ["Server machine", "[server machine: make, model, RAM, disk], Windows with WSL (Linux)"],
+    ["Versions", "Node.js [Node.js version: node -v]; PostgreSQL [PostgreSQL version: psql --version]; Express 5, React, Vite, Drizzle ORM, pdfmake 0.2.20, exceljs 4.4.0"],
+    ["Location", SERVER_ADDR],
+    ["Hours", "07:00 to 23:00 Nepal time (Part 0d); " + SCHEDULE],
+    ["Power and internet", "[UPS make and model, and how long it lasts]; [internet provider and backup line]"],
+    ["Staff devices", "[number of PCs, tablets and phones at the hotel desk and the café]; any current browser"],
+    ["Printers", "[bill printers: make, model, connection]"],
+    ["Administrator", ADMIN],
+    ["Database role of the API", APPROLE]], [1.8, 5.0])
 
 H2("2.6 Configuration summary")
 P("Settings are kept in the server's environment file; only their names are listed here, never their values. The full list is the "
@@ -296,34 +503,44 @@ table(["Part", "Runs on", "Settings (names)"], [
     ["Screens", "Vercel, built from the GitHub main branch", "VITE_API_BASE (the API address), VITE_LAN_API_BASE (optional)"],
     ["API", "Owner's server, pm2 process cafe-nexus-api, port 3000",
      "DATABASE_URL, PORT, SESSION_SECRET, NODE_ENV, LOG_LEVEL, ALLOWED_ORIGINS, PUBLIC_API_URL, CAFE_WIFI_IPS, UPLOAD_DIR, RESEND_API_KEY, "
-     "RESEND_FROM_EMAIL, ADMIN_ALERT_EMAIL, BACKUP_STAMP_PATH, OWNER_STALE_DAYS, FX_JOB, ICAL_JOB, CLOUDINARY_* (optional)"],
+     "RESEND_FROM_EMAIL, ADMIN_ALERT_EMAIL, BACKUP_STAMP_PATH, BACKUP_REQUEST_DIR, OWNER_STALE_DAYS, FX_JOB, ICAL_JOB, CLOUDINARY_* (optional)"],
     ["Database", "The same server", "Database cafenexus"],
-    ["Backups and health", "The same server, cron", "backups.sh at 08:15 and 16:15 UTC; healthcheck.sh every 5 minutes"]], [1.2, 2.2, 3.4])
+    ["Backups and health", "The same server, cron", "backups.sh at 08:15 and 16:15 UTC; backup-requests.sh every minute (Back up now); healthcheck.sh every 5 minutes"]], [1.2, 2.2, 3.4])
 numbered(["The tested commit is pushed to GitHub.",
           "Database changes first: the owner takes a backup and runs each new numbered migration on the server by hand.",
           "On the server, deploy.sh pulls the code, installs the locked packages, builds the API, restarts it under pm2 and waits for the health check.",
           "Vercel builds and publishes the screens from the main branch."])
-P("Health check: https://api.sulimhadurbar.com/api/healthz answers only when the API runs and reaches the database. The server calls it "
-  "every 5 minutes; after two failures in a row it restarts the API once and logs it.")
+P(C("Health check: https://api.sulimhadurbar.com/api/healthz answers only when the API runs and reaches the database. The server calls it "
+    "every 5 minutes; after two failures in a row it restarts the API once and logs it.", "doc:docs/ird/configuration.md > after two failures in a row"))
 
 H2("2.7 What this software does not do (today)")
 bullets([
     CBMS,
-    "No abbreviated tax invoice for the hotel: every hotel invoice is a full tax invoice with the buyer's name.",
-    "No VAT return report and no purchase register for Sulimha yet: Sulimha's purchases are not entered in the software, and the hotel "
-    "sales register carries the VAT columns.",
+    C("Schedule 8: nothing is sent to a payment operator for the VAT refund on electronic payments; the Master bill's VAT_Refund_Amount "
+      "is 0 and its Transaction Id holds the payment references typed at the desk.", "mig:055_ird_master_bill_payment.sql > VAT_Refund_Amount",
+      "doc:docs/ird/procedure-compliance.md > | 6 त |"),
+    NO_ABBR,
+    C("No VAT return report and no purchase register for Sulimha yet: Sulimha's purchases are not entered in the software, and the hotel "
+      "sales register carries the VAT columns.", "doc:docs/ird/procedure-compliance.md > | Sch 6 (sales book) |"),
+    C("The IRD officer login cannot print or reprint: a print writes the print log, and reprints are the admin's.", "test:irdRole.test.ts > refuses writes and everything else"),
 ])
 
-# ── Part 3 ──
+# ════════════════════ Part 3 ════════════════════
 H1("Part 3: User manual")
-P("Sign and stamp the bottom of every page by hand (the footer has the lines). Screenshots were taken on a test copy, each with the "
-  "role named under it; real customer details are masked.")
+P("Sign and stamp the bottom of every page by hand (the footer has the lines). Screenshots 3.1 to 3.4 were taken on a test copy, with "
+  "real customer details masked; 3.5 and 3.6 on the demo copy, which holds only fictional data. Each shows the role named under it.")
+P(C("The same manual is inside the software: Help (top right of every page) has one topic per task, a filter, and Print these topics.",
+    "test:helpTopics.test.ts > every topic file is listed once", "shot:3.5-help", "shot:3.5-help-filter"))
 H2("3.1 Signing in and roles")
-P("Each person has their own username and password (at least 8 characters). The admin creates logins in Users and gives each a role: "
-  "admin, accountant, supervisor, staff, head chef, head barista, reception or housekeeping. What a role may open or change is set by "
-  "the admin in Users > Page access, as bundles of pages with View or Edit level. Some rules are fixed in the software and cannot be "
-  "switched: voids and reversals, credit notes, month close and reopen, salaries, the VAT switches, reprints, and cost and profit "
-  "figures. Changing or resetting a password signs the person out of every device.")
+P(C("Each person has their own username and password (at least 8 characters). The admin creates logins in Users and gives each a role: "
+    "admin, accountant, supervisor, staff, head chef, head barista, reception, housekeeping or IRD officer (read only).",
+    "test:irdRole.test.ts > role ird with an optional last day", "doc:docs/help/signing-in.md > IRD officer") + " " +
+  C("What a role may open or change is set by the admin in Users > Page access, as bundles of pages with View or Edit level; some rules "
+    "are fixed in the software and cannot be switched: voids and reversals, credit notes, month close and reopen, salaries, the VAT "
+    "switches, reprints, cost and profit figures, and the IRD officer's reach.", "test:accessMatrix.test.ts > every route refuses exactly the roles",
+    "test:irdRole.test.ts > also routes the grid would open") + " " +
+  C("Changing or resetting a password signs the person out of every device; five wrong passwords lock a login for 15 minutes.",
+    "doc:docs/help/signing-in.md > signed out on every device", "test:irdRole.test.ts > five wrong passwords lock the login for 15 minutes"))
 P(f"The login page and Settings > About show the release: {ABOUT}.")
 for n, t in [("3.1-login", "Login, with the release line"), ("3.1-users", "Users"), ("3.1-page-access", "Page access"), ("3.1-settings-about", "Settings, About")]: shot(n, t)
 
@@ -332,38 +549,56 @@ rich(("Layout. ", True), ("The Hotel page has four sections with their tabs unde
      "Guests), Money (Cash & counter sales, Receivables, Commissions), Books (Accounts, Registers) and Setup (Settings, Exchange rate). "
      "Each person sees only the tabs their role may open. Today is the home screen: Arrivals, In house, Departures, Bills to issue and Unpaid.", False))
 rich(("Bookings and Guests. ", True), ("Bookings has a Calendar and a List; Guests has In house, Past stays and All guests. Bookings and "
-     "walk-ins are created, moved, re-dated and cancelled here. Check-in needs the room Ready and the main guest's ID (type and number) "
-     "for every guest; children need none. A guest's name typed wrong, or the booking channel, is corrected on the booking; once an "
-     "invoice is issued only the admin may do it, with a reason, and the change is written to the audit log and the booking history. "
-     "The issued invoice keeps the name it was issued in.", False))
+     "walk-ins are created, moved, re-dated and cancelled here. " + C("Check-in needs the room Ready and the main guest's ID (type and number) "
+     "for every guest; children need none.", "test:hotel2a.test.ts > every main guest needs an ID type and number") + " " +
+     C("A guest's name typed wrong, or the booking channel, is corrected on the booking; once an invoice is issued only the admin may do it, "
+       "with a reason, and the change is written to the audit log and the booking history. The issued invoice keeps the name it was issued in.",
+       "test:hotelBookingEdit.test.ts > after a bill: reception is refused, the admin needs a reason"), False))
 rich(("The Bills panel. ", True), ("Each stay has one Bills panel (from Rooms, Bookings or the stay): the Room bill, the Extras bill and "
      "the Café bills, each with its number and state, Issue and Print or Reprint. One main button names the next step (Add extras, Issue "
      "room bill, Issue extras bill, Take payment, Check out). Print all prints the issued bills one after another, each in its own print "
-     "window: the panel shows \"Print all: 1 of 3\" and a Print button for the next bill, and every print is logged on its own bill. Café "
-     "bills are LHC's, shown here for the guest, and never on Sulimha's invoice.", False))
-rich(("Room and extras invoices. ", True), ("The room invoice holds the room nights only; room prices include 13% VAT (VAT = amount × "
-     "13/113). Extras (any charge item or typed charge) go on their own extras invoice in the same series; the desk chooses \"Add 13% VAT "
-     "on top\" (the default) or \"These amounts already include 13% VAT\". Check-out needs every night and extra invoiced and nothing "
-     "owed; no one checks out with a balance: it is paid, or the admin first records it as owed by a named company, agency or payer.", False))
-rich(("Guest statement. ", True), ("Lists the room, extras and café bills with their sellers and totals, and prints \"NOT A TAX INVOICE\".", False))
+     "window, and every print is logged on its own bill. Café bills are LHC's, shown here for the guest, and never on Sulimha's invoice.", False))
+rich(("Room and extras invoices. ", True), (C("The room invoice holds the room nights only; room prices include 13% VAT (VAT = amount × "
+     "13/113). Extras go on their own extras invoice in the same series; the desk chooses \"Add 13% VAT on top\" (the default) or \"These "
+     "amounts already include 13% VAT\".", "test:hotel2a.test.ts > VAT inside the final rate is amount x 13/113") + " " +
+     C("Check-out needs every night and extra invoiced and nothing owed; no one checks out with a balance: it is paid, or the admin first "
+       "records it as owed by a named company, agency or payer.", "test:hotelSettle.test.ts > no one checks out with a balance"), False))
+rich(("Guest statement. ", True), (C("Lists the room, extras and café bills with their sellers and totals, and prints \"NOT A TAX INVOICE\".",
+     "test:hotelDocs.test.ts > lists the room, extras and café bills with their sellers"), False))
 rich(("Counter sales. ", True), ("Money > Cash & counter sales: a tax invoice without a booking, for people who are not guests. It is "
      "paid in full at the sale (cash, Sulimha's card machines or QR), and the invoice is the receipt.", False))
 rich(("Payments, receipts and credit notes. ", True), ("Payments are cash, Sulimha Nabil or HBL card machine, Nabil or HBL QR, bank "
-     "transfer (with the receiving bank), OTA collect or agency credit; each gets a receipt SD-RC-. Only the admin voids a payment, with "
-     "a reason. Credit notes SD-CN- (the accountant or the admin) correct an invoice in whole or by line; a counter sale's credit note "
-     "refunds the money at once.", False))
+     "transfer (with the receiving bank), OTA collect or agency credit; each gets a receipt SD-RC-. " +
+     C("Only the admin voids a payment, with a reason. Credit notes SD-CN- (the accountant or the admin) correct an invoice in whole or by "
+       "line; a counter sale's credit note refunds the money at once.", "test:hotel2a.test.ts > reception cannot discount, reverse, keep a deposit, credit, reprint, void",
+       "test:hotelCounter.test.ts > credit notes refund at once"), False))
 rich(("USD. ", True), ("A foreign guest can be quoted in USD at the Nepal Rastra Bank selling rate of the invoice date (Setup > Exchange "
      "rate, read daily; the accountant enters a missing day with a reason). Invoices always show NPR, with the USD amount and rate as information.", False))
 rich(("VAT and numbers. ", True), ("Until IRD's permission every number below is a test document, not an official tax invoice. "
-     "Sulimha's VAT is on from 11 December 2026 (Hotel > Settings, admin only). Invoices before that day "
-     "are SD-2083/84-00001 onward; from it, tax invoices are SD-TI-2083/84-00001 onward, credit notes SD-CN-, receipts SD-RC-, each series "
-     "without gaps. Reprints are the admin's, with a reason, and print \"Copy of Original (n)\".", False))
-rich(("Housekeeping, Receivables, Registers and Accounts. ", True), ("After check-out a room is Dirty; Start, Done and Ready move it through "
-     "Cleaning and Cleaned to Ready, with who and when logged. Receivables lists what OTAs, agencies and named payers owe. Registers: the sales register, payments by mode and deposits "
-     "held, in Excel and PDF. Accounts: Sulimha's own books, which start on 1 Magh 2083. Accounts > Audit trail (the admin and the "
-     "accountant) lists, for a range of days and optionally one user, every hotel invoice, credit note, receipt, print and reprint, "
-     "payment void, booking event, guest rename and channel change, day reopen and month close, with who and when; it cannot be edited, "
-     "and downloads as PDF and Excel under Sulimha's name and PAN/VAT number.", False))
+     "Sulimha's VAT is on from 11 December 2026 (Hotel > Settings, admin only). Invoices before that day are SD-2083/84-00001 onward; "
+     "from it, tax invoices are SD-TI-2083/84-00001 onward, credit notes SD-CN-, receipts SD-RC-, each series without gaps. Reprints are "
+     "the admin's, with a reason, and print \"Copy of Original (n)\".", False))
+rich(("Registers. ", True), (C("Books > Registers has the Sales register (the Sales Book), the Master bill (IRD, Schedule 5), Corrected and "
+     "cancelled, Payments by mode, Deposits held, Platform receivables and the Commission register, each for a range of dates, in Excel and PDF.",
+     "doc:docs/help/registers.md > ## The other tabs", "shot:3.2-hotel-registers") + " " +
+     C("The Master bill has the 20 attributes of Schedule 5 in IRD's order and names, one row per invoice and one per credit note, each credit "
+       "note directly after its invoice.", "test:hotelExtras.test.ts > has the 20 attributes in Schedule 5's order",
+       "test:hotelExtras.test.ts > each credit note directly after its invoice") + " " +
+     C("Four of its columns stay open until CBMS and Schedule 8 are connected: Sync with IRD reads \"Not sent\", Is_realtime reads false, "
+       "VAT_Refund_Amount is 0, and Transaction Id holds the payment references typed at the desk.", "mig:055_ird_master_bill_payment.sql > 'Not sent'::text",
+       "mig:055_ird_master_bill_payment.sql > false                                                                AS \"Is_realtime\"",
+       "mig:055_ird_master_bill_payment.sql > 0::numeric(12,2)                                                     AS \"VAT_Refund_Amount\"",
+       "mig:055_ird_master_bill_payment.sql > p.refs") + " " +
+     C("Corrected and cancelled lists every correction in the dates with who, when and why: credit notes issued, payments voided, guest names "
+       "corrected and a booking's channel changed.", "doc:docs/help/registers.md > ## Corrected and cancelled",
+       "test:hotelExtras.test.ts > the corrected-and-cancelled report lists the credit notes with who and why"), False))
+rich(("Housekeeping, Receivables and Accounts. ", True), ("After check-out a room is Dirty; Start, Done and Ready move it through "
+     "Cleaning and Cleaned to Ready, with who and when logged. Receivables lists what OTAs, agencies and named payers owe. Accounts: "
+     "Sulimha's own books, which start on 1 Magh 2083. " + C("Accounts > Audit trail (the admin and the accountant, and the IRD officer) lists, "
+     "for a range of days and optionally one user, every hotel invoice, credit note, receipt, print and reprint, payment void, booking event, "
+     "guest rename and channel change, day reopen and month close, and every IRD sign-in and export, with who and when; it cannot be edited, "
+     "and downloads as PDF and Excel under Sulimha's name and PAN/VAT number.", "test:hotel2a.test.ts > invoices, credit notes, payments, the void, prints and reprints and booking events",
+     "test:irdRole.test.ts > shows the IRD login's sign-ins and exports", "shot:3.2-hotel-audit-trail"), False))
 for n, t in [("3.2-hotel-today", "Hotel, Today"), ("3.2-hotel-rooms", "Rooms"), ("3.2-hotel-bookings-calendar", "Bookings, Calendar"),
              ("3.2-hotel-bookings-list", "Bookings, List"), ("3.2-hotel-guests", "Guests"), ("3.2-hotel-bills-panel", "The Bills panel of a stay"),
              ("3.2-hotel-counter-sales", "Cash & counter sales"), ("3.2-hotel-housekeeping", "Housekeeping"), ("3.2-hotel-receivables", "Receivables"),
@@ -414,55 +649,116 @@ for n, t in [("3.4-pos", "POS"), ("3.4-active-orders", "Active orders"), ("3.4-o
              ("3.4-settlements", "Settlements"), ("3.4-school", "School"), ("3.4-staff", "Staff"), ("3.4-loyalty", "Loyalty"),
              ("3.4-owner", "Owner page")]: shot(n, t)
 
-H2("3.5 If the software is unreachable")
-P("If IRD's CBMS cannot be reached, billing continues: each bill waits in the software's outbox (once the CBMS connection is built) "
-  "and is sent when the link is back. Nothing is renumbered; the outbox only records what was sent.")
-P("If the SulimhaDesk server cannot be reached, no bill is issued until it is back (Part 2.4). Numbers are given only by the server, "
-  "so nothing is renumbered. Issuing bills any other way needs the tax office's prior approval (procedure section 8 ख). Report "
-  "problems to [administrator, phone].")
+H2("3.5 Help, backups and data export")
+rich(("Help. ", True), (C("Help (top right) opens the manual in the software: one topic per task (signing in, bookings and check-in, the bills, "
+     "charges, payments, the tax invoice and its two copies, counter sales, credit notes, reprints, day and month close, the registers, the "
+     "audit trail, backups, exporting data, when the server is down, who to call). A filter finds every topic that mentions a word; "
+     "Print these topics prints them.", "test:helpTopics.test.ts > covers the topics of the brief", "doc:docs/help/topics.json > \"slug\": \"contacts\"",
+     "shot:3.5-help", "shot:3.5-help-topic-credit-notes", "shot:3.5-help-filter"), False))
+rich(("Backups. ", True), (C("The Owner page's Backups card shows the last backup's time and size and the last result. The admin has Back up "
+     "now and Fiscal-year archive; the accountant sees the card without the buttons.", "test:backups.test.ts > access: only the admin requests",
+     "shot:3.5-owner-backups", "shot:3.5-owner-backups-accountant") + " " + C(WATCHER, "switch:backup_watcher_on_production"), False))
+rich(("Data export. ", True), (C("Data export (admin, accountant and the IRD officer) exports, for a range of dates of at most 400 days, Sulimha's "
+     "hotel invoices with lines, credit notes with lines, payments, the print log, the audit log, the Master bill, Corrected and cancelled, "
+     "and Sulimha's journal entries, each as Excel or XML (the Master bill and Corrected and cancelled also as PDF).",
+     "test:dataExport.test.ts > has the eight sets the procedure lists", "test:dataExport.test.ts > needs both dates, in order, at most the cap",
+     "test:hotelCounter.test.ts > every set exports as Excel and XML with exactly its listed columns", "shot:3.5-data-export") + " " +
+     C("Passwords, tokens and guest ID numbers are never exported, and every export is written to the audit log with who, which set, "
+       "the dates and the number of rows.", "test:dataExport.test.ts > no set has a column named like password, token, secret, hash or id_no",
+       "test:hotelCounter.test.ts > one audit line per export: who, which set, the range, the rows"), False))
+for n, t in [("3.5-help", "Help"), ("3.5-help-topic-credit-notes", "Help, the credit notes topic"), ("3.5-help-filter", "Help, filtered on \"reprint\""),
+             ("3.5-owner-backups", "Owner page, the Backups card"), ("3.5-owner-backups-accountant", "Owner page, the Backups card without the buttons"),
+             ("3.5-data-export", "Data export")]: shot(n, t)
 
-# ── Part 4 ──
+H2("3.6 An IRD officer's access")
+P(C("The admin creates the login in Users > Add User, with the role \"IRD officer\" and an optional last day; the Users list shows the role "
+    "and the last day, or Expired. After the last day (Nepal time) the sign-in is refused and an open session ends.",
+    "test:irdRole.test.ts > the list shows the role and the day; a past or broken day is refused",
+    "test:irdRole.test.ts > after it the sign-in is refused and a live session ends", "shot:3.6-users-ird-create"))
+P(C("The officer's menu has Hotel and Data export, and Help. Hotel opens on Books > Registers with four tabs: Sales register, Master bill "
+    "(IRD), Corrected and cancelled, and Audit trail, each with its Excel and PDF.", "shot:3.6-ird-sales-register",
+    "test:irdRole.test.ts > the three registers and Sulimha's audit trail", "test:irdRole.test.ts > downloads only its four reports") + " " +
+  C("Guest ID numbers are never shown to the officer.", "test:irdRole.test.ts > never shows a guest's ID number to an IRD login") + " " +
+  C("The officer cannot issue, change, print, reprint or void anything, cannot change a password, and reaches nothing of the café, LHC's "
+    "books, staff, payroll, stock, settings, users or backups.", "test:irdRole.test.ts > every other API route is refused",
+    "test:irdRole.test.ts > refuses writes and everything else"))
+P(C("Every sign-in, refused sign-in and export of the officer is in the audit log and in Sulimha's audit trail. Five wrong passwords lock "
+    "the login for 15 minutes, as for everyone.", "test:irdRole.test.ts > a sign-in and a failed one are in the audit log",
+    "test:irdRole.test.ts > five wrong passwords lock the login for 15 minutes", "shot:3.6-audit-trail-ird-sign-in"))
+for n, t in [("3.6-users-ird-create", "Users, adding an IRD officer with a last day (not saved)"),
+             ("3.6-ird-sales-register", "The IRD officer's menu and the Sales register"),
+             ("3.6-audit-trail-ird-sign-in", "Sulimha's audit trail with the officer's sign-ins")]: shot(n, t)
+
+H2("3.7 If the software is unreachable")
+P(C(sw("cbms_connected", "If IRD's CBMS cannot be reached, billing continues: each bill waits in the software's outbox and is sent when the link is back.",
+       "There is no CBMS link yet (Part 2.7). Once it is built, a bill that cannot reach CBMS waits in an outbox and is sent when the link is back; nothing is renumbered."),
+    "switch:cbms_connected"))
+P(D("If the SulimhaDesk server cannot be reached, no bill is issued until it is back (Part 2.4). Numbers are given only by the server, "
+    "so nothing is renumbered. Issuing bills any other way needs the tax office's prior approval (procedure section 8 ख). Report "
+    f"problems to {ADMIN}."))
+
+# ════════════════════ Part 4 ════════════════════
 H1("Part 4: Sample bills and reports")
-P("All samples were made on a test copy of the database (the server's backup of 14 December 2026, all migrations to 053) with test "
-  "data: buyers and guests are named \"Sample ...\". Print each file and attach it behind this page. Each file's source is in "
-  "samples-log.")
+P("Samples 1 to 12 were made on a test copy of the database (the server's backup of 14 December 2026, migrations to 053) with test "
+  "data: buyers and guests are named \"Sample ...\". Samples 13 to 21 were made on the demo copy (its own database, fictional buyers) "
+  "in the Schedule 6 format, and every page carries \"SAMPLE – NOT A TAX DOCUMENT\"; where they overlap, 13 to 21 replace 1 to 12. "
+  "Print each file and attach it behind this page. Each file's source is in samples-log.")
 table(["#", "Sample", "File"], [
     ["1", "Room tax invoice", "1-hotel-room-tax-invoice-SD-TI-2083-84-00008.pdf"],
     ["2a", "Extras tax invoice, 13% VAT added on top", "2a-hotel-extras-tax-invoice-vat-on-top-SD-TI-2083-84-00009.pdf"],
     ["2b", "Extras tax invoice, amounts already include 13% VAT", "2b-hotel-extras-tax-invoice-vat-included-SD-TI-2083-84-00011.pdf"],
     ["3", "Counter sale tax invoice (no booking)", "3-counter-sale-tax-invoice-SD-TI-2083-84-00012.pdf"],
-    ["4", "Reprint, Copy of Original (1) (lists the credit note)", "4-reprint-SD-TI-2083-84-00008-copy-1.pdf"],
+    ["4", "Reprint (lists the credit note; made before the label became \"Copy of Original (n)\", see 14)", "4-reprint-SD-TI-2083-84-00008-copy-1.pdf"],
     ["4b", "Reprint of an invoice credited in full: CANCELLED BY CREDIT NOTE SD-CN-2083/84-00003", "4b-reprint-fully-credited-SD-TI-2083-84-00010-copy-1.pdf"],
     ["5", "Credit note", "5-hotel-credit-note-SD-CN-2083-84-00002.pdf"],
     ["6", "Payment receipt", "6-payment-receipt-SD-RC-2083-84-00009.pdf"],
     ["7", "Guest statement (NOT A TAX INVOICE)", "7-guest-statement-booking-56.pdf"],
     ["8", "Hotel sales register with VAT, PDF and Excel", "8-hotel-sales-register.pdf, 8-hotel-sales-register.xlsx"],
-    ["9", "VAT sales register / VAT return", "The sales register (8) carries the VAT columns; Sulimha has no VAT return report yet"],
+    ["9", "VAT sales register / VAT return", "The sales register (8, 17) carries the VAT columns; Sulimha has no VAT return report yet"],
     ["10", "Payments by mode; deposits held", "10a-payments-by-mode.pdf, 10b-deposits-held.pdf"],
-    ["11", "Sulimha audit trail (invoices, credit notes, receipts, prints and reprints, a payment void, booking events, the guest rename), PDF and Excel", "11-sulimha-audit-trail.pdf, 11-sulimha-audit-trail.xlsx"],
+    ["11", "Sulimha audit trail, PDF and Excel", "11-sulimha-audit-trail.pdf, 11-sulimha-audit-trail.xlsx"],
     ["12", "Sample invoices in Excel (20 tax invoices and 2 credit notes)", "12-sample-invoices-and-credit-notes.xlsx"],
     ["-", "Purchase register", "None: Sulimha's purchases are not entered in the software yet"],
-    # IRD build 1 (2026-12-15): the Schedule 6 format, made on the demo database (scripts/demo/export-samples.ts, fictional buyers)
     ["13", "An original printed as two copies: \"Tax Invoice\" (buyer) and \"Invoice\" (seller), with S.No, method of payment, transaction and issue dates", "demo/01-tax-invoice-original-two-copies-SD-TI-2083-84-00010.pdf"],
     ["14", "Copy of Original (1) and Copy of Original (2)", "demo/02-copy-of-original-1-SD-TI-2083-84-00010.pdf, demo/03-copy-of-original-2-SD-TI-2083-84-00010.pdf"],
     ["15", "A credit invoice (method of payment: Credit); an extras invoice with a discount line; a counter sale", "demo/04-, demo/05-, demo/06-"],
     ["16", "A cancelled bill (CANCELLED BY CREDIT NOTE) and the two credit notes", "demo/07-, demo/08a-, demo/08b-"],
     ["17", "Sales Book (Details of Sales) with Export sales and Discount columns, PDF and Excel; the audit trail", "demo/09-sales-book-details-of-sales.pdf and .xlsx, demo/10-audit-trail.pdf"],
-    ["18", "The 20 sample invoices with their lines, in Excel (for the pen drive)", "demo/sample-invoices.xlsx"]], [0.4, 3.4, 3.0])
-P("Samples 13 to 18 are in the Schedule 6 format and every page carries \"SAMPLE – NOT A TAX DOCUMENT\". They were made on the demo "
-  "copy of the software (its own empty database, fictional buyers). Samples 1 to 12 are from before the Schedule 6 changes; where they "
-  "overlap, 13 to 18 replace them.")
+    ["18", "The 20 sample invoices with their lines, in Excel (for the pen drive)", "demo/sample-invoices.xlsx"],
+    ["19", "Master bill (Schedule 5), PDF and Excel", "demo/11-master-bill-schedule-5.pdf and .xlsx"],
+    ["20", "Corrected and cancelled, PDF and Excel", "demo/12-corrected-and-cancelled.pdf and .xlsx"],
+    ["21", "Data export: the audit log (Excel), hotel invoices with lines and the Master bill (XML)", "demo/13-data-export-audit-log.xlsx, demo/13-data-export-hotel-invoices-with-lines.xml, demo/13-data-export-master-bill.xml"]], [0.4, 3.4, 3.0])
 P(SCOPE)
 P(NO_ABBR)
 
-# ── Appendix A ──
+# ════════════════════ Appendices ════════════════════
 H1("Appendix A: SulimhaDesk database: table list")
+P(f"{NTABLES} tables. Database protection: \"yes\" refuses UPDATE and DELETE; \"void flag only\" and \"status only\" allow just that change; "
+  "\"history kept\" writes every change to row_history; \"TRUNCATE refused\" refuses emptying the table.", italic=True)
 rows = []
 for line in (IRD / "schema-overview.md").read_text(encoding="utf-8").splitlines():
-    if line.startswith("| [") :
+    if line.startswith("| ["):
         cells = [c.strip() for c in line.strip("|").split("|")]
         rows.append([cells[0].split("]")[0].lstrip("["), cells[1], cells[2]])
-table(["Table", "Purpose", "Database protection"], rows, [2.2, 3.6, 1.0])
+table(["Table", "Purpose", "Database protection"], rows, [2.0, 3.4, 1.4], size=8.5)
+
+def plain(s): return re.sub(r"\*\*|`|<br>", " ", re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", s)).replace("  ", " ").strip()
+def open_part(r):
+    if r["hotel"] in ("HAVE", "N/A") and r["cafe"] in ("", "HAVE", "N/A"): return "-"
+    m = re.search(r"(?:\*\*)?(Still PARTLY|Still open|Not met|Still GAP)[:.]?(?:\*\*)?:?\s*(.+)", r["proof"])
+    text = plain(m.group(2)) if m else plain(r["proof"])
+    text = text[:260].rsplit(" ", 1)[0] + " ..." if len(text) > 260 else text
+    who = plain(r["input"])
+    return f"{text} Next: {who}" if who and who != "None" else text
+H1("Appendix B: The procedure, clause by clause")
+P(f"From the audit of the software against the procedure (docs/ird/procedure-compliance.md, {NROWS} rows). Status for the hotel and "
+  f"Sulimha's books: HAVE {COUNT['HAVE']}, PARTLY {COUNT['PARTLY']}, GAP {COUNT['GAP']}, N/A {COUNT['N/A']}. The café column is filled only where "
+  "the café differs. A PARTLY or GAP row is not met yet; the last column says what is open and who acts.", italic=True)
+table(["Clause", "Requirement", "Hotel", "Café", "What is open, and next"],
+      [[r["clause"], plain(r["req"]), r["hotel"], r["cafe"], open_part(r)] for r in ROWS], [0.7, 2.3, 0.6, 0.6, 2.6], size=8)
 
 d.save(NEW)
-print("saved", NEW, len(rows), "tables")
+(IRD / "pack-claims.json").write_text(json.dumps({"switches": USED, "claims": CLAIMS, "counts": dict(COUNT), "rows": NROWS,
+    "tables": NTABLES, "history": len(HISTORY), "truncate": len(TRUNC), "guarded": len(INSERT_ONLY + VOID_ONLY + STATUS_ONLY)}, ensure_ascii=False, indent=1), encoding="utf-8")
+print("saved", NEW, f"{NTABLES} tables, {NROWS} rows", dict(COUNT), f"history {len(HISTORY)}, truncate {len(TRUNC)}, {len(CLAIMS)} claims")
+for k, v in USED.items(): print(f"switch {k}: {v}")
