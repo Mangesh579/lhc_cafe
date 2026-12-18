@@ -4,7 +4,7 @@ Everyone signs in with their own **username** and **password**. Never share a lo
 
 ## Signing in
 
-1. Open the app's address in the browser: [the app's address].
+1. Open the address your administrator gave you in the browser.
 2. Type your username and password and press **Sign In**.
 3. A sign-in lasts 8 hours. After that, the app asks you to sign in again.
 
