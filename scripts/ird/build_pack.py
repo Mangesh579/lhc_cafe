@@ -12,6 +12,9 @@ Build 6 (owner, 2026-12-18):
 - Every sentence that says what the software does is written with C(text, source, ...): the sources (a test file and test
   name, a migration, a doc, a screenshot, a code file) go to docs/ird/pack-claims.json, which scripts/ird/check_pack.py checks
   and turns into docs/ird/pack-claims-audit.md. An owner's declaration is D(text).
+Build 7 (owner, 2026-12-18): the owner's server facts are O(text), sourced "owner:2026-12-18". Phone numbers and the second
+contact's name live only in scripts/ird/private-facts.json (git-ignored); the build stops without it, and pack-claims.json gets
+them redacted. Each switch's two texts go to pack-claims.json, so check_pack.py can prove its forbidden phrases catch the "done" text.
 """
 import json, re, sys
 from collections import Counter
@@ -27,6 +30,12 @@ ROOT = Path(__file__).resolve().parents[2]
 IRD = ROOT / "docs" / "ird"
 STATUS = json.loads((IRD / "pack-status.json").read_text(encoding="utf-8"))
 CAPTIONS = json.loads((IRD / "screenshots" / "_captions.json").read_text(encoding="utf-8"))["captions"]
+PRIVF = Path(__file__).with_name("private-facts.json")
+if not PRIVF.exists():
+    sys.exit("build_pack: scripts/ird/private-facts.json is missing. It holds the administrator's phone and the second contact "
+             "(never committed): ask the owner for it, see docs/ird/owner-fill-in.md section 4.")
+PRIV = json.loads(PRIVF.read_text(encoding="utf-8"))
+PRIVATE = [v for k, v in PRIV.items() if not k.startswith("_")]
 MIG = max(p.name[:3] for p in (ROOT / "db" / "migrations").glob("[0-9][0-9][0-9]_*.sql"))
 
 # ── facts read from the audit and the schema, never typed here ──
@@ -57,14 +66,19 @@ def schema_facts():
 NTABLES, INSERT_ONLY, VOID_ONLY, STATUS_ONLY, HISTORY, TRUNC = schema_facts()
 
 # ── claims, declarations and switches ──
-CLAIMS, SECTION, USED = [], ["Front"], {}
+CLAIMS, SECTION, USED, SWTEXT = [], ["Front"], {}, {}
+def red(text):  # private values never reach pack-claims.json (a tracked file)
+    for v in PRIVATE: text = text.replace(v, "[private: private-facts.json]")
+    return text
 def C(text, *src):
     assert src, text
-    CLAIMS.append({"part": SECTION[0], "text": text, "sources": list(src)}); return text
+    CLAIMS.append({"part": SECTION[0], "text": red(text), "sources": list(src)}); return text
 def D(text):
-    CLAIMS.append({"part": SECTION[0], "text": text, "sources": ["owner's declaration"]}); return text
+    CLAIMS.append({"part": SECTION[0], "text": red(text), "sources": ["owner's declaration"]}); return text
+def O(text, *src): return C(text, "owner:2026-12-18", *src)  # Build 7: a fact the owner gave on 2026-12-18
 def sw(key, done, notyet):
-    v = bool(STATUS[key]); USED[key] = "done" if v else "not yet"; return done if v else notyet
+    v = bool(STATUS[key]); USED[key] = "done" if v else "not yet"; SWTEXT.setdefault(key, []).append({"done": done, "not yet": notyet})
+    return done if v else notyet
 
 # ── the owner's facts (brief of 2026-12-18) and the remaining brackets (all listed in owner-fill-in.md) ──
 PRODUCER, PRODUCER_PAN, PRODUCER_ADDR = "Mangesh Shrestha", "148521788", "Lalitpur-9, Chyashal Ombahal, Patan"
@@ -74,15 +88,35 @@ DATE, SIGNER, DESIG = "[date, BS and AD]", "[signer's full name]", "[designation
 OFFICE = "[name and address of Sulimha Durbar's tax office]"
 LISTING = "[listing date and reference, once IRD lists the software]"
 RELEASE = "[release day and commit, from the About screen once the release is tagged]"
-SERVER_ADDR = "[server address: room, building, street, ward]"
-APP_ADDR = "[the app's web address]"
-SCHEDULE = "[how the server is switched off and on: scheduled (Windows Task Scheduler, BIOS power-on) or by hand]"
+SERVER_ADDR = "the ground-floor lobby reception of Sulimha Durbar, Sulimha-16, Pimbahal, Patan"
+APP_ADDR = "https://lhc-cafe-lhc-cafe.vercel.app/"
 IRD_LOGIN = "[the IRD login's username and last day]"
 RETENTION = "[owner to confirm: 6 years (VAT), 5 years (income tax)]"
 SAME_OWNER = "[owner to confirm: LHC has the same owner as Sulimha Durbar]"
 CAFE_DATE = "[date the café moves under Sulimha's PAN]"
 PEN = "[owner to confirm with the office what each pen drive must hold]"
-ADMIN = "[administrator: name and phone]"
+ADMIN = (f"{PRODUCER} (administrator), {PRIV['admin_phone']}; if the administrator cannot be reached, {PRIV['second_name']}, "
+         f"{PRIV['second_phone']}, can restart the server")
+
+# ── the owner's server facts (Build 7 addenda 1 to 3, 2026-12-18); stated only as given ──
+MACHINE = ("A desktop PC (Intel H110 board, 8 GB RAM: 8,107 MB) with Windows 11 Home and WSL (Ubuntu Linux). Two disks: a 128 GB "
+           "SSD, the system disk (C:), and a 1 TB hard disk (Seagate ST1000DM014, drive E:, 931 GB), which holds the application folder.")
+VERSIONS = ("Node.js v20.20.2; PostgreSQL 18.7 (Ubuntu 18.7-0ubuntu0.26.04.1); Express 5, React, Vite, Drizzle ORM, pdfmake 0.2.20, "
+            "exceljs 4.4.0")
+ACCESS = "The PC is protected by a Windows password and is locked when nobody is at the desk."
+INTERNET = "Nepal Telecom (NTC), corporate package, 500 Mbps; no second line."
+POWER = ("The server PC, the router and the modem are plugged into an inverter: a Smarten Bravo Series pure sine wave home UPS, "
+         "7.5 kVA, 96 V (read from its display), running on 8 tubular batteries (96 V). Its battery-capacity switch is set to 100 to "
+         "135 Ah and its input range to 90 to 290 V; these are the display's settings, not a measured battery size. The same inverter "
+         "also runs the hotel's lights; the room outlets are not on it. The longest power cut the owner remembers lasted about 2 hours, "
+         "with no problem for the server; this is the owner's recollection, not a tested run time.")
+DEVICES = ("Hotel desk: one PC, the server itself, used at the reception desk to bill and to print the A4 invoices. Café: one "
+           "smartphone (Redmi) and the thermal receipt printer. Any current browser. More devices may be added later; the owner will "
+           "notify the change.")
+PRINTERS = ("Hotel desk: an A4 printer, Epson L3250 Series (USB), for the A4 invoices. Café: a thermal receipt printer, POS CP-Q1UN "
+            "(network).")
+SHUTDOWN = ("It is switched off with Windows \"Shut down\"; nothing is stopped first by hand. The administrator's rule: never between "
+            "22:00 and 22:10 Nepal time (the evening backup), and never while the Backups card on the Owner page shows \"Running\".")
 
 ABOUT = f"SulimhaDesk 1.0 · release {RELEASE} · database migration {MIG}"
 RELREF = ("Changes after the release are listed in docs/CHANGELOG.md; any change to billing, numbering, the audit trail or "
@@ -104,8 +138,9 @@ APPROLE = sw("app_role_on_production",
              "tested but not in use on the server yet: today the API connects with the database owner's role. Moving it is the "
              "owner's next step (docs/ird/db-role.md).")
 WAL = sw("wal_archive_on",
-         "PostgreSQL's log archive (WAL archiving) is on: every change in the database is also written to the archive, which is "
-         "backed up with the database.",
+         "PostgreSQL's log archive (WAL archiving) is on: it started on 18 December 2026, a base backup was taken, and the archived "
+         "segments are copied to Google Drive every hour with rclone copy. " +
+         ("They are encrypted before they leave the server." if STATUS["drive_copies_encrypted"] else "These copies are not encrypted yet."),
          "PostgreSQL's log archive (WAL archiving) is not switched on yet. The steps are written (docs/ird/backup-now.md part 5) "
          "and the owner switches it on at a quiet hour. Until then a restore returns to the last backup.")
 DRIVE = sw("drive_copies_encrypted",
@@ -113,12 +148,17 @@ DRIVE = sw("drive_copies_encrypted",
            "The copies on Google Drive are not encrypted yet; encrypting them before they leave the server (the CRYPT_REMOTE "
            "option of backups.sh) is the owner's next step.")
 WATCHER = sw("backup_watcher_on_production",
-             "On the server the buttons are in use: the server checks for a request every minute.",
+             "On the server the buttons are in use: the server checks for a request every minute. Back up now was tested on "
+             "production on 16 December 2026: it wrote the dump cafenexus_20261216_2217.dump and the card said Done.",
              "The buttons need a watcher on the server (docs/ird/backup-now.md parts 1 to 4); until the owner installs it, the "
              "card says backups from the app are not set up, and the twice-daily backups run as before.")
 SCHED = sw("server_schedule_confirmed",
-           f"The shutdown and the start are scheduled on the server ({SCHEDULE}).",
-           f"Whether the shutdown and the start are scheduled or done by hand: {SCHEDULE}.")
+           "The shutdown at about 23:00 and the start at about 07:00 are scheduled on the server (Windows Task Scheduler and BIOS power-on).",
+           "The administrator switches the server off at about 23:00 and on at about 07:00 by hand (07:00 to 23:00 Nepal time); a "
+           "scheduled shutdown and start (Task Scheduler and BIOS power-on) is planned.")
+DBDISK = ("The PostgreSQL database is inside WSL's Ubuntu disk file on the SSD (C:); the application folder is on the hard disk (E:). " +
+          sw("wal_archive_on", "The log archive and its base backups are in the same disk file.",
+             "The log archive and its base backups will be kept in the same disk file once the archive is switched on."))
 IRDLOGIN = sw("ird_login_created_for_dept",
               f"A login of this kind has been created for the Department ({IRD_LOGIN}); its password is given to the office "
               "separately, never in writing with the username.",
@@ -305,8 +345,10 @@ P(D(f"Sulimha Durbar (PAN/VAT 108826304) gives notice, under section 7 क of th
     f"server of its billing software SulimhaDesk is kept, when it runs, and how the Department and the office reach it."))
 rich(("Where. ", True), (D(f"The server is the owner's own computer at {SERVER_ADDR}, in Nepal. It holds the database and the program "
      "that issues the bills; no other server holds Sulimha's billing records. The screens are served from Vercel and the backup "
-     "copies are kept on Google Drive (Part 2.1). The Department and the office will be told before the server moves."), False))
-rich(("Hours. ", True), (SERVER_HOURS + " " + SCHED, False))
+     "copies are kept on Google Drive (Part 2.1). The Department and the office will be told before the server moves.") + " " +
+     O(f"It is a desktop PC at the reception desk (Part 2.5). {ACCESS}") + " " + O(DBDISK, "switch:wal_archive_on"), False))
+rich(("Hours. ", True), (SERVER_HOURS + " " + O(SCHED, "switch:server_schedule_confirmed") + " " + O(SHUTDOWN), False))
+rich(("Power and internet. ", True), (O(POWER) + " Internet: " + O(INTERNET), False))
 rich(("Backups. ", True), (BACKUP_TIMES + " " + C("Each backup is checked and copied to Google Drive; a failed backup emails the owner at once.",
      "doc:docs/help/backups.md > is checked", "doc:docs/help/backups.md > A failed backup emails the admin") + " " + C(DRIVE, "switch:drive_copies_encrypted"), False))
 rich(("Access for the Department and the office. ", True), (C(
@@ -323,7 +365,8 @@ rich(("Access for the Department and the office. ", True), (C(
      "test:irdRole.test.ts > a sign-in and a failed one are in the audit log", "test:irdRole.test.ts > shows the IRD login's sign-ins and exports",
      "shot:3.6-audit-trail-ird-sign-in") + " " + C(IRDLOGIN, "switch:ird_login_created_for_dept"), False))
 rich(("Inspection. ", True), (D("IRD may inspect the server, the software and the records at any time during those hours, and Sulimha "
-     "Durbar will give the documents, equipment and technical staff the inspection needs (procedure 9 ख, 9 ग)."), False))
+     "Durbar will give the documents, equipment and technical staff the inspection needs (procedure 9 ख, 9 ग). The administrator "
+     "and a second person who can restart the server are named in Part 2.5."), False))
 sign_block()
 
 # ════════════════════ Part 1 ════════════════════
@@ -486,14 +529,15 @@ numbered(["Stop the server (pm2 stop).", "Restore the latest good backup into a 
 
 H2("2.5 Server and devices")
 table(["Item", "Detail"], [
-    ["Server machine", "[server machine: make, model, RAM, disk], Windows with WSL (Linux)"],
-    ["Versions", "Node.js [Node.js version: node -v]; PostgreSQL [PostgreSQL version: psql --version]; Express 5, React, Vite, Drizzle ORM, pdfmake 0.2.20, exceljs 4.4.0"],
-    ["Location", SERVER_ADDR],
-    ["Hours", "07:00 to 23:00 Nepal time (Part 0d); " + SCHEDULE],
-    ["Power and internet", "[UPS make and model, and how long it lasts]; [internet provider and backup line]"],
-    ["Staff devices", "[number of PCs, tablets and phones at the hotel desk and the café]; any current browser"],
-    ["Printers", "[bill printers: make, model, connection]"],
-    ["Administrator", ADMIN],
+    ["Server machine", O(MACHINE) + " " + O(DBDISK, "switch:wal_archive_on")],
+    ["Versions", O(VERSIONS)],
+    ["Location", O(SERVER_ADDR[0].upper() + SERVER_ADDR[1:] + ". " + ACCESS)],
+    ["Hours", "07:00 to 23:00 Nepal time (Part 0d). " + O(SCHED, "switch:server_schedule_confirmed") + " " + O(SHUTDOWN)],
+    ["Power", O(POWER)],
+    ["Internet", O(INTERNET)],
+    ["Staff devices", O(DEVICES)],
+    ["Printers", O(PRINTERS)],
+    ["Administrator", O(ADMIN)],
     ["Database role of the API", APPROLE]], [1.8, 5.0])
 
 H2("2.6 Configuration summary")
@@ -758,7 +802,7 @@ table(["Clause", "Requirement", "Hotel", "Café", "What is open, and next"],
       [[r["clause"], plain(r["req"]), r["hotel"], r["cafe"], open_part(r)] for r in ROWS], [0.7, 2.3, 0.6, 0.6, 2.6], size=8)
 
 d.save(NEW)
-(IRD / "pack-claims.json").write_text(json.dumps({"switches": USED, "claims": CLAIMS, "counts": dict(COUNT), "rows": NROWS,
+(IRD / "pack-claims.json").write_text(json.dumps({"switches": USED, "switch_texts": SWTEXT, "claims": CLAIMS, "counts": dict(COUNT), "rows": NROWS,
     "tables": NTABLES, "history": len(HISTORY), "truncate": len(TRUNC), "guarded": len(INSERT_ONLY + VOID_ONLY + STATUS_ONLY)}, ensure_ascii=False, indent=1), encoding="utf-8")
 print("saved", NEW, f"{NTABLES} tables, {NROWS} rows", dict(COUNT), f"history {len(HISTORY)}, truncate {len(TRUNC)}, {len(CLAIMS)} claims")
 for k, v in USED.items(): print(f"switch {k}: {v}")

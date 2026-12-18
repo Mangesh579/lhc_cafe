@@ -1,12 +1,15 @@
 # SulimhaDesk IRD pack: what the owner fills in
 
-Every [square bracket] left in SulimhaDesk_IRD_Submission_Pack.docx (Build 6, 2026-12-18) is listed here, word for word, grouped by
-who finds it. `scripts/ird/check_pack.py` fails if the pack has a bracket this file does not list. Fill each in on the printed
-pack (or in `scripts/ird/build_pack.py` and rebuild), or strike the line.
+Every [square bracket] left in SulimhaDesk_IRD_Submission_Pack_b7.docx (Build 7, 2026-12-18) is listed here, word for word, grouped
+by who finds it: 18 in all. `scripts/ird/check_pack.py` fails if the pack has a bracket this file does not list. Fill each in on the
+printed pack (or in `scripts/ird/build_pack.py` and rebuild), or strike the line.
 
-Filled in by Build 6 from the owner's facts: the producer (Mangesh Shrestha, PAN 148521788, Lalitpur-9, Chyashal Ombahal, Patan),
-the applicant (Sulimha Durbar, Sulimha-16, Pimbahal, Patan, PAN/VAT 108826304), the server hours (07:00 to 23:00 Nepal time) and
-the backup times (14:00 and 22:00 Nepal time).
+Filled in by Build 6 from the owner's facts: the producer, the applicant (Sulimha Durbar, Sulimha-16, Pimbahal, Patan, PAN/VAT
+108826304), the server hours (07:00 to 23:00 Nepal time) and the backup times (14:00 and 22:00 Nepal time).
+
+Filled in by Build 7 from the owner's answers of 2026-12-18 (section 4 has the details): the server's place, the app's web address,
+the machine and its disks, where the database is, the versions, power, internet, the devices, the printers, how the server is
+switched off and on, and the administrator with a second person.
 
 ## 1. Signing and sending (every letter: Parts 0a to 0d, Part 1)
 
@@ -17,7 +20,7 @@ the backup times (14:00 and 22:00 Nepal time).
 | `[signature]`, `[office stamp]` | Under every letter (and the footer of every page) | By hand |
 | `[Letterhead: Sulimha Durbar, Sulimha-16, Pimbahal, Patan, Nepal. PAN/VAT 108826304]` | Top of 0b, 0d, Part 1 | Print these pages on Sulimha's letterhead and strike the line |
 | `[attach]` | Cover 1, Cover 2, 0a, 0b | The producer's PAN certificate and tax clearance certificate (Cover 1, 0a); Sulimha's PAN/VAT certificate (Cover 2, 0b) |
-| `[BS date as printed on the certificate: 9 December 2026 is 23 Mangsir 2083; 29 Mangsir 2083 is 15 December 2026]` | Title page, Cover 2, 0b | The brief gave "9 Dec 2026 (29 Mangsir 2083)", but those are two different days (the app's converter, `nepali-date-converter`). Copy the date the certificate prints |
+| `[BS date as printed on the certificate: 9 December 2026 is 23 Mangsir 2083; 29 Mangsir 2083 is 15 December 2026]` | Title page, Cover 2, 0b | The brief gave "9 Dec 2026 (29 Mangsir 2083)", but those are two different days (the app's converter, `nepali-date-converter`). Copy the date the certificate prints; the pack does not guess it |
 
 ## 2. From IRD and the tax office
 
@@ -33,20 +36,40 @@ the backup times (14:00 and 22:00 Nepal time).
 |---|---|---|
 | `[release day and commit, from the About screen once the release is tagged]` | Title page, 0a, 0b, Part 1, Part 3.1 | The owner tags the release (not done by any build), deploys, and copies the About line (Settings > About). The migration number (060) is already filled in |
 
-## 4. The server (look at the server; nothing here is in the code)
+## 4. The server: filled in (Build 7), and how to check it again
 
-| Bracket | Where | How to find it |
-|---|---|---|
-| `[server address: room, building, street, ward]` | 0d, 2.1, 2.5 | Where the server PC stands |
-| `[the app's web address]` | 0d | The Vercel address staff open (Vercel dashboard > the project > Domains) |
-| `[how the server is switched off and on: scheduled (Windows Task Scheduler, BIOS power-on) or by hand]` | 0d, 2.5 | Windows: Task Scheduler (a shutdown task near 23:00); the BIOS setup (an RTC or "power on by alarm" time near 07:00). Then set `server_schedule_confirmed` in pack-status.json if both are scheduled |
-| `[server machine: make, model, RAM, disk]` | 2.5 | Windows Settings > System > About, or `systeminfo` |
-| `[Node.js version: node -v]` | 2.5 | `node -v` in WSL |
-| `[PostgreSQL version: psql --version]` | 2.5 | `sudo -u postgres psql -XAtc 'select version()'` |
-| `[UPS make and model, and how long it lasts]`, `[internet provider and backup line]` | 2.5 | The UPS label; the internet bill |
-| `[number of PCs, tablets and phones at the hotel desk and the café]`, `[bill printers: make, model, connection]` | 2.5 | Count them |
-| `[administrator: name and phone]` | 2.5, 3.7 | Who looks after the server |
-| `[administrator, phone]` | Appendix B, row 9 ग (copied from the audit) | The same person |
+No bracket is left here. The pack states only what the owner gave on 2026-12-18 (Parts 0d and 2.5):
+
+- Place: the ground-floor lobby reception of Sulimha Durbar, Sulimha-16, Pimbahal, Patan; the PC is protected by a Windows password
+  and locked when nobody is at the desk. It is also the hotel desk's billing PC.
+- The app's web address: https://lhc-cafe-lhc-cafe.vercel.app/ (the owner checked it is the production site, no demo band).
+- Machine: a desktop PC, Intel H110 board, 8 GB RAM (8,107 MB), Windows 11 Home; a 128 GB SSD (system disk, C:) and a 1 TB hard
+  disk (Seagate ST1000DM014, E:, 931 GB, the application folder). The database is inside WSL's Ubuntu disk file on the SSD (C:);
+  the pack gives no file path, size or free space.
+- Versions: Node.js v20.20.2; PostgreSQL 18.7 (Ubuntu 18.7-0ubuntu0.26.04.1).
+- Power: the PC, the router and the modem are on an inverter (Smarten Bravo Series pure sine wave home UPS, 7.5 kVA, 96 V, from its
+  display; 8 tubular batteries, 96 V; its battery-capacity switch at 100 to 135 Ah and input range 90 to 290 V are settings, not a
+  measured size). It also runs the hotel's lights, not the room outlets. The longest cut the owner remembers was about 2 hours, with
+  no problem for the server: written as the owner's recollection. No run time on battery is claimed; if the owner ever measures one,
+  add it to the Power row of 2.5.
+- Internet: Nepal Telecom (NTC), corporate package, 500 Mbps; no second line.
+- Devices: one PC at the hotel desk (the server); one smartphone (Redmi) and the thermal printer at the café. More may be added; the
+  owner notifies the change. Printers: Epson L3250 Series (A4, USB) at the hotel desk; POS CP-Q1UN (thermal, network) at the café.
+- Switching off and on: by hand, off about 23:00 and on about 07:00, with Windows "Shut down" (nothing stopped first by hand); never
+  between 22:00 and 22:10 Nepal time and never while the Backups card shows "Running". `server_schedule_confirmed` stays false.
+- Administrator and a second person who can restart the server: their names and phone numbers are in the pack, but the phone
+  numbers and the second person's name are kept only in `scripts/ird/private-facts.json` (git-ignored, never committed; the build
+  stops without it, and `check_pack.py` fails if any of its values is in a tracked file). Keys: `admin_phone`, `second_name`,
+  `second_phone`.
+
+If the server changes, read the facts again with these and rebuild:
+
+| Fact | Command |
+|---|---|
+| Node.js | `node -v` (in WSL) |
+| PostgreSQL | `sudo -u postgres psql -XAtc 'select version()'` |
+| Machine and Windows | Windows PowerShell: `systeminfo \| findstr /C:"System Manufacturer" /C:"System Model" /C:"Total Physical Memory" /C:"OS Name"` |
+| Disks | Windows PowerShell: `Get-PhysicalDisk \| Select FriendlyName,MediaType,Size` and `Get-Volume -DriveLetter E` |
 
 ## 5. Backups (run on the server)
 
@@ -66,17 +89,19 @@ the backup times (14:00 and 22:00 Nepal time).
 
 ## 7. The switches (docs/ird/pack-status.json)
 
-All seven are `false` in this pack. Change one to `true` only after its check, then rebuild (`python scripts/ird/build_pack.py <old pack.docx> <new pack.docx>`) and run `python scripts/ird/check_pack.py <new pack.docx>`. Each switch's check is written beside it in the file.
+`backup_watcher_on_production` is `true` (Build 7: Back up now tested on production on 16 Dec 2026, it wrote
+cafenexus_20261216_2217.dump and the card said Done). The other six are `false`. Change one to `true` only after its check, then
+rebuild (`python scripts/ird/build_pack.py <old pack.docx> <new pack.docx>`) and run `python scripts/ird/check_pack.py <new pack.docx>`.
 
 | Switch | The check |
 |---|---|
-| `wal_archive_on` | `sudo -u postgres psql -XAtc 'show archive_mode'` gives `on` (docs/ird/backup-now.md part 5) |
+| `wal_archive_on` | Started 18 Dec 2026; after a full day of archiving: `sudo -u postgres psql -XAtc 'show archive_mode'` gives `on` and `pg_stat_archiver` shows no failures (docs/ird/backup-now.md part 5) |
 | `app_role_on_production` | The user in `DATABASE_URL` is `sulimhadesk_app` (docs/ird/db-role.md); never copy the password |
 | `drive_copies_encrypted` | `CRYPT_REMOTE` is set in `/home/lhc_cafe/backups.env` |
 | `cbms_connected` | IRD's test server report is in hand and the link is live |
-| `server_schedule_confirmed` | Section 4 above: both the shutdown and the start are scheduled |
+| `server_schedule_confirmed` | Both the 23:00 shutdown (Task Scheduler) and the 07:00 start (BIOS power-on) are scheduled |
 | `ird_login_created_for_dept` | Users shows an IRD officer login made for the Department; then fill in `[the IRD login's username and last day]` (it appears only once this is true) |
-| `backup_watcher_on_production` | Owner page > Backups > Back up now ends in "Done" (docs/ird/backup-now.md parts 1 to 4) |
+| `backup_watcher_on_production` | Done (see above) |
 
 ## 8. Before printing: checks on the server (read only)
 
