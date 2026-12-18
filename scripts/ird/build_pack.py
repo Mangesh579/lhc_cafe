@@ -142,12 +142,15 @@ APPROLE = sw("app_role_on_production",
              "The API's own database role, sulimhadesk_app, which owns no table and so cannot switch a trigger off, is written and "
              "tested but not in use on the server yet: today the API connects with the database owner's role. Moving it is the "
              "owner's next step (docs/ird/db-role.md).")
+ARCHIVE_HOW = ("the corrected archive command writes each segment under a temporary name and then renames it, a base backup was taken, and "
+               "the archived segments are copied to Google Drive every hour with rclone copy")
 WAL = sw("wal_archive_on",
-         "PostgreSQL's log archive (WAL archiving) is on: it started on 18 December 2026, a base backup was taken, and the archived "
-         "segments are copied to Google Drive every hour with rclone copy. " +
+         f"PostgreSQL's log archive (WAL archiving) is on: it was switched on in production on 18 December 2026; {ARCHIVE_HOW}. " +
          ("They are encrypted before they leave the server." if STATUS["drive_copies_encrypted"] else "These copies are not encrypted yet."),
-         "PostgreSQL's log archive (WAL archiving) is not switched on yet. The steps are written (docs/ird/backup-now.md part 5) "
-         "and the owner switches it on at a quiet hour. Until then a restore returns to the last backup.")
+         f"PostgreSQL's log archive was switched on in production on 18 December 2026 ({ARCHIVE_HOW}) and is being checked for a "
+         "full day. This pack will say it is running once the owner confirms there were no archive failures; until then a restore "
+         "is planned from the last backup. " +
+         ("The copies are encrypted before they leave the server." if STATUS["drive_copies_encrypted"] else "The copies are not encrypted yet."))
 DRIVE = sw("drive_copies_encrypted",
            "The copies on Google Drive are encrypted on the server before they are sent (rclone crypt).",
            "The copies on Google Drive are not encrypted yet; encrypting them before they leave the server (the CRYPT_REMOTE "
@@ -163,7 +166,7 @@ SCHED = sw("server_schedule_confirmed",
            "scheduled shutdown and start (Task Scheduler and BIOS power-on) is planned.")
 DBDISK = ("The PostgreSQL database is inside WSL's Ubuntu disk file on the SSD (C:); the application folder is on the hard disk (E:). " +
           sw("wal_archive_on", "The log archive and its base backups are in the same disk file.",
-             "The log archive and its base backups will be kept in the same disk file once the archive is switched on."))
+             "The log archive and its base backups are written to the same disk file while the archive is checked (Part 2.4)."))
 IRDLOGIN = sw("ird_login_created_for_dept",
               f"A login of this kind has been created for the Department ({IRD_LOGIN}); its password is given to the office "
               "separately, never in writing with the username.",
@@ -248,18 +251,25 @@ SULIMHA_HEAD = "[Letterhead: Sulimha Durbar, Sulimha-16, Pimbahal, Patan, Nepal.
 PRODUCER_HEAD = f"{PRODUCER}, {PRODUCER_ADDR}. PAN {PRODUCER_PAN}"
 DG = "To,\nThe Director General\nInland Revenue Department\nLazimpat, Kathmandu"
 TO_OFFICE = f"To,\nThe Chief Tax Administrator\n{OFFICE}"
+LETTER = [0]  # index of the current letter's first paragraph
 def letter_head(subject, head=SULIMHA_HEAD, to=DG):
+    LETTER[0] = len(d.paragraphs)
     P(head); P(f"Date: {DATE}"); P(to); P(f"Subject: {subject}"); P("Dear Sir/Madam,")
 def keep_tail():  # Build 8: the enclosures (or the last paragraph) stay on the page of the signature
     ps = d.paragraphs; k = j = len(ps) - 1
     while j > 0 and re.match(r"\d+\.  ", ps[j].text): j -= 1
     for p in (ps[j:k + 1] if j < k and ps[j].text == "Enclosures:" else ps[k:]): p.paragraph_format.keep_with_next = True
+def closing(text):
+    # Build 9: the closing is one paragraph kept whole (w:keepLines) and tied to the paragraph above (w:keepNext), which Word and
+    # LibreOffice both honour; letter paragraphs get 4 pt after instead of the style's 8 pt so a one-page letter stays on one page
+    keep_tail()
+    for q in d.paragraphs[LETTER[0]:]:
+        if q.paragraph_format.space_after is None: q.paragraph_format.space_after = Pt(4)
+    p = P(text); p.paragraph_format.keep_together = True; p.paragraph_format.space_after = Pt(4)
 def sign_block():
-    keep_tail()
-    P(f"Yours faithfully,\n\n______________________  [signature]\nName: {SIGNER}     Designation: {DESIG}\nPAN/VAT: 108826304     Date: {DATE}     [office stamp]")
+    closing(f"Yours faithfully,\n\n______________________  [signature]\nName: {SIGNER}     Designation: {DESIG}\nPAN/VAT: 108826304     Date: {DATE}     [office stamp]")
 def producer_sign():
-    keep_tail()
-    P(f"Yours faithfully,\n\n______________________  [signature]\nName: {PRODUCER} (producer of SulimhaDesk)\nPAN: {PRODUCER_PAN}     Date: {DATE}")
+    closing(f"Yours faithfully,\n\n______________________  [signature]\nName: {PRODUCER} (producer of SulimhaDesk)\nPAN: {PRODUCER_PAN}     Date: {DATE}")
 
 SCOPE = D("This submission covers Sulimha Durbar's hotel billing and books: room and extras tax invoices, counter sales, credit notes, "
           "payment receipts, guest statements and the hotel registers. The café and the barista school in the same building are "
@@ -827,7 +837,39 @@ for line in (IRD / "schema-overview.md").read_text(encoding="utf-8").splitlines(
 table(["Table", "Purpose", "Database protection"], rows, [2.0, 3.4, 1.4], size=8.5)
 
 def plain(s): return nohash(re.sub(r"\*\*|`|<br>", " ", re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", s)).replace("  ", " ").strip())
+# Build 9: rows whose open part depends on a server switch take it from the same sw() texts as Parts 0d and 2.4, so a row never
+# contradicts them; check_pack refuses HAVE on these rows while a switch is false (the list is also in docs/ird/pack-status.json)
+WAL_ROW = sw("wal_archive_on", "The log archive runs (6 ग) and is copied to Google Drive every hour.",
+             "The log archive: switched on in production on 18 December 2026 and being checked for a full day (6 ग); not counted as "
+             "running until the owner confirms it.")
+ROW_SW = {
+    "6 ख": (["app_role_on_production"], lambda: APPROLE + " Also open: a database superuser (postgres) and a table owner can still "
+            "switch a trigger off or drop it (PostgreSQL allows it); backups, migrations and restores use postgres, the app never does. "
+            "The row history and TRUNCATE guards (migrations 056, 057 and 059) are written and tested, not on the server yet; the café's "
+            "orders have no such trigger.",
+            "Owner runs 056, 057, 059" + ("" if STATUS["app_role_on_production"] else " and app_role.sql (db-role.md)") +
+            "; the shared ledger tables and the café are the owner's decision"),
+    "6 ग": (["wal_archive_on", "drive_copies_encrypted"], lambda: "Backups: pg_dump twice a day, checked, copied to Google Drive; restore "
+            "tested. " + WAL + " Also open: audit_log records the chosen actions, not every row change; the row_history trigger "
+            "(migration 056) that records every change to 19 hotel and Sulimha tables is written and tested, not on the server yet.",
+            ("Owner runs 056" if STATUS["wal_archive_on"] else
+             "Owner confirms the log archive after a full day (pg_stat_archiver shows no failures) and runs 056")),
+    "6 ड": (["backup_watcher_on_production", "wal_archive_on"], lambda: "Owner page > Backups: Back up now (admin; the accountant "
+            "sees the status); the API only writes a request file and the server runs the backup, so the API never holds the dump "
+            "tool's rights. " + WATCHER + " " + WAL_ROW + " The front end does not start a copy of the log archive itself.",
+            "None" if STATUS["wal_archive_on"] else "Owner confirms the log archive (6 ग)"),
+    "8 घ": (["wal_archive_on"], lambda: "Dumps twice a day; the newest 28 on the server; Google Drive keeps every file; the backups are kept at least six "
+            "years from the end of their fiscal year (Part 1). The Fiscal-year archive on the Owner page (admin) copies a checked dump to "
+            "fiscal-year/<FY>/ on the server and on Google Drive, never pruned; the audit log is inside the dump. " + WAL_ROW +
+            " Uploads are copied once the owner installs F6.",
+            "Owner: the archive at each year end" + ("" if STATUS["wal_archive_on"] else ", and confirms the log archive (6 ग)")),
+}
+for k in ("4 ङ", "6 ण", "8 ग", "9 क"):  # the CBMS rows: GAP until the link exists
+    ROW_SW[k] = (["cbms_connected"], lambda: CBMS, "IRD's review of the link" if STATUS["cbms_connected"] else
+                 "IRD: the CBMS API document and test credentials")
 def open_part(r):
+    if r["clause"] in ROW_SW:
+        _, text, who = ROW_SW[r["clause"]]; return nohash(text().strip() + ("" if who == "None" else f" Next: {who}"))
     if r["hotel"] in ("HAVE", "N/A") and r["cafe"] in ("", "HAVE", "N/A"): return "-"
     m = re.search(r"(?:\*\*)?(Still PARTLY|Still open|Not met|Still GAP)[:.]?(?:\*\*)?:?\s*(.+)", r["proof"])
     text = plain(m.group(2)) if m else plain(r["proof"])
@@ -842,7 +884,7 @@ table(["Clause", "Requirement", "Hotel", "Café", "What is open, and next"],
 
 d.save(NEW)
 FILLF.write_text(json.dumps(FILL, indent=1, sort_keys=True) + "\n", encoding="utf-8")
-(IRD / "pack-claims.json").write_text(json.dumps({"switches": USED, "switch_texts": SWTEXT, "claims": CLAIMS, "counts": dict(COUNT), "rows": NROWS,
+(IRD / "pack-claims.json").write_text(json.dumps({"row_switches": {k: v[0] for k, v in ROW_SW.items()}, "switches": USED, "switch_texts": SWTEXT, "claims": CLAIMS, "counts": dict(COUNT), "rows": NROWS,
     "tables": NTABLES, "history": len(HISTORY), "truncate": len(TRUNC), "guarded": len(INSERT_ONLY + VOID_ONLY + STATUS_ONLY)}, ensure_ascii=False, indent=1), encoding="utf-8")
 print("saved", NEW, f"{NTABLES} tables, {NROWS} rows", dict(COUNT), f"history {len(HISTORY)}, truncate {len(TRUNC)}, {len(CLAIMS)} claims")
 for k, v in USED.items(): print(f"switch {k}: {v}")

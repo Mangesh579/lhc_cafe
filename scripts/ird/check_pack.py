@@ -56,7 +56,7 @@ breaks = sum(1 for br in d.element.body.iter(qn("w:br")) if br.get(qn("w:type"))
 FORBID = {
     "cbms_connected": [r"CBMS is connected", r"\bis connected to (IRD's )?CBMS", r"sends each bill to IRD's Central Billing Monitoring System \(CBMS\) through IRD's web API at the time", r"If IRD's CBMS cannot be reached, billing continues"],
     "app_role_on_production": [r"connects to the database as its own role", r"app role is (live|in use)"],
-    "wal_archive_on": [r"log archive \(WAL archiving\) is on", r"WAL archiving (runs|is on)", r"log archive and its base backups are in"],
+    "wal_archive_on": [r"log archive \(WAL archiving\) is on", r"WAL archiving (runs|is on)", r"log archive and its base backups are in", r"log archive runs\b"],
     "drive_copies_encrypted": [r"copies on Google Drive are encrypted", r"\(encrypted\)"],
 }
 for key, pats in FORBID.items():
@@ -111,7 +111,26 @@ hist, trunc = sum("history kept" in p for p in prot), sum("TRUNCATE refused" in 
 if (hist, trunc) != (DATA["history"], DATA["truncate"]) or (hist, trunc) != (22, 25): fail(f"history/truncate {hist}/{trunc}, pack {DATA['history']}/{DATA['truncate']}")
 for needle in [f"these {hist} tables", f"on {trunc} tables", f"{DATA['tables']} tables"]:
     if needle not in text: fail(f"'{needle}' not in the pack")
+# Build 9: every letter's closing is kept whole and on the page of the paragraph above it
+signs = [i for i, p in enumerate(d.paragraphs) if p.text.startswith("Yours faithfully,")]
+if len(signs) != 5: fail(f"{len(signs)} closing blocks, expected 5 (Parts 0a, 0b, 0c, 0d, 1)")
+for i in signs:
+    if not d.paragraphs[i].paragraph_format.keep_together: fail(f"closing block {i} can split (no keep-lines)")
+    if not d.paragraphs[i - 1].paragraph_format.keep_with_next: fail(f"closing block {i} can be left alone on a page (no keep-with-next above)")
 appb = next(t for t in d.tables if t.rows[0].cells[0].text == "Clause")
+# Build 9: a row that needs a switch is never HAVE while the switch is false (the map is in pack-claims.json and pack-status.json)
+ROWSW = DATA.get("row_switches", {})
+if not ROWSW: fail("pack-claims.json has no row_switches")
+for need in ("6 ख", "6 ग", "6 ड", "8 घ", "4 ङ", "6 ण", "8 ग", "9 क"):
+    if need not in ROWSW: fail(f"row {need} is not tied to a switch")
+for r in appb.rows[1:]:
+    clause, hotel, cafe = r.cells[0].text, r.cells[2].text, r.cells[3].text
+    for key in ROWSW.get(clause, []):
+        if not STATUS[key] and "HAVE" in (hotel, cafe): fail(f"Appendix B row {clause} says HAVE but {key} is false")
+st_doc = (IRD / "pack-status.json").read_text(encoding="utf-8")
+for clause, keys in ROWSW.items():
+    for key in keys:
+        if clause not in json.loads(st_doc).get(f"_{key}_rows", ""): fail(f"pack-status.json _{key}_rows does not list row {clause}")
 if len(appb.rows) - 1 != len(rows): fail(f"Appendix B has {len(appb.rows) - 1} rows, the audit {len(rows)}")
 
 # ── private data (Build 7): never in a tracked file ──

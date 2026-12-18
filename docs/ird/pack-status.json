@@ -2,16 +2,22 @@
   "_note": "Read by scripts/ird/build_pack.py (Build 6). Each switch picks one of two honest texts in the IRD pack: done, or not yet with the owner's next step. Set a switch to true only when the owner has done it and checked it on the production server (the check is next to it, and in docs/ird/owner-fill-in.md). The repository cannot prove any of these: they are facts about the server. Rebuild the pack after a change; the build prints which text it used.",
   "wal_archive_on": false,
   "_wal_archive_on": "PostgreSQL's log archive runs (procedure 6 ग, 6 ड, 8 घ). Check: sudo -u postgres psql -XAtc 'SHOW archive_mode' says on, and pg_stat_archiver shows no failures (docs/ird/backup-now.md part 5). Build 7: the owner started it on 18 Dec 2026 and confirms after a full day of archiving; then set true.",
+  "_wal_archive_on_rows": "Appendix B rows 6 ग, 6 ड and 8 घ. Owner, 18 Dec 2026: switched on in production; stays false until a full day with no archive failures.",
   "app_role_on_production": false,
   "_app_role_on_production": "The production API connects as sulimhadesk_app, which owns no table, so the app's own login cannot switch the triggers off. Check: the user in DATABASE_URL of artifacts/api-server/.env is sulimhadesk_app (docs/ird/db-role.md).",
+  "_app_role_on_production_rows": "Appendix B row 6 ख.",
   "drive_copies_encrypted": false,
   "_drive_copies_encrypted": "The backup copies on Google Drive are encrypted before they leave the server. Check: CRYPT_REMOTE is set in /home/lhc_cafe/backups.env and rclone lsd shows the crypt remote.",
+  "_drive_copies_encrypted_rows": "Appendix B row 6 ग (inside its log-archive text).",
   "cbms_connected": false,
   "_cbms_connected": "Stays false until IRD gives the CBMS API document and test credentials and the link is built and tested on IRD's test server.",
+  "_cbms_connected_rows": "Appendix B rows 4 ङ, 6 ण, 8 ग and 9 क. Sch 5 mentions CBMS (the Master bill's Sync column reads Not sent) but does not depend on it: its attributes exist, so it stays HAVE.",
   "server_schedule_confirmed": false,
   "_server_schedule_confirmed": "The 23:00 shutdown and the 07:00 start are scheduled (Windows Task Scheduler, BIOS power-on), not done by hand. Build 7 (owner, 2026-12-18): today it is done by hand (off about 23:00, on about 07:00, Windows Shut down); set true only once both are scheduled.",
   "ird_login_created_for_dept": false,
   "_ird_login_created_for_dept": "An IRD officer login (role ird) exists on production for the department. Check: Users screen shows it with its last day.",
   "backup_watcher_on_production": true,
-  "_backup_watcher_on_production": "Build 6 addition: the Back up now and Fiscal-year archive buttons work on production (the request folder and the backup-requests.sh cron line are installed, docs/ird/backup-now.md parts 1 to 4). Check: press Back up now; the card says Done. Set true in Build 7: the owner tested it on production on 16 Dec 2026 (it wrote cafenexus_20261216_2217.dump and the card said Done)."
+  "_backup_watcher_on_production": "Build 6 addition: the Back up now and Fiscal-year archive buttons work on production (the request folder and the backup-requests.sh cron line are installed, docs/ird/backup-now.md parts 1 to 4). Check: press Back up now; the card says Done. Set true in Build 7: the owner tested it on production on 16 Dec 2026 (it wrote cafenexus_20261216_2217.dump and the card said Done).",
+  "_backup_watcher_on_production_rows": "Appendix B row 6 ड.",
+  "_note_rows": "Build 9: each _<switch>_rows note lists the Appendix B rows whose last column is built from that switch (ROW_SW in scripts/ird/build_pack.py). check_pack.py fails if such a row says HAVE while its switch is false, or if a row is missing from these notes."
 }

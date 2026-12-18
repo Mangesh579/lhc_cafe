@@ -1,4 +1,32 @@
 {
+ "row_switches": {
+  "6 ख": [
+   "app_role_on_production"
+  ],
+  "6 ग": [
+   "wal_archive_on",
+   "drive_copies_encrypted"
+  ],
+  "6 ड": [
+   "backup_watcher_on_production",
+   "wal_archive_on"
+  ],
+  "8 घ": [
+   "wal_archive_on"
+  ],
+  "4 ङ": [
+   "cbms_connected"
+  ],
+  "6 ण": [
+   "cbms_connected"
+  ],
+  "8 ग": [
+   "cbms_connected"
+  ],
+  "9 क": [
+   "cbms_connected"
+  ]
+ },
  "switches": {
   "cbms_connected": "not yet",
   "app_role_on_production": "not yet",
@@ -27,12 +55,16 @@
   ],
   "wal_archive_on": [
    {
-    "done": "PostgreSQL's log archive (WAL archiving) is on: it started on 18 December 2026, a base backup was taken, and the archived segments are copied to Google Drive every hour with rclone copy. These copies are not encrypted yet.",
-    "not yet": "PostgreSQL's log archive (WAL archiving) is not switched on yet. The steps are written (docs/ird/backup-now.md part 5) and the owner switches it on at a quiet hour. Until then a restore returns to the last backup."
+    "done": "PostgreSQL's log archive (WAL archiving) is on: it was switched on in production on 18 December 2026; the corrected archive command writes each segment under a temporary name and then renames it, a base backup was taken, and the archived segments are copied to Google Drive every hour with rclone copy. These copies are not encrypted yet.",
+    "not yet": "PostgreSQL's log archive was switched on in production on 18 December 2026 (the corrected archive command writes each segment under a temporary name and then renames it, a base backup was taken, and the archived segments are copied to Google Drive every hour with rclone copy) and is being checked for a full day. This pack will say it is running once the owner confirms there were no archive failures; until then a restore is planned from the last backup. The copies are not encrypted yet."
    },
    {
     "done": "The log archive and its base backups are in the same disk file.",
-    "not yet": "The log archive and its base backups will be kept in the same disk file once the archive is switched on."
+    "not yet": "The log archive and its base backups are written to the same disk file while the archive is checked (Part 2.4)."
+   },
+   {
+    "done": "The log archive runs (6 ग) and is copied to Google Drive every hour.",
+    "not yet": "The log archive: switched on in production on 18 December 2026 and being checked for a full day (6 ग); not counted as running until the owner confirms it."
    }
   ],
   "drive_copies_encrypted": [
@@ -145,7 +177,7 @@
   },
   {
    "part": "Part 0d",
-   "text": "The PostgreSQL database is inside WSL's Ubuntu disk file on the SSD (C:); the application folder is on the hard disk (E:). The log archive and its base backups will be kept in the same disk file once the archive is switched on.",
+   "text": "The PostgreSQL database is inside WSL's Ubuntu disk file on the SSD (C:); the application folder is on the hard disk (E:). The log archive and its base backups are written to the same disk file while the archive is checked (Part 2.4).",
    "sources": [
     "owner:2026-12-18",
     "switch:wal_archive_on"
@@ -539,7 +571,7 @@
   },
   {
    "part": "Part 2",
-   "text": "PostgreSQL's log archive (WAL archiving) is not switched on yet. The steps are written (docs/ird/backup-now.md part 5) and the owner switches it on at a quiet hour. Until then a restore returns to the last backup.",
+   "text": "PostgreSQL's log archive was switched on in production on 18 December 2026 (the corrected archive command writes each segment under a temporary name and then renames it, a base backup was taken, and the archived segments are copied to Google Drive every hour with rclone copy) and is being checked for a full day. This pack will say it is running once the owner confirms there were no archive failures; until then a restore is planned from the last backup. The copies are not encrypted yet.",
    "sources": [
     "switch:wal_archive_on",
     "doc:docs/ird/backup-now.md > ## 5. The log archive"
@@ -610,7 +642,7 @@
   },
   {
    "part": "Part 2",
-   "text": "PostgreSQL's log archive (WAL archiving) is not switched on yet. The steps are written (docs/ird/backup-now.md part 5) and the owner switches it on at a quiet hour. Until then a restore returns to the last backup.",
+   "text": "PostgreSQL's log archive was switched on in production on 18 December 2026 (the corrected archive command writes each segment under a temporary name and then renames it, a base backup was taken, and the archived segments are copied to Google Drive every hour with rclone copy) and is being checked for a full day. This pack will say it is running once the owner confirms there were no archive failures; until then a restore is planned from the last backup. The copies are not encrypted yet.",
    "sources": [
     "switch:wal_archive_on"
    ]
@@ -652,7 +684,7 @@
   },
   {
    "part": "Part 2",
-   "text": "The PostgreSQL database is inside WSL's Ubuntu disk file on the SSD (C:); the application folder is on the hard disk (E:). The log archive and its base backups will be kept in the same disk file once the archive is switched on.",
+   "text": "The PostgreSQL database is inside WSL's Ubuntu disk file on the SSD (C:); the application folder is on the hard disk (E:). The log archive and its base backups are written to the same disk file while the archive is checked (Part 2.4).",
    "sources": [
     "owner:2026-12-18",
     "switch:wal_archive_on"
