@@ -65,3 +65,4 @@ scripts/ird/private-facts.json
 # Build 4: the "Back up now" request folder and the backup stamp, if a local run puts them in the repository
 /backup_requests/
 /last_backup.txt
+__pycache__/

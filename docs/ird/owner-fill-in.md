@@ -1,6 +1,6 @@
 # SulimhaDesk IRD pack: what the owner fills in
 
-Every [square bracket] left in SulimhaDesk_IRD_Submission_Pack_b7.docx (Build 7, 2026-12-18) is listed here, word for word, grouped
+Every [square bracket] left in SulimhaDesk_IRD_Submission_Pack_b8.docx (Build 8, 2026-12-18; the same 14 as Build 7 after addendum 4) is listed here, word for word, grouped
 by who finds it: 14 in all. `scripts/ird/check_pack.py` fails if the pack has a bracket this file does not list. Fill each in on the
 printed pack (or in `scripts/ird/build_pack.py` and rebuild), or strike the line.
 

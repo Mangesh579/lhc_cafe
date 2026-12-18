@@ -52,6 +52,8 @@ Material for **SulimhaDesk_IRD_Submission_Pack.docx** (kept beside the old Cafe_
 | sample-invoices.xlsx | the master bill again, for the pen drive (Schedule 3) |
 | 13 | Data export (Build 3, procedure 6 ठ): the master bill and the hotel invoices with their lines in XML (each with the comment "SAMPLE – NOT A TAX DOCUMENT"), the audit log in Excel |
 
+**Build 8.** The login (Sulimha's logo), Users and Page access (3.1) and the three Help screens (3.5) were retaken on the demo, so the pack shows no test accounts and no Help placeholders. `scripts/ird/build_pack.py` cuts each picture below its content (scripts/ird/png_fill.py; cached in screenshots/_fill.json) and leaves out 3.2 Accounts, 3.3 Month close, 3.4 School and 3.4 Purchase bills, which showed only an empty list.
+
 **Screenshots 3.5 and 3.6 (Build 6).** Taken on the local demo (fictional data, never production) with `node scripts/ird/make-screenshots.cjs` and its SHOT_USERS file (outside the repo): Help, a Help topic, the Help filter, the admin's and the accountant's Backups card, Data export; adding an IRD officer with a last day (not saved), the officer's menu and Sales register, Sulimha's audit trail with the officer's sign-ins.
 
 ## Backups (Part 2.4), from [scripts/server/backups.sh](../../scripts/server/backups.sh)

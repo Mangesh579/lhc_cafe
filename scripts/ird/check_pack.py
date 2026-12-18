@@ -50,7 +50,7 @@ cells = [cell.text for t in d.tables for row in t.rows for cell in row.cells]
 text = "\n".join(paras + cells)
 headings = [p.text for p in d.paragraphs if p.style.name.startswith("Heading") or p.style.name == "Title"]
 images = len(d.inline_shapes)
-breaks = sum(1 for br in d.element.body.iter(qn("w:br")) if br.get(qn("w:type")) == "page")
+breaks = sum(1 for br in d.element.body.iter(qn("w:br")) if br.get(qn("w:type")) == "page") + sum(1 for _ in d.element.body.iter(qn("w:pageBreakBefore"))) + len(d.sections) - 1
 
 # forbidden claims (each only when its switch is false)
 FORBID = {
@@ -72,6 +72,8 @@ for key, pats in FORBID.items():
 for pat in [r"IRD (has )?approved", r"approved by (the )?IRD", r"IRD's approval of"]:
     for m in re.finditer(pat, text, re.I): fail(f"implies IRD approved something: '{m.group(0)}'")
 
+# Build 8: no git commit id in the pack's visible text (they stay in pack-claims.json)
+for m in set(re.findall(r"\b(?=[0-9a-f]{7,40}\b)(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b", text)): fail(f"commit id in the pack: {m}")
 for marker in ["TODO", "YOUR-", "XXX"]:
     if marker in text: fail(f"stray marker {marker}")
 
