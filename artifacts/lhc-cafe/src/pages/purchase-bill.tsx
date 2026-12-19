@@ -25,11 +25,13 @@ export default function PurchaseBill() {
   const [, setLocation] = useLocation();
   const search = useSearch();
   const role = (user?.role as string | undefined) ?? "";
-  const canPost = useAccess().can("purchases", "edit"); // page access: the role's bundles
-  // migration 043: the head chef / head barista enter a bill for their own department; it waits for the admin, the accountant
-  // or a supervisor, and nothing changes until it is approved
-  const myDept = !canPost ? (role === "head_chef" ? "kitchen" : role === "head_barista" ? "drink" : null) : null;
-  const requestMode = !!myDept;
+  const acc = useAccess();
+  const canPost = acc.can("purchases", "edit"); // page access: the role's bundles
+  // migration 043: a role with a department's stock and ingredients (edit) enters a bill for that department (Build 10: from the
+  // grid; by default the head chef for the kitchen, the head barista for drinks); it waits for the admin, the accountant or a
+  // supervisor, and nothing changes until it is approved
+  const myDepts = canPost ? [] : acc.requestDepts;
+  const requestMode = myDepts.length > 0;
   const allowed = canPost || requestMode;
   const [mine, setMine] = useState<any[]>([]);
   const loadMine = () => { if (requestMode) apiJson("/purchase-bills/requests?status=all").then(setMine).catch(() => setMine([])); };
@@ -61,7 +63,7 @@ export default function PurchaseBill() {
       try {
         const [s, inv] = await Promise.all([apiJson("/suppliers"), apiJson("/inventory")]);
         setSuppliers(s.filter((x: any) => x.active && x.supplierType === "goods"));
-        setItems(myDept ? inv.filter((i: any) => (myDept === "kitchen") === (i.department === "kitchen")) : inv);
+        setItems(requestMode ? inv.filter((i: any) => myDepts.includes(i.department === "kitchen" ? "kitchen" : "drink")) : inv);
         const pre = new URLSearchParams(search).get("item");
         if (pre) setLines([emptyLine(pre)]);
       } catch (e: any) { toast({ title: "Failed to load", description: e?.error, variant: "destructive" }); }
@@ -147,7 +149,7 @@ Nothing changes (stock, supplier, expenses) until the admin, the accountant or a
         <h1 className="text-2xl md:text-3xl font-serif font-bold">New purchase bill</h1>
         <Button variant="outline" size="sm" onClick={() => setLocation(backTo)}>{requestMode ? "Back to Inventory" : "Back to Suppliers"}</Button>
       </div>
-      {requestMode && <p className="text-sm rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 px-3 py-2">You enter {myDept === "kitchen" ? "kitchen" : "drinks"} bills for approval. Nothing changes (stock, supplier, expenses) until the admin, the accountant or a supervisor approves it.</p>}
+      {requestMode && <p className="text-sm rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 px-3 py-2">You enter {myDepts.map(d => d === "kitchen" ? "kitchen" : "drinks").join(" or ")} bills for approval{myDepts.length > 1 ? " (one department per bill)" : ""}. Nothing changes (stock, supplier, expenses) until the admin, the accountant or a supervisor approves it.</p>}
 
       <Card><CardContent className="p-4 grid grid-cols-1 md:grid-cols-3 gap-3">
         <div className="space-y-1 md:col-span-2"><Label>Supplier *</Label>

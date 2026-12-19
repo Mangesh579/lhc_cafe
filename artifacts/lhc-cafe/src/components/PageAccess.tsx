@@ -21,6 +21,8 @@ type RoleAccess = { role: string; label: string; areas: { area: string; label: s
 type Preview = { title: string; lines: string[]; warnings: string[]; reason: string | null; roleAccess?: RoleAccess; run: (confirm: boolean) => Promise<unknown> };
 const LEVEL: Record<string, string> = { edit: "Edit", view: "View", none: "—" };
 const SELECT = "h-10 w-full rounded-md border border-input bg-background px-2 text-sm";
+// Build 10: old versions keep the area names from before kitchen and drinks stock were split (a restore gives both departments)
+const BEFORE_SPLIT: Record<string, string> = { inventory: "Inventory (view, stock counts, stock requests)", inventory_items: "Ingredients, waste and equipment: add and edit" };
 const levelWord = (x?: { view: boolean; edit: boolean }) => (x?.edit ? "Edit" : x?.view ? "View" : "—");
 
 export function PageAccess() {
@@ -166,6 +168,7 @@ export function PageAccess() {
                 </select></li>)}</ul></div>)}
             {versions && versions.length > 0 && <details className="text-sm"><summary className="cursor-pointer font-medium">Versions ({versions.length})</summary>
               <ul className="mt-1 space-y-1">{versions.map(v => <li key={v.id} className="flex flex-wrap items-center gap-2"><span>Version {v.version} · {new Date(v.savedAt).toLocaleString("en-GB", { timeZone: "Asia/Kathmandu" })} · {v.savedBy} · {Object.keys(v.areas).length} pages</span>
+                {Object.keys(BEFORE_SPLIT).filter(k => v.areas[k]).map(k => <span key={k} className="text-xs text-muted-foreground">{BEFORE_SPLIT[k]}: {LEVEL[v.areas[k]]} (before the stock split)</span>)}
                 {editing.id != null && v.version !== versions[0].version && <button className="underline text-xs" onClick={() => withPreview(`Restore version ${v.version}`, `/auth/bundles/${editing.id}/restore`, "POST", { version: v.version })}>Restore</button>}</li>)}</ul></details>}
           </div>}
           <DialogFooter className="flex-wrap gap-2 sm:justify-between">

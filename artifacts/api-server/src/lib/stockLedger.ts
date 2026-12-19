@@ -7,6 +7,7 @@
 // wherever the chain is intact.
 import { inventoryItemsTable, inventoryLogsTable, stockCountsTable, MOVEMENT_TYPES, type MovementType } from "@workspace/db";
 import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { inScope, type Dept } from "./access";
 
 export const EPS = 0.0005;
 const num = (v: unknown) => (v == null ? 0 : Number(v));
@@ -129,9 +130,11 @@ export async function stockLog(ex: any, f: LogFilter, opts: { limit?: number } =
 }
 
 // ── counts: what the dashboard shows ──
-export async function countStatus(ex: any, now = new Date()) {
-  const items = await ex.select().from(inventoryItemsTable);
-  const counts = await ex.select().from(stockCountsTable).orderBy(desc(stockCountsTable.countedAt), desc(stockCountsTable.id));
+// scope (Build 10): the departments the role sees; null = all
+export async function countStatus(ex: any, now = new Date(), scope: Dept[] | null = null) {
+  const items = (await ex.select().from(inventoryItemsTable)).filter((i: any) => inScope(scope, i.department));
+  const shown = new Set(items.map((i: any) => i.id));
+  const counts = (await ex.select().from(stockCountsTable).orderBy(desc(stockCountsTable.countedAt), desc(stockCountsTable.id))).filter((c: any) => !scope || shown.has(c.inventoryItemId));
   const name = new Map(items.map((i: any) => [i.id, i]));
   const view = (c: any) => ({ ...c, name: (name.get(c.inventoryItemId) as any)?.name, unit: (name.get(c.inventoryItemId) as any)?.unit, counted: num(c.counted), systemStock: num(c.systemStock), difference: num(c.difference),
     value: c.value == null ? null : num(c.value), tolerance: num(c.tolerance) });

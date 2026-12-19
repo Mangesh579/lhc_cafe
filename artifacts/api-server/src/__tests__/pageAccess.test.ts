@@ -129,8 +129,9 @@ describe("a page taken away and given back with bundles", () => {
   });
 });
 
-// Owner, 2026-12-08: adding and editing ingredients, waste and equipment follows the grid (area inventory_items, edit only).
-// The head chef stays on kitchen stock and the head barista on drinks; removing stays the admin's.
+// Owner, 2026-12-08: adding and editing ingredients, waste and equipment follows the grid. Build 10: one area per department
+// (ingredients_kitchen, ingredients_drinks, edit only); by default the head chef has the kitchen's and the head barista the
+// drinks' (the old fixed rule); removing stays the admin's.
 describe("ingredients, waste and equipment follow the grid", () => {
   it("defaults are as before; a role given the area adds and edits in both departments; removing stays the admin's", async () => {
     const { signToken } = await import("../lib/auth");
@@ -146,10 +147,10 @@ describe("ingredients, waste and equipment follow the grid", () => {
     expect((await add("head_chef", "kitchen")).status).toBe(201);
     const hc = await add("head_chef", "drink");
     expect(hc.status).toBe(403);
-    expect(hc.body.error).toMatch(/kitchen stock only/);
+    expect(hc.body.error).toBe("Your role cannot change drinks ingredients, waste or equipment. Ask the admin.");
     expect((await add("head_barista", "kitchen")).status).toBe(403);
     // staff given the area through a bundle
-    const b = await api("admin", "POST", "/auth/bundles", { name: "Ingredients (edit)", areas: { inventory_items: "edit" } });
+    const b = await api("admin", "POST", "/auth/bundles", { name: "Ingredients (edit)", areas: { ingredients_kitchen: "edit", ingredients_drinks: "edit" } });
     expect(b.status, JSON.stringify(b.body)).toBe(200);
     await api("admin", "PUT", "/auth/roles/staff/bundles", { bundleIds: [await bundleId("Staff (standard)"), b.body.id] });
     const k = await add("staff", "kitchen", "Rice"), d = await add("staff", "drink", "Milk");

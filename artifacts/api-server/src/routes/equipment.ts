@@ -1,7 +1,8 @@
 import { Router } from "express";
 import { db, equipmentItemsTable, equipmentLogsTable } from "@workspace/db";
 import { eq, desc, and, sql } from "drizzle-orm";
-import { authenticate, requireAdmin, departmentProblem, type AuthRequest } from "../middlewares/auth";
+import { authenticate, requireAdmin, deptAllowed, scopeOf, type AuthRequest } from "../middlewares/auth";
+import { deptSql } from "../lib/access";
 import type { Response } from "express";
 
 const router = Router();
@@ -12,19 +13,17 @@ function withDeptPrefix(name: string, department: string): string {
   return prefix + stripped;
 }
 
-router.get("/equipment", authenticate, async (req, res): Promise<void> => {
+router.get("/equipment", authenticate, async (req: AuthRequest, res): Promise<void> => {
   const { department } = req.query;
-  const items = department
-    ? await db.select().from(equipmentItemsTable).where(eq(equipmentItemsTable.department, department as string)).orderBy(equipmentItemsTable.name)
-    : await db.select().from(equipmentItemsTable).orderBy(equipmentItemsTable.name);
+  const items = await db.select().from(equipmentItemsTable).where(and(department ? eq(equipmentItemsTable.department, department as string) : undefined, deptSql(equipmentItemsTable.department, await scopeOf(req))))
+    .orderBy(equipmentItemsTable.name);
   res.json(items);
 });
 
 router.post("/equipment", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const { name, description, purchaseDate, quantity, unitPrice, condition, notes, department } = req.body;
   if (!name || !department) { res.status(400).json({ error: "Name and department required" }); return; }
-  const deptErr = departmentProblem(req.user?.role, department);
-  if (deptErr) { res.status(403).json({ error: deptErr }); return; }
+  if (!(await deptAllowed(req, res, "ingredients", department))) return;
 
   const qty = quantity != null ? parseInt(quantity, 10) : 1;
   const unitP = unitPrice != null ? parseFloat(unitPrice) : null;
@@ -54,8 +53,7 @@ router.patch("/equipment/:id", authenticate, async (req: AuthRequest, res: Respo
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const [existing] = await db.select().from(equipmentItemsTable).where(eq(equipmentItemsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Equipment not found" }); return; }
-  const deptErr = departmentProblem(req.user?.role, existing.department);
-  if (deptErr) { res.status(403).json({ error: deptErr }); return; }
+  if (!(await deptAllowed(req, res, "ingredients", existing.department))) return;
 
   const { name, description, purchaseDate, quantity, unitPrice, condition, notes } = req.body;
   const updateData: Record<string, unknown> = {};
@@ -101,8 +99,6 @@ router.delete("/equipment/:id", authenticate, requireAdmin, async (req: AuthRequ
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const [item] = await db.select().from(equipmentItemsTable).where(eq(equipmentItemsTable.id, id));
   if (!item) { res.status(404).json({ error: "Equipment not found" }); return; }
-  const deptErr = departmentProblem(req.user?.role, item.department);
-  if (deptErr) { res.status(403).json({ error: deptErr }); return; }
   await db.insert(equipmentLogsTable).values({
     equipmentItemId: id, action: "removed",
     notes: `${item.name} removed from inventory`,
@@ -113,11 +109,13 @@ router.delete("/equipment/:id", authenticate, requireAdmin, async (req: AuthRequ
   res.sendStatus(204);
 });
 
-router.get("/equipment/logs", authenticate, async (req, res): Promise<void> => {
+router.get("/equipment/logs", authenticate, async (req: AuthRequest, res): Promise<void> => {
   const { equipmentItemId, department } = req.query;
   const conditions = [];
   if (equipmentItemId) conditions.push(eq(equipmentLogsTable.equipmentItemId, parseInt(equipmentItemId as string, 10)));
   if (department) conditions.push(sql`COALESCE(${equipmentLogsTable.department}, ${equipmentItemsTable.department}) = ${department as string}`);
+  const scoped = deptSql(sql`COALESCE(${equipmentLogsTable.department}, ${equipmentItemsTable.department})`, await scopeOf(req));
+  if (scoped) conditions.push(scoped);
 
   const logs = await db
     .select({
@@ -145,8 +143,7 @@ router.post("/equipment/:id/log", authenticate, async (req: AuthRequest, res: Re
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const [existing] = await db.select().from(equipmentItemsTable).where(eq(equipmentItemsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Equipment not found" }); return; }
-  const deptErr = departmentProblem(req.user?.role, existing.department);
-  if (deptErr) { res.status(403).json({ error: deptErr }); return; }
+  if (!(await deptAllowed(req, res, "ingredients", existing.department))) return;
   const { action, notes, cost } = req.body;
   if (!action) { res.status(400).json({ error: "action required" }); return; }
   const [log] = await db.insert(equipmentLogsTable).values({

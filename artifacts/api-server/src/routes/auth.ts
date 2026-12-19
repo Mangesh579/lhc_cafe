@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { isDemo } from "../lib/demo";
 import { db, usersTable, irdLoginsTable, accessBundlesTable, accessBundleAreasTable, accessBundleVersionsTable, roleBundlesTable } from "@workspace/db";
-import { AREAS, AREA, GRID_ROLES, FIXED_RULES, BUNDLES_PER_ROLE, CONFINED, ROLE_NAME, accessOf, clearAccessCache, loadState, effectiveFrom, builtinAreas, levelsHash, sodWarnings, recommendationsFor, type Levels } from "../lib/access";
+import { AREAS, AREA, GRID_ROLES, FIXED_RULES, BUNDLES_PER_ROLE, CONFINED, ROLE_NAME, accessOf, clearAccessCache, loadState, effectiveFrom, builtinAreas, levelsHash, splitLevels, sodWarnings, recommendationsFor, type Levels } from "../lib/access";
 import { eq, and, ne, sql, desc } from "drizzle-orm";
 import { audit } from "../lib/audit";
 import { hashPassword, comparePassword, signToken } from "../lib/auth";
@@ -88,7 +88,7 @@ function readLevels(raw: unknown): Levels {
 const NEW_ID = -1;
 function impact(state: Awaited<ReturnType<typeof loadState>>, change: { bundleId?: number; areas?: Levels; role?: string; bundleIds?: number[]; newBundle?: Levels }) {
   const after = { ...state, bundles: new Map(state.bundles) };
-  if (change.bundleId != null && change.areas) after.bundles.set(change.bundleId, { ...state.bundles.get(change.bundleId)!, areas: change.areas });
+  if (change.bundleId != null && change.areas) after.bundles.set(change.bundleId, { ...state.bundles.get(change.bundleId)!, areas: change.areas, raw: undefined });
   let ids = change.bundleIds;
   if (change.newBundle && change.role) {
     after.bundles.set(NEW_ID, { id: NEW_ID, builtinKey: null, name: "new", areas: change.newBundle } as any);
@@ -229,13 +229,14 @@ router.post("/auth/bundles/:id/restore", authenticate, requireAdmin, async (req:
     const [v] = await db.select().from(accessBundleVersionsTable).where(and(eq(accessBundleVersionsTable.bundleId, id), eq(accessBundleVersionsTable.version, Number(req.body?.version))));
     if (!v) throw new AccessError("That version was not found.", 404);
     const state = await loadState();
-    const effect = impact(state, { bundleId: id, areas: v.areas as Levels });
+    const areas = splitLevels(v.areas as Levels); // Build 10: a version from before the stock split gives its old level on both departments
+    const effect = impact(state, { bundleId: id, areas });
     if (req.body?.preview === true) return effect;
     if (effect.warnings.length && req.body?.confirmWarnings !== true) throw new AccessError("Separation of duties: confirm to go ahead.", 409, { warnings: effect.warnings, lines: effect.lines });
     await db.transaction(async (tx) => {
       const [m] = await tx.select().from(accessBundlesTable).where(eq(accessBundlesTable.id, id)).for("update");
       await tx.update(accessBundlesTable).set({ version: m.version + 1, updatedBy: req.user!.username, updatedAt: new Date() }).where(eq(accessBundlesTable.id, id));
-      await writeAreas(tx, id, v.areas as Levels);
+      await writeAreas(tx, id, areas);
       await saveVersion(tx, id, req.user!.username);
     });
     clearAccessCache();

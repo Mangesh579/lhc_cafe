@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
+import { useAccess } from "@/lib/access";
 import { useAuth } from "@/contexts/auth";
 import { Link } from "wouter";
 
@@ -35,6 +36,11 @@ const fmt = (n: number | null | undefined, unit = "") => n == null ? "—" : `${
 const rs = (n: number | null | undefined) => n == null ? "" : `Rs ${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const signed = (n: number) => `${n > 0 ? "+" : ""}${fmt(n)}`;
 
+// Build 10: the department filter offers only the department(s) the role sees (the API returns only those rows)
+function DeptOptions() {
+  const { sees } = useAccess();
+  return <><option value="">All</option>{sees("kitchen") && <option value="kitchen">Kitchen</option>}{sees("drink") && <option value="drink">Drink</option>}</>;
+}
 function useItems() {
   const [items, setItems] = useState<any[]>([]);
   useEffect(() => { call("/inventory").then(x => setItems(Array.isArray(x) ? x : [])).catch(() => setItems([])); }, []);
@@ -76,7 +82,7 @@ export function StockByDate() {
         <div className="space-y-1"><Label htmlFor="sd-item">Ingredient</Label><select id="sd-item" className={`${SELECT} w-full`} value={f.itemId} onChange={e => setF({ ...f, itemId: e.target.value })}>
           <option value="">All ingredients</option>{items.filter(i => !f.department || i.department === f.department).map(i => <option key={i.id} value={i.id}>{i.name}</option>)}</select></div>
         <div className="grid grid-cols-2 gap-2">
-          <div className="space-y-1"><Label htmlFor="sd-dept">Department</Label><select id="sd-dept" className={`${SELECT} w-full`} value={f.department} onChange={e => { const dep = e.target.value; setF({ ...f, department: dep, category: "", itemId: !dep || items.find(i => String(i.id) === String(f.itemId))?.department === dep ? f.itemId : "" }); }}><option value="">All</option><option value="kitchen">Kitchen</option><option value="drink">Drink</option></select></div>
+          <div className="space-y-1"><Label htmlFor="sd-dept">Department</Label><select id="sd-dept" className={`${SELECT} w-full`} value={f.department} onChange={e => { const dep = e.target.value; setF({ ...f, department: dep, category: "", itemId: !dep || items.find(i => String(i.id) === String(f.itemId))?.department === dep ? f.itemId : "" }); }}><DeptOptions /></select></div>
           <div className="space-y-1"><Label htmlFor="sd-cat">Category</Label><select id="sd-cat" className={`${SELECT} w-full`} value={f.category} onChange={e => setF({ ...f, category: e.target.value })}><option value="">All</option>{cats.map(c => <option key={c} value={c}>{c}</option>)}</select></div>
         </div>
         <div className="space-y-1"><Label htmlFor="sd-user">Staff member</Label><Input id="sd-user" value={f.user} onChange={e => setF({ ...f, user: e.target.value })} placeholder="username" /></div>
@@ -131,7 +137,7 @@ export function StockSummary() {
       <div className="flex flex-wrap gap-2 items-end text-sm">
         <div className="space-y-1"><Label htmlFor="ss-from">From</Label><Input id="ss-from" type="date" value={from} onChange={e => setFrom(e.target.value)} /></div>
         <div className="space-y-1"><Label htmlFor="ss-to">To</Label><Input id="ss-to" type="date" value={to} onChange={e => setTo(e.target.value)} /></div>
-        <div className="space-y-1"><Label htmlFor="ss-dept">Department</Label><select id="ss-dept" className={SELECT} value={dept} onChange={e => setDept(e.target.value)}><option value="">All</option><option value="kitchen">Kitchen</option><option value="drink">Drink</option></select></div>
+        <div className="space-y-1"><Label htmlFor="ss-dept">Department</Label><select id="ss-dept" className={SELECT} value={dept} onChange={e => setDept(e.target.value)}><DeptOptions /></select></div>
         <Button onClick={load}>Show</Button>
       </div>
       <p className="text-xs text-muted-foreground">Opening + purchases − sales − waste ± adjustments and counts = closing. "Unexplained" is what the Stock Log rows do not account for: 0 wherever the chain is whole.</p>
@@ -152,8 +158,9 @@ export function StockCounts() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
   const items = useItems();
-  // Kitchen / Drink and coffee, as on the Ingredients tab (the head barista starts on drinks)
-  const [dept, setDept] = useState<"kitchen" | "drink">((user?.role as string | undefined) === "head_barista" ? "drink" : "kitchen");
+  // Kitchen / Drink and coffee, as on the Ingredients tab (Build 10: the department(s) the role sees, starting on its own)
+  const { sees, homeDept } = useAccess();
+  const [dept, setDept] = useState<"kitchen" | "drink">(homeDept);
   const shown = items.filter(i => (dept === "kitchen") === (i.department === "kitchen"));
   const [status, setStatus] = useState<any>(null);
   const [counting, setCounting] = useState<any>(null);
@@ -192,7 +199,7 @@ export function StockCounts() {
       {status && status.weeklyDue.length > 0 && <p className="text-sm">Due this week: {status.weeklyDue.map((x: any) => x.name).join(", ")}</p>}
       {status && status.repeatedShortage.length > 0 && <p className="text-sm text-amber-800">Short in three counts running: {status.repeatedShortage.map((x: any) => `${x.name} (${x.last3.map((v: number) => signed(v)).join(", ")})`).join("; ")}</p>}
       <div className="inline-flex rounded-md border p-0.5 bg-muted/30" role="tablist" aria-label="Department">
-        {([["kitchen", "Kitchen"], ["drink", "Drink / Coffee"]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={dept === k} onClick={() => setDept(k)}
+        {([["kitchen", "Kitchen"], ["drink", "Drink / Coffee"]] as const).filter(([k]) => sees(k)).map(([k, l]) => <button key={k} role="tab" aria-selected={dept === k} onClick={() => setDept(k)}
           className={`px-3 py-1.5 text-sm rounded transition-colors ${dept === k ? "bg-background shadow-sm font-medium" : "text-muted-foreground"}`}>{l} ({items.filter(i => (k === "kitchen") === (i.department === "kitchen")).length})</button>)}
       </div>
       <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm">
