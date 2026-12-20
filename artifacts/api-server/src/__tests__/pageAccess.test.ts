@@ -96,7 +96,7 @@ describe("a page taken away and given back with bundles", () => {
     const r = await api("supervisor", "GET", "/receivables/customers");
     expect(r.status).toBe(403);
     expect(r.body.error).toMatch(/supervisor.*Receivables and receipts.*Ask the admin/);
-    expect((await api("supervisor", "GET", "/auth/me")).body.access.receivables).toEqual({ view: false, edit: false });
+    expect((await api("supervisor", "GET", "/auth/me")).body.access.receivables).toEqual({ view: false, edit: false, acts: [] });
     expect((await api("accountant", "GET", "/receivables/customers")).status).toBe(200);
   });
   it("editing a bundle changes every role that uses it, and is versioned; restore brings an old version back as a new one", async () => {

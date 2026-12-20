@@ -11,10 +11,26 @@
 // The admin always passes. A route missing from the map is refused for everyone but the admin (and a test fails).
 import DEPS from "./access-deps.json";
 import { sql, type SQL } from "drizzle-orm";
-import { db, roleAreaAccessTable, accessBundlesTable, accessBundleAreasTable, accessBundleVersionsTable, roleBundlesTable } from "@workspace/db";
+import { db, roleAreaAccessTable, accessBundlesTable, accessBundleAreasTable, accessBundleActionsTable, accessBundleVersionsTable, roleBundlesTable } from "@workspace/db";
 
 export type Level = "view" | "edit";
-export type AreaDef = { key: string; label: string; group: string; levels: Level[]; view: string[]; edit: string[]; hint?: string };
+// Build 11 (owner, 2026-12-20): actions per page. Edit = Add + Change (the everyday work). Every other action is separate and
+// never comes with Edit. `same`: actions Edit included before Build 11 (deleting, printing): their default roles are the
+// area's edit roles, and migration 062 gives them to every bundle that had Edit, so nothing changes. `acts`: actions that
+// only some roles had (default roles listed; [] = only the admin until the owner ticks it in a bundle).
+export type AreaDef = { key: string; label: string; group: string; levels: Level[]; view: string[]; edit: string[]; hint?: string; same?: string[]; acts?: Record<string, string[]>; since?: Record<string, string> };
+export const ACTIONS: Record<string, { label: string; description: string }> = {
+  view: { label: "View", description: "Open and read the page." },
+  add: { label: "Add", description: "Add new records on this page." },
+  change: { label: "Change", description: "Change records and do the page's everyday work." },
+  delete: { label: "Delete", description: "Remove records for good." },
+  approve: { label: "Approve", description: "Approve or reject what others send for approval." },
+  export: { label: "Export", description: "Download the page's lists." },
+  print: { label: "Print", description: "Print the page's documents (reprints stay the admin's)." },
+  see_costs: { label: "See costs", description: "See cost prices and profit." },
+  override: { label: "Override", description: "Go past the page's usual checks, with a reason." },
+};
+export const ACTION_ORDER = Object.keys(ACTIONS);
 
 // roles other than the admin; the admin always has everything
 export const GRID_ROLES = ["accountant", "supervisor", "staff", "head_chef", "head_barista", "reception", "housekeeping"] as const;
@@ -30,14 +46,14 @@ export const AREAS: AreaDef[] = [
   { key: "hotel_rooms", label: "Hotel: rooms and stay history (read)", group: "Hotel", levels: ["view"], view: [AC, S, ST, HC, HB, R], edit: [] },
   { key: "hotel_desk", label: "Hotel: bookings, check-in and check-out", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [S, R] },
   { key: "housekeeping", label: "Hotel: housekeeping", group: "Hotel", levels: ["view"], view: [AC, S, R, HK], edit: [], hint: "Who may press Start, Done and Ready stays fixed (reception, supervisor, admin, housekeeping)." },
-  { key: "hotel_money", label: "Hotel: folio, payments and invoices", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC, S, R] },
-  { key: "hotel_platform", label: "Hotel: platform receivables, settlements and commissions", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC], hint: "Voids stay with the admin and the accountant." },
-  { key: "hotel_books", label: "Hotel: Accounts (Sulimha's books)", group: "Hotel", levels: ["view", "edit"], view: [AC], edit: [AC], hint: "Sulimha Durbar's own books, separate from LHC's. Voids, the chart approval and chart decisions stay fixed rules." },
+  { key: "hotel_money", label: "Hotel: folio, payments and invoices", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC, S, R], same: ["print"] },
+  { key: "hotel_platform", label: "Hotel: platform receivables, settlements and commissions", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC], hint: "Voids stay with the admin and the accountant.", same: ["print"] },
+  { key: "hotel_books", label: "Hotel: Accounts (Sulimha's books)", group: "Hotel", levels: ["view", "edit"], view: [AC], edit: [AC], hint: "Sulimha Durbar's own books, separate from LHC's. Voids, the chart approval and chart decisions stay fixed rules.", same: ["delete"] },
   { key: "hotel_refunds", label: "Hotel: refunds and kept deposits", group: "Hotel", levels: ["edit"], view: [], edit: [S] },
-  { key: "hotel_setup", label: "Hotel: settings, rates, channels, charges, blocks", group: "Hotel", levels: ["edit"], view: [], edit: [], hint: "Sulimha's VAT switch stays the admin's." },
+  { key: "hotel_setup", label: "Hotel: settings, rates, channels, charges, blocks", group: "Hotel", levels: ["edit"], view: [], edit: [], hint: "Sulimha's VAT switch stays the admin's.", same: ["delete"] },
   { key: "usd_rate", label: "Hotel: USD rate", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC] },
   { key: "sulimha_registers", label: "Hotel: Sulimha registers", group: "Hotel", levels: ["view"], view: [AC], edit: [] },
-  { key: "menu", label: "Menu (items, recipes, categories)", group: "Stock & menu", levels: ["view", "edit"], view: [S], edit: [S] },
+  { key: "menu", label: "Menu (items, recipes, categories)", group: "Stock & menu", levels: ["view", "edit"], view: [S], edit: [S], same: ["delete"] },
   // Build 10 (phase 1 of finer access): kitchen and drinks stock are separate areas, so any role can be given either side.
   // The defaults are the old ones: every café role views, counts and requests both; the supervisor adds and edits both, the
   // head chef the kitchen's and the head barista the drinks' (the old fixed department rule, now in the grid).
@@ -45,23 +61,23 @@ export const AREAS: AreaDef[] = [
   { key: "stock_drinks", label: "Drinks stock: view, stock counts, stock requests", group: "Stock & menu", levels: ["view", "edit"], view: CAFE, edit: CAFE, hint: "Edit here is for counts and stock requests. Adding and editing drinks ingredients is its own line below." },
   { key: "ingredients_kitchen", label: "Kitchen ingredients, waste and equipment: add and edit", group: "Stock & menu", levels: ["edit"], view: [], edit: [S, HC], hint: "Removing stays the admin's. Give it with Kitchen stock, so the list shows." },
   { key: "ingredients_drinks", label: "Drinks ingredients, waste and equipment: add and edit", group: "Stock & menu", levels: ["edit"], view: [], edit: [S, HB], hint: "Removing stays the admin's. Give it with Drinks stock, so the list shows." },
-  { key: "tables", label: "Tables", group: "Stock & menu", levels: ["view", "edit"], view: [S], edit: [S] },
-  { key: "suppliers", label: "Suppliers and ingredient links", group: "Stock & menu", levels: ["view", "edit"], view: [AC, S, HC, HB], edit: [AC] },
+  { key: "tables", label: "Tables", group: "Stock & menu", levels: ["view", "edit"], view: [S], edit: [S], same: ["delete"] },
+  { key: "suppliers", label: "Suppliers and ingredient links", group: "Stock & menu", levels: ["view", "edit"], view: [AC, S, HC, HB], edit: [AC], same: ["delete"] },
   { key: "purchases", label: "Purchase bills, supplier payments, debit notes", group: "Stock & menu", levels: ["view", "edit"], view: [AC], edit: [AC] },
   { key: "loyalty", label: "Loyalty customers", group: "People & school", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB] },
   { key: "events", label: "Events rewards (social posts)", group: "People & school", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB], hint: "Verify a guest's post and give the reward on a bill. Editing the rewards and rules and voiding a claim stay the admin's." },
-  { key: "customer_records", label: "Archive, promote or delete customers", group: "People & school", levels: ["edit"], view: [], edit: [S] },
+  { key: "customer_records", label: "Archive, promote or delete customers", group: "People & school", levels: ["edit"], view: [], edit: [S], same: ["delete"] },
   { key: "school", label: "School: students and enrolments", group: "People & school", levels: ["view", "edit"], view: [AC, S, HB], edit: [S, HB] },
   { key: "school_setup", label: "School: courses and batches", group: "People & school", levels: ["edit"], view: [], edit: [HB] },
   { key: "school_reports", label: "School: fee reports", group: "People & school", levels: ["view"], view: [AC, HB], edit: [] },
-  { key: "staff", label: "Staff: attendance and comments", group: "People & school", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB] },
+  { key: "staff", label: "Staff: attendance and comments", group: "People & school", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB], same: ["delete"] },
   { key: "shifts", label: "Staff: members list", group: "People & school", levels: ["view"], view: [S], edit: [] },
-  { key: "expenses", label: "Expenses", group: "Money", levels: ["view", "edit"], view: [AC], edit: [AC] },
+  { key: "expenses", label: "Expenses", group: "Money", levels: ["view", "edit"], view: [AC], edit: [AC], same: ["delete"] },
   { key: "ledgers", label: "Ledgers", group: "Money", levels: ["view"], view: [AC, S], edit: [] },
   { key: "receivables", label: "Receivables and receipts", group: "Money", levels: ["view", "edit"], view: [AC, S, HB], edit: [AC, S, HB] },
   { key: "credit_control", label: "Receivables: PAN, terms and settings", group: "Money", levels: ["edit"], view: [], edit: [AC] },
   { key: "settlements", label: "Settlements", group: "Money", levels: ["view", "edit"], view: [AC, S], edit: [AC] },
-  { key: "accounts", label: "Accounting: accounts, journals, posting", group: "Money", levels: ["view", "edit"], view: [AC], edit: [AC] },
+  { key: "accounts", label: "Accounting: accounts, journals, posting", group: "Money", levels: ["view", "edit"], view: [AC], edit: [AC], same: ["delete"] },
   { key: "reports", label: "Reports", group: "Money", levels: ["view"], view: [AC], edit: [] },
   { key: "taxes", label: "VAT and TDS payments", group: "Money", levels: ["view", "edit"], view: [AC], edit: [AC] },
 ];
@@ -82,9 +98,24 @@ export const FIXED_RULES = [
   "Reception and housekeeping see only their hotel screens",
 ];
 
-type Spec = { areas: string[]; level: Level } | "fixed" | "signedIn";
-const v = (...areas: string[]): Spec => ({ areas, level: "view" });
-const e = (...areas: string[]): Spec => ({ areas, level: "edit" });
+// Build 11, design point 4 (docs/access-roadmap.md 2.4): always the admin's, never an action, never in a bundle. The screen
+// shows this list with the reasons. The tax-compliance locks follow IRD's rules; the others protect access itself.
+export const LOCKED: { what: string; why: string }[] = [
+  { what: "Users, bundles and roles, and the rule that one admin always remains", why: "Whoever changes access could give themselves everything." },
+  { what: "The IRD officer's login and what it opens", why: "The tax office's read-only access is set by the app, not by a bundle." },
+  { what: "Both VAT switches, the VAT number and date, the abbreviated-invoice limit, the ledger start date", why: "Tax settings: a wrong change affects every bill from then on." },
+  { what: "Credit notes, voids and reversals, cancelling or moving an invoice, cancelling a paid bill", why: "Tax rule: a paid bill is never changed; only the admin corrects one, with a reason." },
+  { what: "Reprints and the print log", why: "Tax rule: every copy of a bill is numbered and recorded." },
+  { what: "Month close and reopen, reopening a posted day or a drawer day, confirming and reopening opening balances", why: "Closed books stay closed unless the admin reopens them, with a reason." },
+  { what: "Backups and the data export", why: "They hold all of the café's data." },
+];
+
+// Build 11: each area route names its action (any listed area with that action opens it)
+export type Spec = { areas: string[]; action: string } | "fixed" | "signedIn";
+const act = (action: string) => (...areas: string[]): Spec => ({ areas, action });
+const v = act("view"), a = act("add"), c = act("change"), d = act("delete"), p = act("print");
+// the level a route needs in the old two-level terms (access-deps.json, the suggestions): view, or edit for any other action
+export const specLevel = (s: { action: string }): Level => (s.action === "view" ? "view" : "edit");
 // Build 10: a stock route opens with either department's area; the handler then keeps the role to its department(s)
 const STOCK_VIEW = ["stock_kitchen", "stock_drinks"], ING = ["ingredients_kitchen", "ingredients_drinks"];
 
@@ -108,124 +139,124 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /data-export/sets": "fixed", "GET /data-export/:set": "fixed",
   "GET /dashboard/stats": v("dashboard"), "GET /dashboard/activity": v("dashboard"), "GET /dashboard/sales-by-day": v("dashboard"), "GET /dashboard/top-items": v("dashboard"),
   "GET /orders": v("pos", "order_log"), "GET /orders/:id": v("pos", "order_log"), "GET /orders/:id/corrections": v("pos", "order_log"), "GET /orders/:id/vat-preview": v("pos", "order_log", "school"), "GET /orders-signal": v("pos", "order_log"),
-  "POST /orders": e("pos"), "PATCH /orders/:id/customer": e("pos"), "PATCH /orders/:id/discount": e("pos"), "PATCH /orders/:id/notes": e("pos"), "PATCH /orders/:id/payment": e("pos"),
-  "PATCH /orders/:id/status": e("pos"), "PATCH /orders/:id/table": e("pos"),
+  "POST /orders": a("pos"), "PATCH /orders/:id/customer": c("pos"), "PATCH /orders/:id/discount": c("pos"), "PATCH /orders/:id/notes": c("pos"), "PATCH /orders/:id/payment": c("pos"),
+  "PATCH /orders/:id/status": c("pos"), "PATCH /orders/:id/table": c("pos"),
   "PATCH /orders/:id/cancel": "fixed", "POST /orders/:id/corrections": "fixed", "POST /orders/:id/kots/:kot/cancel": "fixed", "POST /orders/:id/print-log": "fixed", "POST /orders/:id/items/:itemId/remove": "fixed",
   "GET /order-corrections": "fixed", "GET /bill-print-logs": "fixed",
-  "GET /table-requests": v("pos", "order_log"), "PATCH /table-requests/:id/resolve": e("pos"),
-  "GET /tables": v("pos", "tables", "order_log"), "PATCH /tables/:id/occupy": e("pos"), "POST /tables": e("tables"), "DELETE /tables/:id": e("tables"), "PATCH /tables/:id/rename": e("tables"),
-  "GET /cash/day": v("cash_drawer"), "GET /cash/history": v("cash_drawer"), "POST /cash/open": e("cash_drawer"), "POST /cash/close": e("cash_drawer"), "POST /cash/movements": e("cash_drawer"), "POST /cash/payout": e("cash_drawer"),
+  "GET /table-requests": v("pos", "order_log"), "PATCH /table-requests/:id/resolve": c("pos"),
+  "GET /tables": v("pos", "tables", "order_log"), "PATCH /tables/:id/occupy": c("pos"), "POST /tables": a("tables"), "DELETE /tables/:id": d("tables"), "PATCH /tables/:id/rename": c("tables"),
+  "GET /cash/day": v("cash_drawer"), "GET /cash/history": v("cash_drawer"), "POST /cash/open": a("cash_drawer"), "POST /cash/close": c("cash_drawer"), "POST /cash/movements": a("cash_drawer"), "POST /cash/payout": a("cash_drawer"),
   "POST /cash/movements/:id/void": "fixed", "POST /cash/reopen": "fixed", "POST /cash/opening": "fixed",
   // hotel
   "GET /stays": v("hotel_rooms", "pos"), "GET /stays/:id": v("hotel_rooms", "pos"), "GET /stays/rooms": v("hotel_rooms", "pos"),
   "GET /stays/:id/history": v("hotel_desk"), "GET /stays/guests": v("hotel_desk"),
-  "POST /stays": e("hotel_desk"), "PATCH /stays/:id": e("hotel_desk"), "POST /stays/:id/close": e("hotel_desk"), "POST /stays/:id/cancel": e("hotel_desk"), "POST /stays/guests/:customerId/promote": e("hotel_desk"),
-  "POST /stays/:id/bill": v("hotel_desk", "receivables"), "PATCH /stays-settings": e("hotel_setup"),
+  "POST /stays": a("hotel_desk"), "PATCH /stays/:id": c("hotel_desk"), "POST /stays/:id/close": c("hotel_desk"), "POST /stays/:id/cancel": c("hotel_desk"), "POST /stays/guests/:customerId/promote": c("hotel_desk"),
+  "POST /stays/:id/bill": v("hotel_desk", "receivables"), "PATCH /stays-settings": c("hotel_setup"),
   "GET /hotel/setup": v("hotel_desk", "housekeeping", "hotel_money"), "GET /hotel/today": v("hotel_desk"), "GET /hotel/calendar": v("hotel_desk"), "GET /hotel/availability": v("hotel_desk"),
   "GET /hotel/reservations": v("hotel_desk"), "GET /hotel/reservations/:id": v("hotel_desk"),
-  "POST /hotel/reservations": e("hotel_desk"), "PATCH /hotel/reservations/:id": e("hotel_desk"), "POST /hotel/reservations/:id/dates": e("hotel_desk"), "POST /hotel/reservations/:id/move": e("hotel_desk"),
-  "POST /hotel/reservations/:id/check-in": e("hotel_desk"), "POST /hotel/reservations/:id/cancel": e("hotel_desk"), "POST /hotel/reservations/:id/no-show": e("hotel_desk"), "POST /hotel/reservations/:id/reinstate": e("hotel_desk"), "POST /hotel/reservations/:id/rate": e("hotel_desk"),
+  "POST /hotel/reservations": a("hotel_desk"), "PATCH /hotel/reservations/:id": c("hotel_desk"), "POST /hotel/reservations/:id/dates": c("hotel_desk"), "POST /hotel/reservations/:id/move": c("hotel_desk"),
+  "POST /hotel/reservations/:id/check-in": c("hotel_desk"), "POST /hotel/reservations/:id/cancel": c("hotel_desk"), "POST /hotel/reservations/:id/no-show": c("hotel_desk"), "POST /hotel/reservations/:id/reinstate": c("hotel_desk"), "POST /hotel/reservations/:id/rate": c("hotel_desk"),
   "GET /hotel/housekeeping": v("housekeeping"), "POST /hotel/rooms/:tableId/status": "fixed",
-  "POST /hotel/blocks": e("hotel_setup"), "POST /hotel/blocks/:id/release": e("hotel_setup"), "POST /hotel/room-types": e("hotel_setup"), "PATCH /hotel/room-types/:id": e("hotel_setup"),
-  "PATCH /hotel/rooms/:tableId": e("hotel_setup"), "POST /hotel/seasons": e("hotel_setup"), "PATCH /hotel/seasons/:id": e("hotel_setup"), "POST /hotel/rates": e("hotel_setup"), "DELETE /hotel/rates/:id": e("hotel_setup"),
-  "POST /hotel/channels": e("hotel_setup"), "PATCH /hotel/channels/:id": e("hotel_setup"), "POST /hotel/channel-room-map": e("hotel_setup"), "DELETE /hotel/channel-room-map/:id": e("hotel_setup"),
-  "PATCH /hotel/settings": e("hotel_setup"), "POST /hotel/charge-items": e("hotel_setup"), "PATCH /hotel/charge-items/:id": e("hotel_setup"),
-  "GET /hotel/fx": v("usd_rate"), "POST /hotel/fx": e("usd_rate"), "POST /hotel/fx/fetch": e("usd_rate"),
+  "POST /hotel/blocks": a("hotel_setup"), "POST /hotel/blocks/:id/release": c("hotel_setup"), "POST /hotel/room-types": a("hotel_setup"), "PATCH /hotel/room-types/:id": c("hotel_setup"),
+  "PATCH /hotel/rooms/:tableId": c("hotel_setup"), "POST /hotel/seasons": a("hotel_setup"), "PATCH /hotel/seasons/:id": c("hotel_setup"), "POST /hotel/rates": a("hotel_setup"), "DELETE /hotel/rates/:id": d("hotel_setup"),
+  "POST /hotel/channels": a("hotel_setup"), "PATCH /hotel/channels/:id": c("hotel_setup"), "POST /hotel/channel-room-map": a("hotel_setup"), "DELETE /hotel/channel-room-map/:id": d("hotel_setup"),
+  "PATCH /hotel/settings": c("hotel_setup"), "POST /hotel/charge-items": a("hotel_setup"), "PATCH /hotel/charge-items/:id": c("hotel_setup"),
+  "GET /hotel/fx": v("usd_rate"), "POST /hotel/fx": a("usd_rate"), "POST /hotel/fx/fetch": c("usd_rate"),
   "GET /hotel/reservations/:id/folio": v("hotel_money"), "GET /hotel/invoices/:id": v("hotel_money"), "GET /hotel/charge-items": v("hotel_money"),
-  "POST /hotel/reservations/:id/folio-lines": e("hotel_money"), "POST /hotel/reservations/:id/payments": e("hotel_money"), "POST /hotel/reservations/:id/invoice": e("hotel_money"),
-  "POST /hotel/invoices/:id/print": e("hotel_money"), "POST /hotel/credit-notes/:id/print": e("hotel_money"), "POST /hotel/payments/:id/print": e("hotel_money"), "POST /hotel/reservations/:id/statement": e("hotel_money"),
-  "POST /hotel/reservations/:id/refund": e("hotel_refunds"), "POST /hotel/reservations/:id/forfeit": e("hotel_refunds"),
+  "POST /hotel/reservations/:id/folio-lines": a("hotel_money"), "POST /hotel/reservations/:id/payments": a("hotel_money"), "POST /hotel/reservations/:id/invoice": a("hotel_money"),
+  "POST /hotel/invoices/:id/print": p("hotel_money"), "POST /hotel/credit-notes/:id/print": p("hotel_money"), "POST /hotel/payments/:id/print": p("hotel_money"), "POST /hotel/reservations/:id/statement": p("hotel_money"),
+  "POST /hotel/reservations/:id/refund": c("hotel_refunds"), "POST /hotel/reservations/:id/forfeit": c("hotel_refunds"),
   // H4 calendar sync (owner, 2026-12-03): the admin's links and feeds; reception's imported bookings, conflicts and holds
-  "GET /hotel/ical": v("hotel_desk", "hotel_setup"), "GET /hotel/ical/feeds/:id/events": v("hotel_desk", "hotel_setup"), "PATCH /hotel/ical/settings": e("hotel_setup"),
-  "POST /hotel/ical/exports": e("hotel_setup"), "POST /hotel/ical/exports/:id/rotate": e("hotel_setup"), "POST /hotel/ical/exports/:id/revoke": e("hotel_setup"),
-  "POST /hotel/ical/feeds": e("hotel_setup"), "PATCH /hotel/ical/feeds/:id": e("hotel_setup"), "POST /hotel/ical/feeds/:id/fetch": e("hotel_setup"),
-  "POST /hotel/ical/conflicts/:id/resolve": e("hotel_desk"), "POST /hotel/ical/events/:id/ignore": e("hotel_desk"), "POST /hotel/ical/events/:id/booking": e("hotel_desk"),
-  "POST /hotel/reservations/:id/complete": e("hotel_desk"), "POST /hotel/reservations/:id/platform-alert": e("hotel_desk"), "POST /hotel/reservations/:id/manual-close": e("hotel_desk"),
+  "GET /hotel/ical": v("hotel_desk", "hotel_setup"), "GET /hotel/ical/feeds/:id/events": v("hotel_desk", "hotel_setup"), "PATCH /hotel/ical/settings": c("hotel_setup"),
+  "POST /hotel/ical/exports": a("hotel_setup"), "POST /hotel/ical/exports/:id/rotate": c("hotel_setup"), "POST /hotel/ical/exports/:id/revoke": c("hotel_setup"),
+  "POST /hotel/ical/feeds": a("hotel_setup"), "PATCH /hotel/ical/feeds/:id": c("hotel_setup"), "POST /hotel/ical/feeds/:id/fetch": c("hotel_setup"),
+  "POST /hotel/ical/conflicts/:id/resolve": c("hotel_desk"), "POST /hotel/ical/events/:id/ignore": c("hotel_desk"), "POST /hotel/ical/events/:id/booking": c("hotel_desk"),
+  "POST /hotel/reservations/:id/complete": c("hotel_desk"), "POST /hotel/reservations/:id/platform-alert": c("hotel_desk"), "POST /hotel/reservations/:id/manual-close": c("hotel_desk"),
   // migration 039: room service and amenities (a charge item's folio line also needs hotel_money edit, checked in the route)
-  "GET /hotel/reservations/:id/requests": v("hotel_desk"), "POST /hotel/reservations/:id/requests": e("hotel_desk"), "POST /hotel/requests/:id/deliver": e("hotel_desk"),
-  "POST /hotel/requests/:id/cancel": e("hotel_desk"), "PATCH /hotel/reservations/:id/room-note": e("hotel_desk"), "GET /hotel/requests/open": v("hotel_desk"),
+  "GET /hotel/reservations/:id/requests": v("hotel_desk"), "POST /hotel/reservations/:id/requests": a("hotel_desk"), "POST /hotel/requests/:id/deliver": c("hotel_desk"),
+  "POST /hotel/requests/:id/cancel": c("hotel_desk"), "PATCH /hotel/reservations/:id/room-note": c("hotel_desk"), "GET /hotel/requests/open": v("hotel_desk"),
   // migration 040: the sheet import, admin only (requireAdmin in the routes)
   "GET /hotel/import": "fixed", "POST /hotel/import/dry-run": "fixed", "GET /hotel/import/:id": "fixed", "PATCH /hotel/import/:id/rows/:row": "fixed",
   "PUT /hotel/import/mappings": "fixed", "POST /hotel/import/:id/confirm": "fixed",
   // migration 044 (owner, 2026-12-06): paying later, platform settlements and commissions; front desk views only
   "GET /hotel/platform-receivables": v("hotel_platform"), "GET /hotel/platform-settlements": v("hotel_platform"), "GET /hotel/commissions": v("hotel_platform"),
-  "POST /hotel/platform-settlements": e("hotel_platform"), "POST /hotel/commissions/:id/pay": e("hotel_platform"),
+  "POST /hotel/platform-settlements": a("hotel_platform"), "POST /hotel/commissions/:id/pay": c("hotel_platform"),
   "POST /hotel/commissions": "fixed", // migration 045: a commission typed by hand stays the admin's and the accountant's
-  "POST /hotel/platform-settlements/:id/print": e("hotel_platform"), "POST /hotel/commissions/:id/print": e("hotel_platform"),
+  "POST /hotel/platform-settlements/:id/print": p("hotel_platform"), "POST /hotel/commissions/:id/print": p("hotel_platform"),
   "POST /hotel/platform-settlements/:id/void": "fixed", "POST /hotel/commissions/:id/void": "fixed",
   "GET /hotel/payment-states": v("hotel_desk", "hotel_money", "hotel_platform"),
   // H2b slice 2: Sulimha's books (Hotel > Accounts), and the front desk's device settlements and cash counts
   "GET /hotel/books/settings": v("hotel_books"), "GET /hotel/books/days": v("hotel_books"), "GET /hotel/books/days/:day": v("hotel_books"),
-  "POST /hotel/books/days/:day/post": e("hotel_books"), "GET /hotel/books/trial-balance": v("hotel_books"), "GET /hotel/books/audit-trail": v("hotel_books"), "GET /hotel/books/profit-loss": v("hotel_books"), "GET /hotel/books/balance-sheet": v("hotel_books"),
-  "GET /hotel/books/accounts": v("hotel_books"), "POST /hotel/books/accounts": e("hotel_books"), "PATCH /hotel/books/accounts/:code": e("hotel_books"), "DELETE /hotel/books/accounts/:code": e("hotel_books"),
-  "POST /hotel/books/accounts/:code/requests": e("hotel_books"), "POST /hotel/books/requests/:id/decide": "fixed", "POST /hotel/books/chart/approve": "fixed", "POST /hotel/books/lhc-links/:id/journal": "fixed",
-  "GET /hotel/books/opening": v("hotel_books"), "POST /hotel/books/opening/fill": e("hotel_books"), "POST /hotel/books/opening/lines": e("hotel_books"), "DELETE /hotel/books/opening/lines/:id": e("hotel_books"),
+  "POST /hotel/books/days/:day/post": c("hotel_books"), "GET /hotel/books/trial-balance": v("hotel_books"), "GET /hotel/books/audit-trail": v("hotel_books"), "GET /hotel/books/profit-loss": v("hotel_books"), "GET /hotel/books/balance-sheet": v("hotel_books"),
+  "GET /hotel/books/accounts": v("hotel_books"), "POST /hotel/books/accounts": a("hotel_books"), "PATCH /hotel/books/accounts/:code": c("hotel_books"), "DELETE /hotel/books/accounts/:code": d("hotel_books"),
+  "POST /hotel/books/accounts/:code/requests": a("hotel_books"), "POST /hotel/books/requests/:id/decide": "fixed", "POST /hotel/books/chart/approve": "fixed", "POST /hotel/books/lhc-links/:id/journal": "fixed",
+  "GET /hotel/books/opening": v("hotel_books"), "POST /hotel/books/opening/fill": c("hotel_books"), "POST /hotel/books/opening/lines": a("hotel_books"), "DELETE /hotel/books/opening/lines/:id": d("hotel_books"),
   "POST /hotel/books/opening/confirm": "fixed", "POST /hotel/books/opening/reopen": "fixed",
-  "GET /hotel/device-settlements": v("hotel_money", "hotel_books"), "POST /hotel/device-settlements": e("hotel_money"), "POST /hotel/device-settlements/:id/void": "fixed", "POST /hotel/device-settlements/:id/print": e("hotel_money"),
-  "GET /hotel/cash-counts": v("hotel_money", "hotel_books"), "POST /hotel/cash-counts": e("hotel_money"), "POST /hotel/cash-counts/:id/void": "fixed",
+  "GET /hotel/device-settlements": v("hotel_money", "hotel_books"), "POST /hotel/device-settlements": a("hotel_money"), "POST /hotel/device-settlements/:id/void": "fixed", "POST /hotel/device-settlements/:id/print": p("hotel_money"),
+  "GET /hotel/cash-counts": v("hotel_money", "hotel_books"), "POST /hotel/cash-counts": a("hotel_money"), "POST /hotel/cash-counts/:id/void": "fixed",
   "POST /hotel/folio-lines/:id/reverse": "fixed", "POST /hotel/invoices/:id/credit-notes": "fixed", "POST /hotel/payments/:id/void": "fixed", "POST /hotel/reservations/:id/owed-by": "fixed", "GET /hotel/charge-items-plus-vat": "fixed",
   // counter sales (migration 051): seen with the hotel's money; recorded by reception and the admin only (the handler decides)
   "GET /hotel/counter-sales": v("hotel_money"), "GET /hotel/counter-sales/:id": v("hotel_money"), "POST /hotel/counter-sales": "fixed", "POST /hotel/charge-items-plus-vat": "fixed",
   // stock and menu
   "GET /menu-items": v("pos", "menu", ...STOCK_VIEW, "order_log"), "GET /menu-items/:id": v("pos", "menu", ...STOCK_VIEW, "order_log"), "GET /menu-items/:id/recipes": v("pos", "menu", ...STOCK_VIEW, "order_log"), "GET /menu-categories": v("pos", "menu", ...STOCK_VIEW, "order_log"), "GET /menu-changelog": v("pos", "menu", ...STOCK_VIEW, "order_log"), "GET /menu-gaps/no-ingredients": v("pos", "menu", ...STOCK_VIEW, "order_log"),
   "PATCH /menu-items/:id": "fixed",
-  "POST /menu-items": e("menu"), "DELETE /menu-items/:id": e("menu"), "POST /menu-items/:id/recipes": e("menu"), "PATCH /menu-items/:id/recipes/:ingredientId": e("menu"), "DELETE /menu-items/:id/recipes/:ingredientId": e("menu"),
-  "POST /menu-categories": e("menu"), "PATCH /menu-categories/:id": e("menu"), "DELETE /menu-categories/:id": e("menu"),
+  "POST /menu-items": a("menu"), "DELETE /menu-items/:id": d("menu"), "POST /menu-items/:id/recipes": a("menu"), "PATCH /menu-items/:id/recipes/:ingredientId": c("menu"), "DELETE /menu-items/:id/recipes/:ingredientId": d("menu"),
+  "POST /menu-categories": a("menu"), "PATCH /menu-categories/:id": c("menu"), "DELETE /menu-categories/:id": d("menu"),
   "GET /menu-items/:id/costing": "fixed", "POST /menu-items/:id/retire": "fixed", "POST /menu-items/:id/restore": "fixed",
   "GET /inventory": v(...STOCK_VIEW, "owner", "suppliers", "purchases"), "GET /inventory/components": v(...STOCK_VIEW), "GET /inventory/export-data": v(...STOCK_VIEW), "GET /inventory/logs": v(...STOCK_VIEW), "GET /inventory/requests": v(...STOCK_VIEW, "dashboard"),
   // migration 042: the Stock Log by date, the summary, counts (anyone with Inventory edit counts; the admin decides and sets tolerances)
   "GET /inventory/stock-log": v(...STOCK_VIEW), "GET /inventory/stock-log/export": v(...STOCK_VIEW), "GET /inventory/summary": v(...STOCK_VIEW), "GET /inventory/counts": v(...STOCK_VIEW, "dashboard"),
-  "GET /inventory/count-status": v(...STOCK_VIEW, "dashboard"), "POST /inventory/:id/count": e(...STOCK_VIEW), "POST /inventory/counts/:id/approve": "fixed", "POST /inventory/counts/:id/reject": "fixed",
+  "GET /inventory/count-status": v(...STOCK_VIEW, "dashboard"), "POST /inventory/:id/count": a(...STOCK_VIEW), "POST /inventory/counts/:id/approve": "fixed", "POST /inventory/counts/:id/reject": "fixed",
   "POST /inventory/counts/:id/review": "fixed", "PATCH /inventory/:id/count-settings": "fixed",
   "GET /inventory/unlinked": v(...STOCK_VIEW), "GET /inventory/usage-map": v(...STOCK_VIEW), "GET /inventory/usage-report": v(...STOCK_VIEW),
-  "POST /inventory": e(...ING), "PATCH /inventory/:id": e(...ING), "POST /inventory/:id/adjust": e(...ING), "POST /inventory/requests/:id/cancel": e(...STOCK_VIEW), "PUT /inventory/:id/components": e(...ING),
-  "DELETE /inventory/:id": "fixed", "POST /inventory/requests/:id/approve": "fixed", "POST /inventory/requests/:id/reject": "fixed", "POST /inventory/:id/purchase": e("purchases"),
-  "GET /waste": v(...STOCK_VIEW), "GET /waste/monthly-report": v(...STOCK_VIEW), "POST /waste": e(...ING), "DELETE /waste/:id": "fixed",
-  "GET /equipment": v(...STOCK_VIEW), "GET /equipment/logs": v(...STOCK_VIEW), "POST /equipment": e(...ING), "PATCH /equipment/:id": e(...ING), "POST /equipment/:id/log": e(...ING), "DELETE /equipment/:id": "fixed",
+  "POST /inventory": a(...ING), "PATCH /inventory/:id": c(...ING), "POST /inventory/:id/adjust": c(...ING), "POST /inventory/requests/:id/cancel": c(...STOCK_VIEW), "PUT /inventory/:id/components": c(...ING),
+  "DELETE /inventory/:id": "fixed", "POST /inventory/requests/:id/approve": "fixed", "POST /inventory/requests/:id/reject": "fixed", "POST /inventory/:id/purchase": a("purchases"),
+  "GET /waste": v(...STOCK_VIEW), "GET /waste/monthly-report": v(...STOCK_VIEW), "POST /waste": a(...ING), "DELETE /waste/:id": "fixed",
+  "GET /equipment": v(...STOCK_VIEW), "GET /equipment/logs": v(...STOCK_VIEW), "POST /equipment": a(...ING), "PATCH /equipment/:id": c(...ING), "POST /equipment/:id/log": a(...ING), "DELETE /equipment/:id": "fixed",
   "GET /suppliers": v("suppliers", ...STOCK_VIEW, "owner", "purchases", "accounts"), "GET /ingredient-suppliers": v("suppliers"), "GET /ingredient-suppliers/unmapped": v("suppliers", ...STOCK_VIEW),
-  "POST /suppliers": e("suppliers"), "PATCH /suppliers/:id": e("suppliers"), "POST /ingredient-suppliers": e("suppliers"), "DELETE /ingredient-suppliers/:id": e("suppliers"),
-  "GET /suppliers/:id/ledger": v("purchases"), "GET /price-history": v("purchases"), "GET /payables/aging": v("purchases"), "GET /payables/settings": v("purchases"), "PATCH /payables/settings": e("purchases"),
-  "GET /purchase-bills": v("purchases"), "GET /purchase-bills/:id": v("purchases"), "GET /purchase-bills/:id/returnable": v("purchases"), "GET /purchase-bills/check": v("purchases", ...STOCK_VIEW), "POST /purchase-bills": e("purchases"),
+  "POST /suppliers": a("suppliers"), "PATCH /suppliers/:id": c("suppliers"), "POST /ingredient-suppliers": a("suppliers"), "DELETE /ingredient-suppliers/:id": d("suppliers"),
+  "GET /suppliers/:id/ledger": v("purchases"), "GET /price-history": v("purchases"), "GET /payables/aging": v("purchases"), "GET /payables/settings": v("purchases"), "PATCH /payables/settings": c("purchases"),
+  "GET /purchase-bills": v("purchases"), "GET /purchase-bills/:id": v("purchases"), "GET /purchase-bills/:id/returnable": v("purchases"), "GET /purchase-bills/check": v("purchases", ...STOCK_VIEW), "POST /purchase-bills": a("purchases"),
   "POST /purchase-bills/:id/void": "fixed",
   // migration 043: the head chef / head barista send a bill for approval; the admin, accountant or a supervisor decide (role rules in the routes)
   "POST /purchase-bills/requests": "fixed", "GET /purchase-bills/requests": "fixed", "POST /purchase-bills/requests/:id/approve": "fixed",
   "POST /purchase-bills/requests/:id/reject": "fixed", "POST /purchase-bills/requests/:id/cancel": "fixed",
-  "GET /supplier-payments": v("purchases"), "GET /supplier-payments/:id": v("purchases"), "POST /supplier-payments": e("purchases"), "POST /supplier-payments/:id/allocate": e("purchases"), "POST /supplier-payments/:id/void": "fixed",
-  "GET /debit-notes": v("purchases"), "GET /debit-notes/:id": v("purchases"), "POST /debit-notes": e("purchases"), "POST /debit-notes/:id/allocate": e("purchases"), "POST /debit-notes/:id/void": "fixed",
+  "GET /supplier-payments": v("purchases"), "GET /supplier-payments/:id": v("purchases"), "POST /supplier-payments": a("purchases"), "POST /supplier-payments/:id/allocate": c("purchases"), "POST /supplier-payments/:id/void": "fixed",
+  "GET /debit-notes": v("purchases"), "GET /debit-notes/:id": v("purchases"), "POST /debit-notes": a("purchases"), "POST /debit-notes/:id/allocate": c("purchases"), "POST /debit-notes/:id/void": "fixed",
   // people and school
-  "GET /loyalty/customers": v("loyalty", "pos", "order_log", "receivables"), "POST /loyalty/customers": e("loyalty", "pos"), "PATCH /loyalty/customers/:id": e("loyalty", "pos"), "GET /loyalty/customers/:id/orders": v("loyalty", "pos", "order_log", "receivables"),
+  "GET /loyalty/customers": v("loyalty", "pos", "order_log", "receivables"), "POST /loyalty/customers": a("loyalty", "pos"), "PATCH /loyalty/customers/:id": c("loyalty", "pos"), "GET /loyalty/customers/:id/orders": v("loyalty", "pos", "order_log", "receivables"),
   "GET /loyalty/customers/:id/point-logs": v("loyalty", "pos", "order_log", "receivables"), "GET /loyalty/point-logs": v("loyalty", "pos", "order_log", "receivables"), "GET /loyalty/redemption-logs": v("loyalty", "pos", "order_log", "receivables"),
-  "POST /loyalty/customers/:id/archive": e("customer_records"), "POST /loyalty/customers/:id/unarchive": e("customer_records"), "POST /loyalty/customers/:id/promote": e("customer_records"), "DELETE /loyalty/customers/:id": e("customer_records"),
+  "POST /loyalty/customers/:id/archive": c("customer_records"), "POST /loyalty/customers/:id/unarchive": c("customer_records"), "POST /loyalty/customers/:id/promote": c("customer_records"), "DELETE /loyalty/customers/:id": d("customer_records"),
   "POST /loyalty/customers/:id/points": "fixed",
   // migration 041: the reward levels; seen with Loyalty or POS (redeeming at the till), edited by the admin only
   "GET /loyalty/rewards": v("loyalty", "pos"), "POST /loyalty/rewards": "fixed", "PATCH /loyalty/rewards/:id": "fixed",
   // Events rewards (migration 052): verify and give with the Events area; the admin edits the rewards and the rules and voids
   "GET /events/rewards": v("events"), "POST /events/rewards": "fixed", "PATCH /events/rewards/:id": "fixed", "PUT /events/rules": "fixed", "PUT /events/steps": "fixed",
-  "GET /events/guests": v("events"), "POST /events/proofs": e("events"), "POST /events/claims/check": v("events"), "POST /events/claims": e("events"), "GET /events/claims": v("events"),
-  "GET /events/claims/:id/proof": v("events"), "POST /events/claims/:id/give": e("events"), "POST /events/claims/:id/void": "fixed",
+  "GET /events/guests": v("events"), "POST /events/proofs": a("events"), "POST /events/claims/check": v("events"), "POST /events/claims": a("events"), "GET /events/claims": v("events"),
+  "GET /events/claims/:id/proof": v("events"), "POST /events/claims/:id/give": c("events"), "POST /events/claims/:id/void": "fixed",
   "GET /school/courses": v("school"), "GET /school/batches": v("school"), "GET /school/enrolments": v("school"), "GET /school/enrolments/:id": v("school"), "GET /school/credit-notes": v("school"), "GET /school/refunds": v("school"),
-  "POST /school/enrolments": e("school"),
-  "POST /school/courses": e("school_setup"), "PATCH /school/courses/:id": e("school_setup"), "POST /school/batches": e("school_setup"), "PATCH /school/batches/:id": e("school_setup"), "POST /school/enrolments/:id/complete": e("school_setup"),
+  "POST /school/enrolments": a("school"),
+  "POST /school/courses": a("school_setup"), "PATCH /school/courses/:id": c("school_setup"), "POST /school/batches": a("school_setup"), "PATCH /school/batches/:id": c("school_setup"), "POST /school/enrolments/:id/complete": c("school_setup"),
   "GET /school/enrolments/:id/withdrawal": "fixed", "GET /school/refundable": "fixed", "POST /school/enrolments/:id/cancel": "fixed", "POST /school/enrolments/:id/withdraw": "fixed", "POST /school/refunds": "fixed",
   "POST /school/credit-notes/:id/void": "fixed", "POST /school/enrolments/:id/adjust": "fixed", "POST /school/fee-invoices/:id/void": "fixed", "POST /school/refunds/:id/void": "fixed",
   "GET /reports/fees-due": v("school_reports"), "GET /reports/fees-collected": v("school_reports"), "GET /reports/batch-fees": v("school_reports"), "GET /reports/advance-course-fees": v("school_reports"),
-  "GET /staff/comments": v("staff"), "POST /staff/comments": e("staff"), "DELETE /staff/comments/:id": e("staff"), "GET /staff/punches": v("staff"), "POST /staff/punch": e("staff"), "GET /staff/shifts": v("staff"),
+  "GET /staff/comments": v("staff"), "POST /staff/comments": a("staff"), "DELETE /staff/comments/:id": d("staff"), "GET /staff/punches": v("staff"), "POST /staff/punch": a("staff"), "GET /staff/shifts": v("staff"),
   "GET /staff/members": v("shifts"), "PUT /staff/shifts/:userId": "fixed",
   "GET /accounts": "fixed", "PATCH /accounts/:id": "fixed", "GET /accounts/customers": "fixed",
   "GET /accounts/conversion-preview": "fixed", "GET /accounts/conversions": "fixed", "GET /accounts/conversion/customers/:id/preview": "fixed", "POST /accounts/conversion/customers/:id/convert": "fixed",
   // money
   "GET /expenses": v("expenses"), "GET /expenses/summary": v("expenses"), "GET /expenses/:id/attachments": v("expenses"), "GET /expenses/:id/history": v("expenses"), "GET /expenses/attachments/:aid/file": v("expenses"),
-  "POST /expenses": e("expenses"), "PATCH /expenses/:id": e("expenses"), "POST /expenses/:id/attachments": e("expenses"), "DELETE /expenses/attachments/:aid": e("expenses"), "POST /expenses/copy-recurring": e("expenses"),
+  "POST /expenses": a("expenses"), "PATCH /expenses/:id": c("expenses"), "POST /expenses/:id/attachments": a("expenses"), "DELETE /expenses/attachments/:aid": d("expenses"), "POST /expenses/copy-recurring": a("expenses"),
   "POST /expenses/:id/void": "fixed",
   "GET /ledger/collections": v("ledgers"), "GET /ledger/mode": v("ledgers"),
   "GET /receivables/customers": v("receivables"), "GET /receivables/customers/:id": v("receivables"), "GET /receivables/invoices/:orderId": v("receivables"), "GET /receivables/open-invoices": v("receivables"),
   "GET /receivables/overdue": v("receivables"), "GET /receivables/settings": v("receivables"), "GET /receivables/customers/:id/summary": v("receivables", "pos"),
-  "GET /receipts": v("receivables"), "GET /receipts/:id": v("receivables"), "POST /receipts": e("receivables"), "POST /receipts/:id/allocate": e("receivables"), "GET /credit-notes": v("receivables"),
+  "GET /receipts": v("receivables"), "GET /receipts/:id": v("receivables"), "POST /receipts": a("receivables"), "POST /receipts/:id/allocate": c("receivables"), "GET /credit-notes": v("receivables"),
   "POST /receipts/:id/void": "fixed", "POST /credit-notes": "fixed", "POST /credit-notes/:id/void": "fixed", "POST /receivables/invoices/:orderId/cancel": "fixed", "POST /receivables/invoices/:orderId/move": "fixed",
-  "PATCH /receivables/customers/:id/pan": e("credit_control"), "PATCH /receivables/customers/:id/terms": e("credit_control"), "PATCH /receivables/receipts/:id/tds-reference": e("credit_control"), "PATCH /receivables/settings": e("credit_control"),
-  "GET /settlements": v("settlements"), "GET /settlements/preview": v("settlements"), "POST /settlements": e("settlements"), "PATCH /settlements/settings": e("settlements"), "POST /settlements/:id/void": "fixed",
-  "GET /tax-payments": v("taxes"), "GET /tax-payments/suggest": v("taxes"), "GET /tax-payments/vat-suggest": v("taxes"), "POST /tax-payments": e("taxes"), "POST /tax-payments/:id/void": "fixed",
-  "POST /opening-bills": e("accounts"),
+  "PATCH /receivables/customers/:id/pan": c("credit_control"), "PATCH /receivables/customers/:id/terms": c("credit_control"), "PATCH /receivables/receipts/:id/tds-reference": c("credit_control"), "PATCH /receivables/settings": c("credit_control"),
+  "GET /settlements": v("settlements"), "GET /settlements/preview": v("settlements"), "POST /settlements": a("settlements"), "PATCH /settlements/settings": c("settlements"), "POST /settlements/:id/void": "fixed",
+  "GET /tax-payments": v("taxes"), "GET /tax-payments/suggest": v("taxes"), "GET /tax-payments/vat-suggest": v("taxes"), "POST /tax-payments": a("taxes"), "POST /tax-payments/:id/void": "fixed",
+  "POST /opening-bills": a("accounts"),
   "GET /costing/break-even": "fixed", "GET /costing/config": "fixed", "GET /costing/menu-summary": "fixed", "GET /costing/month-summary": "fixed", "GET /costing/pnl": "fixed", "GET /costing/pnl-year": "fixed",
   "GET /costing/rates": "fixed", "POST /costing/profiles": "fixed", "PATCH /costing/profiles/:id": "fixed", "DELETE /costing/profiles/:id": "fixed", "POST /costing/resources": "fixed", "PATCH /costing/resources/:id": "fixed",
   "DELETE /costing/resources/:id": "fixed", "POST /costing/seed-defaults": "fixed", "PUT /costing/assign-profile": "fixed", "PUT /costing/settings": "fixed",
@@ -239,6 +270,14 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
 };
 // the gl and reports routes: all the accountant's area, except the fixed ones below (listed by pattern to keep the map short)
 const GL_FIXED = new Set(["POST /gl/opening/reopen", "PATCH /gl/report-settings", "POST /gl/days/:day/reopen", "POST /gl/months/:y/:m/reopen", "POST /gl/months/:y/:m/close", "POST /gl/opening/confirm", "PATCH /gl/settings"]);
+// the gl writes and their actions (a new one must be added here, or the route-list test fails)
+const GL_WRITE: Record<string, string> = {
+  "POST /gl/accounts": "add", "POST /gl/journals": "add", "POST /gl/opening/lines": "add", "POST /gl/tax-rates": "add", "POST /gl/tds-types": "add",
+  "PATCH /gl/accounts/:code": "change", "PATCH /gl/expense-map": "change", "PATCH /gl/menu-categories/:id": "change", "PATCH /gl/opening/lines/:id": "change",
+  "PATCH /gl/tax-rates/:id": "change", "PATCH /gl/tds-types/:id": "change", "POST /gl/days/:day/post": "change", "POST /gl/journals/:id/reverse": "change",
+  "POST /gl/opening/fill": "change", "POST /gl/settings/tds-receivable-rate/confirm": "change", "POST /gl/tax-rates/:id/confirm": "change", "POST /gl/tds-types/:id/confirm": "change",
+  "DELETE /gl/opening/lines/:id": "delete",
+};
 const HOTEL_REPORTS = new Set(["GET /reports/hotel-sales-register", "GET /reports/hotel-master-bill", "GET /reports/hotel-corrections", "GET /reports/hotel-payments", "GET /reports/hotel-deposits", "GET /reports/hotel-receivables", "GET /reports/hotel-commissions"]);
 
 // The rule of a route (key = "METHOD " + the Express route path). Unknown routes answer undefined.
@@ -250,7 +289,7 @@ export function specOf(key: string): Spec | undefined {
   if (key === "GET /gl/tds-types") return v("accounts", "expenses", "suppliers", "purchases");
   if (key === "GET /gl/months") return v("accounts", "reports", "taxes");
   if (key === "GET /gl/accounts") return v("accounts", "reports");
-  if (path.startsWith("/gl/")) return GL_FIXED.has(key) ? "fixed" : method === "GET" ? v("accounts") : e("accounts");
+  if (path.startsWith("/gl/")) return GL_FIXED.has(key) ? "fixed" : method === "GET" ? v("accounts") : GL_WRITE[key] ? act(GL_WRITE[key])("accounts") : undefined;
   if (HOTEL_REPORTS.has(key)) return v("sulimha_registers");
   if (path === "/reports/export/:report") return "fixed"; // each export checks its own report's area (exportArea)
   if (path.startsWith("/reports/")) return v("reports");
@@ -270,26 +309,82 @@ export function exportArea(report: string): string {
 // an AWS permissions boundary). Built-in bundles "std:<role>" take their areas from the defaults above and follow the
 // code; the admin's own bundles are rows in access_bundle_areas. A role with no bundle at all (only before migration 036
 // ran) keeps the defaults with its old role_area_access adjustments.
-export type Levels = Record<string, Level>; // area -> view | edit
-export type Effective = Record<string, { view: boolean; edit: boolean }>;
+export type Levels = Record<string, Level>; // area -> view | edit (access_bundle_areas)
+export type Actions = Record<string, string[]>; // area -> the actions beyond the level (access_bundle_actions)
+// view and edit as before (edit = add and change); acts = every action held, in the screen order
+export type Effective = Record<string, { view: boolean; edit: boolean; acts: string[] }>;
 export const BUNDLES_PER_ROLE = 10;
 
+// The actions an area has, in the screen order. Add and Change only where a route of the area adds or changes (a page that
+// only adds records has no Change box); Edit is every one of them the area has.
+let used: Set<string> | null = null;
+const routeUses = (area: string, action: string) => {
+  used ??= new Set(Object.entries({ ...ROUTE_ACCESS, ...Object.fromEntries(Object.entries(GL_WRITE).map(([k, x]) => [k, act(x)("accounts")])) })
+    .flatMap(([, s]) => (typeof s === "object" ? s.areas.map(ar => `${ar}.${s.action}`) : [])));
+  return used.has(`${area}.${action}`);
+};
+export function everydayOf(a: AreaDef): string[] {
+  if (!a.levels.includes("edit")) return [];
+  const x = ["add", "change"].filter(k => routeUses(a.key, k));
+  return x.length ? x : ["add", "change"];
+}
+export function actionsOf(a: AreaDef): string[] {
+  const has = new Set(["view", ...everydayOf(a), ...(a.same ?? []), ...Object.keys(a.acts ?? {})]);
+  return [...ACTION_ORDER.filter(x => has.has(x)), ...[...has].filter(x => !ACTION_ORDER.includes(x))];
+}
 export function builtinAreas(key: string): Levels {
   const role = key.slice(4);
   const out: Levels = {};
   for (const a of AREAS) { const d = defaultOf(role, a); if (d.edit) out[a.key] = "edit"; else if (d.view) out[a.key] = "view"; }
   return out;
 }
-export const levelsHash = (l: Levels) => Object.keys(l).sort().map(k => `${k}:${l[k]}`).join(",");
+// A built-in bundle's actions beyond its level: the "same" actions with Edit, and the roles listed for each other action
+export function builtinActions(key: string): Actions {
+  const role = key.slice(4);
+  const out: Actions = {};
+  for (const a of AREAS) {
+    const x = [...(defaultOf(role, a).edit ? a.same ?? [] : []), ...Object.entries(a.acts ?? {}).filter(([, roles]) => roles.includes(role)).map(([k]) => k)];
+    if (x.length) out[a.key] = x;
+  }
+  return out;
+}
+// Actions added to a page after a bundle was saved (Addendum 1): "Everything on this page" stores the actions one by one, so a
+// later action is not given; the screen shows it as new for a bundle that had every older one. since = the date the action
+// came to the page (YYYY-MM-DD); without it the action is as old as the page.
+export function newSince(a: AreaDef, held: string[], savedAt: Date): string[] {
+  const day = savedAt.toISOString().slice(0, 10);
+  const fresh = actionsOf(a).filter(x => (a.since?.[x] ?? "") > day);
+  if (!fresh.length) return [];
+  const older = actionsOf(a).filter(x => !fresh.includes(x));
+  return older.every(x => held.includes(x)) ? fresh.filter(x => !held.includes(x)) : [];
+}
+// A bundle saved before Build 11 (an old version, the old grid rows): Edit included the "same" actions (migration 062 too)
+export function legacyActions(l: Record<string, string>): Actions {
+  const out: Actions = {};
+  for (const [k, lv] of Object.entries(l)) { const s = AREA.get(k)?.same; if (lv === "edit" && s?.length) out[k] = [...s]; }
+  return out;
+}
+export const levelsHash = (l: Levels, x: Actions = {}) =>
+  [...Object.keys(l).sort().map(k => `${k}:${l[k]}`), ...Object.keys(x).sort().filter(k => x[k].length).map(k => `${k}+${[...x[k]].sort().join("+")}`)].join(",");
 export function defaultOf(role: string, area: AreaDef) {
   const edit = area.levels.includes("edit") && area.edit.includes(role);
   return { view: edit || (area.levels.includes("view") && area.view.includes(role)), edit };
 }
-export function effectiveOf(bundles: Levels[]): Effective {
+// One area's actions from a level and the extra actions (an action needs View, so View comes with any action)
+function grantOf(a: AreaDef, level: string | undefined, extra: string[] | undefined): string[] {
+  const own = actionsOf(a), out: string[] = [];
+  if (level === "edit" && a.levels.includes("edit")) out.push("view", ...everydayOf(a));
+  else if (level === "edit" || level === "view") out.push("view");
+  for (const x of extra ?? []) if (own.includes(x)) out.push(x);
+  if (out.length) out.push("view");
+  return out;
+}
+export function effectiveOf(bundles: Levels[], actions: Actions[] = []): Effective {
   const out: Effective = {};
   for (const a of AREAS) {
-    const edit = a.levels.includes("edit") && bundles.some(b => b[a.key] === "edit");
-    out[a.key] = { view: edit || (a.levels.includes("view") && bundles.some(b => b[a.key] === "view" || b[a.key] === "edit")), edit };
+    const held = new Set(bundles.flatMap((b, i) => grantOf(a, b[a.key], actions[i]?.[a.key])));
+    const every = everydayOf(a);
+    out[a.key] = { view: held.has("view"), edit: every.length > 0 && every.every(x => held.has(x)), acts: actionsOf(a).filter(x => held.has(x)) };
   }
   return out;
 }
@@ -313,7 +408,8 @@ function legacyMap(rows: any[]) {
   return m;
 }
 
-type State = { bundles: Map<number, { id: number; builtinKey: string | null; name: string; areas: Levels; raw?: Levels }>; roles: Map<string, number[]>; legacy: Map<string, { view: boolean; edit: boolean }> };
+type BundleState = { id: number; builtinKey: string | null; name: string; areas: Levels; actions: Actions; raw?: Levels };
+type State = { bundles: Map<number, BundleState>; roles: Map<string, number[]>; legacy: Map<string, { view: boolean; edit: boolean }> };
 let cache: { at: number; state: State } | null = null;
 const TTL = 10_000;
 export function clearAccessCache() { cache = null; }
@@ -323,9 +419,10 @@ export const __resetConversionForTests = () => { converted = false; };
 export async function loadState(ex: any = db): Promise<State> {
   if (ex === db && cache && Date.now() - cache.at < TTL) return cache.state;
   if (!converted && ex === db) { converted = true; await convertAdjustedRoles().catch(() => { converted = false; }); }
-  const [bs, areas, rb, legacy] = await Promise.all([ex.select().from(accessBundlesTable), ex.select().from(accessBundleAreasTable), ex.select().from(roleBundlesTable), ex.select().from(roleAreaAccessTable)]);
-  const bundles: State["bundles"] = new Map(bs.map((b: any) => [b.id, { id: b.id, builtinKey: b.builtinKey, name: b.name, areas: b.builtinKey ? builtinAreas(b.builtinKey) : {} }]));
+  const [bs, areas, acts, rb, legacy] = await Promise.all([ex.select().from(accessBundlesTable), ex.select().from(accessBundleAreasTable), ex.select().from(accessBundleActionsTable), ex.select().from(roleBundlesTable), ex.select().from(roleAreaAccessTable)]);
+  const bundles: State["bundles"] = new Map(bs.map((b: any) => [b.id, { id: b.id, builtinKey: b.builtinKey, name: b.name, areas: b.builtinKey ? builtinAreas(b.builtinKey) : {}, actions: b.builtinKey ? builtinActions(b.builtinKey) : {} }]));
   for (const r of areas) { const b = bundles.get(r.bundleId); if (b && !b.builtinKey) b.areas[r.area] = r.level as Level; }
+  for (const r of acts) { const b = bundles.get(r.bundleId); if (b && !b.builtinKey) (b.actions[r.area] ??= []).push(r.action); }
   for (const b of bundles.values()) if (!b.builtinKey) { b.raw = b.areas; b.areas = splitLevels(b.areas); }
   const roles = new Map<string, number[]>();
   for (const r of rb) roles.set(r.role, [...(roles.get(r.role) ?? []), r.bundleId]);
@@ -333,15 +430,29 @@ export async function loadState(ex: any = db): Promise<State> {
   if (ex === db) cache = { at: Date.now(), state };
   return state;
 }
+export function adminAccess(): Effective {
+  return Object.fromEntries(AREAS.map(a => [a.key, { view: true, edit: a.levels.includes("edit"), acts: actionsOf(a) }]));
+}
 export function effectiveFrom(state: State, role: string, override?: number[]): Effective {
-  if (role === "admin") return Object.fromEntries(AREAS.map(a => [a.key, { view: true, edit: a.levels.includes("edit") }]));
+  if (role === "admin") return adminAccess();
   const ids = override ?? state.roles.get(role);
-  if (!ids) return Object.fromEntries(AREAS.map(a => [a.key, state.legacy.get(`${role}:${a.key}`) ?? defaultOf(role, a)]));
-  return effectiveOf(ids.map(id => { const b = state.bundles.get(id); return b?.raw ? splitLevels(b.raw, role) : b?.areas ?? {}; }));
+  if (!ids) { // no bundle (only before migration 036): the defaults with the old grid's rows
+    const l: Levels = {}, x: Actions = {}, std = builtinActions(`std:${role}`);
+    for (const a of AREAS) {
+      const row = state.legacy.get(`${role}:${a.key}`);
+      const d = row ?? defaultOf(role, a);
+      if (d.edit) l[a.key] = "edit"; else if (d.view) l[a.key] = "view";
+      const extra = row ? (row.edit ? a.same ?? [] : []) : std[a.key];
+      if (extra?.length) x[a.key] = extra;
+    }
+    return effectiveOf([l], [x]);
+  }
+  const bs = ids.map(id => state.bundles.get(id));
+  return effectiveOf(bs.map(b => (b?.raw ? splitLevels(b.raw, role) : b?.areas ?? {})), bs.map(b => b?.actions ?? {}));
 }
 
 // Once, on start-up after migration 036: a role the admin had adjusted in the old grid gets "<Role> (custom)" holding
-// exactly its access then, so nothing changes for it
+// exactly its access then, so nothing changes for it (Build 11: with the actions its Edit included)
 async function convertAdjustedRoles() {
   const [rows, assigned] = await Promise.all([db.select().from(roleAreaAccessTable), db.select().from(roleBundlesTable)]);
   const adjusted = [...new Set(rows.map(r => r.role))].filter(r => !assigned.some(a => a.role === r));
@@ -352,13 +463,16 @@ async function convertAdjustedRoles() {
   for (const role of adjusted) {
     const areas: Levels = {};
     for (const a of AREAS) { const x = legacy.get(`${role}:${a.key}`) ?? defaultOf(role, a); if (x.edit) areas[a.key] = "edit"; else if (x.view) areas[a.key] = "view"; }
+    const actions = legacyActions(areas);
     const name = `${ROLE_NAME[role] ?? role} (custom)`;
     await db.transaction(async (tx) => {
-      const [b] = await tx.insert(accessBundlesTable).values({ name, description: "Made from the access the admin had set for this role in Page access.", basedOn: `std:${role}`, basedOnHash: levelsHash(builtinAreas(`std:${role}`)), createdBy: "bundles start-up" }).onConflictDoNothing().returning();
+      const [b] = await tx.insert(accessBundlesTable).values({ name, description: "Made from the access the admin had set for this role in Page access.", basedOn: `std:${role}`, basedOnHash: levelsHash(builtinAreas(`std:${role}`), builtinActions(`std:${role}`)), createdBy: "bundles start-up" }).onConflictDoNothing().returning();
       if (!b) return;
       const rowsIn = Object.entries(areas).map(([area, level]) => ({ bundleId: b.id, area, level }));
       if (rowsIn.length) await tx.insert(accessBundleAreasTable).values(rowsIn);
-      await tx.insert(accessBundleVersionsTable).values({ bundleId: b.id, version: 1, name, description: b.description, areas, savedBy: "bundles start-up" });
+      const actsIn = Object.entries(actions).flatMap(([area, xs]) => xs.map(action => ({ bundleId: b.id, area, action })));
+      if (actsIn.length) await tx.insert(accessBundleActionsTable).values(actsIn);
+      await tx.insert(accessBundleVersionsTable).values({ bundleId: b.id, version: 1, name, description: b.description, areas, actions, savedBy: "bundles start-up" });
       await tx.insert(roleBundlesTable).values({ role, bundleId: b.id, assignedBy: "bundles start-up" });
     });
   }
@@ -367,12 +481,13 @@ export const ROLE_NAME: Record<string, string> = { accountant: "Accountant", sup
 
 // What a role may do in each area (the admin: everything)
 export async function accessOf(role: string): Promise<Effective> {
-  return effectiveFrom(role === "admin" ? ({} as State) : await loadState(), role);
+  return role === "admin" ? adminAccess() : effectiveFrom(await loadState(), role);
 }
-export async function can(role: string, area: string, level: Level): Promise<boolean> {
+// The one check (Build 11): may this role do this action on this area? "edit" = add and change (the old level).
+export const holds = (x: Effective[string] | undefined, action: string) => !!x && (action === "edit" ? x.edit : x.acts.includes(action));
+export async function can(role: string, area: string, action: string): Promise<boolean> {
   if (role === "admin") return true;
-  const x = (await accessOf(role))[area];
-  return !!x && (level === "edit" ? x.edit : x.view);
+  return holds((await accessOf(role))[area], action);
 }
 
 // Reception and housekeeping are confined to their screens (a fixed rule in authenticate): only these areas work for them
@@ -415,15 +530,24 @@ export function recommendationsFor(role: string, e: Effective): Recommendation[]
   return out;
 }
 
+// Actions checked inside a handler instead of by the route table ("area.action"; the route-list test counts them as used)
+export const HANDLER_ACTIONS: string[] = [];
+
 // The decision for a request: null = allowed (or the handler decides), otherwise the refusal message
 export async function decide(role: string, key: string): Promise<string | null> {
   if (role === "admin") return null;
   const spec = specOf(key);
   if (!spec) return "This action is not on the access list. Ask the admin.";
   if (spec === "fixed" || spec === "signedIn") return null;
-  for (const area of spec.areas) if (await can(role, area, spec.level)) return null;
+  return decideFor(role, await accessOf(role), spec);
+}
+// The same decision on a known access (tests compare it with the baseline for every route and role)
+const VERB: Record<string, string> = { view: "open", add: "change", change: "change", delete: "delete in", print: "print from" };
+export function decideFor(role: string, e: Effective, spec: { areas: string[]; action: string }): string | null {
+  if (role === "admin" || spec.areas.some(area => holds(e[area], spec.action))) return null;
   const a = AREA.get(spec.areas[0]);
-  return `Your role (${role.replace(/_/g, " ")}) cannot ${spec.level === "edit" ? "change" : "open"} ${a?.label ?? "this page"}. Ask the admin.`;
+  const verb = VERB[spec.action] ?? `use "${ACTIONS[spec.action]?.label ?? spec.action}" on`;
+  return `Your role (${role.replace(/_/g, " ")}) cannot ${verb} ${a?.label ?? "this page"}. Ask the admin.`;
 }
 
 // ── Build 10: kitchen and drinks stock ──
