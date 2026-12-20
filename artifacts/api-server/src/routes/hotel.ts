@@ -335,7 +335,7 @@ router.patch("/hotel/reservations/:id", authenticate, async (req: AuthRequest, r
       }
       // who collects has its own rules (owner, 2026-12-08); after check-out it is the only thing that can change. A new channel
       // brings its own who-collects and commission %, so the form's old values are ignored in the same save.
-      if (b.collectModel !== undefined && !channelChanged) await changeCollectModel(tx, id, b.collectModel, roleOf(req), clean(b.reason, 300), user, today());
+      if (b.collectModel !== undefined && !channelChanged) await changeCollectModel(tx, id, b.collectModel, mayReq(req, "hotel_desk", "collect_after_checkout"), clean(b.reason, 300), user, today());
       if (r.status === "checked_out" && b.collectModel !== undefined && Object.keys(b).every(k => k === "collectModel" || k === "reason")) return;
       if (!["confirmed", "checked_in"].includes(r.status)) throw new HotelError(400, "Only a confirmed or checked-in reservation can be changed.");
       const set: Record<string, unknown> = {};
@@ -614,7 +614,8 @@ router.post("/hotel/rooms/:tableId/status", authenticate, async (req: AuthReques
       const room = await hotelRoom(tx, tableId);
       await tx.execute(sql`SELECT 1 FROM cafe_tables WHERE id = ${tableId} FOR UPDATE`);
       const cur = await roomRow(tx, tableId);
-      const why = statusChange(cur.status, to, roleOf(req), reason);
+      const mayOoo = mayReq(req, "hotel_setup", "room_out_of_order");
+      const why = statusChange(cur.status, to, roleOf(req), reason, mayOoo);
       if (why) throw new HotelError(roleOf(req) && !HK_ROLES.includes(roleOf(req)) ? 403 : 400, why);
       if (to === "out_of_order") {
         const [open] = await tx.select({ id: roomStaysTable.id }).from(roomStaysTable).where(and(eq(roomStaysTable.tableId, tableId), eq(roomStaysTable.status, "open")));
@@ -798,7 +799,7 @@ router.delete("/hotel/channel-room-map/:id", authenticate, async (req: AuthReque
 async function deactivateOrRemove(req: AuthRequest, table: typeof hotelRatesTable | typeof hotelChannelRoomMapTable, what: string) {
   const id = idOf(req.params.id), user = userOf(req);
   if (req.query.remove === "1") {
-    if ((req.user?.role as string | undefined) !== "admin") throw new HotelError(403, `Only the admin removes a ${what} for good. Deactivate it instead.`);
+    if (!mayReq(req, "hotel_setup", "setup_remove")) throw new HotelError(403, `Your role cannot remove a ${what} for good (Hotel: Remove a rate or mapping for good). Deactivate it instead.`);
     const reason = clean(req.body?.reason, 300);
     if (!reason) throw new HotelError(400, `Give the reason for removing this ${what} for good.`);
     const [gone] = await txAs(tx => tx.delete(table).where(eq(table.id, id)).returning());

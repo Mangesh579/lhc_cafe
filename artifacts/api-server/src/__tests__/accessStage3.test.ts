@@ -349,6 +349,26 @@ describe("Hotel", () => {
   });
 });
 
+describe("Hotel: the rules left from round 2", () => {
+  it("who collects after check-out, removing a rate for good and out of order: the admin's by default, each grantable", async () => {
+    const { can } = await import("../lib/access");
+    const { statusChange } = await import("../lib/hotel");
+    for (const [area, x] of [["hotel_desk", "collect_after_checkout"], ["hotel_setup", "setup_remove"], ["hotel_setup", "room_out_of_order"]])
+      for (const r of ROLES) expect(await can(r, area, x), `${r} ${x}`).toBe(r === "admin");
+    expect(statusChange("ready", "out_of_order", "supervisor", "leak")).toMatch(/Only the admin/);
+    expect(statusChange("ready", "out_of_order", "supervisor", "leak", true)).toBeNull();
+    const rm = (who: string) => api(who, "DELETE", "/hotel/rates/999999?remove=1", { reason: "typo" });
+    expect((await rm("admin")).status).toBe(404);
+    await give("supervisor", [await std("supervisor"), await bundle("Hotel setup", { hotel_setup: ["change", "delete"] })]);
+    const no = await rm("supervisor");
+    expect(no.status).toBe(403);
+    expect(no.body.error).toContain("Remove a rate or mapping for good");
+    await give("supervisor", [await std("supervisor"), await bundle("Hotel setup and remove", { hotel_setup: ["change", "delete", "setup_remove"] })]);
+    expect((await rm("supervisor")).status).toBe(404);
+    await give("supervisor", [await std("supervisor")]);
+  });
+});
+
 describe("Events and Loyalty", () => {
   it("points by hand, reward levels, events rewards and rules: the admin's by default, each grantable; voiding a claim stays locked", async () => {
     const pts = (who: string) => api(who, "POST", "/loyalty/customers/999999/points", { points: 1, reason: "x" });

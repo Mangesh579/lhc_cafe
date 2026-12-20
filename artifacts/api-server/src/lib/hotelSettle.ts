@@ -427,13 +427,14 @@ export async function syncOtaShare(tx: any, reservationId: number, user: string,
 //                           its commission line, like any check-out where the hotel collected.
 // Invoices are not touched: Sulimha invoices the guest either way.
 export const NOT_PLATFORM = "Only a booking made through an OTA or an agency can be collected by the OTA. Change the channel first, or keep \"the hotel collects\".";
-export async function changeCollectModel(tx: any, reservationId: number, to: string, role: string, reason: string | null, user: string, today: string) {
+// mayAfter: the Hotel bookings action "Change who collects after check-out" (Build 11; before: the admin)
+export async function changeCollectModel(tx: any, reservationId: number, to: string, mayAfter: boolean, reason: string | null, user: string, today: string) {
   if (!["ota_collects", "hotel_collects"].includes(to)) throw new HotelError(400, "Choose who collects the money.");
   const r = await lockRes(tx, reservationId);
   if (r.collectModel === to) return false;
   if (!["confirmed", "checked_in", "checked_out"].includes(r.status)) throw new HotelError(400, "Who collects can change on a confirmed, in-house or checked-out booking only.");
   if (r.status === "checked_out") {
-    if (role !== "admin") throw new HotelError(403, "Only the admin can change who collects after check-out.");
+    if (!mayAfter) throw new HotelError(403, "Your role cannot change who collects after check-out (Hotel: Change who collects after check-out). Ask the admin.");
     if (!reason) throw new HotelError(400, "Give the reason for changing who collects after check-out.");
     const [s] = await rows(tx, sql`SELECT count(*)::int AS n FROM hotel_platform_settlement_lines l JOIN hotel_platform_settlements s ON s.id = l.settlement_id
       WHERE s.status = 'active' AND l.reservation_id = ${reservationId}`);

@@ -59,6 +59,9 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
   owner_school: { label: "School section", description: "Course fees due and collected, and the fees-overdue reminder." },
   staff_others: { label: "Comments for others", description: "Write or delete an attendance comment on another person's record." },
   staff_shifts: { label: "Set shift schedules", description: "Set the weekly shift schedule of any staff member." },
+  collect_after_checkout: { label: "Change who collects after check-out", description: "Change who collects (the hotel or the OTA) on a checked-out booking, with a reason, while no settlement is recorded." },
+  setup_remove: { label: "Remove a rate or mapping for good", description: "Remove a mistaken rate or channel room mapping for good, with a reason (Delete only deactivates it; the history keeps the old row)." },
+  room_out_of_order: { label: "Out of order", description: "Put a room out of order (with a reason) or back in use." },
   menu_retire: { label: "Retire and bring back", description: "Take a sold item off the menu with a replacement item and a reason, and bring a retired item back." },
   ingredients_move: { label: "Move to the other department", description: "Move an ingredient between kitchen and drinks (only before LHC's first posted day). Needs this on both departments." },
 };
@@ -76,13 +79,13 @@ export const AREAS: AreaDef[] = [
   { key: "order_log", label: "Order Log", group: "Today", levels: ["view"], view: CAFE, edit: [], acts: { see_costs: [AC] }, since: { see_costs: "2026-12-20" } },
   { key: "cash_drawer", label: "Cash Drawer", group: "Today", levels: ["view", "edit"], view: [AC, S, HB], edit: [AC, S, HB] },
   { key: "hotel_rooms", label: "Hotel: rooms and stay history (read)", group: "Hotel", levels: ["view"], view: [AC, S, ST, HC, HB, R], edit: [], acts: { see_costs: [AC] }, since: { see_costs: "2026-12-20" } },
-  { key: "hotel_desk", label: "Hotel: bookings, check-in and check-out", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [S, R], acts: { override: [S], extra_bed: [], rate_override: [] }, since: { override: "2026-12-20", extra_bed: "2026-12-20", rate_override: "2026-12-20" } },
+  { key: "hotel_desk", label: "Hotel: bookings, check-in and check-out", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [S, R], hint: "Change includes renaming the guest and changing the channel before a bill is issued; after a bill only the admin renames.", acts: { override: [S], extra_bed: [], rate_override: [], collect_after_checkout: [] }, since: { override: "2026-12-20", extra_bed: "2026-12-20", rate_override: "2026-12-20", collect_after_checkout: "2026-12-20" } },
   { key: "housekeeping", label: "Hotel: housekeeping", group: "Hotel", levels: ["view"], view: [AC, S, R, HK], edit: [], hint: "Who may press Start, Done and Ready stays fixed (reception, supervisor, admin, housekeeping)." },
   { key: "hotel_money", label: "Hotel: folio, payments and invoices", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC, S, R], same: ["print"], acts: { hotel_discount: [AC, S], late_charge: [], owed_by: [], counter_sale: [R] }, since: { hotel_discount: "2026-12-20", late_charge: "2026-12-20", owed_by: "2026-12-20", counter_sale: "2026-12-20" } },
   { key: "hotel_platform", label: "Hotel: platform receivables, settlements and commissions", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC], hint: "Voids stay with the admin and the accountant.", same: ["print"], acts: { commission_manual: [AC] }, since: { commission_manual: "2026-12-20" } },
   { key: "hotel_books", label: "Hotel: Accounts (Sulimha's books)", group: "Hotel", levels: ["view", "edit"], view: [AC], edit: [AC], hint: "Sulimha Durbar's own books, separate from LHC's. Voids, the chart approval and chart decisions stay fixed rules.", same: ["delete"] },
   { key: "hotel_refunds", label: "Hotel: refunds and kept deposits", group: "Hotel", levels: ["edit"], view: [], edit: [S] },
-  { key: "hotel_setup", label: "Hotel: settings, rates, channels, charges, blocks", group: "Hotel", levels: ["edit"], view: [], edit: [], hint: "Sulimha's VAT switch stays the admin's.", same: ["delete"], acts: { charge_vat_mark: [], sheet_import: [] }, since: { charge_vat_mark: "2026-12-20", sheet_import: "2026-12-20" } },
+  { key: "hotel_setup", label: "Hotel: settings, rates, channels, charges, blocks", group: "Hotel", levels: ["edit"], view: [], edit: [], hint: "Sulimha's VAT switch stays the admin's.", same: ["delete"], acts: { charge_vat_mark: [], sheet_import: [], setup_remove: [], room_out_of_order: [] }, since: { charge_vat_mark: "2026-12-20", sheet_import: "2026-12-20", setup_remove: "2026-12-20", room_out_of_order: "2026-12-20" } },
   { key: "usd_rate", label: "Hotel: USD rate", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC] },
   { key: "sulimha_registers", label: "Hotel: Sulimha registers", group: "Hotel", levels: ["view"], view: [AC], edit: [] },
   { key: "menu", label: "Menu (items, recipes, categories)", group: "Stock & menu", levels: ["view", "edit"], view: [S], edit: [S], same: ["delete"], acts: { menu_retire: [] }, since: { menu_retire: "2026-12-20" } },
@@ -597,6 +600,9 @@ export const HANDLER_ACTIONS: string[] = [
   "owner.owner_money", "owner.owner_school",
   // an attendance comment on another person's record (POST and DELETE /staff/comments)
   "shifts.staff_others",
+  // Hotel: who collects after check-out (PATCH /hotel/reservations/:id), removing a rate or mapping for good (DELETE ...?remove=1),
+  // a room out of order or back in use (POST /hotel/rooms/:tableId/status)
+  "hotel_desk.collect_after_checkout", "hotel_setup.setup_remove", "hotel_setup.room_out_of_order",
 ];
 // Build 11: may this request see cost figures? (authenticate keeps the role's access on the request)
 export const STOCK_AREAS = ["stock_kitchen", "stock_drinks"];

@@ -537,8 +537,9 @@ function ReservationDialog({ id, role, onClose, onChanged, onFolio }: { id: numb
 }
 
 // Housekeeping on a phone: one card per room with big buttons (spec 4.8)
-function HousekeepingTab({ role }: { role: string }) {
+function HousekeepingTab({ role: _role }: { role: string }) {
   const { toast } = useToast();
+  const mayOoo = useAccess().can("hotel_setup", "room_out_of_order"); // Build 11 (the admin's by default)
   const [d, setD] = useState<any>(null);
   const load = useCallback(() => hotelApi("/hotel/housekeeping").then(setD).catch((e: any) => toast({ title: "Could not load", description: e.error, variant: "destructive" })), []);
   useEffect(() => { load(); }, [load]);
@@ -560,7 +561,7 @@ function HousekeepingTab({ role }: { role: string }) {
             <p className="text-xs text-muted-foreground truncate">{r.typeName ?? "no type"}{r.statusBy && !r.statusBy.startsWith("migration") ? ` · ${r.statusBy}, ${new Date(r.statusAt).toLocaleString("en-GB", { timeZone: "Asia/Kathmandu", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}</p>
             <div className="grid gap-1.5">
               {(next[r.status] ?? []).map(([to, label]) => <Button key={to} className="h-11" variant={label === "Report dirty" ? "outline" : "default"} onClick={() => move(r, to, label)}>{label}</Button>)}
-              {role === "admin" && r.status !== "occupied" && (r.status === "out_of_order"
+              {mayOoo && r.status !== "occupied" && (r.status === "out_of_order"
                 ? <Button className="h-10" variant="outline" onClick={() => move(r, "dirty", "back in use (Dirty)")}>Back in use</Button>
                 : <Button className="h-10" variant="outline" onClick={() => move(r, "out_of_order", "out of order")}>Put out of order</Button>)}
               {r.status === "occupied" && <p className="text-xs text-muted-foreground">A guest is in. Check-out makes the room Dirty; an amenity request does too, and after cleaning it goes back to Occupied.</p>}
@@ -629,7 +630,7 @@ function SettingsTab() {
             <td className="text-right whitespace-nowrap">{x.active === false
               ? <Button size="sm" variant="ghost" className="h-7" onClick={() => call("/hotel/rates", "POST", { roomTypeId: x.roomTypeId, seasonId: x.seasonId, currency: x.currency, rate: Number(x.rate), extraBedRate: x.extraBedRate, includesVat: x.includesVat }, "Rate turned on")}>Turn on</Button>
               : <Button size="sm" variant="ghost" className="h-7 text-destructive" onClick={() => confirm("Deactivate this rate? New bookings stop using it; booked nights keep their rate.") && call(`/hotel/rates/${x.id}`, "DELETE", undefined, "Rate deactivated")}>Deactivate</Button>}
-              {myRole === "admin" && <Button size="sm" variant="ghost" className="h-7 text-xs text-muted-foreground" onClick={() => removeForGood(`/hotel/rates/${x.id}`, "rate")}>Remove</Button>}</td></tr>))}
+              {can("hotel_setup", "setup_remove") && <Button size="sm" variant="ghost" className="h-7 text-xs text-muted-foreground" onClick={() => removeForGood(`/hotel/rates/${x.id}`, "rate")}>Remove</Button>}</td></tr>))}
           {!setup.rates.length && <tr><td className="py-1 text-muted-foreground">No rates yet. Add one below: room type, season and the price per night.</td></tr>}
         </tbody></table>
         <div className="grid grid-cols-2 gap-2">
@@ -670,7 +671,7 @@ function SettingsTab() {
             <span className="flex gap-3 whitespace-nowrap">{m.active === false
               ? <button className="text-xs underline" onClick={() => call("/hotel/channel-room-map", "POST", { channelId: m.channelId, roomTypeId: m.roomTypeId, platformRoomName: m.platformRoomName }, "Mapping turned on")}>Turn on</button>
               : <button className="text-xs text-destructive underline" onClick={() => call(`/hotel/channel-room-map/${m.id}`, "DELETE", undefined, "Mapping deactivated")}>Deactivate</button>}
-              {myRole === "admin" && <button className="text-xs text-muted-foreground underline" onClick={() => removeForGood(`/hotel/channel-room-map/${m.id}`, "mapping")}>Remove</button>}</span></div>)}
+              {can("hotel_setup", "setup_remove") && <button className="text-xs text-muted-foreground underline" onClick={() => removeForGood(`/hotel/channel-room-map/${m.id}`, "mapping")}>Remove</button>}</span></div>)}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <select aria-label="Channel" className={SELECT} value={map.channelId} onChange={e => setMap({ ...map, channelId: e.target.value })}><option value="">Channel…</option>{setup.channels.filter((c: any) => c.kind === "ota" || c.kind === "agency").map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
             <Input aria-label="Platform room name" placeholder="Their room name" value={map.platformRoomName} onChange={e => setMap({ ...map, platformRoomName: e.target.value })} />

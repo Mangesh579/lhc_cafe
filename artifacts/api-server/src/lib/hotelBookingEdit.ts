@@ -10,7 +10,6 @@ import { folioOf } from "./hotelFolio";
 type Res = typeof hotelReservationsTable.$inferSelect;
 async function rows(ex: any, q: any): Promise<any[]> { const r = await ex.execute(q); return ((r as any).rows ?? r) as any[]; }
 const count = async (ex: any, q: any) => Number((await rows(ex, q))[0]?.n ?? 0);
-const NAME_ROLES = ["admin", "supervisor", "reception"];
 export const RENAMED_NOTE = "issued invoices keep the old name; use a credit note and re-issue if the invoice must change";
 
 export async function invoiceCount(ex: any, reservationId: number) {
@@ -26,7 +25,7 @@ export async function renameGuest(tx: any, r: Res, rawName: unknown, role: strin
   if (!name) throw new HotelError(400, "Enter the guest's name.");
   const [g] = await tx.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, r.customerId));
   if (!g || g.name === name) return null;
-  if (!NAME_ROLES.includes(role)) throw new HotelError(403, "Only reception, a supervisor or the admin can change the guest's name.");
+  // Build 11: who may rename before a bill is the route's Hotel bookings Change (before: reception, supervisors, the admin)
   if (g.kind !== "hotel_guest") throw new HotelError(400, `This booking is on the loyalty member ${g.name}: change a member's name on the Loyalty page.`);
   const invoices = await invoiceCount(tx, r.id);
   if (invoices) {
@@ -64,7 +63,6 @@ export async function changeChannel(tx: any, r: Res, rawId: unknown, role: strin
   const channelId = Number(rawId);
   if (!Number.isInteger(channelId) || channelId <= 0) throw new HotelError(400, "Choose the channel.");
   if (channelId === r.channelId) return null;
-  if (!NAME_ROLES.includes(role)) throw new HotelError(403, "Only reception, a supervisor or the admin can change the channel.");
   if (r.source === "ical") throw new HotelError(400, "This booking was imported from the platform's calendar: its channel cannot change.");
   const [[from], [to]] = await Promise.all([
     tx.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, r.channelId)),
