@@ -213,7 +213,8 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /hotel/reservations/:id/requests": v("hotel_desk"), "POST /hotel/reservations/:id/requests": a("hotel_desk"), "POST /hotel/requests/:id/deliver": c("hotel_desk"),
   "POST /hotel/requests/:id/cancel": c("hotel_desk"), "PATCH /hotel/reservations/:id/room-note": c("hotel_desk"), "GET /hotel/requests/open": v("hotel_desk"),
   // migration 040: the sheet import, admin only (requireAdmin in the routes)
-  "GET /hotel/import": act("sheet_import")("hotel_setup"), "POST /hotel/import/dry-run": act("sheet_import")("hotel_setup"), "GET /hotel/import/:id": act("sheet_import")("hotel_setup"), "PATCH /hotel/import/:id/rows/:row": act("sheet_import")("hotel_setup"),
+  // Build 12 (owner, 2026-12-20): the import list and one import are reads, so they are views (the activity log logs actions only)
+  "GET /hotel/import": v("hotel_setup"), "POST /hotel/import/dry-run": act("sheet_import")("hotel_setup"), "GET /hotel/import/:id": v("hotel_setup"), "PATCH /hotel/import/:id/rows/:row": act("sheet_import")("hotel_setup"),
   "PUT /hotel/import/mappings": act("sheet_import")("hotel_setup"), "POST /hotel/import/:id/confirm": act("sheet_import")("hotel_setup"),
   // migration 044 (owner, 2026-12-06): paying later, platform settlements and commissions; front desk views only
   "GET /hotel/platform-receivables": v("hotel_platform"), "GET /hotel/platform-settlements": v("hotel_platform"), "GET /hotel/commissions": v("hotel_platform"),

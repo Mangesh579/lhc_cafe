@@ -83,6 +83,14 @@ function refused(r: Req, page: string | null, action: string) {
   refusals.set(k, { r: { user: r.user, method: r.method, ip: r.ip }, page, action, at: new Date(), count: 1, timer });
 }
 
+// Build 12 (owner, 2026-12-20): a reception or housekeeping login turned away by its page limit (authenticate, before the
+// grid) is logged as a refusal too, views included, with the same cap. The person comes from the database row authenticate
+// already read; the route's page and action when the route has them, else "the app".
+export function turnedAway(req: unknown, user: { id: number; username: string; role: string }) {
+  const r = req as Req, spec = areaOf(keyOf(r));
+  refused({ user, method: r.method, ip: r.ip }, spec?.areas[0] ?? null, spec?.action ?? (r.method === "GET" ? "view" : r.method === "DELETE" ? "delete" : "change"));
+}
+
 // ── "Opened <page>" for pages with costs or payroll, once per person, page and Nepal day ──
 const opened = new Set<string>();
 let openedDay = "";

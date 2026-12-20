@@ -4,7 +4,7 @@ import { db, usersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { decide, deptRefusal, stockScope, accessOf, type Effective } from "../lib/access";
 import { logger } from "../lib/logger";
-import { watchActivity } from "../lib/activity";
+import { watchActivity, turnedAway } from "../lib/activity";
 import { IRD_ROLE, irdRefusal, irdExpiresOn, irdExpired } from "../lib/ird";
 
 export interface AuthRequest extends Request {
@@ -40,10 +40,12 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
   // Step 10 H1: the Hotel page (/api/hotel/...) replaces Room Stays for reception; the housekeeping role (not used yet) gets
   // only the housekeeping screen.
   if (dbUser.role === "reception" && !/^\/api\/(stays(\/|\?|$)|hotel(\/|\?|$)|auth\/(me|change-password))/.test(req.originalUrl)) {
+    turnedAway(req, dbUser); // Build 12: logged only; who is refused and the answer are unchanged
     res.status(403).json({ error: "Reception can use the Hotel page only." });
     return;
   }
   if (dbUser.role === "housekeeping" && !/^\/api\/(hotel\/(housekeeping|setup|rooms\/\d+\/status)(\/|\?|$)|auth\/(me|change-password))/.test(req.originalUrl)) {
+    turnedAway(req, dbUser);
     res.status(403).json({ error: "Housekeeping can use the Housekeeping screen only." });
     return;
   }

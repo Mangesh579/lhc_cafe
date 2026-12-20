@@ -45,7 +45,7 @@ beforeAll(async () => {
   for (const f of MIGS) await ctx.client.exec(readFileSync(dir + f, "utf8"));
   holder.db = ctx.db;
   const { signToken } = await import("../lib/auth");
-  for (const role of ["admin", "accountant", "staff"]) {
+  for (const role of ["admin", "accountant", "staff", "reception", "housekeeping"]) {
     const [u] = await ctx.db.insert(usersTable).values({ username: `al_${role}`, passwordHash: "x", role }).returning();
     tokens[role] = signToken({ id: u.id, username: u.username, role, tokenVersion: 0 });
   }
@@ -119,6 +119,25 @@ describe("refused attempts", () => {
     expect((await api("staff", "GET", "/payroll/employees")).status).toBe(403);
     await flushRefusals(); await settle();
     expect((await lines()).length).toBe(before);
+  });
+});
+
+describe("reception and housekeeping turned away by their page limits", () => {
+  it("the same 403 and words as before; one capped refusal line each", async () => {
+    const before = (await lines()).length;
+    for (let i = 0; i < 2; i++) {
+      const r = await api("reception", "GET", "/orders");
+      expect(r).toEqual({ status: 403, body: { error: "Reception can use the Hotel page only." } });
+    }
+    expect(await api("reception", "POST", "/orders", { items: [] })).toEqual({ status: 403, body: { error: "Reception can use the Hotel page only." } });
+    expect(await api("housekeeping", "GET", "/hotel/reservations")).toEqual({ status: 403, body: { error: "Housekeeping can use the Housekeeping screen only." } });
+    expect((await api("reception", "GET", "/stays")).status).toBe(200); // still let through
+    await flushRefusals(); await settle();
+    expect((await lines()).slice(before)).toEqual([
+      expect.objectContaining({ username: "al_reception", role: "reception", page: "pos", action: "view", outcome: "refused", count: 2, what: "Tried to open POS but was not allowed (2 times in a minute)" }),
+      expect.objectContaining({ username: "al_reception", page: "pos", action: "add", outcome: "refused", count: 1, what: "Tried to add to POS but was not allowed" }),
+      expect.objectContaining({ username: "al_housekeeping", role: "housekeeping", outcome: "refused", count: 1 }),
+    ]);
   });
 });
 
