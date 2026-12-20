@@ -13,10 +13,19 @@ import { createPurchaseBill, findDuplicate, PurchaseError } from "../lib/purchas
 import { nepalDay } from "../lib/ledgerData";
 import { safeFiscalLabel } from "../lib/accountConversionRun";
 import { audit } from "../lib/audit";
+import { can, deptOf, DEPTS, type Dept } from "../lib/access";
 
 const router = Router();
-export const REQUESTERS: Record<string, "kitchen" | "bar"> = { head_chef: "kitchen", head_barista: "bar" };
 export const APPROVERS = ["admin", "accountant", "supervisor"];
+// Build 10 (replaces the fixed list head chef = kitchen, head barista = drinks): a role that does not approve bills sends one
+// for a department when it has that department's stock and ingredients (edit) in the grid. The defaults give exactly the
+// head chef (kitchen) and the head barista (drinks), as before; the approvers enter bills directly.
+export async function requestDepts(role: string): Promise<Dept[]> {
+  if (APPROVERS.includes(role)) return [];
+  const out: Dept[] = [];
+  for (const d of DEPTS) if (await can(role, `stock_${d}`, "edit") && await can(role, `ingredients_${d}`, "edit")) out.push(d);
+  return out;
+}
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
 const userOf = (req: AuthRequest) => req.user?.username ?? "user";
 const idOf = (raw: string | string[]) => parseInt(Array.isArray(raw) ? raw[0] : raw, 10);
@@ -48,13 +57,16 @@ async function view(rows: any[]) {
 // The head chef or head barista: send a bill for approval
 router.post("/purchase-bills/requests", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => {
-    const dept = REQUESTERS[roleOf(req)];
-    if (!dept) throw new ReqError("Only the head chef or the head barista sends a purchase bill for approval. The accountant, a supervisor or the admin enters it directly.", 403);
+    const depts = await requestDepts(roleOf(req));
+    if (!depts.length) throw new ReqError("Your role does not send purchase bills for approval (it needs a department's stock and ingredients, edit, in Users > Page access). The accountant, a supervisor or the admin enters a bill directly.", 403);
     const v = validate(req.body);
     if ("error" in v) throw new ReqError(v.error);
     const lineItems = await db.select({ id: inventoryItemsTable.id, name: inventoryItemsTable.name, department: inventoryItemsTable.department }).from(inventoryItemsTable).where(inArray(inventoryItemsTable.id, v.lines.map(l => l.inventoryItemId)));
-    const other = lineItems.filter(i => (dept === "kitchen") !== (i.department === "kitchen"));
-    if (other.length) throw new ReqError(`${other.map(i => i.name).join(", ")} ${other.length === 1 ? "is" : "are"} not ${dept === "kitchen" ? "kitchen" : "drinks"} stock. Each department enters its own bills.`, 403);
+    const other = lineItems.filter(i => !depts.includes(deptOf(i.department)));
+    if (other.length) throw new ReqError(`${other.map(i => i.name).join(", ")} ${other.length === 1 ? "is" : "are"} not ${depts.join(" or ")} stock. Each department enters its own bills.`, 403);
+    const billDepts = [...new Set(lineItems.map(i => deptOf(i.department)))];
+    if (billDepts.length > 1) throw new ReqError("This bill has kitchen and drinks ingredients. Send one bill for each department.");
+    const dept = (billDepts[0] ?? depts[0]) === "kitchen" ? "kitchen" : "bar";
     const dup = await findDuplicate(db, v.pan, v.billNumberKey);
     if (dup) throw new ReqError(`Bill "${v.billNumber}" from PAN ${v.pan} is already entered (${dup.pjNumber}, ${dup.billDate}).`, 409);
     const [r] = await db.insert(purchaseBillRequestsTable).values({ body: req.body, supplierId: v.supplierId, pan: v.pan, billNumber: v.billNumber, billNumberKey: v.billNumberKey, billDate: v.billDate,
@@ -68,7 +80,7 @@ router.post("/purchase-bills/requests", authenticate, async (req: AuthRequest, r
 router.get("/purchase-bills/requests", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const role = roleOf(req), conds: any[] = [];
   if (!APPROVERS.includes(role)) {
-    if (!REQUESTERS[role]) { res.status(403).json({ error: "Not allowed." }); return; }
+    if (!(await requestDepts(role)).length) { res.status(403).json({ error: "Not allowed." }); return; }
     conds.push(eq(purchaseBillRequestsTable.submittedBy, userOf(req)));
   }
   if (req.query.status !== "all") conds.push(eq(purchaseBillRequestsTable.status, String(req.query.status ?? "pending")));

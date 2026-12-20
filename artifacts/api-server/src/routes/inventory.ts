@@ -3,7 +3,8 @@ import { db, inventoryItemsTable, inventoryLogsTable, recipesTable, menuItemsTab
 import { eq, desc, and, gte, lte, inArray, sql } from "drizzle-orm";
 import * as os from "os";
 import * as fs from "fs";
-import { authenticate, requireAdmin, departmentProblem, type AuthRequest } from "../middlewares/auth";
+import { authenticate, requireAdmin, deptAllowed, scopeOf, type AuthRequest } from "../middlewares/auth";
+import { deptSql } from "../lib/access";
 import { hideCosts } from "../middlewares/hideCosts";
 import expensesRouter from "./expenses";
 import opcostingRouter from "./opcosting";
@@ -30,19 +31,17 @@ function withDeptPrefix(name: string, department: string): string {
   return prefix + stripped;
 }
 
-router.get("/inventory", authenticate, async (req, res): Promise<void> => {
+router.get("/inventory", authenticate, async (req: AuthRequest, res): Promise<void> => {
   const { department } = req.query;
-  const items = department
-    ? await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.department, department as string)).orderBy(inventoryItemsTable.name)
-    : await db.select().from(inventoryItemsTable).orderBy(inventoryItemsTable.name);
+  const conds = [department ? eq(inventoryItemsTable.department, department as string) : undefined, deptSql(inventoryItemsTable.department, await scopeOf(req))].filter(Boolean);
+  const items = await db.select().from(inventoryItemsTable).where(conds.length ? and(...conds) : undefined).orderBy(inventoryItemsTable.name);
   res.json(items);
 });
 
 router.post("/inventory", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const { name, currentStock, unit, minStockLevel, caloriesPerUnit, department, category, costPerUnit } = req.body;
   if (!name || !unit || !department) { res.status(400).json({ error: "Name, unit, and department required" }); return; }
-  const deptErr = departmentProblem(req.user?.role, department);
-  if (deptErr) { res.status(403).json({ error: deptErr }); return; }
+  if (!(await deptAllowed(req, res, "ingredients", department))) return;
 
   const [item] = await db.insert(inventoryItemsTable).values({
     name: withDeptPrefix(name, department), currentStock: String(currentStock ?? 0), unit, department,
@@ -65,8 +64,7 @@ router.patch("/inventory/:id", authenticate, async (req: AuthRequest, res: Respo
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const [existing] = await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Item not found" }); return; }
-  const deptErr = departmentProblem(req.user?.role, existing.department);
-  if (deptErr) { res.status(403).json({ error: deptErr }); return; }
+  if (!(await deptAllowed(req, res, "ingredients", existing.department))) return;
 
   const { name, currentStock, unit, minStockLevel, caloriesPerUnit, category, costPerUnit } = req.body;
   // owner, 2026-12-08: an ingredient filed under the wrong department (Black tea under kitchen) is moved by the admin; the
@@ -116,19 +114,19 @@ router.delete("/inventory/:id", authenticate, requireAdmin, async (req: AuthRequ
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const [existing] = await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Item not found" }); return; }
-  const deptErr = departmentProblem(req.user?.role, existing.department);
-  if (deptErr) { res.status(403).json({ error: deptErr }); return; }
   await db.delete(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
   res.sendStatus(204);
 });
 
-router.get("/inventory/logs", authenticate, async (req, res): Promise<void> => {
+router.get("/inventory/logs", authenticate, async (req: AuthRequest, res): Promise<void> => {
   const { inventoryItemId, department, limit } = req.query;
   const limitNum = limit ? parseInt(limit as string, 10) : 100;
 
   const conditions = [];
   if (inventoryItemId) conditions.push(eq(inventoryLogsTable.inventoryItemId, parseInt(inventoryItemId as string, 10)));
   if (department) conditions.push(eq(inventoryItemsTable.department, department as string));
+  const scoped = deptSql(inventoryItemsTable.department, await scopeOf(req));
+  if (scoped) conditions.push(scoped);
 
   const items = await db
     .select({
@@ -159,7 +157,9 @@ router.post("/inventory/:id/adjust", authenticate, async (req: AuthRequest, res:
   if (quantity === undefined || !reason) { res.status(400).json({ error: "quantity and reason required" }); return; }
   const [current] = await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
   if (!current) { res.status(404).json({ error: "Item not found" }); return; }
-    if (req.user?.role !== "admin") {
+  // Build 10: checked for everyone (the old department check came after the request branch, so it never ran for a request)
+  if (!(await deptAllowed(req, res, "ingredients", current.department))) return;
+  if (req.user?.role !== "admin") {
     const qty = parseFloat(String(quantity));
     if (!Number.isFinite(qty) || qty === 0) { res.status(400).json({ error: "Enter a quantity change other than 0." }); return; }
     const [request] = await db.insert(inventoryAdjustmentRequestsTable).values({
@@ -168,8 +168,6 @@ router.post("/inventory/:id/adjust", authenticate, async (req: AuthRequest, res:
     res.status(202).json({ pending: true, request });
     return;
   }
-  const deptErr = departmentProblem(req.user?.role, current.department);
-  if (deptErr) { res.status(403).json({ error: deptErr }); return; }
   const stockBefore = parseFloat(String(current.currentStock));
   const stockAfter = stockBefore + parseFloat(String(quantity));
   const [item] = await db.update(inventoryItemsTable).set({ currentStock: String(stockAfter) }).where(eq(inventoryItemsTable.id, id)).returning();
@@ -201,8 +199,8 @@ router.get("/inventory/usage-map", authenticate, async (_req, res): Promise<void
   res.json(map);
 });
 
-router.get("/inventory/unlinked", authenticate, async (_req, res): Promise<void> => {
-  const items = await db.select({ id: inventoryItemsTable.id }).from(inventoryItemsTable);
+router.get("/inventory/unlinked", authenticate, async (req: AuthRequest, res): Promise<void> => {
+  const items = await db.select({ id: inventoryItemsTable.id }).from(inventoryItemsTable).where(deptSql(inventoryItemsTable.department, await scopeOf(req)));
   const recipeRows = await db.select({ id: recipesTable.inventoryItemId }).from(recipesTable);
   const compRows = await db.select({ parent: ingredientComponentsTable.parentItemId, child: ingredientComponentsTable.childItemId }).from(ingredientComponentsTable);
   const children = new Map<number, number[]>();
@@ -219,7 +217,7 @@ router.get("/inventory/unlinked", authenticate, async (_req, res): Promise<void>
 
 router.get("/inventory/export-data", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const isAdmin = req.user?.role === "admin" || req.user?.role === "accountant";
-  const items = await db.select().from(inventoryItemsTable).orderBy(inventoryItemsTable.department, inventoryItemsTable.name);
+  const items = await db.select().from(inventoryItemsTable).where(deptSql(inventoryItemsTable.department, await scopeOf(req))).orderBy(inventoryItemsTable.department, inventoryItemsTable.name);
 
   // Net quantity used by orders (includes prep waste, minus quantities restored by cancellations)
   const logs = await db
@@ -278,7 +276,7 @@ router.get("/inventory/export-data", authenticate, async (req: AuthRequest, res:
   res.json({ rows, generatedAt: new Date().toISOString() });
 });
 
-router.get("/inventory/usage-report", authenticate, async (req, res): Promise<void> => {
+router.get("/inventory/usage-report", authenticate, async (req: AuthRequest, res): Promise<void> => {
   const from = new Date(String(req.query.from ?? ""));
   const to = new Date(String(req.query.to ?? ""));
   if (isNaN(from.getTime()) || isNaN(to.getTime()) || from >= to) {
@@ -289,6 +287,8 @@ router.get("/inventory/usage-report", authenticate, async (req, res): Promise<vo
 
   const conditions = [gte(inventoryLogsTable.createdAt, from), lte(inventoryLogsTable.createdAt, to)];
   if (department) conditions.push(eq(inventoryItemsTable.department, department));
+  const scoped = deptSql(inventoryItemsTable.department, await scopeOf(req));
+  if (scoped) conditions.push(scoped);
 
   const logs = await db
     .select({
@@ -401,7 +401,7 @@ router.get("/system/server-stats", authenticate, requireAdmin, async (_req, res)
   });
 });
 
-router.get("/inventory/requests", authenticate, async (req, res): Promise<void> => {
+router.get("/inventory/requests", authenticate, async (req: AuthRequest, res): Promise<void> => {
   const statuses = String(req.query.status ?? "pending").split(",").map(s => s.trim()).filter(Boolean);
   const rows = await db
     .select({
@@ -422,7 +422,7 @@ router.get("/inventory/requests", authenticate, async (req, res): Promise<void> 
     })
     .from(inventoryAdjustmentRequestsTable)
     .leftJoin(inventoryItemsTable, eq(inventoryAdjustmentRequestsTable.inventoryItemId, inventoryItemsTable.id))
-    .where(inArray(inventoryAdjustmentRequestsTable.status, statuses))
+    .where(and(inArray(inventoryAdjustmentRequestsTable.status, statuses), deptSql(inventoryItemsTable.department, await scopeOf(req))))
     .orderBy(desc(inventoryAdjustmentRequestsTable.requestedAt))
     .limit(200);
   res.json(rows);
@@ -469,6 +469,8 @@ router.post("/inventory/requests/:id/cancel", authenticate, async (req: AuthRequ
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const [request] = await db.select().from(inventoryAdjustmentRequestsTable).where(eq(inventoryAdjustmentRequestsTable.id, id));
   if (!request) { res.status(404).json({ error: "Request not found" }); return; }
+  const [reqItem] = await db.select({ department: inventoryItemsTable.department }).from(inventoryItemsTable).where(eq(inventoryItemsTable.id, request.inventoryItemId));
+  if (reqItem && !(await deptAllowed(req, res, "stock", reqItem.department))) return;
   if (request.requestedBy !== req.user?.username) {
     res.status(403).json({ error: "Only the person who made this request can cancel it." });
     return;
@@ -510,8 +512,7 @@ router.put("/inventory/:id/components", authenticate, async (req: AuthRequest, r
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const [parent] = await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
   if (!parent) { res.status(404).json({ error: "Item not found" }); return; }
-  const deptErr = departmentProblem(req.user?.role, parent.department);
-  if (deptErr) { res.status(403).json({ error: deptErr }); return; }
+  if (!(await deptAllowed(req, res, "ingredients", parent.department))) return;
 
   const batchYield = parseFloat(String(req.body.batchYield ?? 1));
   const components: { childItemId: number; quantity: number }[] = Array.isArray(req.body.components) ? req.body.components : [];

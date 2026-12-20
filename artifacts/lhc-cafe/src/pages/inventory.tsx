@@ -21,7 +21,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Edit2, Trash2, AlertCircle, RefreshCw, PackageX, Wrench, ClipboardList, Search, X, Layers, ShoppingCart } from "lucide-react";
 import { format } from "date-fns";
 import { useAuth } from "@/contexts/auth";
-import { useAccess } from "@/lib/access";
+import { useAccess, type Dept as AccessDept } from "@/lib/access";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { DIRECT_CATEGORIES, PAYMENT_METHODS, uploadReceipt } from "@/lib/expenseApi";
 import * as XLSX from "xlsx";
@@ -36,7 +36,7 @@ const APIJSON = (path: string, method = "GET", body?: object) =>
   fetch(`${API_BASE}/api${path}`, {
     method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` }, body: body ? JSON.stringify(body) : undefined }).then(r => r.ok ? r.json() : Promise.reject(r));
 
-type Dept = "kitchen" | "drink";
+type Dept = AccessDept;
 
 // ─── Kitchen / Drink toggle, reused across all four tabs ───────────────────────
 // grams and millilitres: a price per kg or litre typed as a price per g or ml is 1,000 times too high
@@ -44,6 +44,8 @@ const smallUnit = (u: string): "g" | "ml" | null => { const x = u.trim().toLower
 const COST_CHECK = 50; // Rs. per g or ml above which the form asks (saffron is the dear one, and it still asks)
 
 function DeptToggle({ value, onChange }: { value: Dept; onChange: (v: Dept) => void }) {
+  const { sees } = useAccess(); // Build 10: only the department(s) the role may view
+  if (!sees("kitchen") || !sees("drink")) return null;
   return (
     <div className="inline-flex rounded-md border p-0.5 bg-muted/30">
       <button
@@ -510,11 +512,11 @@ function ComponentsDialog({ item, inventory, open, onClose, onSaved, canEdit }: 
 export default function Inventory() {
   const { user } = useAuth();
   const role = user?.role as string | undefined;
-  // owner, 2026-12-08: adding and editing follows the grid (Ingredients, waste and equipment: add and edit); the head chef
-  // stays on kitchen stock and the head barista on drinks
-  const canEditItems = useAccess().can("inventory_items", "edit");
-  const canWriteKitchen = canEditItems && role !== "head_barista";
-  const canWriteDrink = canEditItems && role !== "head_chef";
+  // Build 10: kitchen and drinks are separate areas in the grid (stock to view, count and request; ingredients, waste and
+  // equipment to add and edit), so the department rule is the grid's, not the role's
+  const { writes, homeDept, requestDepts } = useAccess();
+  const canWriteKitchen = writes("kitchen");
+  const canWriteDrink = writes("drink");
 
   const { data: inventory = [], isLoading, refetch } = useListInventory();
   const { data: allMenuItems = [] } = useListMenuItems();
@@ -525,10 +527,10 @@ export default function Inventory() {
   const { toast } = useToast();
   const [usageMap, setUsageMap] = useState<Record<number, { id: number; name: string; isAvailable: boolean }[]>>({});
 
-  const [ingredientDept, setIngredientDept] = useState<Dept>(role === "head_barista" ? "drink" : "kitchen");
-  const [equipmentDept, setEquipmentDept] = useState<Dept>(role === "head_barista" ? "drink" : "kitchen");
-  const [wasteDept, setWasteDept] = useState<Dept>(role === "head_barista" ? "drink" : "kitchen");
-  const [logDept, setLogDept] = useState<Dept>(role === "head_barista" ? "drink" : "kitchen");
+  const [ingredientDept, setIngredientDept] = useState<Dept>(homeDept);
+  const [equipmentDept, setEquipmentDept] = useState<Dept>(homeDept);
+  const [wasteDept, setWasteDept] = useState<Dept>(homeDept);
+  const [logDept, setLogDept] = useState<Dept>(homeDept);
 
   const loadUsageMap = async () => {
     try {
@@ -572,7 +574,7 @@ export default function Inventory() {
   const [usageDate, setUsageDate] = useState(format(nepalWall(), "yyyy-MM-dd"));
   const [usageFrom, setUsageFrom] = useState("06:00");
   const [usageTo, setUsageTo] = useState("21:00");
-  const [usageDept, setUsageDept] = useState(role === "head_chef" ? "kitchen" : role === "head_barista" ? "drink" : "all");
+  const [usageDept, setUsageDept] = useState(canWriteKitchen !== canWriteDrink ? homeDept : "all");
   const [usageLoading, setUsageLoading] = useState(false);
 
   const [ingExporting, setIngExporting] = useState(false);
@@ -707,7 +709,7 @@ export default function Inventory() {
   const [invLogs, setInvLogs] = useState<any[]>([]);
   const [stockRequests, setStockRequests] = useState<any[]>([]);
   const [eqLogs, setEqLogs] = useState<any[]>([]);
-  const [eqLogDept, setEqLogDept] = useState<Dept>(role === "head_barista" ? "drink" : "kitchen");
+  const [eqLogDept, setEqLogDept] = useState<Dept>(homeDept);
   const [eqLogDateFilter, setEqLogDateFilter] = useState("");
   const [eqLogActionFilter, setEqLogActionFilter] = useState("all");
   const [adjustSaving, setAdjustSaving] = useState(false);
@@ -862,7 +864,7 @@ export default function Inventory() {
   });
 
   const noWritePermissionMsg = (dept: Dept) =>
-    !canEditItems ? "Ask the admin for \"Ingredients, waste and equipment: add and edit\" (Users > Page access)" : dept === "kitchen" ? "The head barista works on drinks stock only" : "The head chef works on kitchen stock only";
+    `Ask the admin for "${dept === "kitchen" ? "Kitchen" : "Drinks"} ingredients, waste and equipment: add and edit" (Users > Page access)`;
 
   return (
     <div className="p-4 md:p-6 max-w-6xl mx-auto space-y-5">
@@ -1032,7 +1034,7 @@ export default function Inventory() {
                             <Button variant="outline" size="sm" onClick={() => { setAdjustItem(item); setAdjustQty(""); setAdjustReason(""); }} className="gap-1.5">
                               <RefreshCw className="w-3 h-3" /> {role === "admin" ? "Adjust" : "Request change"}
                             </Button>
-                            {(role === "admin" || role === "accountant" || (role === "head_chef" && item.department === "kitchen") || (role === "head_barista" && item.department !== "kitchen")) && (compMap[item.id] ?? []).length === 0 && (
+                            {(role === "admin" || role === "accountant" || requestDepts.includes(item.department === "kitchen" ? "kitchen" : "drink")) && (compMap[item.id] ?? []).length === 0 && (
                               <Button aria-label="Buy more" variant="ghost" size="icon" onClick={() => setLocation(`/purchases/new?item=${item.id}`)} title="Enter a purchase bill"><ShoppingCart className="w-4 h-4 text-muted-foreground" /></Button>
                             )}
                             <Button aria-label="Ingredient components" variant="ghost" size="icon" onClick={() => setCompDialog({ open: true, item })} title="Components (what this ingredient is made of)"><Layers className="w-4 h-4 text-muted-foreground" /></Button>

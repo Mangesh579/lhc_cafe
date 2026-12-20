@@ -2,7 +2,7 @@ import type { Request, Response, NextFunction } from "express";
 import { verifyToken } from "../lib/auth";
 import { db, usersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
-import { decide } from "../lib/access";
+import { decide, deptRefusal, stockScope } from "../lib/access";
 import { logger } from "../lib/logger";
 import { IRD_ROLE, irdRefusal, irdExpiresOn, irdExpired } from "../lib/ird";
 
@@ -98,11 +98,13 @@ export function requireAdminOrAccountant(req: AuthRequest, res: Response, next: 
   next();
 }
 
-// Checked inside the handler: the department is known only after reading the body or the row.
-// Owner, 2026-12-08: who adds and edits ingredients, waste and equipment is the grid's (area inventory_items, checked
-// before the route runs); only the departments stay fixed: the head chef on kitchen stock, the head barista on drinks.
-export function departmentProblem(role: string | undefined, department: string): string | null {
-  if (role === "head_chef" && department !== "kitchen") return "The head chef works on kitchen stock only.";
-  if (role === "head_barista" && department === "kitchen") return "The head barista works on drinks stock only.";
-  return null;
+// Build 10: the department is known only after reading the body or the row, so the handler checks it against the grid
+// (kitchen and drinks are separate areas: lib/access.ts). This replaced the fixed rule "the head chef on kitchen stock only,
+// the head barista on drinks only", which the defaults now give.
+export async function deptAllowed(req: AuthRequest, res: Response, family: "stock" | "ingredients", department: unknown): Promise<boolean> {
+  const refusal = await deptRefusal(req.user?.role ?? "", family, department);
+  if (refusal) res.status(403).json({ error: refusal });
+  return !refusal;
 }
+// The departments this request's list may show (null = all)
+export const scopeOf = (req: AuthRequest) => stockScope(req.user?.role ?? "");

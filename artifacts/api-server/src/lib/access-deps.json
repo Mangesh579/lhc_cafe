@@ -25,44 +25,10 @@
   {
    "page": "/dashboard",
    "needs": [
-    "inventory"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /inventory/stock-log",
-    "GET /inventory/stock-log/export",
-    "GET /inventory/summary"
-   ]
-  },
-  {
-   "page": "/dashboard",
-   "needs": [
-    "inventory"
-   ],
-   "level": "edit",
-   "routes": [
-    "POST /inventory/:id/count"
-   ]
-  },
-  {
-   "page": "/dashboard",
-   "needs": [
-    "inventory",
-    "owner",
-    "suppliers",
-    "purchases"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /inventory"
-   ]
-  },
-  {
-   "page": "/dashboard",
-   "needs": [
     "pos",
     "menu",
-    "inventory",
+    "stock_kitchen",
+    "stock_drinks",
     "order_log"
    ],
    "level": "view",
@@ -78,6 +44,44 @@
    "level": "view",
    "routes": [
     "GET /purchase-bills/:id"
+   ]
+  },
+  {
+   "page": "/dashboard",
+   "needs": [
+    "stock_kitchen",
+    "stock_drinks"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /inventory/stock-log",
+    "GET /inventory/stock-log/export",
+    "GET /inventory/summary"
+   ]
+  },
+  {
+   "page": "/dashboard",
+   "needs": [
+    "stock_kitchen",
+    "stock_drinks"
+   ],
+   "level": "edit",
+   "routes": [
+    "POST /inventory/:id/count"
+   ]
+  },
+  {
+   "page": "/dashboard",
+   "needs": [
+    "stock_kitchen",
+    "stock_drinks",
+    "owner",
+    "suppliers",
+    "purchases"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /inventory"
    ]
   }
  ],
@@ -97,7 +101,8 @@
    "needs": [
     "pos",
     "menu",
-    "inventory",
+    "stock_kitchen",
+    "stock_drinks",
     "order_log"
    ],
    "level": "view",
@@ -349,24 +354,6 @@
    ]
   }
  ],
- "inventory": [
-  {
-   "page": "/inventory",
-   "needs": [
-    "inventory_items"
-   ],
-   "level": "edit",
-   "routes": [
-    "PATCH /equipment/:id",
-    "PATCH /inventory/:id",
-    "POST /equipment",
-    "POST /inventory",
-    "POST /inventory/:id/adjust",
-    "POST /waste",
-    "PUT /inventory/:id/components"
-   ]
-  }
- ],
  "loyalty": [
   {
    "page": "/loyalty",
@@ -474,6 +461,44 @@
     "GET /reports/batch-fees",
     "GET /reports/fees-collected",
     "GET /reports/fees-due"
+   ]
+  }
+ ],
+ "stock_drinks": [
+  {
+   "page": "/inventory",
+   "needs": [
+    "ingredients_kitchen",
+    "ingredients_drinks"
+   ],
+   "level": "edit",
+   "routes": [
+    "PATCH /equipment/:id",
+    "PATCH /inventory/:id",
+    "POST /equipment",
+    "POST /inventory",
+    "POST /inventory/:id/adjust",
+    "POST /waste",
+    "PUT /inventory/:id/components"
+   ]
+  }
+ ],
+ "stock_kitchen": [
+  {
+   "page": "/inventory",
+   "needs": [
+    "ingredients_kitchen",
+    "ingredients_drinks"
+   ],
+   "level": "edit",
+   "routes": [
+    "PATCH /equipment/:id",
+    "PATCH /inventory/:id",
+    "POST /equipment",
+    "POST /inventory",
+    "POST /inventory/:id/adjust",
+    "POST /waste",
+    "PUT /inventory/:id/components"
    ]
   }
  ],

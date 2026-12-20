@@ -3,7 +3,7 @@
 import { useAuth } from "@/contexts/auth";
 
 export type Access = Record<string, { view: boolean; edit: boolean }>;
-export type Gate = { areas: string[]; level?: "view" | "edit"; orRoles?: string[] } | { roles: string[] };
+export type Gate = { areas: string[]; level?: "view" | "edit"; orRoles?: string[]; orRequester?: boolean } | { roles: string[] };
 
 // Each page and the areas that open it (any one is enough). Pages with fixed rules keep a role list.
 export const PAGE_GATE: Record<string, Gate> = {
@@ -13,7 +13,7 @@ export const PAGE_GATE: Record<string, Gate> = {
   "/orders": { areas: ["pos"] },
   "/order-log": { areas: ["order_log"] },
   "/menu": { areas: ["menu"] },
-  "/inventory": { areas: ["inventory"] },
+  "/inventory": { areas: ["stock_kitchen", "stock_drinks"] }, // Build 10: either department opens it; it shows only the department(s) the role sees
   "/tables": { areas: ["tables"] },
   "/loyalty": { areas: ["loyalty"] },
   "/events": { areas: ["events"] },
@@ -31,8 +31,9 @@ export const PAGE_GATE: Record<string, Gate> = {
   "/stays": { areas: ["hotel_rooms", "hotel_desk", "pos"] },
   "/settlements": { areas: ["settlements"] },
   "/suppliers": { areas: ["suppliers", "purchases"] },
-  // the head chef and head barista enter a bill for approval (migration 043; the server keeps them to their department)
-  "/purchases/new": { areas: ["purchases"], level: "edit", orRoles: ["head_chef", "head_barista"] },
+  // a role with a department's stock and ingredients (edit) enters a bill for approval (migration 043; Build 10: from the grid,
+  // by default the head chef and the head barista; the server keeps them to their department)
+  "/purchases/new": { areas: ["purchases"], level: "edit", orRequester: true },
   "/staff": { areas: ["staff", "shifts"] },
   "/data-export": { roles: ["admin", "accountant", "ird"] }, // Build 3 Part D (fixed in the API too); Build 5 Part D: the IRD officer's read-only login
   "/settings": { roles: ["admin", "accountant", "supervisor", "staff", "head_chef", "head_barista"] },
@@ -48,14 +49,30 @@ export function allows(gate: Gate | undefined, role: string, access: Access | un
   if (!gate || role === "admin") return true;
   if ("roles" in gate) return gate.roles.includes(role);
   if (gate.orRoles?.includes(role)) return true;
+  if (gate.orRequester && requestDepts(role, access).length) return true;
   // a level not set means View; an area with Edit only (e.g. hotel settings) opens with Edit
   return gate.areas.some(a => !!access?.[a]?.[gate.level ?? "view"] || !!access?.[a]?.edit);
+}
+
+// Build 10: kitchen and drinks stock are separate areas. Ingredients are stored "kitchen" or "drink".
+export type Dept = "kitchen" | "drink";
+const areaOf = (family: "stock" | "ingredients", d: Dept) => `${family}_${d === "kitchen" ? "kitchen" : "drinks"}`;
+const has = (role: string, access: Access | undefined, area: string, level: "view" | "edit") => role === "admin" || !!access?.[area]?.[level] || (level === "view" && !!access?.[area]?.edit);
+// who sends a purchase bill for approval, and for which departments (the API's requestDepts in routes/purchaseRequests.ts)
+export const BILL_APPROVERS = ["admin", "accountant", "supervisor"];
+export function requestDepts(role: string, access: Access | undefined): Dept[] {
+  if (BILL_APPROVERS.includes(role)) return [];
+  return (["kitchen", "drink"] as Dept[]).filter(d => has(role, access, areaOf("stock", d), "edit") && has(role, access, areaOf("ingredients", d), "edit"));
 }
 
 export function useAccess() {
   const { user } = useAuth();
   const role = (user?.role as string | undefined) ?? "";
   const access = (user as any)?.access as Access | undefined;
-  const can = (area: string, level: "view" | "edit" = "view") => role === "admin" || !!access?.[area]?.[level] || (level === "view" && !!access?.[area]?.edit);
-  return { role, access, can, page: (path: string) => allows(gateFor(path), role, access) };
+  const can = (area: string, level: "view" | "edit" = "view") => has(role, access, area, level);
+  const sees = (d: Dept) => can(areaOf("stock", d));
+  const writes = (d: Dept) => can(areaOf("ingredients", d), "edit");
+  // the department a stock screen opens on: the one whose ingredients the role edits, else the kitchen when it sees it
+  const homeDept: Dept = sees("kitchen") && (writes("kitchen") || !writes("drink")) ? "kitchen" : "drink";
+  return { role, access, can, sees, writes, homeDept, requestDepts: requestDepts(role, access), page: (path: string) => allows(gateFor(path), role, access) };
 }

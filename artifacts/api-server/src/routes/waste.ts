@@ -3,16 +3,16 @@ import { lockGuard } from "../lib/periodLock";
 import { nepalDay } from "../lib/ledgerData";
 import { db, wasteLogsTable, inventoryItemsTable, menuItemsTable, inventoryLogsTable, equipmentItemsTable, equipmentLogsTable } from "@workspace/db";
 import { eq, desc, and } from "drizzle-orm";
-import { authenticate, requireAdmin, departmentProblem, type AuthRequest } from "../middlewares/auth";
+import { authenticate, requireAdmin, deptAllowed, scopeOf, type AuthRequest } from "../middlewares/auth";
+import { deptSql } from "../lib/access";
 import type { Response } from "express";
 
 const router = Router();
 
-router.get("/waste", authenticate, async (req, res): Promise<void> => {
+router.get("/waste", authenticate, async (req: AuthRequest, res): Promise<void> => {
   const { department } = req.query;
-  const logs = department
-    ? await db.select().from(wasteLogsTable).where(eq(wasteLogsTable.department, department as string)).orderBy(desc(wasteLogsTable.createdAt)).limit(200)
-    : await db.select().from(wasteLogsTable).orderBy(desc(wasteLogsTable.createdAt)).limit(200);
+  const logs = await db.select().from(wasteLogsTable).where(and(department ? eq(wasteLogsTable.department, department as string) : undefined, deptSql(wasteLogsTable.department, await scopeOf(req))))
+    .orderBy(desc(wasteLogsTable.createdAt)).limit(200);
   res.json(logs);
 });
 
@@ -23,8 +23,7 @@ router.post("/waste", authenticate, async (req: AuthRequest, res: Response): Pro
     return;
   }
   if (!(await lockGuard(res, nepalDay(new Date()), "This waste entry"))) return; // dated now; only a closed month can lock today
-  const deptErr = departmentProblem(req.user?.role, department);
-  if (deptErr) { res.status(403).json({ error: deptErr }); return; }
+  if (!(await deptAllowed(req, res, "ingredients", department))) return;
 
   let computedWasteValue = wasteValue != null ? parseFloat(String(wasteValue)) : 0;
 
@@ -93,8 +92,6 @@ router.delete("/waste/:id", authenticate, requireAdmin, async (req: AuthRequest,
   const [existing] = await db.select().from(wasteLogsTable).where(eq(wasteLogsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Waste log not found" }); return; }
   if (!(await lockGuard(res, nepalDay(new Date(existing.createdAt)), "This waste entry"))) return;
-  const deptErr = departmentProblem(req.user?.role, existing.department);
-  if (deptErr) { res.status(403).json({ error: deptErr }); return; }
   if (existing.orderId != null) {
     res.status(400).json({ error: `This entry was created automatically by order #${existing.orderId}. Cancel that order to reverse it.` });
     return;
@@ -146,11 +143,10 @@ router.delete("/waste/:id", authenticate, requireAdmin, async (req: AuthRequest,
   res.sendStatus(204);
 });
 
-router.get("/waste/monthly-report", authenticate, async (req, res): Promise<void> => {
+router.get("/waste/monthly-report", authenticate, async (req: AuthRequest, res): Promise<void> => {
   const { department } = req.query;
-  const logs = department
-    ? await db.select().from(wasteLogsTable).where(eq(wasteLogsTable.department, department as string)).orderBy(desc(wasteLogsTable.createdAt))
-    : await db.select().from(wasteLogsTable).orderBy(desc(wasteLogsTable.createdAt));
+  const logs = await db.select().from(wasteLogsTable).where(and(department ? eq(wasteLogsTable.department, department as string) : undefined, deptSql(wasteLogsTable.department, await scopeOf(req))))
+    .orderBy(desc(wasteLogsTable.createdAt));
 
   const byMonth: Record<string, { totalValue: number; count: number; byReason: Record<string, number> }> = {};
   logs.forEach(log => {

@@ -28,6 +28,12 @@ describe("the Help topics", () => {
     expect(index.topics.map(t => t.slug)).toEqual(["signing-in", "booking-check-in", "folio", "charges", "payments", "tax-invoice", "counter-sales", "credit-notes", "reprint",
       "day-month-close", "registers", "audit-trail", "backups", "data-export", "offline", "contacts"]);
   });
+  it("the roles topic explains the kitchen and drinks split in the grid (Build 10)", () => {
+    const md = body("signing-in");
+    expect(md).toMatch(/Kitchen ingredients, waste and equipment/);
+    expect(md).toMatch(/give the head barista a bundle with \*\*Kitchen ingredients, waste and equipment\*\*/);
+    expect(md).not.toMatch(/head chef works on kitchen stock only|each department writes its own/i);
+  });
   it("never says CBMS is connected", () => {
     for (const t of index.topics) {
       const md = body(t.slug);

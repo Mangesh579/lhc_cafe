@@ -25,11 +25,22 @@ To sign out, open the menu (the button at the top left) and press the **Log out*
 | Accountant | The books, credit notes, registers, exports and the Owner page's money figures |
 | Supervisor | Runs the day: bookings, payments, discounts, refunds and keeping deposits |
 | Reception | Sulimha Durbar's front desk: bookings, check-in and check-out, charges, payments, issuing and first printing of bills, counter sales |
-| Staff, head chef, head barista | The café (POS, kitchen and drinks stock) |
+| Staff, head chef, head barista | The café: the POS, and kitchen and drinks stock as the admin sets them (below) |
 | Housekeeping | Exists, but is not used yet |
 | IRD officer | An officer of the Inland Revenue Department. Read only: see below |
 
 The admin decides which pages each role may view or edit, under **Users > Page access**. Some rules are fixed in the software and cannot be changed there. For example, only the admin reprints a bill and only the admin or the accountant issues a credit note.
+
+## Bundles, and kitchen and drinks stock
+
+On **Users > Page access** the admin gives each role one or more **bundles**. A bundle is a named list of pages, each with **View** or **Edit**. A role can do what any of its bundles allows. Built-in bundles follow the app; to change one, make a copy.
+
+Kitchen stock and drinks stock are separate lines, so a role can be given one department, the other, or both:
+
+- **Kitchen stock** and **Drinks stock**: see the stock, count it and request a change.
+- **Kitchen ingredients, waste and equipment** and **Drinks ingredients, waste and equipment**: add and edit ingredients, log waste, add and edit equipment.
+
+By default every café role sees and counts both departments, the supervisor adds and edits both, the head chef the kitchen's and the head barista the drinks'. For example, to let the head barista look after kitchen ingredients too, give the head barista a bundle with **Kitchen ingredients, waste and equipment** (Edit) and **Kitchen stock** (Edit). A role that sees only one department sees only that department's ingredients, counts, requests, waste and equipment. Deleting an ingredient and approving a stock request or a count stay with the admin.
 
 ## An IRD officer's access
 

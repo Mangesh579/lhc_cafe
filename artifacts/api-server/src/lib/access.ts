@@ -10,6 +10,7 @@
 // Receivables and Inventory use, and no longer creates or changes orders, table requests, loyalty customers or staff records.
 // The admin always passes. A route missing from the map is refused for everyone but the admin (and a test fails).
 import DEPS from "./access-deps.json";
+import { sql, type SQL } from "drizzle-orm";
 import { db, roleAreaAccessTable, accessBundlesTable, accessBundleAreasTable, accessBundleVersionsTable, roleBundlesTable } from "@workspace/db";
 
 export type Level = "view" | "edit";
@@ -37,9 +38,13 @@ export const AREAS: AreaDef[] = [
   { key: "usd_rate", label: "Hotel: USD rate", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC] },
   { key: "sulimha_registers", label: "Hotel: Sulimha registers", group: "Hotel", levels: ["view"], view: [AC], edit: [] },
   { key: "menu", label: "Menu (items, recipes, categories)", group: "Stock & menu", levels: ["view", "edit"], view: [S], edit: [S] },
-  { key: "inventory", label: "Inventory (view, stock counts, stock requests)", group: "Stock & menu", levels: ["view", "edit"], view: CAFE, edit: CAFE, hint: "Edit here is for counts and stock requests. Adding and editing ingredients, waste and equipment is the next line." },
-  // owner, 2026-12-08: adding and editing follows the grid; the defaults are who could do it before
-  { key: "inventory_items", label: "Ingredients, waste and equipment: add and edit", group: "Stock & menu", levels: ["edit"], view: [], edit: [S, HC, HB], hint: "The head chef works on kitchen stock only and the head barista on drinks only. Removing stays the admin's." },
+  // Build 10 (phase 1 of finer access): kitchen and drinks stock are separate areas, so any role can be given either side.
+  // The defaults are the old ones: every café role views, counts and requests both; the supervisor adds and edits both, the
+  // head chef the kitchen's and the head barista the drinks' (the old fixed department rule, now in the grid).
+  { key: "stock_kitchen", label: "Kitchen stock: view, stock counts, stock requests", group: "Stock & menu", levels: ["view", "edit"], view: CAFE, edit: CAFE, hint: "Edit here is for counts and stock requests. Adding and editing kitchen ingredients is its own line below." },
+  { key: "stock_drinks", label: "Drinks stock: view, stock counts, stock requests", group: "Stock & menu", levels: ["view", "edit"], view: CAFE, edit: CAFE, hint: "Edit here is for counts and stock requests. Adding and editing drinks ingredients is its own line below." },
+  { key: "ingredients_kitchen", label: "Kitchen ingredients, waste and equipment: add and edit", group: "Stock & menu", levels: ["edit"], view: [], edit: [S, HC], hint: "Removing stays the admin's. Give it with Kitchen stock, so the list shows." },
+  { key: "ingredients_drinks", label: "Drinks ingredients, waste and equipment: add and edit", group: "Stock & menu", levels: ["edit"], view: [], edit: [S, HB], hint: "Removing stays the admin's. Give it with Drinks stock, so the list shows." },
   { key: "tables", label: "Tables", group: "Stock & menu", levels: ["view", "edit"], view: [S], edit: [S] },
   { key: "suppliers", label: "Suppliers and ingredient links", group: "Stock & menu", levels: ["view", "edit"], view: [AC, S, HC, HB], edit: [AC] },
   { key: "purchases", label: "Purchase bills, supplier payments, debit notes", group: "Stock & menu", levels: ["view", "edit"], view: [AC], edit: [AC] },
@@ -74,13 +79,14 @@ export const FIXED_RULES = [
   "The Owner page's money sections per role",
   "Admin-only actions: deleting records, approving stock requests, loyalty points by hand, retiring menu items",
   "Hotel rules: a room not Ready at check-in, an extra bed, a rate that differs from the rate table, discounts and reversals on a folio",
-  "Kitchen and drinks stock: each department writes its own",
   "Reception and housekeeping see only their hotel screens",
 ];
 
 type Spec = { areas: string[]; level: Level } | "fixed" | "signedIn";
 const v = (...areas: string[]): Spec => ({ areas, level: "view" });
 const e = (...areas: string[]): Spec => ({ areas, level: "edit" });
+// Build 10: a stock route opens with either department's area; the handler then keeps the role to its department(s)
+const STOCK_VIEW = ["stock_kitchen", "stock_drinks"], ING = ["ingredients_kitchen", "ingredients_drinks"];
 
 // Every API route ("METHOD /express/path") and its rule. A read that another page's screens need just to show themselves
 // (a supplier list on Inventory, the TDS types on Expenses) lists that page's area too (owner, 2026-12-03, least
@@ -161,25 +167,25 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   // counter sales (migration 051): seen with the hotel's money; recorded by reception and the admin only (the handler decides)
   "GET /hotel/counter-sales": v("hotel_money"), "GET /hotel/counter-sales/:id": v("hotel_money"), "POST /hotel/counter-sales": "fixed", "POST /hotel/charge-items-plus-vat": "fixed",
   // stock and menu
-  "GET /menu-items": v("pos", "menu", "inventory", "order_log"), "GET /menu-items/:id": v("pos", "menu", "inventory", "order_log"), "GET /menu-items/:id/recipes": v("pos", "menu", "inventory", "order_log"), "GET /menu-categories": v("pos", "menu", "inventory", "order_log"), "GET /menu-changelog": v("pos", "menu", "inventory", "order_log"), "GET /menu-gaps/no-ingredients": v("pos", "menu", "inventory", "order_log"),
+  "GET /menu-items": v("pos", "menu", ...STOCK_VIEW, "order_log"), "GET /menu-items/:id": v("pos", "menu", ...STOCK_VIEW, "order_log"), "GET /menu-items/:id/recipes": v("pos", "menu", ...STOCK_VIEW, "order_log"), "GET /menu-categories": v("pos", "menu", ...STOCK_VIEW, "order_log"), "GET /menu-changelog": v("pos", "menu", ...STOCK_VIEW, "order_log"), "GET /menu-gaps/no-ingredients": v("pos", "menu", ...STOCK_VIEW, "order_log"),
   "PATCH /menu-items/:id": "fixed",
   "POST /menu-items": e("menu"), "DELETE /menu-items/:id": e("menu"), "POST /menu-items/:id/recipes": e("menu"), "PATCH /menu-items/:id/recipes/:ingredientId": e("menu"), "DELETE /menu-items/:id/recipes/:ingredientId": e("menu"),
   "POST /menu-categories": e("menu"), "PATCH /menu-categories/:id": e("menu"), "DELETE /menu-categories/:id": e("menu"),
   "GET /menu-items/:id/costing": "fixed", "POST /menu-items/:id/retire": "fixed", "POST /menu-items/:id/restore": "fixed",
-  "GET /inventory": v("inventory", "owner", "suppliers", "purchases"), "GET /inventory/components": v("inventory"), "GET /inventory/export-data": v("inventory"), "GET /inventory/logs": v("inventory"), "GET /inventory/requests": v("inventory", "dashboard"),
+  "GET /inventory": v(...STOCK_VIEW, "owner", "suppliers", "purchases"), "GET /inventory/components": v(...STOCK_VIEW), "GET /inventory/export-data": v(...STOCK_VIEW), "GET /inventory/logs": v(...STOCK_VIEW), "GET /inventory/requests": v(...STOCK_VIEW, "dashboard"),
   // migration 042: the Stock Log by date, the summary, counts (anyone with Inventory edit counts; the admin decides and sets tolerances)
-  "GET /inventory/stock-log": v("inventory"), "GET /inventory/stock-log/export": v("inventory"), "GET /inventory/summary": v("inventory"), "GET /inventory/counts": v("inventory", "dashboard"),
-  "GET /inventory/count-status": v("inventory", "dashboard"), "POST /inventory/:id/count": e("inventory"), "POST /inventory/counts/:id/approve": "fixed", "POST /inventory/counts/:id/reject": "fixed",
+  "GET /inventory/stock-log": v(...STOCK_VIEW), "GET /inventory/stock-log/export": v(...STOCK_VIEW), "GET /inventory/summary": v(...STOCK_VIEW), "GET /inventory/counts": v(...STOCK_VIEW, "dashboard"),
+  "GET /inventory/count-status": v(...STOCK_VIEW, "dashboard"), "POST /inventory/:id/count": e(...STOCK_VIEW), "POST /inventory/counts/:id/approve": "fixed", "POST /inventory/counts/:id/reject": "fixed",
   "POST /inventory/counts/:id/review": "fixed", "PATCH /inventory/:id/count-settings": "fixed",
-  "GET /inventory/unlinked": v("inventory"), "GET /inventory/usage-map": v("inventory"), "GET /inventory/usage-report": v("inventory"),
-  "POST /inventory": e("inventory_items"), "PATCH /inventory/:id": e("inventory_items"), "POST /inventory/:id/adjust": e("inventory_items"), "POST /inventory/requests/:id/cancel": e("inventory"), "PUT /inventory/:id/components": e("inventory_items"),
+  "GET /inventory/unlinked": v(...STOCK_VIEW), "GET /inventory/usage-map": v(...STOCK_VIEW), "GET /inventory/usage-report": v(...STOCK_VIEW),
+  "POST /inventory": e(...ING), "PATCH /inventory/:id": e(...ING), "POST /inventory/:id/adjust": e(...ING), "POST /inventory/requests/:id/cancel": e(...STOCK_VIEW), "PUT /inventory/:id/components": e(...ING),
   "DELETE /inventory/:id": "fixed", "POST /inventory/requests/:id/approve": "fixed", "POST /inventory/requests/:id/reject": "fixed", "POST /inventory/:id/purchase": e("purchases"),
-  "GET /waste": v("inventory"), "GET /waste/monthly-report": v("inventory"), "POST /waste": e("inventory_items"), "DELETE /waste/:id": "fixed",
-  "GET /equipment": v("inventory"), "GET /equipment/logs": v("inventory"), "POST /equipment": e("inventory_items"), "PATCH /equipment/:id": e("inventory_items"), "POST /equipment/:id/log": e("inventory_items"), "DELETE /equipment/:id": "fixed",
-  "GET /suppliers": v("suppliers", "inventory", "owner", "purchases", "accounts"), "GET /ingredient-suppliers": v("suppliers"), "GET /ingredient-suppliers/unmapped": v("suppliers", "inventory"),
+  "GET /waste": v(...STOCK_VIEW), "GET /waste/monthly-report": v(...STOCK_VIEW), "POST /waste": e(...ING), "DELETE /waste/:id": "fixed",
+  "GET /equipment": v(...STOCK_VIEW), "GET /equipment/logs": v(...STOCK_VIEW), "POST /equipment": e(...ING), "PATCH /equipment/:id": e(...ING), "POST /equipment/:id/log": e(...ING), "DELETE /equipment/:id": "fixed",
+  "GET /suppliers": v("suppliers", ...STOCK_VIEW, "owner", "purchases", "accounts"), "GET /ingredient-suppliers": v("suppliers"), "GET /ingredient-suppliers/unmapped": v("suppliers", ...STOCK_VIEW),
   "POST /suppliers": e("suppliers"), "PATCH /suppliers/:id": e("suppliers"), "POST /ingredient-suppliers": e("suppliers"), "DELETE /ingredient-suppliers/:id": e("suppliers"),
   "GET /suppliers/:id/ledger": v("purchases"), "GET /price-history": v("purchases"), "GET /payables/aging": v("purchases"), "GET /payables/settings": v("purchases"), "PATCH /payables/settings": e("purchases"),
-  "GET /purchase-bills": v("purchases"), "GET /purchase-bills/:id": v("purchases"), "GET /purchase-bills/:id/returnable": v("purchases"), "GET /purchase-bills/check": v("purchases", "inventory"), "POST /purchase-bills": e("purchases"),
+  "GET /purchase-bills": v("purchases"), "GET /purchase-bills/:id": v("purchases"), "GET /purchase-bills/:id/returnable": v("purchases"), "GET /purchase-bills/check": v("purchases", ...STOCK_VIEW), "POST /purchase-bills": e("purchases"),
   "POST /purchase-bills/:id/void": "fixed",
   // migration 043: the head chef / head barista send a bill for approval; the admin, accountant or a supervisor decide (role rules in the routes)
   "POST /purchase-bills/requests": "fixed", "GET /purchase-bills/requests": "fixed", "POST /purchase-bills/requests/:id/approve": "fixed",
@@ -288,7 +294,26 @@ export function effectiveOf(bundles: Levels[]): Effective {
   return out;
 }
 
-type State = { bundles: Map<number, { id: number; builtinKey: string | null; name: string; areas: Levels }>; roles: Map<string, number[]>; legacy: Map<string, { view: boolean; edit: boolean }> };
+// Build 10: the areas before the stock split (migration 061 renames the rows; until it runs, and in old bundle versions, an
+// old key gives the same level on both departments, so a custom bundle gives exactly the access it gave before)
+// Before the split the head chef worked on kitchen stock only and the head barista on drinks only, whatever the bundle said:
+// for them an old inventory_items gives their own department only (the same rule as migration 061).
+export const SPLIT: Record<string, string[]> = { inventory: ["stock_kitchen", "stock_drinks"], inventory_items: ["ingredients_kitchen", "ingredients_drinks"] };
+const OWN_DEPT: Record<string, string> = { head_chef: "ingredients_kitchen", head_barista: "ingredients_drinks" };
+const splitKey = (k: string, role?: string) => (k === "inventory_items" && role && OWN_DEPT[role] ? [OWN_DEPT[role]] : SPLIT[k] ?? [k]);
+export function splitLevels(l: Record<string, string>, role?: string): Levels {
+  const out: Levels = {};
+  for (const [k, lv] of Object.entries(l)) for (const key of splitKey(k, role)) if (out[key] !== "edit") out[key] = lv as Level;
+  return out;
+}
+function legacyMap(rows: any[]) {
+  const m = new Map<string, { view: boolean; edit: boolean }>();
+  for (const r of rows) if (SPLIT[r.area]) for (const area of splitKey(r.area, r.role)) m.set(`${r.role}:${area}`, { view: r.canView, edit: r.canEdit });
+  for (const r of rows) if (!SPLIT[r.area]) m.set(`${r.role}:${r.area}`, { view: r.canView, edit: r.canEdit }); // a new row wins over an old one
+  return m;
+}
+
+type State = { bundles: Map<number, { id: number; builtinKey: string | null; name: string; areas: Levels; raw?: Levels }>; roles: Map<string, number[]>; legacy: Map<string, { view: boolean; edit: boolean }> };
 let cache: { at: number; state: State } | null = null;
 const TTL = 10_000;
 export function clearAccessCache() { cache = null; }
@@ -301,9 +326,10 @@ export async function loadState(ex: any = db): Promise<State> {
   const [bs, areas, rb, legacy] = await Promise.all([ex.select().from(accessBundlesTable), ex.select().from(accessBundleAreasTable), ex.select().from(roleBundlesTable), ex.select().from(roleAreaAccessTable)]);
   const bundles: State["bundles"] = new Map(bs.map((b: any) => [b.id, { id: b.id, builtinKey: b.builtinKey, name: b.name, areas: b.builtinKey ? builtinAreas(b.builtinKey) : {} }]));
   for (const r of areas) { const b = bundles.get(r.bundleId); if (b && !b.builtinKey) b.areas[r.area] = r.level as Level; }
+  for (const b of bundles.values()) if (!b.builtinKey) { b.raw = b.areas; b.areas = splitLevels(b.areas); }
   const roles = new Map<string, number[]>();
   for (const r of rb) roles.set(r.role, [...(roles.get(r.role) ?? []), r.bundleId]);
-  const state = { bundles, roles, legacy: new Map<string, { view: boolean; edit: boolean }>(legacy.map((r: any) => [`${r.role}:${r.area}`, { view: r.canView, edit: r.canEdit }])) };
+  const state = { bundles, roles, legacy: legacyMap(legacy) };
   if (ex === db) cache = { at: Date.now(), state };
   return state;
 }
@@ -311,7 +337,7 @@ export function effectiveFrom(state: State, role: string, override?: number[]): 
   if (role === "admin") return Object.fromEntries(AREAS.map(a => [a.key, { view: true, edit: a.levels.includes("edit") }]));
   const ids = override ?? state.roles.get(role);
   if (!ids) return Object.fromEntries(AREAS.map(a => [a.key, state.legacy.get(`${role}:${a.key}`) ?? defaultOf(role, a)]));
-  return effectiveOf(ids.map(id => state.bundles.get(id)?.areas ?? {}));
+  return effectiveOf(ids.map(id => { const b = state.bundles.get(id); return b?.raw ? splitLevels(b.raw, role) : b?.areas ?? {}; }));
 }
 
 // Once, on start-up after migration 036: a role the admin had adjusted in the old grid gets "<Role> (custom)" holding
@@ -322,7 +348,7 @@ async function convertAdjustedRoles() {
   if (!adjusted.length) return;
   const bundlesExist = (await db.select({ id: accessBundlesTable.id }).from(accessBundlesTable).limit(1)).length > 0;
   if (!bundlesExist) return; // migration 036 not run yet
-  const legacy = new Map(rows.map(r => [`${r.role}:${r.area}`, { view: r.canView, edit: r.canEdit }]));
+  const legacy = legacyMap(rows);
   for (const role of adjusted) {
     const areas: Levels = {};
     for (const a of AREAS) { const x = legacy.get(`${role}:${a.key}`) ?? defaultOf(role, a); if (x.edit) areas[a.key] = "edit"; else if (x.view) areas[a.key] = "view"; }
@@ -375,10 +401,13 @@ export function recommendationsFor(role: string, e: Effective): Recommendation[]
   const usable = (a: string) => !CONFINED[role] || CONFINED[role].includes(a);
   for (const [forArea, deps] of Object.entries(DEPS as Record<string, { page: string; needs: string[]; level: Level; routes: string[] }[]>)) {
     if (!e[forArea]?.view) continue;
+    // Build 10: on a department's page, a route open to both departments needs that department's area
+    const dept = /^(?:stock|ingredients)_(kitchen|drinks)$/.exec(forArea)?.[1];
     for (const d of deps) {
       if (d.level === "edit" && !e[forArea]?.edit) continue; // a page's changes matter only to a role that edits it
-      if (d.needs.some(n => (d.level === "edit" ? e[n]?.edit : e[n]?.view))) continue;
-      const area = d.needs.find(usable);
+      const needs = dept && d.needs.some(n => n.endsWith(`_${dept}`)) ? d.needs.filter(n => !/_(kitchen|drinks)$/.test(n) || n.endsWith(`_${dept}`)) : d.needs;
+      if (needs.some(n => (d.level === "edit" ? e[n]?.edit : e[n]?.view))) continue;
+      const area = needs.find(usable);
       if (!area || out.some(r => r.area === area && r.level === d.level && r.forArea === forArea)) continue;
       out.push({ area, level: d.level, forArea, page: d.page, routes: d.routes });
     }
@@ -395,4 +424,33 @@ export async function decide(role: string, key: string): Promise<string | null> 
   for (const area of spec.areas) if (await can(role, area, spec.level)) return null;
   const a = AREA.get(spec.areas[0]);
   return `Your role (${role.replace(/_/g, " ")}) cannot ${spec.level === "edit" ? "change" : "open"} ${a?.label ?? "this page"}. Ask the admin.`;
+}
+
+// ── Build 10: kitchen and drinks stock ──
+// Ingredients, waste and equipment are stored "kitchen" or "drink" (purchase requests "bar"): "kitchen" is kitchen stock and
+// every other value drinks stock, as the old rule had it (the head chef was kept to "kitchen", the head barista off it).
+export type Dept = "kitchen" | "drinks";
+export const DEPTS: Dept[] = ["kitchen", "drinks"];
+export const deptOf = (d: unknown): Dept => (d === "kitchen" ? "kitchen" : "drinks");
+// null: allowed; otherwise the refusal. stock: counts and stock requests; ingredients: add and edit ingredients, waste, equipment
+export async function deptRefusal(role: string, family: "stock" | "ingredients", department: unknown): Promise<string | null> {
+  const d = deptOf(department);
+  if (await can(role, `${family}_${d}`, "edit")) return null;
+  return family === "ingredients" ? `Your role cannot change ${d} ingredients, waste or equipment. Ask the admin.` : `Your role cannot count or request ${d} stock. Ask the admin.`;
+}
+// The departments a role sees on a stock list: null = all. A role that sees one department gets that department's rows only,
+// whichever page asks; a role that sees none opened the list through another page's area (the ingredient list on Suppliers,
+// the requests on the Dashboard) and gets all of it, as before the split.
+export async function stockScope(role: string): Promise<Dept[] | null> {
+  if (role === "admin") return null;
+  const out: Dept[] = [];
+  for (const d of DEPTS) if (await can(role, `stock_${d}`, "view")) out.push(d);
+  return out.length === 1 ? out : null;
+}
+export const inScope = (scope: Dept[] | null, department: unknown) => !scope || scope.includes(deptOf(department));
+// The same as a SQL condition on a department column (undefined = no condition)
+export function deptSql(column: any, scope: Dept[] | null): SQL | undefined {
+  if (!scope) return undefined;
+  if (!scope.length) return sql`false`;
+  return scope[0] === "kitchen" ? sql`${column} = 'kitchen'` : sql`${column} IS DISTINCT FROM 'kitchen'`;
 }

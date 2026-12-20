@@ -9,7 +9,8 @@ import type { Response } from "express";
 import ExcelJS from "exceljs";
 import { db, inventoryItemsTable, inventoryLogsTable, stockCountsTable, MOVEMENT_TYPES } from "@workspace/db";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { authenticate, requireAdmin, type AuthRequest } from "../middlewares/auth";
+import { authenticate, requireAdmin, deptAllowed, scopeOf, type AuthRequest } from "../middlewares/auth";
+import { deptOf, deptSql, inScope } from "../lib/access";
 import { audit } from "../lib/audit";
 import { nepalDay } from "../lib/ledgerData";
 import { stockLog, summary, countStatus, toleranceOf, holdReason, hideValues, COST_ROLES, EPS, TYPE_LABEL, type LogFilter } from "../lib/stockLedger";
@@ -46,13 +47,25 @@ function readFilter(q: any): LogFilter {
     manualOnly: q.manual === "1" || q.manual === "true", outsideOnly: q.outside === "1" || q.outside === "true", menuItemId };
 }
 
+// Build 10: a role that sees one department only gets that department's rows (an ingredient of the other is refused)
+async function scopedFilter(req: AuthRequest): Promise<LogFilter> {
+  const f = readFilter(req.query), scope = await scopeOf(req);
+  if (!scope) return f;
+  if (f.itemId) {
+    const [it] = await db.select({ department: inventoryItemsTable.department }).from(inventoryItemsTable).where(eq(inventoryItemsTable.id, f.itemId));
+    if (it && !inScope(scope, it.department)) throw new CountError(`Your role cannot open ${deptOf(it.department)} stock. Ask the admin.`, 403);
+  }
+  if (f.department && !inScope(scope, f.department)) return { ...f, department: "(none)" }; // asked for the other department: nothing
+  return { ...f, department: scope[0] === "kitchen" ? "kitchen" : "drink" };
+}
+
 router.get("/inventory/stock-log", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await run(res, () => stockLog(db, readFilter(req.query)));
+  await run(res, async () => stockLog(db, await scopedFilter(req)));
 });
 
 router.get("/inventory/stock-log/export", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => {
-    const f = readFilter(req.query);
+    const f = await scopedFilter(req);
     const d = await stockLog(db, f, { limit: 20000 });
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet("Stock Log");
@@ -74,7 +87,7 @@ router.get("/inventory/stock-log/export", authenticate, async (req: AuthRequest,
 
 router.get("/inventory/summary", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => {
-    const f = readFilter(req.query);
+    const f = await scopedFilter(req);
     const rows = await summary(db, { from: f.from, to: f.to, department: f.department, category: f.category, itemId: f.itemId });
     return { from: f.from, to: f.to, rows: rows.map((r: any) => hideValues(r, roleOf(req))) };
   });
@@ -88,6 +101,8 @@ router.post("/inventory/:id/count", authenticate, async (req: AuthRequest, res: 
     const counted = Number(req.body?.counted);
     if (req.body?.counted === "" || req.body?.counted == null || !Number.isFinite(counted) || counted < 0 || counted > 100000000) throw new CountError("Type the amount you counted (0 or more).");
     const note = String(req.body?.note ?? "").trim().slice(0, 300) || null;
+    const [dep] = await db.select({ department: inventoryItemsTable.department }).from(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
+    if (dep && !(await deptAllowed(req, res, "stock", dep.department))) return null;
     const out = await db.transaction(async (tx) => {
       await tx.execute(sql`SELECT id FROM inventory_items WHERE id = ${id} FOR UPDATE`);
       const [item] = await tx.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
@@ -127,6 +142,8 @@ router.get("/inventory/counts", authenticate, async (req: AuthRequest, res: Resp
   const conds: any[] = [];
   if (req.query.itemId) conds.push(eq(stockCountsTable.inventoryItemId, Number(req.query.itemId)));
   if (req.query.status) conds.push(eq(stockCountsTable.status, String(req.query.status)));
+  const scoped = deptSql(inventoryItemsTable.department, await scopeOf(req));
+  if (scoped) conds.push(scoped);
   const rows = await db.select({ c: stockCountsTable, name: inventoryItemsTable.name, unit: inventoryItemsTable.unit }).from(stockCountsTable)
     .leftJoin(inventoryItemsTable, eq(inventoryItemsTable.id, stockCountsTable.inventoryItemId)).where(conds.length ? and(...conds) : undefined).orderBy(desc(stockCountsTable.id)).limit(300);
   res.json(rows.map(x => hideValues({ ...x.c, name: x.name, unit: x.unit, counted: Number(x.c.counted), systemStock: Number(x.c.systemStock), difference: Number(x.c.difference), tolerance: Number(x.c.tolerance),
@@ -134,7 +151,7 @@ router.get("/inventory/counts", authenticate, async (req: AuthRequest, res: Resp
 });
 
 router.get("/inventory/count-status", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  const s = await countStatus(db);
+  const s = await countStatus(db, new Date(), await scopeOf(req));
   const role = roleOf(req);
   res.json({ ...s, red: s.red.map((c: any) => hideValues(c, role)), pending: s.pending.map((c: any) => hideValues(c, role)) });
 });

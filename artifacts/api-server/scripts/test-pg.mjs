@@ -15,6 +15,8 @@ export const PG_FILES = [
   "appScan", "accountConversionRun", "accountsMonth", "d1Refunds", "eventsRewards", "g1CardRefunds", "guests3f", "hotelCounter", "hotelExtras", "hotelIcal",
   "hotelLate", "hotelSettle", "irdPack1202", "monthClose", "owner8", "ownerRequests1213", "purchaseBills", "qrMyOrdersScope", "reports4b",
   "reportsPerf", "routeSweep", "school6a", "stockAdjustments", "stockCounts", "stockIntegrity", "vatReturn5f",
+  // Build 10: the stock split (migration 061 on a real database, the roles x routes x department table)
+  "stockAreas",
 ].map(f => `src/__tests__/${f}.test.ts`);
 
 if (!process.env.TEST_PG_URL) {
