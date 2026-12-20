@@ -11,19 +11,12 @@ import { NO_LOG, VIA } from "../lib/activityRoutes";
 
 // Pages whose sentences are still to be written (Build 12 works page by page; each page's commit takes its routes out)
 const PENDING: RegExp[] = [
-
-
-
-
-
-
-
-  /^\w+ \/(hotel|stays|stays-settings)\b/, // Hotel
-
-
-
-
-
+  // Hotel, area by area
+  /^\w+ \/hotel\/(reservations\/:id\/(folio-lines|payments|owed-by|refund|forfeit|invoice|statement)$|folio-lines|payments|invoices|credit-notes|counter-sales|charge-items)/, // folio
+  /^\w+ \/hotel\/(platform-settlements|commissions|device-settlements|cash-counts)/, // settlements
+  /^\w+ \/hotel\/(room-types|rooms\/:tableId$|seasons|rates|channels|channel-room-map|settings|fx|ical|reservations\/:id\/(complete|manual-close|platform-alert)$)/, // setup
+  /^\w+ \/hotel\/books\//, // Sulimha books
+  /^\w+ \/hotel\/import/, // import
 ];
 
 type R = { method: string; path: string; handlers: string };

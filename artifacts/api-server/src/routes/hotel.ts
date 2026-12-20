@@ -17,6 +17,12 @@ import { HotelError, addDays, nightsOf, realDay, paxProblem, statusChange, HK_RO
   hotelRoom, openStayConflict, claimNights, tableRates, channelByCode, releaseNights, setDeparture, invoicedNightsFrom, invoicedNightsError, stillDue, cutoffText, type RoomStatus } from "../lib/hotel";
 import { readGuestId, idProblem, folioOf } from "../lib/hotelFolio";
 import { audit } from "../lib/audit";
+import { logActivity, rs, num as fmtNum, bsDay } from "../lib/activity";
+import { bookingName, roomName } from "../lib/activityHotel";
+const BOOKING_FIELD: Record<string, string> = { guestName: "guest name", channelId: "channel", bookingRef: "booking reference", collectModel: "who collects", adults: "adults", children: "children",
+  extraBed: "extra bed", breakfastIncluded: "breakfast", notes: "notes", platformRoomName: "platform room name", commissionPct: "commission", nationality: "nationality", idType: "ID", idNo: "ID" };
+const fieldsOf = (b: Record<string, unknown>) => [...new Set(Object.keys(b ?? {}).filter(k => k !== "reason").map(k => BOOKING_FIELD[k] ?? k.replace(/[A-Z]/g, c => ` ${c.toLowerCase()}`)))].join(", ");
+const money = (cur: unknown, v: unknown) => (cur === "USD" ? `USD ${fmtNum(v)}` : rs(v));
 import { storedRate, fetchNrb, recentRates, usdToNpr } from "../lib/fx";
 import { serviceView } from "../lib/hotelService";
 import { icalAttention } from "../lib/icalSync";
@@ -303,6 +309,7 @@ router.post("/hotel/reservations", authenticate, async (req: AuthRequest, res: R
       const r = await readBooking(tx, req.body, roleOf(req), today(), guest.id);
       return (await saveReservation(tx, r, { user: userOf(req), role: roleOf(req), today: today(), status: "confirmed" })).id;
     });
+    logActivity(req, { what: `Booked ${await bookingName(id)}`, refType: "booking", refId: id });
     res.status(201);
     return reservationView(id);
   });
@@ -367,6 +374,7 @@ router.patch("/hotel/reservations/:id", authenticate, async (req: AuthRequest, r
       }
     });
     for (const a of audits) await audit({ username: user, action: a.action, ref: `reservation:${id}`, detail: a.detail, ip: req.ip });
+    logActivity(req, { what: `Changed the booking of ${await bookingName(id)}: ${fieldsOf(b) || "nothing"}${b.reason ? ` (${clean(b.reason, 300)})` : ""}`, refType: "booking", refId: id });
     return reservationView(id);
   });
 });
@@ -375,6 +383,7 @@ router.patch("/hotel/reservations/:id", authenticate, async (req: AuthRequest, r
 router.post("/hotel/reservations/:id/dates", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = idOf(req.params.id), b = req.body ?? {}, user = userOf(req), d = today();
   await run(res, async () => {
+    const before = await bookingName(id);
     await txAs(async (tx) => {
       const r = await lockReservation(tx, id);
       const room = await hotelRoom(tx, r.tableId);
@@ -409,6 +418,8 @@ router.post("/hotel/reservations/:id/dates", authenticate, async (req: AuthReque
       await tx.update(hotelReservationsTable).set({ arrival, departure, updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, id));
       await resEvent(tx, id, "dates_changed", { oldArrival: r.arrival, oldDeparture: r.departure, arrival, departure }, user);
     });
+    const [now] = await db.select({ a: hotelReservationsTable.arrival, d: hotelReservationsTable.departure }).from(hotelReservationsTable).where(eq(hotelReservationsTable.id, id));
+    logActivity(req, { what: `Changed the dates of ${before}: now ${bsDay(now?.a)} to ${bsDay(now?.d)}`, refType: "booking", refId: id });
     return reservationView(id);
   });
 });
@@ -437,6 +448,7 @@ router.post("/hotel/reservations/:id/rate", authenticate, async (req: AuthReques
       const includesVat = typeof b.includesVat === "boolean" ? b.includesVat : null;
       for (const n of nights) await tx.update(hotelRoomNightsTable).set({ rate: String(rate), currency: r.currency, includesVat: includesVat ?? n.includesVat ?? true }).where(eq(hotelRoomNightsTable.id, n.id));
       await resEvent(tx, id, "rate_set", { rate, currency: r.currency, nights: nights.length, from: nights[0].night, ...(includesVat != null ? { includesVat } : {}) }, user);
+      logActivity(req, { what: `Set the rate of ${await bookingName(id, tx)} to ${money(r.currency, rate)} a night for ${nights.length} night${nights.length === 1 ? "" : "s"} from ${bsDay(nights[0].night)}`, refType: "booking", refId: id });
     });
     return reservationView(id);
   });
@@ -447,6 +459,7 @@ router.post("/hotel/reservations/:id/move", authenticate, async (req: AuthReques
   const id = idOf(req.params.id), b = req.body ?? {}, user = userOf(req), d = today();
   const tableId = Number(b.tableId), override = clean(b.overrideReason, 300);
   await run(res, async () => {
+    const before = await bookingName(id);
     await txAs(async (tx) => {
       const r = await lockReservation(tx, id);
       if (!["confirmed", "checked_in"].includes(r.status)) throw new HotelError(400, "Only a confirmed or checked-in reservation can move.");
@@ -472,6 +485,7 @@ router.post("/hotel/reservations/:id/move", authenticate, async (req: AuthReques
         await setRoomStatus(tx, tableId, "occupied", user, `guest moved in from ${oldRoom.name}${override ? ` (override: ${override})` : ""}`, true);
       }
     });
+    logActivity(req, { what: `Moved ${before} to ${await roomName(tableId)}${override ? ` (room not ready: ${override})` : ""}`, refType: "booking", refId: id });
     return reservationView(id);
   });
 });
@@ -526,6 +540,7 @@ router.post("/hotel/reservations/:id/check-in", authenticate, async (req: AuthRe
       await setRoomStatus(tx, r.tableId, "occupied", user, `check-in, reservation #${id}${override ? ` (override: ${override})` : ""}`, true);
       return stay.id;
     });
+    logActivity(req, { what: `Checked in ${await bookingName(id)}${override ? ` (room not ready: ${override})` : ""}`, refType: "booking", refId: id });
     return { ...(await reservationView(id)), stayId };
   });
 });
@@ -535,6 +550,7 @@ router.post("/hotel/reservations/:id/cancel", authenticate, async (req: AuthRequ
   await run(res, async () => {
     if (!reason) throw new HotelError(400, "Give a reason for the cancellation.");
     await txAs(tx => cancelReservation(tx, id, reason, user));
+    logActivity(req, { what: `Cancelled the booking of ${await bookingName(id)}: ${reason}`, refType: "booking", refId: id });
     return reservationView(id);
   });
 });
@@ -561,6 +577,7 @@ router.post("/hotel/reservations/:id/no-show", authenticate, async (req: AuthReq
       await tx.update(hotelReservationsTable).set({ status: "no_show", cancelReason: clean(req.body?.reason, 300), updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, id));
       await resEvent(tx, id, "no_show", { reason: clean(req.body?.reason, 300), nights: released }, user);
     });
+    logActivity(req, { what: `Marked ${await bookingName(id)} as a no-show${clean(req.body?.reason, 300) ? `: ${clean(req.body?.reason, 300)}` : ""}`, refType: "booking", refId: id });
     return reservationView(id);
   });
 });
@@ -589,6 +606,7 @@ router.post("/hotel/reservations/:id/reinstate", authenticate, async (req: AuthR
       await tx.update(hotelReservationsTable).set({ status: "confirmed", cancelReason: null, updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, id));
       await resEvent(tx, id, "reinstated", { nights: nights.length, noShowAt: at.toISOString(), reason: clean(req.body?.reason, 300) }, user);
     });
+    logActivity(req, { what: `Reinstated the no-show ${await bookingName(id)}${clean(req.body?.reason, 300) ? `: ${clean(req.body?.reason, 300)}` : ""}`, refType: "booking", refId: id });
     return reservationView(id);
   });
 });
@@ -623,6 +641,7 @@ router.post("/hotel/rooms/:tableId/status", authenticate, async (req: AuthReques
       await setRoomStatus(tx, tableId, inHouse ? "occupied" : to, user, inHouse ? `${reason ? reason + "; " : ""}cleaned with the guest in house (reservation #${inHouse.id})` : reason, false, false);
     });
     const r = await roomRow(db, tableId);
+    logActivity(req, { page: "hotel_rooms", action: "change", what: `Set ${await roomName(tableId)} to ${STATUS_LABEL[r.status as RoomStatus] ?? r.status}${reason ? `: ${reason}` : ""}`, refType: "room", refId: tableId });
     return { tableId, status: r.status };
   });
 });
@@ -644,6 +663,7 @@ router.post("/hotel/blocks", authenticate, async (req: AuthRequest, res: Respons
       return blk.id;
     });
     res.status(201);
+    logActivity(req, { what: `Blocked ${await roomName(tableId)} from ${bsDay(b.from)} to ${bsDay(b.to)} (first free night): ${reason}`, refType: "room", refId: tableId });
     return (await db.select().from(hotelRoomBlocksTable).where(eq(hotelRoomBlocksTable.id, id)))[0];
   });
 });
@@ -656,6 +676,7 @@ router.post("/hotel/blocks/:id/release", authenticate, async (req: AuthRequest, 
       if (!blk || blk.releasedAt) throw new HotelError(400, "That block is not active.");
       await tx.delete(hotelRoomNightsTable).where(and(eq(hotelRoomNightsTable.blockId, id), gte(hotelRoomNightsTable.night, d)));
       await tx.update(hotelRoomBlocksTable).set({ releasedBy: user, releasedAt: new Date() }).where(eq(hotelRoomBlocksTable.id, id));
+      logActivity(req, { what: `Released the block on ${await roomName(blk.tableId, tx)} (${bsDay(blk.fromDate)} to ${bsDay(blk.toDate)}: ${blk.reason})`, refType: "room", refId: blk.tableId });
     });
     return { success: true };
   });

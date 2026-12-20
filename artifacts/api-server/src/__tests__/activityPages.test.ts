@@ -14,7 +14,7 @@ vi.mock("@workspace/db", async (importOriginal) => {
 vi.mock("resend", () => ({ Resend: class { emails = { send: async () => ({ id: "test" }) }; } }));
 vi.mock("../lib/ingredientUsage", async (importOriginal) => ({ ...(await importOriginal<any>()), expandRecipeLines: async () => [] }));
 
-import { usersTable } from "@workspace/db";
+import { usersTable, cafeTablesTable } from "@workspace/db";
 import { freshDb } from "./pgliteDb";
 
 const dir = fileURLToPath(new URL("../../../../db/migrations/", import.meta.url));
@@ -56,6 +56,31 @@ beforeAll(async () => {
   await since();
 }, 300000);
 afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); vi.useRealTimers(); }, 120000);
+
+describe("Hotel", () => {
+  const room: Record<string, number> = {};
+  beforeAll(async () => {
+    // the rooms are café tables named 103 ... 402; migration 032 makes them hotel rooms (a second run only adds what is missing)
+    for (const [i, n] of ["203", "301"].entries()) [{ id: room[n] }] = await ctx.db.insert(cafeTablesTable).values({ tableNumber: 900 + i, name: n, token: `ap${n}`, isRoom: true }).returning();
+    await ctx.client.exec(readFileSync(dir + "032_hotel_reservations.sql", "utf8"));
+    await since();
+  }, 120000);
+  it("bookings: book, change, new dates, move, cancel; a room's status", async () => {
+    const b = ok(await api("reception", "POST", "/hotel/reservations", { tableId: room["203"], guestName: "Asha Rai", arrival: "2027-01-14", departure: "2027-01-16", adults: 1 }));
+    const id = b.id ?? b.reservation?.id;
+    ok(await api("reception", "PATCH", `/hotel/reservations/${id}`, { adults: 2, notes: "late arrival" }));
+    ok(await api("reception", "POST", `/hotel/reservations/${id}/dates`, { departure: "2027-01-17" }));
+    ok(await api("supervisor", "POST", `/hotel/reservations/${id}/move`, { tableId: room["301"] }));
+    ok(await api("reception", "POST", `/hotel/reservations/${id}/cancel`, { reason: "guest changed plans" }));
+    const l = await since();
+    expect(l[0]).toMatch(/^ap_reception · hotel_desk · add · Booked Asha Rai, room 203, 30 Poush 2083 to 2 Magh 2083 \(Direct\)$/);
+    expect(l[1]).toMatch(/^ap_reception · hotel_desk · change · Changed the booking of Asha Rai, room 203, .*: adults, notes$/);
+    expect(l[2]).toMatch(/^ap_reception · hotel_desk · change · Changed the dates of Asha Rai, room 203, 30 Poush 2083 to 2 Magh 2083 .*: now 30 Poush 2083 to 3 Magh 2083$/);
+    expect(l[3]).toMatch(/^ap_supervisor · hotel_desk · change · Moved Asha Rai, room 203, .* to room 301$/);
+    expect(l[4]).toMatch(/^ap_reception · hotel_desk · change · Cancelled the booking of Asha Rai, room 301, .*: guest changed plans$/);
+    expect(l).toHaveLength(5);
+  });
+});
 
 describe("Staff", () => {
   it("clock in, a note for someone else, shifts", async () => {

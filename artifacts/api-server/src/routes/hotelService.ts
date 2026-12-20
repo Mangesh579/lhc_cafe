@@ -19,6 +19,9 @@ import { lockRes, r2 } from "../lib/hotelFolio";
 import { serviceView } from "../lib/hotelService";
 import { can as canAccess } from "../lib/access";
 import { audit } from "../lib/audit";
+import { logActivity, qty } from "../lib/activity";
+import { bookingName } from "../lib/activityHotel";
+const KIND_WORD: Record<string, string> = { room_service: "room service", charge: "a charge", amenity: "an amenity" };
 
 const router = Router();
 const KINDS = ["room_service", "charge", "amenity"] as const;
@@ -85,6 +88,7 @@ router.post("/hotel/reservations/:id/requests", authenticate, async (req: AuthRe
       return row;
     });
     await log(req, "hotel service requested", out.id, { reservationId: out.reservationId, kind: out.kind, item: out.item, quantity, requestedBy });
+    logActivity(req, { what: `Took a request for ${KIND_WORD[out.kind] ?? out.kind}, ${qty(quantity)} x ${out.item}, for ${await bookingName(out.reservationId)} (asked by ${requestedBy})`, refType: "booking", refId: out.reservationId });
     return view(out);
   }, 201);
 });
@@ -119,6 +123,7 @@ router.post("/hotel/requests/:id/deliver", authenticate, async (req: AuthRequest
       return row;
     });
     await log(req, "hotel service delivered", out.id, { reservationId: out.reservationId, kind: out.kind, item: out.item, folioLineId: out.folioLineId, orderId: out.orderId });
+    logActivity(req, { what: `Delivered ${out.item} to ${await bookingName(out.reservationId)}${out.folioLineId ? " (added to the bill)" : ""}`, refType: "booking", refId: out.reservationId });
     return view(out);
   });
 });
@@ -135,6 +140,7 @@ router.post("/hotel/requests/:id/cancel", authenticate, async (req: AuthRequest,
       return row;
     });
     await log(req, "hotel service cancelled", out.id, { reservationId: out.reservationId, item: out.item, reason });
+    logActivity(req, { what: `Cancelled the request for ${out.item} of ${await bookingName(out.reservationId)}: ${reason}`, refType: "booking", refId: out.reservationId });
     return view(out);
   });
 });
@@ -151,6 +157,7 @@ router.patch("/hotel/reservations/:id/room-note", authenticate, async (req: Auth
       await resEvent(tx, id, "room_note", { note }, user);
     });
     await audit({ username: user, action: "hotel room note", ref: `hotel_reservations#${id}`, detail: JSON.stringify({ note }), ip: req.ip ?? null });
+    logActivity(req, { what: note ? `Wrote the room note for ${await bookingName(id)}: ${note}` : `Cleared the room note of ${await bookingName(id)}`, refType: "booking", refId: id });
     return { roomNote: note };
   });
 });
