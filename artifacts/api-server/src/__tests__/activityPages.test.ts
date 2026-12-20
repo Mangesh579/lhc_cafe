@@ -93,6 +93,14 @@ describe("Hotel", () => {
     expect(l[2]).toBe("ap_admin · hotel_setup · add · Added hotel charge Airport pickup: Rs 1,500 + VAT");
     expect(l).toHaveLength(3);
   });
+  it("settlements: a cash box count and its void", async () => {
+    const c = ok(await api("reception", "POST", "/hotel/cash-counts", { day: "2027-01-12", counted: 500, note: "float left in" }));
+    ok(await api("accountant", "POST", `/hotel/cash-counts/${c.id}/void`, { reason: "counted the wrong day" }));
+    expect(await since()).toEqual([
+      `ap_reception · hotel_money · add · Counted the hotel cash box for 28 Poush 2083: Rs 500 against Rs ${c.expected} expected, Rs ${500 - c.expected} over (float left in)`,
+      "ap_accountant · hotel_money · change · Voided the hotel cash count of 28 Poush 2083 (Rs 500): counted the wrong day",
+    ]);
+  });
 });
 
 describe("Staff", () => {

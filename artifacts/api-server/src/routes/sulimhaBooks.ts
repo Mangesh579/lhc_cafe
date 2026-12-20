@@ -23,9 +23,11 @@ async function audited<T>(fn: (tx: any, log: AuditRow[]) => Promise<T>): Promise
   for (const l of log) await audit(l);
   return out;
 }
-import { r2, logPrint, sulimha } from "../lib/hotelFolio";
+import { r2, logPrint, sulimha, MODE_LABEL } from "../lib/hotelFolio";
 import { bsLabel, nextVoucherNumber } from "../lib/fiscal";
 import { deviceSettlementPdf } from "../lib/hotelDocs";
+import { logActivity, rs, bsDay } from "../lib/activity";
+
 
 const router = Router();
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
@@ -191,6 +193,7 @@ router.post("/hotel/device-settlements", authenticate, async (req: AuthRequest, 
     const settlementNo = await nextVoucherNumber(tx, "SDDS", "SD-DS", new Date(`${receivedDay}T06:00:00Z`));
     const [s] = await rows(tx, sql`INSERT INTO hotel_device_settlements (settlement_no, device, sales_day, gross, fee, net_received, bank, received_day, reference, created_by)
       VALUES (${settlementNo}, ${device}, ${salesDay}, ${gross}, ${fee}, ${r2(gross - fee)}, ${bank}, ${receivedDay}, ${String(b.reference ?? "").slice(0, 120) || null}, ${userOf(req)}) RETURNING id`);
+    logActivity(req, { what: `Recorded ${MODE_LABEL[device] ?? device} settlement ${settlementNo} for ${bsDay(salesDay)}: takings ${rs(gross)}, fee ${rs(fee)}, ${rs(r2(gross - fee))} into ${bank === "hbl" ? "HBL" : "Nabil"} bank on ${bsDay(receivedDay)}`, refType: "device_settlement", refId: s.id });
     return { id: s.id, settlementNo, gross, fee, netReceived: r2(gross - fee) };
   }), 201);
 });
@@ -199,8 +202,9 @@ router.post("/hotel/device-settlements/:id/void", authenticate, async (req: Auth
   const reason = String(req.body?.reason ?? "").trim().slice(0, 300);
   await run(res, async () => {
     if (!reason) throw new HotelError(400, "Give the reason for voiding it.");
-    const r = await rows(db, sql`UPDATE hotel_device_settlements SET status = 'void', void_reason = ${reason}, voided_by = ${userOf(req)}, voided_at = ${new Date()} WHERE id = ${Number(req.params.id)} AND status = 'active' RETURNING id`);
+    const r = await rows(db, sql`UPDATE hotel_device_settlements SET status = 'void', void_reason = ${reason}, voided_by = ${userOf(req)}, voided_at = ${new Date()} WHERE id = ${Number(req.params.id)} AND status = 'active' RETURNING id, settlement_no, device, to_char(sales_day, 'YYYY-MM-DD') AS sales_day, net_received`);
     if (!r.length) throw new HotelError(400, "That settlement is not active.");
+    logActivity(req, { page: "hotel_money", action: "change", what: `Voided ${MODE_LABEL[r[0].device] ?? r[0].device} settlement ${r[0].settlement_no ?? ""} for ${bsDay(r[0].sales_day)} of ${rs(r[0].net_received)}: ${reason}`.replace(/  +/g, " "), refType: "device_settlement", refId: r[0].id });
     return { success: true };
   });
 });
@@ -213,6 +217,7 @@ router.post("/hotel/device-settlements/:id/print", authenticate, async (req: Aut
       if (!d.settlement_no) throw new HotelError(400, "This settlement was recorded before settlements were numbered: it has no voucher.");
       const copyNo = await logPrint(tx, "device_settlement", d.id, roleOf(req), userOf(req), String(req.body?.reason ?? "").trim().slice(0, 300) || null);
       const cafe = await cafeTakings(tx, d.device, String(d.sales_day).slice(0, 10));
+      logActivity(req, { what: copyNo ? `Reprinted settlement voucher ${d.settlement_no} (copy ${copyNo}${req.body?.reason ? `: ${String(req.body.reason).trim().slice(0, 300)}` : ""})` : `Printed settlement voucher ${d.settlement_no}`, refType: "device_settlement", refId: d.id });
       return { pdf: await deviceSettlementPdf(d, cafe, await sulimha(tx), copyNo, userOf(req)), name: String(d.settlement_no) };
     });
     res.setHeader("Content-Disposition", `inline; filename="${out.name.replace(/[^A-Za-z0-9._-]+/g, "_")}.pdf"`);
@@ -259,6 +264,7 @@ router.post("/hotel/cash-counts", authenticate, async (req: AuthRequest, res: Re
     const note = String(b.note ?? "").trim().slice(0, 300) || null;
     if (Math.abs(difference) > 0.004 && !note) throw new HotelError(400, `The count is Rs. ${Math.abs(difference).toFixed(2)} ${difference < 0 ? "short" : "over"}: add a note.`, { expected, difference } as any);
     const [c] = await rows(tx, sql`INSERT INTO hotel_cash_counts (day, expected, counted, difference, note, counted_by) VALUES (${day}, ${expected}, ${counted}, ${difference}, ${note}, ${userOf(req)}) RETURNING id`);
+    logActivity(req, { what: `Counted the hotel cash box for ${bsDay(day)}: ${rs(counted)} against ${rs(expected)} expected${Math.abs(difference) > 0.004 ? `, ${rs(Math.abs(difference))} ${difference < 0 ? "short" : "over"} (${note})` : ""}`, refType: "cash_count", refId: c.id });
     return { id: c.id, expected, counted, difference };
   }), 201);
 });
@@ -267,8 +273,9 @@ router.post("/hotel/cash-counts/:id/void", authenticate, async (req: AuthRequest
   const reason = String(req.body?.reason ?? "").trim().slice(0, 300);
   await run(res, async () => {
     if (!reason) throw new HotelError(400, "Give the reason for voiding it.");
-    const r = await rows(db, sql`UPDATE hotel_cash_counts SET status = 'void', void_reason = ${reason}, voided_by = ${userOf(req)}, voided_at = ${new Date()} WHERE id = ${Number(req.params.id)} AND status = 'active' RETURNING id`);
+    const r = await rows(db, sql`UPDATE hotel_cash_counts SET status = 'void', void_reason = ${reason}, voided_by = ${userOf(req)}, voided_at = ${new Date()} WHERE id = ${Number(req.params.id)} AND status = 'active' RETURNING id, to_char(day, 'YYYY-MM-DD') AS day, counted`);
     if (!r.length) throw new HotelError(400, "That count is not active.");
+    logActivity(req, { page: "hotel_money", action: "change", what: `Voided the hotel cash count of ${bsDay(r[0].day)} (${rs(r[0].counted)}): ${reason}`, refType: "cash_count", refId: r[0].id });
     return { success: true };
   });
 });
