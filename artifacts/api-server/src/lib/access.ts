@@ -38,6 +38,8 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
   gl_reverse: { label: "Reverse a journal entry", description: "Post a reversing entry for a posted journal entry, with a reason; the original stays." },
   costing_setup: { label: "Set up costing", description: "Change operating-cost resources, profiles and settings (the Operating costs tab)." },
   payroll_approve: { label: "Approve the payroll", description: "Approve or reopen a month's payroll, or mark a month with no payroll. Flagged: it decides what every employee is paid; given to no one by default." },
+  school_discount: { label: "Discount or scholarship at admission", description: "Give a discount or a scholarship on a new admission, with a reason. A discount after admission is a credit note and stays the admin's." },
+  school_batch_dates: { label: "Change a started batch's dates", description: "Change the start or end date of a batch that has already started, with a reason." },
   payroll_staff: { label: "Employees and salaries", description: "Add or change an employee, set a salary or correct a mistyped one." },
   payroll_fine: { label: "Set a fine", description: "Set or change a fine on a payslip, with a reason." },
   menu_retire: { label: "Retire and bring back", description: "Take a sold item off the menu with a replacement item and a reason, and bring a retired item back." },
@@ -80,8 +82,8 @@ export const AREAS: AreaDef[] = [
   { key: "loyalty", label: "Loyalty customers", group: "People & school", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB] },
   { key: "events", label: "Events rewards (social posts)", group: "People & school", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB], hint: "Verify a guest's post and give the reward on a bill. Editing the rewards and rules and voiding a claim stay the admin's." },
   { key: "customer_records", label: "Archive, promote or delete customers", group: "People & school", levels: ["edit"], view: [], edit: [S], same: ["delete"] },
-  { key: "school", label: "School: students and enrolments", group: "People & school", levels: ["view", "edit"], view: [AC, S, HB], edit: [S, HB] },
-  { key: "school_setup", label: "School: courses and batches", group: "People & school", levels: ["edit"], view: [], edit: [HB] },
+  { key: "school", label: "School: students and enrolments", group: "People & school", levels: ["view", "edit"], view: [AC, S, HB], edit: [S, HB], acts: { school_discount: [] }, since: { school_discount: "2026-12-20" } },
+  { key: "school_setup", label: "School: courses and batches", group: "People & school", levels: ["edit"], view: [], edit: [HB], acts: { school_batch_dates: [] }, since: { school_batch_dates: "2026-12-20" } },
   { key: "school_reports", label: "School: fee reports", group: "People & school", levels: ["view"], view: [AC, HB], edit: [] },
   { key: "staff", label: "Staff: attendance and comments", group: "People & school", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB], same: ["delete"] },
   { key: "shifts", label: "Staff: members list", group: "People & school", levels: ["view"], view: [S], edit: [] },
@@ -566,6 +568,8 @@ export const HANDLER_ACTIONS: string[] = [
   "stock_kitchen.see_costs", "stock_drinks.see_costs", "order_log.see_costs", "hotel_rooms.see_costs",
   // a fine on a payslip (PATCH /payroll/payslips/:id with a fine)
   "payroll.payroll_fine",
+  // a discount at admission (POST /school/enrolments) and a started batch's dates (PATCH /school/batches/:id)
+  "school.school_discount", "school_setup.school_batch_dates",
 ];
 // Build 11: may this request see cost figures? (authenticate keeps the role's access on the request)
 export const STOCK_AREAS = ["stock_kitchen", "stock_drinks"];

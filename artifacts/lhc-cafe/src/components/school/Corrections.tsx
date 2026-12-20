@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { apiJson } from "@/lib/expenseApi";
+import { useAccess } from "@/lib/access";
 import { rs } from "@/lib/payments";
 import { printReceiptHtml } from "@/lib/kot";
 
@@ -83,6 +84,7 @@ export function Corrections({ d, role, onChanged }: { d: any; role: string; onCh
   const [dflt, setDflt] = useState<any>(null);
   const [receipts, setReceipts] = useState<any[]>([]);
   const set = (k: string) => (e: { target: { value: string } }) => setF(x => ({ ...x, [k]: e.target.value }));
+  const acc = useAccess(); // Build 11: completing follows School courses and batches (Edit); corrections stay locked
   const isAdmin = role === "admin", corrector = isAdmin || role === "accountant";
   const started = today() >= String(d.startDate), ended = today() >= String(d.endDate);
   const admitted = d.status === "admitted";
@@ -113,7 +115,7 @@ export function Corrections({ d, role, onChanged }: { d: any; role: string; onCh
     ["cancel", "Cancel admission", corrector && admitted && !started],
     ["adjust", "Discount", isAdmin && ["admitted", "completed"].includes(d.status) && !!d.invoice],
     ["void", "Void the invoice", isAdmin && !!d.invoice && d.paid === 0 && (d.creditNotes ?? []).length === 0],
-    ["complete", "Mark completed", (isAdmin || role === "head_barista") && admitted && ended],
+    ["complete", "Mark completed", acc.can("school_setup", "edit") && admitted && ended],
     ["refund", "Refund", corrector],
   ];
   return (

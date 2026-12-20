@@ -284,6 +284,31 @@ describe("Payroll", () => {
   });
 });
 
+describe("School", () => {
+  it("a discount at admission and a started batch's dates: the admin's by default, each grantable; corrections stay locked", async () => {
+    const c = await api("head_barista", "POST", "/school/courses", { code: "AC-1", name: "Access course", fee: 10000, lengthDays: 10 });
+    expect(c.status, JSON.stringify(c.body)).toBe(201);
+    const b = await api("head_barista", "POST", "/school/batches", { courseId: c.body.id, name: "Started", startDate: "2027-01-04" });
+    expect(b.status, JSON.stringify(b.body)).toBe(201);
+    const dates = (who: string) => api(who, "PATCH", `/school/batches/${b.body.id}`, { startDate: "2027-01-05", reason: "test" });
+    const d = await dates("head_barista");
+    expect(d.status).toBe(403);
+    expect(d.body.error).toContain("Change a started batch's dates");
+    await give("head_barista", [await std("head_barista"), await bundle("Batch dates", { school_setup: ["change", "school_batch_dates"] })]);
+    expect((await dates("head_barista")).status).toBe(200);
+    await give("head_barista", [await std("head_barista")]);
+    const b2 = await api("head_barista", "POST", "/school/batches", { courseId: c.body.id, name: "Later", startDate: "2027-06-01" });
+    const admit = (who: string, name: string) => api(who, "POST", "/school/enrolments", { batchId: b2.body.id, newStudent: { name }, discount: { percent: 10, reason: "merit" } });
+    const s = await admit("supervisor", "Student A");
+    expect(s.status).toBe(403);
+    expect(s.body.error).toContain("Discount or scholarship at admission");
+    await give("supervisor", [await std("supervisor"), await bundle("School discounts", { school: ["view", "add", "school_discount"] })]);
+    expect((await admit("supervisor", "Student B")).status).toBe(201);
+    await give("supervisor", [await std("supervisor")]);
+    expect((await api("supervisor", "POST", "/school/enrolments/999999/adjust", { fee: 1, reason: "x" })).status).toBe(403); // a credit note: locked
+  });
+});
+
 describe("Expenses and costing: See costs", () => {
   it("cost figures follow See costs on the page (the accountant by default); a bundle with it shows them, without it they are stripped", async () => {
     const id = (await ctx.db.insert(inventoryItemsTable).values({ name: "D Saffron", unit: "g", department: "drink", currentStock: "5", costPerUnit: "40" }).returning())[0].id;

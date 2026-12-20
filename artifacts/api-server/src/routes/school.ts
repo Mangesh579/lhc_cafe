@@ -7,6 +7,7 @@ import type { Response } from "express";
 import { db, feeCreditNotesTable, feeRefundsTable, coursesTable, courseChargesTable, courseBatchesTable, enrolmentsTable, feeScheduleTable, feeInvoicesTable, feeInvoiceLinesTable, feeAllocationsTable, loyaltyCustomersTable, customerReceiptsTable } from "@workspace/db";
 import { and, eq, desc, asc, inArray, ne, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
+import { can as canDo } from "../lib/access";
 import { drawerCashError } from "./cash";
 import { nepalDay, isDrawerClosed } from "../lib/ledgerData";
 import { SchoolCorrectionError, withdrawalDefault, withdraw, cancelAdmission, adjustFee, voidFeeInvoice, voidCreditNote, completeAdmission, receiptUnallocated, createRefund, voidRefund } from "../lib/schoolCorrections";
@@ -103,7 +104,7 @@ router.patch("/school/batches/:id", authenticate, async (req: AuthRequest, res: 
   const started = String(b.startDate) <= nepalDay(new Date());
   let datesNote = b.datesNote;
   if (datesChange && started) {
-    if (roleOf(req) !== "admin") { res.status(403).json({ error: "The batch has started: only the admin can change its dates, with a reason." }); return; }
+    if (!(await canDo(roleOf(req), "school_setup", "school_batch_dates"))) { res.status(403).json({ error: "The batch has started: your role cannot change its dates (School: Change a started batch's dates). Ask the admin." }); return; }
     const why = String(body.reason ?? "").trim();
     if (!why) { res.status(400).json({ error: "The batch has started: give the reason for changing its dates." }); return; }
     datesNote = `${why} (${userOf(req)}, ${nepalDay(new Date())})`;
@@ -170,6 +171,7 @@ router.post("/school/enrolments", authenticate, async (req: AuthRequest, res: Re
   const today = nepalDay(new Date());
   if (!(await lockGuard(res, today, "This admission"))) return;
   const user = userOf(req);
+  const mayDiscount = await canDo(roleOf(req), "school", "school_discount");
   try {
     const out = await db.transaction(async (tx) => {
       const [batch] = await tx.select().from(courseBatchesTable).where(eq(courseBatchesTable.id, idOrZero(b.batchId)));
@@ -199,7 +201,7 @@ router.post("/school/enrolments", authenticate, async (req: AuthRequest, res: Re
       const fee = admissionFee({ fee: num(course.fee) }, chosen.map(c => ({ amount: num(c.amount) })), b.discount);
       if ("error" in fee) throw new SchoolError(400, fee.error);
       const reason = String(b.discount?.reason ?? "").trim().slice(0, 200);
-      if (fee.discount > 0 && roleOf(req) !== "admin") throw new SchoolError(403, "Only the admin can give a discount or scholarship.");
+      if (fee.discount > 0 && !mayDiscount) throw new SchoolError(403, "Your role cannot give a discount or scholarship (School: Discount or scholarship at admission). Ask the admin.");
       if (fee.discount > 0 && !reason) throw new SchoolError(400, "Give the reason for the discount or scholarship.");
       // VAT: frozen on the invoice by the course's treatment and the day (5e rules)
       let vat = { taxable: 0, nonTaxable: 0, rate: null as number | null, vat: 0, total: fee.net };
@@ -235,7 +237,6 @@ router.post("/school/enrolments", authenticate, async (req: AuthRequest, res: Re
 
 // ── 6c: withdrawal, fee credit notes, voids, completion, refunds (docs/specs/step6-course-fees.md section 14) ──
 const FEE_CORRECT = ["admin", "accountant"];          // withdraw, cancel, refund
-const FEE_COMPLETE = ["admin", "head_barista"];
 async function corrected(res: Response, run: () => Promise<any>) {
   try { res.json(await run()); }
   catch (e: any) {
