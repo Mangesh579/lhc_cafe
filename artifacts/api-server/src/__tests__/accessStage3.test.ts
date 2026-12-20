@@ -398,6 +398,26 @@ describe("Owner page", () => {
   });
 });
 
+describe("Staff", () => {
+  it("everyone's records follow View on the members list; comments for others and shift schedules are the admin's by default, each grantable", async () => {
+    const [st] = await q(`SELECT id FROM users WHERE username = 's3_staff'`);
+    const [sv] = await q(`SELECT id FROM users WHERE username = 's3_supervisor'`);
+    const shifts = (who: string) => api(who, "PUT", `/staff/shifts/${st.id}`, { shifts: [] });
+    expect((await shifts("supervisor")).status).toBe(403);
+    expect((await shifts("admin")).status).not.toBe(403);
+    // the supervisor writes a comment with a target: it lands on the supervisor's own record, as before
+    const c1 = await api("supervisor", "POST", "/staff/comments", { date: "2027-01-10", comment: "x", targetUserId: st.id });
+    expect(c1.body.userId).toBe(sv.id);
+    // the staff member sees only their own comments; the supervisor sees the staff member's
+    expect(((await api("staff", "GET", `/staff/comments?userId=${sv.id}`)).body as any[]).every(c => c.userId === st.id)).toBe(true);
+    await give("supervisor", [await std("supervisor"), await bundle("Staff admin", { shifts: ["view", "staff_others", "staff_shifts"] })]);
+    expect((await shifts("supervisor")).status).not.toBe(403);
+    const c2 = await api("supervisor", "POST", "/staff/comments", { date: "2027-01-11", comment: "y", targetUserId: st.id });
+    expect(c2.body.userId).toBe(st.id);
+    await give("supervisor", [await std("supervisor")]);
+  });
+});
+
 describe("Expenses and costing: See costs", () => {
   it("cost figures follow See costs on the page (the accountant by default); a bundle with it shows them, without it they are stripped", async () => {
     const id = (await ctx.db.insert(inventoryItemsTable).values({ name: "D Saffron", unit: "g", department: "drink", currentStock: "5", costPerUnit: "40" }).returning())[0].id;

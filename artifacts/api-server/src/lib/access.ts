@@ -57,6 +57,8 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
   receipt_tds: { label: "Record TDS a customer withheld", description: "Enter on a cash or bank receipt the TDS the customer withheld, with its certificate." },
   owner_money: { label: "Money sections", description: "Banks, what is owed to and by LHC, room income, the profit estimate and the posting and tax reminders." },
   owner_school: { label: "School section", description: "Course fees due and collected, and the fees-overdue reminder." },
+  staff_others: { label: "Comments for others", description: "Write or delete an attendance comment on another person's record." },
+  staff_shifts: { label: "Set shift schedules", description: "Set the weekly shift schedule of any staff member." },
   menu_retire: { label: "Retire and bring back", description: "Take a sold item off the menu with a replacement item and a reason, and bring a retired item back." },
   ingredients_move: { label: "Move to the other department", description: "Move an ingredient between kitchen and drinks (only before LHC's first posted day). Needs this on both departments." },
 };
@@ -101,7 +103,7 @@ export const AREAS: AreaDef[] = [
   { key: "school_setup", label: "School: courses and batches", group: "People & school", levels: ["edit"], view: [], edit: [HB], acts: { school_batch_dates: [] }, since: { school_batch_dates: "2026-12-20" } },
   { key: "school_reports", label: "School: fee reports", group: "People & school", levels: ["view"], view: [AC, HB], edit: [] },
   { key: "staff", label: "Staff: attendance and comments", group: "People & school", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB], same: ["delete"] },
-  { key: "shifts", label: "Staff: members list", group: "People & school", levels: ["view"], view: [S], edit: [] },
+  { key: "shifts", label: "Staff: members list", group: "People & school", levels: ["view"], view: [S], edit: [], hint: "View shows everyone's attendance, comments and shifts (otherwise a person sees only their own).", acts: { staff_others: [], staff_shifts: [] }, since: { staff_others: "2026-12-20", staff_shifts: "2026-12-20" } },
   // Build 11: Payroll was a list of roles (the admin and the accountant); now a page. fromRoles: 062 (newarea062) keeps it for those roles on custom bundles
   { key: "payroll", label: "Payroll: employees, payslips, payments", group: "People & school", levels: ["view", "edit"], view: [AC], edit: [AC], fromRoles: true, acts: { payroll_approve: [], payroll_staff: [], payroll_fine: [] }, since: { payroll_approve: "2026-12-20", payroll_staff: "2026-12-20", payroll_fine: "2026-12-20" } },
   { key: "expenses", label: "Expenses", group: "Money", levels: ["view", "edit"], view: [AC], edit: [AC], same: ["delete"], acts: { see_costs: [AC], costing_setup: [AC] }, since: { see_costs: "2026-12-20", costing_setup: "2026-12-20" } },
@@ -276,7 +278,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "POST /school/credit-notes/:id/void": "fixed", "POST /school/enrolments/:id/adjust": "fixed", "POST /school/fee-invoices/:id/void": "fixed", "POST /school/refunds/:id/void": "fixed",
   "GET /reports/fees-due": v("school_reports"), "GET /reports/fees-collected": v("school_reports"), "GET /reports/batch-fees": v("school_reports"), "GET /reports/advance-course-fees": v("school_reports"),
   "GET /staff/comments": v("staff"), "POST /staff/comments": a("staff"), "DELETE /staff/comments/:id": d("staff"), "GET /staff/punches": v("staff"), "POST /staff/punch": a("staff"), "GET /staff/shifts": v("staff"),
-  "GET /staff/members": v("shifts"), "PUT /staff/shifts/:userId": "fixed",
+  "GET /staff/members": v("shifts"), "PUT /staff/shifts/:userId": act("staff_shifts")("shifts"),
   "GET /accounts": "fixed", "PATCH /accounts/:id": "fixed", "GET /accounts/customers": "fixed",
   "GET /accounts/conversion-preview": "fixed", "GET /accounts/conversions": "fixed", "GET /accounts/conversion/customers/:id/preview": "fixed", "POST /accounts/conversion/customers/:id/convert": "fixed",
   // money
@@ -592,6 +594,8 @@ export const HANDLER_ACTIONS: string[] = [
   "receivables.receipt_tds",
   // the Owner page's sections (GET /owner/summary sends only the sections the role holds)
   "owner.owner_money", "owner.owner_school",
+  // an attendance comment on another person's record (POST and DELETE /staff/comments)
+  "shifts.staff_others",
 ];
 // Build 11: may this request see cost figures? (authenticate keeps the role's access on the request)
 export const STOCK_AREAS = ["stock_kitchen", "stock_drinks"];

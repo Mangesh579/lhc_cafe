@@ -3,7 +3,11 @@ import { db, staffShiftsTable, attendancePunchesTable, attendanceCommentsTable, 
 import { eq, and, gte, lte, desc, asc, sql } from "drizzle-orm";
 import { nepalDay, dayRangeUtc } from "../lib/ledgerData";
 import { punchProblem } from "../lib/punchRules";
-import { authenticate, requireAdmin, requireAdminOrSupervisor, type AuthRequest } from "../middlewares/auth";
+import { authenticate, requireAdminOrSupervisor, type AuthRequest } from "../middlewares/auth";
+import { mayReq } from "../lib/access";
+// Build 11: everyone's records follow View on "Staff: members list" (before: the admin and supervisors); comments for others and
+// shift schedules are its actions (before: the admin)
+const seesAll = (req: AuthRequest) => mayReq(req, "shifts", "view");
 import type { Response } from "express";
 
 const router = Router();
@@ -12,7 +16,7 @@ const router = Router();
 
 // GET /api/staff/shifts — staff sees own, admin sees all (optionally filtered by userId)
 router.get("/staff/shifts", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  const isAdmin = ["admin", "supervisor"].includes(req.user!.role);
+  const isAdmin = seesAll(req);
   const queryUserId = req.query.userId ? parseInt(req.query.userId as string, 10) : undefined;
 
   const targetUserId = isAdmin ? queryUserId : req.user!.id;
@@ -24,8 +28,8 @@ router.get("/staff/shifts", authenticate, async (req: AuthRequest, res: Response
   res.json(shifts);
 });
 
-// PUT /api/staff/shifts/:userId — admin only, sets the full weekly schedule for a user
-router.put("/staff/shifts/:userId", authenticate, requireAdmin, async (req, res): Promise<void> => {
+// PUT /api/staff/shifts/:userId — Set shift schedules (lib/access.ts), sets the full weekly schedule for a user
+router.put("/staff/shifts/:userId", authenticate, async (req, res): Promise<void> => {
   const userId = parseInt(Array.isArray(req.params.userId) ? req.params.userId[0] : req.params.userId, 10);
   const { shifts } = req.body; // array of { dayOfWeek, startTime, endTime }
   if (!Array.isArray(shifts)) { res.status(400).json({ error: "shifts array required" }); return; }
@@ -71,7 +75,7 @@ router.post("/staff/punch", authenticate, async (req: AuthRequest, res: Response
 
 // GET /api/staff/punches — staff sees own, admin sees all (optionally filtered by userId, date range)
 router.get("/staff/punches", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  const isAdmin = ["admin", "supervisor"].includes(req.user!.role);
+  const isAdmin = seesAll(req);
   const queryUserId = req.query.userId ? parseInt(req.query.userId as string, 10) : undefined;
   const targetUserId = isAdmin ? queryUserId : req.user!.id;
 
@@ -105,9 +109,8 @@ router.post("/staff/comments", authenticate, async (req: AuthRequest, res: Respo
   const { date, comment, targetUserId } = req.body;
   if (!date || !comment) { res.status(400).json({ error: "date and comment required" }); return; }
 
-  // Admin can pass targetUserId to save comment for a specific staff member
-  // Staff can only save their own comments
-  const isAdmin = req.user!.role === "admin";
+  // Comments for others can pass targetUserId to save a comment for a specific staff member; everyone else saves their own
+  const isAdmin = mayReq(req, "shifts", "staff_others");
   const userId = isAdmin && targetUserId ? parseInt(targetUserId) : req.user!.id;
 
   const [existing] = await db.select().from(attendanceCommentsTable)
@@ -134,7 +137,7 @@ router.post("/staff/comments", authenticate, async (req: AuthRequest, res: Respo
 // DELETE /api/staff/comments/:id
 router.delete("/staff/comments/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
-  const isAdmin = req.user!.role === "admin";
+  const isAdmin = mayReq(req, "shifts", "staff_others");
 
   const [existing] = await db.select().from(attendanceCommentsTable).where(eq(attendanceCommentsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Comment not found" }); return; }
@@ -149,7 +152,7 @@ router.delete("/staff/comments/:id", authenticate, async (req: AuthRequest, res:
 });
 
 router.get("/staff/comments", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  const isAdmin = ["admin", "supervisor"].includes(req.user!.role);
+  const isAdmin = seesAll(req);
   const queryUserId = req.query.userId ? parseInt(req.query.userId as string, 10) : undefined;
   const targetUserId = isAdmin ? queryUserId : req.user!.id;
 
