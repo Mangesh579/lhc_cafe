@@ -49,7 +49,7 @@ export default function Events() {
       {!data ? <p className="text-sm text-muted-foreground">Loading…</p>
         : tab === "verify" ? <Verify rewards={data.rewards} onDone={() => setTab("claims")} />
         : tab === "claims" ? <Claims isAdmin={isAdmin} />
-        : <RewardsAndRules data={data} isAdmin={isAdmin} onSaved={load} />}
+        : <RewardsAndRules data={data} isAdmin={can("events", "events_setup")} onSaved={load} />}
     </div>
   );
 }

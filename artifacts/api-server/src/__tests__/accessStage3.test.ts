@@ -349,6 +349,20 @@ describe("Hotel", () => {
   });
 });
 
+describe("Events and Loyalty", () => {
+  it("points by hand, reward levels, events rewards and rules: the admin's by default, each grantable; voiding a claim stays locked", async () => {
+    const pts = (who: string) => api(who, "POST", "/loyalty/customers/999999/points", { points: 1, reason: "x" });
+    const lr = (who: string) => api(who, "POST", "/loyalty/rewards", {});
+    const ev = (who: string) => api(who, "PUT", "/events/rules", { rules: "x" });
+    for (const f of [pts, lr, ev]) { expect((await f("supervisor")).status).toBe(403); expect((await f("admin")).status).not.toBe(403); }
+    expect((await ev("supervisor")).body.error).toContain("Rewards and rules");
+    await give("supervisor", [await std("supervisor"), await bundle("Loyalty and events setup", { loyalty: ["view", "loyalty_points", "loyalty_rewards"], events: ["view", "events_setup"] })]);
+    for (const f of [pts, lr, ev]) expect((await f("supervisor")).status).not.toBe(403);
+    expect((await api("supervisor", "POST", "/events/claims/999999/void", { reason: "x" })).status).toBe(403);
+    await give("supervisor", [await std("supervisor")]);
+  });
+});
+
 describe("Expenses and costing: See costs", () => {
   it("cost figures follow See costs on the page (the accountant by default); a bundle with it shows them, without it they are stripped", async () => {
     const id = (await ctx.db.insert(inventoryItemsTable).values({ name: "D Saffron", unit: "g", department: "drink", currentStock: "5", costPerUnit: "40" }).returning())[0].id;

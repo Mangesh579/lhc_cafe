@@ -57,9 +57,9 @@ function CountryCodeSelect({ value, onChange }: { value: string; onChange: (v: s
 
 export default function Loyalty() {
   const { user } = useAuth();
-  const isAdmin = user?.role === "admin";
   // 3f-fix: archived members (admin, supervisor) and Bring back
   const canArchive = useAccess().can("customer_records", "edit"); // page access: the role's bundles
+  const acc = useAccess(), mayPoints = acc.can("loyalty", "loyalty_points"), mayRewards = acc.can("loyalty", "loyalty_rewards"), canDelete = acc.can("customer_records", "delete"); // Build 11
   const [showArchived, setShowArchived] = useState(false);
   const [archivedList, setArchivedList] = useState<any[]>([]);
   const loadArchived = async () => {
@@ -316,7 +316,7 @@ export default function Loyalty() {
                     {customer.createdAt ? format(nepalWall(customer.createdAt), 'MMM yyyy') : '-'}
                   </td>
                   <td className="px-6 py-4 text-right">
-                    {isAdmin && (
+                    {mayPoints && (
                       <Button aria-label="Points and history" variant="ghost" size="icon" onClick={async () => {
                         setAdjustCustomer(customer); setAdjustPoints(""); setAdjustReason("");
                         const API_BASE = import.meta.env.VITE_API_BASE ?? "";
@@ -334,7 +334,7 @@ export default function Loyalty() {
                     <Button aria-label="Edit" variant="ghost" size="icon" onClick={() => openEdit(customer)}>
                       <Edit2 className="w-4 h-4 text-muted-foreground" />
                     </Button>
-                    {isAdmin && (
+                    {canDelete && (
                       <Button aria-label="Delete" variant="ghost" size="icon" onClick={() => setDeleteCustomer(customer)}>
                         <Trash2 className="w-4 h-4 text-destructive" />
                       </Button>
@@ -351,7 +351,7 @@ export default function Loyalty() {
       </Card>
         </TabsContent>
 
-        <TabsContent value="rewards" className="mt-4"><LoyaltyRewards isAdmin={isAdmin} /></TabsContent>
+        <TabsContent value="rewards" className="mt-4"><LoyaltyRewards isAdmin={mayRewards} /></TabsContent>
 
         <TabsContent value="log" className="space-y-4 mt-4">
           <div className="flex gap-2">

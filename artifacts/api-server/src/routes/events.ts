@@ -64,7 +64,7 @@ async function checkItem(id: unknown) { if (id == null) return; const [m] = awai
 const taken = async (kind: unknown, threshold: unknown, exceptId?: number) => (await db.select({ id: eventRewardsTable.id }).from(eventRewardsTable)
   .where(and(eq(eventRewardsTable.kind, String(kind)), eq(eventRewardsTable.threshold, Number(threshold))))).some(r => r.id !== exceptId);
 
-router.post("/events/rewards", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/events/rewards", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const set = readReward(req.body ?? {});
     if (!set.kind || !set.threshold || !set.name) throw new Refused(400, "Give the type, the goal and the name.");
@@ -75,7 +75,7 @@ router.post("/events/rewards", authenticate, requireAdmin, async (req: AuthReque
     res.status(201).json(row);
   } catch (e) { fail(res, e); }
 });
-router.patch("/events/rewards/:id", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+router.patch("/events/rewards/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const id = Number(req.params.id);
     const [cur] = await db.select().from(eventRewardsTable).where(eq(eventRewardsTable.id, id));
@@ -90,7 +90,7 @@ router.patch("/events/rewards/:id", authenticate, requireAdmin, async (req: Auth
     res.json(row);
   } catch (e) { fail(res, e); }
 });
-router.put("/events/rules", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+router.put("/events/rules", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const rules = String(req.body?.rules ?? "").trim().slice(0, 4000);
   if (!rules) { res.status(400).json({ error: "Write the rules guests see on the QR page." }); return; }
   await db.insert(eventSettingsTable).values({ id: 1, rules, updatedBy: userOf(req), updatedAt: new Date() })
@@ -100,7 +100,7 @@ router.put("/events/rules", authenticate, requireAdmin, async (req: AuthRequest,
 });
 
 // The "How it works" steps (admin; audited like the rules). The row exists from 052; a missing one is created with empty rules
-router.put("/events/steps", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+router.put("/events/steps", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const steps = readSteps(req.body?.steps);
   if (typeof steps === "string") { res.status(400).json({ error: steps }); return; }
   const before = await eventSteps();
