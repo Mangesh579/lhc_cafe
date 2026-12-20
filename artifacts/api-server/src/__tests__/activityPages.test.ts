@@ -57,6 +57,22 @@ beforeAll(async () => {
 }, 300000);
 afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); vi.useRealTimers(); }, 120000);
 
+describe("Expenses and costing", () => {
+  it("add, change and void an expense; a costing resource", async () => {
+    const e = ok(await api("accountant", "POST", "/expenses", { expenseDate: "2027-01-12", type: "indirect", category: "Internet and telephone", vendor: "WorldLink", amount: 1500, paymentMethod: "bank_transfer", bankAccount: "nabil", billNumber: "WL-9" }));
+    ok(await api("accountant", "PATCH", `/expenses/${e.id}`, { amount: 1600 }));
+    ok(await api("accountant", "POST", `/expenses/${e.id}/void`, { reason: "wrong month" }));
+    ok(await api("admin", "POST", "/costing/resources", { name: "Gas (LPG)", unit: "kg", unitCost: 150 }));
+    const l = await since();
+    expect(l[0]).toBe("ap_accountant · expenses · add · Added expense Internet and telephone (WorldLink): Rs 1,500 on 28 Poush 2083, bill WL-9");
+    expect(l[1]).toMatch(/^ap_accountant · expenses · change · Changed expense Internet and telephone \(WorldLink\) of 28 Poush 2083: amount .*1500.* to .*1600/);
+    expect(l.slice(2)).toEqual([
+      "ap_accountant · expenses · change · Voided expense Internet and telephone (WorldLink) of Rs 1,600 (28 Poush 2083): wrong month",
+      "ap_admin · expenses · costing_setup · Added costing resource Gas (LPG) (kg, Rs 150 a kg)",
+    ]);
+  });
+});
+
 describe("Purchase bills", () => {
   it("supplier, link, bill on credit, payment, debit-free void", async () => {
     const sup = ok(await api("accountant", "POST", "/suppliers", { name: "Himalayan Dairy", pan: "301234567", creditDays: 15 }));

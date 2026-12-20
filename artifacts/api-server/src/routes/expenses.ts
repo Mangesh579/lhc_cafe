@@ -1,6 +1,8 @@
 import express, { Router } from "express";
 import { salaryExpenseError, payrollStart, SALARY_EXPENSE_CATEGORY } from "../lib/payroll";
 import type { Response } from "express";
+import { logActivity, rs, bsDay } from "../lib/activity";
+const exName = (e: any) => `${e.category}${e.vendor ? ` (${e.vendor})` : ""}`;
 import fs from "fs";
 import path from "path";
 import { randomUUID } from "crypto";
@@ -165,6 +167,7 @@ router.post("/expenses/copy-recurring", authenticate, async (req: AuthRequest, r
     await logChange(row.id, "created", `Copied from recurring expense #${r.id} (${fromMonth})`, user);
     copied++;
   }
+  logActivity(req, { what: `Copied ${copied} recurring expense${copied === 1 ? "" : "s"} from ${fromMonth} to ${toMonth}` });
   res.json({ copied });
 });
 
@@ -212,6 +215,7 @@ router.post("/expenses", authenticate, async (req: AuthRequest, res: Response): 
     return r;
   });
   await logChange(row.id, "created", `Rs. ${row.amount} · ${row.category}${row.voucherNo ? ` · ${row.voucherNo}` : ""}${tds.tdsAmount > 0 ? ` · TDS Rs. ${tds.tdsAmount.toFixed(2)}` : ""}`, user);
+  logActivity(req, { what: `Added expense ${exName(row)}: ${rs(row.amount)} on ${bsDay(row.expenseDate)}${row.voucherNo ? `, ${row.voucherNo} from the drawer` : ""}${row.billNumber ? `, bill ${row.billNumber}` : ""}${tds.tdsAmount > 0 ? `, TDS ${rs(tds.tdsAmount)}` : ""}`, refType: "expense", refId: row.id });
   res.status(201).json({ ...row, ...tdsOut(tds) });
 });
 
@@ -298,6 +302,7 @@ router.patch("/expenses/:id", authenticate, async (req: AuthRequest, res: Respon
   }
   const [row] = await db.update(expensesTable).set(set).where(eq(expensesTable.id, id)).returning();
   await logChange(id, "edited", changes.join("; "), user);
+  logActivity(req, { what: `Changed expense ${exName(row)} of ${bsDay(row.expenseDate)}: ${changes.join(", ").replace(/: /g, " ").replace(/ → /g, " to ").replace(/—/g, "none").replace(/\d{4}-\d{2}-\d{2}/g, d => bsDay(d))}`, refType: "expense", refId: id });
   res.json(row);
 });
 
@@ -337,6 +342,7 @@ router.post("/expenses/:id/void", authenticate, requireAdminOrAccountant, async 
     done = true;
   });
   if (!done) { res.status(400).json({ error: "This expense was already handled." }); return; }
+  logActivity(req, { page: "expenses", action: "change", what: `Voided expense ${exName(ex)} of ${rs(ex.amount)} (${bsDay(ex.expenseDate)}): ${reason}`, refType: "expense", refId: id });
   res.json({ success: true });
 });
 
@@ -368,6 +374,7 @@ router.post("/expenses/:id/attachments", authenticate, express.raw({ type: () =>
     expenseId: id, originalName: clean(req.query.name, 120) ?? `receipt${ext}`, storedName: stored, mimeType: mime, sizeBytes: body.length, uploadedBy: user,
   }).returning();
   await logChange(id, "receipt added", row.originalName, user);
+  logActivity(req, { what: `Attached receipt ${row.originalName} to expense ${exName(ex)} of ${bsDay(ex.expenseDate)}`, refType: "expense", refId: id });
   res.status(201).json(row);
 });
 
@@ -389,6 +396,7 @@ router.delete("/expenses/attachments/:aid", authenticate, async (req: AuthReques
   await db.delete(expenseAttachmentsTable).where(eq(expenseAttachmentsTable.id, row.id));
   try { fs.unlinkSync(path.join(UPLOAD_DIR, row.storedName)); } catch { /* already gone */ }
   await logChange(row.expenseId, "receipt removed", row.originalName, req.user?.username ?? "user");
+  logActivity(req, { what: `Removed receipt ${row.originalName} from expense ${ex ? exName(ex) : ""}`, refType: "expense", refId: row.expenseId });
   res.json({ success: true });
 });
 
