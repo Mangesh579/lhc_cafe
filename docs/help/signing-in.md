@@ -64,7 +64,7 @@ The actions, in the order the screen shows them:
 | See costs | See cost prices and profit (marked sensitive) |
 | Override | Go past a check the page normally enforces, with a reason (marked sensitive) |
 
-A page shows only the actions it has. Some pages have actions of their own, for example **Change stock directly** and **Move to the other department** on the stock pages, **Retire and bring back** on the Menu, and **Remove items from an unpaid bill**, **Take the last item off a KOT** and **Cancel a KOT** on the POS.
+A page shows only the actions it has. Some pages have actions of their own, for example **Change stock directly**, **Move to the other department** and **Approve purchase-bill requests** on the stock pages, **Retire and bring back** on the Menu, **Remove items from an unpaid bill**, **Take the last item off a KOT** and **Cancel a KOT** on the POS, **Reverse a journal entry** on Accounting, **Costing setup** on Expenses, **Approve the payroll**, **Employees and salaries** and **Set a fine** on Payroll, **Discount or scholarship at admission** on the School, **Allow an extra bed**, **Discounts and reversing a folio line**, **Counter sales** and others on the Hotel pages, and **Adjust points**, **Reward levels** and **Rewards and rules** on Loyalty and Events. Approving the payroll, approving purchase-bill requests and reversing a journal entry are marked sensitive.
 
 The old **Edit** is Add plus Change. Delete, Approve and the other actions are never included in Edit; each is ticked on its own. When an app update adds an action to a page, a bundle that had **Everything on this page** does not get it by itself: the page shows **New actions since you saved**, and the admin ticks it if the role should have it.
 
