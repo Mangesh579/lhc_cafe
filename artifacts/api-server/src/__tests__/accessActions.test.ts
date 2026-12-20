@@ -190,6 +190,30 @@ describe("the bundle API", () => {
     expect(v[0].actions).toEqual({ menu: ["delete"] });
   });
 
+  it("Everything on this page stores the actions one by one: an action added later is not given, and is shown as new", async () => {
+    const { AREA, actionsOf, clearAccessCache } = await import("../lib/access");
+    const menu = AREA.get("menu")!;
+    const all = actionsOf(menu);
+    const b = await api("admin", "POST", "/auth/bundles", { name: "Everything on Menu", grants: { menu: all } });
+    expect(b.status).toBe(200);
+    const saved = menu.acts, since = menu.since;
+    try {
+      // a later build adds "approve" to the Menu page (dated after the bundle was saved)
+      menu.acts = { ...(menu.acts ?? {}), approve: [] };
+      menu.since = { ...(menu.since ?? {}), approve: "2099-01-01" };
+      clearAccessCache();
+      const acc = await api("admin", "GET", "/auth/access");
+      const mine = acc.body.bundles.find((x: any) => x.id === b.body.id);
+      expect(mine.newSince).toEqual({ menu: ["approve"] });
+      expect(mine.access.menu.acts).toEqual(all); // not given
+      expect(acc.body.areas.find((x: any) => x.key === "menu").actions).toEqual([...all, "approve"]);
+      // a bundle that did not have every older action is not told about it (nothing to catch up with)
+      const part = await api("admin", "POST", "/auth/bundles", { name: "Part of Menu", grants: { menu: ["view", "add"] } });
+      const acc2 = await api("admin", "GET", "/auth/access");
+      expect(acc2.body.bundles.find((x: any) => x.id === part.body.id).newSince).toEqual({});
+    } finally { menu.acts = saved; menu.since = since; clearAccessCache(); }
+  });
+
   it("a role given Change without Delete is refused the delete (and only the delete)", async () => {
     const b = await api("admin", "POST", "/auth/bundles", { name: "Staff menu without delete", grants: { menu: ["view", "add", "change"] } });
     const std = (await q(`SELECT id FROM access_bundles WHERE builtin_key = 'std:staff'`))[0].id;

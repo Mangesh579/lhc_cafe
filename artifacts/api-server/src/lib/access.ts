@@ -100,14 +100,15 @@ export const FIXED_RULES = [
 
 // Build 11, design point 4 (docs/access-roadmap.md 2.4): always the admin's, never an action, never in a bundle. The screen
 // shows this list with the reasons. The tax-compliance locks follow IRD's rules; the others protect access itself.
-export const LOCKED: { what: string; why: string }[] = [
-  { what: "Users, bundles and roles, and the rule that one admin always remains", why: "Whoever changes access could give themselves everything." },
-  { what: "The IRD officer's login and what it opens", why: "The tax office's read-only access is set by the app, not by a bundle." },
-  { what: "Both VAT switches, the VAT number and date, the abbreviated-invoice limit, the ledger start date", why: "Tax settings: a wrong change affects every bill from then on." },
-  { what: "Credit notes, voids and reversals, cancelling or moving an invoice, cancelling a paid bill", why: "Tax rule: a paid bill is never changed; only the admin corrects one, with a reason." },
-  { what: "Reprints and the print log", why: "Tax rule: every copy of a bill is numbered and recorded." },
-  { what: "Month close and reopen, reopening a posted day or a drawer day, confirming and reopening opening balances", why: "Closed books stay closed unless the admin reopens them, with a reason." },
-  { what: "Backups and the data export", why: "They hold all of the café's data." },
+// pages: where the screen shows the item, under "Always the admin's"
+export const LOCKED: { what: string; why: string; pages: string[] }[] = [
+  { what: "Users, bundles and roles, and the rule that one admin always remains", why: "Whoever changes access could give themselves everything.", pages: [] },
+  { what: "The IRD officer's login and what it opens", why: "The tax office's read-only access is set by the app, not by a bundle.", pages: ["sulimha_registers"] },
+  { what: "Both VAT switches, the VAT number and date, the abbreviated-invoice limit, the ledger start date", why: "Tax settings: a wrong change affects every bill from then on.", pages: ["accounts", "taxes", "hotel_setup"] },
+  { what: "Credit notes, voids and reversals, cancelling or moving an invoice, cancelling a paid bill", why: "Tax rule: a paid bill is never changed; only the admin corrects one, with a reason.", pages: ["pos", "order_log", "receivables", "purchases", "expenses", "settlements", "taxes", "cash_drawer", "hotel_money", "hotel_platform", "hotel_books", "school", "accounts"] },
+  { what: "Reprints and the print log", why: "Tax rule: every copy of a bill is numbered and recorded.", pages: ["pos", "order_log", "hotel_money"] },
+  { what: "Month close and reopen, reopening a posted day or a drawer day, confirming and reopening opening balances", why: "Closed books stay closed unless the admin reopens them, with a reason.", pages: ["accounts", "cash_drawer", "hotel_books"] },
+  { what: "Backups and the data export", why: "They hold all of the café's data.", pages: [] },
 ];
 
 // Build 11: each area route names its action (any listed area with that action opens it)
