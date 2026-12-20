@@ -19,9 +19,7 @@ import { invoicePdf, creditNotePdf, receiptPdf, statementPdf, type InvoicePay } 
 import { issueCounterSale, refundCounterSale, counterPayments, counterSales } from "../lib/hotelCounter";
 
 const router = Router();
-const MONEY = ["admin", "supervisor", "reception", "accountant"];   // the folio, charges, deposits, payments, invoices, the first print
 const may = (req: AuthRequest, res: Response, action: string, msg: string) => { const ok = mayReq(req, "hotel_money", action); if (!ok) res.status(403).json({ error: msg }); return ok; };
-const OUTCOME = ["admin", "supervisor"];                            // refunds and keeping a deposit (owner, 2026-12-02)
 const CREDIT = ["admin", "accountant"];                             // credit notes
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
 const userOf = (req: AuthRequest) => req.user?.username ?? "user";

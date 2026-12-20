@@ -11,10 +11,6 @@ const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2
 const clean = (v: unknown, max: number): string | null => { const s = String(v ?? "").trim().replace(/\s+/g, " ").slice(0, max); return s || null; };
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
-export const SCHOOL_VIEW = ["admin", "accountant", "supervisor", "head_barista"];
-export const SCHOOL_SETUP = ["admin", "head_barista"];          // courses and batches
-export const SCHOOL_ADMIT = ["admin", "supervisor", "head_barista"];
-
 export function validateCourse(b: any, partial = false):
   { code?: string; name?: string; fee?: number; lengthDays?: number; hours?: number | null; vatTreatment?: string; active?: boolean; charges?: { name: string; amount: number; earned: string }[] } | { error: string } {
   const out: any = {};

@@ -23,9 +23,6 @@ import { icalAttention } from "../lib/icalSync";
 import { renameGuest, changeChannel, invoiceCount } from "../lib/hotelBookingEdit";
 
 const router = Router();
-const VIEW = ["admin", "supervisor", "reception", "accountant"];
-const EDIT = ["admin", "supervisor", "reception"];
-const FX_EDIT = ["admin", "accountant"];
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
 const userOf = (req: AuthRequest) => req.user?.username ?? "user";
 const idOf = (raw: string | string[]) => parseInt(Array.isArray(raw) ? raw[0] : raw, 10);

@@ -19,9 +19,6 @@ import { stayEvent, orderStayEvent } from "../lib/stayEvents";
 import { lockGuard, orderDay, PAID_ORDER_ALT } from "../lib/periodLock";
 
 const router = Router();
-const VIEW_ROLES = ["admin", "accountant", "supervisor", "head_barista"];
-// Recording a receipt and allocating it: the head barista also takes payments at the counter (owner, 2026-11-24)
-const WRITE_ROLES = ["admin", "accountant", "supervisor", "head_barista"];
 const ADMIN_ROLES = ["admin", "accountant"];
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
 const idOf = (raw: string | string[]) => parseInt(Array.isArray(raw) ? raw[0] : raw, 10);

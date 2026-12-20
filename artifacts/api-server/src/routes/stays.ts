@@ -25,13 +25,10 @@ import { openBillableRequests, openRequestsProblem } from "../lib/hotelService";
 import { audit } from "../lib/audit";
 
 const router = Router();
-const STAY_ROLES = ["admin", "supervisor", "reception"];                                          // open, close, cancel
-const VIEW_ROLES = ["admin", "supervisor", "reception", "accountant", "head_barista", "staff", "head_chef"];
 const MONEY_ROLES = ["admin", "accountant", "supervisor", "head_barista"];                     // see the folio with amounts
 // Build 11: cost figures follow "See costs" on Hotel rooms (before: the admin and the accountant, still the defaults)
 // 3f: the stay history and the Guests view (read only); the guest's extras bill (reception prints it, with amounts)
 const HISTORY_ROLES = ["admin", "accountant", "reception", "supervisor"];
-const BILL_ROLES = ["admin", "accountant", "supervisor", "head_barista", "reception"];
 export const BUSINESS_HEADER = { name: "Legendary House Cafe & Barista Coffee School", address: "Sulimha Durbar, Patan", pan: "194139113" };
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
 const idOf = (raw: string | string[]) => parseInt(Array.isArray(raw) ? raw[0] : raw, 10);

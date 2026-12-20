@@ -15,7 +15,7 @@ import { nextVoucherNumber } from "../lib/fiscal";
 import { lockGuard } from "../lib/periodLock";
 import { round2 } from "../lib/payments";
 import { saleVat, saleVatOn, nextTaxInvoiceNumber, SaleVatError } from "../lib/salesVat";
-import { SCHOOL_VIEW, SCHOOL_SETUP, SCHOOL_ADMIT, validateCourse, validateBatch, admissionFee, buildSchedule, feeInvoices } from "../lib/school";
+import { validateCourse, validateBatch, admissionFee, buildSchedule, feeInvoices } from "../lib/school";
 
 const router = Router();
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
