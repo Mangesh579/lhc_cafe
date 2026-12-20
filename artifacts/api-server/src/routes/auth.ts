@@ -98,7 +98,15 @@ function readGrants(body: any, cur?: Grants): Grants {
     }
     return { areas, actions };
   }
-  if (body.areas !== undefined) { const areas = readLevels(body.areas); return { areas, actions: legacyActions(areas) }; }
+  if (body.areas !== undefined) {
+    // the old body (levels only): Edit with its same actions, and the page actions the bundle had on pages it keeps
+    const areas = readLevels(body.areas), actions = legacyActions(areas);
+    for (const [k, xs] of Object.entries(cur?.actions ?? {})) {
+      const own = areas[k] ? xs.filter(x => Object.keys(AREA.get(k)?.acts ?? {}).includes(x)) : [];
+      if (own.length) actions[k] = [...new Set([...(actions[k] ?? []), ...own])];
+    }
+    return { areas, actions };
+  }
   return cur ?? { areas: {}, actions: {} };
 }
 function readLevels(raw: unknown): Levels {

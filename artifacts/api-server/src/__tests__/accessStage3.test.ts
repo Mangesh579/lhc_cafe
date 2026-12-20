@@ -15,8 +15,11 @@ vi.mock("@workspace/db", async (importOriginal) => {
   return { ...actual, db };
 });
 vi.mock("resend", () => ({ Resend: class { emails = { send: async () => ({ id: "test" }) }; } }));
+// Cancel KOT reads the recipes on the shared connection inside its transaction: fine on PostgreSQL's pool, a deadlock on
+// PGlite's single connection. The dishes here have no recipes, so an empty list is what the read would return.
+vi.mock("../lib/ingredientUsage", async (importOriginal) => ({ ...(await importOriginal<any>()), expandRecipeLines: async () => [] }));
 
-import { usersTable, inventoryItemsTable, wasteLogsTable, equipmentItemsTable, menuItemsTable } from "@workspace/db";
+import { usersTable, inventoryItemsTable, wasteLogsTable, equipmentItemsTable, menuItemsTable, cafeTablesTable } from "@workspace/db";
 import { freshDb } from "./pgliteDb";
 
 const dir = fileURLToPath(new URL("../../../../db/migrations/", import.meta.url));
@@ -162,6 +165,43 @@ describe("Menu", () => {
     expect((await api("staff", "POST", "/menu-items", { name: "x", price: 1 })).status).toBe(403);
     expect((await api("staff", "DELETE", `/menu-items/${c}`)).status).toBe(403);
     await give("staff", [await std("staff")]);
+  });
+});
+
+describe("Orders and POS", () => {
+  it("remove items (supervisor, head barista), the last item of a KOT and Cancel KOT (admin): each its own action", async () => {
+    const [m1, m2] = await ctx.db.insert(menuItemsTable).values([{ name: "Espresso", price: "150" }, { name: "Scone", price: "200" }] as any).returning();
+    let tno = 900;
+    const bill = async () => {
+      const [t] = await ctx.db.insert(cafeTablesTable).values({ tableNumber: ++tno, token: `s3-${tno}`, isOccupied: true } as any).returning();
+      const a = await api("staff", "POST", "/orders", { tableId: t.id, items: [{ menuItemId: m1.id, quantity: 2 }] });
+      expect(a.status, JSON.stringify(a.body)).toBe(201);
+      const b = await api("staff", "POST", "/orders", { tableId: t.id, items: [{ menuItemId: m2.id, quantity: 1 }] });
+      const items = b.body.items as any[];
+      return { id: a.body.id as number, espresso: items.find(i => i.menuItemId === m1.id).id as number, scone: items.find(i => i.menuItemId === m2.id).id as number };
+    };
+    const remove = (who: string, o: any, line: number, quantity = 1) => api(who, "POST", `/orders/${o.id}/items/${line}/remove`, { quantity, reason: "changed mind", wasMade: false });
+    const o = await bill();
+    expect((await remove("staff", o, o.espresso)).status).toBe(403);
+    expect((await remove("supervisor", o, o.espresso)).status).toBe(200);
+    expect((await remove("head_barista", o, o.scone)).status).toBe(403); // the last item of KOT 2
+    expect((await api("supervisor", "POST", `/orders/${o.id}/kots/2/cancel`, {})).status).toBe(403);
+    expect((await api("admin", "POST", `/orders/${o.id}/kots/2/cancel`, {})).status).toBe(200);
+    const o2 = await bill();
+    expect((await remove("admin", o2, o2.scone)).status).toBe(200);
+
+    // staff with only Cancel a KOT: cancels a KOT, still cannot remove an item
+    await give("staff", [await std("staff"), await bundle("KOT cancel", { pos: ["view", "pos_cancel_kot"] })]);
+    const o3 = await bill();
+    expect((await api("staff", "POST", `/orders/${o3.id}/kots/2/cancel`, {})).status).toBe(200);
+    expect((await remove("staff", o3, o3.espresso)).status).toBe(403);
+    await give("staff", [await std("staff")]);
+    // the supervisor with the last item too
+    await give("supervisor", [await std("supervisor"), await bundle("Last item", { pos: ["view", "pos_last_item"] })]);
+    const o4 = await bill();
+    expect((await remove("supervisor", o4, o4.scone)).status).toBe(200);
+    expect((await api("supervisor", "POST", `/orders/${o4.id}/kots/1/cancel`, {})).status).toBe(403);
+    await give("supervisor", [await std("supervisor")]);
   });
 });
 

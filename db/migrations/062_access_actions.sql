@@ -9,6 +9,12 @@
 -- that action here (the same list as `same` in artifacts/api-server/src/lib/access.ts; a test compares them). Built-in
 -- bundles (std:<role>) have no rows: they follow the code defaults, which give the same actions to the same roles.
 -- Every bundle that gets an action is listed by a NOTICE, so the owner can untick what that bundle should no longer do.
+-- Some checks were a list of role names in the code, outside the grid (for example "the admin, a supervisor or the head
+-- barista remove items from a bill"). They are page actions now, held by those roles by default (`acts` in access.ts; a
+-- test compares the list below). A role on its built-in bundle keeps them from the code. A role the admin moved to custom
+-- bundles gets them in a bundle of its own, "<Role>: kept from before Build 11" (View on the page, which the role has
+-- already, plus the action), so no bundle shared with another role gains anything. Only where the role sees that page;
+-- each such bundle is listed by a NOTICE.
 -- The new table gets the row history (migration 056) and the TRUNCATE guard (057), like the other protected tables.
 --
 -- Idempotent (IF NOT EXISTS, ON CONFLICT DO NOTHING; a second run adds nothing). Run on the server AFTER a backup and
@@ -18,6 +24,7 @@
 --   sudo -u postgres psql cafenexus -XAtc "SELECT sulimhadesk_app_grants();"
 -- Checks (read only):
 --   SELECT count(*) FROM access_bundle_actions;                                  -- the rows this migration added (0 with no custom bundle)
+--   SELECT name FROM access_bundles WHERE name LIKE '%kept from before Build 11';  -- one per role on custom bundles that sees such a page
 --   SELECT count(*) FROM pg_trigger WHERE tgname IN ('access_bundle_actions_row_history', 'access_bundle_actions_no_truncate');  -- 2
 -- Undo (only with the previous API deployed again; it ignores both, so this is tidying only):
 --   BEGIN; DROP TABLE access_bundle_actions; ALTER TABLE access_bundle_versions DROP COLUMN actions; COMMIT;
@@ -56,6 +63,43 @@ SELECT a.bundle_id, s.area, s.action
 FROM access_bundle_areas a JOIN access_bundles b ON b.id = a.bundle_id AND b.builtin_key IS NULL JOIN same062 s ON s.area = a.area
 WHERE a.level = 'edit'
 ON CONFLICT DO NOTHING;
+
+-- what a list of role names allowed before Build 11 (role, area, action): the code's acts with their default roles
+CREATE TEMP TABLE kept062 (role text, area text, action text) ON COMMIT DROP;
+INSERT INTO kept062 VALUES
+  ('supervisor', 'pos', 'pos_remove_item'), ('head_barista', 'pos', 'pos_remove_item');
+
+DO $$
+DECLARE x record; bid integer; nm text; lv jsonb;
+BEGIN
+  FOR x IN
+    SELECT k.role,
+           (SELECT jsonb_object_agg(area, acts) FROM (SELECT k2.area, jsonb_agg(k2.action ORDER BY k2.action) AS acts FROM kept062 k2
+              WHERE k2.role = k.role AND EXISTS (SELECT 1 FROM role_bundles rb JOIN access_bundle_areas a ON a.bundle_id = rb.bundle_id WHERE rb.role = k.role AND a.area = k2.area)
+              GROUP BY k2.area) q) AS actions
+    FROM kept062 k
+    WHERE EXISTS (SELECT 1 FROM role_bundles rb WHERE rb.role = k.role)
+      AND NOT EXISTS (SELECT 1 FROM role_bundles rb JOIN access_bundles b ON b.id = rb.bundle_id WHERE rb.role = k.role AND b.builtin_key = 'std:' || k.role)
+      AND EXISTS (SELECT 1 FROM role_bundles rb JOIN access_bundle_areas a ON a.bundle_id = rb.bundle_id WHERE rb.role = k.role AND a.area = k.area)
+    GROUP BY k.role ORDER BY k.role
+  LOOP
+    nm := CASE x.role WHEN 'head_barista' THEN 'Head barista' WHEN 'head_chef' THEN 'Head chef' ELSE initcap(x.role) END || ': kept from before Build 11';
+    SELECT jsonb_object_agg(key, 'view') INTO lv FROM jsonb_object_keys(x.actions) AS key;
+    SELECT id INTO bid FROM access_bundles WHERE name = nm;
+    IF bid IS NULL THEN
+      INSERT INTO access_bundles (name, description, created_by)
+        VALUES (nm, 'Made by migration 062: what this role could do before Build 11 by a rule in the code, now page actions.', 'migration 062')
+        RETURNING id INTO bid;
+      INSERT INTO access_bundle_versions (bundle_id, version, name, description, areas, actions, saved_by)
+        VALUES (bid, 1, nm, 'Made by migration 062: what this role could do before Build 11 by a rule in the code, now page actions.', lv, x.actions, 'migration 062');
+      RAISE NOTICE 'Role % is on custom bundles: it gets "%" with %, which it could do before (untick in Users > Page access if it should not)', x.role, nm, x.actions;
+    END IF;
+    INSERT INTO access_bundle_areas (bundle_id, area, level) SELECT bid, key, 'view' FROM jsonb_object_keys(x.actions) AS key ON CONFLICT DO NOTHING;
+    INSERT INTO access_bundle_actions (bundle_id, area, action)
+      SELECT bid, e.key, jsonb_array_elements_text(e.value) FROM jsonb_each(x.actions) e ON CONFLICT DO NOTHING;
+    INSERT INTO role_bundles (role, bundle_id, assigned_by) VALUES (x.role, bid, 'migration 062') ON CONFLICT DO NOTHING;
+  END LOOP;
+END $$;
 
 -- row history and the TRUNCATE guard (056, 057), when they exist here
 DO $$

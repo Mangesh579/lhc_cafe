@@ -1,4 +1,5 @@
 import { printMark } from "@/lib/demoMode";
+import { useAccess } from "@/lib/access";
 import { nepalDay, nepalWall } from "@/lib/bsDate";
 import { useState, useEffect, useRef } from "react";
 import {
@@ -107,6 +108,7 @@ export default function Orders() {
   const { tableRequests, refreshRequests } = useNotifications();
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
+  const acc = useAccess();
 
   // speed 2026-11-30: only the open orders (was the whole history every 5 s); the cache key stays the same
   const { data: orders, isLoading, refetch, dataUpdatedAt } = useListOrders(
@@ -412,8 +414,8 @@ export default function Orders() {
     } catch { toast({ title: "Failed to cancel KOT", variant: "destructive" }); }
   };
 
-  // Owner, 2026-11-30 (migration 031): admin, supervisors and the head barista remove single items from an unpaid bill
-  const canRemoveItems = ["admin", "supervisor", "head_barista"].includes((user?.role as string | undefined) ?? "");
+  // Owner, 2026-11-30 (migration 031); Build 11: the POS page's actions (remove: the supervisor and head barista by default)
+  const canRemoveItems = acc.can("pos", "pos_remove_item");
   const REMOVE_REASONS = ["Customer changed their mind", "Wrong item entered", "Out of stock"];
   const [removeDialog, setRemoveDialog] = useState<{ order: any; item: any } | null>(null);
   const [removeQty, setRemoveQty] = useState(1);
@@ -841,13 +843,13 @@ export default function Orders() {
                   {(() => {
                     const kots = Array.from(new Set((order.items ?? []).map((i: any) => i.kotNumber ?? 1))).sort((a: any, b: any) => a - b);
                     const cancelled: any[] = (order as any).kotCancellations ?? [];
-                    const canCancel = isAdmin && kots.length >= 2 && order.paymentStatus === "pending";
+                    const canCancel = acc.can("pos", "pos_cancel_kot") && kots.length >= 2 && order.paymentStatus === "pending";
                     if (!canCancel && cancelled.length === 0) return null;
                     return (
                       <div className="space-y-1.5">
                         {canCancel && (
                           <>
-                            <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Cancel a KOT (admin)</h4>
+                            <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Cancel a KOT</h4>
                             <div className="flex flex-wrap gap-2">
                               {kots.map((n: any) => (
                                 <Button key={n} size="sm" variant="outline" className="h-7 text-xs text-destructive" onClick={() => cancelKot(order.id, n)}>Cancel KOT #{n}</Button>

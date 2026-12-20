@@ -120,6 +120,11 @@ describe("migration 062", () => {
     const inSql = [...values.matchAll(/\('([a-z_]+)', '([a-z_]+)'\)/g)].map(m => `${m[1]}.${m[2]}`).sort();
     const inCode = AREAS.flatMap(a => (a.same ?? []).map(x => `${a.key}.${x}`)).sort();
     expect(inSql).toEqual(inCode);
+    // the role-name rules that became page actions: the same (role, page, action) list as the code's defaults
+    const kept = sql.slice(sql.indexOf("INSERT INTO kept062 VALUES"), sql.indexOf(";", sql.indexOf("INSERT INTO kept062 VALUES")));
+    const keptSql = [...kept.matchAll(/\('([a-z_]+)', '([a-z_]+)', '([a-z_]+)'\)/g)].map(m => `${m[1]}.${m[2]}.${m[3]}`).sort();
+    const keptCode = AREAS.flatMap(a => Object.entries(a.acts ?? {}).flatMap(([x, roles]) => roles.map(r => `${r}.${a.key}.${x}`))).sort();
+    expect(keptSql).toEqual(keptCode);
   });
 
   it("twice, on a database in the 061 state with custom bundles: every role's access unchanged", async () => {
@@ -136,16 +141,22 @@ describe("migration 062", () => {
       await mk("Menu and tables", [["menu", "edit"], ["tables", "edit"], ["hotel_money", "view"]], ["staff"]);
       await mk("Front office", [["hotel_money", "edit"], ["expenses", "edit"], ["suppliers", "view"]], ["supervisor"]);
       await mk("Not given", [["accounts", "edit"]], []);
+      // the head barista moved off its standard bundle onto a custom one: it removed items by the role rule before Build 11
+      await db.client.exec(`DELETE FROM role_bundles WHERE role = 'head_barista' AND bundle_id = (SELECT id FROM access_bundles WHERE builtin_key = 'std:head_barista')`);
+      await mk("Till", [["pos", "edit"], ["menu", "view"]], ["head_barista"]);
       // before 062: what each role had (the old meaning: Edit with its same actions)
       const raw = (await db.client.query<any>(`SELECT b.id, b.builtin_key, a.area, a.level FROM access_bundles b LEFT JOIN access_bundle_areas a ON a.bundle_id = b.id`)).rows;
       const rb = (await db.client.query<any>(`SELECT role, bundle_id FROM role_bundles`)).rows;
-      const { builtinAreas, builtinActions } = await import("../lib/access");
+      const { builtinAreas, builtinActions, roleActs, AREAS } = await import("../lib/access");
       const before: Record<string, unknown> = {};
       for (const role of GRID_ROLES) {
         const ids = rb.filter(r => r.role === role).map(r => r.bundle_id);
         const ls = ids.map(id => { const rows = raw.filter(r => r.id === id); const k = rows[0]?.builtin_key; return k ? builtinAreas(k) : splitLevels(Object.fromEntries(rows.filter(r => r.area).map(r => [r.area, r.level]))); });
         const xs = ids.map((id, i) => { const k = raw.find(r => r.id === id)?.builtin_key; return k ? builtinActions(k) : legacyActions(ls[i]); });
-        before[role] = effectiveOf(ls, xs);
+        // the role-name rules of the code (now page actions), where the role sees the page
+        const own: Record<string, string[]> = {};
+        for (const a of AREAS) { const x = roleActs(role, a); if (x.length && ls.some(l => l[a.key])) own[a.key] = x; }
+        before[role] = effectiveOf([...ls, Object.fromEntries(Object.keys(own).map(k => [k, "view"]))], [...xs, own]);
       }
       const sql = readFileSync(dir + "062_access_actions.sql", "utf8");
       await db.client.exec(sql);
@@ -154,8 +165,10 @@ describe("migration 062", () => {
       const n2 = (await db.client.query<any>(`SELECT count(*)::int AS n FROM access_bundle_actions`)).rows[0].n;
       // menu, tables (staff's); hotel_money print, expenses delete (supervisor's); accounts delete (not given); and the ready
       // bundles of migration 037 that have Edit on such a page
-      const ready = (await db.client.query<any>(`SELECT count(*)::int AS n FROM access_bundle_actions t JOIN access_bundles b ON b.id = t.bundle_id WHERE b.created_by <> 'test'`)).rows[0].n;
-      expect(n1 - ready).toBe(5);
+      const ready = (await db.client.query<any>(`SELECT count(*)::int AS n FROM access_bundle_actions t JOIN access_bundles b ON b.id = t.bundle_id WHERE b.created_by NOT IN ('test', 'migration 062')`)).rows[0].n;
+      expect(n1 - ready).toBe(6); // ... and the head barista's Remove items, in a bundle of its own
+      const kept = (await db.client.query<any>(`SELECT b.name, rb.role, t.area, t.action FROM access_bundles b JOIN role_bundles rb ON rb.bundle_id = b.id JOIN access_bundle_actions t ON t.bundle_id = b.id WHERE b.name LIKE '%kept from before Build 11'`)).rows;
+      expect(kept).toEqual([{ name: "Head barista: kept from before Build 11", role: "head_barista", area: "pos", action: "pos_remove_item" }]);
       expect(n2).toBe(n1);
       const state = await loadState(db.db);
       for (const role of GRID_ROLES) expect([role, effectiveFrom(state, role)]).toEqual([role, before[role]]);

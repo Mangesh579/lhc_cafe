@@ -67,6 +67,7 @@
    ],
    "level": "edit",
    "routes": [
+    "PATCH /inventory/:id/count-settings",
     "POST /inventory/:id/count"
    ]
   },
@@ -473,6 +474,7 @@
    ],
    "level": "edit",
    "routes": [
+    "DELETE /equipment/:id",
     "PATCH /equipment/:id",
     "PATCH /inventory/:id",
     "POST /equipment",
@@ -492,6 +494,7 @@
    ],
    "level": "edit",
    "routes": [
+    "DELETE /equipment/:id",
     "PATCH /equipment/:id",
     "PATCH /inventory/:id",
     "POST /equipment",

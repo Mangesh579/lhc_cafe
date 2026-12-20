@@ -31,6 +31,9 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
   override: { label: "Override", description: "Go past the page's usual checks, with a reason." },
   // page-specific (Build 11, stage 3)
   stock_direct_adjust: { label: "Change stock directly", description: "Set the stock without sending a request for approval (otherwise a change waits for approval)." },
+  pos_remove_item: { label: "Remove items from an unpaid bill", description: "Take an item (or part of its quantity) off an unpaid bill, with a reason; it says whether the item was already made." },
+  pos_last_item: { label: "Take the last item off a KOT", description: "Remove the last item of a KOT (otherwise the KOT is cancelled as a whole)." },
+  pos_cancel_kot: { label: "Cancel a KOT", description: "Cancel a whole KOT of an unpaid bill with more than one KOT; its stock goes back." },
   menu_retire: { label: "Retire and bring back", description: "Take a sold item off the menu with a replacement item and a reason, and bring a retired item back." },
   ingredients_move: { label: "Move to the other department", description: "Move an ingredient between kitchen and drinks (only before LHC's first posted day). Needs this on both departments." },
 };
@@ -44,7 +47,7 @@ const CAFE = [AC, S, ST, HC, HB];
 export const AREAS: AreaDef[] = [
   { key: "owner", label: "Owner page", group: "Today", levels: ["view"], view: [AC, S, HB], edit: [] },
   { key: "dashboard", label: "Dashboard", group: "Today", levels: ["view"], view: CAFE, edit: [] },
-  { key: "pos", label: "POS and Active Orders", group: "Today", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB] },
+  { key: "pos", label: "POS and Active Orders", group: "Today", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB], acts: { pos_remove_item: [S, HB], pos_last_item: [], pos_cancel_kot: [] }, since: { pos_remove_item: "2026-12-20", pos_last_item: "2026-12-20", pos_cancel_kot: "2026-12-20" } },
   { key: "order_log", label: "Order Log", group: "Today", levels: ["view"], view: CAFE, edit: [] },
   { key: "cash_drawer", label: "Cash Drawer", group: "Today", levels: ["view", "edit"], view: [AC, S, HB], edit: [AC, S, HB] },
   { key: "hotel_rooms", label: "Hotel: rooms and stay history (read)", group: "Hotel", levels: ["view"], view: [AC, S, ST, HC, HB, R], edit: [] },
@@ -146,7 +149,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /orders": v("pos", "order_log"), "GET /orders/:id": v("pos", "order_log"), "GET /orders/:id/corrections": v("pos", "order_log"), "GET /orders/:id/vat-preview": v("pos", "order_log", "school"), "GET /orders-signal": v("pos", "order_log"),
   "POST /orders": a("pos"), "PATCH /orders/:id/customer": c("pos"), "PATCH /orders/:id/discount": c("pos"), "PATCH /orders/:id/notes": c("pos"), "PATCH /orders/:id/payment": c("pos"),
   "PATCH /orders/:id/status": c("pos"), "PATCH /orders/:id/table": c("pos"),
-  "PATCH /orders/:id/cancel": "fixed", "POST /orders/:id/corrections": "fixed", "POST /orders/:id/kots/:kot/cancel": "fixed", "POST /orders/:id/print-log": "fixed", "POST /orders/:id/items/:itemId/remove": "fixed",
+  "PATCH /orders/:id/cancel": "fixed", "POST /orders/:id/corrections": "fixed", "POST /orders/:id/kots/:kot/cancel": act("pos_cancel_kot")("pos"), "POST /orders/:id/print-log": "fixed", "POST /orders/:id/items/:itemId/remove": act("pos_remove_item")("pos"),
   "GET /order-corrections": "fixed", "GET /bill-print-logs": "fixed",
   "GET /table-requests": v("pos", "order_log"), "PATCH /table-requests/:id/resolve": c("pos"),
   "GET /tables": v("pos", "tables", "order_log"), "PATCH /tables/:id/occupy": c("pos"), "POST /tables": a("tables"), "DELETE /tables/:id": d("tables"), "PATCH /tables/:id/rename": c("tables"),
@@ -345,12 +348,14 @@ export function builtinAreas(key: string): Levels {
   for (const a of AREAS) { const d = defaultOf(role, a); if (d.edit) out[a.key] = "edit"; else if (d.view) out[a.key] = "view"; }
   return out;
 }
+// The page actions a role holds by default (before Build 11 a list of role names in the code, outside the grid)
+export const roleActs = (role: string, a: AreaDef) => Object.entries(a.acts ?? {}).filter(([, roles]) => roles.includes(role)).map(([k]) => k);
 // A built-in bundle's actions beyond its level: the "same" actions with Edit, and the roles listed for each other action
 export function builtinActions(key: string): Actions {
   const role = key.slice(4);
   const out: Actions = {};
   for (const a of AREAS) {
-    const x = [...(defaultOf(role, a).edit ? a.same ?? [] : []), ...Object.entries(a.acts ?? {}).filter(([, roles]) => roles.includes(role)).map(([k]) => k)];
+    const x = [...(defaultOf(role, a).edit ? a.same ?? [] : []), ...roleActs(role, a)];
     if (x.length) out[a.key] = x;
   }
   return out;
@@ -449,7 +454,8 @@ export function effectiveFrom(state: State, role: string, override?: number[]): 
       const row = state.legacy.get(`${role}:${a.key}`);
       const d = row ?? defaultOf(role, a);
       if (d.edit) l[a.key] = "edit"; else if (d.view) l[a.key] = "view";
-      const extra = row ? (row.edit ? a.same ?? [] : []) : std[a.key];
+      // the old grid's row: Edit with its same actions, and the role's own actions wherever it sees the page (as before)
+      const extra = row ? [...(row.edit ? a.same ?? [] : []), ...(row.view || row.edit ? roleActs(role, a) : [])] : std[a.key];
       if (extra?.length) x[a.key] = extra;
     }
     return effectiveOf([l], [x]);
@@ -471,6 +477,7 @@ async function convertAdjustedRoles() {
     const areas: Levels = {};
     for (const a of AREAS) { const x = legacy.get(`${role}:${a.key}`) ?? defaultOf(role, a); if (x.edit) areas[a.key] = "edit"; else if (x.view) areas[a.key] = "view"; }
     const actions = legacyActions(areas);
+    for (const a of AREAS) { const own = areas[a.key] ? roleActs(role, a) : []; if (own.length) actions[a.key] = [...(actions[a.key] ?? []), ...own]; }
     const name = `${ROLE_NAME[role] ?? role} (custom)`;
     await db.transaction(async (tx) => {
       const [b] = await tx.insert(accessBundlesTable).values({ name, description: "Made from the access the admin had set for this role in Page access.", basedOn: `std:${role}`, basedOnHash: levelsHash(builtinAreas(`std:${role}`), builtinActions(`std:${role}`)), createdBy: "bundles start-up" }).onConflictDoNothing().returning();
@@ -543,6 +550,8 @@ export const HANDLER_ACTIONS: string[] = [
   "stock_kitchen.stock_direct_adjust", "stock_drinks.stock_direct_adjust",
   // moving an ingredient to the other department (PATCH /inventory/:id with a new department)
   "ingredients_kitchen.ingredients_move", "ingredients_drinks.ingredients_move",
+  // the last item of a KOT (POST /orders/:id/items/:itemId/remove)
+  "pos.pos_last_item",
 ];
 
 // The decision for a request: null = allowed (or the handler decides), otherwise the refusal message

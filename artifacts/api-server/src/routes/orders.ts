@@ -3,6 +3,7 @@ import { checkOrderItems } from "../lib/orderItems";
 import { db, orderPaymentsTable, ordersTable, orderItemsTable, menuItemsTable, inventoryItemsTable, inventoryLogsTable, recipesTable, loyaltyCustomersTable, cafeTablesTable, tableSessionsTable, loyaltyRedemptionsTable, orderCorrectionsTable, billPrintLogsTable, invoiceSequencesTable, wasteLogsTable, orderKotCancellationsTable, roomStaysTable, creditNotesTable } from "@workspace/db";
 import { eq, and, gte, lte, desc, sql, inArray, notInArray, isNull } from "drizzle-orm";
 import { authenticate, requireAdmin, requireAdminOrSupervisor } from "../middlewares/auth";
+import { can } from "../lib/access";
 import { applyPrepWaste } from "../lib/prepWaste";
 import { claimOrderRequest, completeOrderRequest, releaseOrderRequest } from "../lib/idempotency";
 import { itemCostFields } from "../lib/costing";
@@ -906,8 +907,8 @@ router.get("/orders-signal", authenticate, async (_req, res): Promise<void> => {
   res.json(rows);
 });
 
-// ── Cancel one KOT (admin, unpaid bills only) ──
-router.post("/orders/:id/kots/:kot/cancel", authenticate, requireAdmin, async (req: any, res): Promise<void> => {
+// ── Cancel one KOT (unpaid bills only; Build 11: the POS page's "Cancel a KOT", only the admin by default) ──
+router.post("/orders/:id/kots/:kot/cancel", authenticate, async (req: any, res): Promise<void> => {
   const id = parseId(req.params.id);
   const kot = parseInt(Array.isArray(req.params.kot) ? req.params.kot[0] : req.params.kot, 10);
   const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
@@ -959,13 +960,12 @@ router.post("/orders/:id/kots/:kot/cancel", authenticate, requireAdmin, async (r
 });
 
 // ── Remove one item (or part of its quantity) from an unpaid order (owner, 2026-11-30, migration 031) ──
-// Admin, supervisor and head barista. Only the admin may take the last item off a KOT (a whole KOT is the admin's Cancel
-// KOT). "Was it already made?": no puts the ingredients back in stock; yes leaves them used and books them as waste
+// Build 11: the POS page's "Remove items from an unpaid bill" (the supervisor and the head barista by default) and "Take
+// the last item off a KOT" (only the admin by default; otherwise the KOT is cancelled whole). "Was it already made?": no puts the ingredients back in stock; yes leaves them used and books them as waste
 // (a Waste Log row with no order, so the day's posting takes it to 5100). Every removal is kept in order_kot_cancellations.
-const REMOVE_ROLES = ["admin", "supervisor", "head_barista"];
 router.post("/orders/:id/items/:itemId/remove", authenticate, async (req: any, res): Promise<void> => {
   const role = String(req.user?.role ?? "");
-  if (!REMOVE_ROLES.includes(role)) { res.status(403).json({ error: "Only the admin, a supervisor or the head barista can remove items." }); return; }
+  const lastItem = await can(role, "pos", "pos_last_item");
   const id = parseId(req.params.id);
   const itemId = parseInt(Array.isArray(req.params.itemId) ? req.params.itemId[0] : req.params.itemId, 10);
   const qty = Number(req.body?.quantity);
@@ -989,7 +989,7 @@ router.post("/orders/:id/items/:itemId/remove", authenticate, async (req: any, r
   const leftOnKot = all.filter(i => (i.kotNumber ?? 1) === kot).reduce((t, i) => t + i.quantity, 0) - qty;
   const leftOnBill = all.reduce((t, i) => t + i.quantity, 0) - qty;
   if (leftOnBill <= 0) { res.status(400).json({ error: "This is the last item on the bill. Cancel the whole order instead (admin)." }); return; }
-  if (leftOnKot <= 0 && role !== "admin") { res.status(403).json({ error: `This is the last item on KOT #${kot}. Ask the admin to cancel the KOT.` }); return; }
+  if (leftOnKot <= 0 && !lastItem) { res.status(403).json({ error: `This is the last item on KOT #${kot}. Ask the admin to cancel the KOT.` }); return; }
 
   const by = req.user?.username ?? role;
   const unitPrice = parseFloat(String(line.unitPrice));
@@ -1007,7 +1007,7 @@ router.post("/orders/:id/items/:itemId/remove", authenticate, async (req: any, r
     const cur = now.find(i => i.id === line.id);
     if (!cur || cur.quantity < qty) throw new Refused(409, "This item changed on the bill meanwhile. Refresh and try again.");
     if (now.reduce((t, i) => t + i.quantity, 0) - qty <= 0) throw new Refused(400, "This is the last item on the bill. Cancel the whole order instead (admin).");
-    if (now.filter(i => (i.kotNumber ?? 1) === kot).reduce((t, i) => t + i.quantity, 0) - qty <= 0 && role !== "admin") throw new Refused(403, `This is the last item on KOT #${kot}. Ask the admin to cancel the KOT.`);
+    if (now.filter(i => (i.kotNumber ?? 1) === kot).reduce((t, i) => t + i.quantity, 0) - qty <= 0 && !lastItem) throw new Refused(403, `This is the last item on KOT #${kot}. Ask the admin to cancel the KOT.`);
     for (const r of recipe) {
       const used = r.quantityRequired * qty, prep = r.wasteQuantity * qty;
       // this KOT's prep-waste rows for the ingredient shrink by the removed quantity (they belong to the sale)
