@@ -79,6 +79,8 @@ The **Preview** tab shows, for a role or a bundle, what it may do on each page, 
 
 Some things are never in a bundle, whatever is ticked. **Users > Page access** lists them under **Always the admin's**, each with its reason: users, bundles and roles; the IRD officer's login; the VAT switches and the tax settings; credit notes, voids and reversals, cancelling or moving an invoice and cancelling a paid bill; reprints and the print log; month close and reopen, and reopening a posted day or a drawer day; backups and the data export.
 
+Credit notes and voids are the admin's and the accountant's today (a few voids are the admin's alone, and a supervisor may cancel a paid bill of the same day). They stay locked: no bundle gives them to another role or takes them from these two.
+
 ## An IRD officer's access
 
 The Inland Revenue Department may inspect Sulimha Durbar's records at any time. The admin gives the officer their own login on the **Users** page: role **IRD officer**, with an optional **last day**. After that day the sign-in is refused.

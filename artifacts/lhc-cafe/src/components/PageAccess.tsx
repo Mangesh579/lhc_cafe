@@ -249,7 +249,7 @@ export function PageAccess() {
 
       <Card><CardContent className="p-4 space-y-2">
         <p className="font-semibold text-sm">Always the admin's</p>
-        <p className="text-xs text-muted-foreground">These are never in a bundle, whatever is ticked.</p>
+        <p className="text-xs text-muted-foreground">These are never in a bundle, whatever is ticked. A few are the accountant's too, as each reason says; no bundle changes that.</p>
         <ul className="space-y-1.5 text-sm">{data.locked.map(l => <li key={l.what}><span className="font-medium">{l.what}.</span> <span className="text-muted-foreground">{l.why}</span></li>)}</ul>
         <p className="font-semibold text-sm pt-2">Also fixed in the app</p>
         <ul className="list-disc pl-5 text-sm text-muted-foreground space-y-0.5">{data.fixed.map(f => <li key={f}>{f}</li>)}</ul>

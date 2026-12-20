@@ -125,18 +125,13 @@ export const AREAS: AreaDef[] = [
 export const AREA = new Map(AREAS.map(a => [a.key, a]));
 
 // Fixed in code (owner's answer 3): shown on the screen, never in the grid
+// Build 11 round 3: only what is still decided by role name outside the locked list (everything else is a page action)
 export const FIXED_RULES = [
-  "Users page and logins: the admin",
-  "Salaries and payroll: the admin and the accountant (approving, voiding and employee changes: the admin)",
-  "Voids, reversals, cancelled and re-issued invoices, credit notes and their voids",
-  "The VAT switches (LHC and Sulimha) and the abbreviated-invoice limit",
-  "Month close and reopen, reopening a posted day, confirming opening balances",
-  "Reprints and the print log (the admin)",
-  "Cost and profit figures (the admin and the accountant)",
-  "The Owner page's money sections per role",
-  "Admin-only actions: deleting records, approving stock requests, loyalty points by hand, retiring menu items",
-  "Hotel rules: a room not Ready at check-in, an extra bed, a rate that differs from the rate table, discounts and reversals on a folio",
-  "Reception and housekeeping see only their hotel screens",
+  "Reception and housekeeping work only on their hotel screens",
+  "Who may search customers by name (the till, Receivables, Stays, School, Chart of Accounts): every role but the head chef",
+  "Housekeeping's Start, Done and Ready: reception, supervisors, housekeeping and the admin",
+  "The Owner page's backup and removals of the day (the admin), its drawer and stock reminders (every role but the head barista) and its hotel calendar sync (the admin and supervisors)",
+  "Renaming a hotel guest once a bill is issued, and closing an old Room Stays stay with extras owed: the admin",
 ];
 
 // Build 11, design point 4 (docs/access-roadmap.md 2.4): always the admin's, never an action, never in a bundle. The screen
@@ -146,7 +141,7 @@ export const LOCKED: { what: string; why: string; pages: string[] }[] = [
   { what: "Users, bundles and roles, and the rule that one admin always remains", why: "Whoever changes access could give themselves everything.", pages: [] },
   { what: "The IRD officer's login and what it opens", why: "The tax office's read-only access is set by the app, not by a bundle.", pages: ["sulimha_registers"] },
   { what: "Both VAT switches, the VAT number and date, the abbreviated-invoice limit, the ledger start date", why: "Tax settings: a wrong change affects every bill from then on.", pages: ["accounts", "taxes", "hotel_setup"] },
-  { what: "Credit notes, voids and reversals, cancelling or moving an invoice, cancelling a paid bill", why: "Tax rule: a paid bill is never changed; only the admin corrects one, with a reason.", pages: ["pos", "order_log", "receivables", "purchases", "expenses", "settlements", "taxes", "cash_drawer", "hotel_money", "hotel_platform", "hotel_books", "school", "accounts"] },
+  { what: "Credit notes, voids and reversals, cancelling or moving an invoice, cancelling a paid bill", why: "Tax rule: a paid bill is never changed, only corrected, with a reason. Today credit notes and voids are the admin's and the accountant's (a few voids the admin's alone, and a supervisor may cancel a paid bill of the same day); no bundle changes who does them.", pages: ["pos", "order_log", "receivables", "purchases", "expenses", "settlements", "taxes", "cash_drawer", "hotel_money", "hotel_platform", "hotel_books", "school", "accounts"] },
   { what: "Reprints and the print log", why: "Tax rule: every copy of a bill is numbered and recorded.", pages: ["pos", "order_log", "hotel_money"] },
   { what: "Month close and reopen, reopening a posted day or a drawer day, confirming and reopening opening balances", why: "Closed books stay closed unless the admin reopens them, with a reason.", pages: ["accounts", "cash_drawer", "hotel_books"] },
   { what: "Backups and the data export", why: "They hold all of the café's data.", pages: [] },
