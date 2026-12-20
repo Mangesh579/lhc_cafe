@@ -74,7 +74,8 @@ INSERT INTO kept062 VALUES
   ('accountant', 'hotel_rooms', 'see_costs'), ('accountant', 'expenses', 'see_costs'), ('accountant', 'expenses', 'costing_setup'),
   ('supervisor', 'hotel_desk', 'override'), ('accountant', 'hotel_money', 'hotel_discount'), ('supervisor', 'hotel_money', 'hotel_discount'),
   ('reception', 'hotel_money', 'counter_sale'), ('accountant', 'hotel_platform', 'commission_manual'),
-  ('accountant', 'receivables', 'receipt_tds');
+  ('accountant', 'receivables', 'receipt_tds'),
+  ('accountant', 'owner', 'owner_money'), ('accountant', 'owner', 'owner_school'), ('head_barista', 'owner', 'owner_school');
 
 -- pages Build 11 made from a list of role names (role, area, level): no "role sees the page" condition, the page is new
 CREATE TEMP TABLE newarea062 (role text, area text, level text) ON COMMIT DROP;

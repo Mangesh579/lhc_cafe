@@ -24,7 +24,9 @@ import { LHC } from "./books"; // H2b slice 1: the Owner page is LHC's only
 
 export type OwnerRole = "admin" | "accountant" | "supervisor" | "head_barista";
 export const OWNER_ROLES: OwnerRole[] = ["admin", "accountant", "supervisor", "head_barista"];
-const MONEY: OwnerRole[] = ["admin", "accountant"];
+// Build 11: the money and school sections follow the Owner page's actions (before: the admin and accountant; the school also the
+// head barista); the role class still decides the drawer, stock and hotel reminders, the backup and the removals
+export type OwnerSee = { money: boolean; school: boolean };
 
 const rows = async (q: SQL): Promise<any[]> => ((await db.execute(q)) as any).rows;
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
@@ -158,10 +160,10 @@ async function safely<T>(failed: string[], label: string, fn: () => Promise<T>):
   catch (err) { logger.error({ err, section: label }, "owner view: a section failed"); failed.push(label); return { error: true }; }
 }
 
-async function attention(role: OwnerRole, today: string, failed: string[]): Promise<Item[]> {
+async function attention(role: OwnerRole, see: OwnerSee, today: string, failed: string[]): Promise<Item[]> {
   const out: Item[] = [];
   const item = (label: string, fn: () => Promise<void>) => safely(failed, label, fn);
-  const money = MONEY.includes(role);
+  const money = see.money;
   const s: any = await ledgerSettings(db);
   const bm = bsYearMonthOf(today), cur = bsMonthRange(bm.year, bm.month);
   const lm = bm.month === 1 ? { year: bm.year - 1, month: 12 } : { year: bm.year, month: bm.month - 1 }, last = bsMonthRange(lm.year, lm.month);
@@ -225,7 +227,7 @@ async function attention(role: OwnerRole, today: string, failed: string[]): Prom
       if (st.sulimha > 0) out.push({ code: "A17", level: "amber", text: `Sulimha Durbar has not transferred ${st.sulimha} day(s) of card money (older than 7 days)`, link: "/settlements" });
     });
   }
-  if (money || role === "head_barista") await item("fees overdue", async () => { // A10
+  if (see.school) await item("fees overdue", async () => { // A10
     const f = await cached(slowCache, "fees", 600000, () => feesDue(today));
     if (f.overdue > 0.004) out.push({ code: "A10", level: "amber", text: `Course fees overdue: Rs. ${f.overdue.toFixed(2)}`, link: "/school" });
   });
@@ -291,14 +293,14 @@ async function unsettled(today: string) {
 }
 
 // ── the summary of one role class ──
-async function build(role: OwnerRole) {
+async function build(role: OwnerRole, see: OwnerSee) {
   const now = new Date(), today = nepalDay(now);
   const failed: string[] = [];
   const part = <T>(label: string, fn: () => Promise<T>) => safely(failed, label, fn);
   const s: any = await ledgerSettings(db);
   const [pu] = await rows(sql`SELECT max(day)::text AS d FROM posting_days WHERE book = ${LHC}`);
   const postedUpTo = pu?.d ? String(pu.d).slice(0, 10) : null;
-  const money = MONEY.includes(role);
+  const money = see.money;
   const out: Record<string, unknown> = { role, asOf: now.toISOString(), day: today, dayBs: bsLabel(today) };
   out.today = await part("today so far", () => todaySoFar(now));
   out.drawer = await part("cash drawer", () => drawerNow(today));
@@ -314,18 +316,18 @@ async function build(role: OwnerRole) {
     }));
     out.ledger = { postedUpTo, postedUpToBs: postedUpTo ? bsLabel(postedUpTo) : null, startDate: s.startDate };
   }
-  if (money || role === "head_barista") out.school = await part("school", () => cached(slowCache, `school:${today}`, 600000, () => school(today)));
+  if (see.school) out.school = await part("school", () => cached(slowCache, `school:${today}`, 600000, () => school(today)));
   if (role === "admin") out.backup = { at: backupStamp().at?.toISOString() ?? null };
   if (role === "admin") out.removals = await part("removals", () => removals(today));
-  const att = await part("needs attention", () => attention(role, today, failed));
+  const att = await part("needs attention", () => attention(role, see, today, failed));
   const list: Item[] = Array.isArray(att) ? att : [];
   if (role === "admin" && failed.length) list.unshift({ code: "A0", level: "red", text: `Part of this view could not be loaded: ${failed.join(", ")}`, link: "" });
   out.attention = list;
   return out;
 }
 
-export async function ownerSummary(role: OwnerRole) {
-  return cached(summaryCache, role, 45000, () => build(role));
+export async function ownerSummary(role: OwnerRole, see: OwnerSee) {
+  return cached(summaryCache, `${role}:${+see.money}${+see.school}`, 45000, () => build(role, see));
 }
 
 // The daily summary email (answer 4): the admin's figures as plain HTML, with no salary detail (none is in the summary)

@@ -379,6 +379,25 @@ describe("Receivables", () => {
   });
 });
 
+describe("Owner page", () => {
+  it("money and school sections follow the page's actions: the same holders as before; a bundle adds one; the backup stays the admin's", async () => {
+    const sum = async (who: string) => { const r = await api(who, "GET", "/owner/summary"); expect(r.status).toBe(200); return r.body; };
+    const a = await sum("accountant"), s = await sum("supervisor"), hb = await sum("head_barista"), ad = await sum("admin");
+    expect("banks" in a && "school" in a).toBe(true);
+    expect("banks" in s || "school" in s).toBe(false);
+    expect("school" in hb && !("banks" in hb)).toBe(true);
+    expect("banks" in ad && "backup" in ad).toBe(true);
+    await give("supervisor", [await std("supervisor"), await bundle("Owner money", { owner: ["view", "owner_money"] })]);
+    const s2 = await sum("supervisor");
+    expect("banks" in s2 && !("school" in s2) && !("backup" in s2)).toBe(true);
+    await give("supervisor", [await std("supervisor")]);
+    await give("accountant", [await bundle("Owner page only", { owner: ["view"] })]);
+    const a2 = await sum("accountant");
+    expect("banks" in a2 || "school" in a2).toBe(false);
+    await give("accountant", [await std("accountant")]);
+  });
+});
+
 describe("Expenses and costing: See costs", () => {
   it("cost figures follow See costs on the page (the accountant by default); a bundle with it shows them, without it they are stripped", async () => {
     const id = (await ctx.db.insert(inventoryItemsTable).values({ name: "D Saffron", unit: "g", department: "drink", currentStock: "5", costPerUnit: "40" }).returning())[0].id;

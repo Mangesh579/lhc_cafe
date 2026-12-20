@@ -55,6 +55,8 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
   payroll_staff: { label: "Employees and salaries", description: "Add or change an employee, set a salary or correct a mistyped one." },
   payroll_fine: { label: "Set a fine", description: "Set or change a fine on a payslip, with a reason." },
   receipt_tds: { label: "Record TDS a customer withheld", description: "Enter on a cash or bank receipt the TDS the customer withheld, with its certificate." },
+  owner_money: { label: "Money sections", description: "Banks, what is owed to and by LHC, room income, the profit estimate and the posting and tax reminders." },
+  owner_school: { label: "School section", description: "Course fees due and collected, and the fees-overdue reminder." },
   menu_retire: { label: "Retire and bring back", description: "Take a sold item off the menu with a replacement item and a reason, and bring a retired item back." },
   ingredients_move: { label: "Move to the other department", description: "Move an ingredient between kitchen and drinks (only before LHC's first posted day). Needs this on both departments." },
 };
@@ -66,7 +68,7 @@ const AC = "accountant", S = "supervisor", ST = "staff", HC = "head_chef", HB = 
 const CAFE = [AC, S, ST, HC, HB];
 
 export const AREAS: AreaDef[] = [
-  { key: "owner", label: "Owner page", group: "Today", levels: ["view"], view: [AC, S, HB], edit: [] },
+  { key: "owner", label: "Owner page", group: "Today", levels: ["view"], view: [AC, S, HB], edit: [], hint: "The backup, the removals of the day and the hotel calendar sync stay the admin's (the sync also the supervisor's).", acts: { owner_money: [AC], owner_school: [AC, HB] }, since: { owner_money: "2026-12-20", owner_school: "2026-12-20" } },
   { key: "dashboard", label: "Dashboard", group: "Today", levels: ["view"], view: CAFE, edit: [] },
   { key: "pos", label: "POS and Active Orders", group: "Today", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB], acts: { pos_remove_item: [S, HB], pos_last_item: [], pos_cancel_kot: [] }, since: { pos_remove_item: "2026-12-20", pos_last_item: "2026-12-20", pos_cancel_kot: "2026-12-20" } },
   { key: "order_log", label: "Order Log", group: "Today", levels: ["view"], view: CAFE, edit: [], acts: { see_costs: [AC] }, since: { see_costs: "2026-12-20" } },
@@ -588,6 +590,8 @@ export const HANDLER_ACTIONS: string[] = [
   "hotel_desk.override", "hotel_desk.extra_bed", "hotel_desk.rate_override", "hotel_money.late_charge", "hotel_money.hotel_discount", "hotel_money.owed_by",
   // TDS a customer withheld on a receipt (POST /receipts with a TDS amount)
   "receivables.receipt_tds",
+  // the Owner page's sections (GET /owner/summary sends only the sections the role holds)
+  "owner.owner_money", "owner.owner_school",
 ];
 // Build 11: may this request see cost figures? (authenticate keeps the role's access on the request)
 export const STOCK_AREAS = ["stock_kitchen", "stock_drinks"];
