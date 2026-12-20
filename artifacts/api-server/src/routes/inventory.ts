@@ -4,7 +4,7 @@ import { eq, desc, and, gte, lte, inArray, sql } from "drizzle-orm";
 import * as os from "os";
 import * as fs from "fs";
 import { authenticate, requireAdmin, deptAllowed, scopeOf, type AuthRequest } from "../middlewares/auth";
-import { deptSql, deptOf, can } from "../lib/access";
+import { deptSql, deptOf, can, seesCosts, STOCK_AREAS } from "../lib/access";
 import { hideCosts } from "../middlewares/hideCosts";
 import expensesRouter from "./expenses";
 import opcostingRouter from "./opcosting";
@@ -14,7 +14,7 @@ import ledgersRouter from "./ledgers";
 import type { Response } from "express";
 
 const router = Router();
-router.use(hideCosts);
+router.use(hideCosts(STOCK_AREAS));
 
 // Keeps category spelling consistent within a department ("dairy" matches an existing "Dairy")
 async function normalizeCategory(department: string, value: unknown): Promise<string | null> {
@@ -223,7 +223,7 @@ router.get("/inventory/unlinked", authenticate, async (req: AuthRequest, res): P
 });
 
 router.get("/inventory/export-data", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  const isAdmin = req.user?.role === "admin" || req.user?.role === "accountant";
+  const isAdmin = seesCosts(req, STOCK_AREAS); // Build 11: See costs on a stock page
   const items = await db.select().from(inventoryItemsTable).where(deptSql(inventoryItemsTable.department, await scopeOf(req))).orderBy(inventoryItemsTable.department, inventoryItemsTable.name);
 
   // Net quantity used by orders (includes prep waste, minus quantities restored by cancellations)

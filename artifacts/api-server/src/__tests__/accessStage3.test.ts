@@ -256,6 +256,42 @@ describe("Accounting", () => {
   });
 });
 
+describe("Expenses and costing: See costs", () => {
+  it("cost figures follow See costs on the page (the accountant by default); a bundle with it shows them, without it they are stripped", async () => {
+    const id = (await ctx.db.insert(inventoryItemsTable).values({ name: "D Saffron", unit: "g", department: "drink", currentStock: "5", costPerUnit: "40" }).returning())[0].id;
+    const cost = async (who: string) => ((await api(who, "GET", "/inventory")).body as any[]).find(i => i.id === id)?.costPerUnit;
+    expect(await cost("accountant")).not.toBeUndefined();
+    expect(await cost("admin")).not.toBeUndefined();
+    expect(await cost("staff")).toBeUndefined();
+    expect(await cost("supervisor")).toBeUndefined();
+    await give("staff", [await std("staff"), await bundle("Drinks costs", { stock_drinks: ["view", "see_costs"] })]);
+    expect(await cost("staff")).not.toBeUndefined();
+    const sum = await api("staff", "GET", "/inventory/count-status");
+    expect(sum.status).toBe(200);
+    await give("staff", [await std("staff")]);
+    expect(await cost("staff")).toBeUndefined();
+    // the accountant on a custom bundle without it loses the figures
+    await give("accountant", [await bundle("Stock without costs", { stock_kitchen: ["view"], stock_drinks: ["view"] })]);
+    expect(await cost("accountant")).toBeUndefined();
+    await give("accountant", [await std("accountant")]);
+  });
+
+  it("the Costing routes: See costs reads, Set up costing changes (the accountant by default)", async () => {
+    expect((await api("accountant", "GET", "/costing/config")).status).toBe(200);
+    expect((await api("supervisor", "GET", "/costing/config")).status).toBe(403);
+    expect((await api("accountant", "GET", "/profit/net-daily")).status).not.toBe(403);
+    await give("supervisor", [await std("supervisor"), await bundle("Costs read", { expenses: ["view", "see_costs"] })]);
+    expect((await api("supervisor", "GET", "/costing/config")).status).toBe(200);
+    const no = await api("supervisor", "POST", "/costing/resources", { name: "Gas", unit: "kg" });
+    expect(no.status).toBe(403);
+    expect(no.body.error).toContain("Set up costing");
+    expect((await api("supervisor", "POST", "/expenses", {})).status).toBe(403); // no Expenses Add with it
+    await give("supervisor", [await std("supervisor"), await bundle("Costs set-up", { expenses: ["view", "costing_setup"] })]);
+    expect((await api("supervisor", "POST", "/costing/resources", { name: "Gas", unit: "kg" })).status).not.toBe(403);
+    await give("supervisor", [await std("supervisor")]);
+  });
+});
+
 describe("the locked list and roles with no view", () => {
   it("every action on every page ticked still opens nothing on the locked list", async () => {
     const { AREAS, actionsOf } = await import("../lib/access");

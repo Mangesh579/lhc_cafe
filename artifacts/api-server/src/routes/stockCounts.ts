@@ -10,10 +10,10 @@ import ExcelJS from "exceljs";
 import { db, inventoryItemsTable, inventoryLogsTable, stockCountsTable, MOVEMENT_TYPES } from "@workspace/db";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { authenticate, deptAllowed, scopeOf, type AuthRequest } from "../middlewares/auth";
-import { deptOf, deptSql, inScope } from "../lib/access";
+import { deptOf, deptSql, inScope, seesCosts, STOCK_AREAS } from "../lib/access";
 import { audit } from "../lib/audit";
 import { nepalDay } from "../lib/ledgerData";
-import { stockLog, summary, countStatus, toleranceOf, holdReason, hideValues, COST_ROLES, EPS, TYPE_LABEL, type LogFilter } from "../lib/stockLedger";
+import { stockLog, summary, countStatus, toleranceOf, holdReason, hideValues, EPS, TYPE_LABEL, type LogFilter } from "../lib/stockLedger";
 
 const router = Router();
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
@@ -89,7 +89,7 @@ router.get("/inventory/summary", authenticate, async (req: AuthRequest, res: Res
   await run(res, async () => {
     const f = await scopedFilter(req);
     const rows = await summary(db, { from: f.from, to: f.to, department: f.department, category: f.category, itemId: f.itemId });
-    return { from: f.from, to: f.to, rows: rows.map((r: any) => hideValues(r, roleOf(req))) };
+    return { from: f.from, to: f.to, rows: rows.map((r: any) => hideValues(r, seesCosts(req, STOCK_AREAS))) };
   });
 });
 
@@ -134,7 +134,7 @@ router.post("/inventory/:id/count", authenticate, async (req: AuthRequest, res: 
     return hideValues({ id: out.c.id, ingredient: out.item.name, unit: out.item.unit, counted, systemStock: Number(out.c.systemStock), difference: Number(out.c.difference), tolerance: Number(out.c.tolerance),
       outside: out.c.outside, status: out.c.status, holdReason: out.c.holdReason, value: out.c.value == null ? null : Number(out.c.value), unitCost: out.c.unitCost == null ? null : Number(out.c.unitCost),
       replaced: out.replaced.map(r => r.id),
-      message: out.opening ? "Saved as the opening stock (the first count of this ingredient)." : out.c.status === "pending" ? "Waiting for the admin: the difference is large, so the admin checks it before the stock changes." : out.c.outside ? "Saved. The difference is outside the tolerance: the admin will review it." : "Saved." }, role);
+      message: out.opening ? "Saved as the opening stock (the first count of this ingredient)." : out.c.status === "pending" ? "Waiting for the admin: the difference is large, so the admin checks it before the stock changes." : out.c.outside ? "Saved. The difference is outside the tolerance: the admin will review it." : "Saved." }, seesCosts(req, STOCK_AREAS));
   }, 201);
 });
 
@@ -147,13 +147,13 @@ router.get("/inventory/counts", authenticate, async (req: AuthRequest, res: Resp
   const rows = await db.select({ c: stockCountsTable, name: inventoryItemsTable.name, unit: inventoryItemsTable.unit, department: inventoryItemsTable.department }).from(stockCountsTable)
     .leftJoin(inventoryItemsTable, eq(inventoryItemsTable.id, stockCountsTable.inventoryItemId)).where(conds.length ? and(...conds) : undefined).orderBy(desc(stockCountsTable.id)).limit(300);
   res.json(rows.map(x => hideValues({ ...x.c, name: x.name, unit: x.unit, department: x.department, counted: Number(x.c.counted), systemStock: Number(x.c.systemStock), difference: Number(x.c.difference), tolerance: Number(x.c.tolerance),
-    value: x.c.value == null ? null : Number(x.c.value), unitCost: x.c.unitCost == null ? null : Number(x.c.unitCost) }, roleOf(req))));
+    value: x.c.value == null ? null : Number(x.c.value), unitCost: x.c.unitCost == null ? null : Number(x.c.unitCost) }, seesCosts(req, STOCK_AREAS))));
 });
 
 router.get("/inventory/count-status", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const s = await countStatus(db, new Date(), await scopeOf(req));
-  const role = roleOf(req);
-  res.json({ ...s, red: s.red.map((c: any) => hideValues(c, role)), pending: s.pending.map((c: any) => hideValues(c, role)) });
+  const show = seesCosts(req, STOCK_AREAS);
+  res.json({ ...s, red: s.red.map((c: any) => hideValues(c, show)), pending: s.pending.map((c: any) => hideValues(c, show)) });
 });
 
 // The admin: approve a held count (its difference is applied to today's stock, so sales since the count are kept), reject it,
@@ -219,5 +219,5 @@ router.patch("/inventory/:id/count-settings", authenticate, async (req: AuthRequ
   });
 });
 
-export { COST_ROLES, TYPE_LABEL, nepalDay };
+export { TYPE_LABEL, nepalDay };
 export default router;

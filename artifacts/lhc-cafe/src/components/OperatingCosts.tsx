@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { INDIRECT_CATEGORIES, apiJson } from "@/lib/expenseApi";
+import { useAccess } from "@/lib/access";
 
 const money = rs; // QA part 3: one money format (paisa always two digits)
 
@@ -12,6 +13,7 @@ const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm";
 const H = "text-xs font-semibold uppercase tracking-wider text-muted-foreground px-4 py-3 bg-muted/40";
 
 export default function OperatingCosts({ ym }: { ym: string }) {
+  const canSetup = useAccess().can("expenses", "costing_setup"); // Build 11: "Set up costing" (the accountant by default)
   const { toast } = useToast();
   const [config, setConfig] = useState<any | null>(null);
   const [rates, setRates] = useState<any | null>(null);
@@ -69,8 +71,10 @@ export default function OperatingCosts({ ym }: { ym: string }) {
   if (!config) return null;
   const noSetup = config.resources.length === 0;
 
+  // shortcut: a role without "Set up costing" gets the whole tab disabled (the dish filter too); split it if read-only users need the filter
   return (
-    <div className="space-y-5">
+    <fieldset disabled={!canSetup} className="space-y-5 min-w-0">
+      {!canSetup && <p className="text-xs text-muted-foreground">Read only: your role cannot change the costing set-up.</p>}
       {noSetup && (
         <Card className="border-dashed"><CardContent className="p-4 space-y-2">
           <p className="text-sm">Set up gas, oil, water and soap with a few starting consumption profiles. The consumption numbers are rough starting guesses, not measurements, and no prices are filled in. Review everything after creating them.</p>
@@ -268,6 +272,6 @@ export default function OperatingCosts({ ym }: { ym: string }) {
         </div>
         <p className="px-4 py-2 text-xs text-muted-foreground">* means something is missing (an ingredient cost, a resource price, a profile, or an overhead rate), so that figure is not final.</p>
       </CardContent></Card>
-    </div>
+    </fieldset>
   );
 }

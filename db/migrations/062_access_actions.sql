@@ -69,7 +69,9 @@ CREATE TEMP TABLE kept062 (role text, area text, action text) ON COMMIT DROP;
 INSERT INTO kept062 VALUES
   ('supervisor', 'pos', 'pos_remove_item'), ('head_barista', 'pos', 'pos_remove_item'),
   ('accountant', 'stock_kitchen', 'purchase_approve'), ('accountant', 'stock_drinks', 'purchase_approve'),
-  ('supervisor', 'stock_kitchen', 'purchase_approve'), ('supervisor', 'stock_drinks', 'purchase_approve');
+  ('supervisor', 'stock_kitchen', 'purchase_approve'), ('supervisor', 'stock_drinks', 'purchase_approve'),
+  ('accountant', 'stock_kitchen', 'see_costs'), ('accountant', 'stock_drinks', 'see_costs'), ('accountant', 'order_log', 'see_costs'),
+  ('accountant', 'hotel_rooms', 'see_costs'), ('accountant', 'expenses', 'see_costs'), ('accountant', 'expenses', 'costing_setup');
 
 DO $$
 DECLARE x record; bid integer; nm text; lv jsonb;

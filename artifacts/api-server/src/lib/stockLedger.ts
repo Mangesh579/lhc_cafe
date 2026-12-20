@@ -153,10 +153,10 @@ export async function countStatus(ex: any, now = new Date(), scope: Dept[] | nul
   return { red, pending, weeklyDue, repeatedShortage };
 }
 
-export const COST_ROLES = ["admin", "accountant"];
-// Rs values only for the admin and the accountant (owner, 2026-12-04); staff see the quantity difference
-export function hideValues<T extends Record<string, any>>(x: T, role: string): T {
-  if (COST_ROLES.includes(role)) return x;
+// Rs values only for a role with "See costs" on a stock page (owner, 2026-12-04: the admin and the accountant, the defaults);
+// staff see the quantity difference
+export function hideValues<T extends Record<string, any>>(x: T, show: boolean): T {
+  if (show) return x;
   const { value: _v, unitCost: _u, ...rest } = x as any;
   return rest as T;
 }

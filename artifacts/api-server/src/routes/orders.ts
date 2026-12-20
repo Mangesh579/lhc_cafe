@@ -34,7 +34,7 @@ import { bsLabel } from "../lib/fiscal";
 const router = Router();
 // QA 2026-12-02: /orders/abc reached the database as NaN and answered 500
 router.param("id", (_req, res, next, v) => { if (/^\d+$/.test(String(v))) next(); else res.status(400).json({ error: "The order number must be a whole number." }); });
-router.use(hideCosts);
+router.use(hideCosts(["order_log"]));
 
 // Invoice numbers like 2082/83-00001 (Nepali fiscal year). Atomic: see lib/fiscal.ts.
 async function getNextInvoiceNumber(ex?: Parameters<typeof nextInvoiceNumber>[0]): Promise<string> {

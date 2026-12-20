@@ -25,6 +25,16 @@
   {
    "page": "/dashboard",
    "needs": [
+    "expenses"
+   ],
+   "level": "edit",
+   "routes": [
+    "GET /profit/net-daily"
+   ]
+  },
+  {
+   "page": "/dashboard",
+   "needs": [
     "pos",
     "menu",
     "stock_kitchen",

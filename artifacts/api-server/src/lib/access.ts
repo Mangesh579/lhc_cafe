@@ -36,6 +36,7 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
   pos_cancel_kot: { label: "Cancel a KOT", description: "Cancel a whole KOT of an unpaid bill with more than one KOT; its stock goes back." },
   purchase_approve: { label: "Approve purchase-bill requests", description: "Approve or reject a purchase bill a kitchen or drinks role sent for approval (one department per bill). Separate from Approve, which is for stock requests and counts." },
   gl_reverse: { label: "Reverse a journal entry", description: "Post a reversing entry for a posted journal entry, with a reason; the original stays." },
+  costing_setup: { label: "Set up costing", description: "Change operating-cost resources, profiles and settings (the Operating costs tab)." },
   menu_retire: { label: "Retire and bring back", description: "Take a sold item off the menu with a replacement item and a reason, and bring a retired item back." },
   ingredients_move: { label: "Move to the other department", description: "Move an ingredient between kitchen and drinks (only before LHC's first posted day). Needs this on both departments." },
 };
@@ -50,9 +51,9 @@ export const AREAS: AreaDef[] = [
   { key: "owner", label: "Owner page", group: "Today", levels: ["view"], view: [AC, S, HB], edit: [] },
   { key: "dashboard", label: "Dashboard", group: "Today", levels: ["view"], view: CAFE, edit: [] },
   { key: "pos", label: "POS and Active Orders", group: "Today", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB], acts: { pos_remove_item: [S, HB], pos_last_item: [], pos_cancel_kot: [] }, since: { pos_remove_item: "2026-12-20", pos_last_item: "2026-12-20", pos_cancel_kot: "2026-12-20" } },
-  { key: "order_log", label: "Order Log", group: "Today", levels: ["view"], view: CAFE, edit: [] },
+  { key: "order_log", label: "Order Log", group: "Today", levels: ["view"], view: CAFE, edit: [], acts: { see_costs: [AC] }, since: { see_costs: "2026-12-20" } },
   { key: "cash_drawer", label: "Cash Drawer", group: "Today", levels: ["view", "edit"], view: [AC, S, HB], edit: [AC, S, HB] },
-  { key: "hotel_rooms", label: "Hotel: rooms and stay history (read)", group: "Hotel", levels: ["view"], view: [AC, S, ST, HC, HB, R], edit: [] },
+  { key: "hotel_rooms", label: "Hotel: rooms and stay history (read)", group: "Hotel", levels: ["view"], view: [AC, S, ST, HC, HB, R], edit: [], acts: { see_costs: [AC] }, since: { see_costs: "2026-12-20" } },
   { key: "hotel_desk", label: "Hotel: bookings, check-in and check-out", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [S, R] },
   { key: "housekeeping", label: "Hotel: housekeeping", group: "Hotel", levels: ["view"], view: [AC, S, R, HK], edit: [], hint: "Who may press Start, Done and Ready stays fixed (reception, supervisor, admin, housekeeping)." },
   { key: "hotel_money", label: "Hotel: folio, payments and invoices", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC, S, R], same: ["print"] },
@@ -66,8 +67,8 @@ export const AREAS: AreaDef[] = [
   // Build 10 (phase 1 of finer access): kitchen and drinks stock are separate areas, so any role can be given either side.
   // The defaults are the old ones: every café role views, counts and requests both; the supervisor adds and edits both, the
   // head chef the kitchen's and the head barista the drinks' (the old fixed department rule, now in the grid).
-  { key: "stock_kitchen", label: "Kitchen stock: view, stock counts, stock requests", group: "Stock & menu", levels: ["view", "edit"], view: CAFE, edit: CAFE, hint: "Everyday work here is counts and stock requests. Adding and editing kitchen ingredients is its own line below.", acts: { approve: [], stock_direct_adjust: [], purchase_approve: [AC, S] }, since: { approve: "2026-12-20", stock_direct_adjust: "2026-12-20", purchase_approve: "2026-12-20" } },
-  { key: "stock_drinks", label: "Drinks stock: view, stock counts, stock requests", group: "Stock & menu", levels: ["view", "edit"], view: CAFE, edit: CAFE, hint: "Everyday work here is counts and stock requests. Adding and editing drinks ingredients is its own line below.", acts: { approve: [], stock_direct_adjust: [], purchase_approve: [AC, S] }, since: { approve: "2026-12-20", stock_direct_adjust: "2026-12-20", purchase_approve: "2026-12-20" } },
+  { key: "stock_kitchen", label: "Kitchen stock: view, stock counts, stock requests", group: "Stock & menu", levels: ["view", "edit"], view: CAFE, edit: CAFE, hint: "Everyday work here is counts and stock requests. Adding and editing kitchen ingredients is its own line below.", acts: { approve: [], stock_direct_adjust: [], purchase_approve: [AC, S], see_costs: [AC] }, since: { approve: "2026-12-20", stock_direct_adjust: "2026-12-20", purchase_approve: "2026-12-20", see_costs: "2026-12-20" } },
+  { key: "stock_drinks", label: "Drinks stock: view, stock counts, stock requests", group: "Stock & menu", levels: ["view", "edit"], view: CAFE, edit: CAFE, hint: "Everyday work here is counts and stock requests. Adding and editing drinks ingredients is its own line below.", acts: { approve: [], stock_direct_adjust: [], purchase_approve: [AC, S], see_costs: [AC] }, since: { approve: "2026-12-20", stock_direct_adjust: "2026-12-20", purchase_approve: "2026-12-20", see_costs: "2026-12-20" } },
   { key: "ingredients_kitchen", label: "Kitchen ingredients, waste and equipment: add and edit", group: "Stock & menu", levels: ["edit"], view: [], edit: [S, HC], hint: "Give it with Kitchen stock, so the list shows.", acts: { delete: [], ingredients_move: [] }, since: { delete: "2026-12-20", ingredients_move: "2026-12-20" } },
   { key: "ingredients_drinks", label: "Drinks ingredients, waste and equipment: add and edit", group: "Stock & menu", levels: ["edit"], view: [], edit: [S, HB], hint: "Give it with Drinks stock, so the list shows.", acts: { delete: [], ingredients_move: [] }, since: { delete: "2026-12-20", ingredients_move: "2026-12-20" } },
   { key: "tables", label: "Tables", group: "Stock & menu", levels: ["view", "edit"], view: [S], edit: [S], same: ["delete"] },
@@ -81,7 +82,7 @@ export const AREAS: AreaDef[] = [
   { key: "school_reports", label: "School: fee reports", group: "People & school", levels: ["view"], view: [AC, HB], edit: [] },
   { key: "staff", label: "Staff: attendance and comments", group: "People & school", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB], same: ["delete"] },
   { key: "shifts", label: "Staff: members list", group: "People & school", levels: ["view"], view: [S], edit: [] },
-  { key: "expenses", label: "Expenses", group: "Money", levels: ["view", "edit"], view: [AC], edit: [AC], same: ["delete"] },
+  { key: "expenses", label: "Expenses", group: "Money", levels: ["view", "edit"], view: [AC], edit: [AC], same: ["delete"], acts: { see_costs: [AC], costing_setup: [AC] }, since: { see_costs: "2026-12-20", costing_setup: "2026-12-20" } },
   { key: "ledgers", label: "Ledgers", group: "Money", levels: ["view"], view: [AC, S], edit: [] },
   { key: "receivables", label: "Receivables and receipts", group: "Money", levels: ["view", "edit"], view: [AC, S, HB], edit: [AC, S, HB] },
   { key: "credit_control", label: "Receivables: PAN, terms and settings", group: "Money", levels: ["edit"], view: [], edit: [AC] },
@@ -269,10 +270,10 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /settlements": v("settlements"), "GET /settlements/preview": v("settlements"), "POST /settlements": a("settlements"), "PATCH /settlements/settings": c("settlements"), "POST /settlements/:id/void": "fixed",
   "GET /tax-payments": v("taxes"), "GET /tax-payments/suggest": v("taxes"), "GET /tax-payments/vat-suggest": v("taxes"), "POST /tax-payments": a("taxes"), "POST /tax-payments/:id/void": "fixed",
   "POST /opening-bills": a("accounts"),
-  "GET /costing/break-even": "fixed", "GET /costing/config": "fixed", "GET /costing/menu-summary": "fixed", "GET /costing/month-summary": "fixed", "GET /costing/pnl": "fixed", "GET /costing/pnl-year": "fixed",
-  "GET /costing/rates": "fixed", "POST /costing/profiles": "fixed", "PATCH /costing/profiles/:id": "fixed", "DELETE /costing/profiles/:id": "fixed", "POST /costing/resources": "fixed", "PATCH /costing/resources/:id": "fixed",
-  "DELETE /costing/resources/:id": "fixed", "POST /costing/seed-defaults": "fixed", "PUT /costing/assign-profile": "fixed", "PUT /costing/settings": "fixed",
-  "GET /profit/daily": "fixed", "POST /profit/recalculate": "fixed", "GET /profit/net-daily": "fixed",
+  "GET /costing/break-even": act("see_costs")("expenses"), "GET /costing/config": act("see_costs")("expenses"), "GET /costing/menu-summary": act("see_costs")("expenses"), "GET /costing/month-summary": act("see_costs")("expenses"), "GET /costing/pnl": act("see_costs")("expenses"), "GET /costing/pnl-year": act("see_costs")("expenses"),
+  "GET /costing/rates": act("see_costs")("expenses"), "POST /costing/profiles": act("costing_setup")("expenses"), "PATCH /costing/profiles/:id": act("costing_setup")("expenses"), "DELETE /costing/profiles/:id": act("costing_setup")("expenses"), "POST /costing/resources": act("costing_setup")("expenses"), "PATCH /costing/resources/:id": act("costing_setup")("expenses"),
+  "DELETE /costing/resources/:id": act("costing_setup")("expenses"), "POST /costing/seed-defaults": act("costing_setup")("expenses"), "PUT /costing/assign-profile": act("costing_setup")("expenses"), "PUT /costing/settings": act("costing_setup")("expenses"),
+  "GET /profit/daily": "fixed", "POST /profit/recalculate": "fixed", "GET /profit/net-daily": act("see_costs")("expenses"),
   "GET /payroll/advances": "fixed", "GET /payroll/employees": "fixed", "GET /payroll/employees/:id": "fixed", "GET /payroll/payments": "fixed", "GET /payroll/register": "fixed",
   "GET /payroll/reports/salary-tds": "fixed", "GET /payroll/reports/ssf": "fixed", "GET /payroll/rules": "fixed", "GET /payroll/runs": "fixed", "PATCH /payroll/payslips/:id": "fixed",
   "PATCH /payroll/rules/:code": "fixed", "POST /payroll/advances": "fixed", "POST /payroll/payments": "fixed", "POST /payroll/rules/:code/confirm": "fixed", "POST /payroll/runs": "fixed",
@@ -556,7 +557,13 @@ export const HANDLER_ACTIONS: string[] = [
   "pos.pos_last_item",
   // approving a purchase bill a kitchen or drinks role sent (routes/purchaseRequests.ts: the bill's department)
   "stock_kitchen.purchase_approve", "stock_drinks.purchase_approve",
+  // cost and profit figures in the lists of these pages (middlewares/hideCosts.ts, stockCounts.ts, stays.ts; before: admin, accountant)
+  "stock_kitchen.see_costs", "stock_drinks.see_costs", "order_log.see_costs", "hotel_rooms.see_costs",
 ];
+// Build 11: may this request see cost figures? (authenticate keeps the role's access on the request)
+export const STOCK_AREAS = ["stock_kitchen", "stock_drinks"];
+export const seesCosts = (req: { user?: { role: string }; access?: Effective }, areas: string[]) =>
+  req.user?.role === "admin" || areas.some(a => holds(req.access?.[a], "see_costs"));
 
 // The decision for a request: null = allowed (or the handler decides), otherwise the refusal message
 export async function decide(role: string, key: string): Promise<string | null> {

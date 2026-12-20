@@ -589,7 +589,7 @@ export default function Inventory() {
     try {
       const d = await APIJSON("/inventory/export-data");
       const rows: any[] = d.rows ?? [];
-      const admin = role === "admin" || role === "accountant";
+      const admin = can("stock_kitchen", "see_costs") || can("stock_drinks", "see_costs"); // Build 11: See costs
       const deptLabel = (x: string) => (x === "kitchen" ? "Kitchen" : "Drink / Coffee");
 
       const sheet: any[] = rows.map(r => ({

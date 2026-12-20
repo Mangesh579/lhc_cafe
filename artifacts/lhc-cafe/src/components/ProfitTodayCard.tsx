@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
-import { useAuth } from "@/contexts/auth";
+import { useAccess } from "@/lib/access";
 import { TrendingUp } from "lucide-react";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 
 export default function ProfitTodayCard() {
-  const { user } = useAuth();
+  const acc = useAccess();
   const [d, setD] = useState<any | null>(null);
-  const role = user?.role as string | undefined;
-  const allowed = role === "admin" || role === "accountant";
+
+  const allowed = acc.can("expenses", "see_costs"); // Build 11: See costs (the admin and the accountant by default)
 
   useEffect(() => {
     if (!allowed) return;

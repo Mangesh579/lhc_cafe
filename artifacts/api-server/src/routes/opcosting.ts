@@ -2,7 +2,7 @@ import { Router } from "express";
 import type { Response } from "express";
 import { db, operatingResourcesTable, operatingProfilesTable, operatingProfileUsageTable, costingSettingsTable, menuItemsTable, menuCategoriesTable, ordersTable, orderItemsTable, expensesTable, wasteLogsTable, inventoryItemsTable } from "@workspace/db";
 import { eq, and, inArray, sql } from "drizzle-orm";
-import { authenticate, requireAdminOrAccountant, type AuthRequest } from "../middlewares/auth";
+import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { loadCostingContext, ratesFor, itemOperating, evaluateOrder, currentYm, ymOf, shiftMonth, reportEntries, monthDates } from "../lib/opcosting";
 import { menuItemCosting } from "../lib/costing";
 import { expandUsage } from "../lib/ingredientUsage";
@@ -47,7 +47,7 @@ async function paidOrdersWithItemsByOrderDate(from: Date, to: Date) {
 }
 
 // ── Everything the settings screen needs ──
-router.get("/costing/config", authenticate, requireAdminOrAccountant, async (_req, res): Promise<void> => {
+router.get("/costing/config", authenticate, async (_req, res): Promise<void> => {
   const ctx = await loadCostingContext();
   const profiles = await db.select().from(operatingProfilesTable).orderBy(operatingProfilesTable.id);
   const items = await db
@@ -64,7 +64,7 @@ router.get("/costing/config", authenticate, requireAdminOrAccountant, async (_re
   });
 });
 
-router.put("/costing/settings", authenticate, requireAdminOrAccountant, async (req, res): Promise<void> => {
+router.put("/costing/settings", authenticate, async (req, res): Promise<void> => {
   const b = req.body ?? {};
   const method = b.allocationMethod === "by_sales" ? "by_sales" : "per_dish";
   const dishes = numOrNull(b.expectedMonthlyDishes);
@@ -81,14 +81,14 @@ router.put("/costing/settings", authenticate, requireAdminOrAccountant, async (r
 });
 
 // ── Resources (gas, oil, water, soap…) ──
-router.post("/costing/resources", authenticate, requireAdminOrAccountant, async (req, res): Promise<void> => {
+router.post("/costing/resources", authenticate, async (req, res): Promise<void> => {
   const name = clean(req.body?.name, 60), unit = clean(req.body?.unit, 20);
   if (!name || !unit) { res.status(400).json({ error: "A name and a unit are required." }); return; }
   const [row] = await db.insert(operatingResourcesTable).values({ name, unit, unitCost: numOrNull(req.body?.unitCost) == null ? null : String(numOrNull(req.body?.unitCost)), expenseCategory: clean(req.body?.expenseCategory, 80) }).returning();
   res.status(201).json(row);
 });
 
-router.patch("/costing/resources/:id", authenticate, requireAdminOrAccountant, async (req, res): Promise<void> => {
+router.patch("/costing/resources/:id", authenticate, async (req, res): Promise<void> => {
   const id = idOf(req.params.id);
   const set: Record<string, unknown> = {};
   if (req.body?.unitCost !== undefined) { const c = numOrNull(req.body.unitCost); set.unitCost = c == null ? null : String(c); }
@@ -100,7 +100,7 @@ router.patch("/costing/resources/:id", authenticate, requireAdminOrAccountant, a
   res.json({ success: true });
 });
 
-router.delete("/costing/resources/:id", authenticate, requireAdminOrAccountant, async (req, res): Promise<void> => {
+router.delete("/costing/resources/:id", authenticate, async (req, res): Promise<void> => {
   await db.delete(operatingResourcesTable).where(eq(operatingResourcesTable.id, idOf(req.params.id)));
   res.sendStatus(204);
 });
@@ -116,7 +116,7 @@ async function writeUsage(profileId: number, usage: any) {
   }
 }
 
-router.post("/costing/profiles", authenticate, requireAdminOrAccountant, async (req, res): Promise<void> => {
+router.post("/costing/profiles", authenticate, async (req, res): Promise<void> => {
   const name = clean(req.body?.name, 60);
   if (!name) { res.status(400).json({ error: "A profile name is required." }); return; }
   const [row] = await db.insert(operatingProfilesTable).values({ name, note: clean(req.body?.note, 200) }).returning();
@@ -124,7 +124,7 @@ router.post("/costing/profiles", authenticate, requireAdminOrAccountant, async (
   res.status(201).json(row);
 });
 
-router.patch("/costing/profiles/:id", authenticate, requireAdminOrAccountant, async (req, res): Promise<void> => {
+router.patch("/costing/profiles/:id", authenticate, async (req, res): Promise<void> => {
   const id = idOf(req.params.id);
   const name = clean(req.body?.name, 60);
   if (name) await db.update(operatingProfilesTable).set({ name, note: req.body?.note !== undefined ? clean(req.body.note, 200) : undefined }).where(eq(operatingProfilesTable.id, id));
@@ -132,14 +132,14 @@ router.patch("/costing/profiles/:id", authenticate, requireAdminOrAccountant, as
   res.json({ success: true });
 });
 
-router.delete("/costing/profiles/:id", authenticate, requireAdminOrAccountant, async (req, res): Promise<void> => {
+router.delete("/costing/profiles/:id", authenticate, async (req, res): Promise<void> => {
   const id = idOf(req.params.id);
   await db.update(menuItemsTable).set({ operatingProfileId: null }).where(eq(menuItemsTable.operatingProfileId, id));
   await db.delete(operatingProfilesTable).where(eq(operatingProfilesTable.id, id));
   res.sendStatus(204);
 });
 
-router.put("/costing/assign-profile", authenticate, requireAdminOrAccountant, async (req, res): Promise<void> => {
+router.put("/costing/assign-profile", authenticate, async (req, res): Promise<void> => {
   const ids: number[] = (Array.isArray(req.body?.menuItemIds) ? req.body.menuItemIds : []).filter((n: unknown) => Number.isInteger(n));
   const pid = req.body?.profileId == null || req.body.profileId === "" ? null : parseInt(String(req.body.profileId), 10);
   if (ids.length === 0) { res.status(400).json({ error: "No menu items given." }); return; }
@@ -148,7 +148,7 @@ router.put("/costing/assign-profile", authenticate, requireAdminOrAccountant, as
 });
 
 // ── Starting set: resources WITHOUT prices, and rough profiles to review ──
-router.post("/costing/seed-defaults", authenticate, requireAdminOrAccountant, async (_req, res): Promise<void> => {
+router.post("/costing/seed-defaults", authenticate, async (_req, res): Promise<void> => {
   const existing = await db.select().from(operatingResourcesTable).limit(1);
   if (existing.length > 0) { res.status(400).json({ error: "Operating resources are already set up." }); return; }
 
@@ -180,14 +180,14 @@ router.post("/costing/seed-defaults", authenticate, requireAdminOrAccountant, as
   res.status(201).json({ resources: defs.length, profiles: profiles.length });
 });
 
-router.get("/costing/rates", authenticate, requireAdminOrAccountant, async (req, res): Promise<void> => {
+router.get("/costing/rates", authenticate, async (req, res): Promise<void> => {
   const ym = monthOf(req.query.month);
   const ctx = await loadCostingContext();
   res.json({ rates: ratesFor(ctx, ym), thisMonthVolume: ctx.volume.get(ym) ?? { dishes: 0, value: 0 } });
 });
 
 // ── Month summary: management view, cash view and the checks between them ──
-router.get("/costing/month-summary", authenticate, requireAdminOrAccountant, async (req, res): Promise<void> => {
+router.get("/costing/month-summary", authenticate, async (req, res): Promise<void> => {
   const ym = monthOf(req.query.month);
   const { from, to, fromStr, toStr } = monthDates(ym);
   const ctx = await loadCostingContext();
@@ -231,7 +231,7 @@ router.get("/costing/month-summary", authenticate, requireAdminOrAccountant, asy
 });
 
 // ── Day view for the dashboard: profit after ingredients and net profit ──
-router.get("/profit/net-daily", authenticate, requireAdminOrAccountant, async (req, res): Promise<void> => {
+router.get("/profit/net-daily", authenticate, async (req, res): Promise<void> => {
   const from = new Date(String(req.query.from ?? "")), to = new Date(String(req.query.to ?? ""));
   if (isNaN(from.getTime()) || isNaN(to.getTime()) || from >= to) { res.status(400).json({ error: "Valid from and to times are required." }); return; }
   res.json(await netDaily(from, to));
@@ -371,7 +371,7 @@ async function computePnl(ym: string) {
   };
 }
 
-router.get("/costing/pnl", authenticate, requireAdminOrAccountant, async (req, res): Promise<void> => {
+router.get("/costing/pnl", authenticate, async (req, res): Promise<void> => {
   const ym = monthOf(req.query.month);
   const pnl = await computePnl(ym);
   const { from, to } = monthDates(ym);
@@ -380,7 +380,7 @@ router.get("/costing/pnl", authenticate, requireAdminOrAccountant, async (req, r
   res.json({ ...pnl, unpaidAccountSales });
 });
 
-router.get("/costing/pnl-year", authenticate, requireAdminOrAccountant, async (req, res): Promise<void> => {
+router.get("/costing/pnl-year", authenticate, async (req, res): Promise<void> => {
   const year = parseInt(String(req.query.year ?? ""), 10) || new Date().getFullYear();
   const months = [];
   for (let m = 1; m <= 12; m++) months.push(await computePnl(`${year}-${String(m).padStart(2, "0")}`));
@@ -388,7 +388,7 @@ router.get("/costing/pnl-year", authenticate, requireAdminOrAccountant, async (r
 });
 
 // ── Break-even: monthly overhead / gross margin ──
-router.get("/costing/break-even", authenticate, requireAdminOrAccountant, async (req, res): Promise<void> => {
+router.get("/costing/break-even", authenticate, async (req, res): Promise<void> => {
   const ym = monthOf(req.query.month);
   const cur = await computePnl(ym);
   const past: Awaited<ReturnType<typeof computePnl>>[] = [];
@@ -418,7 +418,7 @@ router.get("/costing/break-even", authenticate, requireAdminOrAccountant, async 
 });
 
 // ── Every dish: selling price vs actual cost price ──
-router.get("/costing/menu-summary", authenticate, requireAdminOrAccountant, async (req, res): Promise<void> => {
+router.get("/costing/menu-summary", authenticate, async (req, res): Promise<void> => {
   const ym = monthOf(req.query.month);
   const ctx = await loadCostingContext();
   const rates = ratesFor(ctx, ym);

@@ -210,8 +210,8 @@ export default function Expenses() {
           <TabsTrigger value="records">Records</TabsTrigger>
           <TabsTrigger value="summary">Summary</TabsTrigger>
           {/* cost and profit stay the admin's and the accountant's (a fixed rule), whoever else is given Expenses */}
-          {(role === "admin" || role === "accountant") && <TabsTrigger value="pnl">Profit &amp; Loss</TabsTrigger>}
-          {(role === "admin" || role === "accountant") && <TabsTrigger value="operating">Operating costs</TabsTrigger>}
+          {can("expenses", "see_costs") && <TabsTrigger value="pnl">Profit &amp; Loss</TabsTrigger>}
+          {can("expenses", "see_costs") && <TabsTrigger value="operating">Operating costs</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="records" className="space-y-4 mt-4">

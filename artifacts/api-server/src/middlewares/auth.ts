@@ -2,12 +2,13 @@ import type { Request, Response, NextFunction } from "express";
 import { verifyToken } from "../lib/auth";
 import { db, usersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
-import { decide, deptRefusal, stockScope } from "../lib/access";
+import { decide, deptRefusal, stockScope, accessOf, type Effective } from "../lib/access";
 import { logger } from "../lib/logger";
 import { IRD_ROLE, irdRefusal, irdExpiresOn, irdExpired } from "../lib/ird";
 
 export interface AuthRequest extends Request {
   user?: { id: number; username: string; role: string };
+  access?: Effective; // Build 11: the role's access, for checks made while answering (seesCosts)
 }
 
 export async function authenticate(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
@@ -69,6 +70,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
       return;
     }
   }
+  req.access = await accessOf(dbUser.role); // cached (10 s), already loaded by decide
   next();
 }
 
