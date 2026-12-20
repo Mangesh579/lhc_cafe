@@ -26,7 +26,10 @@ async function audited<T>(fn: (tx: any, log: AuditRow[]) => Promise<T>): Promise
 import { r2, logPrint, sulimha, MODE_LABEL } from "../lib/hotelFolio";
 import { bsLabel, nextVoucherNumber } from "../lib/fiscal";
 import { deviceSettlementPdf } from "../lib/hotelDocs";
-import { logActivity, rs, bsDay } from "../lib/activity";
+import { logActivity, rs, bsDay, changes, type ChangeRow } from "../lib/activity";
+// "S1100 Cash" (Sulimha's chart)
+async function accName(ex: any, code: string) { const [a] = await rows(ex, sql`SELECT code, name FROM accounts WHERE book = ${SULIMHA} AND code = ${code}`); return a ? `${a.code} ${a.name}` : code; }
+const drCr = (d: unknown, c: unknown) => (Number(d) > 0 ? `debit ${rs(d)}` : `credit ${rs(c)}`);
 
 
 const router = Router();
@@ -58,7 +61,11 @@ router.post("/hotel/books/lhc-links/:id/journal", authenticate, async (req: Auth
   if (!["admin", "accountant"].includes(roleOf(req))) { res.status(403).json({ error: "The admin or the accountant posts Sulimha's journals." }); return; }
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) { res.status(400).json({ error: "Choose the LHC entry." }); return; }
-  await run(res, async () => { const s = await bookState(db); return txAs(tx => postLinkedJournal(tx, id, req.body, userOf(req), s.startDate, today())); }, 201);
+  await run(res, async () => { const s = await bookState(db); return txAs(async tx => { const out = await postLinkedJournal(tx, id, req.body, userOf(req), s.startDate, today());
+    const [e] = await rows(tx, sql`SELECT entry_no, to_char(entry_date, 'YYYY-MM-DD') AS d, narration, (SELECT SUM(debit) FROM journal_lines WHERE entry_id = ${out.id}) AS total FROM journal_entries WHERE id = ${out.id}`);
+    const [l] = await rows(tx, sql`SELECT entry_no FROM journal_entries WHERE id = ${id}`);
+    logActivity(req, { page: "hotel_books", action: "add", what: `Posted Sulimha journal ${e?.entry_no} of ${rs(e?.total)} on ${bsDay(e?.d)} for LHC's entry ${l?.entry_no ?? ""}: ${e?.narration}`, refType: "journal", refId: out.id });
+    return out; }); }, 201);
 });
 router.get("/hotel/books/days/:day", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => {
@@ -69,7 +76,8 @@ router.get("/hotel/books/days/:day", authenticate, async (req: AuthRequest, res:
   });
 });
 router.post("/hotel/books/days/:day/post", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await run(res, () => txAs(tx => postDay(tx, dayParam(req), today(), userOf(req))), 201);
+  await run(res, () => txAs(async tx => { const out = await postDay(tx, dayParam(req), today(), userOf(req));
+    logActivity(req, { what: `Posted Sulimha's day ${bsDay(out.day)} to its books (${out.entries} entr${out.entries === 1 ? "y" : "ies"})` }); return out; }), 201);
 });
 
 // ── reports: the sulimha book only ──
@@ -96,41 +104,69 @@ router.get("/hotel/books/balance-sheet", authenticate, async (req: AuthRequest, 
 // ── the chart ──
 router.get("/hotel/books/accounts", authenticate, async (_req: AuthRequest, res: Response): Promise<void> => { await run(res, () => chartList(db)); });
 router.post("/hotel/books/accounts", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await run(res, () => audited((tx, log) => addAccount(tx, req.body ?? {}, userOf(req), req.ip ?? null, log)), 201);
+  await run(res, () => audited(async (tx, log) => { const a = await addAccount(tx, req.body ?? {}, userOf(req), req.ip ?? null, log);
+    logActivity(req, { what: `Added Sulimha account ${a.code} ${a.name} (${a.type}${a.is_header ? ", a group" : ""}${a.parent_code ? `, under ${await accName(tx, a.parent_code)}` : ""})` }); return a; }), 201);
 });
 router.patch("/hotel/books/accounts/:code", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await run(res, () => audited((tx, log) => editAccount(tx, String(req.params.code), req.body ?? {}, userOf(req), req.ip ?? null, log)));
+  await run(res, () => audited(async (tx, log) => {
+    const [was] = await rows(tx, sql`SELECT code, name, type FROM accounts WHERE book = ${SULIMHA} AND code = ${String(req.params.code)}`);
+    const a = await editAccount(tx, String(req.params.code), req.body ?? {}, userOf(req), req.ip ?? null, log);
+    const ch = changes([["code", was?.code, a.code], ["name", was?.name, a.name], ["type", was?.type, a.type]] as ChangeRow[]);
+    if (ch) logActivity(req, { what: `Changed Sulimha account ${a.code} ${a.name}: ${ch}` });
+    return a; }));
 });
 router.delete("/hotel/books/accounts/:code", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await run(res, () => audited((tx, log) => deleteAccount(tx, String(req.params.code), userOf(req), req.ip ?? null, log)));
+  await run(res, () => audited(async (tx, log) => { const name = await accName(tx, String(req.params.code)); const out = await deleteAccount(tx, String(req.params.code), userOf(req), req.ip ?? null, log);
+    logActivity(req, { what: `Deleted Sulimha account ${name} (never used)` }); return out; }));
 });
 router.post("/hotel/books/accounts/:code/requests", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await run(res, () => audited((tx, log) => requestChange(tx, String(req.params.code), req.body ?? {}, userOf(req), req.ip ?? null, log)), 201);
+  await run(res, () => audited(async (tx, log) => { const out = await requestChange(tx, String(req.params.code), req.body ?? {}, userOf(req), req.ip ?? null, log); const b = req.body ?? {};
+    logActivity(req, { what: `Asked to ${b.kind === "move" ? `move Sulimha account ${await accName(tx, String(req.params.code))} under ${await accName(tx, String(b.newParent))}` : `deactivate Sulimha account ${await accName(tx, String(req.params.code))}`}: ${String(b.reason ?? "").trim().slice(0, 300)}` });
+    return out; }), 201);
 });
 router.post("/hotel/books/requests/:id/decide", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await run(res, () => audited((tx, log) => decideChange(tx, Number(req.params.id), req.body ?? {}, userOf(req), roleOf(req), req.ip ?? null, log)));
+  await run(res, () => audited(async (tx, log) => { const out = await decideChange(tx, Number(req.params.id), req.body ?? {}, userOf(req), roleOf(req), req.ip ?? null, log);
+    const [r] = await rows(tx, sql`SELECT * FROM account_change_requests WHERE book = ${SULIMHA} AND id = ${Number(req.params.id)}`);
+    const change = r.kind === "move" ? `move ${await accName(tx, r.account_code)} under ${await accName(tx, r.new_parent)}` : `deactivate ${await accName(tx, r.account_code)}`;
+    const verb = out.status === "cancelled" ? "Cancelled their request to" : out.status === "approved" ? `Approved ${r.requested_by}'s request to` : `Refused ${r.requested_by}'s request to`;
+    logActivity(req, { page: "hotel_books", action: "approve", what: `${verb} ${change}${r.decision_note ? `: ${r.decision_note}` : ""}` });
+    return out; }));
 });
 router.post("/hotel/books/chart/approve", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await run(res, () => audited((tx, log) => approveChart(tx, userOf(req), roleOf(req), req.ip ?? null, log)));
+  await run(res, () => audited(async (tx, log) => { const out = await approveChart(tx, userOf(req), roleOf(req), req.ip ?? null, log);
+    logActivity(req, { page: "hotel_books", action: "approve", what: "Approved Sulimha's chart of accounts" }); return out; }));
 });
 
 // ── opening balances (as at the day before the start) ──
 router.get("/hotel/books/opening", authenticate, async (_req: AuthRequest, res: Response): Promise<void> => { await run(res, () => openingDraft(db)); });
-router.post("/hotel/books/opening/fill", authenticate, async (req: AuthRequest, res: Response): Promise<void> => { await run(res, () => txAs(tx => fillOpening(tx, userOf(req)))); });
-router.post("/hotel/books/opening/lines", authenticate, async (req: AuthRequest, res: Response): Promise<void> => { await run(res, () => txAs(tx => addOpeningLine(tx, req.body ?? {}, userOf(req))), 201); });
-router.delete("/hotel/books/opening/lines/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => { await run(res, () => txAs(tx => removeOpeningLine(tx, Number(req.params.id), userOf(req)))); });
+router.post("/hotel/books/opening/fill", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  await run(res, () => txAs(async tx => { const out = await fillOpening(tx, userOf(req));
+    const [n] = await rows(tx, sql`SELECT count(*)::int AS n FROM opening_balance_lines WHERE book = ${SULIMHA} AND source = 'system'`);
+    logActivity(req, { what: `Filled Sulimha's opening balances from the hotel's own figures (${n?.n ?? 0} line${n?.n === 1 ? "" : "s"})` }); return out; }));
+});
+router.post("/hotel/books/opening/lines", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  await run(res, () => txAs(async tx => { const out = await addOpeningLine(tx, req.body ?? {}, userOf(req)); const b = req.body ?? {};
+    logActivity(req, { what: `Added an opening line to Sulimha's books: ${await accName(tx, String(b.accountCode))} ${drCr(b.debit, b.credit)}` }); return out; }), 201);
+});
+router.delete("/hotel/books/opening/lines/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  await run(res, () => txAs(async tx => { const [l] = await rows(tx, sql`SELECT account_code, debit, credit FROM opening_balance_lines WHERE book = ${SULIMHA} AND id = ${Number(req.params.id)}`);
+    const out = await removeOpeningLine(tx, Number(req.params.id), userOf(req));
+    logActivity(req, { what: `Removed an opening line from Sulimha's books: ${await accName(tx, l.account_code)} ${drCr(l.debit, l.credit)}` }); return out; }));
+});
 // Owner, 2026-12-13: the admin reopens Sulimha's confirmed opening to correct it (reverse now, confirm again to repost)
 router.post("/hotel/books/opening/reopen", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!["admin"].includes(String(req.user?.role ?? ""))) { res.status(403).json({ error: "Only the admin reopens Sulimha's confirmed opening balances." }); return; }
   await run(res, async () => {
     const r = await txAs(tx => reopenOpening(tx, SULIMHA, req.body?.reason, req.user?.username ?? "user"));
     await audit({ username: req.user?.username ?? "user", action: "sulimha opening reopened", ref: "opening#sulimha", detail: JSON.stringify(r), ip: req.ip ?? null });
+    logActivity(req, { page: "hotel_books", action: "change", what: `Reopened Sulimha's confirmed opening balances to correct them: ${String(req.body?.reason ?? "").trim().slice(0, 300)}` });
     return { ...r, ...(await openingDraft(db)) };
   });
 });
 router.post("/hotel/books/opening/confirm", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!["admin", "accountant"].includes(roleOf(req))) { res.status(403).json({ error: "The admin or the accountant confirms the opening balances." }); return; }
-  await run(res, () => txAs(tx => confirmOpening(tx, userOf(req))));
+  await run(res, () => txAs(async tx => { const out = await confirmOpening(tx, userOf(req));
+    logActivity(req, { page: "hotel_books", action: "approve", what: `Confirmed Sulimha's opening balances (journal ${out.entryNo})` }); return out; }));
 });
 
 // ── device settlements: a day's takings on one of Sulimha's four devices, settled to its bank less the fee ──

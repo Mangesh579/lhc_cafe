@@ -107,6 +107,17 @@ describe("Hotel", () => {
       "ap_admin · hotel_setup · change · Changed the hotel settings: check-in time 13:00 to 14:00",
     ]);
   });
+  it("Sulimha books: an account, its rename, an opening line", async () => {
+    ok(await api("accountant", "POST", "/hotel/books/accounts", { code: "S6991", name: "Garden upkeep", type: "expense", parentCode: "S5999" }));
+    ok(await api("accountant", "PATCH", "/hotel/books/accounts/S6991", { name: "Garden and courtyard" }));
+    ok(await api("accountant", "POST", "/hotel/books/opening/lines", { accountCode: "S6991", debit: 1200 }));
+    const l = await since();
+    expect(l[0]).toMatch(/^ap_accountant · hotel_books · add · Added Sulimha account S6991 Garden upkeep \(expense, under S5999 .+\)$/);
+    expect(l.slice(1)).toEqual([
+      "ap_accountant · hotel_books · change · Changed Sulimha account S6991 Garden and courtyard: name Garden upkeep to Garden and courtyard",
+      "ap_accountant · hotel_books · add · Added an opening line to Sulimha's books: S6991 Garden and courtyard debit Rs 1,200",
+    ]);
+  });
   it("settlements: a cash box count and its void", async () => {
     const c = ok(await api("reception", "POST", "/hotel/cash-counts", { day: "2027-01-12", counted: 500, note: "float left in" }));
     ok(await api("accountant", "POST", `/hotel/cash-counts/${c.id}/void`, { reason: "counted the wrong day" }));

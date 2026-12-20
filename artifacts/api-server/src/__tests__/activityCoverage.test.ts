@@ -15,7 +15,7 @@ const PENDING: RegExp[] = [
 
 
 
-  /^\w+ \/hotel\/books\//, // Sulimha books
+
   /^\w+ \/hotel\/import/, // import
 ];
 
