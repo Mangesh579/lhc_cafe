@@ -7,6 +7,7 @@ import type { Response } from "express";
 import { db, employeesTable, salaryStructuresTable, payrollRunsTable, payslipsTable, staffAdvancesTable, salaryPaymentsTable, payrollRulesTable, incomeTaxSlabsTable } from "@workspace/db";
 import { and, eq, ne, desc, asc, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
+import { can as canDo } from "../lib/access";
 import { drawerCashError } from "./cash";
 import { isDay, nepalDay, isDrawerClosed } from "../lib/ledgerData";
 import { lockGuard } from "../lib/periodLock";
@@ -15,17 +16,17 @@ import { PayrollError, DEPARTMENTS, monthOf, createRun, updatePayslip, refreshRu
 import { payrollRegister, salaryTds, ssfReport } from "../lib/reports/payrollReports";
 
 const router = Router();
-const PAY_ROLES = ["admin", "accountant"];
+// Build 11: the Payroll page (lib/access.ts) decides each route: View and Edit (the accountant by default), "Approve the
+// payroll", "Employees and salaries" and "Set a fine" (the admin only by default). Voids stay the admin's (the locked list).
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
 const userOf = (req: AuthRequest) => req.user?.username ?? "user";
 const idOf = (raw: string | string[]) => parseInt(Array.isArray(raw) ? raw[0] : raw, 10);
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
 const text = (v: unknown, n = 120) => { const s = String(v ?? "").trim().slice(0, n); return s || null; };
-function can(req: AuthRequest, res: Response, roles = PAY_ROLES, msg = "Payroll is for the admin and the accountant only."): boolean {
-  if (roles.includes(roleOf(req))) return true;
-  res.status(403).json({ error: msg }); return false;
-}
-const adminOnly = (req: AuthRequest, res: Response, what: string) => can(req, res, ["admin"], `Only the admin can ${what}.`);
+const adminOnly = (req: AuthRequest, res: Response, what: string): boolean => {
+  if (roleOf(req) === "admin") return true;
+  res.status(403).json({ error: `Only the admin can ${what}.` }); return false;
+};
 async function run(res: Response, f: () => Promise<any>, status = 200) {
   try { res.status(status).json(await f()); }
   catch (e: any) { if (e instanceof PayrollError) { res.status(e.status).json({ error: e.message }); return; } throw e; }
@@ -56,14 +57,12 @@ function employeeFields(b: any, partial: boolean): Record<string, any> | { error
 }
 
 router.get("/payroll/employees", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const today = nepalDay(new Date());
   const list = await db.select().from(employeesTable).orderBy(asc(employeesTable.code));
   res.json(await Promise.all(list.map(async e => ({ ...e, otRate: e.otRate == null ? null : num(e.otRate), salary: await structureOn(e.id, today), advance: await advanceOwed(e.id, null) }))));
 });
 
 router.get("/payroll/employees/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const id = idOf(req.params.id);
   const [e] = await db.select().from(employeesTable).where(eq(employeesTable.id, id));
   if (!e) { res.status(404).json({ error: "Employee not found" }); return; }
@@ -75,7 +74,6 @@ router.get("/payroll/employees/:id", authenticate, async (req: AuthRequest, res:
 });
 
 router.post("/payroll/employees", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!adminOnly(req, res, "add an employee")) return;
   const v = employeeFields(req.body ?? {}, false);
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
   const taken = await panTaken(v.pan);
@@ -92,7 +90,6 @@ router.post("/payroll/employees", authenticate, async (req: AuthRequest, res: Re
 });
 
 router.patch("/payroll/employees/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!adminOnly(req, res, "change an employee")) return;
   const id = idOf(req.params.id);
   const [e] = await db.select().from(employeesTable).where(eq(employeesTable.id, id));
   if (!e) { res.status(404).json({ error: "Employee not found" }); return; }
@@ -116,7 +113,6 @@ router.patch("/payroll/employees/:id", authenticate, async (req: AuthRequest, re
 
 // A salary structure from a date (admin): basic and allowances [{ name, amount, taxable }]
 router.post("/payroll/employees/:id/structures", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!adminOnly(req, res, "set a salary")) return;
   const id = idOf(req.params.id);
   const [e] = await db.select().from(employeesTable).where(eq(employeesTable.id, id));
   if (!e) { res.status(404).json({ error: "Employee not found" }); return; }
@@ -148,7 +144,6 @@ router.post("/payroll/employees/:id/structures", authenticate, async (req: AuthR
 // payroll has used it (a payroll uses the row in force on its last day). A row an approved payroll used stays: a raise or a
 // correction is then a new row from a later date, the difference paid as arrears.
 router.patch("/payroll/structures/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!adminOnly(req, res, "correct a salary")) return;
   const sid = idOf(req.params.id), b = req.body ?? {};
   const reason = text(b.reason, 300);
   if (!reason) { res.status(400).json({ error: "Give the reason for the correction." }); return; }
@@ -183,51 +178,44 @@ router.patch("/payroll/structures/:id", authenticate, async (req: AuthRequest, r
 
 // ── Payroll runs ──
 router.get("/payroll/runs", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const list = (await db.execute(sql`SELECT r.*, (SELECT count(*)::int FROM payslips p WHERE p.run_id = r.id) AS payslips, (SELECT COALESCE(sum(net), 0) FROM payslips p WHERE p.run_id = r.id) AS net
     FROM payroll_runs r ORDER BY r.to_day DESC LIMIT 60`) as any).rows;
   res.json(list.map((r: any) => ({ id: Number(r.id), month: `${r.bs_year}-${String(r.bs_month).padStart(2, "0")}`, from: String(r.from_day).slice(0, 10), to: String(r.to_day).slice(0, 10), status: r.status, payslips: Number(r.payslips), net: num(r.net), approvedBy: r.approved_by, note: r.note })));
 });
 
 router.get("/payroll/register", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const mm = monthOf(req.query.month);
   if (!mm) { res.status(400).json({ error: "Choose the BS month, like 2083-09." }); return; }
   res.json(await payrollRegister(mm.y, mm.m));
 });
 
 router.post("/payroll/runs", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const mm = monthOf(req.body?.month);
   if (!mm) { res.status(400).json({ error: "Choose the BS month, like 2083-09." }); return; }
   await run(res, () => db.transaction(tx => createRun(tx, mm.y, mm.m, !!req.body?.festival, userOf(req))), 201);
 });
 
 router.patch("/payroll/payslips/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
-  await run(res, () => db.transaction(tx => updatePayslip(tx, idOf(req.params.id), req.body ?? {}, roleOf(req))));
+  const fine = await canDo(roleOf(req), "payroll", "payroll_fine");
+  await run(res, () => db.transaction(tx => updatePayslip(tx, idOf(req.params.id), req.body ?? {}, fine)));
 });
 
 router.post("/payroll/runs/:id/refresh", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   await run(res, async () => { await db.transaction(tx => refreshRun(tx, idOf(req.params.id))); return { success: true }; });
 });
 
 async function runDay(id: number) { const [r] = await db.select().from(payrollRunsTable).where(eq(payrollRunsTable.id, id)); return r ?? null; }
 router.post("/payroll/runs/:id/approve", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!adminOnly(req, res, "approve the payroll")) return;
   const r = await runDay(idOf(req.params.id));
   if (r && !(await lockGuard(res, r.toDay, `The payroll of ${r.bsYear}-${String(r.bsMonth).padStart(2, "0")}`, { alt: "Pay the difference as arrears in the next month's payroll, or ask the admin to reopen the day." }))) return;
   await run(res, () => db.transaction(tx => approveRun(tx, idOf(req.params.id), userOf(req))));
 });
 router.post("/payroll/runs/:id/reopen", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!adminOnly(req, res, "reopen the payroll")) return;
   const r = await runDay(idOf(req.params.id));
   if (r && !(await lockGuard(res, r.toDay, `The payroll of ${r.bsYear}-${String(r.bsMonth).padStart(2, "0")}`, { alt: "Correct it with an arrears or recovery line in the next month's payroll." }))) return;
   await run(res, async () => { await db.transaction(tx => reopenRun(tx, idOf(req.params.id), req.body?.reason, userOf(req))); return { success: true }; });
 });
 router.post("/payroll/no-payroll", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!adminOnly(req, res, "mark a month with no payroll")) return;
   const mm = monthOf(req.body?.month);
   if (!mm) { res.status(400).json({ error: "Choose the BS month, like 2083-09." }); return; }
   await run(res, async () => ({ id: await db.transaction(tx => markNoPayroll(tx, mm.y, mm.m, req.body?.reason, userOf(req))) }));
@@ -235,14 +223,12 @@ router.post("/payroll/no-payroll", authenticate, async (req: AuthRequest, res: R
 
 // ── Salary payments ──
 router.get("/payroll/payments", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const runId = Number(req.query.runId);
   const rows = await db.select({ p: salaryPaymentsTable, name: employeesTable.name }).from(salaryPaymentsTable).leftJoin(employeesTable, eq(employeesTable.id, salaryPaymentsTable.employeeId))
     .where(Number.isInteger(runId) && runId > 0 ? eq(salaryPaymentsTable.runId, runId) : undefined).orderBy(desc(salaryPaymentsTable.id)).limit(500);
   res.json(rows.map(({ p, name }) => ({ ...p, amount: num(p.amount), employee: name })));
 });
 router.post("/payroll/payments", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const date = isDay(req.body?.date) ? req.body.date : nepalDay(new Date());
   if (!(await lockGuard(res, date, "This salary payment"))) return;
   if (req.body?.paidVia === "drawer" && await isDrawerClosed(date)) { res.status(400).json({ error: "That day's cash drawer is closed. Ask the admin to reopen it, or pay by bank." }); return; }
@@ -264,12 +250,10 @@ router.post("/payroll/payments/:id/void", authenticate, async (req: AuthRequest,
 
 // ── Advances and loans ──
 router.get("/payroll/advances", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const rows = await db.select({ a: staffAdvancesTable, name: employeesTable.name }).from(staffAdvancesTable).leftJoin(employeesTable, eq(employeesTable.id, staffAdvancesTable.employeeId)).orderBy(desc(staffAdvancesTable.id)).limit(500);
   res.json(rows.map(({ a, name }) => ({ ...a, amount: num(a.amount), instalment: num(a.instalment), employee: name })));
 });
 router.post("/payroll/advances", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const b = req.body ?? {};
   const date = isDay(b.date) ? b.date : nepalDay(new Date());
   // QA part 3: "enter it on today's date" made no sense for an advance owed from before the ledger start
@@ -289,14 +273,12 @@ router.post("/payroll/advances/:id/void", authenticate, async (req: AuthRequest,
 
 // ── Rules and slabs (UNVERIFIED until the accountant, or the admin, confirms; a change clears the confirmation) ──
 router.get("/payroll/rules", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const rules = (await db.select().from(payrollRulesTable).orderBy(asc(payrollRulesTable.code))).map(r => ({ ...r, value: r.value == null ? null : num(r.value) }));
   const slabs = (await db.select().from(incomeTaxSlabsTable).orderBy(desc(incomeTaxSlabsTable.fiscalYear), asc(incomeTaxSlabsTable.taxStatus), asc(incomeTaxSlabsTable.seq)))
     .map(s => ({ ...s, upto: s.upto == null ? null : num(s.upto), rate: num(s.rate) }));
   res.json({ rules, slabs });
 });
 router.patch("/payroll/rules/:code", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const code = String(req.params.code);
   const [r] = await db.select().from(payrollRulesTable).where(eq(payrollRulesTable.code, code));
   if (!r) { res.status(404).json({ error: "Rule not found" }); return; }
@@ -313,7 +295,6 @@ router.patch("/payroll/rules/:code", authenticate, async (req: AuthRequest, res:
   }));
 });
 router.post("/payroll/rules/:code/confirm", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const [row] = await db.update(payrollRulesTable).set({ confirmedBy: userOf(req), confirmedAt: new Date() }).where(eq(payrollRulesTable.code, String(req.params.code))).returning();
   if (!row) { res.status(404).json({ error: "Rule not found" }); return; }
   res.json(row);
@@ -328,7 +309,6 @@ function slabFields(b: any) {
   return { fiscalYear: String(b.fiscalYear), taxStatus: b.taxStatus, seq, rate: String(rate), upto: upto === null ? null : String(upto), note: text(b.note, 300) };
 }
 router.post("/payroll/slabs", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const v = slabFields(req.body ?? {});
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
   await run(res, () => db.transaction(async (tx) => {
@@ -341,7 +321,6 @@ router.post("/payroll/slabs", authenticate, async (req: AuthRequest, res: Respon
   }));
 });
 router.post("/payroll/slabs/:id/confirm", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const [row] = await db.update(incomeTaxSlabsTable).set({ confirmedBy: userOf(req), confirmedAt: new Date() }).where(eq(incomeTaxSlabsTable.id, idOf(req.params.id))).returning();
   if (!row) { res.status(404).json({ error: "Slab not found" }); return; }
   res.json(row);
@@ -349,13 +328,11 @@ router.post("/payroll/slabs/:id/confirm", authenticate, async (req: AuthRequest,
 
 // ── Reports ──
 router.get("/payroll/reports/salary-tds", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const mm = monthOf(req.query.month);
   if (!mm) { res.status(400).json({ error: "Choose the BS month, like 2083-09." }); return; }
   res.json(await salaryTds(mm.y, mm.m));
 });
 router.get("/payroll/reports/ssf", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res)) return;
   const mm = monthOf(req.query.month);
   if (!mm) { res.status(400).json({ error: "Choose the BS month, like 2083-09." }); return; }
   res.json(await ssfReport(mm.y, mm.m));

@@ -125,6 +125,12 @@ describe("migration 062", () => {
     const keptSql = [...kept.matchAll(/\('([a-z_]+)', '([a-z_]+)', '([a-z_]+)'\)/g)].map(m => `${m[1]}.${m[2]}.${m[3]}`).sort();
     const keptCode = AREAS.flatMap(a => Object.entries(a.acts ?? {}).flatMap(([x, roles]) => roles.map(r => `${r}.${a.key}.${x}`))).sort();
     expect(keptSql).toEqual(keptCode);
+    // pages Build 11 made from a role list: each role keeps the level it had by default
+    const na = sql.slice(sql.indexOf("INSERT INTO newarea062 VALUES"), sql.indexOf(";", sql.indexOf("INSERT INTO newarea062 VALUES")));
+    const naSql = [...na.matchAll(/\('([a-z_]+)', '([a-z_]+)', '([a-z]+)'\)/g)].map(m => `${m[1]}.${m[2]}.${m[3]}`).sort();
+    const naCode = AREAS.filter(a => a.fromRoles).flatMap(a => [...new Set([...a.view, ...a.edit])].map(r => `${r}.${a.key}.${a.edit.includes(r) ? "edit" : "view"}`)).sort();
+    expect(naSql).toEqual(naCode);
+    expect(naCode.length).toBeGreaterThan(0);
   });
 
   it("twice, on a database in the 061 state with custom bundles: every role's access unchanged", async () => {
@@ -144,6 +150,9 @@ describe("migration 062", () => {
       // the head barista moved off its standard bundle onto a custom one: it removed items by the role rule before Build 11
       await db.client.exec(`DELETE FROM role_bundles WHERE role = 'head_barista' AND bundle_id = (SELECT id FROM access_bundles WHERE builtin_key = 'std:head_barista')`);
       await mk("Till", [["pos", "edit"], ["menu", "view"]], ["head_barista"]);
+      // the accountant on a custom bundle: Payroll was its by the role list before Build 11
+      await db.client.exec(`DELETE FROM role_bundles WHERE role = 'accountant'`);
+      await mk("Books only", [["accounts", "view"]], ["accountant"]);
       // before 062: what each role had (the old meaning: Edit with its same actions)
       const raw = (await db.client.query<any>(`SELECT b.id, b.builtin_key, a.area, a.level FROM access_bundles b LEFT JOIN access_bundle_areas a ON a.bundle_id = b.id`)).rows;
       const rb = (await db.client.query<any>(`SELECT role, bundle_id FROM role_bundles`)).rows;
@@ -156,7 +165,10 @@ describe("migration 062", () => {
         // the role-name rules of the code (now page actions), where the role sees the page
         const own: Record<string, string[]> = {};
         for (const a of AREAS) { const x = roleActs(role, a); if (x.length && ls.some(l => l[a.key])) own[a.key] = x; }
-        before[role] = effectiveOf([...ls, Object.fromEntries(Object.keys(own).map(k => [k, "view"]))], [...xs, own]);
+        // pages made from a role list (Payroll): the role had them whatever its bundles said
+        const custom = ids.length && !ids.some(id => raw.find(r => r.id === id)?.builtin_key === `std:${role}`);
+        const listed = custom ? Object.fromEntries(AREAS.filter(a => a.fromRoles && (a.view.includes(role) || a.edit.includes(role))).map(a => [a.key, a.edit.includes(role) ? "edit" : "view"])) : {};
+        before[role] = effectiveOf([...ls, Object.fromEntries(Object.keys(own).map(k => [k, "view"])), listed as any], [...xs, own]);
       }
       const sql = readFileSync(dir + "062_access_actions.sql", "utf8");
       await db.client.exec(sql);
@@ -170,6 +182,7 @@ describe("migration 062", () => {
       const kept = (await db.client.query<any>(`SELECT b.name, rb.role, t.area, t.action FROM access_bundles b JOIN role_bundles rb ON rb.bundle_id = b.id JOIN access_bundle_actions t ON t.bundle_id = b.id WHERE b.name LIKE '%kept from before Build 11'`)).rows;
       expect(kept).toEqual([{ name: "Head barista: kept from before Build 11", role: "head_barista", area: "pos", action: "pos_remove_item" }]);
       expect(n2).toBe(n1);
+      expect((await db.client.query<any>(`SELECT a.area, a.level FROM access_bundles b JOIN access_bundle_areas a ON a.bundle_id = b.id WHERE b.name = 'Accountant: kept from before Build 11'`)).rows).toEqual([{ area: "payroll", level: "edit" }]);
       const state = await loadState(db.db);
       for (const role of GRID_ROLES) expect([role, effectiveFrom(state, role)]).toEqual([role, before[role]]);
       const trg = (await db.client.query<any>(`SELECT tgname FROM pg_trigger WHERE tgrelid = 'access_bundle_actions'::regclass AND NOT tgisinternal ORDER BY 1`)).rows.map(r => r.tgname);

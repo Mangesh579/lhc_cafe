@@ -32,7 +32,7 @@ const SELECT = "h-10 w-full rounded-md border border-input bg-background px-2 te
 const BEFORE_SPLIT: Record<string, string> = { inventory: "Inventory (view, stock counts, stock requests)", inventory_items: "Ingredients, waste and equipment: add and edit" };
 const LEVEL: Record<string, string> = { edit: "Everyday work", view: "Read only" };
 // actions worth a second look before giving them (the Preview marks them)
-const SENSITIVE = new Set(["delete", "approve", "see_costs", "override"]);
+const SENSITIVE = new Set(["delete", "approve", "see_costs", "override", "payroll_approve", "purchase_approve", "gl_reverse"]);
 const EVERYDAY = ["add", "change"];
 
 // one page's actions in a bundle, from its stored level and actions (Edit = the page's Add and Change)

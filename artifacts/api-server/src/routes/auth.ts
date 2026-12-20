@@ -114,7 +114,7 @@ function readLevels(raw: unknown): Levels {
   const out: Levels = {};
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     const a = AREA.get(k);
-    if (!a) throw new AccessError(`Unknown area: ${k}. Salaries, users, voids, the VAT switches and the other fixed rules are not in bundles.`);
+    if (!a) throw new AccessError(`Unknown area: ${k}. Users, voids, the VAT switches and the other fixed rules are not in bundles.`);
     if (v === null || v === "" || v === "none") continue;
     if (v !== "view" && v !== "edit") throw new AccessError(`${a.label}: choose view or edit.`);
     out[k] = v === "edit" && a.levels.includes("edit") ? "edit" : a.levels.includes("view") ? "view" : "edit";

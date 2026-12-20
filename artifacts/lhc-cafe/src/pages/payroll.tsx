@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
+import { useAccess } from "@/lib/access";
 import { apiJson } from "@/lib/expenseApi";
 import { printReceiptHtml } from "@/lib/kot";
 import { amt, select, DownloadButtons } from "@/components/reports/common";
@@ -74,7 +75,8 @@ function PayrollTab({ role }: { role: string }) {
   const [pay, setPay] = useState<Record<string, string>>({});
   const load = useCallback(() => { if (month) apiJson(`/payroll/register?month=${month}`).then(setR).catch(() => setR(null)); }, [month]);
   useEffect(() => { setR(null); load(); }, [load]);
-  const isAdmin = role === "admin";
+  const acc = useAccess(); // Build 11: Payroll page actions
+  const approver = acc.can("payroll", "payroll_approve"), fines = acc.can("payroll", "payroll_fine");
   const draft = r?.run?.status === "draft", approved = r?.run?.status === "approved";
   const patch = async (l: any, k: string, v: string) => { if (String(l[k] ?? "") === v) return; await run(() => apiJson(`/payroll/payslips/${l.payslipId}`, "PATCH", { [k]: k.endsWith("Reason") ? v : v === "" ? 0 : Number(v) })); load(); };
   // usability 2026-11-30: an approved (or no-payroll) month shows its figures as text, not as boxes that cannot be typed in
@@ -91,7 +93,7 @@ function PayrollTab({ role }: { role: string }) {
         <p>No payroll for {r.label} yet.</p>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={festival} onChange={e => setFestival(e.target.checked)} /> Add the festival (Dashain) allowance this month</label>
         <div className="flex flex-wrap gap-2"><Button size="sm" onClick={async () => { await run(() => apiJson("/payroll/runs", "POST", { month, festival }), "Draft made"); load(); }}>Make the draft</Button>
-          {isAdmin && <Button size="sm" variant="outline" onClick={async () => { const why = prompt("Why is there no payroll this month?"); if (why) { await run(() => apiJson("/payroll/no-payroll", "POST", { month, reason: why }), "Marked no payroll"); load(); } }}>No payroll this month</Button>}</div>
+          {approver && <Button size="sm" variant="outline" onClick={async () => { const why = prompt("Why is there no payroll this month?"); if (why) { await run(() => apiJson("/payroll/no-payroll", "POST", { month, reason: why }), "Marked no payroll"); load(); } }}>No payroll this month</Button>}</div>
       </CardContent></Card>}
       {r?.run && <>
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -99,8 +101,8 @@ function PayrollTab({ role }: { role: string }) {
           <span className="text-muted-foreground">{r.label} · {bsAd(r.from)} to {bsAd(r.to)}{r.run.approvedBy ? ` · approved by ${r.run.approvedBy}` : ""}</span>
           {r.posted && <span className="text-xs text-muted-foreground">posted as {r.posted.entryNo}</span>}
           {draft && <Button size="sm" variant="outline" onClick={async () => { await run(() => apiJson(`/payroll/runs/${r.run.id}/refresh`, "POST")); load(); }}>Recalculate</Button>}
-          {draft && isAdmin && <Button size="sm" onClick={async () => { await run(() => apiJson(`/payroll/runs/${r.run.id}/approve`, "POST"), "Payroll approved"); load(); }}>Approve</Button>}
-          {!draft && isAdmin && <Button size="sm" variant="outline" onClick={async () => { const why = prompt("Why reopen this payroll?"); if (why) { await run(() => apiJson(`/payroll/runs/${r.run.id}/reopen`, "POST", { reason: why }), "Reopened"); load(); } }}>Reopen</Button>}
+          {draft && approver && <Button size="sm" onClick={async () => { await run(() => apiJson(`/payroll/runs/${r.run.id}/approve`, "POST"), "Payroll approved"); load(); }}>Approve</Button>}
+          {!draft && approver && <Button size="sm" variant="outline" onClick={async () => { const why = prompt("Why reopen this payroll?"); if (why) { await run(() => apiJson(`/payroll/runs/${r.run.id}/reopen`, "POST", { reason: why }), "Reopened"); load(); } }}>Reopen</Button>}
         </div>
         {r.run.note && <p className="text-xs text-muted-foreground">{r.run.note}</p>}
         {r.list.length > 0 && <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-xs min-w-[1500px]">
@@ -115,7 +117,7 @@ function PayrollTab({ role }: { role: string }) {
             <td className={tdr}>{cell(l, "otHours", "w-14")}</td><td className={tdr}>{cell(l, "otRate")}</td><td className={tdr}>{cell(l, "festival")}</td>
             <td className={tdr}>{cell(l, "bonus")}{l.bonus ? reason(l, "bonusReason") : null}</td><td className={tdr}>{cell(l, "arrears")}{l.arrears ? reason(l, "arrearsReason") : null}</td>
             <td className={`${tdr} font-medium`}>{amt(l.gross)}</td><td className={tdr}>{amt(l.tds)}</td><td className={tdr}>{cell(l, "advanceRecovery")}</td>
-            <td className={tdr}>{cell(l, "fine", "w-20", !isAdmin)}{(l.fine || isAdmin) && draft ? reason(l, "fineReason", !isAdmin) : null}</td>
+            <td className={tdr}>{cell(l, "fine", "w-20", !fines)}{(l.fine || fines) && draft ? reason(l, "fineReason", !fines) : null}</td>
             <td className={tdr}>{cell(l, "otherDeduction")}{l.otherDeduction ? reason(l, "otherReason") : null}</td>
             <td className={`${tdr} font-semibold`}>{amt(l.net)}</td><td className={tdr}>{amt(l.gratuity)}</td>
             <td className={`${td} sticky right-0 bg-card shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.15)]`}>{approved && l.owed > 0.004 ? <div className="flex flex-wrap gap-1 items-center">
@@ -175,7 +177,7 @@ function CorrectSalary({ row, onClose, onDone }: { row: any; onClose: () => void
 // ── Employees ──
 function EmployeesTab({ role }: { role: string }) {
   const run = useToastRun();
-  const isAdmin = role === "admin";
+  const staffEdit = useAccess().can("payroll", "payroll_staff"); // Build 11: "Employees and salaries"
   const [list, setList] = useState<any[]>([]);
   const [f, setF] = useState<Record<string, any>>({ department: "kitchen", joinDate: today() });
   const [open, setOpen] = useState<any>(null);
@@ -199,9 +201,9 @@ function EmployeesTab({ role }: { role: string }) {
         <p className="text-xs text-muted-foreground">{open.department}{open.designation ? ` · ${open.designation}` : ""} · joined {bsAd(open.joinDate)} · tax {open.taxStatus} · paid by {open.payVia}{open.bankAccountNo ? ` (${open.bankName ?? ""} ${open.bankAccountNo})` : ""} · SSF {open.ssfRegistered ? `yes (${open.ssfNo ?? "no number"})` : "no (gratuity provided)"}</p>
         <p className="text-xs font-semibold uppercase text-muted-foreground">Salary history</p>
         {open.structures.map((x: any) => <div key={x.id}><p className="text-xs">From {bsAd(x.effectiveFrom)}: basic {amt(x.basic)}{(x.allowances ?? []).map((a: any) => ` · ${a.name} ${amt(a.amount)}${a.taxable ? "" : " (not taxable)"}`).join("")}{x.note ? ` · ${x.note}` : ""}
-            {isAdmin && fix?.id !== x.id && <button type="button" className="ml-2 text-primary underline" onClick={() => setFix(x)}>Correct</button>}</p>
-          {isAdmin && fix?.id === x.id && <CorrectSalary row={x} onClose={() => setFix(null)} onDone={() => { setFix(null); show(open.id); load(); }} />}</div>)}
-        {isAdmin && <div className="flex flex-wrap gap-2 items-end rounded border p-2">
+            {staffEdit && fix?.id !== x.id && <button type="button" className="ml-2 text-primary underline" onClick={() => setFix(x)}>Correct</button>}</p>
+          {staffEdit && fix?.id === x.id && <CorrectSalary row={x} onClose={() => setFix(null)} onDone={() => { setFix(null); show(open.id); load(); }} />}</div>)}
+        {staffEdit && <div className="flex flex-wrap gap-2 items-end rounded border p-2">
           <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">From</span><Input type="date" className="h-8" value={s.effectiveFrom} onChange={e => setS(x => ({ ...x, effectiveFrom: e.target.value }))} /></label>
           <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">Basic</span><Input type="number" className="h-8 w-28" value={s.basic ?? ""} onChange={e => setS(x => ({ ...x, basic: e.target.value }))} /></label>
           <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">Allowance name</span><Input className="h-8 w-32" value={s.aName ?? ""} onChange={e => setS(x => ({ ...x, aName: e.target.value }))} /></label>
@@ -211,7 +213,7 @@ function EmployeesTab({ role }: { role: string }) {
             const allowances = s.aName ? [{ name: s.aName, amount: Number(s.aAmount || 0), taxable: s.aTaxable !== false }] : [];
             if (await run(() => apiJson(`/payroll/employees/${open.id}/structures`, "POST", { effectiveFrom: s.effectiveFrom, basic: Number(s.basic), allowances }), "Salary set")) { setS({ effectiveFrom: today() }); show(open.id); load(); } }}>Set the salary</Button>
         </div>}
-        {isAdmin && <div className="flex flex-wrap gap-2 items-end">
+        {staffEdit && <div className="flex flex-wrap gap-2 items-end">
           <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">OT rate (per hour)</span><Input type="number" className="h-8 w-24" defaultValue={open.otRate ?? ""} onBlur={async e => { await run(() => apiJson(`/payroll/employees/${open.id}`, "PATCH", { otRate: e.target.value })); load(); }} /></label>
           <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">PAN</span><Input className="h-8 w-28" defaultValue={open.pan ?? ""} onBlur={async e => { await run(() => apiJson(`/payroll/employees/${open.id}`, "PATCH", { pan: e.target.value })); load(); }} /></label>
           <label className="text-xs flex items-center gap-1"><input type="checkbox" defaultChecked={open.ssfRegistered} onChange={async e => { await run(() => apiJson(`/payroll/employees/${open.id}`, "PATCH", { ssfRegistered: e.target.checked })); show(open.id); }} /> in SSF</label>
@@ -222,7 +224,7 @@ function EmployeesTab({ role }: { role: string }) {
         {open.payslips.map((p: any) => <p key={p.id} className="text-xs flex justify-between"><span className="flex items-center gap-2">{p.month} <WorkStatus status={p.status} /></span><span>gross {amt(p.gross)} · TDS {amt(p.tds)} · net {amt(p.net)}</span></p>)}
       </CardContent></Card>}
 
-      {isAdmin && <Card><CardContent className="p-3 space-y-2"><p className="text-sm font-semibold">Add an employee</p>
+      {staffEdit && <Card><CardContent className="p-3 space-y-2"><p className="text-sm font-semibold">Add an employee</p>
         <div className="grid sm:grid-cols-4 gap-2">
           <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">Name</span><Input className="h-9" value={f.name ?? ""} onChange={set("name")} /></label>
           <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">Department</span><select className={SEL} value={f.department} onChange={set("department")}>{DEPTS.map(d => <option key={d}>{d}</option>)}</select></label>
@@ -341,7 +343,7 @@ function RulesTab() {
 export default function Payroll() {
   const { user } = useAuth();
   const role = (user?.role as string | undefined) ?? "";
-  if (!["admin", "accountant"].includes(role)) return <p className="p-6 text-sm text-muted-foreground">Payroll is for the admin and the accountant only.</p>;
+  if (!useAccess().can("payroll")) return <p className="p-6 text-sm text-muted-foreground">Your role cannot see Payroll. Ask the admin.</p>;
   return (
     <div className="p-4 md:p-6 space-y-4">
       <div><h1 className="text-3xl font-serif font-bold">Payroll</h1>

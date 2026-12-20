@@ -18,7 +18,7 @@ export type Level = "view" | "edit";
 // never comes with Edit. `same`: actions Edit included before Build 11 (deleting, printing): their default roles are the
 // area's edit roles, and migration 062 gives them to every bundle that had Edit, so nothing changes. `acts`: actions that
 // only some roles had (default roles listed; [] = only the admin until the owner ticks it in a bundle).
-export type AreaDef = { key: string; label: string; group: string; levels: Level[]; view: string[]; edit: string[]; hint?: string; same?: string[]; acts?: Record<string, string[]>; since?: Record<string, string> };
+export type AreaDef = { key: string; label: string; group: string; levels: Level[]; view: string[]; edit: string[]; hint?: string; same?: string[]; acts?: Record<string, string[]>; since?: Record<string, string>; fromRoles?: boolean };
 export const ACTIONS: Record<string, { label: string; description: string }> = {
   view: { label: "View", description: "Open and read the page." },
   add: { label: "Add", description: "Add new records on this page." },
@@ -37,6 +37,9 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
   purchase_approve: { label: "Approve purchase-bill requests", description: "Approve or reject a purchase bill a kitchen or drinks role sent for approval (one department per bill). Separate from Approve, which is for stock requests and counts." },
   gl_reverse: { label: "Reverse a journal entry", description: "Post a reversing entry for a posted journal entry, with a reason; the original stays." },
   costing_setup: { label: "Set up costing", description: "Change operating-cost resources, profiles and settings (the Operating costs tab)." },
+  payroll_approve: { label: "Approve the payroll", description: "Approve or reopen a month's payroll, or mark a month with no payroll. Flagged: it decides what every employee is paid; given to no one by default." },
+  payroll_staff: { label: "Employees and salaries", description: "Add or change an employee, set a salary or correct a mistyped one." },
+  payroll_fine: { label: "Set a fine", description: "Set or change a fine on a payslip, with a reason." },
   menu_retire: { label: "Retire and bring back", description: "Take a sold item off the menu with a replacement item and a reason, and bring a retired item back." },
   ingredients_move: { label: "Move to the other department", description: "Move an ingredient between kitchen and drinks (only before LHC's first posted day). Needs this on both departments." },
 };
@@ -82,6 +85,8 @@ export const AREAS: AreaDef[] = [
   { key: "school_reports", label: "School: fee reports", group: "People & school", levels: ["view"], view: [AC, HB], edit: [] },
   { key: "staff", label: "Staff: attendance and comments", group: "People & school", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB], same: ["delete"] },
   { key: "shifts", label: "Staff: members list", group: "People & school", levels: ["view"], view: [S], edit: [] },
+  // Build 11: Payroll was a list of roles (the admin and the accountant); now a page. fromRoles: 062 (newarea062) keeps it for those roles on custom bundles
+  { key: "payroll", label: "Payroll: employees, payslips, payments", group: "People & school", levels: ["view", "edit"], view: [AC], edit: [AC], fromRoles: true, acts: { payroll_approve: [], payroll_staff: [], payroll_fine: [] }, since: { payroll_approve: "2026-12-20", payroll_staff: "2026-12-20", payroll_fine: "2026-12-20" } },
   { key: "expenses", label: "Expenses", group: "Money", levels: ["view", "edit"], view: [AC], edit: [AC], same: ["delete"], acts: { see_costs: [AC], costing_setup: [AC] }, since: { see_costs: "2026-12-20", costing_setup: "2026-12-20" } },
   { key: "ledgers", label: "Ledgers", group: "Money", levels: ["view"], view: [AC, S], edit: [] },
   { key: "receivables", label: "Receivables and receipts", group: "Money", levels: ["view", "edit"], view: [AC, S, HB], edit: [AC, S, HB] },
@@ -274,12 +279,12 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /costing/rates": act("see_costs")("expenses"), "POST /costing/profiles": act("costing_setup")("expenses"), "PATCH /costing/profiles/:id": act("costing_setup")("expenses"), "DELETE /costing/profiles/:id": act("costing_setup")("expenses"), "POST /costing/resources": act("costing_setup")("expenses"), "PATCH /costing/resources/:id": act("costing_setup")("expenses"),
   "DELETE /costing/resources/:id": act("costing_setup")("expenses"), "POST /costing/seed-defaults": act("costing_setup")("expenses"), "PUT /costing/assign-profile": act("costing_setup")("expenses"), "PUT /costing/settings": act("costing_setup")("expenses"),
   "GET /profit/daily": "fixed", "POST /profit/recalculate": "fixed", "GET /profit/net-daily": act("see_costs")("expenses"),
-  "GET /payroll/advances": "fixed", "GET /payroll/employees": "fixed", "GET /payroll/employees/:id": "fixed", "GET /payroll/payments": "fixed", "GET /payroll/register": "fixed",
-  "GET /payroll/reports/salary-tds": "fixed", "GET /payroll/reports/ssf": "fixed", "GET /payroll/rules": "fixed", "GET /payroll/runs": "fixed", "PATCH /payroll/payslips/:id": "fixed",
-  "PATCH /payroll/rules/:code": "fixed", "POST /payroll/advances": "fixed", "POST /payroll/payments": "fixed", "POST /payroll/rules/:code/confirm": "fixed", "POST /payroll/runs": "fixed",
-  "POST /payroll/runs/:id/refresh": "fixed", "POST /payroll/slabs": "fixed", "POST /payroll/slabs/:id/confirm": "fixed", "PATCH /payroll/employees/:id": "fixed", "POST /payroll/advances/:id/void": "fixed",
-  "POST /payroll/employees": "fixed", "POST /payroll/employees/:id/structures": "fixed", "PATCH /payroll/structures/:id": "fixed", "POST /payroll/no-payroll": "fixed", "POST /payroll/payments/:id/void": "fixed",
-  "POST /payroll/runs/:id/approve": "fixed", "POST /payroll/runs/:id/reopen": "fixed",
+  "GET /payroll/advances": v("payroll"), "GET /payroll/employees": v("payroll"), "GET /payroll/employees/:id": v("payroll"), "GET /payroll/payments": v("payroll"), "GET /payroll/register": v("payroll"),
+  "GET /payroll/reports/salary-tds": v("payroll"), "GET /payroll/reports/ssf": v("payroll"), "GET /payroll/rules": v("payroll"), "GET /payroll/runs": v("payroll"), "PATCH /payroll/payslips/:id": c("payroll"),
+  "PATCH /payroll/rules/:code": c("payroll"), "POST /payroll/advances": a("payroll"), "POST /payroll/payments": a("payroll"), "POST /payroll/rules/:code/confirm": c("payroll"), "POST /payroll/runs": a("payroll"),
+  "POST /payroll/runs/:id/refresh": c("payroll"), "POST /payroll/slabs": a("payroll"), "POST /payroll/slabs/:id/confirm": c("payroll"), "PATCH /payroll/employees/:id": act("payroll_staff")("payroll"), "POST /payroll/advances/:id/void": "fixed",
+  "POST /payroll/employees": act("payroll_staff")("payroll"), "POST /payroll/employees/:id/structures": act("payroll_staff")("payroll"), "PATCH /payroll/structures/:id": act("payroll_staff")("payroll"), "POST /payroll/no-payroll": act("payroll_approve")("payroll"), "POST /payroll/payments/:id/void": "fixed",
+  "POST /payroll/runs/:id/approve": act("payroll_approve")("payroll"), "POST /payroll/runs/:id/reopen": act("payroll_approve")("payroll"),
 };
 // the gl and reports routes: all the accountant's area, except the fixed ones below (listed by pattern to keep the map short)
 const GL_FIXED = new Set(["POST /gl/opening/reopen", "PATCH /gl/report-settings", "POST /gl/days/:day/reopen", "POST /gl/months/:y/:m/reopen", "POST /gl/months/:y/:m/close", "POST /gl/opening/confirm", "PATCH /gl/settings"]);
@@ -559,6 +564,8 @@ export const HANDLER_ACTIONS: string[] = [
   "stock_kitchen.purchase_approve", "stock_drinks.purchase_approve",
   // cost and profit figures in the lists of these pages (middlewares/hideCosts.ts, stockCounts.ts, stays.ts; before: admin, accountant)
   "stock_kitchen.see_costs", "stock_drinks.see_costs", "order_log.see_costs", "hotel_rooms.see_costs",
+  // a fine on a payslip (PATCH /payroll/payslips/:id with a fine)
+  "payroll.payroll_fine",
 ];
 // Build 11: may this request see cost figures? (authenticate keeps the role's access on the request)
 export const STOCK_AREAS = ["stock_kitchen", "stock_drinks"];

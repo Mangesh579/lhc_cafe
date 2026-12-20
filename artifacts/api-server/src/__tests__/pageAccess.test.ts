@@ -236,10 +236,10 @@ describe("the rules", () => {
     expect((await api("supervisor", "POST", "/auth/bundles", { name: "x" })).status).toBe(403);
     expect((await api("supervisor", "PUT", "/auth/roles/staff/bundles", { bundleIds: [] })).status).toBe(403);
     expect((await api("admin", "PUT", "/auth/roles/admin/bundles", { bundleIds: [] })).status).toBe(400);
-    expect((await api("admin", "POST", "/auth/bundles", { name: "Pay", areas: { payroll: "view" } })).body.error).toMatch(/fixed rules are not in bundles/);
+    expect((await api("admin", "POST", "/auth/bundles", { name: "VAT switch", areas: { vat_switch: "view" } })).body.error).toMatch(/fixed rules are not in bundles/);
     const all = await api("admin", "POST", "/auth/bundles", { name: "Everything in the grid", areas: Object.fromEntries((await access()).areas.map((a: any) => [a.key, a.levels.includes("edit") ? "edit" : "view"])) });
     await api("admin", "PUT", "/auth/roles/staff/bundles", { bundleIds: [all.body.id], confirmWarnings: true });
-    expect((await api("staff", "GET", "/payroll/employees")).status).toBe(403); // salaries stay the admin's and the accountant's
+    expect((await api("staff", "POST", "/payroll/runs/999999/approve", {})).status).toBe(403); // Build 11: Payroll is a page, but approving is an action Edit never includes
     expect((await api("staff", "POST", "/gl/months/2083/9/reopen", {})).status).toBe(403); // month reopen is fixed
     await api("admin", "PUT", "/auth/roles/staff/bundles", { bundleIds: [await bundleId("Staff (standard)")] });
   });

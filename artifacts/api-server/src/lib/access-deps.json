@@ -401,6 +401,20 @@
    ]
   }
  ],
+ "payroll": [
+  {
+   "page": "/payroll",
+   "needs": [
+    "accounts",
+    "reports",
+    "taxes"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /gl/months"
+   ]
+  }
+ ],
  "pos": [
   {
    "page": "/orders",

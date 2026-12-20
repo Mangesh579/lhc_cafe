@@ -256,6 +256,34 @@ describe("Accounting", () => {
   });
 });
 
+describe("Payroll", () => {
+  it("a page now: the accountant views and prepares; approving, employees and salaries are the admin's by default and grantable; voids stay the admin's", async () => {
+    expect((await api("accountant", "GET", "/payroll/employees")).status).toBe(200);
+    expect((await api("staff", "GET", "/payroll/employees")).status).toBe(403);
+    expect((await api("supervisor", "GET", "/payroll/runs")).status).toBe(403);
+    const approve = (who: string) => api(who, "POST", "/payroll/runs/999999/approve", {});
+    const a = await approve("accountant");
+    expect(a.status).toBe(403);
+    expect(a.body.error).toContain("Approve the payroll");
+    expect((await approve("admin")).status).not.toBe(403);
+    const emp = await api("accountant", "POST", "/payroll/employees", { name: "x" });
+    expect(emp.status).toBe(403);
+    expect(emp.body.error).toContain("Employees and salaries");
+    expect((await api("accountant", "POST", "/payroll/runs", { month: "2083-09" })).status).not.toBe(403); // prepares a draft, as before
+    // a bundle with only "Approve the payroll" (and View): the supervisor approves, prepares nothing
+    await give("supervisor", [await std("supervisor"), await bundle("Payroll approver", { payroll: ["view", "payroll_approve"] })]);
+    expect((await approve("supervisor")).status).not.toBe(403);
+    expect((await api("supervisor", "GET", "/payroll/register?month=2083-09")).status).not.toBe(403);
+    expect((await api("supervisor", "POST", "/payroll/runs", { month: "2083-09" })).status).toBe(403);
+    expect((await api("supervisor", "POST", "/payroll/payments/999999/void", { reason: "x" })).status).toBe(403); // locked
+    await give("supervisor", [await std("supervisor")]);
+    // the accountant on a custom bundle without Payroll has no Payroll
+    await give("accountant", [await bundle("Books only (payroll test)", { accounts: ["view"] })]);
+    expect((await api("accountant", "GET", "/payroll/employees")).status).toBe(403);
+    await give("accountant", [await std("accountant")]);
+  });
+});
+
 describe("Expenses and costing: See costs", () => {
   it("cost figures follow See costs on the page (the accountant by default); a bundle with it shows them, without it they are stripped", async () => {
     const id = (await ctx.db.insert(inventoryItemsTable).values({ name: "D Saffron", unit: "g", department: "drink", currentStock: "5", costPerUnit: "40" }).returning())[0].id;

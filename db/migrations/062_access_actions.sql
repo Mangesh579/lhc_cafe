@@ -73,22 +73,33 @@ INSERT INTO kept062 VALUES
   ('accountant', 'stock_kitchen', 'see_costs'), ('accountant', 'stock_drinks', 'see_costs'), ('accountant', 'order_log', 'see_costs'),
   ('accountant', 'hotel_rooms', 'see_costs'), ('accountant', 'expenses', 'see_costs'), ('accountant', 'expenses', 'costing_setup');
 
+-- pages Build 11 made from a list of role names (role, area, level): no "role sees the page" condition, the page is new
+CREATE TEMP TABLE newarea062 (role text, area text, level text) ON COMMIT DROP;
+INSERT INTO newarea062 VALUES
+  ('accountant', 'payroll', 'edit');
+
 DO $$
 DECLARE x record; bid integer; nm text; lv jsonb;
 BEGIN
   FOR x IN
-    SELECT k.role,
-           (SELECT jsonb_object_agg(area, acts) FROM (SELECT k2.area, jsonb_agg(k2.action ORDER BY k2.action) AS acts FROM kept062 k2
-              WHERE k2.role = k.role AND EXISTS (SELECT 1 FROM role_bundles rb JOIN access_bundle_areas a ON a.bundle_id = rb.bundle_id WHERE rb.role = k.role AND a.area = k2.area)
-              GROUP BY k2.area) q) AS actions
-    FROM kept062 k
-    WHERE EXISTS (SELECT 1 FROM role_bundles rb WHERE rb.role = k.role)
-      AND NOT EXISTS (SELECT 1 FROM role_bundles rb JOIN access_bundles b ON b.id = rb.bundle_id WHERE rb.role = k.role AND b.builtin_key = 'std:' || k.role)
-      AND EXISTS (SELECT 1 FROM role_bundles rb JOIN access_bundle_areas a ON a.bundle_id = rb.bundle_id WHERE rb.role = k.role AND a.area = k.area)
-    GROUP BY k.role ORDER BY k.role
+    WITH custom AS ( -- roles on custom bundles only (with their standard bundle they follow the code)
+      SELECT DISTINCT rb.role FROM role_bundles rb
+      WHERE NOT EXISTS (SELECT 1 FROM role_bundles r2 JOIN access_bundles b ON b.id = r2.bundle_id WHERE r2.role = rb.role AND b.builtin_key = 'std:' || rb.role)),
+    acts AS (
+      SELECT k.role, k.area, jsonb_agg(k.action ORDER BY k.action) AS a FROM kept062 k JOIN custom c ON c.role = k.role
+      WHERE EXISTS (SELECT 1 FROM role_bundles rb JOIN access_bundle_areas a ON a.bundle_id = rb.bundle_id WHERE rb.role = k.role AND a.area = k.area)
+      GROUP BY k.role, k.area),
+    lv AS (
+      SELECT role, area, 'view' AS level FROM acts
+      UNION ALL SELECT n.role, n.area, n.level FROM newarea062 n JOIN custom c ON c.role = n.role)
+    SELECT r.role,
+           COALESCE((SELECT jsonb_object_agg(acts.area, acts.a) FROM acts WHERE acts.role = r.role), '{}'::jsonb) AS actions,
+           (SELECT jsonb_object_agg(q.area, q.level) FROM (SELECT area, CASE WHEN bool_or(level = 'edit') THEN 'edit' ELSE 'view' END AS level
+              FROM lv WHERE lv.role = r.role GROUP BY area) q) AS levels
+    FROM (SELECT DISTINCT role FROM lv) r ORDER BY r.role
   LOOP
     nm := CASE x.role WHEN 'head_barista' THEN 'Head barista' WHEN 'head_chef' THEN 'Head chef' ELSE initcap(x.role) END || ': kept from before Build 11';
-    SELECT jsonb_object_agg(key, 'view') INTO lv FROM jsonb_object_keys(x.actions) AS key;
+    lv := x.levels;
     SELECT id INTO bid FROM access_bundles WHERE name = nm;
     IF bid IS NULL THEN
       INSERT INTO access_bundles (name, description, created_by)
@@ -96,9 +107,9 @@ BEGIN
         RETURNING id INTO bid;
       INSERT INTO access_bundle_versions (bundle_id, version, name, description, areas, actions, saved_by)
         VALUES (bid, 1, nm, 'Made by migration 062: what this role could do before Build 11 by a rule in the code, now page actions.', lv, x.actions, 'migration 062');
-      RAISE NOTICE 'Role % is on custom bundles: it gets "%" with %, which it could do before (untick in Users > Page access if it should not)', x.role, nm, x.actions;
+      RAISE NOTICE 'Role % is on custom bundles: it gets "%" with pages % and actions %, which it could do before (untick in Users > Page access if it should not)', x.role, nm, lv, x.actions;
     END IF;
-    INSERT INTO access_bundle_areas (bundle_id, area, level) SELECT bid, key, 'view' FROM jsonb_object_keys(x.actions) AS key ON CONFLICT DO NOTHING;
+    INSERT INTO access_bundle_areas (bundle_id, area, level) SELECT bid, e.key, e.value FROM jsonb_each_text(lv) e ON CONFLICT DO NOTHING;
     INSERT INTO access_bundle_actions (bundle_id, area, action)
       SELECT bid, e.key, jsonb_array_elements_text(e.value) FROM jsonb_each(x.actions) e ON CONFLICT DO NOTHING;
     INSERT INTO role_bundles (role, bundle_id, assigned_by) VALUES (x.role, bid, 'migration 062') ON CONFLICT DO NOTHING;
