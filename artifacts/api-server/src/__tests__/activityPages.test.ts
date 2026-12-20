@@ -57,6 +57,39 @@ beforeAll(async () => {
 }, 300000);
 afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); vi.useRealTimers(); }, 120000);
 
+describe("Menu", () => {
+  it("categories, items, price, sold out, recipes, retire and bring back", async () => {
+    const cat = ok(await api("admin", "POST", "/menu-categories", { name: "Coffee" }));
+    ok(await api("admin", "PATCH", `/menu-categories/${cat.id}`, { name: "Hot coffee" }));
+    const cap = ok(await api("admin", "POST", "/menu-items", { name: "Cappuccino", price: 220, categoryId: cat.id }));
+    const lat = ok(await api("admin", "POST", "/menu-items", { name: "Latte", price: 250, categoryId: cat.id }));
+    ok(await api("admin", "PATCH", `/menu-items/${cap.id}`, { price: 240 }));
+    ok(await api("staff", "PATCH", `/menu-items/${cap.id}`, { isAvailable: false }));
+    const [beans] = await q(`INSERT INTO inventory_items (name, unit, department, current_stock) VALUES ('D Coffee beans', 'g', 'drink', 1000) RETURNING id`);
+    ok(await api("admin", "POST", `/menu-items/${cap.id}/recipes`, { inventoryItemId: beans.id, quantityRequired: 18 }));
+    ok(await api("admin", "PATCH", `/menu-items/${cap.id}/recipes/${beans.id}`, { quantityRequired: 20 }));
+    ok(await api("admin", "DELETE", `/menu-items/${cap.id}/recipes/${beans.id}`));
+    ok(await api("admin", "POST", `/menu-items/${lat.id}/retire`, { replacementId: cap.id, reason: "seasonal" }));
+    ok(await api("admin", "POST", `/menu-items/${lat.id}/restore`));
+    ok(await api("admin", "DELETE", `/menu-items/${lat.id}`));
+    expect((await api("admin", "PATCH", `/menu-items/${cap.id}`, {})).status).toBe(400);
+    expect(await since()).toEqual([
+      "ap_admin · menu · add · Added menu category Coffee",
+      "ap_admin · menu · change · Changed menu category Hot coffee: name Coffee to Hot coffee",
+      "ap_admin · menu · add · Added menu item Cappuccino at Rs 220 in Hot coffee",
+      "ap_admin · menu · add · Added menu item Latte at Rs 250 in Hot coffee",
+      "ap_admin · menu · change · Changed the price of Cappuccino from Rs 220 to Rs 240",
+      "ap_staff · menu · change · Marked Cappuccino sold out",
+      "ap_admin · menu · add · Set Coffee beans in the recipe of Cappuccino: 18 g",
+      "ap_admin · menu · change · Changed Coffee beans in the recipe of Cappuccino: quantity 18 g to 20 g",
+      "ap_admin · menu · delete · Removed Coffee beans from the recipe of Cappuccino",
+      "ap_admin · menu · menu_retire · Retired Latte, replaced by Cappuccino (seasonal)",
+      "ap_admin · menu · menu_retire · Brought back Latte to the menu",
+      "ap_admin · menu · delete · Deleted menu item Latte (never sold)",
+    ]);
+  });
+});
+
 describe("Inventory and stock", () => {
   it("ingredients, stock changes, requests, counts, waste and equipment", async () => {
     const milk = ok(await api("admin", "POST", "/inventory", { name: "Full-cream milk", unit: "l", department: "kitchen", currentStock: 10, costPerUnit: 120 }));

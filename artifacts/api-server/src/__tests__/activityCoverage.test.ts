@@ -4,6 +4,7 @@
 import { describe, it, expect, vi } from "vitest";
 vi.mock("resend", () => ({ Resend: class { emails = { send: async () => ({ id: "test" }) }; } }));
 import { specOf } from "../lib/access";
+import { OPENED_ACTIONS } from "../lib/activity";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { NO_LOG, VIA } from "../lib/activityRoutes";
@@ -11,7 +12,7 @@ import { NO_LOG, VIA } from "../lib/activityRoutes";
 // Pages whose sentences are still to be written (Build 12 works page by page; each page's commit takes its routes out)
 const PENDING: RegExp[] = [
 
-  /^\w+ \/menu-/, // Menu
+
   /^\w+ \/(orders|tables|table-requests|cash|profit)\b/, // Orders and POS
   /^\w+ \/(purchase-bills|debit-notes|ingredient-suppliers|opening-bills|payables|supplier-payments|suppliers)\b/, // Purchase bills
   /^\w+ \/(expenses|costing)\b/, // Expenses and costing
@@ -48,7 +49,8 @@ describe("every route that changes something writes the activity log", () => {
   it("has a logActivity call or a NO_LOG reason", async () => {
     const routes = await loggedRoutes();
     expect(routes.length).toBeGreaterThan(250);
-    const logs = (key: string, h: string) => /\blogActivity\b/.test(h) || (!!VIA[key] && new RegExp(`\\b${VIA[key]}\\(`).test(h));
+    const opened = (key: string) => { const s = specOf(key); return key.startsWith("GET ") && typeof s === "object" && OPENED_ACTIONS.has(s.action); };
+    const logs = (key: string, h: string) => opened(key) || /\blogActivity\b/.test(h) || (!!VIA[key] && new RegExp(`\\b${VIA[key]}\\(`).test(h));
     const missing = routes.map(r => ({ key: `${r.method} ${r.path}`, r })).filter(({ key, r }) => !NO_LOG[key] && !logs(key, r.handlers) && !PENDING.some(p => p.test(key))).map(x => x.key);
     expect(missing).toEqual([]);
   }, 60000);
@@ -61,6 +63,11 @@ describe("every route that changes something writes the activity log", () => {
       expect(/\blogActivity\(/.test(m![0]), fn).toBe(true);
     }
   });
+  it("a fixed route (no page in ROUTE_ACCESS) names the page in each logActivity call", async () => {
+    const bad = (await loggedRoutes()).filter(r => typeof specOf(`${r.method} ${r.path}`) !== "object")
+      .filter(r => (r.handlers.match(/\blogActivity\)?\(req, \{(?![^}]*\bpage:)/g) ?? []).length > 0).map(r => `${r.method} ${r.path}`);
+    expect(bad).toEqual([]);
+  }, 60000);
   it("NO_LOG names real routes, each with a reason, and none that also logs", async () => {
     const routes = new Map((await loggedRoutes()).map(r => [`${r.method} ${r.path}`, r]));
     for (const [k, why] of Object.entries(NO_LOG)) {

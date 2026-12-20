@@ -86,6 +86,8 @@ function refused(r: Req, page: string | null, action: string) {
 const opened = new Set<string>();
 let openedDay = "";
 const OPEN_PAGES = new Set(["payroll"]);
+// reads that show costs or profit: "Opened <page>" (activityCoverage.test.ts counts these GET routes as logged)
+export const OPENED_ACTIONS = new Set(["see_costs", "profit_daily"]);
 function openedOnce(r: Req, page: string) {
   const day = nepalDay(new Date());
   if (day !== openedDay) { opened.clear(); openedDay = day; }
@@ -117,7 +119,7 @@ export function watchActivity(req: unknown, res: Response) {
       return;
     }
     if (status < 400 && r.method === "GET" && spec) {
-      const page = spec.areas.find(a => OPEN_PAGES.has(a)) ?? (spec.action === "see_costs" ? spec.areas[0] : null);
+      const page = spec.areas.find(a => OPEN_PAGES.has(a)) ?? (OPENED_ACTIONS.has(spec.action) ? spec.areas[0] : null);
       if (page) openedOnce(r, page);
     }
   });

@@ -8,6 +8,7 @@ import { menuItemCosting } from "../lib/costing";
 import { menuItemOperating } from "../lib/opcosting";
 import { menuCategoriesTable as gapCategoriesTable, recipesTable as gapRecipesTable } from "@workspace/db";
 import type { Response } from "express";
+import { logActivity, plain, qty, rs, changes } from "../lib/activity";
 // audit 2026-11-29: the Menu page is for the admin and supervisors; the API now says the same (any login could change
 // prices before). Marking an item available or sold out stays open to every role (the Inventory page does it).
 const MENU_ROLES = ["admin", "supervisor"];
@@ -26,12 +27,15 @@ router.get("/menu-categories", authenticate, async (_req, res): Promise<void> =>
   res.json(cats);
 });
 
+const itemName = async (id: number) => (await db.select({ name: menuItemsTable.name }).from(menuItemsTable).where(eq(menuItemsTable.id, id)))[0]?.name ?? `item #${id}`;
+
 router.post("/menu-categories", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const name = typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 80) : "", displayOrder = req.body?.displayOrder;
   if (!name) { res.status(400).json({ error: "Name required" }); return; }
   if (displayOrder !== undefined && !Number.isInteger(Number(displayOrder))) { res.status(400).json({ error: "The display order is a whole number." }); return; }
   const [cat] = await db.insert(menuCategoriesTable).values({ name, displayOrder: displayOrder === undefined ? 0 : Number(displayOrder) }).returning();
   await db.insert(menuChangelogsTable).values({ categoryId: cat.id, action: "category_created", newValue: name, changedBy: req.user?.username ?? "admin" });
+  logActivity(req, { what: `Added menu category ${name}`, refType: "menu_category", refId: cat.id });
   res.status(201).json(cat);
 });
 
@@ -40,9 +44,12 @@ router.patch("/menu-categories/:id", authenticate, async (req: AuthRequest, res:
   const name = typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 80) : "", displayOrder = req.body?.displayOrder;
   if (!name && displayOrder === undefined) { res.status(400).json({ error: "Send a name or a display order." }); return; }
   if (displayOrder !== undefined && !Number.isInteger(Number(displayOrder))) { res.status(400).json({ error: "The display order is a whole number." }); return; }
+  const [old] = await db.select().from(menuCategoriesTable).where(eq(menuCategoriesTable.id, id));
   const [cat] = await db.update(menuCategoriesTable).set({ ...(name && { name }), ...(displayOrder !== undefined && { displayOrder: Number(displayOrder) }) }).where(eq(menuCategoriesTable.id, id)).returning();
   if (!cat) { res.status(404).json({ error: "Category not found" }); return; }
   await db.insert(menuChangelogsTable).values({ categoryId: id, action: "category_updated", newValue: name, changedBy: req.user?.username ?? "admin" });
+  const what = changes([["name", old?.name, cat.name], ["display order", old?.displayOrder, cat.displayOrder]]);
+  logActivity(req, { what: what ? `Changed menu category ${cat.name}: ${what}` : `Saved menu category ${cat.name} with no changes`, refType: "menu_category", refId: id });
   res.json(cat);
 });
 
@@ -53,6 +60,7 @@ router.delete("/menu-categories/:id", authenticate, async (req: AuthRequest, res
   if (await used(sql`SELECT count(*) AS n FROM menu_items WHERE category_id = ${id}`)) { res.status(400).json({ error: "This category still has menu items: move them first." }); return; }
   if (cat) await db.insert(menuChangelogsTable).values({ categoryId: id, action: "category_deleted", oldValue: cat.name, changedBy: req.user?.username ?? "admin" });
   await db.delete(menuCategoriesTable).where(eq(menuCategoriesTable.id, id));
+  if (cat) logActivity(req, { what: `Deleted menu category ${cat.name}`, refType: "menu_category", refId: id });
   res.sendStatus(204);
 });
 
@@ -112,6 +120,7 @@ router.post("/menu-items", authenticate, async (req: AuthRequest, res: Response)
     }
   }
   const [cat] = item.categoryId ? await db.select().from(menuCategoriesTable).where(eq(menuCategoriesTable.id, item.categoryId)) : [null];
+  logActivity(req, { what: `Added menu item ${item.name} at ${rs(item.price)}${cat ? ` in ${cat.name}` : ""}${!Number.isNaN(copyFrom) ? `, recipe copied from ${await itemName(copyFrom)}` : ""}`, refType: "menu_item", refId: item.id });
   res.status(201).json({ ...item, categoryName: cat?.name ?? null });
 });
 
@@ -211,6 +220,15 @@ router.patch("/menu-items/:id", authenticate, async (req: AuthRequest, res: Resp
   }
 
   const [cat] = item.categoryId ? await db.select().from(menuCategoriesTable).where(eq(menuCategoriesTable.id, item.categoryId)) : [null];
+  const [oldCat] = before?.categoryId && before.categoryId !== item.categoryId ? await db.select().from(menuCategoriesTable).where(eq(menuCategoriesTable.id, before.categoryId)) : [cat];
+  const yes = (v: unknown) => (v ? "yes" : "no");
+  const priceChange = changes([["", before?.price, item.price, rs]]);
+  const rest = changes([["name", before?.name, item.name], ["category", oldCat?.name, cat?.name], ["breakfast item", yes(before?.isBreakfast), yes(item.isBreakfast)],
+    ["calories", before?.calories, item.calories], ["description", before?.description ? "set" : "", item.description ? "set" : ""],
+    ["picture", before?.imageUrl ? "set" : "", item.imageUrl ? "set" : ""], ["video", before?.videoUrl ? "set" : "", item.videoUrl ? "set" : ""]]);
+  const avail = before && before.isAvailable !== item.isAvailable ? (item.isAvailable ? `Put ${item.name} back on the menu` : `Marked ${item.name} sold out`) : "";
+  const what = [avail, priceChange ? `Changed the price of ${item.name} from${priceChange}` : "", rest ? `Changed ${item.name}: ${rest}` : ""].filter(Boolean).join("; ");
+  logActivity(req, { page: "menu", what: what || `Saved menu item ${item.name} with no changes`, refType: "menu_item", refId: id }); // a fixed route: its page named here
   res.json({ ...item, categoryName: cat?.name ?? null });
 });
 
@@ -226,6 +244,7 @@ router.delete("/menu-items/:id", authenticate, async (req: AuthRequest, res: Res
   await db.delete(recipesTable).where(eq(recipesTable.menuItemId, id));
   await db.delete(menuItemsTable).where(eq(menuItemsTable.id, id));
   if (before) await db.insert(menuChangelogsTable).values({ menuItemId: id, action: "item_deleted", oldValue: before.name, changedBy: req.user?.username ?? "admin" });
+  if (before) logActivity(req, { what: `Deleted menu item ${before.name} (never sold)`, refType: "menu_item", refId: id });
   res.sendStatus(204);
 });
 
@@ -251,6 +270,7 @@ router.post("/menu-items/:id/retire", authenticate, async (req: AuthRequest, res
     await tx.update(menuItemsTable).set({ retiredAt: new Date(), retiredBy: by, retireReason: reason, replacedById: replacementId, isAvailable: false }).where(eq(menuItemsTable.id, id));
     await tx.insert(menuChangelogsTable).values({ menuItemId: id, action: "item_retired", oldValue: item.name, newValue: `replaced by ${repl.name}: ${reason}`.slice(0, 300), changedBy: by });
   });
+  logActivity(req, { what: `Retired ${item.name}, replaced by ${repl.name} (${reason})`, refType: "menu_item", refId: id });
   res.json({ ok: true });
 });
 
@@ -264,6 +284,7 @@ router.post("/menu-items/:id/restore", authenticate, async (req: AuthRequest, re
     await tx.update(menuItemsTable).set({ retiredAt: null, retiredBy: null, retireReason: null, replacedById: null, isAvailable: true }).where(eq(menuItemsTable.id, id));
     await tx.insert(menuChangelogsTable).values({ menuItemId: id, action: "item_restored", newValue: item.name, changedBy: by });
   });
+  logActivity(req, { what: `Brought back ${item.name} to the menu`, refType: "menu_item", refId: id });
   res.json({ ok: true });
 });
 
@@ -337,6 +358,7 @@ router.post("/menu-items/:id/recipes", authenticate, async (req: AuthRequest, re
     menuItemId, inventoryItemId, quantityRequired: String(quantityRequired), wasteQuantity: String(wasteQuantity ?? 0),
   }).onConflictDoUpdate({ target: [recipesTable.menuItemId, recipesTable.inventoryItemId], set: { quantityRequired: String(quantityRequired), wasteQuantity: String(wasteQuantity ?? 0) } }).returning();
   const [inv] = await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, inventoryItemId));
+  logActivity(req, { what: `Set ${plain(inv?.name)} in the recipe of ${await itemName(menuItemId)}: ${qty(quantityRequired, inv?.unit)}${Number(wasteQuantity) > 0 ? ` plus ${qty(wasteQuantity, inv?.unit)} waste` : ""}`, refType: "menu_item", refId: menuItemId });
   res.status(201).json({ ...recipe, ingredientName: inv?.name ?? "", unit: inv?.unit ?? "", caloriesPerUnit: inv?.caloriesPerUnit ?? null });
 });
 
@@ -349,19 +371,24 @@ router.patch("/menu-items/:id/recipes/:ingredientId", authenticate, async (req: 
   if (quantityRequired !== undefined) { if (money(quantityRequired) === null) { res.status(400).json({ error: "The quantity is 0 or more." }); return; } set.quantityRequired = String(quantityRequired); }
   if (wasteQuantity !== undefined) { if (money(wasteQuantity) === null) { res.status(400).json({ error: "The waste quantity is 0 or more." }); return; } set.wasteQuantity = String(wasteQuantity); }
   if (!Object.keys(set).length) { res.status(400).json({ error: "The quantity is 0 or more." }); return; }
+  const [was] = await db.select().from(recipesTable).where(and(eq(recipesTable.menuItemId, menuItemId), eq(recipesTable.inventoryItemId, ingredientId)));
   const [recipe] = await db.update(recipesTable)
     .set(set)
     .where(and(eq(recipesTable.menuItemId, menuItemId), eq(recipesTable.inventoryItemId, ingredientId)))
     .returning();
   if (!recipe) { res.status(404).json({ error: "Recipe not found" }); return; }
   const [inv] = await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, ingredientId));
+  const what = changes([["quantity", was?.quantityRequired, recipe.quantityRequired, v => qty(v, inv?.unit)], ["waste", was?.wasteQuantity, recipe.wasteQuantity, v => qty(v, inv?.unit)]]);
+  logActivity(req, { what: `Changed ${plain(inv?.name)} in the recipe of ${await itemName(menuItemId)}: ${what || "no changes"}`, refType: "menu_item", refId: menuItemId });
   res.json({ ...recipe, ingredientName: inv?.name ?? "", unit: inv?.unit ?? "", caloriesPerUnit: inv?.caloriesPerUnit ?? null });
 });
 
 router.delete("/menu-items/:id/recipes/:ingredientId", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const menuItemId = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const ingredientId = parseInt(Array.isArray(req.params.ingredientId) ? req.params.ingredientId[0] : req.params.ingredientId, 10);
-  await db.delete(recipesTable).where(and(eq(recipesTable.menuItemId, menuItemId), eq(recipesTable.inventoryItemId, ingredientId)));
+  const gone = await db.delete(recipesTable).where(and(eq(recipesTable.menuItemId, menuItemId), eq(recipesTable.inventoryItemId, ingredientId))).returning();
+  const [inv] = await db.select({ name: inventoryItemsTable.name }).from(inventoryItemsTable).where(eq(inventoryItemsTable.id, ingredientId));
+  if (gone.length) logActivity(req, { what: `Removed ${plain(inv?.name)} from the recipe of ${await itemName(menuItemId)}`, refType: "menu_item", refId: menuItemId });
   res.sendStatus(204);
 });
 
