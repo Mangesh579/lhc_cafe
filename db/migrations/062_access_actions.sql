@@ -43,7 +43,7 @@ CREATE TEMP TABLE same062 (area text, action text) ON COMMIT DROP;
 INSERT INTO same062 VALUES
   ('hotel_money', 'print'), ('hotel_platform', 'print'), ('hotel_books', 'delete'), ('hotel_setup', 'delete'), ('menu', 'delete'),
   ('tables', 'delete'), ('suppliers', 'delete'), ('customer_records', 'delete'), ('staff', 'delete'), ('expenses', 'delete'),
-  ('accounts', 'delete');
+  ('accounts', 'delete'), ('accounts', 'gl_reverse');
 
 DO $$
 DECLARE x record;

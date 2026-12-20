@@ -35,6 +35,7 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
   pos_last_item: { label: "Take the last item off a KOT", description: "Remove the last item of a KOT (otherwise the KOT is cancelled as a whole)." },
   pos_cancel_kot: { label: "Cancel a KOT", description: "Cancel a whole KOT of an unpaid bill with more than one KOT; its stock goes back." },
   purchase_approve: { label: "Approve purchase-bill requests", description: "Approve or reject a purchase bill a kitchen or drinks role sent for approval (one department per bill). Separate from Approve, which is for stock requests and counts." },
+  gl_reverse: { label: "Reverse a journal entry", description: "Post a reversing entry for a posted journal entry, with a reason; the original stays." },
   menu_retire: { label: "Retire and bring back", description: "Take a sold item off the menu with a replacement item and a reason, and bring a retired item back." },
   ingredients_move: { label: "Move to the other department", description: "Move an ingredient between kitchen and drinks (only before LHC's first posted day). Needs this on both departments." },
 };
@@ -85,7 +86,7 @@ export const AREAS: AreaDef[] = [
   { key: "receivables", label: "Receivables and receipts", group: "Money", levels: ["view", "edit"], view: [AC, S, HB], edit: [AC, S, HB] },
   { key: "credit_control", label: "Receivables: PAN, terms and settings", group: "Money", levels: ["edit"], view: [], edit: [AC] },
   { key: "settlements", label: "Settlements", group: "Money", levels: ["view", "edit"], view: [AC, S], edit: [AC] },
-  { key: "accounts", label: "Accounting: accounts, journals, posting", group: "Money", levels: ["view", "edit"], view: [AC], edit: [AC], same: ["delete"] },
+  { key: "accounts", label: "Accounting: accounts, journals, posting", group: "Money", levels: ["view", "edit"], view: [AC], edit: [AC], same: ["delete", "gl_reverse"], since: { gl_reverse: "2026-12-20" } },
   { key: "reports", label: "Reports", group: "Money", levels: ["view"], view: [AC], edit: [] },
   { key: "taxes", label: "VAT and TDS payments", group: "Money", levels: ["view", "edit"], view: [AC], edit: [AC] },
 ];
@@ -285,7 +286,7 @@ const GL_FIXED = new Set(["POST /gl/opening/reopen", "PATCH /gl/report-settings"
 const GL_WRITE: Record<string, string> = {
   "POST /gl/accounts": "add", "POST /gl/journals": "add", "POST /gl/opening/lines": "add", "POST /gl/tax-rates": "add", "POST /gl/tds-types": "add",
   "PATCH /gl/accounts/:code": "change", "PATCH /gl/expense-map": "change", "PATCH /gl/menu-categories/:id": "change", "PATCH /gl/opening/lines/:id": "change",
-  "PATCH /gl/tax-rates/:id": "change", "PATCH /gl/tds-types/:id": "change", "POST /gl/days/:day/post": "change", "POST /gl/journals/:id/reverse": "change",
+  "PATCH /gl/tax-rates/:id": "change", "PATCH /gl/tds-types/:id": "change", "POST /gl/days/:day/post": "change", "POST /gl/journals/:id/reverse": "gl_reverse",
   "POST /gl/opening/fill": "change", "POST /gl/settings/tds-receivable-rate/confirm": "change", "POST /gl/tax-rates/:id/confirm": "change", "POST /gl/tds-types/:id/confirm": "change",
   "DELETE /gl/opening/lines/:id": "delete",
 };

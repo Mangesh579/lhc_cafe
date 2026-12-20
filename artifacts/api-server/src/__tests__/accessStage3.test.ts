@@ -237,6 +237,25 @@ describe("Purchase bills", () => {
   });
 });
 
+describe("Accounting", () => {
+  it("reverse a journal entry: its own action, held by Accounting's Edit roles; Edit without it cannot reverse", async () => {
+    const rev = (who: string) => api(who, "POST", "/gl/journals/999999/reverse", { reason: "test" });
+    expect((await rev("accountant")).status).not.toBe(403); // the accountant, as before (no such entry here)
+    expect((await rev("supervisor")).status).toBe(403);
+    await give("accountant", [await std("accountant"), await bundle("Books without reversal", { accounts: ["view", "add", "change"] })]);
+    expect((await rev("accountant")).status).not.toBe(403); // the standard bundle still has it
+    await give("accountant", [await bundle("Books only, no reversal", { accounts: ["view", "add", "change"] })]);
+    const r = await rev("accountant");
+    expect(r.status).toBe(403);
+    expect(r.body.error).toContain("Reverse a journal entry");
+    await give("supervisor", [await std("supervisor"), await bundle("Reversal only", { accounts: ["view", "gl_reverse"] })]);
+    expect((await rev("supervisor")).status).not.toBe(403);
+    expect((await api("supervisor", "POST", "/gl/journals", { entryDate: "2027-01-10", narration: "x", lines: [] })).status).toBe(403);
+    await give("accountant", [await std("accountant")]);
+    await give("supervisor", [await std("supervisor")]);
+  });
+});
+
 describe("the locked list and roles with no view", () => {
   it("every action on every page ticked still opens nothing on the locked list", async () => {
     const { AREAS, actionsOf } = await import("../lib/access");

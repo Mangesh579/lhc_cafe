@@ -163,10 +163,10 @@ describe("migration 062", () => {
       const n1 = (await db.client.query<any>(`SELECT count(*)::int AS n FROM access_bundle_actions`)).rows[0].n;
       await db.client.exec(sql);
       const n2 = (await db.client.query<any>(`SELECT count(*)::int AS n FROM access_bundle_actions`)).rows[0].n;
-      // menu, tables (staff's); hotel_money print, expenses delete (supervisor's); accounts delete (not given); and the ready
+      // menu, tables (staff's); hotel_money print, expenses delete (supervisor's); accounts delete and gl_reverse (not given); and the ready
       // bundles of migration 037 that have Edit on such a page
       const ready = (await db.client.query<any>(`SELECT count(*)::int AS n FROM access_bundle_actions t JOIN access_bundles b ON b.id = t.bundle_id WHERE b.created_by NOT IN ('test', 'migration 062')`)).rows[0].n;
-      expect(n1 - ready).toBe(6); // ... and the head barista's Remove items, in a bundle of its own
+      expect(n1 - ready).toBe(7); // ... and the head barista's Remove items, in a bundle of its own
       const kept = (await db.client.query<any>(`SELECT b.name, rb.role, t.area, t.action FROM access_bundles b JOIN role_bundles rb ON rb.bundle_id = b.id JOIN access_bundle_actions t ON t.bundle_id = b.id WHERE b.name LIKE '%kept from before Build 11'`)).rows;
       expect(kept).toEqual([{ name: "Head barista: kept from before Build 11", role: "head_barista", area: "pos", action: "pos_remove_item" }]);
       expect(n2).toBe(n1);
