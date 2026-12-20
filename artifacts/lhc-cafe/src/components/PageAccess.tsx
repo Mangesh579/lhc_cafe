@@ -125,7 +125,7 @@ export function PageAccess() {
     const canRead = a.levels.includes("view");
     const choose = () => setGrant(a.key, list.length > 1 ? list : ["view", ...a.actions.filter(x => EVERYDAY.includes(x))]);
     const tick = (x: string, on: boolean) => setGrant(a.key, a.actions.filter(y => y === "view" || (y === x ? on : list.includes(y))));
-    const fresh = editing.newSince[a.key] ?? [];
+    const fresh = (editing.newSince[a.key] ?? []).filter(x => !list.includes(x)); // the new ones not ticked yet
     const locked = lockedFor(a.key);
     const onlyView = a.actions.length === 1; // a page with nothing to choose beyond reading it
     const opts: [Choice, string][] = [["none", "No access"], ...(canRead ? [["read", "Read only"] as [Choice, string]] : []), ...(onlyView ? [] : [["choose", "Choose what they can do"] as [Choice, string]])];
