@@ -57,6 +57,26 @@ beforeAll(async () => {
 }, 300000);
 afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); vi.useRealTimers(); }, 120000);
 
+describe("Receivables", () => {
+  it("terms, PAN, an advance receipt and its void", async () => {
+    const m = ok(await api("admin", "POST", "/loyalty/customers", { name: "Hari Karki", phone: "9800000101", email: "hari@example.com" }));
+    await since();
+    ok(await api("accountant", "PATCH", `/receivables/customers/${m.id}/terms`, { creditLimit: 5000, creditDays: 30 }));
+    ok(await api("accountant", "PATCH", `/receivables/customers/${m.id}/pan`, { pan: "123456789" }));
+    ok(await api("accountant", "PATCH", "/receivables/settings", { defaultCreditDays: 15, defaultCreditLimit: "" }));
+    const r = ok(await api("supervisor", "POST", "/receipts", { customerId: m.id, amount: 2000, mode: "bank", bankAccount: "nabil" }));
+    ok(await api("accountant", "POST", `/receipts/${r.id}/void`, { reason: "typed twice" }));
+    const l = await since();
+    expect(l.slice(0, 3)).toEqual([
+      "ap_accountant · credit_control · change · Set Hari Karki's credit terms: limit Rs 5,000, 30 days",
+      "ap_accountant · credit_control · change · Set Hari Karki's PAN to 123456789",
+      "ap_accountant · credit_control · change · Set the default credit terms: 15 days, no limit",
+    ]);
+    expect(l[3]).toMatch(/^ap_supervisor · receivables · add · Received Rs 2,000 from Hari Karki by Bank \(Nabil\) on 28 Poush 2083, RV-\S+, not yet allocated$/);
+    expect(l[4]).toMatch(/^ap_accountant · receivables · change · Voided receipt RV-\S+ of Rs 2,000 from Hari Karki \(28 Poush 2083\): typed twice$/);
+  });
+});
+
 describe("Events and Loyalty", () => {
   it("member, points, a reward level, an event reward; no phone in the log", async () => {
     const m = ok(await api("supervisor", "POST", "/loyalty/customers", { name: "Bina Shrestha", phone: "9800000001", email: "bina@example.com" }));
