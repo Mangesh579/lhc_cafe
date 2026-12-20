@@ -31,6 +31,7 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
   override: { label: "Override", description: "Go past the page's usual checks, with a reason." },
   // page-specific (Build 11, stage 3)
   stock_direct_adjust: { label: "Change stock directly", description: "Set the stock without sending a request for approval (otherwise a change waits for approval)." },
+  menu_retire: { label: "Retire and bring back", description: "Take a sold item off the menu with a replacement item and a reason, and bring a retired item back." },
   ingredients_move: { label: "Move to the other department", description: "Move an ingredient between kitchen and drinks (only before LHC's first posted day). Needs this on both departments." },
 };
 export const ACTION_ORDER = Object.keys(ACTIONS);
@@ -56,7 +57,7 @@ export const AREAS: AreaDef[] = [
   { key: "hotel_setup", label: "Hotel: settings, rates, channels, charges, blocks", group: "Hotel", levels: ["edit"], view: [], edit: [], hint: "Sulimha's VAT switch stays the admin's.", same: ["delete"] },
   { key: "usd_rate", label: "Hotel: USD rate", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC] },
   { key: "sulimha_registers", label: "Hotel: Sulimha registers", group: "Hotel", levels: ["view"], view: [AC], edit: [] },
-  { key: "menu", label: "Menu (items, recipes, categories)", group: "Stock & menu", levels: ["view", "edit"], view: [S], edit: [S], same: ["delete"] },
+  { key: "menu", label: "Menu (items, recipes, categories)", group: "Stock & menu", levels: ["view", "edit"], view: [S], edit: [S], same: ["delete"], acts: { menu_retire: [] }, since: { menu_retire: "2026-12-20" } },
   // Build 10 (phase 1 of finer access): kitchen and drinks stock are separate areas, so any role can be given either side.
   // The defaults are the old ones: every café role views, counts and requests both; the supervisor adds and edits both, the
   // head chef the kitchen's and the head barista the drinks' (the old fixed department rule, now in the grid).
@@ -206,7 +207,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "PATCH /menu-items/:id": "fixed",
   "POST /menu-items": a("menu"), "DELETE /menu-items/:id": d("menu"), "POST /menu-items/:id/recipes": a("menu"), "PATCH /menu-items/:id/recipes/:ingredientId": c("menu"), "DELETE /menu-items/:id/recipes/:ingredientId": d("menu"),
   "POST /menu-categories": a("menu"), "PATCH /menu-categories/:id": c("menu"), "DELETE /menu-categories/:id": d("menu"),
-  "GET /menu-items/:id/costing": "fixed", "POST /menu-items/:id/retire": "fixed", "POST /menu-items/:id/restore": "fixed",
+  "GET /menu-items/:id/costing": "fixed", "POST /menu-items/:id/retire": act("menu_retire")("menu"), "POST /menu-items/:id/restore": act("menu_retire")("menu"),
   "GET /inventory": v(...STOCK_VIEW, "owner", "suppliers", "purchases"), "GET /inventory/components": v(...STOCK_VIEW), "GET /inventory/export-data": v(...STOCK_VIEW), "GET /inventory/logs": v(...STOCK_VIEW), "GET /inventory/requests": v(...STOCK_VIEW, "dashboard"),
   // migration 042: the Stock Log by date, the summary, counts (anyone with Inventory edit counts; the admin decides and sets tolerances)
   "GET /inventory/stock-log": v(...STOCK_VIEW), "GET /inventory/stock-log/export": v(...STOCK_VIEW), "GET /inventory/summary": v(...STOCK_VIEW), "GET /inventory/counts": v(...STOCK_VIEW, "dashboard"),

@@ -174,7 +174,7 @@ describe("the bundle API", () => {
     expect(await q(`SELECT area, action FROM access_bundle_actions WHERE bundle_id = ${id} ORDER BY area, action`)).toEqual([{ area: "menu", action: "change" }, { area: "menu", action: "delete" }]);
     const acc = await api("admin", "GET", "/auth/access");
     expect(acc.body.bundles.find((b: any) => b.id === id).actions).toEqual({ menu: ["change", "delete"] });
-    expect(acc.body.areas.find((a: any) => a.key === "menu").actions).toEqual(["view", "add", "change", "delete"]);
+    expect(acc.body.areas.find((a: any) => a.key === "menu").actions).toEqual(["view", "add", "change", "delete", "menu_retire"]);
     expect(acc.body.locked.length).toBeGreaterThan(5);
     expect((await api("admin", "POST", "/auth/bundles", { name: "x", grants: { menu: ["approve"] } })).status).toBe(400);
     // the old body: Edit with what it included before Build 11
@@ -206,7 +206,8 @@ describe("the bundle API", () => {
       const mine = acc.body.bundles.find((x: any) => x.id === b.body.id);
       expect(mine.newSince).toEqual({ menu: ["approve"] });
       expect(mine.access.menu.acts).toEqual(all); // not given
-      expect(acc.body.areas.find((x: any) => x.key === "menu").actions).toEqual([...all, "approve"]);
+      expect(acc.body.areas.find((x: any) => x.key === "menu").actions).toEqual(actionsOf(menu)); // approve sits in the vocabulary order, before page-specific actions
+      expect(actionsOf(menu)).toEqual(expect.arrayContaining([...all, "approve"]));
       // a bundle that did not have every older action is not told about it (nothing to catch up with)
       const part = await api("admin", "POST", "/auth/bundles", { name: "Part of Menu", grants: { menu: ["view", "add"] } });
       const acc2 = await api("admin", "GET", "/auth/access");

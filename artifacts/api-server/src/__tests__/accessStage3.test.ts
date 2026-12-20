@@ -16,7 +16,7 @@ vi.mock("@workspace/db", async (importOriginal) => {
 });
 vi.mock("resend", () => ({ Resend: class { emails = { send: async () => ({ id: "test" }) }; } }));
 
-import { usersTable, inventoryItemsTable, wasteLogsTable, equipmentItemsTable } from "@workspace/db";
+import { usersTable, inventoryItemsTable, wasteLogsTable, equipmentItemsTable, menuItemsTable } from "@workspace/db";
 import { freshDb } from "./pgliteDb";
 
 const dir = fileURLToPath(new URL("../../../../db/migrations/", import.meta.url));
@@ -143,6 +143,25 @@ describe("Inventory and stock", () => {
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(r.body.department).toBe("drink");
     await give("supervisor", [await std("supervisor")]);
+  });
+});
+
+describe("Menu", () => {
+  it("retire and bring back: only the admin by default; a bundle with the action retires and nothing more", async () => {
+    const dish = async (name: string) => (await ctx.db.insert(menuItemsTable).values({ name, price: "100" } as any).returning())[0].id as number;
+    const a = await dish("Old latte"), b = await dish("New latte"), c = await dish("Old mocha");
+    const body = { replacementId: b, reason: "new recipe" };
+    for (const role of ["supervisor", "head_barista", "staff", "accountant"]) expect((await api(role, "POST", `/menu-items/${a}/retire`, body)).status, role).toBe(403);
+    expect((await api("admin", "POST", `/menu-items/${a}/retire`, body)).status).toBe(200);
+    expect((await api("supervisor", "POST", `/menu-items/${a}/restore`, {})).status).toBe(403);
+    expect((await api("admin", "POST", `/menu-items/${a}/restore`, {})).status).toBe(200);
+
+    await give("staff", [await std("staff"), await bundle("Menu retire", { menu: ["view", "menu_retire"] })]);
+    expect((await api("staff", "POST", `/menu-items/${c}/retire`, body)).status).toBe(200);
+    expect((await api("staff", "POST", `/menu-items/${c}/restore`, {})).status).toBe(200);
+    expect((await api("staff", "POST", "/menu-items", { name: "x", price: 1 })).status).toBe(403);
+    expect((await api("staff", "DELETE", `/menu-items/${c}`)).status).toBe(403);
+    await give("staff", [await std("staff")]);
   });
 });
 
