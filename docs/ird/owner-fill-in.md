@@ -110,10 +110,11 @@ rebuild (`python scripts/ird/build_pack.py <old pack.docx> <new pack.docx>`) and
 ## 8. Before printing: checks on the server (read only)
 
 ```sql
--- 22 tables keep history, 25 refuse TRUNCATE (the pack's numbers; migration 059 must have been run)
+-- 22 tables keep history, 25 refuse TRUNCATE (the pack's numbers; migration 059 must have been run). Build 11's
+-- access_bundle_actions (migration 062) has both guards too but is not a tax record, so it is left out of the count.
 SELECT count(*) FILTER (WHERE tgfoid = 'row_history_write'::regproc) AS history,
        count(*) FILTER (WHERE tgfoid = 'no_truncate'::regproc)       AS truncate_guards
-FROM pg_trigger WHERE NOT tgisinternal;
+FROM pg_trigger WHERE NOT tgisinternal AND tgrelid::regclass::text <> 'access_bundle_actions';
 -- expected: history 22, truncate_guards 25
 ```
 

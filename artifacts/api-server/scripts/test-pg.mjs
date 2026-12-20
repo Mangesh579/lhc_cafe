@@ -17,6 +17,8 @@ export const PG_FILES = [
   "reportsPerf", "routeSweep", "school6a", "stockAdjustments", "stockCounts", "stockIntegrity", "vatReturn5f",
   // Build 10: the stock split (migration 061 on a real database, the roles x routes x department table)
   "stockAreas",
+  // Build 11: actions per page (migration 062 on a real database, the converted pages)
+  "accessActions", "accessStage3",
 ].map(f => `src/__tests__/${f}.test.ts`);
 
 if (!process.env.TEST_PG_URL) {

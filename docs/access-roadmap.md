@@ -6,11 +6,28 @@ Written 2026-12-19 with Build 10. It plans three builds and lists, for Builds 11
 
 | Build | What it does | Status |
 |---|---|---|
-| **10** | Kitchen and drinks stock are separate areas: `stock_kitchen` and `stock_drinks` (view, counts, stock requests), `ingredients_kitchen` and `ingredients_drinks` (add and edit ingredients, waste, equipment). The fixed rule "the head chef on kitchen stock, the head barista on drinks" (`departmentProblem`) is gone; the defaults give the same access. Lists show only the departments a role sees. Migration 061 moves the old rows. | This build |
-| **11** | Custom roles. The owner names a role (for example "Night cashier"), gives it bundles and assigns it to users from the Users screen. Every check by role name in the API and the web (section 2) becomes an area check, so a custom role works on every page. The built-in roles stay as ready-made roles with their standard bundles. | Next |
-| **12** | Finer tasks inside every page (for example "take payments" apart from "give discounts" on the POS), and the fixed rules turned into grantable **sensitive** areas, except a short locked list (section 2.4). | After 11 |
+| **10** | Kitchen and drinks stock are separate areas: `stock_kitchen` and `stock_drinks` (view, counts, stock requests), `ingredients_kitchen` and `ingredients_drinks` (add and edit ingredients, waste, equipment). The fixed rule "the head chef on kitchen stock, the head barista on drinks" (`departmentProblem`) is gone; the defaults give the same access. Lists show only the departments a role sees. Migration 061 moves the old rows. | Done (merged 2026-12-20) |
+| **11** | Actions per page (owner's brief 2026-12-20, with addendum 1): each page has actions (View, Add, Change, Delete, Approve, Export, Print, See costs, Override, and page-specific ones), ticked per page in a bundle; Edit = Add + Change; `can(role, area, action)` is the one check; the admin-only checks and role lists become actions page by page (section 1a). Migration 062. | In progress (section 1a) |
+| **12** | Custom roles. The owner names a role (for example "Night cashier"), gives it bundles and assigns it to users from the Users screen. Every check by role name in the API and the web (section 2) becomes an area check, so a custom role works on every page. The built-in roles stay as ready-made roles with their standard bundles. | Next |
+| **13** | The rest of section 1a's pages, and finer tasks inside every page (for example "take payments" apart from "give discounts" on the POS). The locked list (section 2.4) stays in code. | After 12 |
 
-What Build 11 needs from Build 10: the area check helpers (`can`, `deptRefusal`, `stockScope` in `lib/access.ts`) are the pattern every converted check follows. A user's role stays one text column; a custom role is a row with a key, a name and its bundles, and `GRID_ROLES` comes from that table instead of a constant.
+## 1a. Build 11: what is done and what is left
+
+Done (branch `ird-build-11`; every built-in role keeps exactly its access, the baseline `fixtures/access-baseline.json` has no diff):
+
+- The engine: the action vocabulary, `can()`, actions stored per bundle (`access_bundle_actions`, versions with actions), migration 062. Pages whose old Edit also deleted or printed (the `same` lists) keep that in every custom bundle.
+- The screen (Users > Page access): No access / Read only / Choose what they can do per page; Everything on this page; New actions since you saved; the Preview tab; built-in bundles read only with Make a copy; Always the admin's (section 2.4) with reasons.
+- Inventory and stock: Delete (ingredients, waste, equipment), Approve (stock requests, counts, count settings), Change stock directly, Move to the other department; per department. Only the admin by default.
+- Menu: Retire and bring back. Only the admin by default.
+- Orders and POS: Remove items from an unpaid bill (the supervisor and the head barista by default, as `REMOVE_ROLES` was), Take the last item off a KOT and Cancel a KOT (only the admin). A role on custom bundles keeps what a role list gave it: migration 062 gives it a bundle "<Role>: kept from before Build 11".
+
+Left, in this order: purchase bills (`APPROVERS`: see the open question below), expenses and costing (See costs), payroll (`payroll_approve` given to no one), school, hotel, events and loyalty, receivables (credit terms), the Owner page's sections, staff, customer phone numbers. Then the activity log (addendum 1 part 2, migration 063).
+
+Open question for purchase bills: the approvers are the admin, the accountant and a supervisor, but the supervisor has no access to the Purchase bills page. An action always brings View with it, so "Approve" on Purchase bills would show the supervisor that page (a change). Either the supervisor gets Purchase bills (View) on purpose, or approving a request becomes "Approve" on the department's stock page (one department per bill), which the supervisor sees.
+
+Looks wrong in the locked list (section 2.4, item 4): `POST /gl/journals/:id/reverse` is a reversal but is reached through Chart of accounts (Edit) today. Unchanged in Build 11; to decide whether it moves to the admin.
+
+What Build 11 needed from Build 10: the area check helpers (`can`, `deptRefusal`, `stockScope` in `lib/access.ts`) are the pattern every converted check follows. A user's role stays one text column; a custom role is a row with a key, a name and its bundles, and `GRID_ROLES` comes from that table instead of a constant.
 
 ## 2. Every place that tests a role by name
 
