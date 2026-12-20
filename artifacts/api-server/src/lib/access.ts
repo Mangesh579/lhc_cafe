@@ -108,7 +108,7 @@ export const AREAS: AreaDef[] = [
   { key: "customer_records", label: "Archive, promote or delete customers", group: "People & school", levels: ["edit"], view: [], edit: [S], same: ["delete"] },
   { key: "school", label: "School: students and enrolments", group: "People & school", levels: ["view", "edit"], view: [AC, S, HB], edit: [S, HB], acts: { school_discount: [] }, since: { school_discount: "2026-12-20" } },
   { key: "school_setup", label: "School: courses and batches", group: "People & school", levels: ["edit"], view: [], edit: [HB], acts: { school_batch_dates: [] }, since: { school_batch_dates: "2026-12-20" } },
-  { key: "school_reports", label: "School: fee reports", group: "People & school", levels: ["view"], view: [AC, HB], edit: [] },
+  { key: "school_reports", label: "School: fee reports", group: "People & school", levels: ["view"], view: [AC, HB], edit: [], acts: { export: [AC, HB] }, since: { export: "2026-12-20" } },
   { key: "staff", label: "Staff: attendance and comments", group: "People & school", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB], same: ["delete"] },
   { key: "shifts", label: "Staff: members list", group: "People & school", levels: ["view"], view: [S], edit: [], hint: "View shows everyone's attendance, comments and shifts (otherwise a person sees only their own).", acts: { staff_others: [], staff_shifts: [] }, since: { staff_others: "2026-12-20", staff_shifts: "2026-12-20" } },
   // Build 11: Payroll was a list of roles (the admin and the accountant); now a page. fromRoles: 062 (newarea062) keeps it for those roles on custom bundles
@@ -608,6 +608,8 @@ export const HANDLER_ACTIONS: string[] = [
   "hotel_desk.collect_after_checkout", "hotel_setup.setup_remove", "hotel_setup.room_out_of_order",
   // the cost per unit typed on an ingredient (POST and PATCH /inventory), per department
   "ingredients_kitchen.cost_set", "ingredients_drinks.cost_set",
+  // the fee reports' Excel and PDF (GET /reports/export/:report for the school's reports; owner's decision 2, round 3)
+  "school_reports.export",
 ];
 // Build 11: may this request see cost figures? (authenticate keeps the role's access on the request)
 export const STOCK_AREAS = ["stock_kitchen", "stock_drinks"];

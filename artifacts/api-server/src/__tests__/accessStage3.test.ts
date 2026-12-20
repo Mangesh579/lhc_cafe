@@ -309,6 +309,21 @@ describe("School", () => {
   });
 });
 
+describe("School fee reports: Export", () => {
+  it("the Excel and PDF of the fee reports follow Export (the accountant and the head barista, as the API allowed); View alone reads but does not download", async () => {
+    const dl = (who: string) => api(who, "GET", "/reports/export/fees-due?format=xlsx");
+    for (const who of ["admin", "accountant", "head_barista"]) expect((await dl(who)).status, who).not.toBe(403);
+    expect((await dl("supervisor")).status).toBe(403);
+    await give("supervisor", [await std("supervisor"), await bundle("Fee reports read", { school_reports: ["view"] })]);
+    const no = await dl("supervisor");
+    expect(no.status).toBe(403);
+    expect(no.body.error).toContain("(Export)");
+    await give("supervisor", [await std("supervisor"), await bundle("Fee reports export", { school_reports: ["view", "export"] })]);
+    expect((await dl("supervisor")).status).not.toBe(403);
+    await give("supervisor", [await std("supervisor")]);
+  });
+});
+
 describe("Hotel", () => {
   it("each role list or admin-only rule is a Hotel action with the same holders; a bundle grants one alone", async () => {
     const { can } = await import("../lib/access");

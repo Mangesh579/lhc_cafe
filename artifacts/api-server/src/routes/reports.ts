@@ -130,10 +130,11 @@ void bsMonthRange; void fyRange;
 // ── Step 4c: Excel and PDF of every report, from the same functions as the screen. GET only; nothing is written. ──
 const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 router.get("/reports/export/:report", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  // page access: each export needs View on its own report's area (Reports, Sulimha registers or the school's fee reports)
-  const area = exportArea(String(req.params.report));
+  // page access: each export needs View on its own report's area (Reports, Sulimha registers); the school's fee reports need
+  // their Export action (Build 11, owner's decision 2: the API's holders before, the accountant and the head barista)
+  const area = exportArea(String(req.params.report)), action = area === "school_reports" ? "export" : "view";
   const ird = req.user?.role === IRD_ROLE; // Build 5 Part D: an IRD login downloads only lib/ird.ts's reports
-  if (ird ? !irdExport(String(req.params.report)) : !(await canAccess(req.user?.role ?? "", area, "view"))) { res.status(403).json({ error: `Your role cannot open ${AREA.get(area)?.label ?? "this report"}. Ask the admin.` }); return; }
+  if (ird ? !irdExport(String(req.params.report)) : !(await canAccess(req.user?.role ?? "", area, action))) { res.status(403).json({ error: action === "export" ? `Your role cannot download ${AREA.get(area)?.label} (Export). Ask the admin.` : `Your role cannot open ${AREA.get(area)?.label ?? "this report"}. Ask the admin.` }); return; }
   const format = String(req.query.format ?? "");
   if (format !== "xlsx" && format !== "pdf") { res.status(400).json({ error: "Choose the format: xlsx or pdf." }); return; }
   const make = EXPORTS[String(req.params.report)];

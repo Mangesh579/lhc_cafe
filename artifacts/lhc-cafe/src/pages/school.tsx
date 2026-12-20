@@ -313,10 +313,10 @@ export default function School() {
         {canAdmit && <TabsContent value="admit"><Admit isAdmin={can("school", "school_discount")} onDone={() => setReload(r => r + 1)} /></TabsContent>}
         <TabsContent value="batches"><Batches canSetup={canSetup} isAdmin={can("school_setup", "school_batch_dates")} /></TabsContent>
         <TabsContent value="courses"><Courses canSetup={canSetup} /></TabsContent>
-        {can("school_reports") && <TabsContent value="advance"><AdvanceFeesTab downloads={role === "admin" || role === "accountant"} /></TabsContent>}
-        {can("school_reports") && <TabsContent value="due"><FeesDueTab downloads={role === "admin" || role === "accountant"} /></TabsContent>}
-        {can("school_reports") && <TabsContent value="collected"><FeesCollectedTab downloads={role === "admin" || role === "accountant"} /></TabsContent>}
-        {can("school_reports") && <TabsContent value="bybatch"><BatchFeesTab downloads={role === "admin" || role === "accountant"} /></TabsContent>}
+        {can("school_reports") && <TabsContent value="advance"><AdvanceFeesTab downloads={can("school_reports", "export")} /></TabsContent>}
+        {can("school_reports") && <TabsContent value="due"><FeesDueTab downloads={can("school_reports", "export")} /></TabsContent>}
+        {can("school_reports") && <TabsContent value="collected"><FeesCollectedTab downloads={can("school_reports", "export")} /></TabsContent>}
+        {can("school_reports") && <TabsContent value="bybatch"><BatchFeesTab downloads={can("school_reports", "export")} /></TabsContent>}
       </Tabs>
     </div>
   );
