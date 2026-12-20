@@ -21,7 +21,7 @@ const PENDING: RegExp[] = [
   /^\w+ \/(hotel|stays|stays-settings)\b/, // Hotel
 
 
-  /^\w+ \/(gl|tax-payments|settlements)\b/, // Accounting
+
   /^\w+ \/staff\b/, // Staff
   /^\w+ \/backups\b/, // the rest
 ];

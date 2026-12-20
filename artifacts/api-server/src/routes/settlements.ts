@@ -1,6 +1,8 @@
 import { Router } from "express";
 import { lockGuard } from "../lib/periodLock";
 import type { Response } from "express";
+import { logActivity, rs, bsDay } from "../lib/activity";
+const bankName = (b: unknown) => (b === "hbl" ? "HBL" : b === "nabil" ? "Nabil" : String(b ?? ""));
 import { db, settlementsTable, settlementMachinesTable, settlementSettingsTable, expensesTable, expenseChangesTable } from "@workspace/db";
 import { and, eq, gte, lte, desc } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
@@ -155,6 +157,7 @@ router.post("/settlements", authenticate, async (req: AuthRequest, res: Response
       return row.id;
     });
     const [row] = await db.select().from(settlementsTable).where(eq(settlementsTable.id, id));
+    logActivity(req, { what: `Settled ${rule.label} for ${bsDay(row.salesDay)}: sales ${rs(row.gross)}, received ${rs(row.received)} in ${bankName(row.bankAccount)} on ${bsDay(row.settledOn)}, charge ${rs(row.charge)}${row.reference ? `, ref ${row.reference}` : ""}`, refType: "settlement", refId: id });
     res.status(201).json({ ...row, warning: f.warning });
   } catch (e: any) {
     if (e instanceof HttpError) { res.status(e.status).json({ error: e.message }); return; }
@@ -181,7 +184,9 @@ router.post("/settlements/:id/void", authenticate, async (req: AuthRequest, res:
         await tx.update(expensesTable).set({ status: "void", voidReason: `Settlement voided: ${reason}`, voidedBy: user, voidedAt: new Date() }).where(eq(expensesTable.id, s.expenseId));
         await tx.insert(expenseChangesTable).values({ expenseId: s.expenseId, action: "voided", details: `Settlement #${id} voided: ${reason}`, changedBy: user });
       }
-    });
+      return s;
+    }).then(async (s) => { const label = (await loadConfig()).rules.get(s.machine as Machine)?.label ?? s.machine;
+      logActivity(req, { page: "settlements", action: "change", what: `Voided the ${label} settlement for ${bsDay(s.salesDay)} (received ${rs(s.received)}): ${reason}`, refType: "settlement", refId: id }); });
     res.json({ success: true });
   } catch (e: any) {
     if (e instanceof HttpError) { res.status(e.status).json({ error: e.message }); return; }
@@ -215,6 +220,9 @@ router.patch("/settlements/settings", authenticate, async (req: AuthRequest, res
     }
   }
   const cfg = await loadConfig();
+  const parts = [b.startDate !== undefined ? `start ${bsDay(cfg.startDate)}` : null, b.toleranceAmount !== undefined ? `rounding allowance ${rs(cfg.tolerance)}` : null,
+    ...(Array.isArray(b.machines) ? b.machines.map((m: any) => `${cfg.rules.get(m.machine)?.label ?? m.machine} fee ${m.feeMinPct == null || m.feeMinPct === "" ? "none" : `${num(m.feeMinPct)}% to ${num(m.feeMaxPct)}%`}`) : [])].filter(Boolean);
+  logActivity(req, { what: `Changed the settlement settings${parts.length ? `: ${parts.join(", ")}` : ""}` });
   res.json({ startDate: cfg.startDate, tolerance: cfg.tolerance, machines: cfg.machines });
 });
 

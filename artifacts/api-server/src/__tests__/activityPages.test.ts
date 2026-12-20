@@ -57,6 +57,21 @@ beforeAll(async () => {
 }, 300000);
 afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); vi.useRealTimers(); }, 120000);
 
+describe("Accounting", () => {
+  it("an account, a journal voucher, the lock days, the settlement allowance", async () => {
+    ok(await api("accountant", "POST", "/gl/accounts", { code: "6450", name: "Music licence", type: "expense" }));
+    ok(await api("accountant", "POST", "/gl/journals", { entryDate: "2027-01-12", narration: "Rent for Poush", lines: [{ accountCode: "6100", debit: 5000, credit: 0 }, { accountCode: "1100", debit: 0, credit: 5000 }] }));
+    ok(await api("accountant", "PATCH", "/gl/settings", { lockAfterDays: 2 }));
+    ok(await api("admin", "PATCH", "/settlements/settings", { toleranceAmount: 5 }));
+    const l = await since();
+    expect(l[0]).toBe("ap_accountant · accounts · add · Added account 6450 Music licence (expense)");
+    expect(l[1]).toMatch(/^ap_accountant · accounts · add · Posted journal voucher JV-\S+ of Rs 5,000 on 28 Poush 2083: Rent for Poush$/);
+    expect(l[2]).toBe("ap_accountant · accounts · change · Changed the ledger settings: days before a posted day locks 3 to 2");
+    expect(l[3]).toBe("ap_admin · settlements · change · Changed the settlement settings: rounding allowance Rs 5");
+    expect(l).toHaveLength(4);
+  });
+});
+
 describe("Receivables", () => {
   it("terms, PAN, an advance receipt and its void", async () => {
     const m = ok(await api("admin", "POST", "/loyalty/customers", { name: "Hari Karki", phone: "9800000101", email: "hari@example.com" }));

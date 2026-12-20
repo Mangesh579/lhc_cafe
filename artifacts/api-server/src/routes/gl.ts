@@ -5,6 +5,11 @@ import type { Response } from "express";
 import { db, accountsTable, expenseAccountMapTable, expensesTable, journalEntriesTable, journalLinesTable, ledgerSettingsTable, loyaltyCustomersTable, suppliersTable, menuCategoriesTable, taxRatesTable, tdsTypesTable } from "@workspace/db";
 import { validateTaxRate, validateTdsType } from "../lib/taxes";
 import { audit } from "../lib/audit";
+import { logActivity, rs, bsDay, changes, type ChangeRow } from "../lib/activity";
+import { BS_MONTHS } from "../lib/bsCore";
+const monthName = (y: unknown, m: unknown) => `${BS_MONTHS[Number(m) - 1] ?? m} ${y}`;
+const accName = async (code: unknown) => { const [a] = await db.select({ name: accountsTable.name }).from(accountsTable).where(and(eq(accountsTable.book, "lhc"), eq(accountsTable.code, String(code ?? "")))); return `${code} ${a?.name ?? ""}`.trim(); };
+const linesTotal = (lines: unknown) => (Array.isArray(lines) ? lines : []).reduce((t: number, l: any) => t + (Number(l?.debit) || 0), 0);
 import { reopenOpening } from "../lib/openingReopen";
 import { txAs } from "../lib/actor"; // B5 Part C: names the user in row_history (migration 059); nothing else changes
 
@@ -153,6 +158,13 @@ router.patch("/gl/settings", authenticate, async (req: AuthRequest, res: Respons
   const s = await ledgerSettings(db);
   await db.insert(ledgerSettingsTable).values({ ...s, id: 1, book: LHC, ...set } as any).onConflictDoUpdate({ target: ledgerSettingsTable.id, set });
   const after = await ledgerSettings(db);
+  const sa = s as any, aa = after as any;
+  const said = changes([["ledger start", sa.startDate, aa.startDate, bsDay], ["VAT", sa.vatEnabled ? "on" : "off", aa.vatEnabled ? "on" : "off"], ["VAT date", sa.vatStartDate, aa.vatStartDate, bsDay],
+    ["VAT number", sa.vatNumber, aa.vatNumber], ["TDS base", sa.tdsBase, aa.tdsBase, (v: unknown) => (v === "incl_vat" ? "the whole amount" : "the amount before VAT")],
+    ["default TDS customers withhold", sa.tdsReceivableRate, aa.tdsReceivableRate, (v: unknown) => `${Number(v)}%`], ["days before a posted day locks", sa.lockAfterDays, aa.lockAfterDays],
+    ["abbreviated invoice limit", sa.abbreviatedInvoiceLimit, aa.abbreviatedInvoiceLimit, rs]] as ChangeRow[]);
+  logActivity(req, { page: "accounts", action: "change", what: set.vatEnabled !== undefined && !!set.vatEnabled !== !!sa.vatEnabled
+    ? `Switched VAT ${set.vatEnabled ? `on from ${bsDay(aa.vatStartDate)} (VAT number ${aa.vatNumber ?? "none"})` : "off"}` : `Changed the ledger settings${said ? `: ${said}` : " (no changes)"}` });
   if (set.vatEnabled !== undefined && !!set.vatEnabled !== !!(s as any).vatEnabled) await audit({ username: userOf(req), action: set.vatEnabled ? "vat_switched_on" : "vat_switched_off", detail: `VAT number ${(after as any).vatNumber ?? "-"}, from ${(after as any).vatStartDate ?? "-"}`, ip: req.ip });
   if (set.abbreviatedInvoiceLimit !== undefined && set.abbreviatedInvoiceLimit !== String((s as any).abbreviatedInvoiceLimit)) await audit({ username: userOf(req), action: "setting_changed", ref: "abbreviated invoice limit", detail: `${(s as any).abbreviatedInvoiceLimit ?? "10000"} to ${set.abbreviatedInvoiceLimit}`, ip: req.ip });
   res.json({ ...after, startDateBs: bsLabel(after.startDate) });
@@ -177,6 +189,7 @@ router.post("/gl/accounts", authenticate, async (req: AuthRequest, res: Response
   const normalSide = b.normalSide === "debit" || b.normalSide === "credit" ? b.normalSide : (type === "asset" || type === "expense" ? "debit" : "credit");
   const parentCode = type === "asset" ? "1000" : type === "liability" ? "2000" : null;
   const [row] = await db.insert(accountsTable).values({ book: LHC, code, name, type, normalSide, parentCode, sortOrder: Number(code), createdBy: userOf(req) }).returning();
+  logActivity(req, { what: `Added account ${code} ${name} (${type})`, refType: "account", refId: code });
   res.status(201).json(row);
 });
 
@@ -203,6 +216,8 @@ router.patch("/gl/accounts/:code", authenticate, async (req: AuthRequest, res: R
     set.active = b.active !== false;
   }
   const [row] = await db.update(accountsTable).set(set).where(and(eq(accountsTable.book, LHC), eq(accountsTable.code, code))).returning();
+  const ch = changes([["name", a.name, row.name], ["active", a.active ? "yes" : "no", row.active ? "yes" : "no"]] as ChangeRow[]);
+  logActivity(req, { what: `Changed account ${code} ${row.name}${ch ? `: ${ch}` : " (no changes)"}`, refType: "account", refId: code });
   res.json(row);
 });
 
@@ -258,6 +273,7 @@ router.patch("/gl/expense-map", authenticate, async (req: AuthRequest, res: Resp
   const user = userOf(req), now = new Date();
   const values = { category, accountCode, updatedBy: user, updatedAt: now, ...(req.body?.confirm ? { confirmedBy: user, confirmedAt: now } : { confirmedBy: null, confirmedAt: null }) };
   await db.insert(expenseAccountMapTable).values(values).onConflictDoUpdate({ target: expenseAccountMapTable.category, set: values });
+  logActivity(req, { what: `${req.body?.confirm ? "Confirmed" : "Set"} the expense category ${category} to post to ${a.code} ${a.name}` });
   res.json({ success: true });
 });
 
@@ -286,13 +302,16 @@ router.post("/gl/journals", authenticate, async (req: AuthRequest, res: Response
   const b = req.body ?? {};
   if (isDay(b.entryDate) && b.entryDate > nepalDay(new Date())) { res.status(400).json({ error: "A journal voucher cannot be dated in the future." }); return; }
   if (!(await lockGuard(res, b.entryDate, "This journal voucher"))) return;
-  await run(res, () => db.transaction(tx => postEntry(tx, { entryDate: b.entryDate, voucherType: "JV", narration: b.narration, kind: "manual", lines: b.lines, user: userOf(req) })), 201);
+  await run(res, async () => { const e = await db.transaction(tx => postEntry(tx, { entryDate: b.entryDate, voucherType: "JV", narration: b.narration, kind: "manual", lines: b.lines, user: userOf(req) }));
+    logActivity(req, { what: `Posted journal voucher ${e.entryNo} of ${rs(linesTotal(b.lines))} on ${bsDay(b.entryDate)}: ${String(b.narration ?? "").trim()}`, refType: "journal", refId: e.id }); return e; }, 201);
 });
 
 router.post("/gl/journals/:id/reverse", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const date = isDay(req.body?.date) ? req.body.date : nepalDay(new Date());
   if (!(await lockGuard(res, date, "This reversal"))) return;
-  await run(res, () => db.transaction(tx => reverseEntry(tx, idOf(req.params.id), date, req.body?.reason, userOf(req))), 201);
+  await run(res, async () => { const e = await db.transaction(tx => reverseEntry(tx, idOf(req.params.id), date, req.body?.reason, userOf(req)));
+    const [o] = await db.select({ no: journalEntriesTable.entryNo }).from(journalEntriesTable).where(eq(journalEntriesTable.id, idOf(req.params.id)));
+    logActivity(req, { what: `Reversed journal ${o?.no ?? ""} with ${e.entryNo} on ${bsDay(date)}: ${String(req.body?.reason ?? "").trim()}`, refType: "journal", refId: e.id }); return e; }, 201);
 });
 
 router.get("/gl/trial-balance", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -308,6 +327,7 @@ router.post("/gl/tax-rates", authenticate, async (req: AuthRequest, res: Respons
   const v = validateTaxRate(req.body);
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
   const [row] = await db.insert(taxRatesTable).values({ tax: "vat", rate: String(v.rate), effectiveFrom: v.effectiveFrom, effectiveTo: v.effectiveTo, note: v.note, setBy: userOf(req) }).returning();
+  logActivity(req, { what: `Added a VAT rate of ${v.rate}%${v.effectiveFrom ? ` from ${bsDay(v.effectiveFrom)}` : ""}${v.effectiveTo ? ` to ${bsDay(v.effectiveTo)}` : ""}`, refType: "tax_rate", refId: row.id });
   res.status(201).json(row);
 });
 router.patch("/gl/tax-rates/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -319,6 +339,8 @@ router.patch("/gl/tax-rates/:id", authenticate, async (req: AuthRequest, res: Re
   const [row] = await db.update(taxRatesTable).set({ rate: String(v.rate), effectiveFrom: v.effectiveFrom, effectiveTo: v.effectiveTo, note: v.note, setBy: userOf(req), updatedAt: new Date(), ...(changed ? { confirmedBy: null, confirmedAt: null } : {}) })
     .where(eq(taxRatesTable.id, idOf(req.params.id))).returning();
   if (!row) { res.status(404).json({ error: "Rate not found" }); return; }
+  const ch = changes([["rate", old?.rate, row.rate, (x: unknown) => `${Number(x)}%`], ["from", old?.effectiveFrom, row.effectiveFrom, bsDay], ["to", old?.effectiveTo, row.effectiveTo, bsDay]] as ChangeRow[]);
+  logActivity(req, { what: `Changed the VAT rate${ch ? `: ${ch}` : " note"}`, refType: "tax_rate", refId: row.id });
   res.json(row);
 });
 router.get("/gl/tds-types", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -330,6 +352,7 @@ router.post("/gl/tds-types", authenticate, async (req: AuthRequest, res: Respons
   const [dup] = await db.select({ id: tdsTypesTable.id }).from(tdsTypesTable).where(eq(tdsTypesTable.code, v.code));
   if (dup) { res.status(409).json({ error: `A TDS type with the code ${v.code} already exists.` }); return; }
   const [row] = await db.insert(tdsTypesTable).values({ ...v, rate: String(v.rate), threshold: v.threshold == null ? null : String(v.threshold), setBy: userOf(req) }).returning();
+  logActivity(req, { what: `Added TDS type ${row.label}: ${v.rate}%${v.threshold != null ? ` above ${rs(v.threshold)}` : ""}`, refType: "tds_type", refId: row.id });
   res.status(201).json(row);
 });
 router.patch("/gl/tds-types/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -344,24 +367,30 @@ router.patch("/gl/tds-types/:id", authenticate, async (req: AuthRequest, res: Re
     || (v.effectiveFrom !== undefined && (old.effectiveFrom ?? null) !== v.effectiveFrom) || (v.effectiveTo !== undefined && (old.effectiveTo ?? null) !== v.effectiveTo))) { set.confirmedBy = null; set.confirmedAt = null; }
   const [row] = await db.update(tdsTypesTable).set(set).where(eq(tdsTypesTable.id, idOf(req.params.id))).returning();
   if (!row) { res.status(404).json({ error: "TDS type not found" }); return; }
+  const ch = changes([["name", old?.label, row.label], ["rate", old?.rate, row.rate, (x: unknown) => `${Number(x)}%`], ["threshold", old?.threshold, row.threshold, rs], ["from", old?.effectiveFrom, row.effectiveFrom, bsDay], ["to", old?.effectiveTo, row.effectiveTo, bsDay]] as ChangeRow[]);
+  logActivity(req, { what: `Changed TDS type ${row.label}${ch ? `: ${ch}` : " (no changes)"}`, refType: "tds_type", refId: row.id });
   res.json(row);
 });
 
 // The accountant (or the admin) confirms the default TDS rate customers withhold
 router.post("/gl/settings/tds-receivable-rate/confirm", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await db.update(ledgerSettingsTable).set({ tdsReceivableRateConfirmedBy: userOf(req), tdsReceivableRateConfirmedAt: new Date() }).where(eq(ledgerSettingsTable.book, LHC));
-  res.json(await ledgerSettings(db));
+  const st = await ledgerSettings(db);
+  logActivity(req, { what: `Confirmed the default TDS rate customers withhold (${Number((st as any).tdsReceivableRate)}%)` });
+  res.json(st);
 });
 
 // 5b: the accountant (or the admin) confirms a researched rate against IRD
 router.post("/gl/tds-types/:id/confirm", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const [row] = await db.update(tdsTypesTable).set({ confirmedBy: userOf(req), confirmedAt: new Date() }).where(eq(tdsTypesTable.id, idOf(req.params.id))).returning();
   if (!row) { res.status(404).json({ error: "TDS type not found" }); return; }
+  logActivity(req, { what: `Confirmed TDS type ${row.label} at ${Number(row.rate)}%`, refType: "tds_type", refId: row.id });
   res.json(row);
 });
 router.post("/gl/tax-rates/:id/confirm", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const [row] = await db.update(taxRatesTable).set({ confirmedBy: userOf(req), confirmedAt: new Date() }).where(eq(taxRatesTable.id, idOf(req.params.id))).returning();
   if (!row) { res.status(404).json({ error: "Rate not found" }); return; }
+  logActivity(req, { what: `Confirmed the VAT rate of ${Number(row.rate)}%`, refType: "tax_rate", refId: row.id });
   res.json(row);
 });
 
@@ -370,20 +399,25 @@ router.get("/gl/opening", authenticate, async (req: AuthRequest, res: Response):
   res.json(await openingDraft(db));
 });
 router.post("/gl/opening/fill", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await run(res, async () => { const n = await fillFromSystem(db, userOf(req)); return { filled: n, ...(await openingDraft(db)) }; });
+  await run(res, async () => { const n = await fillFromSystem(db, userOf(req)); logActivity(req, { what: `Filled the opening balances from the app's own figures (${Number(n) || 0} lines)` }); return { filled: n, ...(await openingDraft(db)) }; });
 });
 router.post("/gl/opening/lines", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await run(res, async () => { await saveLine(db, null, req.body, userOf(req)); return openingDraft(db); }, 201);
+  await run(res, async () => { await saveLine(db, null, req.body, userOf(req));
+    logActivity(req, { what: `Added an opening balance on ${await accName(req.body?.accountCode)}: ${Number(req.body?.debit) ? `debit ${rs(req.body.debit)}` : `credit ${rs(req.body?.credit)}`}` }); return openingDraft(db); }, 201);
 });
 router.patch("/gl/opening/lines/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await run(res, async () => { await saveLine(db, idOf(req.params.id), req.body, userOf(req)); return openingDraft(db); });
+  await run(res, async () => { await saveLine(db, idOf(req.params.id), req.body, userOf(req));
+    logActivity(req, { what: `Changed an opening balance on ${await accName(req.body?.accountCode)} to ${Number(req.body?.debit) ? `debit ${rs(req.body.debit)}` : `credit ${rs(req.body?.credit)}`}` }); return openingDraft(db); });
 });
 router.delete("/gl/opening/lines/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await run(res, async () => { await removeLine(db, idOf(req.params.id), userOf(req)); return openingDraft(db); });
+  await run(res, async () => { const [old] = await db.execute(sql`SELECT account_code, debit, credit FROM opening_balance_lines WHERE id = ${idOf(req.params.id)}`).then((r: any) => r.rows);
+    await removeLine(db, idOf(req.params.id), userOf(req));
+    logActivity(req, { what: `Removed an opening balance on ${await accName(old?.account_code)} (${Number(old?.debit) ? `debit ${rs(old.debit)}` : `credit ${rs(old?.credit)}`})` }); return openingDraft(db); });
 });
 router.post("/gl/opening/confirm", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, ["admin"], "Only the admin (the owner) confirms the opening balances.")) return;
-  await run(res, async () => { const e = await txAs(tx => confirmOpening(tx, userOf(req)), userOf(req)); return { entry: e, ...(await openingDraft(db)) }; });
+  await run(res, async () => { const e = await txAs(tx => confirmOpening(tx, userOf(req)), userOf(req));
+    logActivity(req, { page: "accounts", action: "change", what: `Confirmed the opening balances${(e as any)?.entryNo ? ` (journal ${(e as any).entryNo})` : ""}` }); return { entry: e, ...(await openingDraft(db)) }; });
 });
 
 // Owner, 2026-12-13: the admin reopens confirmed opening balances to correct them (reverse now, confirm again to repost)
@@ -392,6 +426,7 @@ router.post("/gl/opening/reopen", authenticate, async (req: AuthRequest, res: Re
   await run(res, async () => {
     const r = await txAs(tx => reopenOpening(tx, LHC, req.body?.reason, userOf(req)), userOf(req));
     await audit({ username: userOf(req), action: "opening balances reopened", ref: `opening#lhc`, detail: JSON.stringify(r), ip: req.ip ?? null });
+    logActivity(req, { page: "accounts", action: "change", what: `Reopened the confirmed opening balances to correct them: ${String(req.body?.reason ?? "").trim()}` });
     return { ...r, ...(await openingDraft(db)) };
   });
 });
@@ -410,6 +445,7 @@ router.patch("/gl/menu-categories/:id", authenticate, async (req: AuthRequest, r
   if (kind !== "food" && kind !== "beverage") { res.status(400).json({ error: "Choose Food or Beverage." }); return; }
   const [row] = await db.update(menuCategoriesTable).set({ revenueKind: kind }).where(eq(menuCategoriesTable.id, idOf(req.params.id))).returning();
   if (!row) { res.status(404).json({ error: "Category not found." }); return; }
+  logActivity(req, { what: `Set menu category ${row.name} as ${kind === "food" ? "Food" : "Beverage"}`, refType: "menu_category", refId: row.id });
   res.json(row);
 });
 
@@ -435,7 +471,8 @@ router.get("/gl/preview/:day", authenticate, async (req: AuthRequest, res: Respo
 router.post("/gl/days/:day/post", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const day = String(req.params.day);
   if (!isDay(day)) { res.status(400).json({ error: "A valid day is required." }); return; }
-  await run(res, () => postDay(day, req.body?.note ?? null, userOf(req)), 201);
+  await run(res, async () => { const r = await postDay(day, req.body?.note ?? null, userOf(req));
+    logActivity(req, { what: `Posted ${bsDay(day)} to the ledger (${(r as any)?.entries ?? 0} entries)${req.body?.note ? `: ${String(req.body.note).trim()}` : ""}` }); return r; }, 201);
 });
 
 // ── Step 4b: the comparison's highlight rule (Reports), admin only ──
@@ -448,6 +485,7 @@ router.patch("/gl/report-settings", authenticate, async (req: AuthRequest, res: 
   if (!isNum(req.body?.highlightMin) || m < 0 || m > 1_000_000_000) { res.status(400).json({ error: "The highlight amount must be between 0 and 1,00,00,00,000." }); return; }
   await db.execute(sql`INSERT INTO report_settings (id, highlight_pct, highlight_min, updated_by) VALUES (1, ${p}, ${m}, ${userOf(req)})
     ON CONFLICT (id) DO UPDATE SET highlight_pct = EXCLUDED.highlight_pct, highlight_min = EXCLUDED.highlight_min, updated_by = EXCLUDED.updated_by, updated_at = now()`);
+  logActivity(req, { page: "accounts", action: "change", what: `Set the report highlight rule: a change above ${p}% and above ${rs(m)}` });
   res.json({ pct: p, min: m });
 });
 
@@ -456,7 +494,8 @@ router.post("/gl/days/:day/reopen", authenticate, async (req: AuthRequest, res: 
   if (!can(req, res, ["admin"], "Only the admin can reopen a locked day.")) return;
   const day = String(req.params.day);
   if (!isDay(day)) { res.status(400).json({ error: "A valid day is required." }); return; }
-  await run(res, () => reopenDay(day, req.body?.reason, userOf(req)));
+  await run(res, async () => { const r = await reopenDay(day, req.body?.reason, userOf(req));
+    logActivity(req, { page: "accounts", action: "change", what: `Reopened ${bsDay(day)}: ${String(req.body?.reason ?? "").trim()}` }); return r; });
 });
 router.get("/gl/day-reopens", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   res.json(await dayReopens(isDay(req.query.day) ? String(req.query.day) : undefined));
@@ -473,11 +512,13 @@ router.get("/gl/months/:y/:m", authenticate, async (req: AuthRequest, res: Respo
 // The accountant closes the month (the admin may too); only the admin reopens it
 router.post("/gl/months/:y/:m/close", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res)) return;
-  await run(res, () => closeMonth(idOf(req.params.y), idOf(req.params.m), req.body?.note, userOf(req), req.user?.role ?? ""), 201);
+  await run(res, async () => { const r = await closeMonth(idOf(req.params.y), idOf(req.params.m), req.body?.note, userOf(req), req.user?.role ?? "");
+    logActivity(req, { page: "accounts", action: "change", what: `Closed the month ${monthName(req.params.y, req.params.m)}${req.body?.note ? `: ${String(req.body.note).trim()}` : ""}` }); return r; }, 201);
 });
 router.post("/gl/months/:y/:m/reopen", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, ["admin"], "Only the admin can reopen a closed month.")) return;
-  await run(res, () => reopenMonth(idOf(req.params.y), idOf(req.params.m), req.body?.reason, userOf(req)));
+  await run(res, async () => { const r = await reopenMonth(idOf(req.params.y), idOf(req.params.m), req.body?.reason, userOf(req));
+    logActivity(req, { page: "accounts", action: "change", what: `Reopened the month ${monthName(req.params.y, req.params.m)}: ${String(req.body?.reason ?? "").trim()}` }); return r; });
 });
 
 export default router;

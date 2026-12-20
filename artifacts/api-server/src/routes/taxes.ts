@@ -3,6 +3,9 @@
 // the day is posted. The VAT payment kind is built in step 5f.
 import { Router } from "express";
 import type { Response } from "express";
+import { logActivity, rs, bsDay } from "../lib/activity";
+const KIND_WORDS: Record<string, string> = { tds_deposit: "TDS deposit", ssf_deposit: "SSF deposit", vat_payment: "VAT return" };
+const paidFrom = (b: unknown) => (b === "hbl" ? "HBL" : b === "nabil" ? "Nabil" : String(b ?? ""));
 import { db, taxPaymentsTable, periodClosesTable } from "@workspace/db";
 import { and, eq, desc } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
@@ -79,6 +82,7 @@ router.post("/tax-payments", authenticate, async (req: AuthRequest, res: Respons
       bankAccount: b.bankAccount, reference: String(b.reference ?? "").trim().slice(0, 80) || null, notes: String(b.notes ?? "").trim().slice(0, 300) || null, createdBy: user }).returning();
     return r;
   });
+  logActivity(req, { what: `Deposited TDS of ${rs(row.amount)} for ${bsMonthRange(mm.y, mm.m).label} from ${paidFrom(row.bankAccount)} on ${bsDay(row.paymentDate)}, ${row.voucherNo}`, refType: "tax_payment", refId: row.id });
   res.status(201).json({ ...row, suggested });
 });
 
@@ -102,6 +106,7 @@ async function depositSsf(req: AuthRequest, res: Response) {
       bankAccount: b.bankAccount, reference: String(b.reference ?? "").trim().slice(0, 80) || null, notes: String(b.notes ?? "").trim().slice(0, 300) || null, createdBy: user }).returning();
     return r;
   });
+  logActivity(req, { what: `Deposited SSF of ${rs(row.amount)} for ${bsMonthRange(mm.y, mm.m).label} from ${paidFrom(row.bankAccount)} on ${bsDay(row.paymentDate)}, ${row.voucherNo}`, refType: "tax_payment", refId: row.id });
   res.status(201).json(row);
 }
 
@@ -132,6 +137,7 @@ async function fileVat(req: AuthRequest, res: Response) {
         reference: String(b.reference ?? "").trim().slice(0, 80) || null, notes: String(b.notes ?? "").trim().slice(0, 300) || null, createdBy: user }).returning();
       return x;
     });
+    logActivity(req, { what: `Filed the VAT return for ${r.label}: output ${rs(r.summary.output)}, input ${rs(r.summary.input)}, paid ${rs(row.amount)} on ${bsDay(row.paymentDate)}, ${row.voucherNo}`, refType: "tax_payment", refId: row.id });
     res.status(201).json({ ...row, summary: r.summary });
   } catch (e: any) {
     // QA part 2: drizzle wraps the driver error (cause.code), so a double click gave a 500
@@ -155,6 +161,7 @@ router.post("/tax-payments/:id/void", authenticate, async (req: AuthRequest, res
   }
   const [row] = await db.update(taxPaymentsTable).set({ status: "void", voidReason: reason, voidedBy: req.user?.username ?? "user", voidedAt: new Date() })
     .where(and(eq(taxPaymentsTable.id, t.id), eq(taxPaymentsTable.status, "active"))).returning();
+  if (row) logActivity(req, { page: "taxes", action: "change", what: `Voided the ${KIND_WORDS[t.kind] ?? "tax payment"} ${t.voucherNo} of ${rs(t.amount)} for ${bsMonthRange(t.bsYear, t.bsMonth).label}: ${reason}`, refType: "tax_payment", refId: t.id });
   res.json(row);
 });
 
