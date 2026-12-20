@@ -62,6 +62,9 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
   collect_after_checkout: { label: "Change who collects after check-out", description: "Change who collects (the hotel or the OTA) on a checked-out booking, with a reason, while no settlement is recorded." },
   setup_remove: { label: "Remove a rate or mapping for good", description: "Remove a mistaken rate or channel room mapping for good, with a reason (Delete only deactivates it; the history keeps the old row)." },
   room_out_of_order: { label: "Out of order", description: "Put a room out of order (with a reason) or back in use." },
+  profit_daily: { label: "Daily profit report", description: "Read the profit of each day (paid orders, before VAT and card charges, less credit notes)." },
+  profit_recalc: { label: "Recalculate costs", description: "Give orders that have no complete cost a cost at today's ingredient prices (marked as estimates)." },
+  cost_set: { label: "Set the cost per unit", description: "Type an ingredient's cost per unit when adding or editing it (a purchase bill sets it otherwise)." },
   menu_retire: { label: "Retire and bring back", description: "Take a sold item off the menu with a replacement item and a reason, and bring a retired item back." },
   ingredients_move: { label: "Move to the other department", description: "Move an ingredient between kitchen and drinks (only before LHC's first posted day). Needs this on both departments." },
 };
@@ -76,7 +79,7 @@ export const AREAS: AreaDef[] = [
   { key: "owner", label: "Owner page", group: "Today", levels: ["view"], view: [AC, S, HB], edit: [], hint: "The backup, the removals of the day and the hotel calendar sync stay the admin's (the sync also the supervisor's).", acts: { owner_money: [AC], owner_school: [AC, HB] }, since: { owner_money: "2026-12-20", owner_school: "2026-12-20" } },
   { key: "dashboard", label: "Dashboard", group: "Today", levels: ["view"], view: CAFE, edit: [] },
   { key: "pos", label: "POS and Active Orders", group: "Today", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB], acts: { pos_remove_item: [S, HB], pos_last_item: [], pos_cancel_kot: [] }, since: { pos_remove_item: "2026-12-20", pos_last_item: "2026-12-20", pos_cancel_kot: "2026-12-20" } },
-  { key: "order_log", label: "Order Log", group: "Today", levels: ["view"], view: CAFE, edit: [], acts: { see_costs: [AC] }, since: { see_costs: "2026-12-20" } },
+  { key: "order_log", label: "Order Log", group: "Today", levels: ["view"], view: CAFE, edit: [], acts: { see_costs: [AC], profit_daily: [], profit_recalc: [] }, since: { see_costs: "2026-12-20", profit_daily: "2026-12-20", profit_recalc: "2026-12-20" } },
   { key: "cash_drawer", label: "Cash Drawer", group: "Today", levels: ["view", "edit"], view: [AC, S, HB], edit: [AC, S, HB] },
   { key: "hotel_rooms", label: "Hotel: rooms and stay history (read)", group: "Hotel", levels: ["view"], view: [AC, S, ST, HC, HB, R], edit: [], acts: { see_costs: [AC] }, since: { see_costs: "2026-12-20" } },
   { key: "hotel_desk", label: "Hotel: bookings, check-in and check-out", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [S, R], hint: "Change includes renaming the guest and changing the channel before a bill is issued; after a bill only the admin renames.", acts: { override: [S], extra_bed: [], rate_override: [], collect_after_checkout: [] }, since: { override: "2026-12-20", extra_bed: "2026-12-20", rate_override: "2026-12-20", collect_after_checkout: "2026-12-20" } },
@@ -88,14 +91,14 @@ export const AREAS: AreaDef[] = [
   { key: "hotel_setup", label: "Hotel: settings, rates, channels, charges, blocks", group: "Hotel", levels: ["edit"], view: [], edit: [], hint: "Sulimha's VAT switch stays the admin's.", same: ["delete"], acts: { charge_vat_mark: [], sheet_import: [], setup_remove: [], room_out_of_order: [] }, since: { charge_vat_mark: "2026-12-20", sheet_import: "2026-12-20", setup_remove: "2026-12-20", room_out_of_order: "2026-12-20" } },
   { key: "usd_rate", label: "Hotel: USD rate", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC] },
   { key: "sulimha_registers", label: "Hotel: Sulimha registers", group: "Hotel", levels: ["view"], view: [AC], edit: [] },
-  { key: "menu", label: "Menu (items, recipes, categories)", group: "Stock & menu", levels: ["view", "edit"], view: [S], edit: [S], same: ["delete"], acts: { menu_retire: [] }, since: { menu_retire: "2026-12-20" } },
+  { key: "menu", label: "Menu (items, recipes, categories)", group: "Stock & menu", levels: ["view", "edit"], view: [S], edit: [S], same: ["delete"], acts: { menu_retire: [], see_costs: [] }, since: { menu_retire: "2026-12-20", see_costs: "2026-12-20" } },
   // Build 10 (phase 1 of finer access): kitchen and drinks stock are separate areas, so any role can be given either side.
   // The defaults are the old ones: every café role views, counts and requests both; the supervisor adds and edits both, the
   // head chef the kitchen's and the head barista the drinks' (the old fixed department rule, now in the grid).
   { key: "stock_kitchen", label: "Kitchen stock: view, stock counts, stock requests", group: "Stock & menu", levels: ["view", "edit"], view: CAFE, edit: CAFE, hint: "Everyday work here is counts and stock requests. Adding and editing kitchen ingredients is its own line below.", acts: { approve: [], stock_direct_adjust: [], purchase_approve: [AC, S], see_costs: [AC] }, since: { approve: "2026-12-20", stock_direct_adjust: "2026-12-20", purchase_approve: "2026-12-20", see_costs: "2026-12-20" } },
   { key: "stock_drinks", label: "Drinks stock: view, stock counts, stock requests", group: "Stock & menu", levels: ["view", "edit"], view: CAFE, edit: CAFE, hint: "Everyday work here is counts and stock requests. Adding and editing drinks ingredients is its own line below.", acts: { approve: [], stock_direct_adjust: [], purchase_approve: [AC, S], see_costs: [AC] }, since: { approve: "2026-12-20", stock_direct_adjust: "2026-12-20", purchase_approve: "2026-12-20", see_costs: "2026-12-20" } },
-  { key: "ingredients_kitchen", label: "Kitchen ingredients, waste and equipment: add and edit", group: "Stock & menu", levels: ["edit"], view: [], edit: [S, HC], hint: "Give it with Kitchen stock, so the list shows.", acts: { delete: [], ingredients_move: [] }, since: { delete: "2026-12-20", ingredients_move: "2026-12-20" } },
-  { key: "ingredients_drinks", label: "Drinks ingredients, waste and equipment: add and edit", group: "Stock & menu", levels: ["edit"], view: [], edit: [S, HB], hint: "Give it with Drinks stock, so the list shows.", acts: { delete: [], ingredients_move: [] }, since: { delete: "2026-12-20", ingredients_move: "2026-12-20" } },
+  { key: "ingredients_kitchen", label: "Kitchen ingredients, waste and equipment: add and edit", group: "Stock & menu", levels: ["edit"], view: [], edit: [S, HC], hint: "Give it with Kitchen stock, so the list shows.", acts: { delete: [], ingredients_move: [], cost_set: [] }, since: { delete: "2026-12-20", ingredients_move: "2026-12-20", cost_set: "2026-12-20" } },
+  { key: "ingredients_drinks", label: "Drinks ingredients, waste and equipment: add and edit", group: "Stock & menu", levels: ["edit"], view: [], edit: [S, HB], hint: "Give it with Drinks stock, so the list shows.", acts: { delete: [], ingredients_move: [], cost_set: [] }, since: { delete: "2026-12-20", ingredients_move: "2026-12-20", cost_set: "2026-12-20" } },
   { key: "tables", label: "Tables", group: "Stock & menu", levels: ["view", "edit"], view: [S], edit: [S], same: ["delete"] },
   { key: "suppliers", label: "Suppliers and ingredient links", group: "Stock & menu", levels: ["view", "edit"], view: [AC, S, HC, HB], edit: [AC], same: ["delete"] },
   { key: "purchases", label: "Purchase bills, supplier payments, debit notes", group: "Stock & menu", levels: ["view", "edit"], view: [AC], edit: [AC] },
@@ -241,7 +244,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "PATCH /menu-items/:id": "fixed",
   "POST /menu-items": a("menu"), "DELETE /menu-items/:id": d("menu"), "POST /menu-items/:id/recipes": a("menu"), "PATCH /menu-items/:id/recipes/:ingredientId": c("menu"), "DELETE /menu-items/:id/recipes/:ingredientId": d("menu"),
   "POST /menu-categories": a("menu"), "PATCH /menu-categories/:id": c("menu"), "DELETE /menu-categories/:id": d("menu"),
-  "GET /menu-items/:id/costing": "fixed", "POST /menu-items/:id/retire": act("menu_retire")("menu"), "POST /menu-items/:id/restore": act("menu_retire")("menu"),
+  "GET /menu-items/:id/costing": act("see_costs")("menu"), "POST /menu-items/:id/retire": act("menu_retire")("menu"), "POST /menu-items/:id/restore": act("menu_retire")("menu"),
   "GET /inventory": v(...STOCK_VIEW, "owner", "suppliers", "purchases"), "GET /inventory/components": v(...STOCK_VIEW), "GET /inventory/export-data": v(...STOCK_VIEW), "GET /inventory/logs": v(...STOCK_VIEW), "GET /inventory/requests": v(...STOCK_VIEW, "dashboard"),
   // migration 042: the Stock Log by date, the summary, counts (anyone with Inventory edit counts; the admin decides and sets tolerances)
   "GET /inventory/stock-log": v(...STOCK_VIEW), "GET /inventory/stock-log/export": v(...STOCK_VIEW), "GET /inventory/summary": v(...STOCK_VIEW), "GET /inventory/counts": v(...STOCK_VIEW, "dashboard"),
@@ -301,7 +304,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /costing/break-even": act("see_costs")("expenses"), "GET /costing/config": act("see_costs")("expenses"), "GET /costing/menu-summary": act("see_costs")("expenses"), "GET /costing/month-summary": act("see_costs")("expenses"), "GET /costing/pnl": act("see_costs")("expenses"), "GET /costing/pnl-year": act("see_costs")("expenses"),
   "GET /costing/rates": act("see_costs")("expenses"), "POST /costing/profiles": act("costing_setup")("expenses"), "PATCH /costing/profiles/:id": act("costing_setup")("expenses"), "DELETE /costing/profiles/:id": act("costing_setup")("expenses"), "POST /costing/resources": act("costing_setup")("expenses"), "PATCH /costing/resources/:id": act("costing_setup")("expenses"),
   "DELETE /costing/resources/:id": act("costing_setup")("expenses"), "POST /costing/seed-defaults": act("costing_setup")("expenses"), "PUT /costing/assign-profile": act("costing_setup")("expenses"), "PUT /costing/settings": act("costing_setup")("expenses"),
-  "GET /profit/daily": "fixed", "POST /profit/recalculate": "fixed", "GET /profit/net-daily": act("see_costs")("expenses"),
+  "GET /profit/daily": act("profit_daily")("order_log"), "POST /profit/recalculate": act("profit_recalc")("order_log"), "GET /profit/net-daily": act("see_costs")("expenses"),
   "GET /payroll/advances": v("payroll"), "GET /payroll/employees": v("payroll"), "GET /payroll/employees/:id": v("payroll"), "GET /payroll/payments": v("payroll"), "GET /payroll/register": v("payroll"),
   "GET /payroll/reports/salary-tds": v("payroll"), "GET /payroll/reports/ssf": v("payroll"), "GET /payroll/rules": v("payroll"), "GET /payroll/runs": v("payroll"), "PATCH /payroll/payslips/:id": c("payroll"),
   "PATCH /payroll/rules/:code": c("payroll"), "POST /payroll/advances": a("payroll"), "POST /payroll/payments": a("payroll"), "POST /payroll/rules/:code/confirm": c("payroll"), "POST /payroll/runs": a("payroll"),
@@ -603,6 +606,8 @@ export const HANDLER_ACTIONS: string[] = [
   // Hotel: who collects after check-out (PATCH /hotel/reservations/:id), removing a rate or mapping for good (DELETE ...?remove=1),
   // a room out of order or back in use (POST /hotel/rooms/:tableId/status)
   "hotel_desk.collect_after_checkout", "hotel_setup.setup_remove", "hotel_setup.room_out_of_order",
+  // the cost per unit typed on an ingredient (POST and PATCH /inventory), per department
+  "ingredients_kitchen.cost_set", "ingredients_drinks.cost_set",
 ];
 // Build 11: may this request see cost figures? (authenticate keeps the role's access on the request)
 export const STOCK_AREAS = ["stock_kitchen", "stock_drinks"];

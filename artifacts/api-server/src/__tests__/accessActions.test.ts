@@ -200,7 +200,7 @@ describe("the bundle API", () => {
     expect(await q(`SELECT area, action FROM access_bundle_actions WHERE bundle_id = ${id} ORDER BY area, action`)).toEqual([{ area: "menu", action: "change" }, { area: "menu", action: "delete" }]);
     const acc = await api("admin", "GET", "/auth/access");
     expect(acc.body.bundles.find((b: any) => b.id === id).actions).toEqual({ menu: ["change", "delete"] });
-    expect(acc.body.areas.find((a: any) => a.key === "menu").actions).toEqual(["view", "add", "change", "delete", "menu_retire"]);
+    expect(acc.body.areas.find((a: any) => a.key === "menu").actions).toEqual(["view", "add", "change", "delete", "see_costs", "menu_retire"]);
     expect(acc.body.locked.length).toBeGreaterThan(5);
     expect((await api("admin", "POST", "/auth/bundles", { name: "x", grants: { menu: ["approve"] } })).status).toBe(400);
     // the old body: Edit with what it included before Build 11

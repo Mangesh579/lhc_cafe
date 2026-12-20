@@ -4,7 +4,7 @@ import { eq, desc, and, gte, lte, inArray, sql } from "drizzle-orm";
 import * as os from "os";
 import * as fs from "fs";
 import { authenticate, requireAdmin, deptAllowed, scopeOf, type AuthRequest } from "../middlewares/auth";
-import { deptSql, deptOf, can, seesCosts, STOCK_AREAS } from "../lib/access";
+import { deptSql, deptOf, can, seesCosts, mayReq, STOCK_AREAS } from "../lib/access";
 import { hideCosts } from "../middlewares/hideCosts";
 import expensesRouter from "./expenses";
 import opcostingRouter from "./opcosting";
@@ -46,7 +46,7 @@ router.post("/inventory", authenticate, async (req: AuthRequest, res: Response):
   const [item] = await db.insert(inventoryItemsTable).values({
     name: withDeptPrefix(name, department), currentStock: String(currentStock ?? 0), unit, department,
     category: await normalizeCategory(department, category),
-    costPerUnit: req.user?.role === "admin" && costPerUnit != null && costPerUnit !== "" ? String(costPerUnit) : null,
+    costPerUnit: mayReq(req, `ingredients_${deptOf(department)}`, "cost_set") && costPerUnit != null && costPerUnit !== "" ? String(costPerUnit) : null,
     minStockLevel: minStockLevel != null ? String(minStockLevel) : null,
     caloriesPerUnit: caloriesPerUnit != null ? String(caloriesPerUnit) : null,
   }).returning();
@@ -98,7 +98,7 @@ router.patch("/inventory/:id", authenticate, async (req: AuthRequest, res: Respo
   }
   if (unit !== undefined) updateData.unit = unit;
   if (category !== undefined && dept === existing.department) updateData.category = await normalizeCategory(existing.department, category);
-  if (costPerUnit !== undefined && req.user?.role === "admin") updateData.costPerUnit = costPerUnit === null || costPerUnit === "" ? null : String(costPerUnit);
+  if (costPerUnit !== undefined && mayReq(req, `ingredients_${deptOf(existing.department)}`, "cost_set")) updateData.costPerUnit = costPerUnit === null || costPerUnit === "" ? null : String(costPerUnit);
   if (minStockLevel !== undefined) updateData.minStockLevel = minStockLevel != null ? String(minStockLevel) : null;
   if (caloriesPerUnit !== undefined) updateData.caloriesPerUnit = caloriesPerUnit != null ? String(caloriesPerUnit) : null;
   const [item] = await db.update(inventoryItemsTable).set(updateData).where(eq(inventoryItemsTable.id, id)).returning();

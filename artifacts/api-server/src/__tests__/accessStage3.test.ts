@@ -369,6 +369,38 @@ describe("Hotel: the rules left from round 2", () => {
   });
 });
 
+describe("Costs and profit, the customer list for Sulimha", () => {
+  it("daily profit, recalculating costs, a menu item's costing and the cost per unit: the admin's by default, each grantable", async () => {
+    const k = await ingredient("K Saffron rice", "kitchen");
+    const [m] = await q(`SELECT id FROM menu_items LIMIT 1`);
+    const cpu = async () => (await q(`SELECT cost_per_unit FROM inventory_items WHERE id = ${k}`))[0].cost_per_unit;
+    expect((await api("supervisor", "GET", "/profit/daily?from=2027-01-11T00:00:00Z&to=2027-01-12T00:00:00Z")).status).toBe(403);
+    expect((await api("supervisor", "POST", "/profit/recalculate")).status).toBe(403);
+    expect((await api("accountant", "GET", "/profit/daily?from=2027-01-11T00:00:00Z&to=2027-01-12T00:00:00Z")).status).toBe(403); // See costs alone does not open it
+    expect((await api("admin", "GET", "/profit/daily?from=2027-01-11T00:00:00Z&to=2027-01-12T00:00:00Z")).status).toBe(200);
+    if (m) expect((await api("supervisor", "GET", `/menu-items/${m.id}/costing`)).status).toBe(403);
+    expect((await api("supervisor", "PATCH", `/inventory/${k}`, { unit: "kg", costPerUnit: 7 })).status).toBe(200);
+    expect(await cpu()).toBeNull(); // ignored without the action, as before
+    await give("supervisor", [await std("supervisor"), await bundle("Costs tools", { order_log: ["view", "profit_daily", "profit_recalc"], menu: ["view", "see_costs"], ingredients_kitchen: ["change", "cost_set"] })]);
+    expect((await api("supervisor", "GET", "/profit/daily?from=2027-01-11T00:00:00Z&to=2027-01-12T00:00:00Z")).status).toBe(200);
+    expect((await api("supervisor", "POST", "/profit/recalculate")).status).not.toBe(403);
+    if (m) expect((await api("supervisor", "GET", `/menu-items/${m.id}/costing`)).status).not.toBe(403);
+    await api("supervisor", "PATCH", `/inventory/${k}`, { unit: "kg", costPerUnit: 7 });
+    expect(Number(await cpu())).toBe(7);
+    await give("supervisor", [await std("supervisor")]);
+  });
+
+  it("the full customer list (scope=all) follows Hotel settings Change (the admin's by default)", async () => {
+    await q(`INSERT INTO loyalty_customers (name, kind) VALUES ('S3 Guest only', 'hotel_guest')`);
+    const all = async (who: string) => ((await api(who, "GET", "/loyalty/customers?scope=all")).body as any[]).some(c => c.name === "S3 Guest only");
+    expect(await all("admin")).toBe(true);
+    expect(await all("supervisor")).toBe(false);
+    await give("supervisor", [await std("supervisor"), await bundle("Hotel settings", { hotel_setup: ["change"] })]);
+    expect(await all("supervisor")).toBe(true);
+    await give("supervisor", [await std("supervisor")]);
+  });
+});
+
 describe("Events and Loyalty", () => {
   it("points by hand, reward levels, events rewards and rules: the admin's by default, each grantable; voiding a claim stays locked", async () => {
     const pts = (who: string) => api(who, "POST", "/loyalty/customers/999999/points", { points: 1, reason: "x" });

@@ -4,14 +4,15 @@ import { eq, ilike, and, desc, ne, asc } from "drizzle-orm";
 import { audit } from "../lib/audit";
 import { billedCounts, isBilled, sulimhaId } from "../lib/stayEvents";
 import { authenticate, AuthRequest } from "../middlewares/auth";
+import { mayReq } from "../lib/access";
 
 const router = Router();
 
 // 3f: members only, never an archived customer or Sulimha Durbar (hotel guests have their own list on the Stays page).
-// ?scope=all (admin) lists everyone, for the Stays settings picker that chooses Sulimha Durbar.
+// ?scope=all lists everyone, for the Stays settings picker that chooses Sulimha Durbar (Build 11: Hotel settings Change; before: the admin).
 router.get("/loyalty/customers", authenticate, async (req: AuthRequest, res): Promise<void> => {
   const { phone } = req.query;
-  if (req.query.scope === "all" && (req.user?.role as string | undefined) === "admin") {
+  if (req.query.scope === "all" && mayReq(req, "hotel_setup", "change")) {
     res.json(await db.select().from(loyaltyCustomersTable).orderBy(loyaltyCustomersTable.name));
     return;
   }

@@ -19,6 +19,7 @@ import autoTable from "jspdf-autotable";
 import { useAuth } from "@/contexts/auth";
 import { useToast } from "@/hooks/use-toast";
 import { printCafeReprint } from "@/lib/cafeReprint";
+import { useAccess } from "@/lib/access";
 
 // A moment as its Nepal day in BS, and with the Nepal time (the shared helper: Nepal day first, then BS)
 function toNepaliDate(dateStr: string): string { return bsDay(dateStr); }
@@ -232,6 +233,7 @@ export default function OrderLog() {
   const [allCustomers, setAllCustomers] = useState<any[]>([]);
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
+  const acc = useAccess(); // Build 11: Recalculate costs (Order Log), the admin's by default
   // owner, 2026-12-13: "Cancel bill" on a paid bill: the admin any day, a supervisor today's bills only; never on a posted or
   // locked day (the server answers dayClosed and billToday, and refuses anyway)
   const canCancel = (o: any) => o.paymentStatus === "paid" && o.orderStatus !== "cancelled" && !o.dayClosed && (isAdmin || ((user?.role as string | undefined) === "supervisor" && o.billToday));
@@ -556,7 +558,7 @@ export default function OrderLog() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <h1 className="text-2xl md:text-3xl font-serif font-bold">Order Log</h1>
         <div className="flex items-center gap-3 flex-wrap">
-          {isAdmin && <Button variant="outline" size="sm" onClick={recalcCosts} disabled={recalcBusy}>{recalcBusy ? "Working…" : "Recalculate costs"}</Button>}
+          {acc.can("order_log", "profit_recalc") && <Button variant="outline" size="sm" onClick={recalcCosts} disabled={recalcBusy}>{recalcBusy ? "Working…" : "Recalculate costs"}</Button>}
           <Button variant="outline" size="sm" onClick={() => setExportDialogOpen(true)} className="gap-2"><Download className="w-4 h-4" /> Export CSV</Button>
           {isAdmin && (
             <Button variant="outline" size="sm" onClick={() => { setShowPrintLogTab(v => !v); if (!showPrintLogTab) loadPrintLogs(); }}>

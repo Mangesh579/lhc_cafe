@@ -827,7 +827,7 @@ router.patch("/orders/:id/cancel", authenticate, requireAdminOrSupervisor, async
 });
 
 // ── Profit for a day (admin): paid orders only, excludes VAT and card charge ──
-router.get("/profit/daily", authenticate, requireAdmin, async (req, res): Promise<void> => {
+router.get("/profit/daily", authenticate, async (req, res): Promise<void> => {
   const from = new Date(String(req.query.from ?? ""));
   const to = new Date(String(req.query.to ?? ""));
   if (isNaN(from.getTime()) || isNaN(to.getTime()) || from >= to) { res.status(400).json({ error: "Valid from and to times are required." }); return; }
@@ -867,7 +867,7 @@ router.get("/profit/daily", authenticate, requireAdmin, async (req, res): Promis
 });
 
 // ── Give older orders a cost using TODAY's ingredient prices (marked as estimates) ──
-router.post("/profit/recalculate", authenticate, requireAdmin, async (_req, res): Promise<void> => {
+router.post("/profit/recalculate", authenticate, async (_req, res): Promise<void> => {
   const pending = await db.select({ id: orderItemsTable.id, menuItemId: orderItemsTable.menuItemId }).from(orderItemsTable).where(eq(orderItemsTable.costComplete, false));
   const cache = new Map<number, { unitCost: string | null; costComplete: boolean }>();
   let updated = 0, stillIncomplete = 0;

@@ -2,7 +2,7 @@ import { Router } from "express";
 import { db, menuCategoriesTable, menuItemsTable, recipesTable, inventoryItemsTable, menuChangelogsTable } from "@workspace/db";
 import { eq, and, desc, sql, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { authenticate, requireAdmin, type AuthRequest } from "../middlewares/auth";
+import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { can } from "../lib/access";
 import { menuItemCosting } from "../lib/costing";
 import { menuItemOperating } from "../lib/opcosting";
@@ -293,7 +293,7 @@ router.get("/menu-gaps/no-ingredients", authenticate, async (_req, res): Promise
   res.json(items.filter(i => !withRecipe.has(i.id)).map(i => ({ ...i, price: parseFloat(String(i.price)) })));
 });
 
-router.get("/menu-items/:id/costing", authenticate, requireAdmin, async (req, res): Promise<void> => {
+router.get("/menu-items/:id/costing", authenticate, async (req, res): Promise<void> => {
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const [item] = await db.select().from(menuItemsTable).where(eq(menuItemsTable.id, id));
   if (!item) { res.status(404).json({ error: "Menu item not found" }); return; }

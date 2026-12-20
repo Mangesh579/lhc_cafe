@@ -75,6 +75,7 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
   const [calories, setCalories] = useState(item?.caloriesPerUnit ? String(item.caloriesPerUnit) : "");
   const [category, setCategory] = useState(item?.category ?? "");
   const [dept, setDept] = useState<Dept>(item?.department ?? department); // the admin may move an ingredient filed under the wrong department
+  const mayCost = acc.can(dept === "kitchen" ? "ingredients_kitchen" : "ingredients_drinks", "cost_set"); // Build 11 (the admin's by default)
   const [costPerUnit, setCostPerUnit] = useState(item?.costPerUnit != null ? String(parseFloat(String(item.costPerUnit))) : "");
   const [buyPrice, setBuyPrice] = useState("");
   const [buyQty, setBuyQty] = useState("");
@@ -98,14 +99,14 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
     if (!name || !unit) { toast({ title: "Name and unit are required", variant: "destructive" }); return; }
     // app scan 2026-12-06: Milk was saved at Rs. 120 per ml (a litre price), and costs and NC bills came out 1,000 times too high
     const cpu = parseFloat(costPerUnit);
-    if (user?.role === "admin" && smallUnit(unit) && cpu > COST_CHECK && !confirm(`Rs. ${cpu} per ${unit} is Rs. ${(cpu * 1000).toLocaleString("en-IN")} per ${smallUnit(unit) === "ml" ? "litre" : "kg"}. Save it?`)) return;
+    if (mayCost && smallUnit(unit) && cpu > COST_CHECK && !confirm(`Rs. ${cpu} per ${unit} is Rs. ${(cpu * 1000).toLocaleString("en-IN")} per ${smallUnit(unit) === "ml" ? "litre" : "kg"}. Save it?`)) return;
     setLoading(true);
     const data: any = {
       name, unit, currentStock: parseFloat(currentStock) || 0,
       minStockLevel: minStock ? parseFloat(minStock) : undefined,
       caloriesPerUnit: calories ? parseFloat(calories) : undefined,
       category: category.trim(),
-      costPerUnit: user?.role === "admin" ? (costPerUnit.trim() === "" ? null : parseFloat(costPerUnit)) : undefined,
+      costPerUnit: mayCost ? (costPerUnit.trim() === "" ? null : parseFloat(costPerUnit)) : undefined,
       department: item ? dept : department,
     };
     if (item && dept !== item.department && !confirm(`Move ${name} to ${dept === "kitchen" ? "Kitchen" : "Drink / Coffee"}? Its stock and history move with it; it will be saved as "${dept === "kitchen" ? "K" : "D"} ${name.replace(/^[KD]\s+/, "")}".`)) { setLoading(false); return; }
@@ -177,7 +178,7 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
               <option value="kitchen">Kitchen</option><option value="drink">Drink / Coffee</option></select>
             <p className="text-xs text-muted-foreground">Only to correct an ingredient filed under the wrong department.</p>
           </div>}
-          <div className="col-span-2 space-y-1 border-t pt-3" style={{ display: user?.role === "admin" ? "block" : "none" }}>
+          <div className="col-span-2 space-y-1 border-t pt-3" style={{ display: mayCost ? "block" : "none" }}>
             <Label>Cost per {unit} (Rs.) <span className="text-xs font-normal text-muted-foreground">— admin only, used for profit</span></Label>
             <Input type="number" step="any" value={costPerUnit} onChange={e => setCostPerUnit(e.target.value)} placeholder="e.g. 1 for Rs. 1 per gram" />
             {smallUnit(unit) && parseFloat(costPerUnit) > 0 && (
