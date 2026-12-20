@@ -93,6 +93,20 @@ describe("Hotel", () => {
     expect(l[2]).toBe("ap_admin · hotel_setup · add · Added hotel charge Airport pickup: Rs 1,500 + VAT");
     expect(l).toHaveLength(3);
   });
+  it("setup: a room type, a season, its rate, the check-in time", async () => {
+    const t = ok(await api("admin", "POST", "/hotel/room-types", { name: "Garden Room", pax: 2 }));
+    const s = ok(await api("admin", "POST", "/hotel/seasons", { name: "Winter", from: "2027-01-14", to: "2027-01-17" }));
+    ok(await api("admin", "POST", "/hotel/rates", { roomTypeId: t.id, seasonId: s.id, rate: 6500 }));
+    ok(await api("admin", "POST", "/hotel/rates", { roomTypeId: t.id, seasonId: s.id, rate: 7000 }));
+    ok(await api("admin", "PATCH", "/hotel/settings", { checkInTime: "14:00" }));
+    expect(await since()).toEqual([
+      "ap_admin · hotel_setup · add · Added room type Garden Room for 2 guests",
+      "ap_admin · hotel_setup · add · Added season Winter: 30 Poush 2083 to 3 Magh 2083",
+      "ap_admin · hotel_setup · add · Set the rate for Garden Room, Winter season, NPR: Rs 6,500 a night, includes VAT",
+      "ap_admin · hotel_setup · change · Changed the rate for Garden Room, Winter season, NPR: rate Rs 6,500 to Rs 7,000",
+      "ap_admin · hotel_setup · change · Changed the hotel settings: check-in time 13:00 to 14:00",
+    ]);
+  });
   it("settlements: a cash box count and its void", async () => {
     const c = ok(await api("reception", "POST", "/hotel/cash-counts", { day: "2027-01-12", counted: 500, note: "float left in" }));
     ok(await api("accountant", "POST", `/hotel/cash-counts/${c.id}/void`, { reason: "counted the wrong day" }));

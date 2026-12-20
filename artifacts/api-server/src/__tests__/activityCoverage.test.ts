@@ -14,7 +14,7 @@ const PENDING: RegExp[] = [
   // Hotel, area by area
 
 
-  /^\w+ \/hotel\/(room-types|rooms\/:tableId$|seasons|rates|channels|channel-room-map|settings|fx|ical|reservations\/:id\/(complete|manual-close|platform-alert)$)/, // setup
+
   /^\w+ \/hotel\/books\//, // Sulimha books
   /^\w+ \/hotel\/import/, // import
 ];

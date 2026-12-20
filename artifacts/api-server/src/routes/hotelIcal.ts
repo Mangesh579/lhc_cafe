@@ -16,6 +16,14 @@ import { linkProblem } from "../lib/ical";
 import { syncFeed, exportBody, icalAttention, alertRecipients, releaseHold, holdToBooking, manualCloseList } from "../lib/icalSync";
 import { reservationView, resolveGuest, lockReservation, cancelReservation } from "./hotel";
 import { audit } from "../lib/audit";
+import { logActivity, bsDay } from "../lib/activity";
+import { bookingName, roomName } from "../lib/activityHotel";
+// "room 203 on Booking.com" (never the link: it is a secret)
+async function feedName(ex: any, tableId: number, channelId: number) {
+  const [ch] = await ex.select({ name: hotelChannelsTable.name }).from(hotelChannelsTable).where(eq(hotelChannelsTable.id, channelId));
+  return `${await roomName(tableId, ex)} on ${ch?.name ?? "a platform"}`;
+}
+const HOLD_WORD: Record<string, string> = { hold: "held for reception", log: "logged only" };
 
 const router = Router();
 const userOf = (req: AuthRequest) => req.user?.username ?? "user";
@@ -73,6 +81,7 @@ router.patch("/hotel/ical/settings", authenticate, async (req: AuthRequest, res:
     const value = list.join(", ").slice(0, 500) || null;
     await txAs(tx => tx.insert(hotelSettingsTable).values({ id: 1, icalAlertEmails: value } as any).onConflictDoUpdate({ target: hotelSettingsTable.id, set: { icalAlertEmails: value } }));
     await log(req, "hotel_ical_alert_emails", "hotel_settings", 1, { alertEmails: value });
+    logActivity(req, { what: list.length ? `Set the calendar sync alert emails (${list.length} address${list.length === 1 ? "" : "es"})` : "Cleared the calendar sync alert emails" });
     return { alertEmails: value ?? "" };
   });
 });
@@ -91,6 +100,7 @@ router.post("/hotel/ical/exports", authenticate, async (req: AuthRequest, res: R
     if (live) throw new HotelError(409, "This room already has a link for this platform. Rotate it to get a new one.");
     const out = await newExport(req, tableId, channelId);
     await log(req, "hotel_ical_export_created", "hotel_ical_exports", out.id, { tableId, channelId });
+    logActivity(req, { what: `Made the calendar export link for ${await feedName(db, tableId, channelId)}`, refType: "room", refId: tableId });
     res.status(201);
     return out;
   });
@@ -105,6 +115,7 @@ router.post("/hotel/ical/exports/:id/rotate", authenticate, async (req: AuthRequ
       return newExport(req, old.tableId, old.channelId, tx);
     });
     await log(req, "hotel_ical_export_rotated", "hotel_ical_exports", out.id, { replaces: id });
+    logActivity(req, { what: `Rotated the calendar export link for ${await feedName(db, out.tableId, out.channelId)} (the old link stops working)`, refType: "room", refId: out.tableId });
     res.status(201);
     return out;
   });
@@ -115,6 +126,7 @@ router.post("/hotel/ical/exports/:id/revoke", authenticate, async (req: AuthRequ
     const [row] = await db.update(hotelIcalExportsTable).set({ revokedAt: new Date(), revokedBy: userOf(req) }).where(and(eq(hotelIcalExportsTable.id, id), isNull(hotelIcalExportsTable.revokedAt))).returning();
     if (!row) throw new HotelError(404, "That link is not active.");
     await log(req, "hotel_ical_export_revoked", "hotel_ical_exports", id, {});
+    logActivity(req, { what: `Revoked the calendar export link for ${await feedName(db, row.tableId, row.channelId)}`, refType: "room", refId: row.tableId });
     return { success: true };
   });
 });
@@ -146,6 +158,7 @@ router.post("/hotel/ical/feeds", authenticate, async (req: AuthRequest, res: Res
     if (dup) throw new HotelError(409, "This room already has an import link for this platform. Change that one.");
     const [f] = await db.insert(hotelIcalFeedsTable).values({ tableId, channelId, url, urlHost: new URL(url).hostname, unrecognised, createdBy: userOf(req) }).returning();
     await log(req, "hotel_ical_feed_added", "hotel_ical_feeds", f.id, { tableId, channelId, host: f.urlHost, unrecognised });
+    logActivity(req, { what: `Added the calendar import link for ${await feedName(db, tableId, channelId)} from ${f.urlHost}, unknown events ${HOLD_WORD[unrecognised]}`, refType: "room", refId: tableId });
     await syncFeed(f.id);
     res.status(201);
     return feedView((await db.select().from(hotelIcalFeedsTable).where(eq(hotelIcalFeedsTable.id, f.id)))[0]);
@@ -161,8 +174,12 @@ router.patch("/hotel/ical/feeds/:id", authenticate, async (req: AuthRequest, res
     }
     if (b.unrecognised !== undefined) set.unrecognised = b.unrecognised === "log" ? "log" : "hold";
     if (b.active !== undefined) set.active = b.active !== false;
+    const [was] = await db.select().from(hotelIcalFeedsTable).where(eq(hotelIcalFeedsTable.id, id));
     const [f] = await db.update(hotelIcalFeedsTable).set(set).where(eq(hotelIcalFeedsTable.id, id)).returning();
     if (!f) throw new HotelError(404, "Feed not found.");
+    const what = [b.url !== undefined ? `a new link from ${f.urlHost}` : null, was && was.unrecognised !== f.unrecognised ? `unknown events ${HOLD_WORD[was.unrecognised]} to ${HOLD_WORD[f.unrecognised]}` : null,
+      was && was.active !== f.active ? (f.active ? "turned on" : "turned off") : null].filter(Boolean).join(", ");
+    logActivity(req, { what: `Changed the calendar import link for ${await feedName(db, f.tableId, f.channelId)}${what ? `: ${what}` : ""}`, refType: "room", refId: f.tableId });
     await log(req, "hotel_ical_feed_changed", "hotel_ical_feeds", id, { fields: Object.keys(b).filter(k => k !== "url").concat(b.url !== undefined ? ["link"] : []), host: f.urlHost });
     if (b.url !== undefined && f.active) await syncFeed(id);
     return feedView((await db.select().from(hotelIcalFeedsTable).where(eq(hotelIcalFeedsTable.id, id)))[0]);
@@ -173,6 +190,8 @@ router.post("/hotel/ical/feeds/:id/fetch", authenticate, async (req: AuthRequest
     const id = idOf(req.params.id);
     const out = await syncFeed(id);
     if (out.error === "Feed not found.") throw new HotelError(404, out.error);
+    const [fd] = await db.select().from(hotelIcalFeedsTable).where(eq(hotelIcalFeedsTable.id, id));
+    if (fd) logActivity(req, { what: `Read the calendar of ${await feedName(db, fd.tableId, fd.channelId)} now${out.error ? ` (it failed: ${out.error})` : ""}`, refType: "room", refId: fd.tableId });
     return { ...out, feed: feedView((await db.select().from(hotelIcalFeedsTable).where(eq(hotelIcalFeedsTable.id, id)))[0]) };
   });
 });
@@ -191,6 +210,7 @@ router.post("/hotel/ical/conflicts/:id/resolve", authenticate, async (req: AuthR
       .where(and(eq(hotelIcalConflictsTable.id, idOf(req.params.id)), isNull(hotelIcalConflictsTable.resolvedAt))).returning();
     if (!c) throw new HotelError(404, "That double booking is already resolved.");
     await log(req, "hotel_ical_conflict_resolved", "hotel_ical_conflicts", c.id, { night: c.night, tableId: c.tableId, note });
+    logActivity(req, { what: `Resolved the double booking of ${await roomName(c.tableId)} on ${bsDay(String(c.night).slice(0, 10))}: ${note}`, refType: "room", refId: c.tableId });
     return c;
   });
 });
@@ -210,6 +230,8 @@ router.post("/hotel/ical/events/:id/ignore", authenticate, async (req: AuthReque
       const e = await activeHold(tx, idOf(req.params.id));
       await releaseHold(tx, e.blockId, d, user);
       await tx.update(hotelIcalEventsTable).set({ status: "ignored", ignoredBy: user, ignoredAt: new Date() }).where(eq(hotelIcalEventsTable.id, e.id));
+      const [fd] = await tx.select().from(hotelIcalFeedsTable).where(eq(hotelIcalFeedsTable.id, e.feedId));
+      logActivity(req, { what: `Marked a platform hold on ${fd ? await feedName(tx, fd.tableId, fd.channelId) : "a room"} as not a booking: ${bsDay(String(e.startDate).slice(0, 10))} to ${bsDay(String(e.endDate).slice(0, 10))}`, refType: "room", refId: fd?.tableId ?? null });
     });
     return { success: true };
   });
@@ -220,7 +242,9 @@ router.post("/hotel/ical/events/:id/booking", authenticate, async (req: AuthRequ
     const d = today(), user = userOf(req);
     const id = await txAs(async (tx) => {
       const e = await activeHold(tx, idOf(req.params.id));
-      return holdToBooking(tx, e, d, user);
+      const rid = await holdToBooking(tx, e, d, user);
+      logActivity(req, { what: `Turned a platform hold into a booking to complete: ${await bookingName(rid, tx)}`, refType: "booking", refId: rid });
+      return rid;
     });
     return reservationView(id);
   });
@@ -247,6 +271,7 @@ router.post("/hotel/reservations/:id/complete", authenticate, async (req: AuthRe
       for (const k of ["adults", "children"]) if (b[k] !== undefined) { const n = Number(b[k]); if (!Number.isInteger(n) || n < (k === "adults" ? 1 : 0) || n > 20) throw new HotelError(400, `Enter the number of ${k}.`); set[k] = n; }
       await tx.update(hotelReservationsTable).set(set).where(eq(hotelReservationsTable.id, id));
       await resEvent(tx, id, "completed", { guest: guest.name, customerId: guest.id, ...(ref !== r.bookingRef ? { bookingRef: ref } : {}) }, user);
+      logActivity(req, { what: `Completed the imported booking ${await bookingName(id, tx)}${ref ? `, reference ${ref}` : ""}`, refType: "booking", refId: id });
     });
     return reservationView(id);
   });
@@ -261,6 +286,7 @@ router.post("/hotel/reservations/:id/manual-close", authenticate, async (req: Au
       if (!["confirmed", "checked_in"].includes(r.status)) throw new HotelError(400, "Only a confirmed or checked-in booking needs closing on the other platforms.");
       const { platforms } = await manualCloseList(tx);
       await resEvent(tx, id, "manual_close_done", { tableId: r.tableId, arrival: r.arrival, departure: r.departure, platforms }, user);
+      logActivity(req, { what: `Closed ${await bookingName(id, tx)} by hand on ${platforms.length ? platforms.join(", ") : "the other platforms"}`, refType: "booking", refId: id });
     });
     return { success: true };
   });
@@ -280,6 +306,7 @@ router.post("/hotel/reservations/:id/platform-alert", authenticate, async (req: 
         await tx.update(hotelReservationsTable).set({ platformAlert: null, platformAlertAt: null, updatedBy: user, updatedAt: new Date() }).where(eq(hotelReservationsTable.id, id));
         await resEvent(tx, id, "platform_alert_kept", { alert: r.platformAlert, reason }, user);
       }
+      logActivity(req, { what: `${action === "cancel" ? "Cancelled" : "Kept"} ${await bookingName(id, tx)} after the platform's alert: ${reason}`, refType: "booking", refId: id });
     });
     return reservationView(id);
   });

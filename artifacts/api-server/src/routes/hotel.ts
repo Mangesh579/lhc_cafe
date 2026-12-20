@@ -17,7 +17,15 @@ import { HotelError, addDays, nightsOf, realDay, paxProblem, statusChange, HK_RO
   hotelRoom, openStayConflict, claimNights, tableRates, channelByCode, releaseNights, setDeparture, invoicedNightsFrom, invoicedNightsError, stillDue, cutoffText, type RoomStatus } from "../lib/hotel";
 import { readGuestId, idProblem, folioOf } from "../lib/hotelFolio";
 import { audit } from "../lib/audit";
-import { logActivity, rs, num as fmtNum, bsDay } from "../lib/activity";
+import { logActivity, rs, num as fmtNum, bsDay, changes, type ChangeRow } from "../lib/activity";
+const yesNo = (v: unknown) => (v == null ? null : v ? "yes" : "no");
+const COLLECT_WORD: Record<string, string> = { ota_collects: "the platform collects", hotel_collects: "the hotel collects" };
+async function rateName(ex: any, roomTypeId: number, seasonId: number | null, currency: string) {
+  const [t] = await ex.select({ name: hotelRoomTypesTable.name }).from(hotelRoomTypesTable).where(eq(hotelRoomTypesTable.id, roomTypeId));
+  const [s] = seasonId == null ? [] : await ex.select({ name: hotelSeasonsTable.name }).from(hotelSeasonsTable).where(eq(hotelSeasonsTable.id, seasonId));
+  return `${t?.name ?? "a room type"}, ${s ? `${s.name} season` : "base rate"}, ${currency}`;
+}
+const money2 = (cur: string, v: unknown) => (cur === "USD" ? `USD ${fmtNum(v)}` : rs(v));
 import { bookingName, roomName } from "../lib/activityHotel";
 const BOOKING_FIELD: Record<string, string> = { guestName: "guest name", channelId: "channel", bookingRef: "booking reference", collectModel: "who collects", adults: "adults", children: "children",
   extraBed: "extra bed", breakfastIncluded: "breakfast", notes: "notes", platformRoomName: "platform room name", commissionPct: "commission", nationality: "nationality", idType: "ID", idNo: "ID" };
@@ -690,6 +698,7 @@ router.post("/hotel/room-types", authenticate, async (req: AuthRequest, res: Res
     if (!name) throw new HotelError(400, "Enter the room type's name.");
     if (!Number.isInteger(pax) || pax < 1 || pax > 20) throw new HotelError(400, "Enter the number of guests (1 to 20).");
     const [t] = await db.insert(hotelRoomTypesTable).values({ name, pax, sortOrder: Number(req.body?.sortOrder) || 99 }).returning();
+    logActivity(req, { what: `Added room type ${name} for ${pax} guest${pax === 1 ? "" : "s"}`, refType: "room_type", refId: t.id });
     res.status(201); return t;
   });
 });
@@ -701,8 +710,11 @@ router.patch("/hotel/room-types/:id", authenticate, async (req: AuthRequest, res
     if (b.active !== undefined) set.active = b.active !== false;
     if (b.sortOrder !== undefined) set.sortOrder = Number(b.sortOrder) || 0;
     if (!Object.keys(set).length) throw new HotelError(400, "Nothing to change.");
+    const [was] = await db.select().from(hotelRoomTypesTable).where(eq(hotelRoomTypesTable.id, idOf(req.params.id)));
     const [t] = await txAs(tx => tx.update(hotelRoomTypesTable).set(set).where(eq(hotelRoomTypesTable.id, idOf(req.params.id))).returning());
     if (!t) throw new HotelError(404, "Room type not found.");
+    const ch = changes([["name", was?.name, t.name], ["guests", was?.pax, t.pax], ["active", yesNo(was?.active), yesNo(t.active)], ["order", was?.sortOrder, t.sortOrder]] as ChangeRow[]);
+    logActivity(req, { what: `Changed room type ${t.name}${ch ? `: ${ch}` : ""}`, refType: "room_type", refId: t.id });
     return t;
   });
 });
@@ -712,7 +724,10 @@ router.patch("/hotel/rooms/:tableId", authenticate, async (req: AuthRequest, res
     await hotelRoom(db, tableId);
     const typeId = req.body?.roomTypeId == null || req.body?.roomTypeId === "" ? null : Number(req.body.roomTypeId);
     if (typeId != null && !(await db.select({ id: hotelRoomTypesTable.id }).from(hotelRoomTypesTable).where(eq(hotelRoomTypesTable.id, typeId)))[0]) throw new HotelError(400, "Choose a room type.");
+    const [wasRoom] = await db.select({ name: hotelRoomTypesTable.name }).from(hotelRoomsTable).leftJoin(hotelRoomTypesTable, eq(hotelRoomTypesTable.id, hotelRoomsTable.roomTypeId)).where(eq(hotelRoomsTable.tableId, tableId));
     await txAs(tx => tx.insert(hotelRoomsTable).values({ tableId, roomTypeId: typeId }).onConflictDoUpdate({ target: hotelRoomsTable.tableId, set: { roomTypeId: typeId } }));
+    const [nowType] = typeId == null ? [] : await db.select({ name: hotelRoomTypesTable.name }).from(hotelRoomTypesTable).where(eq(hotelRoomTypesTable.id, typeId));
+    logActivity(req, { what: `Set the room type of ${await roomName(tableId)}: ${wasRoom?.name ?? "none"} to ${nowType?.name ?? "none"}`, refType: "room", refId: tableId });
     return { tableId, roomTypeId: typeId };
   });
 });
@@ -728,6 +743,7 @@ router.post("/hotel/seasons", authenticate, async (req: AuthRequest, res: Respon
     if (!name || !realDay(from) || !realDay(to) || to < from) throw new HotelError(400, "Enter the season's name, first day and last day.");
     await seasonOverlap(from, to);
     const [s] = await db.insert(hotelSeasonsTable).values({ name, fromDate: from, toDate: to }).returning();
+    logActivity(req, { what: `Added season ${name}: ${bsDay(from)} to ${bsDay(to)}`, refType: "season", refId: s.id });
     res.status(201); return s;
   });
 });
@@ -740,6 +756,8 @@ router.patch("/hotel/seasons/:id", authenticate, async (req: AuthRequest, res: R
     if (!name || !realDay(from) || !realDay(to) || to < from) throw new HotelError(400, "Enter the season's name, first day and last day.");
     await seasonOverlap(from, to, id);
     const [u] = await txAs(tx => tx.update(hotelSeasonsTable).set({ name, fromDate: from, toDate: to }).where(eq(hotelSeasonsTable.id, id)).returning());
+    const ch = changes([["name", s.name, name], ["first day", s.fromDate, from, bsDay], ["last day", s.toDate, to, bsDay]] as ChangeRow[]);
+    logActivity(req, { what: `Changed season ${name}${ch ? `: ${ch}` : ""}`, refType: "season", refId: id });
     return u;
   });
 });
@@ -758,8 +776,15 @@ router.post("/hotel/rates", authenticate, async (req: AuthRequest, res: Response
     const vals = { roomTypeId, seasonId, currency, rate: String(rate), extraBedRate: extra == null ? null : String(extra), includesVat: b.includesVat !== false, updatedBy: userOf(req), updatedAt: new Date(),
       active: true, deactivatedBy: null, deactivatedAt: null }; // saving a deactivated rate again turns it back on
     const [cur] = await db.select().from(hotelRatesTable).where(and(eq(hotelRatesTable.roomTypeId, roomTypeId), seasonId == null ? sql`${hotelRatesTable.seasonId} IS NULL` : eq(hotelRatesTable.seasonId, seasonId), eq(hotelRatesTable.currency, currency)));
-    if (cur) return (await txAs(tx => tx.update(hotelRatesTable).set(vals).where(eq(hotelRatesTable.id, cur.id)).returning()))[0];
-    res.status(201); return (await db.insert(hotelRatesTable).values(vals).returning())[0];
+    const label = await rateName(db, roomTypeId, seasonId, currency), extraText = extra == null ? "" : `, extra bed ${money2(currency, extra)}`;
+    if (cur) {
+      const ch = changes([["rate", cur.rate, rate, (v: unknown) => money2(currency, v)], ["extra bed", cur.extraBedRate, extra, (v: unknown) => money2(currency, v)], ["includes VAT", yesNo(cur.includesVat), yesNo(vals.includesVat)], ["active", yesNo(cur.active), "yes"]] as ChangeRow[]);
+      logActivity(req, { action: "change", what: `Changed the rate for ${label}${ch ? `: ${ch}` : ""}`, refType: "rate", refId: cur.id });
+      return (await txAs(tx => tx.update(hotelRatesTable).set(vals).where(eq(hotelRatesTable.id, cur.id)).returning()))[0];
+    }
+    const [n] = await db.insert(hotelRatesTable).values(vals).returning();
+    logActivity(req, { what: `Set the rate for ${label}: ${money2(currency, rate)} a night${extraText}${vals.includesVat ? ", includes VAT" : ", + VAT"}`, refType: "rate", refId: n.id });
+    res.status(201); return n;
   });
 });
 // Build 4 (migration 056): a rate is deactivated, never deleted (booked nights keep the rate they were booked at). Saving it
@@ -779,6 +804,7 @@ router.post("/hotel/channels", authenticate, async (req: AuthRequest, res: Respo
     if (pct != null && !(pct >= 0 && pct <= 100)) throw new HotelError(400, "The commission is a % from 0 to 100.");
     if ((await db.select({ id: hotelChannelsTable.id }).from(hotelChannelsTable).where(eq(hotelChannelsTable.code, code)))[0]) throw new HotelError(409, "A channel with that name already exists.");
     const [c] = await db.insert(hotelChannelsTable).values({ code, name, kind, collectModel: b.collectModel === "ota_collects" ? "ota_collects" : "hotel_collects", commissionPct: pct == null ? null : String(pct) }).returning();
+    logActivity(req, { what: `Added channel ${name} (${kind === "ota" ? "OTA" : kind}), ${COLLECT_WORD[c.collectModel]}${pct == null ? "" : `, commission ${pct}%`}`, refType: "channel", refId: c.id });
     res.status(201); return c;
   });
 });
@@ -790,8 +816,12 @@ router.patch("/hotel/channels/:id", authenticate, async (req: AuthRequest, res: 
     if (b.commissionPct !== undefined) { const p = b.commissionPct === null || b.commissionPct === "" ? null : Number(b.commissionPct); if (p != null && !(p >= 0 && p <= 100)) throw new HotelError(400, "The commission is a % from 0 to 100."); set.commissionPct = p == null ? null : String(p); }
     if (b.active !== undefined) set.active = b.active !== false;
     if (!Object.keys(set).length) throw new HotelError(400, "Nothing to change.");
+    const [was] = await db.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, idOf(req.params.id)));
     const [c] = await txAs(tx => tx.update(hotelChannelsTable).set(set).where(eq(hotelChannelsTable.id, idOf(req.params.id))).returning());
     if (!c) throw new HotelError(404, "Channel not found.");
+    const pctOf = (v: unknown) => (v == null ? null : `${fmtNum(v)}%`);
+    const ch = changes([["name", was?.name, c.name], ["who collects", COLLECT_WORD[String(was?.collectModel)], COLLECT_WORD[c.collectModel]], ["commission", pctOf(was?.commissionPct), pctOf(c.commissionPct)], ["active", yesNo(was?.active), yesNo(c.active)]] as ChangeRow[]);
+    logActivity(req, { what: `Changed channel ${c.name}${ch ? `: ${ch}` : ""}`, refType: "channel", refId: c.id });
     return c;
   });
 });
@@ -803,6 +833,9 @@ router.post("/hotel/channel-room-map", authenticate, async (req: AuthRequest, re
     if (!(await db.select({ id: hotelRoomTypesTable.id }).from(hotelRoomTypesTable).where(eq(hotelRoomTypesTable.id, roomTypeId)))[0]) throw new HotelError(400, "Choose our room type.");
     const [dup] = await db.select({ id: hotelChannelRoomMapTable.id, active: hotelChannelRoomMapTable.active }).from(hotelChannelRoomMapTable).where(and(eq(hotelChannelRoomMapTable.channelId, channelId), sql`lower(${hotelChannelRoomMapTable.platformRoomName}) = lower(${name})`));
     if (dup?.active) throw new HotelError(409, "That platform room name is already mapped for this channel.");
+    const [chn] = await db.select({ name: hotelChannelsTable.name }).from(hotelChannelsTable).where(eq(hotelChannelsTable.id, channelId));
+    const [rt] = await db.select({ name: hotelRoomTypesTable.name }).from(hotelRoomTypesTable).where(eq(hotelRoomTypesTable.id, roomTypeId));
+    logActivity(req, { what: `Mapped ${chn?.name}'s room "${name}" to ${rt?.name}`, refType: "channel", refId: channelId });
     if (dup) return (await txAs(tx => tx.update(hotelChannelRoomMapTable).set({ roomTypeId, platformRoomName: name, active: true, deactivatedBy: null, deactivatedAt: null }).where(eq(hotelChannelRoomMapTable.id, dup.id)).returning()))[0]; // turned back on
     const [m] = await db.insert(hotelChannelRoomMapTable).values({ channelId, roomTypeId, platformRoomName: name }).returning();
     res.status(201); return m;
@@ -816,6 +849,9 @@ router.delete("/hotel/channel-room-map/:id", authenticate, async (req: AuthReque
 // mistaken row for good: row_history keeps the old row and audit_log the reason.
 async function deactivateOrRemove(req: AuthRequest, table: typeof hotelRatesTable | typeof hotelChannelRoomMapTable, what: string) {
   const id = idOf(req.params.id), user = userOf(req);
+  const [old]: any[] = await db.select().from(table as any).where(eq((table as any).id, id));
+  const label = !old ? `a ${what}` : what === "rate" ? `the rate for ${await rateName(db, old.roomTypeId, old.seasonId, old.currency)}`
+    : `${(await db.select({ name: hotelChannelsTable.name }).from(hotelChannelsTable).where(eq(hotelChannelsTable.id, old.channelId)))[0]?.name ?? "a channel"}'s room "${old.platformRoomName}"`;
   if (req.query.remove === "1") {
     if (!mayReq(req, "hotel_setup", "setup_remove")) throw new HotelError(403, `Your role cannot remove a ${what} for good (Hotel: Remove a rate or mapping for good). Deactivate it instead.`);
     const reason = clean(req.body?.reason, 300);
@@ -823,10 +859,12 @@ async function deactivateOrRemove(req: AuthRequest, table: typeof hotelRatesTabl
     const [gone] = await txAs(tx => tx.delete(table).where(eq(table.id, id)).returning());
     if (!gone) throw new HotelError(404, `That ${what} was not found.`);
     await audit({ username: user, action: `hotel ${what} removed`, ref: `${what.replace(/ /g, "_")}:${id}`, detail: reason, ip: req.ip ?? null });
+    logActivity(req, { what: `Removed ${label} for good: ${reason}` });
     return { success: true, removed: true };
   }
   const [row] = await txAs(tx => tx.update(table).set({ active: false, deactivatedBy: user, deactivatedAt: new Date() }).where(eq(table.id, id)).returning());
   if (!row) throw new HotelError(404, `That ${what} was not found.`);
+  logActivity(req, { action: "change", what: `Turned off ${label}` });
   return { success: true, deactivated: true };
 }
 
@@ -877,7 +915,14 @@ router.patch("/hotel/settings", authenticate, async (req: AuthRequest, res: Resp
     const full = { ...set, updatedBy: userOf(req), updatedAt: new Date() };
     await txAs(tx => tx.insert(hotelSettingsTable).values({ id: 1, ...full } as any).onConflictDoUpdate({ target: hotelSettingsTable.id, set: full }));
     if (vatAudit) await audit({ username: userOf(req), action: "Sulimha VAT switch", detail: vatAudit, ip: req.ip ?? null });
-    return hotelSettingsFull();
+    const now = await hotelSettingsFull();
+    const ch = changes([["check-in time", cur.checkInTime, now.checkInTime], ["check-out time", cur.checkOutTime, now.checkOutTime], ["arrivals due until", cur.arrivalsDueUntil, now.arrivalsDueUntil],
+      ["clean before check-in", yesNo(cur.cleanBeforeCheckIn), yesNo(now.cleanBeforeCheckIn)], ["Sulimha's name", cur.sulimhaName, now.sulimhaName], ["Sulimha's address", cur.sulimhaAddress, now.sulimhaAddress],
+      ["Sulimha's PAN", cur.sulimhaPan, now.sulimhaPan], ["books start", cur.sulimhaBooksStart, now.sulimhaBooksStart, bsDay], ["commission due day", cur.commissionDueDay, now.commissionDueDay],
+      ["commission months", cur.commissionMonthBasis.toUpperCase(), now.commissionMonthBasis.toUpperCase()], ["warning days for room charges", cur.roomChargeWarnDays, now.roomChargeWarnDays],
+      ["Sulimha's VAT", cur.sulimhaVatEnabled ? "on" : "off", now.sulimhaVatEnabled ? "on" : "off"], ["VAT start", cur.sulimhaVatStartDate, now.sulimhaVatStartDate, bsDay]] as ChangeRow[]);
+    logActivity(req, { what: `Changed the hotel settings${ch ? `: ${ch}` : ""}` });
+    return now;
   });
 });
 
@@ -900,6 +945,7 @@ router.post("/hotel/fx", authenticate, async (req: AuthRequest, res: Response): 
     const vals = { currency: "USD", day: b.day, sell: String(sell), buy: buy == null ? null : String(buy), source: "manual", reason, enteredBy: userOf(req) };
     if (cur) await txAs(tx => tx.update(fxRatesTable).set(vals).where(eq(fxRatesTable.id, cur.id)));
     else await db.insert(fxRatesTable).values(vals);
+    logActivity(req, { what: `Entered the USD rate for ${bsDay(b.day)} by hand: selling Rs ${fmtNum(sell)}${buy == null ? "" : `, buying Rs ${fmtNum(buy)}`}${cur ? ` (was Rs ${fmtNum(cur.sell)})` : ""}: ${reason}` });
     return { success: true, inForce: await storedRate(today()) };
   });
 });
@@ -909,6 +955,7 @@ router.post("/hotel/fx/fetch", authenticate, async (req: AuthRequest, res: Respo
   const r = await fetchNrb(from, to);
   // 424: the request depended on NRB, which failed (a 4xx, so it is not counted as a server fault)
   if (r.error) { res.status(424).json({ error: `NRB could not be reached: ${r.error}. Try again later, or enter the rate by hand.` }); return; }
+  logActivity(req, { what: `Fetched NRB's USD rates for ${bsDay(from)} to ${bsDay(to)} (${r.stored} new)` });
   res.json({ stored: r.stored, inForce: await storedRate(d) });
 });
 

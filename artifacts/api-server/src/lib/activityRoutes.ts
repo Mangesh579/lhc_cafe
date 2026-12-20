@@ -23,6 +23,8 @@ export const NO_LOG: Record<string, string> = {
 // (activityCoverage.test.ts checks both)
 export const VIA: Record<string, string> = {
   "POST /hotel/reservations/:id/refund": "outflow",
+  "DELETE /hotel/rates/:id": "deactivateOrRemove",
+  "DELETE /hotel/channel-room-map/:id": "deactivateOrRemove",
   "POST /hotel/reservations/:id/forfeit": "outflow",
   "POST /inventory/counts/:id/approve": "decide",
   "POST /inventory/counts/:id/reject": "decide",
