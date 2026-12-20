@@ -122,3 +122,19 @@ export function watchActivity(req: unknown, res: Response) {
     }
   });
 }
+
+// ── helpers for the routes' sentences ──
+// an ingredient's or equipment's name without the K / D department prefix
+export const plain = (name: unknown) => String(name ?? "").replace(/^[KD]\s+/, "");
+const n = (v: unknown, digits = 3) => { const x = Number(v); return Number.isFinite(x) ? x.toLocaleString("en-IN", { maximumFractionDigits: digits }) : String(v ?? ""); };
+export const num = (v: unknown) => n(v);
+export const rs = (v: unknown) => `Rs ${n(v, 2)}`;
+export const qty = (v: unknown, unit?: unknown) => `${n(v)}${unit ? ` ${unit}` : ""}`;
+export const signed = (v: unknown, unit?: unknown) => `${Number(v) > 0 ? "+" : ""}${qty(v, unit)}`;
+// "cost per unit Rs 120 to Rs 130, unit kg to g": only the fields that changed (show formats both sides; blank = "none")
+export type ChangeRow = [label: string, before: unknown, after: unknown, show?: (v: unknown) => string];
+export function changes(rows: ChangeRow[]): string {
+  const same = (a: unknown, b: unknown) => (a ?? "") === (b ?? "") || (a != null && b != null && a !== "" && b !== "" && !isNaN(Number(a)) && Number(a) === Number(b));
+  return rows.filter(([, a, b]) => b !== undefined && !same(a, b))
+    .map(([l, a, b, f = String]) => `${l} ${a == null || a === "" ? "none" : f(a)} to ${b == null || b === "" ? "none" : f(b)}`).join(", ");
+}

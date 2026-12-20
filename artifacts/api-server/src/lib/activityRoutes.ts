@@ -15,4 +15,13 @@ export const NO_LOG: Record<string, string> = {
   "POST /auth/bundles/:id/restore": AUDITED,
   "PUT /auth/roles/:role/bundles": AUDITED,
   "POST /auth/roles/:role/add-area": AUDITED,
+  "POST /inventory/:id/purchase": "closed since step 2: answers 410 and changes nothing",
+};
+
+// Routes whose handler hands the work to a shared function that calls logActivity: the route's handler must call it
+// (activityCoverage.test.ts checks both)
+export const VIA: Record<string, string> = {
+  "POST /inventory/counts/:id/approve": "decide",
+  "POST /inventory/counts/:id/reject": "decide",
+  "POST /inventory/counts/:id/review": "decide",
 };

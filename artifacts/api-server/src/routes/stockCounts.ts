@@ -12,6 +12,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { authenticate, deptAllowed, scopeOf, type AuthRequest } from "../middlewares/auth";
 import { deptOf, deptSql, inScope, seesCosts, STOCK_AREAS } from "../lib/access";
 import { audit } from "../lib/audit";
+import { logActivity, plain, qty, signed, changes } from "../lib/activity";
 import { nepalDay } from "../lib/ledgerData";
 import { stockLog, summary, countStatus, toleranceOf, holdReason, hideValues, EPS, TYPE_LABEL, type LogFilter } from "../lib/stockLedger";
 
@@ -131,6 +132,9 @@ router.post("/inventory/:id/count", authenticate, async (req: AuthRequest, res: 
     });
     for (const r of out.replaced) await log(req, "stock count replaced by a newer count", r.id, { ingredient: out.item.name, oldDifference: Number(r.difference), newCount: out.c.id });
     await log(req, out.c.status === "pending" ? "stock count held for the admin" : out.opening ? "stock count applied as the opening" : "stock count applied", out.c.id, { ingredient: out.item.name, counted, system: Number(out.c.systemStock), difference: Number(out.c.difference), outside: out.c.outside, hold: out.c.holdReason });
+    const u = out.item.unit, d = Number(out.c.difference);
+    logActivity(req, { page: `stock_${deptOf(out.item.department)}`, refType: "stock_count", refId: out.c.id,
+      what: `Counted ${plain(out.item.name)}: ${qty(counted, u)}` + (out.opening ? " (opening stock)" : out.c.status === "pending" ? ` (${signed(d, u)}, waiting for the admin)` : Math.abs(d) > EPS ? ` (${signed(d, u)})` : " (no difference)") });
     return hideValues({ id: out.c.id, ingredient: out.item.name, unit: out.item.unit, counted, systemStock: Number(out.c.systemStock), difference: Number(out.c.difference), tolerance: Number(out.c.tolerance),
       outside: out.c.outside, status: out.c.status, holdReason: out.c.holdReason, value: out.c.value == null ? null : Number(out.c.value), unitCost: out.c.unitCost == null ? null : Number(out.c.unitCost),
       replaced: out.replaced.map(r => r.id),
@@ -161,7 +165,7 @@ router.get("/inventory/count-status", authenticate, async (req: AuthRequest, res
 async function decide(req: AuthRequest, res: Response, action: "approve" | "reject" | "review") {
   const id = idOf(req.params.id), user = userOf(req), reason = String(req.body?.reason ?? "").trim().slice(0, 300);
   // Build 11: the stock page's Approve, for the counted item's department (only the admin by default)
-  const [dep] = await db.select({ department: inventoryItemsTable.department }).from(stockCountsTable).innerJoin(inventoryItemsTable, eq(inventoryItemsTable.id, stockCountsTable.inventoryItemId)).where(eq(stockCountsTable.id, id));
+  const [dep] = await db.select({ department: inventoryItemsTable.department, name: inventoryItemsTable.name, unit: inventoryItemsTable.unit }).from(stockCountsTable).innerJoin(inventoryItemsTable, eq(inventoryItemsTable.id, stockCountsTable.inventoryItemId)).where(eq(stockCountsTable.id, id));
   if (dep && !(await deptAllowed(req, res, "stock", dep.department, "approve"))) return;
   await run(res, async () => {
     if (!reason) throw new CountError("Give the reason.");
@@ -190,6 +194,8 @@ async function decide(req: AuthRequest, res: Response, action: "approve" | "reje
       return u;
     });
     await log(req, `stock count ${action === "review" ? "reviewed" : action === "approve" ? "approved" : "rejected"}`, id, { reason, inventoryItemId: out.inventoryItemId, difference: Number(out.difference) });
+    logActivity(req, { page: dep ? `stock_${deptOf(dep.department)}` : undefined, action: "approve", refType: "stock_count", refId: id,
+      what: `${action === "review" ? "Reviewed" : action === "approve" ? "Approved" : "Rejected"} the stock count of ${plain(dep?.name)} (${signed(out.difference, dep?.unit)}): ${reason}` });
     return { ...out, counted: Number(out.counted), systemStock: Number(out.systemStock), difference: Number(out.difference) };
   });
 }
@@ -215,6 +221,8 @@ router.patch("/inventory/:id/count-settings", authenticate, async (req: AuthRequ
     const [u] = await db.update(inventoryItemsTable).set(set).where(eq(inventoryItemsTable.id, id)).returning();
     await audit({ username: userOf(req), action: "stock count settings", ref: `inventory_items#${id}`, ip: req.ip ?? null,
       detail: JSON.stringify({ ingredient: cur.name, ...(set.countTolerance !== undefined ? { tolerance: { was: cur.countTolerance, now: set.countTolerance } } : {}), ...(set.countWeekly !== undefined ? { weekly: { was: cur.countWeekly, now: set.countWeekly } } : {}) }) });
+    const what = changes([["tolerance", cur.countTolerance, set.countTolerance === undefined ? undefined : set.countTolerance, v => qty(v, cur.unit)], ["weekly count", cur.countWeekly ? "on" : "off", set.countWeekly === undefined ? undefined : set.countWeekly ? "on" : "off"]]);
+    logActivity(req, { page: `stock_${deptOf(cur.department)}`, action: "approve", what: what ? `Changed the count settings of ${plain(cur.name)}: ${what}` : `Saved the count settings of ${plain(cur.name)} with no changes`, refType: "ingredient", refId: id });
     return { id: u.id, countTolerance: u.countTolerance == null ? null : Number(u.countTolerance), tolerance: toleranceOf(u as any), countWeekly: u.countWeekly };
   });
 });

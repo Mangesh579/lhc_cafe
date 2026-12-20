@@ -4,6 +4,8 @@ import { eq, desc, and, sql } from "drizzle-orm";
 import { authenticate, deptAllowed, scopeOf, type AuthRequest } from "../middlewares/auth";
 import { deptSql } from "../lib/access";
 import type { Response } from "express";
+import { logActivity, plain } from "../lib/activity";
+import { deptOf } from "../lib/access";
 
 const router = Router();
 
@@ -46,6 +48,7 @@ router.post("/equipment", authenticate, async (req: AuthRequest, res: Response):
     equipmentName: item.name, department: item.department, quantityBefore: 0, quantityAfter: qty,
     changedBy: req.user?.username ?? "admin",
   });
+  logActivity(req, { page: `ingredients_${deptOf(department)}`, what: `Added equipment ${plain(item.name)} (quantity ${qty})`, refType: "equipment", refId: item.id });
   res.status(201).json(item);
 });
 
@@ -92,6 +95,8 @@ router.patch("/equipment/:id", authenticate, async (req: AuthRequest, res: Respo
     notes: changeNotes,
     changedBy: req.user?.username ?? "admin",
   });
+  logActivity(req, { page: `ingredients_${deptOf(item.department)}`, refType: "equipment", refId: id,
+    what: changes.length ? `Changed equipment ${plain(item.name)}: ${changes.join(", ").replace(/ → /g, " to ").replace(/"([KD] )?/g, "")}` : `Saved equipment ${plain(item.name)} with no changes` });
   res.json(item);
 });
 
@@ -108,6 +113,7 @@ router.delete("/equipment/:id", authenticate, async (req: AuthRequest, res: Resp
     changedBy: req.user?.username ?? "admin",
   });
   await db.delete(equipmentItemsTable).where(eq(equipmentItemsTable.id, id));
+  logActivity(req, { page: `ingredients_${deptOf(item.department)}`, what: `Deleted equipment ${plain(item.name)}`, refType: "equipment", refId: id });
   res.sendStatus(204);
 });
 
@@ -154,6 +160,7 @@ router.post("/equipment/:id/log", authenticate, async (req: AuthRequest, res: Re
     cost: cost != null ? String(cost) : null,
     changedBy: req.user?.username ?? "staff",
   }).returning();
+  logActivity(req, { page: `ingredients_${deptOf(existing.department)}`, what: `Noted on equipment ${plain(existing.name)}: ${action}${notes ? ` (${notes})` : ""}`, refType: "equipment", refId: id });
   res.status(201).json(log);
 });
 
