@@ -2,6 +2,8 @@ import { Router, Response } from "express";
 import { db, loyaltyCustomersTable, ordersTable, orderItemsTable, menuItemsTable, loyaltyPointLogsTable, loyaltyRedemptionsTable, loyaltyRewardsTable } from "@workspace/db";
 import { eq, ilike, and, desc, ne, asc } from "drizzle-orm";
 import { audit } from "../lib/audit";
+import { logActivity } from "../lib/activity";
+const KIND_NAME: Record<string, string> = { hotel_guest: "hotel guest", student: "student", member: "member" };
 import { billedCounts, isBilled, sulimhaId } from "../lib/stayEvents";
 import { authenticate, AuthRequest } from "../middlewares/auth";
 import { mayReq } from "../lib/access";
@@ -38,6 +40,7 @@ router.post("/loyalty/customers", authenticate, async (req, res): Promise<void> 
   if (existingPhone?.kind === "student") {
     const r = await promoteGuest(db, existingPhone.id, phone, email ?? null, null, (req as any).user?.username ?? "user");
     if ("error" in r) { res.status(r.status).json({ error: r.error }); return; }
+    logActivity(req, { what: `Made student ${r.customer.name} a loyalty member`, refType: "customer", refId: r.customer.id });
     res.status(201).json({ ...r.customer, promotedFrom: "student" }); return;
   }
   if (existingPhone) { res.status(400).json({ error: "A loyalty account with this phone number already exists." }); return; }
@@ -51,6 +54,7 @@ router.post("/loyalty/customers", authenticate, async (req, res): Promise<void> 
   }
 
   const [customer] = await db.insert(loyaltyCustomersTable).values({ name, phone, email: email ?? null }).returning();
+  logActivity(req, { what: `Added loyalty member ${customer.name}`, refType: "customer", refId: customer.id });
   res.status(201).json(customer);
 });
 
@@ -69,7 +73,7 @@ router.patch("/loyalty/customers/:id", authenticate, async (req, res): Promise<v
     }
   }
 
-  const [self] = await db.select({ kind: loyaltyCustomersTable.kind }).from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, id));
+  const [self] = await db.select({ kind: loyaltyCustomersTable.kind, name: loyaltyCustomersTable.name, phone: loyaltyCustomersTable.phone, email: loyaltyCustomersTable.email }).from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, id));
   if (email !== undefined && self?.kind === "member" && !EMAIL_RE.test(String(email ?? "").trim())) { res.status(400).json({ error: "A loyalty member needs an email address." }); return; }
   if (email && self?.kind === "member") {
     const [existingEmail] = await db.select().from(loyaltyCustomersTable).where(and(eq(loyaltyCustomersTable.email, email), eq(loyaltyCustomersTable.kind, "member")));
@@ -84,6 +88,10 @@ router.patch("/loyalty/customers/:id", authenticate, async (req, res): Promise<v
   if (email !== undefined) updateData.email = email;
   const [customer] = await db.update(loyaltyCustomersTable).set(updateData).where(eq(loyaltyCustomersTable.id, id)).returning();
   if (!customer) { res.status(404).json({ error: "Customer not found" }); return; }
+  // the phone and email themselves stay out of the log (private): only that they changed
+  const what = [name !== undefined && name !== self?.name ? `name ${self?.name} to ${customer.name}` : null, phone !== undefined && phone !== self?.phone ? "phone" : null,
+    email !== undefined && email !== self?.email ? "email" : null].filter(Boolean).join(", ");
+  logActivity(req, { what: `Changed ${KIND_NAME[customer.kind] ?? "customer"} ${customer.name}${what ? `: ${what}` : " (no changes)"}`, refType: "customer", refId: id });
   res.json(customer);
 });
 
@@ -104,6 +112,7 @@ router.post("/loyalty/customers/:id/points", authenticate, async (req: AuthReque
     reason: reason || "Manual adjustment",
     changedBy: req.user?.username ?? "admin",
   });
+  logActivity(req, { what: `${points > 0 ? "Added" : "Took off"} ${Math.abs(points)} loyalty point${Math.abs(points) === 1 ? "" : "s"} ${points > 0 ? "to" : "from"} ${customer.name} (now ${updated.totalPoints}): ${reason || "Manual adjustment"}`, refType: "customer", refId: id });
 
   res.json(updated);
 });
@@ -153,6 +162,7 @@ router.post("/loyalty/rewards", authenticate, async (req: AuthRequest, res: Resp
     if (bad) throw new Error(bad);
     const [row] = await db.insert(loyaltyRewardsTable).values({ ...(set as any), level, createdBy: user }).returning();
     await audit({ username: user, action: "loyalty reward added", ref: `loyalty_rewards#${row.id}`, detail: JSON.stringify(rewardView(row)), ip: req.ip ?? null });
+    logActivity(req, { what: `Added loyalty reward level ${row.level}, ${row.name}: ${row.pointsRequired} points for ${row.reward}`, refType: "loyalty_reward", refId: row.id });
     res.status(201).json(rewardView(row));
   } catch (e: any) { res.status(400).json({ error: e.message }); }
 });
@@ -170,6 +180,9 @@ router.patch("/loyalty/rewards/:id", authenticate, async (req: AuthRequest, res:
     if (!Object.keys(changed).length) { res.json(rewardView(cur)); return; }
     const [row] = await db.update(loyaltyRewardsTable).set({ ...set, updatedBy: user, updatedAt: new Date() }).where(eq(loyaltyRewardsTable.id, id)).returning();
     await audit({ username: user, action: "loyalty reward changed", ref: `loyalty_rewards#${id}`, detail: JSON.stringify({ level: cur.level, ...changed }), ip: req.ip ?? null });
+    const show = (v: unknown) => (v === true ? "yes" : v === false ? "no" : v == null || v === "" ? "none" : String(v));
+    const LABEL: Record<string, string> = { name: "name", pointsRequired: "points", reward: "reward", repeatReward: "repeat reward", resetsCycle: "ends the cycle", active: "active" };
+    logActivity(req, { what: `Changed loyalty reward level ${cur.level}, ${row.name}: ${Object.entries(changed).map(([k, v]: [string, any]) => `${LABEL[k] ?? k} ${show(v.was)} to ${show(v.now)}`).join(", ")}`, refType: "loyalty_reward", refId: id });
     res.json(rewardView(row));
   } catch (e: any) { res.status(400).json({ error: e.message }); }
 });
@@ -281,6 +294,7 @@ async function archiveCustomer(req: AuthRequest, res: Response) {
     return;
   }
   const [row] = await db.update(loyaltyCustomersTable).set({ archived: true, archivedBy: req.user?.username ?? "user", archivedAt: new Date() }).where(eq(loyaltyCustomersTable.id, id)).returning();
+  logActivity(req, { what: `Archived ${KIND_NAME[c.kind] ?? "customer"} ${c.name} (never billed)`, refType: "customer", refId: id });
   res.json(row);
 }
 const roleOk = (req: AuthRequest, res: Response, roles: string[], msg: string) => { if (roles.includes((req.user?.role as string | undefined) ?? "")) return true; res.status(403).json({ error: msg }); return false; };
@@ -294,6 +308,7 @@ router.post("/loyalty/customers/:id/unarchive", authenticate, async (req: AuthRe
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const [row] = await db.update(loyaltyCustomersTable).set({ archived: false, archivedBy: null, archivedAt: null }).where(eq(loyaltyCustomersTable.id, id)).returning();
   if (!row) { res.status(404).json({ error: "Customer not found" }); return; }
+  logActivity(req, { what: `Brought back archived ${KIND_NAME[row.kind] ?? "customer"} ${row.name}`, refType: "customer", refId: id });
   res.json(row);
 });
 
@@ -316,8 +331,10 @@ export async function promoteGuest(ex: any, id: number, phone: string | null, em
 }
 router.post("/loyalty/customers/:id/promote", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
+  const [was] = await db.select({ kind: loyaltyCustomersTable.kind }).from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, id));
   const r = await promoteGuest(db, id, req.body?.phone ?? null, req.body?.email ?? null, null, req.user?.username ?? "user");
   if ("error" in r) { res.status(r.status).json({ error: r.error }); return; }
+  logActivity(req, { what: `Made ${KIND_NAME[was?.kind ?? ""] ?? "customer"} ${r.customer.name} a loyalty member`, refType: "customer", refId: id });
   res.json(r.customer);
 });
 

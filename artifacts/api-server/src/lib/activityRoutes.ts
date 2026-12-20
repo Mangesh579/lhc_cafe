@@ -16,6 +16,7 @@ export const NO_LOG: Record<string, string> = {
   "PUT /auth/roles/:role/bundles": AUDITED,
   "POST /auth/roles/:role/add-area": AUDITED,
   "POST /inventory/:id/purchase": "closed since step 2: answers 410 and changes nothing",
+  "POST /events/claims/check": "only checks a claim before it is verified (a view on Events); it changes nothing",
 };
 
 // Routes whose handler hands the work to a shared function that calls logActivity: the route's handler must call it
@@ -26,4 +27,6 @@ export const VIA: Record<string, string> = {
   "POST /inventory/counts/:id/review": "decide",
   "POST /purchase-bills/requests/:id/reject": "close",
   "POST /purchase-bills/requests/:id/cancel": "close",
+  "DELETE /loyalty/customers/:id": "archiveCustomer",
+  "POST /loyalty/customers/:id/archive": "archiveCustomer",
 };

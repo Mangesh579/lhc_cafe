@@ -19,7 +19,7 @@ const PENDING: RegExp[] = [
 
 
   /^\w+ \/(hotel|stays|stays-settings)\b/, // Hotel
-  /^\w+ \/(events|loyalty)\b/, // Events and Loyalty
+
   /^\w+ \/(receivables|receipts|credit-notes|accounts)\b/, // Receivables
   /^\w+ \/(gl|tax-payments|settlements)\b/, // Accounting
   /^\w+ \/staff\b/, // Staff

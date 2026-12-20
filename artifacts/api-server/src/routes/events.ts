@@ -12,6 +12,14 @@ import { db, eventRewardsTable, eventSettingsTable, eventClaimsTable, eventClaim
 import { and, eq, desc, inArray, sql } from "drizzle-orm";
 import { authenticate, requireAdmin, type AuthRequest } from "../middlewares/auth";
 import { audit } from "../lib/audit";
+import { logActivity, rs, bsDay, changes, type ChangeRow } from "../lib/activity";
+const goal = (kind: unknown, n: unknown) => `${Number(n).toLocaleString("en-IN")} ${kind === "reel" ? "views" : "likes"}`;
+const kindName = (kind: unknown) => (kind === "reel" ? "Reel" : "Post");
+async function claimOf(id: number) {
+  const [r] = (await db.execute(sql`SELECT g.name AS guest, w.name AS reward, t.table_number AS table_name FROM event_claims c LEFT JOIN loyalty_customers g ON g.id = c.customer_id
+    LEFT JOIN event_rewards w ON w.id = c.reward_id LEFT JOIN orders o ON o.id = c.order_id LEFT JOIN cafe_tables t ON t.id = o.table_id WHERE c.id = ${id}`) as any).rows;
+  return r ?? {};
+}
 import { nepalDay } from "../lib/ledgerData";
 import { billDiscount } from "../lib/payments";
 import { linkKey, sumCounts, highestReward, claimProblems, type Entry, type Kind } from "../lib/eventRules";
@@ -72,6 +80,7 @@ router.post("/events/rewards", authenticate, async (req: AuthRequest, res: Respo
     if (await taken(set.kind, set.threshold)) throw new Refused(409, `A ${set.kind === "reel" ? "Reel" : "Post"} reward for ${set.threshold} exists already. Edit it instead.`);
     const [row] = await db.insert(eventRewardsTable).values({ ...(set as any), createdBy: userOf(req) }).returning();
     await audit({ username: userOf(req), action: "event reward added", ref: `event_rewards#${row.id}`, detail: JSON.stringify(set), ip: req.ip ?? null });
+    logActivity(req, { what: `Added event reward ${row.name}: a ${kindName(row.kind)} with ${goal(row.kind, row.threshold)}`, refType: "event_reward", refId: row.id });
     res.status(201).json(row);
   } catch (e) { fail(res, e); }
 });
@@ -87,6 +96,9 @@ router.patch("/events/rewards/:id", authenticate, async (req: AuthRequest, res: 
     if (!Object.keys(changed).length) { res.json(cur); return; }
     const [row] = await db.update(eventRewardsTable).set({ ...(set as any), updatedBy: userOf(req), updatedAt: new Date() }).where(eq(eventRewardsTable.id, id)).returning();
     await audit({ username: userOf(req), action: "event reward changed", ref: `event_rewards#${id}`, detail: JSON.stringify(changed), ip: req.ip ?? null });
+    const ch = changes([["name", cur.name, row.name], ["goal", cur.threshold, row.threshold, (v: unknown) => goal(row.kind, v)], ["active", cur.active ? "yes" : "no", row.active ? "yes" : "no"],
+      ["drink up to", cur.drinkMaxPrice, row.drinkMaxPrice, rs]] as ChangeRow[]);
+    logActivity(req, { what: `Changed event reward ${row.name}${ch ? `: ${ch}` : ""}`, refType: "event_reward", refId: id });
     res.json(row);
   } catch (e) { fail(res, e); }
 });
@@ -96,6 +108,7 @@ router.put("/events/rules", authenticate, async (req: AuthRequest, res: Response
   await db.insert(eventSettingsTable).values({ id: 1, rules, updatedBy: userOf(req), updatedAt: new Date() })
     .onConflictDoUpdate({ target: eventSettingsTable.id, set: { rules, updatedBy: userOf(req), updatedAt: new Date() } });
   await audit({ username: userOf(req), action: "event rules changed", ref: "event_settings#1", detail: rules.slice(0, 400), ip: req.ip ?? null });
+  logActivity(req, { what: "Changed the event rules guests see on the QR page" });
   res.json({ rules });
 });
 
@@ -107,6 +120,7 @@ router.put("/events/steps", authenticate, async (req: AuthRequest, res: Response
   await db.insert(eventSettingsTable).values({ id: 1, rules: "", howSteps: steps, updatedBy: userOf(req), updatedAt: new Date() })
     .onConflictDoUpdate({ target: eventSettingsTable.id, set: { howSteps: steps, updatedBy: userOf(req), updatedAt: new Date() } });
   await audit({ username: userOf(req), action: "event steps changed", ref: "event_settings#1", detail: JSON.stringify({ old: before, new: steps }).slice(0, 500), ip: req.ip ?? null });
+  logActivity(req, { what: `Changed the "How it works" steps on the QR page (${Array.isArray(steps) ? steps.length : 0} steps)` });
   res.json({ steps });
 });
 
@@ -131,6 +145,7 @@ router.post("/events/proofs", authenticate, express.raw({ type: () => true, limi
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
   const stored = `event-proof-${randomUUID()}${ext}`;
   fs.writeFileSync(path.join(UPLOAD_DIR, stored), body);
+  logActivity(req, { what: `Uploaded a screenshot for an event claim (${String(req.query.name ?? `screenshot${ext}`).slice(0, 120)})` });
   res.status(201).json({ stored, name: String(req.query.name ?? `screenshot${ext}`).slice(0, 120), mime });
 });
 
@@ -182,6 +197,8 @@ router.post("/events/claims", authenticate, async (req: AuthRequest, res: Respon
       return { ...c, reward: a.reward };
     });
     await audit({ username: userOf(req), action: "event claim verified", ref: `event_claims#${claim.id}`, detail: JSON.stringify({ customerId: claim.customerId, kind: claim.kind, total: claim.total, reward: claim.reward?.name }), ip: req.ip ?? null });
+    const cl = await claimOf(claim.id);
+    logActivity(req, { what: `Verified ${cl.guest ?? "a guest"}'s ${kindName(claim.kind)} of ${bsDay(claim.postDate)} with ${goal(claim.kind, claim.total)}: reward ${claim.reward?.name}`, refType: "event_claim", refId: claim.id });
     res.status(201).json(claim);
   } catch (e: any) {
     if (e?.code === "23505") { res.status(409).json({ error: "This reward or link was just used in another claim. Check again." }); return; }
@@ -247,6 +264,8 @@ router.post("/events/claims/:id/give", authenticate, async (req: AuthRequest, re
       return { claimId: id, orderId, amount: d.discount, total: d.total, note };
     });
     await audit({ username: userOf(req), action: "event reward given", ref: `event_claims#${id}`, detail: out.note, ip: req.ip ?? null });
+    const cl = await claimOf(id);
+    logActivity(req, { what: `Gave ${cl.guest ?? "a guest"} the event reward ${cl.reward}: ${out.note.replace(/^.*?\): /, "")} off the bill at ${cl.table_name ? `table ${cl.table_name}` : "take-away"}`, refType: "event_claim", refId: id });
     res.json(out);
   } catch (e) { fail(res, e); }
 });
@@ -274,6 +293,8 @@ router.post("/events/claims/:id/void", authenticate, requireAdmin, async (req: A
       return { reversed, orderId: c.orderId };
     });
     await audit({ username: userOf(req), action: "event claim voided", ref: `event_claims#${id}`, detail: JSON.stringify({ reason, billReversed: out.reversed, orderId: out.orderId }), ip: req.ip ?? null });
+    const cl = await claimOf(id);
+    logActivity(req, { page: "events", action: "change", what: `Voided ${cl.guest ?? "a guest"}'s event claim for ${cl.reward}${out.reversed ? " (the discount came off the open bill)" : ""}: ${reason}`, refType: "event_claim", refId: id });
     res.json(out);
   } catch (e) { fail(res, e); }
 });

@@ -57,6 +57,26 @@ beforeAll(async () => {
 }, 300000);
 afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); vi.useRealTimers(); }, 120000);
 
+describe("Events and Loyalty", () => {
+  it("member, points, a reward level, an event reward; no phone in the log", async () => {
+    const m = ok(await api("supervisor", "POST", "/loyalty/customers", { name: "Bina Shrestha", phone: "9800000001", email: "bina@example.com" }));
+    ok(await api("supervisor", "PATCH", `/loyalty/customers/${m.id}`, { phone: "9800000002" }));
+    ok(await api("admin", "POST", `/loyalty/customers/${m.id}/points`, { points: 50, reason: "birthday" }));
+    const [lv] = (await api("admin", "GET", "/loyalty/rewards")).body;
+    ok(await api("admin", "PATCH", `/loyalty/rewards/${lv.id}`, { name: "Bronze cup" }));
+    ok(await api("admin", "POST", "/events/rewards", { kind: "reel", threshold: 5000, name: "Free latte" }));
+    const l = await since();
+    expect(l).toEqual([
+      "ap_supervisor · loyalty · add · Added loyalty member Bina Shrestha",
+      "ap_supervisor · loyalty · change · Changed member Bina Shrestha: phone",
+      "ap_admin · loyalty · loyalty_points · Added 50 loyalty points to Bina Shrestha (now 50): birthday",
+      `ap_admin · loyalty · loyalty_rewards · Changed loyalty reward level ${lv.level}, Bronze cup: name ${lv.name} to Bronze cup`,
+      "ap_admin · events · events_setup · Added event reward Free latte: a Reel with 5,000 views",
+    ]);
+    expect(l.join(" ")).not.toMatch(/98000/);
+  });
+});
+
 describe("School", () => {
   it("course, batch, admission and a withdrawal", async () => {
     const c = ok(await api("head_barista", "POST", "/school/courses", { code: "BB1", name: "Barista basics", fee: 30000, lengthDays: 30, vatTreatment: "taxable" }));
