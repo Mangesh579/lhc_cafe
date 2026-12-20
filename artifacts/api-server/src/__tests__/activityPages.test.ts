@@ -57,6 +57,20 @@ beforeAll(async () => {
 }, 300000);
 afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); vi.useRealTimers(); }, 120000);
 
+describe("Staff", () => {
+  it("clock in, a note for someone else, shifts", async () => {
+    const [sup] = await q("SELECT id FROM users WHERE username = 'ap_staff'");
+    ok(await api("staff", "POST", "/staff/punch", { punchType: "in" }));
+    ok(await api("admin", "POST", "/staff/comments", { date: "2027-01-12", comment: "late, bus strike", targetUserId: String(sup.id) }));
+    ok(await api("admin", "PUT", `/staff/shifts/${sup.id}`, { shifts: [{ dayOfWeek: 1, startTime: "07:00", endTime: "15:00" }] }));
+    expect(await since()).toEqual([
+      "ap_staff · staff · add · Clocked in",
+      "ap_admin · staff · add · Wrote an attendance note for ap_staff on 28 Poush 2083",
+      "ap_admin · shifts · staff_shifts · Set ap_staff's shifts: Monday 07:00 to 15:00",
+    ]);
+  });
+});
+
 describe("Accounting", () => {
   it("an account, a journal voucher, the lock days, the settlement allowance", async () => {
     ok(await api("accountant", "POST", "/gl/accounts", { code: "6450", name: "Music licence", type: "expense" }));

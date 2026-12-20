@@ -22,7 +22,7 @@ const PENDING: RegExp[] = [
 
 
 
-  /^\w+ \/staff\b/, // Staff
+
   /^\w+ \/backups\b/, // the rest
 ];
 
