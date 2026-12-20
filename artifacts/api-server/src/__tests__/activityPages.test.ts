@@ -57,6 +57,21 @@ beforeAll(async () => {
 }, 300000);
 afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); vi.useRealTimers(); }, 120000);
 
+describe("School", () => {
+  it("course, batch, admission and a withdrawal", async () => {
+    const c = ok(await api("head_barista", "POST", "/school/courses", { code: "BB1", name: "Barista basics", fee: 30000, lengthDays: 30, vatTreatment: "taxable" }));
+    const b = ok(await api("head_barista", "POST", "/school/batches", { courseId: c.id, name: "Batch 3", startDate: "2027-01-10", capacity: 6 }));
+    const e = ok(await api("supervisor", "POST", "/school/enrolments", { batchId: b.id, newStudent: { name: "Asha Rai" } }));
+    ok(await api("accountant", "POST", `/school/enrolments/${e.id}/withdraw`, { lastDay: "2027-01-12", reason: "moved abroad" }));
+    const l = await since();
+    expect(l[0]).toBe("ap_head_barista · school_setup · add · Added course Barista basics (BB1): fee Rs 30,000, 30 days");
+    expect(l[1]).toMatch(/^ap_head_barista · school_setup · add · Added batch Batch 3 of Barista basics: 26 Poush 2083 to .*, 6 places$/);
+    expect(l[2]).toMatch(/^ap_supervisor · school · add · Admitted Asha Rai, Barista basics \(Batch 3\): fee invoice FI-\S+ of Rs 30,000$/);
+    expect(l[3]).toMatch(/^ap_accountant · school · change · Withdrew Asha Rai, Barista basics \(Batch 3\), last day 28 Poush 2083, credit note FC-\S+ of Rs [\d,.]+: moved abroad$/);
+    expect(l).toHaveLength(4);
+  });
+});
+
 describe("Payroll", () => {
   it("employee, salary, the month's payroll, an advance", async () => {
     const e = ok(await api("admin", "POST", "/payroll/employees", { name: "Ram Thapa", code: "E-101", joinDate: "2026-12-16", department: "kitchen" }));
