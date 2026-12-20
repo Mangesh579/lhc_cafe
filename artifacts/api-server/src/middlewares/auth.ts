@@ -4,6 +4,7 @@ import { db, usersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { decide, deptRefusal, stockScope, accessOf, type Effective } from "../lib/access";
 import { logger } from "../lib/logger";
+import { watchActivity } from "../lib/activity";
 import { IRD_ROLE, irdRefusal, irdExpiresOn, irdExpired } from "../lib/ird";
 
 export interface AuthRequest extends Request {
@@ -60,6 +61,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
     return;
   }
   req.user = { id: dbUser.id, username: dbUser.username, role: dbUser.role };
+  watchActivity(req, res); // Build 12: the activity log line (written after the response, only on success; refusals capped)
   // Page access (owner, 2026-12-02): the admin's grid decides each area's routes (lib/access.ts); fixed routes leave it to
   // the handler, as before. authenticate is always route middleware, so req.route is the matched Express route.
   if (req.route?.path) {
