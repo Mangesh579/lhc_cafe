@@ -1,5 +1,6 @@
 // Editing a booking's guest name and channel (owner, 2026-12-14; PATCH /hotel/reservations/:id). Both run in the caller's
 // transaction with the reservation row locked, write a reservation event (old, new, who), and return what the route audits.
+import { can } from "./access";
 import { hotelChannelsTable, hotelReservationsTable, loyaltyCustomersTable, roomStaysTable, ordersTable } from "@workspace/db";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { HotelError, resEvent, roomRow, tableRates } from "./hotel";
@@ -87,7 +88,7 @@ export async function changeChannel(tx: any, r: Res, rawId: unknown, role: strin
   const own = r.commissionPct != null && Number(r.commissionPct) !== Number(from?.commissionPct ?? NaN);
   const commissionPct = own ? r.commissionPct : to.commissionPct;
   // the H1 rule: a direct or walk-in booking's rate that differs from the rate table needs the admin
-  if ((to.kind === "direct" || to.kind === "walk_in") && role !== "admin") {
+  if ((to.kind === "direct" || to.kind === "walk_in") && !(await can(role, "hotel_desk", "rate_override"))) {
     const nights = await rows(tx, sql`SELECT night::text AS night, rate::float AS rate FROM hotel_room_nights WHERE reservation_id = ${r.id} AND rate IS NOT NULL ORDER BY night`);
     if (nights.length) {
       const table = await tableRates(tx, (await roomRow(tx, r.tableId)).roomTypeId, r.currency, r.arrival, r.departure);

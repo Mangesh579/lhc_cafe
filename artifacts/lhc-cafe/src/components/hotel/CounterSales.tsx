@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useAccess } from "@/lib/access";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { bsDay } from "@/lib/bsDate";
@@ -165,7 +166,7 @@ function CreditDialog({ id, onDone, onCancel }: { id: number; onDone: () => void
 
 export function CounterSales({ role }: { role: string }) {
   const { toast } = useToast();
-  const seller = ["admin", "reception"].includes(role), crediter = ["admin", "accountant"].includes(role);
+  const seller = useAccess().can("hotel_money", "counter_sale"), crediter = ["admin", "accountant"].includes(role);
   const [days, setDays] = useState("7"); // counted back from the server's today, never the browser's clock
   const [data, setData] = useState<any>(null);
   const [open, setOpen] = useState<"new" | number | null>(null);

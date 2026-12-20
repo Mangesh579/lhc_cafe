@@ -278,7 +278,7 @@ export function HotelCommissions({ role }: { role: string }) {
   const { toast } = useToast();
   const { can } = useAccess();
   const edit = can("hotel_platform", "edit");
-  const voider = ["admin", "accountant"].includes(role);
+  const voider = ["admin", "accountant"].includes(role), addsCommission = useAccess().can("hotel_platform", "commission_manual"); // voids stay locked
   const [status, setStatus] = useState("open");
   const [d, setD] = useState<any>(null);
   const [pay, setPay] = useState<any>(null);
@@ -307,7 +307,7 @@ export function HotelCommissions({ role }: { role: string }) {
           <Card><CardContent className="p-3"><p className="text-xs text-muted-foreground">Paid or deducted</p><p className="font-semibold tabular-nums">{rs(d.totals.paid)}</p></CardContent></Card>
         </div>
         <div className="space-y-1"><Label htmlFor="co-st">Show</Label><select id="co-st" className={SELECT} value={status} onChange={e => setStatus(e.target.value)}><option value="open">Open</option><option value="paid">Paid</option><option value="void">Void</option><option value="">All</option></select></div>
-        {voider && <Button variant="outline" onClick={() => setAdd({ reservationId: "", amount: "", overrideReason: "" })}>Add commission</Button>}
+        {addsCommission && <Button variant="outline" onClick={() => setAdd({ reservationId: "", amount: "", overrideReason: "" })}>Add commission</Button>}
       </div>
       <p className="text-xs text-muted-foreground">One line per booking, by check-out month ({d.basis === "bs" ? "BS" : "AD calendar"} month). A month's commission is due on the {d.dueDom}th of the next month.</p>
       {groups.length === 0 && <p className="text-sm text-muted-foreground">No commission lines{status ? ` (${status})` : ""}. A line appears when an OTA or agency booking is invoiced; try another filter above.</p>}

@@ -12,7 +12,7 @@ import type { Response } from "express";
 import { createHash } from "node:crypto";
 import { db, hotelImportBatchesTable, hotelImportMappingsTable, hotelReservationsTable, hotelChannelsTable, hotelRoomTypesTable } from "@workspace/db";
 import { desc, eq } from "drizzle-orm";
-import { authenticate, requireAdmin, type AuthRequest } from "../middlewares/auth";
+import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { nepalDay } from "../lib/ledgerData";
 import { HotelError, resEvent } from "../lib/hotel";
 import { readSheet, buildPlan, ImportError, type Override } from "../lib/sheetImport";
@@ -42,13 +42,13 @@ const report = async (ex: any, b: any) => ({ batchId: b.id, fileName: b.fileName
   ...(await buildPlan(ex, { id: b.id, rows: b.rows, overrides: b.overrides ?? {} }, today())) });
 
 // The past imports
-router.get("/hotel/import", authenticate, requireAdmin, async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get("/hotel/import", authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
   res.json(await db.select({ id: hotelImportBatchesTable.id, fileName: hotelImportBatchesTable.fileName, status: hotelImportBatchesTable.status, result: hotelImportBatchesTable.result,
     createdBy: hotelImportBatchesTable.createdBy, createdAt: hotelImportBatchesTable.createdAt, confirmedAt: hotelImportBatchesTable.confirmedAt }).from(hotelImportBatchesTable).orderBy(desc(hotelImportBatchesTable.id)).limit(20));
 });
 
 // 1. Dry run: the file as the request body (raw .xlsx); ?name=…&sheet=Confirmed&headerRow=3&startRow=167
-router.post("/hotel/import/dry-run", authenticate, requireAdmin, express.raw({ type: () => true, limit: "5mb" }), async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/hotel/import/dry-run", authenticate, express.raw({ type: () => true, limit: "5mb" }), async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => {
     const body = (req as any).body as Buffer;
     if (!Buffer.isBuffer(body) || !body.length) throw new ImportError("Choose the .xlsx file.");
@@ -61,12 +61,12 @@ router.post("/hotel/import/dry-run", authenticate, requireAdmin, express.raw({ t
   }, 201);
 });
 
-router.get("/hotel/import/:id", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/hotel/import/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => report(db, await batchOf(db, idOf(req.params.id))));
 });
 
 // 2a. A fix on one row: the guest's name, the amount in USD, or skip it (null clears a fix)
-router.patch("/hotel/import/:id/rows/:row", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+router.patch("/hotel/import/:id/rows/:row", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => {
     const id = idOf(req.params.id), row = String(idOf(req.params.row)), b0 = req.body ?? {};
     const fix: Override = {};
@@ -88,7 +88,7 @@ router.patch("/hotel/import/:id/rows/:row", authenticate, requireAdmin, async (r
 });
 
 // 2b. A choice for unknown text, remembered: { kind: "room", sourceText, roomTypeId } or { kind: "platform", sourceText, code }
-router.put("/hotel/import/mappings", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+router.put("/hotel/import/mappings", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => {
     const b = req.body ?? {}, kind = b.kind === "platform" ? "platform" : b.kind === "room" ? "room" : null;
     const sourceText = String(b.sourceText ?? "").trim().toLowerCase().slice(0, 120);
@@ -112,7 +112,7 @@ router.put("/hotel/import/mappings", authenticate, requireAdmin, async (req: Aut
 
 // 3. Confirm: the ready rows become bookings, the red rows cancelled history. Each row in its own savepoint: one that fails
 //    (for example a platform reference entered meanwhile) is reported and the others go in. Once only.
-router.post("/hotel/import/:id/confirm", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/hotel/import/:id/confirm", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const user = userOf(req), d = today();
   await run(res, async () => {
     const id = idOf(req.params.id);

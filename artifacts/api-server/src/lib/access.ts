@@ -38,6 +38,15 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
   gl_reverse: { label: "Reverse a journal entry", description: "Post a reversing entry for a posted journal entry, with a reason; the original stays." },
   costing_setup: { label: "Set up costing", description: "Change operating-cost resources, profiles and settings (the Operating costs tab)." },
   payroll_approve: { label: "Approve the payroll", description: "Approve or reopen a month's payroll, or mark a month with no payroll. Flagged: it decides what every employee is paid; given to no one by default." },
+  extra_bed: { label: "Allow an extra bed", description: "Allow an extra bed on a booking (one guest over the room type's pax)." },
+  rate_override: { label: "Change a direct or walk-in rate", description: "Price a direct or walk-in booking at a rate other than the rate table's." },
+  hotel_discount: { label: "Discounts and reversing a folio line", description: "Give a discount on a folio or reverse a charge on it." },
+  late_charge: { label: "Charges after check-out", description: "Add a charge or a discount after the guest has checked out, with a reason." },
+  owed_by: { label: "Record who owes the balance", description: "Record a balance as owed by a company, agency or other payer before check-out." },
+  counter_sale: { label: "Counter sales", description: "Record a hotel counter sale (souvenirs and the like) for people who are not guests." },
+  commission_manual: { label: "Enter a commission by hand", description: "Type in an OTA or agency commission that no settlement recorded." },
+  charge_vat_mark: { label: "Mark all charge items as + VAT", description: "The one-time switch of every charge item to + VAT, refused once a tax invoice exists." },
+  sheet_import: { label: "Import the bookings sheet", description: "Upload, check and confirm the old bookings sheet." },
   school_discount: { label: "Discount or scholarship at admission", description: "Give a discount or a scholarship on a new admission, with a reason. A discount after admission is a credit note and stays the admin's." },
   school_batch_dates: { label: "Change a started batch's dates", description: "Change the start or end date of a batch that has already started, with a reason." },
   payroll_staff: { label: "Employees and salaries", description: "Add or change an employee, set a salary or correct a mistyped one." },
@@ -59,13 +68,13 @@ export const AREAS: AreaDef[] = [
   { key: "order_log", label: "Order Log", group: "Today", levels: ["view"], view: CAFE, edit: [], acts: { see_costs: [AC] }, since: { see_costs: "2026-12-20" } },
   { key: "cash_drawer", label: "Cash Drawer", group: "Today", levels: ["view", "edit"], view: [AC, S, HB], edit: [AC, S, HB] },
   { key: "hotel_rooms", label: "Hotel: rooms and stay history (read)", group: "Hotel", levels: ["view"], view: [AC, S, ST, HC, HB, R], edit: [], acts: { see_costs: [AC] }, since: { see_costs: "2026-12-20" } },
-  { key: "hotel_desk", label: "Hotel: bookings, check-in and check-out", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [S, R] },
+  { key: "hotel_desk", label: "Hotel: bookings, check-in and check-out", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [S, R], acts: { override: [S], extra_bed: [], rate_override: [] }, since: { override: "2026-12-20", extra_bed: "2026-12-20", rate_override: "2026-12-20" } },
   { key: "housekeeping", label: "Hotel: housekeeping", group: "Hotel", levels: ["view"], view: [AC, S, R, HK], edit: [], hint: "Who may press Start, Done and Ready stays fixed (reception, supervisor, admin, housekeeping)." },
-  { key: "hotel_money", label: "Hotel: folio, payments and invoices", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC, S, R], same: ["print"] },
-  { key: "hotel_platform", label: "Hotel: platform receivables, settlements and commissions", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC], hint: "Voids stay with the admin and the accountant.", same: ["print"] },
+  { key: "hotel_money", label: "Hotel: folio, payments and invoices", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC, S, R], same: ["print"], acts: { hotel_discount: [AC, S], late_charge: [], owed_by: [], counter_sale: [R] }, since: { hotel_discount: "2026-12-20", late_charge: "2026-12-20", owed_by: "2026-12-20", counter_sale: "2026-12-20" } },
+  { key: "hotel_platform", label: "Hotel: platform receivables, settlements and commissions", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC], hint: "Voids stay with the admin and the accountant.", same: ["print"], acts: { commission_manual: [AC] }, since: { commission_manual: "2026-12-20" } },
   { key: "hotel_books", label: "Hotel: Accounts (Sulimha's books)", group: "Hotel", levels: ["view", "edit"], view: [AC], edit: [AC], hint: "Sulimha Durbar's own books, separate from LHC's. Voids, the chart approval and chart decisions stay fixed rules.", same: ["delete"] },
   { key: "hotel_refunds", label: "Hotel: refunds and kept deposits", group: "Hotel", levels: ["edit"], view: [], edit: [S] },
-  { key: "hotel_setup", label: "Hotel: settings, rates, channels, charges, blocks", group: "Hotel", levels: ["edit"], view: [], edit: [], hint: "Sulimha's VAT switch stays the admin's.", same: ["delete"] },
+  { key: "hotel_setup", label: "Hotel: settings, rates, channels, charges, blocks", group: "Hotel", levels: ["edit"], view: [], edit: [], hint: "Sulimha's VAT switch stays the admin's.", same: ["delete"], acts: { charge_vat_mark: [], sheet_import: [] }, since: { charge_vat_mark: "2026-12-20", sheet_import: "2026-12-20" } },
   { key: "usd_rate", label: "Hotel: USD rate", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC] },
   { key: "sulimha_registers", label: "Hotel: Sulimha registers", group: "Hotel", levels: ["view"], view: [AC], edit: [] },
   { key: "menu", label: "Menu (items, recipes, categories)", group: "Stock & menu", levels: ["view", "edit"], view: [S], edit: [S], same: ["delete"], acts: { menu_retire: [] }, since: { menu_retire: "2026-12-20" } },
@@ -194,12 +203,12 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /hotel/reservations/:id/requests": v("hotel_desk"), "POST /hotel/reservations/:id/requests": a("hotel_desk"), "POST /hotel/requests/:id/deliver": c("hotel_desk"),
   "POST /hotel/requests/:id/cancel": c("hotel_desk"), "PATCH /hotel/reservations/:id/room-note": c("hotel_desk"), "GET /hotel/requests/open": v("hotel_desk"),
   // migration 040: the sheet import, admin only (requireAdmin in the routes)
-  "GET /hotel/import": "fixed", "POST /hotel/import/dry-run": "fixed", "GET /hotel/import/:id": "fixed", "PATCH /hotel/import/:id/rows/:row": "fixed",
-  "PUT /hotel/import/mappings": "fixed", "POST /hotel/import/:id/confirm": "fixed",
+  "GET /hotel/import": act("sheet_import")("hotel_setup"), "POST /hotel/import/dry-run": act("sheet_import")("hotel_setup"), "GET /hotel/import/:id": act("sheet_import")("hotel_setup"), "PATCH /hotel/import/:id/rows/:row": act("sheet_import")("hotel_setup"),
+  "PUT /hotel/import/mappings": act("sheet_import")("hotel_setup"), "POST /hotel/import/:id/confirm": act("sheet_import")("hotel_setup"),
   // migration 044 (owner, 2026-12-06): paying later, platform settlements and commissions; front desk views only
   "GET /hotel/platform-receivables": v("hotel_platform"), "GET /hotel/platform-settlements": v("hotel_platform"), "GET /hotel/commissions": v("hotel_platform"),
   "POST /hotel/platform-settlements": a("hotel_platform"), "POST /hotel/commissions/:id/pay": c("hotel_platform"),
-  "POST /hotel/commissions": "fixed", // migration 045: a commission typed by hand stays the admin's and the accountant's
+  "POST /hotel/commissions": act("commission_manual")("hotel_platform"), // Build 11: was the admin's and the accountant's (migration 045)
   "POST /hotel/platform-settlements/:id/print": p("hotel_platform"), "POST /hotel/commissions/:id/print": p("hotel_platform"),
   "POST /hotel/platform-settlements/:id/void": "fixed", "POST /hotel/commissions/:id/void": "fixed",
   "GET /hotel/payment-states": v("hotel_desk", "hotel_money", "hotel_platform"),
@@ -214,7 +223,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /hotel/cash-counts": v("hotel_money", "hotel_books"), "POST /hotel/cash-counts": a("hotel_money"), "POST /hotel/cash-counts/:id/void": "fixed",
   "POST /hotel/folio-lines/:id/reverse": "fixed", "POST /hotel/invoices/:id/credit-notes": "fixed", "POST /hotel/payments/:id/void": "fixed", "POST /hotel/reservations/:id/owed-by": "fixed", "GET /hotel/charge-items-plus-vat": "fixed",
   // counter sales (migration 051): seen with the hotel's money; recorded by reception and the admin only (the handler decides)
-  "GET /hotel/counter-sales": v("hotel_money"), "GET /hotel/counter-sales/:id": v("hotel_money"), "POST /hotel/counter-sales": "fixed", "POST /hotel/charge-items-plus-vat": "fixed",
+  "GET /hotel/counter-sales": v("hotel_money"), "GET /hotel/counter-sales/:id": v("hotel_money"), "POST /hotel/counter-sales": act("counter_sale")("hotel_money"), "POST /hotel/charge-items-plus-vat": act("charge_vat_mark")("hotel_setup"),
   // stock and menu
   "GET /menu-items": v("pos", "menu", ...STOCK_VIEW, "order_log"), "GET /menu-items/:id": v("pos", "menu", ...STOCK_VIEW, "order_log"), "GET /menu-items/:id/recipes": v("pos", "menu", ...STOCK_VIEW, "order_log"), "GET /menu-categories": v("pos", "menu", ...STOCK_VIEW, "order_log"), "GET /menu-changelog": v("pos", "menu", ...STOCK_VIEW, "order_log"), "GET /menu-gaps/no-ingredients": v("pos", "menu", ...STOCK_VIEW, "order_log"),
   "PATCH /menu-items/:id": "fixed",
@@ -570,11 +579,17 @@ export const HANDLER_ACTIONS: string[] = [
   "payroll.payroll_fine",
   // a discount at admission (POST /school/enrolments) and a started batch's dates (PATCH /school/batches/:id)
   "school.school_discount", "school_setup.school_batch_dates",
+  // Hotel: the clean-before-check-in override, an extra bed and a direct rate (routes/hotel.ts), the late charge and a discount
+  // (POST /hotel/reservations/:id/charges)
+  "hotel_desk.override", "hotel_desk.extra_bed", "hotel_desk.rate_override", "hotel_money.late_charge", "hotel_money.hotel_discount", "hotel_money.owed_by",
 ];
 // Build 11: may this request see cost figures? (authenticate keeps the role's access on the request)
 export const STOCK_AREAS = ["stock_kitchen", "stock_drinks"];
 export const seesCosts = (req: { user?: { role: string }; access?: Effective }, areas: string[]) =>
   req.user?.role === "admin" || areas.some(a => holds(req.access?.[a], "see_costs"));
+// the same check as can(), without a database read (safe inside a transaction): from the access authenticate keeps on the request
+export const mayReq = (req: { user?: { role: string }; access?: Effective }, area: string, action: string) =>
+  req.user?.role === "admin" || holds(req.access?.[area], action);
 
 // The decision for a request: null = allowed (or the handler decides), otherwise the refusal message
 export async function decide(role: string, key: string): Promise<string | null> {

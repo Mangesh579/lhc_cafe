@@ -309,6 +309,46 @@ describe("School", () => {
   });
 });
 
+describe("Hotel", () => {
+  it("each role list or admin-only rule is a Hotel action with the same holders; a bundle grants one alone", async () => {
+    const { can } = await import("../lib/access");
+    // defaults = the old lists: override (admin, supervisor), discounts and reversing (admin, supervisor, accountant), counter sales
+    // (admin, reception), a commission by hand (admin, accountant); an extra bed, a direct rate, late charges, owed-by, the + VAT
+    // marking and the sheet import: the admin only
+    const holders = async (area: string, action: string) => (await Promise.all(ROLES.map(async r => [r, await can(r, area, action)] as const))).filter(x => x[1]).map(x => x[0]);
+    expect(await holders("hotel_desk", "override")).toEqual(["admin", "supervisor"]);
+    expect(await holders("hotel_money", "hotel_discount")).toEqual(["admin", "accountant", "supervisor"]);
+    expect(await holders("hotel_money", "counter_sale")).toEqual(["admin", "reception"]);
+    expect(await holders("hotel_platform", "commission_manual")).toEqual(["admin", "accountant"]);
+    for (const [area, x] of [["hotel_desk", "extra_bed"], ["hotel_desk", "rate_override"], ["hotel_money", "late_charge"], ["hotel_money", "owed_by"], ["hotel_setup", "charge_vat_mark"], ["hotel_setup", "sheet_import"]])
+      expect(await holders(area, x), x).toEqual(["admin"]);
+    // the routes
+    const cs = (who: string) => api(who, "POST", "/hotel/counter-sales", {});
+    expect((await cs("accountant")).status).toBe(403);
+    expect((await cs("reception")).status).not.toBe(403);
+    const cm = (who: string) => api(who, "POST", "/hotel/commissions", {});
+    expect((await cm("supervisor")).status).toBe(403);
+    expect((await cm("accountant")).status).not.toBe(403);
+    const owed = await api("supervisor", "POST", "/hotel/reservations/999999/owed-by", {});
+    expect(owed.status).toBe(403);
+    expect(owed.body.error).toContain("Record who owes the balance");
+    const rev = await api("reception", "POST", "/hotel/folio-lines/999999/reverse", { reason: "x" });
+    expect(rev.status).toBe(403);
+    expect(rev.body.error).toContain("Discounts and reversing a folio line");
+    expect((await api("supervisor", "POST", "/hotel/folio-lines/999999/reverse", { reason: "x" })).status).not.toBe(403);
+    expect((await api("supervisor", "GET", "/hotel/import")).status).toBe(403);
+    expect((await api("admin", "GET", "/hotel/import")).status).toBe(200);
+    // a bundle with one action: the supervisor imports the sheet and marks + VAT, and records who owes, nothing else new
+    await give("supervisor", [await std("supervisor"), await bundle("Hotel setup tools", { hotel_setup: ["change", "sheet_import", "charge_vat_mark"], hotel_money: ["view", "owed_by"] })]);
+    expect((await api("supervisor", "GET", "/hotel/import")).status).toBe(200);
+    expect((await api("supervisor", "GET", "/hotel/charge-items-plus-vat")).status).toBe(200);
+    expect((await api("supervisor", "POST", "/hotel/reservations/999999/owed-by", {})).status).not.toBe(403);
+    expect((await cm("supervisor")).status).toBe(403);
+    await give("supervisor", [await std("supervisor")]);
+    expect((await api("supervisor", "POST", "/hotel/payments/999999/void", { reason: "x" })).status).toBe(403); // locked
+  });
+});
+
 describe("Expenses and costing: See costs", () => {
   it("cost figures follow See costs on the page (the accountant by default); a bundle with it shows them, without it they are stripped", async () => {
     const id = (await ctx.db.insert(inventoryItemsTable).values({ name: "D Saffron", unit: "g", department: "drink", currentStock: "5", costPerUnit: "40" }).returning())[0].id;

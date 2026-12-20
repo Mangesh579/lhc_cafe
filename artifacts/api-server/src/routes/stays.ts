@@ -6,7 +6,7 @@ import type { Response } from "express";
 import { db, roomStaysTable, hotelSettingsTable, cafeTablesTable, loyaltyCustomersTable, ordersTable, orderItemsTable, menuItemsTable, creditNotesTable, orderPaymentsTable, stayEventsTable } from "@workspace/db";
 import { and, eq, ne, desc, asc, inArray, sql, or, ilike } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
-import { seesCosts } from "../lib/access";
+import { seesCosts, mayReq } from "../lib/access";
 import { nepalDay, isDay } from "../lib/ledgerData";
 import { creditInvoices } from "../lib/receivables";
 import { validateCheckIn, breakfastCost } from "../lib/stayRules";
@@ -235,7 +235,7 @@ router.post("/stays", authenticate, async (req: AuthRequest, res: Response): Pro
       const walkIn = await channelByCode(tx, "walk_in");
       const resv = await saveReservation(tx, {
         tableId: v.tableId, customerId: guest.id, channelId: walkIn.id, bookingRef: null, platformRoomName: null, collectModel: "hotel_collects", commissionPct: null,
-        arrival: v.checkIn, departure: v.checkOut > v.checkIn ? v.checkOut : addDays(v.checkIn, 1), adults: v.adults, children: v.children, extraBed: req.body?.extraBed === true && roleOf(req) === "admin",
+        arrival: v.checkIn, departure: v.checkOut > v.checkIn ? v.checkOut : addDays(v.checkIn, 1), adults: v.adults, children: v.children, extraBed: req.body?.extraBed === true && mayReq(req, "hotel_desk", "extra_bed"),
         breakfastIncluded: v.breakfastIncluded, currency: "NPR", rate: null, includesVat: null, notes: v.notes, ...gid,
       }, { user, role: roleOf(req), today, status: "checked_in", stayId: row.id, skipOpenStay: true });
       await tx.update(roomStaysTable).set({ reservationId: resv.id }).where(eq(roomStaysTable.id, row.id));

@@ -135,7 +135,7 @@ describe("VAT on: room prices include VAT, extras get it on top", () => {
   it("after check-out only the admin adds a charge, with a reason (audited); it is invoiced as extras and recorded as owed", async () => {
     const no = await api("rec", "POST", `/hotel/reservations/${ids.ota}/folio-lines`, { description: "Minibar", unitAmount: 300, quantity: 1 });
     expect(no.status).toBe(403);
-    expect(no.body.error).toBe("The guest has checked out. Only the admin can add a charge now, with a reason.");
+    expect(no.body.error).toBe("The guest has checked out. Your role cannot add a charge now (Hotel: Charges after check-out). Ask the admin.");
     expect((await api("admin", "POST", `/hotel/reservations/${ids.ota}/folio-lines`, { description: "Minibar", unitAmount: 300, quantity: 1 })).body.error).toMatch(/give the reason/);
     await ok("admin", "POST", `/hotel/reservations/${ids.ota}/folio-lines`, { description: "Minibar", unitAmount: 300, quantity: 1, reason: "Found by housekeeping after check-out" });
     expect(await q(`SELECT username, ref, detail FROM audit_log WHERE action = 'hotel charge after check-out'`)).toEqual([{ username: "admin", ref: `booking #${ids.ota}`, detail: "Minibar: Rs. 300. Found by housekeeping after check-out" }]);
