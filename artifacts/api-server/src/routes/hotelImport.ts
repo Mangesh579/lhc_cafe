@@ -18,6 +18,7 @@ import { HotelError, resEvent } from "../lib/hotel";
 import { readSheet, buildPlan, ImportError, type Override } from "../lib/sheetImport";
 import { resolveGuest, saveReservation } from "./hotel";
 import { audit } from "../lib/audit";
+import { logActivity } from "../lib/activity";
 
 const router = Router();
 const userOf = (req: AuthRequest) => req.user?.username ?? "user";
@@ -57,6 +58,7 @@ router.post("/hotel/import/dry-run", authenticate, express.raw({ type: () => tru
     const [b] = await db.insert(hotelImportBatchesTable).values({ fileName: String(req.query.name ?? "sheet.xlsx").slice(0, 120), fileSha256: createHash("sha256").update(body).digest("hex"),
       sheet: sheet.sheet, startRow: sheet.startRow, columns: sheet.columns, rows: sheet.rows, createdBy: userOf(req) }).returning();
     await log(req, "hotel import dry run", `hotel_import_batches#${b.id}`, { file: b.fileName, rows: sheet.rows.length });
+    logActivity(req, { what: `Read the booking sheet ${b.fileName} (sheet ${sheet.sheet}, ${sheet.rows.length} row${sheet.rows.length === 1 ? "" : "s"} from row ${sheet.startRow}) for a trial import`, refType: "hotel_import", refId: b.id });
     return { ...(await report(db, b)), headers: sheet.headers };
   }, 201);
 });
@@ -83,6 +85,8 @@ router.patch("/hotel/import/:id/rows/:row", authenticate, async (req: AuthReques
       return u;
     });
     await log(req, "hotel import row fixed", `hotel_import_batches#${id}`, { row, ...fix });
+    const fixText = [fix.guestName ? `guest ${fix.guestName}` : null, fix.amountUsd != null ? `USD ${fix.amountUsd}` : null, fix.skip ? "skipped" : null].filter(Boolean).join(", ");
+    logActivity(req, { what: `${fixText ? "Fixed" : "Cleared the fix on"} row ${row} of the sheet ${b.fileName}${fixText ? `: ${fixText}` : ""}`, refType: "hotel_import", refId: id });
     return report(db, b);
   });
 });
@@ -106,6 +110,7 @@ router.put("/hotel/import/mappings", authenticate, async (req: AuthRequest, res:
     await db.insert(hotelImportMappingsTable).values({ kind, sourceText, target, createdBy: userOf(req) })
       .onConflictDoUpdate({ target: [hotelImportMappingsTable.kind, hotelImportMappingsTable.sourceText], set: { target, updatedBy: userOf(req), updatedAt: new Date() } });
     await log(req, "hotel import mapping", `hotel_import_mappings:${kind}`, { sourceText, target });
+    logActivity(req, { what: `Set the sheet import to read "${sourceText}" as ${kind === "room" ? "room type" : "channel"} ${target.name}` });
     return { kind, sourceText, target };
   });
 });
@@ -153,6 +158,8 @@ router.post("/hotel/import/:id/confirm", authenticate, async (req: AuthRequest, 
       return result;
     });
     await log(req, "hotel import confirmed", `hotel_import_batches#${id}`, { ...result, reservationIds: undefined });
+    const [bt] = await db.select({ fileName: hotelImportBatchesTable.fileName }).from(hotelImportBatchesTable).where(eq(hotelImportBatchesTable.id, id));
+    logActivity(req, { what: `Imported the booking sheet ${bt?.fileName ?? ""}: ${result.created} booking${result.created === 1 ? "" : "s"}, ${result.cancelledHistory} cancelled for the record${result.failed.length ? `, ${result.failed.length} row${result.failed.length === 1 ? "" : "s"} failed` : ""}`, refType: "hotel_import", refId: id });
     return result;
   });
 });

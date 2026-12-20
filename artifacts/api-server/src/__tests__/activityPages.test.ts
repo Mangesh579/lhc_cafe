@@ -118,6 +118,11 @@ describe("Hotel", () => {
       "ap_accountant · hotel_books · add · Added an opening line to Sulimha's books: S6991 Garden and courtyard debit Rs 1,200",
     ]);
   });
+  it("import: a remembered choice for the sheet's text", async () => {
+    const [t] = await q("SELECT id, name FROM hotel_room_types ORDER BY id LIMIT 1");
+    ok(await api("admin", "PUT", "/hotel/import/mappings", { kind: "room", sourceText: "Deluxe Dbl", roomTypeId: t.id }));
+    expect(await since()).toEqual([`ap_admin · hotel_setup · sheet_import · Set the sheet import to read "deluxe dbl" as room type ${t.name}`]);
+  });
   it("settlements: a cash box count and its void", async () => {
     const c = ok(await api("reception", "POST", "/hotel/cash-counts", { day: "2027-01-12", counted: 500, note: "float left in" }));
     ok(await api("accountant", "POST", `/hotel/cash-counts/${c.id}/void`, { reason: "counted the wrong day" }));

@@ -9,15 +9,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { NO_LOG, VIA } from "../lib/activityRoutes";
 
-// Pages whose sentences are still to be written (Build 12 works page by page; each page's commit takes its routes out)
-const PENDING: RegExp[] = [
-  // Hotel, area by area
-
-
-
-
-  /^\w+ \/hotel\/import/, // import
-];
+// Build 12: every page writes its sentences; a route added later must log or give a NO_LOG reason
+const PENDING: RegExp[] = [];
 
 type R = { method: string; path: string; handlers: string };
 function routesOf(router: any, prefix: string, publicRouter: any, out: R[] = []) {
