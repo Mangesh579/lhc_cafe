@@ -4,7 +4,7 @@ import { eq, desc, and, gte, lte, inArray, sql } from "drizzle-orm";
 import * as os from "os";
 import * as fs from "fs";
 import { authenticate, requireAdmin, deptAllowed, scopeOf, type AuthRequest } from "../middlewares/auth";
-import { deptSql } from "../lib/access";
+import { deptSql, deptOf, can } from "../lib/access";
 import { hideCosts } from "../middlewares/hideCosts";
 import expensesRouter from "./expenses";
 import opcostingRouter from "./opcosting";
@@ -71,7 +71,11 @@ router.patch("/inventory/:id", authenticate, async (req: AuthRequest, res: Respo
   // name prefix and the category follow, the stock and its history stay as they are
   const dept = req.body.department === undefined ? existing.department : String(req.body.department);
   if (!["kitchen", "drink"].includes(dept)) { res.status(400).json({ error: "Choose the department: Kitchen or Drink / Coffee." }); return; }
-  if (dept !== existing.department && req.user?.role !== "admin") { res.status(403).json({ error: "Only the admin can move an ingredient to the other department." }); return; }
+  // Build 11: the "Move to the other department" action, on both departments' ingredients (only the admin by default)
+  const role = req.user?.role ?? "";
+  if (dept !== existing.department && !((await can(role, "ingredients_kitchen", "ingredients_move")) && (await can(role, "ingredients_drinks", "ingredients_move")))) {
+    res.status(403).json({ error: "Your role cannot move an ingredient to the other department. Ask the admin." }); return;
+  }
   // Owner, 2026-12-10: once LHC's books hold a posted day, the department is part of posted history and stock reports; a fix then
   // goes through a stock adjustment: take it out of this item and into one in the right department
   if (dept !== existing.department) {
@@ -86,7 +90,7 @@ router.patch("/inventory/:id", authenticate, async (req: AuthRequest, res: Respo
   }
   if (name !== undefined && dept === existing.department) updateData.name = withDeptPrefix(name, existing.department);
     if (currentStock !== undefined && parseFloat(String(currentStock)) !== parseFloat(String(existing.currentStock))) {
-    if (req.user?.role !== "admin") {
+    if (!(await can(role, `stock_${deptOf(existing.department)}`, "stock_direct_adjust"))) {
       res.status(400).json({ error: "Stock can't be edited directly. Use \"Request change\" so the admin can approve it." });
       return;
     }
@@ -110,10 +114,12 @@ router.patch("/inventory/:id", authenticate, async (req: AuthRequest, res: Respo
   res.json(item);
 });
 
-router.delete("/inventory/:id", authenticate, requireAdmin, async (req: AuthRequest, res): Promise<void> => {
+// Build 11: the ingredients page's Delete, for the ingredient's department (only the admin by default)
+router.delete("/inventory/:id", authenticate, async (req: AuthRequest, res): Promise<void> => {
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const [existing] = await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Item not found" }); return; }
+  if (!(await deptAllowed(req, res, "ingredients", existing.department, "delete"))) return;
   await db.delete(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
   res.sendStatus(204);
 });
@@ -159,7 +165,8 @@ router.post("/inventory/:id/adjust", authenticate, async (req: AuthRequest, res:
   if (!current) { res.status(404).json({ error: "Item not found" }); return; }
   // Build 10: checked for everyone (the old department check came after the request branch, so it never ran for a request)
   if (!(await deptAllowed(req, res, "ingredients", current.department))) return;
-  if (req.user?.role !== "admin") {
+  // Build 11: "Change stock directly" on the item's stock page applies the change; without it the change waits for approval
+  if (!(await can(req.user?.role ?? "", `stock_${deptOf(current.department)}`, "stock_direct_adjust"))) {
     const qty = parseFloat(String(quantity));
     if (!Number.isFinite(qty) || qty === 0) { res.status(400).json({ error: "Enter a quantity change other than 0." }); return; }
     const [request] = await db.insert(inventoryAdjustmentRequestsTable).values({
@@ -428,13 +435,14 @@ router.get("/inventory/requests", authenticate, async (req: AuthRequest, res): P
   res.json(rows);
 });
 
-router.post("/inventory/requests/:id/approve", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+// Build 11: the stock page's Approve, for the item's department (only the admin by default)
+router.post("/inventory/requests/:id/approve", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const [request] = await db.select().from(inventoryAdjustmentRequestsTable).where(eq(inventoryAdjustmentRequestsTable.id, id));
   if (!request) { res.status(404).json({ error: "Request not found" }); return; }
-  if (request.status !== "pending") { res.status(400).json({ error: `This request was already ${request.status}.` }); return; }
-
   const [current] = await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, request.inventoryItemId));
+  if (current && !(await deptAllowed(req, res, "stock", current.department, "approve"))) return;
+  if (request.status !== "pending") { res.status(400).json({ error: `This request was already ${request.status}.` }); return; }
   if (!current) { res.status(404).json({ error: "That ingredient no longer exists." }); return; }
 
   const change = parseFloat(String(request.quantity));
@@ -483,8 +491,12 @@ router.post("/inventory/requests/:id/cancel", authenticate, async (req: AuthRequ
   res.json({ success: true });
 });
 
-router.post("/inventory/requests/:id/reject", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/inventory/requests/:id/reject", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
+  const [request] = await db.select().from(inventoryAdjustmentRequestsTable).where(eq(inventoryAdjustmentRequestsTable.id, id));
+  if (!request) { res.status(404).json({ error: "Request not found" }); return; }
+  const [item] = await db.select({ department: inventoryItemsTable.department }).from(inventoryItemsTable).where(eq(inventoryItemsTable.id, request.inventoryItemId));
+  if (item && !(await deptAllowed(req, res, "stock", item.department, "approve"))) return;
   const note = typeof req.body?.note === "string" ? req.body.note.trim() : "";
   const updated = await db.update(inventoryAdjustmentRequestsTable)
     .set({ status: "rejected", resolvedBy: req.user?.username ?? "admin", resolvedAt: new Date(), resolutionNote: note || null })

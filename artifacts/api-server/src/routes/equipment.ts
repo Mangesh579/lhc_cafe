@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db, equipmentItemsTable, equipmentLogsTable } from "@workspace/db";
 import { eq, desc, and, sql } from "drizzle-orm";
-import { authenticate, requireAdmin, deptAllowed, scopeOf, type AuthRequest } from "../middlewares/auth";
+import { authenticate, deptAllowed, scopeOf, type AuthRequest } from "../middlewares/auth";
 import { deptSql } from "../lib/access";
 import type { Response } from "express";
 
@@ -95,10 +95,12 @@ router.patch("/equipment/:id", authenticate, async (req: AuthRequest, res: Respo
   res.json(item);
 });
 
-router.delete("/equipment/:id", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+// Build 11: the ingredients page's Delete, for the item's department (only the admin by default)
+router.delete("/equipment/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const [item] = await db.select().from(equipmentItemsTable).where(eq(equipmentItemsTable.id, id));
   if (!item) { res.status(404).json({ error: "Equipment not found" }); return; }
+  if (!(await deptAllowed(req, res, "ingredients", item.department, "delete"))) return;
   await db.insert(equipmentLogsTable).values({
     equipmentItemId: id, action: "removed",
     notes: `${item.name} removed from inventory`,

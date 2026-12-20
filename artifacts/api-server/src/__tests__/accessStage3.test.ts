@@ -1,0 +1,172 @@
+// Build 11 stage 3: the admin-only checks that became actions, page by page (docs/access-roadmap.md 2.4 "Becomes").
+// Per page: a built-in non-admin role is refused, the admin passes, and a bundle with only that action (plus View) does
+// exactly that and nothing more. The locked list refuses even with every action on every page ticked, and a role
+// with no View gets 403, never a 500.
+// PGlite + every migration + the real routes.
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import type { AddressInfo } from "node:net";
+
+const holder = vi.hoisted(() => ({ db: null as any }));
+vi.mock("@workspace/db", async (importOriginal) => {
+  const actual: any = await importOriginal();
+  const db = new Proxy({}, { get: (_t, k) => { const v = holder.db[k]; return typeof v === "function" ? v.bind(holder.db) : v; } });
+  return { ...actual, db };
+});
+vi.mock("resend", () => ({ Resend: class { emails = { send: async () => ({ id: "test" }) }; } }));
+
+import { usersTable, inventoryItemsTable, wasteLogsTable, equipmentItemsTable } from "@workspace/db";
+import { freshDb } from "./pgliteDb";
+
+const dir = fileURLToPath(new URL("../../../../db/migrations/", import.meta.url));
+const MIGS = readdirSync(dir).filter(f => /^\d{3}_.*\.sql$/.test(f) && f >= "013").sort();
+const ROLES = ["admin", "accountant", "supervisor", "staff", "head_chef", "head_barista", "reception"];
+let ctx: Awaited<ReturnType<typeof freshDb>>;
+let server: any, base = "";
+const tokens: Record<string, string> = {};
+
+async function api(who: string, method: string, path: string, body?: unknown) {
+  vi.setSystemTime(new Date(Date.now() + 2100));
+  const r = await fetch(base + path, { method, headers: { "content-type": "application/json", Authorization: `Bearer ${tokens[who]}` }, body: body ? JSON.stringify(body) : undefined });
+  return { status: r.status, body: await r.json().catch(() => null) as any };
+}
+const q = async (s: string) => ((await ctx.client.query(s)) as any).rows as any[];
+const std = async (role: string) => (await q(`SELECT id FROM access_bundles WHERE builtin_key = 'std:${role}'`))[0].id as number;
+const bundle = async (name: string, grants: Record<string, string[]>) => {
+  const r = await api("admin", "POST", "/auth/bundles", { name, grants });
+  expect(r.status, JSON.stringify(r.body)).toBe(200);
+  return r.body.id as number;
+};
+const give = async (role: string, bundleIds: number[]) => {
+  const r = await api("admin", "PUT", `/auth/roles/${role}/bundles`, { bundleIds, confirmWarnings: true });
+  expect(r.status, JSON.stringify(r.body)).toBe(200);
+};
+const ingredient = async (name: string, department: string) =>
+  (await ctx.db.insert(inventoryItemsTable).values({ name, unit: "kg", department, currentStock: "50" }).returning())[0].id as number;
+
+beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2027-01-12T06:00:00Z"));
+  ctx = await freshDb();
+  for (const f of MIGS) await ctx.client.exec(readFileSync(dir + f, "utf8"));
+  holder.db = ctx.db;
+  const { signToken } = await import("../lib/auth");
+  for (const role of ROLES) {
+    const [u] = await ctx.db.insert(usersTable).values({ username: `s3_${role}`, passwordHash: "x", role }).returning();
+    tokens[role] = signToken({ id: u.id, username: u.username, role, tokenVersion: 0 });
+  }
+  const { default: app } = await import("../app");
+  await new Promise<void>(resolve => { server = app.listen(0, "127.0.0.1", () => resolve()); });
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
+}, 180000);
+afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); vi.useRealTimers(); });
+
+describe("Inventory and stock", () => {
+  it("delete: only the admin by default; a bundle with Delete on drinks ingredients deletes drinks ingredients, waste and equipment only", async () => {
+    const d1 = await ingredient("D Syrup", "drink"), k1 = await ingredient("K Salt", "kitchen");
+    for (const role of ["supervisor", "head_barista", "head_chef", "accountant", "staff"]) {
+      const r = await api(role, "DELETE", `/inventory/${d1}`);
+      expect(r.status, role).toBe(403);
+    }
+    expect((await api("admin", "DELETE", `/inventory/${k1}`)).status).toBeLessThan(300);
+
+    await give("head_barista", [await std("head_barista"), await bundle("Drinks delete", { ingredients_drinks: ["view", "delete"] })]);
+    const k2 = await ingredient("K Pepper", "kitchen");
+    const refused = await api("head_barista", "DELETE", `/inventory/${k2}`);
+    expect(refused.status).toBe(403);
+    expect(refused.body.error).toContain("kitchen");
+    expect((await api("head_barista", "DELETE", `/inventory/${d1}`)).status).toBeLessThan(300);
+    const [w] = await ctx.db.insert(wasteLogsTable).values({ itemName: "D Milk", quantity: "1", unit: "L", reason: "spilt", department: "drink" } as any).returning();
+    const [wk] = await ctx.db.insert(wasteLogsTable).values({ itemName: "K Rice", quantity: "1", unit: "kg", reason: "spilt", department: "kitchen" } as any).returning();
+    expect((await api("head_barista", "DELETE", `/waste/${w.id}`)).status).toBeLessThan(300);
+    expect((await api("head_barista", "DELETE", `/waste/${wk.id}`)).status).toBe(403);
+    const [e] = await ctx.db.insert(equipmentItemsTable).values({ name: "Grinder", department: "drink" } as any).returning();
+    expect((await api("head_barista", "DELETE", `/equipment/${e.id}`)).status).toBeLessThan(300);
+    // nothing else came with it: still no approve, no direct change, no move
+    const d2 = await ingredient("D Tea", "drink");
+    expect((await api("head_barista", "POST", `/inventory/${d2}/adjust`, { quantity: 1, reason: "found" })).status).toBe(202);
+    expect((await api("head_barista", "PATCH", `/inventory/${d2}`, { department: "kitchen" })).status).toBe(403);
+    await give("head_barista", [await std("head_barista")]);
+  });
+
+  it("approve stock requests and counts: refused by default, the admin passes, a bundle with Approve on drinks stock approves drinks only", async () => {
+    const d = await ingredient("D Beans", "drink"), k = await ingredient("K Flour", "kitchen");
+    const ask = async (id: number) => (await api("supervisor", "POST", `/inventory/${id}/adjust`, { quantity: 2, reason: "delivery" })).body.request.id as number;
+    const rd = await ask(d), rk = await ask(k), rd2 = await ask(d);
+    expect((await api("supervisor", "POST", `/inventory/requests/${rd}/approve`, {})).status).toBe(403);
+    expect((await api("head_barista", "POST", `/inventory/requests/${rd}/reject`, {})).status).toBe(403);
+    expect((await api("admin", "POST", `/inventory/requests/${rd2}/approve`, {})).status).toBe(200);
+
+    await give("supervisor", [await std("supervisor"), await bundle("Drinks approver", { stock_drinks: ["view", "approve"] })]);
+    const a = await api("supervisor", "POST", `/inventory/requests/${rd}/approve`, {});
+    expect(a.status, JSON.stringify(a.body)).toBe(200);
+    const no = await api("supervisor", "POST", `/inventory/requests/${rk}/approve`, {});
+    expect(no.status).toBe(403);
+    expect(no.body.error).toBe("Your role cannot approve kitchen stock requests and counts. Ask the admin.");
+
+    // counts and their settings follow the same action
+    const count = async (id: number) => (await api("staff", "POST", `/inventory/${id}/count`, { counted: 40 })).body;
+    const cd = await count(d), ck = await count(k);
+    const cid = (c: any) => c?.count?.id ?? c?.id;
+    expect((await api("supervisor", "POST", `/inventory/counts/${cid(cd)}/approve`, {})).status).not.toBe(403);
+    expect((await api("supervisor", "POST", `/inventory/counts/${cid(ck)}/approve`, {})).status).toBe(403);
+    expect((await api("supervisor", "PATCH", `/inventory/${d}/count-settings`, { countWeekly: true })).status).toBe(200);
+    expect((await api("supervisor", "PATCH", `/inventory/${k}/count-settings`, { countWeekly: true })).status).toBe(403);
+    // and nothing else: no direct change, no delete
+    expect((await api("supervisor", "POST", `/inventory/${d}/adjust`, { quantity: 1, reason: "x" })).status).toBe(202);
+    expect((await api("supervisor", "DELETE", `/inventory/${d}`)).status).toBe(403);
+    await give("supervisor", [await std("supervisor")]);
+  });
+
+  it("change stock directly: a request by default, the admin's applies; a bundle with the action applies it for that department only", async () => {
+    const d = await ingredient("D Cocoa", "drink"), k = await ingredient("K Oil", "kitchen");
+    expect((await api("supervisor", "POST", `/inventory/${d}/adjust`, { quantity: 5, reason: "found" })).status).toBe(202);
+    expect((await api("supervisor", "PATCH", `/inventory/${d}`, { currentStock: 60 })).status).toBe(400);
+    expect((await api("admin", "POST", `/inventory/${d}/adjust`, { quantity: 5, reason: "found" })).status).toBe(200);
+
+    await give("supervisor", [await std("supervisor"), await bundle("Drinks direct", { stock_drinks: ["view", "stock_direct_adjust"] })]);
+    const r = await api("supervisor", "POST", `/inventory/${d}/adjust`, { quantity: 5, reason: "found" });
+    expect(r.status).toBe(200);
+    expect(Number(r.body.currentStock)).toBe(60);
+    expect((await api("supervisor", "POST", `/inventory/${k}/adjust`, { quantity: 5, reason: "found" })).status).toBe(202);
+    await give("supervisor", [await std("supervisor")]);
+  });
+
+  it("move to the other department: the admin only; a bundle needs the action on both departments' ingredients", async () => {
+    const d = await ingredient("Black tea", "kitchen");
+    expect((await api("supervisor", "PATCH", `/inventory/${d}`, { department: "drink" })).status).toBe(403);
+    await give("supervisor", [await std("supervisor"), await bundle("Move kitchen only", { ingredients_kitchen: ["view", "add", "change", "ingredients_move"] })]);
+    expect((await api("supervisor", "PATCH", `/inventory/${d}`, { department: "drink" })).status).toBe(403);
+    await give("supervisor", [await std("supervisor"), await bundle("Move both", { ingredients_kitchen: ["view", "add", "change", "ingredients_move"], ingredients_drinks: ["view", "add", "change", "ingredients_move"] })]);
+    const r = await api("supervisor", "PATCH", `/inventory/${d}`, { department: "drink" });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.department).toBe("drink");
+    await give("supervisor", [await std("supervisor")]);
+  });
+});
+
+describe("the locked list and roles with no view", () => {
+  it("every action on every page ticked still opens nothing on the locked list", async () => {
+    const { AREAS, actionsOf } = await import("../lib/access");
+    const all = Object.fromEntries(AREAS.map(a => [a.key, actionsOf(a)]));
+    await give("supervisor", [await bundle("Everything", all)]);
+    for (const [m, p] of [["GET", "/auth/users"], ["GET", "/auth/access"], ["POST", "/auth/bundles"], ["POST", "/backups/request"], ["GET", "/data-export/sets"], ["GET", "/system/server-stats"]] as const) {
+      const r = await api("supervisor", m, p, m === "POST" ? {} : undefined);
+      expect(r.status, `${m} ${p}`).toBe(403);
+    }
+    await give("supervisor", [await std("supervisor")]);
+  });
+
+  it("a role with no view of stock gets 403 on every converted route, never a 500", async () => {
+    const d = await ingredient("D Honey", "drink");
+    const [rq] = await q(`INSERT INTO inventory_adjustment_requests (inventory_item_id, quantity, reason, requested_by) VALUES (${d}, 1, 'x', 't') RETURNING id`);
+    await give("staff", [await bundle("Menu only", { menu: ["view"] })]);
+    for (const [m, p] of [["DELETE", `/inventory/${d}`], ["POST", `/inventory/requests/${rq.id}/approve`], ["POST", `/inventory/requests/${rq.id}/reject`],
+      ["PATCH", `/inventory/${d}/count-settings`], ["POST", `/inventory/${d}/adjust`], ["PATCH", `/inventory/${d}`]] as const) {
+      const r = await api("staff", m, p, m === "DELETE" ? undefined : { quantity: 1, reason: "x", countWeekly: true, department: "kitchen" });
+      expect(r.status, `${m} ${p}`).toBe(403);
+    }
+    await give("staff", [await std("staff")]);
+  });
+});

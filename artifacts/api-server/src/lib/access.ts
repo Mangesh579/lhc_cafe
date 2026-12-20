@@ -29,6 +29,9 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
   print: { label: "Print", description: "Print the page's documents (reprints stay the admin's)." },
   see_costs: { label: "See costs", description: "See cost prices and profit." },
   override: { label: "Override", description: "Go past the page's usual checks, with a reason." },
+  // page-specific (Build 11, stage 3)
+  stock_direct_adjust: { label: "Change stock directly", description: "Set the stock without sending a request for approval (otherwise a change waits for approval)." },
+  ingredients_move: { label: "Move to the other department", description: "Move an ingredient between kitchen and drinks (only before LHC's first posted day). Needs this on both departments." },
 };
 export const ACTION_ORDER = Object.keys(ACTIONS);
 
@@ -57,10 +60,10 @@ export const AREAS: AreaDef[] = [
   // Build 10 (phase 1 of finer access): kitchen and drinks stock are separate areas, so any role can be given either side.
   // The defaults are the old ones: every café role views, counts and requests both; the supervisor adds and edits both, the
   // head chef the kitchen's and the head barista the drinks' (the old fixed department rule, now in the grid).
-  { key: "stock_kitchen", label: "Kitchen stock: view, stock counts, stock requests", group: "Stock & menu", levels: ["view", "edit"], view: CAFE, edit: CAFE, hint: "Edit here is for counts and stock requests. Adding and editing kitchen ingredients is its own line below." },
-  { key: "stock_drinks", label: "Drinks stock: view, stock counts, stock requests", group: "Stock & menu", levels: ["view", "edit"], view: CAFE, edit: CAFE, hint: "Edit here is for counts and stock requests. Adding and editing drinks ingredients is its own line below." },
-  { key: "ingredients_kitchen", label: "Kitchen ingredients, waste and equipment: add and edit", group: "Stock & menu", levels: ["edit"], view: [], edit: [S, HC], hint: "Removing stays the admin's. Give it with Kitchen stock, so the list shows." },
-  { key: "ingredients_drinks", label: "Drinks ingredients, waste and equipment: add and edit", group: "Stock & menu", levels: ["edit"], view: [], edit: [S, HB], hint: "Removing stays the admin's. Give it with Drinks stock, so the list shows." },
+  { key: "stock_kitchen", label: "Kitchen stock: view, stock counts, stock requests", group: "Stock & menu", levels: ["view", "edit"], view: CAFE, edit: CAFE, hint: "Everyday work here is counts and stock requests. Adding and editing kitchen ingredients is its own line below.", acts: { approve: [], stock_direct_adjust: [] }, since: { approve: "2026-12-20", stock_direct_adjust: "2026-12-20" } },
+  { key: "stock_drinks", label: "Drinks stock: view, stock counts, stock requests", group: "Stock & menu", levels: ["view", "edit"], view: CAFE, edit: CAFE, hint: "Everyday work here is counts and stock requests. Adding and editing drinks ingredients is its own line below.", acts: { approve: [], stock_direct_adjust: [] }, since: { approve: "2026-12-20", stock_direct_adjust: "2026-12-20" } },
+  { key: "ingredients_kitchen", label: "Kitchen ingredients, waste and equipment: add and edit", group: "Stock & menu", levels: ["edit"], view: [], edit: [S, HC], hint: "Give it with Kitchen stock, so the list shows.", acts: { delete: [], ingredients_move: [] }, since: { delete: "2026-12-20", ingredients_move: "2026-12-20" } },
+  { key: "ingredients_drinks", label: "Drinks ingredients, waste and equipment: add and edit", group: "Stock & menu", levels: ["edit"], view: [], edit: [S, HB], hint: "Give it with Drinks stock, so the list shows.", acts: { delete: [], ingredients_move: [] }, since: { delete: "2026-12-20", ingredients_move: "2026-12-20" } },
   { key: "tables", label: "Tables", group: "Stock & menu", levels: ["view", "edit"], view: [S], edit: [S], same: ["delete"] },
   { key: "suppliers", label: "Suppliers and ingredient links", group: "Stock & menu", levels: ["view", "edit"], view: [AC, S, HC, HB], edit: [AC], same: ["delete"] },
   { key: "purchases", label: "Purchase bills, supplier payments, debit notes", group: "Stock & menu", levels: ["view", "edit"], view: [AC], edit: [AC] },
@@ -207,13 +210,15 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /inventory": v(...STOCK_VIEW, "owner", "suppliers", "purchases"), "GET /inventory/components": v(...STOCK_VIEW), "GET /inventory/export-data": v(...STOCK_VIEW), "GET /inventory/logs": v(...STOCK_VIEW), "GET /inventory/requests": v(...STOCK_VIEW, "dashboard"),
   // migration 042: the Stock Log by date, the summary, counts (anyone with Inventory edit counts; the admin decides and sets tolerances)
   "GET /inventory/stock-log": v(...STOCK_VIEW), "GET /inventory/stock-log/export": v(...STOCK_VIEW), "GET /inventory/summary": v(...STOCK_VIEW), "GET /inventory/counts": v(...STOCK_VIEW, "dashboard"),
-  "GET /inventory/count-status": v(...STOCK_VIEW, "dashboard"), "POST /inventory/:id/count": a(...STOCK_VIEW), "POST /inventory/counts/:id/approve": "fixed", "POST /inventory/counts/:id/reject": "fixed",
-  "POST /inventory/counts/:id/review": "fixed", "PATCH /inventory/:id/count-settings": "fixed",
+  "GET /inventory/count-status": v(...STOCK_VIEW, "dashboard"), "POST /inventory/:id/count": a(...STOCK_VIEW),
+  // Build 11: approving counts and stock requests and setting a count's tolerance are the stock pages' Approve (only the admin by default)
+  "POST /inventory/counts/:id/approve": act("approve")(...STOCK_VIEW), "POST /inventory/counts/:id/reject": act("approve")(...STOCK_VIEW),
+  "POST /inventory/counts/:id/review": act("approve")(...STOCK_VIEW), "PATCH /inventory/:id/count-settings": act("approve")(...STOCK_VIEW),
   "GET /inventory/unlinked": v(...STOCK_VIEW), "GET /inventory/usage-map": v(...STOCK_VIEW), "GET /inventory/usage-report": v(...STOCK_VIEW),
   "POST /inventory": a(...ING), "PATCH /inventory/:id": c(...ING), "POST /inventory/:id/adjust": c(...ING), "POST /inventory/requests/:id/cancel": c(...STOCK_VIEW), "PUT /inventory/:id/components": c(...ING),
-  "DELETE /inventory/:id": "fixed", "POST /inventory/requests/:id/approve": "fixed", "POST /inventory/requests/:id/reject": "fixed", "POST /inventory/:id/purchase": a("purchases"),
-  "GET /waste": v(...STOCK_VIEW), "GET /waste/monthly-report": v(...STOCK_VIEW), "POST /waste": a(...ING), "DELETE /waste/:id": "fixed",
-  "GET /equipment": v(...STOCK_VIEW), "GET /equipment/logs": v(...STOCK_VIEW), "POST /equipment": a(...ING), "PATCH /equipment/:id": c(...ING), "POST /equipment/:id/log": a(...ING), "DELETE /equipment/:id": "fixed",
+  "DELETE /inventory/:id": d(...ING), "POST /inventory/requests/:id/approve": act("approve")(...STOCK_VIEW), "POST /inventory/requests/:id/reject": act("approve")(...STOCK_VIEW), "POST /inventory/:id/purchase": a("purchases"),
+  "GET /waste": v(...STOCK_VIEW), "GET /waste/monthly-report": v(...STOCK_VIEW), "POST /waste": a(...ING), "DELETE /waste/:id": d(...ING),
+  "GET /equipment": v(...STOCK_VIEW), "GET /equipment/logs": v(...STOCK_VIEW), "POST /equipment": a(...ING), "PATCH /equipment/:id": c(...ING), "POST /equipment/:id/log": a(...ING), "DELETE /equipment/:id": d(...ING),
   "GET /suppliers": v("suppliers", ...STOCK_VIEW, "owner", "purchases", "accounts"), "GET /ingredient-suppliers": v("suppliers"), "GET /ingredient-suppliers/unmapped": v("suppliers", ...STOCK_VIEW),
   "POST /suppliers": a("suppliers"), "PATCH /suppliers/:id": c("suppliers"), "POST /ingredient-suppliers": a("suppliers"), "DELETE /ingredient-suppliers/:id": d("suppliers"),
   "GET /suppliers/:id/ledger": v("purchases"), "GET /price-history": v("purchases"), "GET /payables/aging": v("purchases"), "GET /payables/settings": v("purchases"), "PATCH /payables/settings": c("purchases"),
@@ -532,7 +537,12 @@ export function recommendationsFor(role: string, e: Effective): Recommendation[]
 }
 
 // Actions checked inside a handler instead of by the route table ("area.action"; the route-list test counts them as used)
-export const HANDLER_ACTIONS: string[] = [];
+export const HANDLER_ACTIONS: string[] = [
+  // Build 11: a stock change without a request (POST /inventory/:id/adjust, the stock field of PATCH /inventory/:id)
+  "stock_kitchen.stock_direct_adjust", "stock_drinks.stock_direct_adjust",
+  // moving an ingredient to the other department (PATCH /inventory/:id with a new department)
+  "ingredients_kitchen.ingredients_move", "ingredients_drinks.ingredients_move",
+];
 
 // The decision for a request: null = allowed (or the handler decides), otherwise the refusal message
 export async function decide(role: string, key: string): Promise<string | null> {
@@ -558,10 +568,16 @@ export type Dept = "kitchen" | "drinks";
 export const DEPTS: Dept[] = ["kitchen", "drinks"];
 export const deptOf = (d: unknown): Dept => (d === "kitchen" ? "kitchen" : "drinks");
 // null: allowed; otherwise the refusal. stock: counts and stock requests; ingredients: add and edit ingredients, waste, equipment
-export async function deptRefusal(role: string, family: "stock" | "ingredients", department: unknown): Promise<string | null> {
+// Build 11: action = the page action needed (edit = the everyday work)
+const DEPT_WORDS: Record<string, (d: string) => string> = {
+  "ingredients.edit": d => `change ${d} ingredients, waste or equipment`, "ingredients.delete": d => `delete ${d} ingredients, waste or equipment`,
+  "stock.edit": d => `count or request ${d} stock`, "stock.approve": d => `approve ${d} stock requests and counts`,
+};
+export async function deptRefusal(role: string, family: "stock" | "ingredients", department: unknown, action = "edit"): Promise<string | null> {
   const d = deptOf(department);
-  if (await can(role, `${family}_${d}`, "edit")) return null;
-  return family === "ingredients" ? `Your role cannot change ${d} ingredients, waste or equipment. Ask the admin.` : `Your role cannot count or request ${d} stock. Ask the admin.`;
+  if (await can(role, `${family}_${d}`, action)) return null;
+  const what = DEPT_WORDS[`${family}.${action}`]?.(d) ?? `use "${ACTIONS[action]?.label ?? action}" on ${d} ${family}`;
+  return `Your role cannot ${what}. Ask the admin.`;
 }
 // The departments a role sees on a stock list: null = all. A role that sees one department gets that department's rows only,
 // whichever page asks; a role that sees none opened the list through another page's area (the ingredient list on Suppliers,

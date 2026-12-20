@@ -166,7 +166,7 @@ describe("ingredients, waste and equipment follow the grid", () => {
     expect(t.body).toMatchObject({ name: "K Black tea", department: "kitchen" });
     const sup = await api("supervisor", "PATCH", `/inventory/${t.body.id}`, { name: "Black tea", department: "drink" });
     expect(sup.status).toBe(403);
-    expect(sup.body.error).toMatch(/Only the admin can move/);
+    expect(sup.body.error).toMatch(/cannot move an ingredient to the other department/);
     expect((await api("supervisor", "PATCH", `/inventory/${t.body.id}`, { name: "K Black tea", unit: "grams", department: "kitchen" })).status).toBe(200); // same department: an ordinary edit
     const mv = await api("admin", "PATCH", `/inventory/${t.body.id}`, { name: "K Black tea", department: "drink" });
     expect(mv.status, JSON.stringify(mv.body)).toBe(200);

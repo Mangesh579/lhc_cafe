@@ -66,6 +66,8 @@ function DeptToggle({ value, onChange }: { value: Dept; onChange: (v: Dept) => v
 
 // ─── Ingredient Form Dialog ────────────────────────────────────────────────────
 function IngredientDialog({ item, department, categories, open, onClose, onSaved }: { item?: any; department: Dept; categories: string[]; open: boolean; onClose: () => void; onSaved: () => void }) {
+  const acc = useAccess(); // Build 11: moving needs "Move to the other department" on both departments
+  const canMove = acc.can("ingredients_kitchen", "ingredients_move") && acc.can("ingredients_drinks", "ingredients_move");
   const [name, setName] = useState(item?.name ?? "");
   const [unit, setUnit] = useState(item?.unit ?? "grams");
   const [currentStock, setCurrentStock] = useState(item?.currentStock ? String(item.currentStock) : "0");
@@ -169,11 +171,11 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
             <datalist id={`ing-cats-${department}`}>{categories.map(c => <option key={c} value={c} />)}</datalist>
             <p className="text-xs text-muted-foreground">Pick an existing category or type a new one. Kitchen and Drink / Coffee keep separate categories.</p>
           </div>
-          {item && user?.role === "admin" && <div className="col-span-2 space-y-1">
+          {item && canMove && <div className="col-span-2 space-y-1">
             <Label htmlFor="ing-dept">Department</Label>
             <select id="ing-dept" className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={dept} onChange={e => setDept(e.target.value as Dept)}>
               <option value="kitchen">Kitchen</option><option value="drink">Drink / Coffee</option></select>
-            <p className="text-xs text-muted-foreground">Only to correct an ingredient filed under the wrong department. Admin only.</p>
+            <p className="text-xs text-muted-foreground">Only to correct an ingredient filed under the wrong department.</p>
           </div>}
           <div className="col-span-2 space-y-1 border-t pt-3" style={{ display: user?.role === "admin" ? "block" : "none" }}>
             <Label>Cost per {unit} (Rs.) <span className="text-xs font-normal text-muted-foreground">— admin only, used for profit</span></Label>
@@ -514,7 +516,11 @@ export default function Inventory() {
   const role = user?.role as string | undefined;
   // Build 10: kitchen and drinks are separate areas in the grid (stock to view, count and request; ingredients, waste and
   // equipment to add and edit), so the department rule is the grid's, not the role's
-  const { writes, homeDept, requestDepts } = useAccess();
+  const { writes, homeDept, requestDepts, can } = useAccess();
+  // Build 11: the stock and ingredients pages' own actions, for an item's department
+  const areaOf = (family: "stock" | "ingredients", d: string) => `${family}_${d === "kitchen" ? "kitchen" : "drinks"}`;
+  const directAdjust = (d: string) => can(areaOf("stock", d), "stock_direct_adjust");
+  const canDelete = (d: string) => can(areaOf("ingredients", d), "delete");
   const canWriteKitchen = writes("kitchen");
   const canWriteDrink = writes("drink");
 
@@ -1032,14 +1038,14 @@ export default function Inventory() {
                         <td className="px-5 py-3 text-right">
                           <div className="flex items-center justify-end gap-1">
                             <Button variant="outline" size="sm" onClick={() => { setAdjustItem(item); setAdjustQty(""); setAdjustReason(""); }} className="gap-1.5">
-                              <RefreshCw className="w-3 h-3" /> {role === "admin" ? "Adjust" : "Request change"}
+                              <RefreshCw className="w-3 h-3" /> {directAdjust(item.department) ? "Adjust" : "Request change"}
                             </Button>
                             {(role === "admin" || role === "accountant" || requestDepts.includes(item.department === "kitchen" ? "kitchen" : "drink")) && (compMap[item.id] ?? []).length === 0 && (
                               <Button aria-label="Buy more" variant="ghost" size="icon" onClick={() => setLocation(`/purchases/new?item=${item.id}`)} title="Enter a purchase bill"><ShoppingCart className="w-4 h-4 text-muted-foreground" /></Button>
                             )}
                             <Button aria-label="Ingredient components" variant="ghost" size="icon" onClick={() => setCompDialog({ open: true, item })} title="Components (what this ingredient is made of)"><Layers className="w-4 h-4 text-muted-foreground" /></Button>
                             <Button aria-label="Edit" variant="ghost" size="icon" onClick={() => setIngDialog({ open: true, item })} disabled={!canWriteIngredient} title={!canWriteIngredient ? noWritePermissionMsg(ingredientDept) : undefined}><Edit2 className="w-4 h-4 text-muted-foreground" /></Button>
-                            <Button aria-label="Delete" variant="ghost" size="icon" onClick={() => handleDeleteIngredient(item.id, item.name)} disabled={role !== "admin"} title={role !== "admin" ? "Only an admin can delete items" : undefined}><Trash2 className="w-4 h-4 text-destructive" /></Button>
+                            <Button aria-label="Delete" variant="ghost" size="icon" onClick={() => handleDeleteIngredient(item.id, item.name)} disabled={!canDelete(item.department)} title={!canDelete(item.department) ? "Your role cannot delete ingredients here. Ask the admin." : undefined}><Trash2 className="w-4 h-4 text-destructive" /></Button>
                           </div>
                         </td>
                       </tr>
@@ -1102,7 +1108,7 @@ export default function Inventory() {
                       <td className="px-5 py-3 text-right">
                         <div className="flex justify-end gap-1">
                           <Button aria-label="Edit" variant="ghost" size="icon" onClick={() => setEqDialog({ open: true, eq })} disabled={!canWriteEquipment} title={!canWriteEquipment ? noWritePermissionMsg(equipmentDept) : undefined}><Edit2 className="w-4 h-4 text-muted-foreground" /></Button>
-                          <Button aria-label="Delete" variant="ghost" size="icon" onClick={() => handleDeleteEquipment(eq.id)} disabled={role !== "admin"} title={role !== "admin" ? "Only an admin can delete equipment" : undefined}><Trash2 className="w-4 h-4 text-destructive" /></Button>
+                          <Button aria-label="Delete" variant="ghost" size="icon" onClick={() => handleDeleteEquipment(eq.id)} disabled={!canDelete(eq.department)} title={!canDelete(eq.department) ? "Your role cannot delete equipment here. Ask the admin." : undefined}><Trash2 className="w-4 h-4 text-destructive" /></Button>
                         </div>
                       </td>
                     </tr>
@@ -1345,7 +1351,7 @@ export default function Inventory() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setAdjustItem(null)}>Cancel</Button>
-            <Button onClick={handleAdjust} disabled={adjustSaving || !adjustQty || !adjustReason}>{role === "admin" ? "Confirm" : "Send request"}</Button>
+            <Button onClick={handleAdjust} disabled={adjustSaving || !adjustQty || !adjustReason}>{adjustItem && directAdjust(adjustItem.department) ? "Confirm" : "Send request"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

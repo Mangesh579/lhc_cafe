@@ -101,8 +101,8 @@ export function requireAdminOrAccountant(req: AuthRequest, res: Response, next: 
 // Build 10: the department is known only after reading the body or the row, so the handler checks it against the grid
 // (kitchen and drinks are separate areas: lib/access.ts). This replaced the fixed rule "the head chef on kitchen stock only,
 // the head barista on drinks only", which the defaults now give.
-export async function deptAllowed(req: AuthRequest, res: Response, family: "stock" | "ingredients", department: unknown): Promise<boolean> {
-  const refusal = await deptRefusal(req.user?.role ?? "", family, department);
+export async function deptAllowed(req: AuthRequest, res: Response, family: "stock" | "ingredients", department: unknown, action = "edit"): Promise<boolean> {
+  const refusal = await deptRefusal(req.user?.role ?? "", family, department, action);
   if (refusal) res.status(403).json({ error: refusal });
   return !refusal;
 }

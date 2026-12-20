@@ -156,10 +156,11 @@ export function StockSummary() {
 export function StockCounts() {
   const { toast } = useToast();
   const { user } = useAuth();
-  const isAdmin = user?.role === "admin";
   const items = useItems();
   // Kitchen / Drink and coffee, as on the Ingredients tab (Build 10: the department(s) the role sees, starting on its own)
-  const { sees, homeDept } = useAccess();
+  const { sees, homeDept, can } = useAccess();
+  // Build 11: approving counts and setting tolerances is the stock page's Approve, for the item's department
+  const approves = (d: string) => can(d === "kitchen" ? "stock_kitchen" : "stock_drinks", "approve");
   const [dept, setDept] = useState<"kitchen" | "drink">(homeDept);
   const shown = items.filter(i => (dept === "kitchen") === (i.department === "kitchen"));
   const [status, setStatus] = useState<any>(null);
@@ -188,7 +189,7 @@ export function StockCounts() {
   const Line = ({ c }: { c: any }) => (
     <li className="py-1.5 flex flex-wrap items-center justify-between gap-2">
       <span><strong>{c.name}</strong>: counted {fmt(c.counted, c.unit)}, system {fmt(c.systemStock, c.unit)}, difference <span className={c.difference < 0 ? "text-red-700" : "text-green-700"}>{signed(c.difference)}</span>{c.value != null ? ` (${rs(c.value)})` : ""} · {c.countedBy}{c.holdReason ? ` · held: ${c.holdReason}` : ""}</span>
-      {isAdmin && <span className="flex gap-1">{c.status === "pending" ? <><Button size="sm" onClick={() => decide(c.id, "approve")}>Approve</Button><Button size="sm" variant="outline" onClick={() => decide(c.id, "reject")}>Reject</Button></> : <Button size="sm" variant="outline" onClick={() => decide(c.id, "review")}>Reviewed</Button>}</span>}
+      {approves(c.department) && <span className="flex gap-1">{c.status === "pending" ? <><Button size="sm" onClick={() => decide(c.id, "approve")}>Approve</Button><Button size="sm" variant="outline" onClick={() => decide(c.id, "reject")}>Reject</Button></> : <Button size="sm" variant="outline" onClick={() => decide(c.id, "review")}>Reviewed</Button>}</span>}
     </li>);
   return (
     <div className="space-y-3">
@@ -206,8 +207,8 @@ export function StockCounts() {
         <thead className="bg-muted/40 text-xs text-muted-foreground text-left"><tr><th className="px-3 py-2">Ingredient</th><th className="px-2 py-2">Tolerance</th><th className="px-2 py-2">Weekly</th><th className="px-3 py-2" /></tr></thead>
         <tbody className="divide-y">{!shown.length && <tr><td colSpan={4} className="px-3 py-3 text-muted-foreground">No {dept === "kitchen" ? "kitchen" : "drink / coffee"} ingredients.</td></tr>}{shown.map(it => <tr key={it.id}>
           <td className="px-3 py-1.5">{it.name} <span className="text-xs text-muted-foreground">{it.unit} · {it.department}</span></td>
-          <td className="px-2 py-1.5">{isAdmin ? <span className="inline-flex items-center gap-1.5"><span className="text-muted-foreground">±</span><Input aria-label={`Tolerance for ${it.name} in ${it.unit}`} className="h-8 w-24" inputMode="decimal" defaultValue={it.countTolerance ?? ""} placeholder={String(tol(it))} onBlur={e => { if (e.target.value !== String(it.countTolerance ?? "")) saveSetting(it, { countTolerance: e.target.value }); }} /><span className="text-xs text-muted-foreground whitespace-nowrap">{it.unit}</span></span> : `±${fmt(tol(it))} ${it.unit}`}</td>
-          <td className="px-2 py-1.5">{isAdmin ? <input type="checkbox" aria-label={`Count ${it.name} weekly`} checked={!!weekly(it)} onChange={e => saveSetting(it, { countWeekly: e.target.checked })} /> : weekly(it) ? "Yes" : ""}</td>
+          <td className="px-2 py-1.5">{approves(it.department) ? <span className="inline-flex items-center gap-1.5"><span className="text-muted-foreground">±</span><Input aria-label={`Tolerance for ${it.name} in ${it.unit}`} className="h-8 w-24" inputMode="decimal" defaultValue={it.countTolerance ?? ""} placeholder={String(tol(it))} onBlur={e => { if (e.target.value !== String(it.countTolerance ?? "")) saveSetting(it, { countTolerance: e.target.value }); }} /><span className="text-xs text-muted-foreground whitespace-nowrap">{it.unit}</span></span> : `±${fmt(tol(it))} ${it.unit}`}</td>
+          <td className="px-2 py-1.5">{approves(it.department) ? <input type="checkbox" aria-label={`Count ${it.name} weekly`} checked={!!weekly(it)} onChange={e => saveSetting(it, { countWeekly: e.target.checked })} /> : weekly(it) ? "Yes" : ""}</td>
           <td className="px-3 py-1.5 text-right"><Button size="sm" variant="outline" onClick={() => setCounting({ item: it, counted: "", note: "" })}>Count</Button></td>
         </tr>)}</tbody></table></CardContent></Card>
       {history.length > 0 && <details><summary className="cursor-pointer text-sm text-muted-foreground">Recent counts ({history.length})</summary>
