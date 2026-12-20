@@ -310,7 +310,7 @@ router.post("/gl/journals/:id/reverse", authenticate, async (req: AuthRequest, r
   const date = isDay(req.body?.date) ? req.body.date : nepalDay(new Date());
   if (!(await lockGuard(res, date, "This reversal"))) return;
   await run(res, async () => { const e = await db.transaction(tx => reverseEntry(tx, idOf(req.params.id), date, req.body?.reason, userOf(req)));
-    const [o] = await db.select({ no: journalEntriesTable.entryNo }).from(journalEntriesTable).where(eq(journalEntriesTable.id, idOf(req.params.id)));
+    const [o] = await db.select({ no: journalEntriesTable.entryNo }).from(journalEntriesTable).where(eq(journalEntriesTable.id, idOf(req.params.id))); // book: one row by its id, only for the activity sentence
     logActivity(req, { what: `Reversed journal ${o?.no ?? ""} with ${e.entryNo} on ${bsDay(date)}: ${String(req.body?.reason ?? "").trim()}`, refType: "journal", refId: e.id }); return e; }, 201);
 });
 
@@ -410,7 +410,7 @@ router.patch("/gl/opening/lines/:id", authenticate, async (req: AuthRequest, res
     logActivity(req, { what: `Changed an opening balance on ${await accName(req.body?.accountCode)} to ${Number(req.body?.debit) ? `debit ${rs(req.body.debit)}` : `credit ${rs(req.body?.credit)}`}` }); return openingDraft(db); });
 });
 router.delete("/gl/opening/lines/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await run(res, async () => { const [old] = await db.execute(sql`SELECT account_code, debit, credit FROM opening_balance_lines WHERE id = ${idOf(req.params.id)}`).then((r: any) => r.rows);
+  await run(res, async () => { const [old] = await db.execute(sql`SELECT account_code, debit, credit FROM opening_balance_lines WHERE id = ${idOf(req.params.id)}`).then((r: any) => r.rows); // book: one row by its id, only for the activity sentence
     await removeLine(db, idOf(req.params.id), userOf(req));
     logActivity(req, { what: `Removed an opening balance on ${await accName(old?.account_code)} (${Number(old?.debit) ? `debit ${rs(old.debit)}` : `credit ${rs(old?.credit)}`})` }); return openingDraft(db); });
 });

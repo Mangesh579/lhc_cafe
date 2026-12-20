@@ -62,8 +62,8 @@ router.post("/hotel/books/lhc-links/:id/journal", authenticate, async (req: Auth
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) { res.status(400).json({ error: "Choose the LHC entry." }); return; }
   await run(res, async () => { const s = await bookState(db); return txAs(async tx => { const out = await postLinkedJournal(tx, id, req.body, userOf(req), s.startDate, today());
-    const [e] = await rows(tx, sql`SELECT entry_no, to_char(entry_date, 'YYYY-MM-DD') AS d, narration, (SELECT SUM(debit) FROM journal_lines WHERE entry_id = ${out.id}) AS total FROM journal_entries WHERE id = ${out.id}`);
-    const [l] = await rows(tx, sql`SELECT entry_no FROM journal_entries WHERE id = ${id}`);
+    const [e] = await rows(tx, sql`SELECT entry_no, to_char(entry_date, 'YYYY-MM-DD') AS d, narration, (SELECT SUM(debit) FROM journal_lines WHERE entry_id = ${out.id}) AS total FROM journal_entries WHERE id = ${out.id}`); // book: one entry by its id, only for the activity sentence
+    const [l] = await rows(tx, sql`SELECT entry_no FROM journal_entries WHERE id = ${id}`); // book: one entry by its id, only for the activity sentence
     logActivity(req, { page: "hotel_books", action: "add", what: `Posted Sulimha journal ${e?.entry_no} of ${rs(e?.total)} on ${bsDay(e?.d)} for LHC's entry ${l?.entry_no ?? ""}: ${e?.narration}`, refType: "journal", refId: out.id });
     return out; }); }, 201);
 });
