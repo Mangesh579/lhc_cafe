@@ -34,6 +34,7 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
   pos_remove_item: { label: "Remove items from an unpaid bill", description: "Take an item (or part of its quantity) off an unpaid bill, with a reason; it says whether the item was already made." },
   pos_last_item: { label: "Take the last item off a KOT", description: "Remove the last item of a KOT (otherwise the KOT is cancelled as a whole)." },
   pos_cancel_kot: { label: "Cancel a KOT", description: "Cancel a whole KOT of an unpaid bill with more than one KOT; its stock goes back." },
+  purchase_approve: { label: "Approve purchase-bill requests", description: "Approve or reject a purchase bill a kitchen or drinks role sent for approval (one department per bill). Separate from Approve, which is for stock requests and counts." },
   menu_retire: { label: "Retire and bring back", description: "Take a sold item off the menu with a replacement item and a reason, and bring a retired item back." },
   ingredients_move: { label: "Move to the other department", description: "Move an ingredient between kitchen and drinks (only before LHC's first posted day). Needs this on both departments." },
 };
@@ -64,8 +65,8 @@ export const AREAS: AreaDef[] = [
   // Build 10 (phase 1 of finer access): kitchen and drinks stock are separate areas, so any role can be given either side.
   // The defaults are the old ones: every café role views, counts and requests both; the supervisor adds and edits both, the
   // head chef the kitchen's and the head barista the drinks' (the old fixed department rule, now in the grid).
-  { key: "stock_kitchen", label: "Kitchen stock: view, stock counts, stock requests", group: "Stock & menu", levels: ["view", "edit"], view: CAFE, edit: CAFE, hint: "Everyday work here is counts and stock requests. Adding and editing kitchen ingredients is its own line below.", acts: { approve: [], stock_direct_adjust: [] }, since: { approve: "2026-12-20", stock_direct_adjust: "2026-12-20" } },
-  { key: "stock_drinks", label: "Drinks stock: view, stock counts, stock requests", group: "Stock & menu", levels: ["view", "edit"], view: CAFE, edit: CAFE, hint: "Everyday work here is counts and stock requests. Adding and editing drinks ingredients is its own line below.", acts: { approve: [], stock_direct_adjust: [] }, since: { approve: "2026-12-20", stock_direct_adjust: "2026-12-20" } },
+  { key: "stock_kitchen", label: "Kitchen stock: view, stock counts, stock requests", group: "Stock & menu", levels: ["view", "edit"], view: CAFE, edit: CAFE, hint: "Everyday work here is counts and stock requests. Adding and editing kitchen ingredients is its own line below.", acts: { approve: [], stock_direct_adjust: [], purchase_approve: [AC, S] }, since: { approve: "2026-12-20", stock_direct_adjust: "2026-12-20", purchase_approve: "2026-12-20" } },
+  { key: "stock_drinks", label: "Drinks stock: view, stock counts, stock requests", group: "Stock & menu", levels: ["view", "edit"], view: CAFE, edit: CAFE, hint: "Everyday work here is counts and stock requests. Adding and editing drinks ingredients is its own line below.", acts: { approve: [], stock_direct_adjust: [], purchase_approve: [AC, S] }, since: { approve: "2026-12-20", stock_direct_adjust: "2026-12-20", purchase_approve: "2026-12-20" } },
   { key: "ingredients_kitchen", label: "Kitchen ingredients, waste and equipment: add and edit", group: "Stock & menu", levels: ["edit"], view: [], edit: [S, HC], hint: "Give it with Kitchen stock, so the list shows.", acts: { delete: [], ingredients_move: [] }, since: { delete: "2026-12-20", ingredients_move: "2026-12-20" } },
   { key: "ingredients_drinks", label: "Drinks ingredients, waste and equipment: add and edit", group: "Stock & menu", levels: ["edit"], view: [], edit: [S, HB], hint: "Give it with Drinks stock, so the list shows.", acts: { delete: [], ingredients_move: [] }, since: { delete: "2026-12-20", ingredients_move: "2026-12-20" } },
   { key: "tables", label: "Tables", group: "Stock & menu", levels: ["view", "edit"], view: [S], edit: [S], same: ["delete"] },
@@ -552,6 +553,8 @@ export const HANDLER_ACTIONS: string[] = [
   "ingredients_kitchen.ingredients_move", "ingredients_drinks.ingredients_move",
   // the last item of a KOT (POST /orders/:id/items/:itemId/remove)
   "pos.pos_last_item",
+  // approving a purchase bill a kitchen or drinks role sent (routes/purchaseRequests.ts: the bill's department)
+  "stock_kitchen.purchase_approve", "stock_drinks.purchase_approve",
 ];
 
 // The decision for a request: null = allowed (or the handler decides), otherwise the refusal message

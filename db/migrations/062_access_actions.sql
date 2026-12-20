@@ -67,7 +67,9 @@ ON CONFLICT DO NOTHING;
 -- what a list of role names allowed before Build 11 (role, area, action): the code's acts with their default roles
 CREATE TEMP TABLE kept062 (role text, area text, action text) ON COMMIT DROP;
 INSERT INTO kept062 VALUES
-  ('supervisor', 'pos', 'pos_remove_item'), ('head_barista', 'pos', 'pos_remove_item');
+  ('supervisor', 'pos', 'pos_remove_item'), ('head_barista', 'pos', 'pos_remove_item'),
+  ('accountant', 'stock_kitchen', 'purchase_approve'), ('accountant', 'stock_drinks', 'purchase_approve'),
+  ('supervisor', 'stock_kitchen', 'purchase_approve'), ('supervisor', 'stock_drinks', 'purchase_approve');
 
 DO $$
 DECLARE x record; bid integer; nm text; lv jsonb;

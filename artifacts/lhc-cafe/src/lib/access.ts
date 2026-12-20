@@ -65,11 +65,10 @@ const has = (role: string, access: Access | undefined, area: string, level: stri
   if (level === "view" || level === "edit") return !!x?.[level] || (level === "view" && !!x?.edit);
   return !!x?.acts?.includes(level);
 };
-// who sends a purchase bill for approval, and for which departments (the API's requestDepts in routes/purchaseRequests.ts)
-export const BILL_APPROVERS = ["admin", "accountant", "supervisor"];
+// who sends a purchase bill for approval, and for which departments (the API's requestDepts in routes/purchaseRequests.ts):
+// not a department it approves (Build 11: "Approve purchase-bill requests" on that stock page)
 export function requestDepts(role: string, access: Access | undefined): Dept[] {
-  if (BILL_APPROVERS.includes(role)) return [];
-  return (["kitchen", "drink"] as Dept[]).filter(d => has(role, access, areaOf("stock", d), "edit") && has(role, access, areaOf("ingredients", d), "edit"));
+  return (["kitchen", "drink"] as Dept[]).filter(d => !has(role, access, areaOf("stock", d), "purchase_approve") && has(role, access, areaOf("stock", d), "edit") && has(role, access, areaOf("ingredients", d), "edit"));
 }
 
 export function useAccess() {

@@ -5,7 +5,7 @@
 import { Router } from "express";
 import type { Response } from "express";
 import { db, purchaseBillRequestsTable, purchaseBillsTable, suppliersTable, inventoryItemsTable } from "@workspace/db";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, or } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { lockGuard } from "../lib/periodLock";
 import { validateBill } from "../lib/purchaseRules";
@@ -16,16 +16,24 @@ import { audit } from "../lib/audit";
 import { can, deptOf, DEPTS, type Dept } from "../lib/access";
 
 const router = Router();
-export const APPROVERS = ["admin", "accountant", "supervisor"];
-// Build 10 (replaces the fixed list head chef = kitchen, head barista = drinks): a role that does not approve bills sends one
-// for a department when it has that department's stock and ingredients (edit) in the grid. The defaults give exactly the
-// head chef (kitchen) and the head barista (drinks), as before; the approvers enter bills directly.
-export async function requestDepts(role: string): Promise<Dept[]> {
-  if (APPROVERS.includes(role)) return [];
+// Build 11: approving is the stock page's "Approve purchase-bill requests" for the bill's department (by default the admin,
+// the accountant and a supervisor: the old APPROVERS list)
+const approves = (role: string, d: Dept) => can(role, `stock_${d}`, "purchase_approve");
+async function approvedDepts(role: string): Promise<Dept[]> {
   const out: Dept[] = [];
-  for (const d of DEPTS) if (await can(role, `stock_${d}`, "edit") && await can(role, `ingredients_${d}`, "edit")) out.push(d);
+  for (const d of DEPTS) if (await approves(role, d)) out.push(d);
   return out;
 }
+// Build 10 (replaces the fixed list head chef = kitchen, head barista = drinks): a role that does not approve a department's
+// bills sends one for it when it has that department's stock and ingredients (edit) in the grid. The defaults give exactly the
+// head chef (kitchen) and the head barista (drinks), as before; the approvers enter bills directly.
+export async function requestDepts(role: string): Promise<Dept[]> {
+  const out: Dept[] = [];
+  for (const d of DEPTS) if (!(await approves(role, d)) && await can(role, `stock_${d}`, "edit") && await can(role, `ingredients_${d}`, "edit")) out.push(d);
+  return out;
+}
+const APPROVE_WORDS = "Your role cannot approve purchase-bill requests. Ask the admin.";
+const deptRefused = (d: Dept) => `Your role cannot approve ${d} purchase-bill requests. Ask the admin.`;
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
 const userOf = (req: AuthRequest) => req.user?.username ?? "user";
 const idOf = (raw: string | string[]) => parseInt(Array.isArray(raw) ? raw[0] : raw, 10);
@@ -78,10 +86,13 @@ router.post("/purchase-bills/requests", authenticate, async (req: AuthRequest, r
 
 // Approvers see every request (?status=pending|all); a head chef or head barista sees their own
 router.get("/purchase-bills/requests", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  const role = roleOf(req), conds: any[] = [];
-  if (!APPROVERS.includes(role)) {
+  const role = roleOf(req), conds: any[] = [], mine = await approvedDepts(role);
+  if (!mine.length) {
     if (!(await requestDepts(role)).length) { res.status(403).json({ error: "Not allowed." }); return; }
     conds.push(eq(purchaseBillRequestsTable.submittedBy, userOf(req)));
+  } else if (mine.length === 1) {
+    // an approver of one department sees that department's bills (and its own, if it sends the other's)
+    conds.push(or(mine[0] === "kitchen" ? eq(purchaseBillRequestsTable.department, "kitchen") : ne(purchaseBillRequestsTable.department, "kitchen"), eq(purchaseBillRequestsTable.submittedBy, userOf(req))));
   }
   if (req.query.status !== "all") conds.push(eq(purchaseBillRequestsTable.status, String(req.query.status ?? "pending")));
   const rows = await db.select().from(purchaseBillRequestsTable).where(conds.length ? and(...conds) : undefined).orderBy(desc(purchaseBillRequestsTable.id)).limit(200);
@@ -93,9 +104,10 @@ router.get("/purchase-bills/requests", authenticate, async (req: AuthRequest, re
 router.post("/purchase-bills/requests/:id/approve", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = idOf(req.params.id), user = userOf(req);
   await run(res, async () => {
-    if (!APPROVERS.includes(roleOf(req))) throw new ReqError("Only the admin, the accountant or a supervisor approves a purchase bill.", 403);
+    if (!(await approvedDepts(roleOf(req))).length) throw new ReqError(APPROVE_WORDS, 403);
     const [cur] = await db.select().from(purchaseBillRequestsTable).where(eq(purchaseBillRequestsTable.id, id));
     if (!cur) throw new ReqError("Request not found.", 404);
+    if (!(await approves(roleOf(req), deptOf(cur.department)))) throw new ReqError(deptRefused(deptOf(cur.department)), 403);
     if (cur.status !== "pending") throw new ReqError(`This bill is already ${cur.status}.`, 409);
     if (!(await lockGuard(res, cur.billDate, "This purchase bill"))) return;
     const v = validate(cur.body);
@@ -118,9 +130,10 @@ async function close(req: AuthRequest, res: Response, action: "reject" | "cancel
   const id = idOf(req.params.id), user = userOf(req), reason = String(req.body?.reason ?? "").trim().slice(0, 300);
   await run(res, async () => {
     if (!reason) throw new ReqError("Give the reason.");
+    if (action === "reject" && !(await approvedDepts(roleOf(req))).length) throw new ReqError(APPROVE_WORDS, 403);
     const [r] = await db.select().from(purchaseBillRequestsTable).where(eq(purchaseBillRequestsTable.id, id));
     if (!r) throw new ReqError("Request not found.", 404);
-    if (action === "reject" && !APPROVERS.includes(roleOf(req))) throw new ReqError("Only the admin, the accountant or a supervisor rejects a purchase bill.", 403);
+    if (action === "reject" && !(await approves(roleOf(req), deptOf(r.department)))) throw new ReqError(deptRefused(deptOf(r.department)), 403);
     if (action === "cancel" && r.submittedBy !== user) throw new ReqError("Only the person who entered the bill cancels it.", 403);
     const [u] = await db.update(purchaseBillRequestsTable).set({ status: action === "reject" ? "rejected" : "cancelled", decidedBy: user, decidedAt: new Date(), decisionReason: reason })
       .where(and(eq(purchaseBillRequestsTable.id, id), eq(purchaseBillRequestsTable.status, "pending"))).returning();

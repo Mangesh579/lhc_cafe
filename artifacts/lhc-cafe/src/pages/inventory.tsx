@@ -1040,7 +1040,7 @@ export default function Inventory() {
                             <Button variant="outline" size="sm" onClick={() => { setAdjustItem(item); setAdjustQty(""); setAdjustReason(""); }} className="gap-1.5">
                               <RefreshCw className="w-3 h-3" /> {directAdjust(item.department) ? "Adjust" : "Request change"}
                             </Button>
-                            {(role === "admin" || role === "accountant" || requestDepts.includes(item.department === "kitchen" ? "kitchen" : "drink")) && (compMap[item.id] ?? []).length === 0 && (
+                            {(can("purchases", "add") || requestDepts.includes(item.department === "kitchen" ? "kitchen" : "drink")) && (compMap[item.id] ?? []).length === 0 && (
                               <Button aria-label="Buy more" variant="ghost" size="icon" onClick={() => setLocation(`/purchases/new?item=${item.id}`)} title="Enter a purchase bill"><ShoppingCart className="w-4 h-4 text-muted-foreground" /></Button>
                             )}
                             <Button aria-label="Ingredient components" variant="ghost" size="icon" onClick={() => setCompDialog({ open: true, item })} title="Components (what this ingredient is made of)"><Layers className="w-4 h-4 text-muted-foreground" /></Button>

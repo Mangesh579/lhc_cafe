@@ -205,6 +205,38 @@ describe("Orders and POS", () => {
   });
 });
 
+describe("Purchase bills", () => {
+  it("approving a purchase-bill request: the old approvers by default, per department; a bundle with the action approves its department only", async () => {
+    const sup = (await api("accountant", "POST", "/suppliers", { name: "S3 Traders", pan: "223456789", creditDays: 15 })).body.id;
+    const k = await ingredient("K Lentils", "kitchen"), d = await ingredient("D Oat milk", "drink");
+    let no = 0;
+    const send = async (who: string, item: number) => {
+      const r = await api(who, "POST", "/purchase-bills/requests", { supplierId: sup, pan: "223456789", billNumber: `S3-${++no}`, billDate: "2027-01-10", terms: "credit", creditDays: 15, lines: [{ inventoryItemId: item, quantity: 1, amount: 100 }] });
+      expect(r.status, JSON.stringify(r.body)).toBe(201);
+      return r.body.id as number;
+    };
+    const k1 = await send("head_chef", k), d1 = await send("head_barista", d), k2 = await send("head_chef", k), d2 = await send("head_barista", d);
+    for (const role of ["staff", "head_chef", "head_barista"]) expect((await api(role, "POST", `/purchase-bills/requests/${k1}/approve`, {})).status, role).toBe(403);
+    expect((await api("accountant", "POST", `/purchase-bills/requests/${k1}/approve`, {})).status).toBe(200);
+    expect((await api("supervisor", "POST", `/purchase-bills/requests/${d1}/reject`, { reason: "wrong price" })).status).toBe(200);
+    expect((await api("supervisor", "GET", "/purchase-bills")).status).toBe(403); // no Purchase bills page through it
+
+    await give("staff", [await std("staff"), await bundle("Drinks bill approver", { stock_drinks: ["view", "purchase_approve"] })]);
+    const list = await api("staff", "GET", "/purchase-bills/requests");
+    expect(list.status).toBe(200);
+    expect(list.body.map((r: any) => r.id)).toEqual([d2]);
+    const no1 = await api("staff", "POST", `/purchase-bills/requests/${k2}/approve`, {});
+    expect(no1.status).toBe(403);
+    expect(no1.body.error).toBe("Your role cannot approve kitchen purchase-bill requests. Ask the admin.");
+    expect((await api("staff", "POST", `/purchase-bills/requests/${d2}/approve`, {})).status).toBe(200);
+    // nothing else: no stock-request Approve, no Purchase bills page
+    const [rq] = await q(`INSERT INTO inventory_adjustment_requests (inventory_item_id, quantity, reason, requested_by) VALUES (${d}, 1, 'x', 't') RETURNING id`);
+    expect((await api("staff", "POST", `/inventory/requests/${rq.id}/approve`, {})).status).toBe(403);
+    expect((await api("staff", "GET", "/purchase-bills")).status).toBe(403);
+    await give("staff", [await std("staff")]);
+  });
+});
+
 describe("the locked list and roles with no view", () => {
   it("every action on every page ticked still opens nothing on the locked list", async () => {
     const { AREAS, actionsOf } = await import("../lib/access");
