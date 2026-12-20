@@ -80,6 +80,19 @@ describe("Hotel", () => {
     expect(l[4]).toMatch(/^ap_reception · hotel_desk · change · Cancelled the booking of Asha Rai, room 301, .*: guest changed plans$/);
     expect(l).toHaveLength(5);
   });
+  it("folio: a charge, a deposit, a new charge item", async () => {
+    const b = ok(await api("reception", "POST", "/hotel/reservations", { tableId: room["203"], guestName: "Bina Shah", arrival: "2027-01-14", departure: "2027-01-16", adults: 1 }));
+    const id = b.id ?? b.reservation?.id;
+    await since();
+    ok(await api("reception", "POST", `/hotel/reservations/${id}/folio-lines`, { description: "Laundry", unitAmount: 450, quantity: 2 }));
+    ok(await api("reception", "POST", `/hotel/reservations/${id}/payments`, { kind: "deposit", amount: 2000, mode: "cash" }));
+    ok(await api("admin", "POST", "/hotel/charge-items", { name: "Airport pickup", amount: 1500 }));
+    const l = await since();
+    expect(l[0]).toBe("ap_reception · hotel_money · add · Added a charge on the bill of Bina Shah, room 203, 30 Poush 2083 to 2 Magh 2083 (Direct): 2 x Laundry Rs 900");
+    expect(l[1]).toMatch(/^ap_reception · hotel_money · add · Took a deposit of Rs 2,000 by Cash \(Sulimha.s cash box\) for Bina Shah, room 203, 30 Poush 2083 to 2 Magh 2083 \(Direct\), receipt SD-RC-\S+$/);
+    expect(l[2]).toBe("ap_admin · hotel_setup · add · Added hotel charge Airport pickup: Rs 1,500 + VAT");
+    expect(l).toHaveLength(3);
+  });
 });
 
 describe("Staff", () => {
