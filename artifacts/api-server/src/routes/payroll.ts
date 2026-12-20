@@ -4,6 +4,8 @@
 import { Router } from "express";
 import { audit } from "../lib/audit";
 import type { Response } from "express";
+import { logActivity, rs, bsDay } from "../lib/activity";
+import { BS_MONTHS } from "../lib/bsCore";
 import { db, employeesTable, salaryStructuresTable, payrollRunsTable, payslipsTable, staffAdvancesTable, salaryPaymentsTable, payrollRulesTable, incomeTaxSlabsTable } from "@workspace/db";
 import { and, eq, ne, desc, asc, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
@@ -31,6 +33,9 @@ async function run(res: Response, f: () => Promise<any>, status = 200) {
   try { res.status(status).json(await f()); }
   catch (e: any) { if (e instanceof PayrollError) { res.status(e.status).json({ error: e.message }); return; } throw e; }
 }
+const monthName = (y: unknown, m: unknown) => `${BS_MONTHS[Number(m) - 1] ?? m} ${y}`;
+const empName = async (id: unknown) => { const n = Number(id); if (!Number.isInteger(n)) return "an employee"; const [e] = await db.select({ name: employeesTable.name }).from(employeesTable).where(eq(employeesTable.id, n)); return e?.name ?? "an employee"; };
+const via = (p: any) => p.paidVia === "drawer" ? "from the cash drawer" : `${p.paidVia === "cheque" ? "by cheque" : "by bank transfer"}${p.bankAccount ? ` (${String(p.bankAccount) === "hbl" ? "HBL" : "Nabil"})` : ""}`;
 const refreshDrafts = async (tx: any) => { for (const r of await tx.select().from(payrollRunsTable).where(eq(payrollRunsTable.status, "draft"))) await refreshRun(tx, r.id); };
 
 // ── Employees ──
@@ -86,7 +91,7 @@ router.post("/payroll/employees", authenticate, async (req: AuthRequest, res: Re
     const [r] = await tx.insert(employeesTable).values({ ...(v as any), code, createdBy: userOf(req) }).returning();
     return r;
   }).catch((e: any) => { if (e instanceof PayrollError) { res.status(e.status).json({ error: e.message }); return null; } throw e; });
-  if (row) res.status(201).json(row);
+  if (row) { logActivity(req, { what: `Added employee ${row.name} (${row.code}, ${row.department}), joining ${bsDay(row.joinDate)}`, refType: "employee", refId: row.id }); res.status(201).json(row); }
 });
 
 router.patch("/payroll/employees/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -107,6 +112,10 @@ router.patch("/payroll/employees/:id", authenticate, async (req: AuthRequest, re
   await run(res, () => db.transaction(async (tx) => {
     const [row] = await tx.update(employeesTable).set({ ...v, updatedAt: new Date() }).where(eq(employeesTable.id, id)).returning();
     await refreshDrafts(tx);
+    const what = v.status === "left" ? `Marked ${e.name} as left on ${bsDay(v.leaveDate)}: ${v.leaveReason}`
+      : v.status === "active" && e.status === "left" ? `Brought ${e.name} back (leave date cleared)`
+      : `Changed employee ${e.name}${Object.keys(v).length ? ` (${Object.keys(v).filter(k => !["status", "leaveReason"].includes(k)).map(k => k.replace(/[A-Z]/g, c => ` ${c.toLowerCase()}`)).join(", ")})` : ""}`;
+    logActivity(req, { what, refType: "employee", refId: id });
     return row;
   }));
 });
@@ -136,6 +145,7 @@ router.post("/payroll/employees/:id/structures", authenticate, async (req: AuthR
     if (lockedRun) throw new PayrollError(400, `The payroll of ${lockedRun.bs_year}-${String(lockedRun.bs_month).padStart(2, "0")} is approved: set the salary from a later date, and pay the difference as arrears.`);
     const [row] = await tx.insert(salaryStructuresTable).values({ employeeId: id, effectiveFrom: b.effectiveFrom, basic: String(round2(basic)), allowances: clean, note: text(b.note, 300), createdBy: userOf(req) }).returning();
     await refreshDrafts(tx);
+    logActivity(req, { what: `Set ${e.name}'s salary from ${bsDay(b.effectiveFrom)}: basic ${rs(basic)}${clean.length ? `, allowances ${clean.map(a => `${a.name} ${rs(a.amount)}`).join(", ")}` : ""}`, refType: "employee", refId: id });
     return row;
   }), 201);
 });
@@ -172,6 +182,7 @@ router.patch("/payroll/structures/:id", authenticate, async (req: AuthRequest, r
     });
     await audit({ username: userOf(req), action: "salary_corrected", ref: `employee ${before.employeeId} from ${before.effectiveFrom}`,
       detail: `basic ${num(before.basic)} -> ${round2(basic)}; allowances ${JSON.stringify(before.allowances)} -> ${JSON.stringify(clean)}; reason: ${reason}`, ip: req.ip });
+    logActivity(req, { what: `Corrected ${await empName(before.employeeId)}'s salary from ${bsDay(before.effectiveFrom)}: basic ${rs(before.basic)} to ${rs(basic)} (${reason})`, refType: "employee", refId: before.employeeId });
     return row;
   });
 });
@@ -192,33 +203,42 @@ router.get("/payroll/register", authenticate, async (req: AuthRequest, res: Resp
 router.post("/payroll/runs", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const mm = monthOf(req.body?.month);
   if (!mm) { res.status(400).json({ error: "Choose the BS month, like 2083-09." }); return; }
-  await run(res, () => db.transaction(tx => createRun(tx, mm.y, mm.m, !!req.body?.festival, userOf(req))), 201);
+  await run(res, async () => { const r = await db.transaction(tx => createRun(tx, mm.y, mm.m, !!req.body?.festival, userOf(req)));
+    logActivity(req, { what: `Started the payroll of ${monthName(mm.y, mm.m)}${req.body?.festival ? " with the Dashain allowance" : ""}`, refType: "payroll_run", refId: r?.id }); return r; }, 201);
 });
 
 router.patch("/payroll/payslips/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const fine = await canDo(roleOf(req), "payroll", "payroll_fine");
-  await run(res, () => db.transaction(tx => updatePayslip(tx, idOf(req.params.id), req.body ?? {}, fine)));
+  await run(res, async () => { const r = await db.transaction(tx => updatePayslip(tx, idOf(req.params.id), req.body ?? {}, fine));
+    const [x] = (await db.execute(sql`SELECT e.name, r.bs_year, r.bs_month FROM payslips p JOIN employees e ON e.id = p.employee_id JOIN payroll_runs r ON r.id = p.run_id WHERE p.id = ${idOf(req.params.id)}`) as any).rows;
+    const fields = Object.keys(req.body ?? {}).map(k => k.replace(/[A-Z]/g, c => ` ${c.toLowerCase()}`)).join(", ");
+    logActivity(req, { what: `Changed ${x?.name ? `${x.name}'s` : "a"} payslip for ${monthName(x?.bs_year, x?.bs_month)}${fields ? ` (${fields})` : ""}`, refType: "payslip", refId: idOf(req.params.id) }); return r; });
 });
 
 router.post("/payroll/runs/:id/refresh", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await run(res, async () => { await db.transaction(tx => refreshRun(tx, idOf(req.params.id))); return { success: true }; });
+  await run(res, async () => { await db.transaction(tx => refreshRun(tx, idOf(req.params.id)));
+    const r = await runDay(idOf(req.params.id)); logActivity(req, { what: `Refreshed the payroll of ${monthName(r?.bsYear, r?.bsMonth)}`, refType: "payroll_run", refId: r?.id }); return { success: true }; });
 });
 
 async function runDay(id: number) { const [r] = await db.select().from(payrollRunsTable).where(eq(payrollRunsTable.id, id)); return r ?? null; }
 router.post("/payroll/runs/:id/approve", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const r = await runDay(idOf(req.params.id));
   if (r && !(await lockGuard(res, r.toDay, `The payroll of ${r.bsYear}-${String(r.bsMonth).padStart(2, "0")}`, { alt: "Pay the difference as arrears in the next month's payroll, or ask the admin to reopen the day." }))) return;
-  await run(res, () => db.transaction(tx => approveRun(tx, idOf(req.params.id), userOf(req))));
+  await run(res, async () => { const out = await db.transaction(tx => approveRun(tx, idOf(req.params.id), userOf(req)));
+    const [t] = (await db.execute(sql`SELECT count(*)::int AS n, COALESCE(sum(net), 0) AS net FROM payslips WHERE run_id = ${idOf(req.params.id)}`) as any).rows;
+    logActivity(req, { what: `Approved the payroll of ${monthName(r?.bsYear, r?.bsMonth)}: ${t?.n ?? 0} payslip${Number(t?.n) === 1 ? "" : "s"}, net pay ${rs(t?.net)}`, refType: "payroll_run", refId: r?.id }); return out; });
 });
 router.post("/payroll/runs/:id/reopen", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const r = await runDay(idOf(req.params.id));
   if (r && !(await lockGuard(res, r.toDay, `The payroll of ${r.bsYear}-${String(r.bsMonth).padStart(2, "0")}`, { alt: "Correct it with an arrears or recovery line in the next month's payroll." }))) return;
-  await run(res, async () => { await db.transaction(tx => reopenRun(tx, idOf(req.params.id), req.body?.reason, userOf(req))); return { success: true }; });
+  await run(res, async () => { await db.transaction(tx => reopenRun(tx, idOf(req.params.id), req.body?.reason, userOf(req)));
+    logActivity(req, { what: `Reopened the payroll of ${monthName(r?.bsYear, r?.bsMonth)}: ${String(req.body?.reason ?? "").trim()}`, refType: "payroll_run", refId: r?.id }); return { success: true }; });
 });
 router.post("/payroll/no-payroll", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const mm = monthOf(req.body?.month);
   if (!mm) { res.status(400).json({ error: "Choose the BS month, like 2083-09." }); return; }
-  await run(res, async () => ({ id: await db.transaction(tx => markNoPayroll(tx, mm.y, mm.m, req.body?.reason, userOf(req))) }));
+  await run(res, async () => { const id = await db.transaction(tx => markNoPayroll(tx, mm.y, mm.m, req.body?.reason, userOf(req)));
+    logActivity(req, { what: `Marked ${monthName(mm.y, mm.m)} as no payroll: ${String(req.body?.reason ?? "").trim()}`, refType: "payroll_run", refId: id }); return { id }; });
 });
 
 // ── Salary payments ──
@@ -233,7 +253,9 @@ router.post("/payroll/payments", authenticate, async (req: AuthRequest, res: Res
   if (!(await lockGuard(res, date, "This salary payment"))) return;
   if (req.body?.paidVia === "drawer" && await isDrawerClosed(date)) { res.status(400).json({ error: "That day's cash drawer is closed. Ask the admin to reopen it, or pay by bank." }); return; }
   if (req.body?.paidVia === "drawer") { const short = await drawerCashError(date, Number(req.body?.amount)); if (short) { res.status(400).json({ error: short }); return; } }
-  await run(res, () => db.transaction(tx => paySalary(tx, { ...(req.body ?? {}), date }, nepalDay(new Date()), userOf(req))), 201);
+  await run(res, async () => { const p = await db.transaction(tx => paySalary(tx, { ...(req.body ?? {}), date }, nepalDay(new Date()), userOf(req)));
+    const r = await runDay(p.runId);
+    logActivity(req, { what: `Paid ${await empName(p.employeeId)} ${rs(p.amount)} salary for ${monthName(r?.bsYear, r?.bsMonth)} ${via(p)} on ${bsDay(p.paymentDate)}, ${p.voucherNo}`, refType: "salary_payment", refId: p.id }); return p; }, 201);
 });
 router.post("/payroll/payments/:id/void", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!adminOnly(req, res, "void a salary payment")) return;
@@ -245,6 +267,7 @@ router.post("/payroll/payments/:id/void", authenticate, async (req: AuthRequest,
   if (!(await lockGuard(res, p.paymentDate, `Salary payment ${p.voucherNo}`))) return;
   if (p.paidVia === "drawer" && await isDrawerClosed(p.paymentDate)) { res.status(400).json({ error: "That day's cash drawer is closed. Ask the admin to reopen it first." }); return; }
   await db.update(salaryPaymentsTable).set({ status: "void", voidReason: reason, voidedBy: userOf(req), voidedAt: new Date() }).where(eq(salaryPaymentsTable.id, p.id));
+  logActivity(req, { page: "payroll", action: "change", what: `Voided salary payment ${p.voucherNo} to ${await empName(p.employeeId)} of ${rs(p.amount)} (${bsDay(p.paymentDate)}): ${reason}`, refType: "salary_payment", refId: p.id });
   res.json({ success: true });
 });
 
@@ -260,7 +283,9 @@ router.post("/payroll/advances", authenticate, async (req: AuthRequest, res: Res
   if (!(await lockGuard(res, date, "This advance", b.kind === "opening" ? { alt: "An advance owed from before the ledger start is added while the opening balances are a draft: the admin reopens them (Ledger > Opening balances), adds it here and on 1350, then confirms again." } : {}))) return;
   if (b.kind !== "opening" && b.paidVia === "drawer" && await isDrawerClosed(date)) { res.status(400).json({ error: "That day's cash drawer is closed. Ask the admin to reopen it, or pay by bank." }); return; }
   if (b.kind !== "opening" && b.paidVia === "drawer") { const short = await drawerCashError(date, Number(b.amount)); if (short) { res.status(400).json({ error: short }); return; } }
-  await run(res, () => db.transaction(tx => giveAdvance(tx, { ...b, date }, nepalDay(new Date()), userOf(req))), 201);
+  await run(res, async () => { const a = await db.transaction(tx => giveAdvance(tx, { ...b, date }, nepalDay(new Date()), userOf(req)));
+    logActivity(req, { what: a.kind === "opening" ? `Recorded an advance ${await empName(a.employeeId)} owed from before the ledger start: ${rs(a.amount)}`
+      : `Gave ${await empName(a.employeeId)} an advance of ${rs(a.amount)} ${via(a)} on ${bsDay(a.advanceDate)}${Number(a.instalment) > 0 ? `, ${rs(a.instalment)} a month back` : ""}${a.voucherNo ? `, ${a.voucherNo}` : ""}`, refType: "advance", refId: a.id }); return a; }, 201);
 });
 router.post("/payroll/advances/:id/void", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!adminOnly(req, res, "void an advance")) return;
@@ -268,7 +293,8 @@ router.post("/payroll/advances/:id/void", authenticate, async (req: AuthRequest,
   if (a?.status === "active" && (await advanceOwed(a.employeeId, null)).owed - num(a.amount) < -0.005) { res.status(400).json({ error: "Part of this advance is already recovered on a payslip: it cannot be voided." }); return; }
   if (a && !(await lockGuard(res, a.advanceDate, `Advance ${a.voucherNo ?? `#${a.id}`}`))) return;
   if (a?.paidVia === "drawer" && await isDrawerClosed(a.advanceDate)) { res.status(400).json({ error: "That day's cash drawer is closed. Ask the admin to reopen it first." }); return; }
-  await run(res, async () => { await db.transaction(async tx => { await voidAdvance(tx, idOf(req.params.id), req.body?.reason, userOf(req)); await refreshDrafts(tx); }); return { success: true }; });
+  await run(res, async () => { await db.transaction(async tx => { await voidAdvance(tx, idOf(req.params.id), req.body?.reason, userOf(req)); await refreshDrafts(tx); });
+    logActivity(req, { page: "payroll", action: "change", what: `Voided the advance ${a?.voucherNo ?? ""} to ${await empName(a?.employeeId)} of ${rs(a?.amount)}: ${String(req.body?.reason ?? "").trim()}`.replace("advance  to", "advance to"), refType: "advance", refId: a?.id }); return { success: true }; });
 });
 
 // ── Rules and slabs (UNVERIFIED until the accountant, or the admin, confirms; a change clears the confirmation) ──
@@ -291,12 +317,14 @@ router.patch("/payroll/rules/:code", authenticate, async (req: AuthRequest, res:
     const [row] = await tx.update(payrollRulesTable).set({ value: value === null ? null : String(value), note: req.body?.note !== undefined ? text(req.body.note, 300) : r.note, setBy: userOf(req), updatedAt: new Date(),
       ...(changed ? { confirmedBy: null, confirmedAt: null } : {}) }).where(eq(payrollRulesTable.code, code)).returning();
     await refreshDrafts(tx);
+    logActivity(req, { what: `Changed the payroll rule ${r.label ?? code}: ${r.value == null ? "none" : num(r.value)} to ${value ?? "none"}`, refType: "payroll_rule", refId: code });
     return row;
   }));
 });
 router.post("/payroll/rules/:code/confirm", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const [row] = await db.update(payrollRulesTable).set({ confirmedBy: userOf(req), confirmedAt: new Date() }).where(eq(payrollRulesTable.code, String(req.params.code))).returning();
   if (!row) { res.status(404).json({ error: "Rule not found" }); return; }
+  logActivity(req, { what: `Confirmed the payroll rule ${row.label ?? row.code} (${row.value ?? "none"})`, refType: "payroll_rule", refId: row.code });
   res.json(row);
 });
 function slabFields(b: any) {
@@ -317,12 +345,14 @@ router.post("/payroll/slabs", authenticate, async (req: AuthRequest, res: Respon
       ? (await tx.update(incomeTaxSlabsTable).set({ ...v, setBy: userOf(req), updatedAt: new Date(), confirmedBy: null, confirmedAt: null }).where(eq(incomeTaxSlabsTable.id, had.id)).returning())[0]
       : (await tx.insert(incomeTaxSlabsTable).values({ ...v, setBy: userOf(req) }).returning())[0];
     await refreshDrafts(tx);
+    logActivity(req, { what: `${had ? "Changed" : "Added"} tax slab ${v.seq} for ${v.fiscalYear} (${v.taxStatus}): ${v.rate}%${v.upto ? ` up to ${rs(v.upto)}` : " above the last slab"}`, refType: "tax_slab", refId: row.id });
     return row;
   }));
 });
 router.post("/payroll/slabs/:id/confirm", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const [row] = await db.update(incomeTaxSlabsTable).set({ confirmedBy: userOf(req), confirmedAt: new Date() }).where(eq(incomeTaxSlabsTable.id, idOf(req.params.id))).returning();
   if (!row) { res.status(404).json({ error: "Slab not found" }); return; }
+  logActivity(req, { what: `Confirmed tax slab ${row.seq} for ${row.fiscalYear} (${row.taxStatus}): ${num(row.rate)}%`, refType: "tax_slab", refId: row.id });
   res.json(row);
 });
 

@@ -57,6 +57,22 @@ beforeAll(async () => {
 }, 300000);
 afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); vi.useRealTimers(); }, 120000);
 
+describe("Payroll", () => {
+  it("employee, salary, the month's payroll, an advance", async () => {
+    const e = ok(await api("admin", "POST", "/payroll/employees", { name: "Ram Thapa", code: "E-101", joinDate: "2026-12-16", department: "kitchen" }));
+    ok(await api("admin", "POST", `/payroll/employees/${e.id}/structures`, { effectiveFrom: "2026-12-16", basic: 20000, allowances: [{ name: "Food", amount: 2000 }] }));
+    ok(await api("accountant", "POST", "/payroll/runs", { month: "2083-09" }));
+    ok(await api("accountant", "POST", "/payroll/advances", { employeeId: e.id, amount: 5000, instalment: 1000, paidVia: "bank", bankAccount: "hbl", reason: "family" }));
+    const l = await since();
+    expect(l.slice(0, 3)).toEqual([
+      "ap_admin · payroll · payroll_staff · Added employee Ram Thapa (E-101, kitchen), joining 1 Poush 2083",
+      "ap_admin · payroll · payroll_staff · Set Ram Thapa's salary from 1 Poush 2083: basic Rs 20,000, allowances Food Rs 2,000",
+      "ap_accountant · payroll · add · Started the payroll of Poush 2083",
+    ]);
+    expect(l[3]).toMatch(/^ap_accountant · payroll · add · Gave Ram Thapa an advance of Rs 5,000 by bank transfer \(HBL\) on 28 Poush 2083, Rs 1,000 a month back/);
+  });
+});
+
 describe("Expenses and costing", () => {
   it("add, change and void an expense; a costing resource", async () => {
     const e = ok(await api("accountant", "POST", "/expenses", { expenseDate: "2027-01-12", type: "indirect", category: "Internet and telephone", vendor: "WorldLink", amount: 1500, paymentMethod: "bank_transfer", bankAccount: "nabil", billNumber: "WL-9" }));
