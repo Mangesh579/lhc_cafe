@@ -3,6 +3,7 @@ import { db, loyaltyCustomersTable } from "@workspace/db";
 import { eq, or, ilike } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { MONTHLY_RETIRED_MSG } from "../lib/monthlyRetired";
+import { mayReq } from "../lib/access";
 
 // Monthly accounts were retired on 2026-11-24 (every open bill was converted into credit invoices).
 // Old account bills, converted bills and the conversion history stay readable elsewhere
@@ -16,7 +17,7 @@ router.get("/accounts", authenticate, async (_req: AuthRequest, res): Promise<vo
 
 // Search loyalty customers (name or phone); used by "Add customer", the Pay dialog's credit search and Receivables
 // Step 8 hardening (7.1): only the roles whose pages pick a customer (the till, Receivables, Stays, School, Chart of
-// Accounts); the till role (staff) gets no phone numbers
+// Accounts). Build 11: phone numbers follow the page "Customer phone numbers in searches" (before: every role here but staff)
 const CUSTOMER_PICK_ROLES = ["admin", "accountant", "supervisor", "head_barista", "staff", "reception"];
 router.get("/accounts/customers", authenticate, async (req: AuthRequest, res): Promise<void> => {
   const role = (req.user?.role as string | undefined) ?? "";
@@ -29,7 +30,7 @@ router.get("/accounts/customers", authenticate, async (req: AuthRequest, res): P
     .where(q ? or(ilike(loyaltyCustomersTable.name, `%${q}%`), ilike(loyaltyCustomersTable.phone, `%${q}%`)) : undefined)
     .orderBy(loyaltyCustomersTable.name)
     .limit(30);
-  res.json(role === "staff" ? rows.map(({ phone: _p, ...r }) => r) : rows);
+  res.json(mayReq(req, "customer_phones", "view") ? rows : rows.map(({ phone: _p, ...r }) => r));
 });
 
 // Nobody can become a monthly account any more. Turning the old flag off is still allowed (it changes nothing else).

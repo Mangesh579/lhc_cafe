@@ -80,7 +80,8 @@ INSERT INTO kept062 VALUES
 -- pages Build 11 made from a list of role names (role, area, level): no "role sees the page" condition, the page is new
 CREATE TEMP TABLE newarea062 (role text, area text, level text) ON COMMIT DROP;
 INSERT INTO newarea062 VALUES
-  ('accountant', 'payroll', 'edit');
+  ('accountant', 'payroll', 'edit'),
+  ('accountant', 'customer_phones', 'view'), ('supervisor', 'customer_phones', 'view'), ('head_barista', 'customer_phones', 'view');
 
 DO $$
 DECLARE x record; bid integer; nm text; lv jsonb;

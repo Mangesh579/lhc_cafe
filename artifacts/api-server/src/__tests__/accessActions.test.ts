@@ -182,7 +182,7 @@ describe("migration 062", () => {
       const kept = (await db.client.query<any>(`SELECT b.name, rb.role, t.area, t.action FROM access_bundles b JOIN role_bundles rb ON rb.bundle_id = b.id JOIN access_bundle_actions t ON t.bundle_id = b.id WHERE b.name LIKE '%kept from before Build 11'`)).rows;
       expect(kept).toEqual([{ name: "Head barista: kept from before Build 11", role: "head_barista", area: "pos", action: "pos_remove_item" }]);
       expect(n2).toBe(n1);
-      expect((await db.client.query<any>(`SELECT a.area, a.level FROM access_bundles b JOIN access_bundle_areas a ON a.bundle_id = b.id WHERE b.name = 'Accountant: kept from before Build 11'`)).rows).toEqual([{ area: "payroll", level: "edit" }]);
+      expect((await db.client.query<any>(`SELECT a.area, a.level FROM access_bundles b JOIN access_bundle_areas a ON a.bundle_id = b.id WHERE b.name = 'Accountant: kept from before Build 11' ORDER BY a.area`)).rows).toEqual([{ area: "customer_phones", level: "view" }, { area: "payroll", level: "edit" }]);
       const state = await loadState(db.db);
       for (const role of GRID_ROLES) expect([role, effectiveFrom(state, role)]).toEqual([role, before[role]]);
       const trg = (await db.client.query<any>(`SELECT tgname FROM pg_trigger WHERE tgrelid = 'access_bundle_actions'::regclass AND NOT tgisinternal ORDER BY 1`)).rows.map(r => r.tgname);

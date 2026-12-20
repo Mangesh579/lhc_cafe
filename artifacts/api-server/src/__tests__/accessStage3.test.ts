@@ -418,6 +418,22 @@ describe("Staff", () => {
   });
 });
 
+describe("Customer phone numbers", () => {
+  it("the customer search shows phones to the same roles as before (not staff); a bundle with the page shows them, a custom bundle without it hides them", async () => {
+    await q(`INSERT INTO loyalty_customers (name, phone) VALUES ('S3 Phone person', '9800000001')`);
+    const phone = async (who: string) => { const r = await api(who, "GET", "/accounts/customers?search=S3%20Phone"); expect(r.status).toBe(200); return r.body[0]?.phone; };
+    for (const who of ["admin", "accountant", "supervisor", "head_barista"]) expect(await phone(who), who).toBe("9800000001");
+    expect(await phone("staff")).toBeUndefined();
+    expect((await api("head_chef", "GET", "/accounts/customers?search=x")).status).toBe(403); // who may search stays fixed
+    await give("staff", [await std("staff"), await bundle("Phones", { customer_phones: ["view"] })]);
+    expect(await phone("staff")).toBe("9800000001");
+    await give("staff", [await std("staff")]);
+    await give("supervisor", [await bundle("POS only", { pos: ["view", "add", "change"] })]);
+    expect(await phone("supervisor")).toBeUndefined();
+    await give("supervisor", [await std("supervisor")]);
+  });
+});
+
 describe("Expenses and costing: See costs", () => {
   it("cost figures follow See costs on the page (the accountant by default); a bundle with it shows them, without it they are stripped", async () => {
     const id = (await ctx.db.insert(inventoryItemsTable).values({ name: "D Saffron", unit: "g", department: "drink", currentStock: "5", costPerUnit: "40" }).returning())[0].id;
