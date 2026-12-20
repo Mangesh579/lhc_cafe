@@ -49,7 +49,7 @@ Still decided by role name, with the reason:
 - Locked (section 2.4): voids, credit notes and refunds, reprints, the VAT switches, Sulimha's chart approval and opening balances, renaming a guest once a bill is issued.
 - Not on the owner's round-3 list, so left for Build 14: housekeeping's Start, Done and Ready (`HK_ROLES`), the old Room Stays lists still in use (`MONEY_ROLES`, `HISTORY_ROLES` and closing a stay with extras owed in `routes/stays.ts`), the hotel service requests' admin path, who may search customers (`CUSTOMER_PICK_ROLES`), the Owner page's backup, removals, drawer, stock and calendar-sync reminders, the cash drawer's `DRAWER_ROLES` and `PAY_VIEW`, `GL_ROLES`, `FIN` on purchase bills.
 
-Build 12 is the activity log (addendum 1 part 2, migration 063); the owner moved it out of Build 11 on 2026-12-20.
+Build 12 is the activity log (addendum 1 part 2, migration 063); the owner moved it out of Build 11 on 2026-12-20. Built on branch ird-build-12 (2026-12-21): every write route logs a plain sentence, and Users > Activity (the admin's, on the locked list) reads it. Next: Build 13, custom roles.
 
 What Build 11 needed from Build 10: the area check helpers (`can`, `deptRefusal`, `stockScope` in `lib/access.ts`) are the pattern every converted check follows. A user's role stays one text column; a custom role is a row with a key, a name and its bundles, and `GRID_ROLES` comes from that table instead of a constant.
 
