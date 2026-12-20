@@ -153,7 +153,7 @@ describe("Users > Activity", () => {
     const [l] = await q(`SELECT id FROM activity_log WHERE ref_type = 'channel'`);
     const r = (await api("as_admin", `/activity/lines/a${l.id}`)).body;
     expect(r).toMatchObject({ username: "as_acct", role: "accountant", pageName: "Hotel settings", actionName: expect.any(String), record: { type: "channel", id: String(ids.channel), exists: true } });
-    expect(r.changed).toEqual([{ field: "commission pct", from: "none", to: "15.00" }]);
+    expect(r.changed).toEqual([{ field: "commission %", from: "none", to: "15.00" }]);
     const [s] = await q(`SELECT id FROM audit_log WHERE action = 'login'`);
     expect((await api("as_admin", `/activity/lines/u${s.id}`)).body).toMatchObject({ what: "Signed in", role: "head_barista", changed: [] });
     expect((await api("as_admin", "/activity/lines/a99999999")).status).toBe(404);

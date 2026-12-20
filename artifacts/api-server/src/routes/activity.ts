@@ -142,7 +142,7 @@ router.get("/activity/lines/:key", authenticate, requireAdmin, async (req: AuthR
   const changed = hist.flatMap(h => {
     if (h.operation === "DELETE") return [{ field: "the whole record", from: "kept in the history", to: "removed" }];
     const o = h.old_row ?? {}, n = h.new_row ?? {};
-    return Object.keys(n).filter(k => !HIDDEN.test(k) && JSON.stringify(o[k]) !== JSON.stringify(n[k])).map(k => ({ field: k.replace(/_/g, " "), from: show(o[k]), to: show(n[k]) }));
+    return Object.keys(n).filter(k => !HIDDEN.test(k) && JSON.stringify(o[k]) !== JSON.stringify(n[k])).map(k => ({ field: k.replace(/_pct$/, " %").replace(/_id$/, "").replace(/_/g, " "), from: show(o[k]), to: show(n[k]) }));
   });
   res.json({ ...lineOut(x), ip: x.ip, record: x.ref_type ? { type: x.ref_type, id: x.ref_id, exists } : null, changed });
 });
