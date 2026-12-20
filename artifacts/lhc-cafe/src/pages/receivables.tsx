@@ -66,6 +66,7 @@ export default function Receivables() {
   const canWrite = can("receivables", "edit");
   const canCredit = can("credit_control", "edit"); // PAN, terms, defaults, TDS certificates
   const canAdmin = ["admin", "accountant"].includes(role);
+  const canTds = can("receivables", "receipt_tds"); // TDS a customer withheld, on a receipt
 
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [settledQ, setSettledQ] = useState(""); // search inside a customer's Settled folder
@@ -122,7 +123,7 @@ export default function Receivables() {
   }, []);
   useEffect(() => { if (canView) load(); }, [canView, load]);
   // the hint only (the customer's certificate decides the amount): the rate of a service with a VAT bill
-  useEffect(() => { if (canAdmin || can("accounts")) apiJson("/gl/settings").then((s: any) => setTdsRate({ rate: Number(s.tdsReceivableRate ?? 15), confirmed: !!s.tdsReceivableRateConfirmedAt })).catch(() => {}); }, [canAdmin]);
+  useEffect(() => { if (canTds || can("accounts")) apiJson("/gl/settings").then((s: any) => setTdsRate({ rate: Number(s.tdsReceivableRate ?? 15), confirmed: !!s.tdsReceivableRateConfirmedAt })).catch(() => {}); }, [canTds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openDetail = async (id: number) => {
     try { setDetail(await apiJson(`/receivables/customers/${id}`)); } catch (e: any) { fail(e, "Failed to load the customer"); }
@@ -180,7 +181,7 @@ export default function Receivables() {
   }, [canWrite]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const amountNum = round2(parseFloat(rvAmount) || 0);
-  const tdsOk = canAdmin && !rvTarget && (rvMode === "cash" || rvMode === "bank");
+  const tdsOk = canTds && !rvTarget && (rvMode === "cash" || rvMode === "bank");
   const tdsNum = tdsOk && rvTdsOn ? round2(parseFloat(rvTds.value) || 0) : 0;
   // the taxable part of the invoices being settled: the whole amount while VAT is off, the amount before VAT once on
   const taxable = taxableSettled(rvInvoices.filter(i => parseFloat(rvAlloc[keyOf(i)] ?? "") > 0)

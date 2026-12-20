@@ -363,6 +363,22 @@ describe("Events and Loyalty", () => {
   });
 });
 
+describe("Receivables", () => {
+  it("TDS a customer withheld: the accountant's by default, grantable; credit terms follow the credit-terms page; credit notes stay locked", async () => {
+    const [c] = await q(`INSERT INTO loyalty_customers (name) VALUES ('S3 TDS customer') RETURNING id`);
+    const rv = (who: string) => api(who, "POST", "/receipts", { customerId: c.id, amount: 100, mode: "bank", bankAccount: "nabil", tdsAmount: 2, date: "2027-01-12" });
+    const no = await rv("supervisor");
+    expect(no.status).toBe(403);
+    expect(no.body.error).toContain("Record TDS a customer withheld");
+    expect((await rv("accountant")).status).not.toBe(403);
+    await give("supervisor", [await std("supervisor"), await bundle("Receipts with TDS", { receivables: ["view", "add", "receipt_tds"] })]);
+    expect((await rv("supervisor")).status).not.toBe(403);
+    expect((await api("supervisor", "PATCH", `/receivables/customers/${c.id}/terms`, { creditDays: 10 })).status).toBe(403);
+    expect((await api("supervisor", "POST", "/credit-notes", {})).status).toBe(403);
+    await give("supervisor", [await std("supervisor")]);
+  });
+});
+
 describe("Expenses and costing: See costs", () => {
   it("cost figures follow See costs on the page (the accountant by default); a bundle with it shows them, without it they are stripped", async () => {
     const id = (await ctx.db.insert(inventoryItemsTable).values({ name: "D Saffron", unit: "g", department: "drink", currentStock: "5", costPerUnit: "40" }).returning())[0].id;

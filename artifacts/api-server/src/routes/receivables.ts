@@ -6,6 +6,7 @@ import type { Response } from "express";
 import { db, customerReceiptsTable, receiptAllocationsTable, loyaltyCustomersTable, ordersTable, orderItemsTable, menuItemsTable, creditNotesTable, creditNoteItemsTable, creditSettingsTable, orderPaymentsTable, roomStaysTable, hotelSettingsTable } from "@workspace/db";
 import { and, eq, gte, lte, desc, inArray, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
+import { mayReq } from "../lib/access";
 import { isDay, nepalDay, isDrawerClosed } from "../lib/ledgerData";
 import { creditInvoices, customerBalances, creditDefaults, syncLoyaltyForOrder } from "../lib/receivables";
 import { validateAllocations, buildCreditNote, fullCreditNote, RECEIPT_MODES, RECEIPT_MODE_LABEL, receiptTdsError } from "../lib/receivableRules";
@@ -231,9 +232,9 @@ router.post("/receipts", authenticate, async (req: AuthRequest, res: Response): 
   const bankAccount = mode === "bank" ? String(b.bankAccount ?? "") : null;
   if (mode === "bank" && !["nabil", "hbl"].includes(bankAccount!)) { res.status(400).json({ error: "Choose the bank the money reached: Nabil or HBL." }); return; }
   if (mode === "cash" && await isDrawerClosed(date)) { res.status(400).json({ error: "That day's cash drawer is already closed. Ask the admin to reopen it, or date the receipt today." }); return; }
-  // 5c: TDS the customer withheld (admin and accountant only); the receipt settles the money plus the TDS
+  // 5c: TDS the customer withheld (Build 11: an action, the accountant's by default); the receipt settles the money plus the TDS
   const tds = b.tdsAmount === undefined || b.tdsAmount === null || b.tdsAmount === "" ? 0 : round2(num(b.tdsAmount));
-  if (tds !== 0 && !ADMIN_ROLES.includes(roleOf(req))) { res.status(403).json({ error: "Only the admin or the accountant can record TDS withheld by a customer." }); return; }
+  if (tds !== 0 && !mayReq(req, "receivables", "receipt_tds")) { res.status(403).json({ error: "Your role cannot record TDS withheld by a customer (Receivables: Record TDS a customer withheld). Ask the admin." }); return; }
   const tdsReference = tds > 0 ? clean(b.tdsReference, 80) : null;
   // H2b slice 3 (migration 048): from Sulimha's books start, a receipt from Sulimha Durbar says which of Sulimha's accounts
   // paid, so Sulimha's book can mirror it (its cash box S1100, its Nabil bank S1200 or its HBL bank S1210)

@@ -54,6 +54,7 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
   school_batch_dates: { label: "Change a started batch's dates", description: "Change the start or end date of a batch that has already started, with a reason." },
   payroll_staff: { label: "Employees and salaries", description: "Add or change an employee, set a salary or correct a mistyped one." },
   payroll_fine: { label: "Set a fine", description: "Set or change a fine on a payslip, with a reason." },
+  receipt_tds: { label: "Record TDS a customer withheld", description: "Enter on a cash or bank receipt the TDS the customer withheld, with its certificate." },
   menu_retire: { label: "Retire and bring back", description: "Take a sold item off the menu with a replacement item and a reason, and bring a retired item back." },
   ingredients_move: { label: "Move to the other department", description: "Move an ingredient between kitchen and drinks (only before LHC's first posted day). Needs this on both departments." },
 };
@@ -103,7 +104,7 @@ export const AREAS: AreaDef[] = [
   { key: "payroll", label: "Payroll: employees, payslips, payments", group: "People & school", levels: ["view", "edit"], view: [AC], edit: [AC], fromRoles: true, acts: { payroll_approve: [], payroll_staff: [], payroll_fine: [] }, since: { payroll_approve: "2026-12-20", payroll_staff: "2026-12-20", payroll_fine: "2026-12-20" } },
   { key: "expenses", label: "Expenses", group: "Money", levels: ["view", "edit"], view: [AC], edit: [AC], same: ["delete"], acts: { see_costs: [AC], costing_setup: [AC] }, since: { see_costs: "2026-12-20", costing_setup: "2026-12-20" } },
   { key: "ledgers", label: "Ledgers", group: "Money", levels: ["view"], view: [AC, S], edit: [] },
-  { key: "receivables", label: "Receivables and receipts", group: "Money", levels: ["view", "edit"], view: [AC, S, HB], edit: [AC, S, HB] },
+  { key: "receivables", label: "Receivables and receipts", group: "Money", levels: ["view", "edit"], view: [AC, S, HB], edit: [AC, S, HB], acts: { receipt_tds: [AC] }, since: { receipt_tds: "2026-12-20" } },
   { key: "credit_control", label: "Receivables: PAN, terms and settings", group: "Money", levels: ["edit"], view: [], edit: [AC] },
   { key: "settlements", label: "Settlements", group: "Money", levels: ["view", "edit"], view: [AC, S], edit: [AC] },
   { key: "accounts", label: "Accounting: accounts, journals, posting", group: "Money", levels: ["view", "edit"], view: [AC], edit: [AC], same: ["delete", "gl_reverse"], since: { gl_reverse: "2026-12-20" } },
@@ -585,6 +586,8 @@ export const HANDLER_ACTIONS: string[] = [
   // Hotel: the clean-before-check-in override, an extra bed and a direct rate (routes/hotel.ts), the late charge and a discount
   // (POST /hotel/reservations/:id/charges)
   "hotel_desk.override", "hotel_desk.extra_bed", "hotel_desk.rate_override", "hotel_money.late_charge", "hotel_money.hotel_discount", "hotel_money.owed_by",
+  // TDS a customer withheld on a receipt (POST /receipts with a TDS amount)
+  "receivables.receipt_tds",
 ];
 // Build 11: may this request see cost figures? (authenticate keeps the role's access on the request)
 export const STOCK_AREAS = ["stock_kitchen", "stock_drinks"];
