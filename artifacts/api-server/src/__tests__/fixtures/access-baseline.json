@@ -222,6 +222,56 @@
   "housekeeping",
   "ird"
  ],
+ "GET /activity/download": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "GET /activity/lines": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "GET /activity/lines/:key": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "GET /activity/pages": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "GET /activity/people": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "GET /alerts/daily-summary": [
   "admin",
   "accountant",

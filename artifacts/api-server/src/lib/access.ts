@@ -145,6 +145,7 @@ export const LOCKED: { what: string; why: string; pages: string[] }[] = [
   { what: "Reprints and the print log", why: "Tax rule: every copy of a bill is numbered and recorded.", pages: ["pos", "order_log", "hotel_money"] },
   { what: "Month close and reopen, reopening a posted day or a drawer day, confirming and reopening opening balances", why: "Closed books stay closed unless the admin reopens them, with a reason.", pages: ["accounts", "cash_drawer", "hotel_books"] },
   { what: "Backups and the data export", why: "They hold all of the café's data.", pages: [] },
+  { what: "Who did what (Users > Activity)", why: "The log shows everyone's work, including the people who could change access: only the admin reads it.", pages: [] },
 ];
 
 // Build 11: each area route names its action (any listed area with that action opens it)
@@ -163,6 +164,8 @@ const STOCK_VIEW = ["stock_kitchen", "stock_drinks"], ING = ["ingredients_kitche
 export const ROUTE_ACCESS: Record<string, Spec> = {
   // auth and system
   "GET /auth/me": "signedIn", "GET /healthz": "signedIn", "GET /speed/ping": "signedIn",
+  // Build 12: Users > Activity, the admin's only (LOCKED below)
+  "GET /activity/people": "fixed", "GET /activity/pages": "fixed", "GET /activity/lines": "fixed", "GET /activity/lines/:key": "fixed", "GET /activity/download": "fixed",
   "GET /auth/users": "fixed", "POST /auth/users": "fixed", "PATCH /auth/users/:id": "fixed", "DELETE /auth/users/:id": "fixed", "POST /auth/users/:id/reset-password": "fixed",
   "GET /auth/access": "fixed", "POST /auth/bundles": "fixed", "PATCH /auth/bundles/:id": "fixed", "DELETE /auth/bundles/:id": "fixed",
   "GET /auth/bundles/:id/versions": "fixed", "POST /auth/bundles/:id/restore": "fixed", "PUT /auth/roles/:role/bundles": "fixed", "POST /auth/roles/:role/add-area": "fixed",
