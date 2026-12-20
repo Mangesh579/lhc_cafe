@@ -14,7 +14,7 @@ const PENDING: RegExp[] = [
 
 
 
-  /^\w+ \/(purchase-bills|debit-notes|ingredient-suppliers|opening-bills|payables|supplier-payments|suppliers)\b/, // Purchase bills
+
   /^\w+ \/(expenses|costing)\b/, // Expenses and costing
   /^\w+ \/payroll\b/, // Payroll
   /^\w+ \/school\b/, // School

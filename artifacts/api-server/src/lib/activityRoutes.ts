@@ -24,4 +24,6 @@ export const VIA: Record<string, string> = {
   "POST /inventory/counts/:id/approve": "decide",
   "POST /inventory/counts/:id/reject": "decide",
   "POST /inventory/counts/:id/review": "decide",
+  "POST /purchase-bills/requests/:id/reject": "close",
+  "POST /purchase-bills/requests/:id/cancel": "close",
 };

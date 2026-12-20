@@ -57,6 +57,24 @@ beforeAll(async () => {
 }, 300000);
 afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); vi.useRealTimers(); }, 120000);
 
+describe("Purchase bills", () => {
+  it("supplier, link, bill on credit, payment, debit-free void", async () => {
+    const sup = ok(await api("accountant", "POST", "/suppliers", { name: "Himalayan Dairy", pan: "301234567", creditDays: 15 }));
+    ok(await api("accountant", "PATCH", `/suppliers/${sup.id}`, { name: "Himalayan Dairy", pan: "301234567", creditDays: 30 }));
+    const [ghee] = await q(`INSERT INTO inventory_items (name, unit, department, current_stock) VALUES ('K Ghee', 'kg', 'kitchen', 0) RETURNING id`);
+    ok(await api("accountant", "POST", "/ingredient-suppliers", { inventoryItemId: ghee.id, supplierId: sup.id, preferred: true }));
+    const b = ok(await api("accountant", "POST", "/purchase-bills", { supplierId: sup.id, pan: "301234567", billNumber: "HD-42", billDate: "2027-01-12", terms: "credit", creditDays: 30, lines: [{ inventoryItemId: ghee.id, quantity: 2, amount: 1800 }] }));
+    ok(await api("accountant", "POST", `/purchase-bills/${b.id}/void`, { reason: "entered twice" }));
+    expect(await since()).toEqual([
+      "ap_accountant · suppliers · add · Added supplier Himalayan Dairy (PAN 301234567)",
+      "ap_accountant · suppliers · change · Changed supplier Himalayan Dairy: credit days 15 to 30",
+      "ap_accountant · suppliers · add · Linked Ghee to supplier Himalayan Dairy (preferred)",
+      `ap_accountant · purchases · add · Entered purchase bill ${b.pjNumber} from Himalayan Dairy: bill no. HD-42, 28 Poush 2083, Rs 1,800, on credit`,
+      `ap_accountant · purchases · change · Voided purchase bill ${b.pjNumber}: entered twice`,
+    ]);
+  });
+});
+
 describe("Orders, POS, tables and the cash drawer", () => {
   it("place, add a KOT, discount, pay, cancel; tables; drawer open, movement, close", async () => {
     const today = "2027-01-12";

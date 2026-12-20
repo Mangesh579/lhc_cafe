@@ -4,6 +4,7 @@
 // day-lock, duplicate and drawer checks applying at that moment. A rejection or a cancel needs a reason. Everything is audited.
 import { Router } from "express";
 import type { Response } from "express";
+import { logActivity, rs } from "../lib/activity";
 import { db, purchaseBillRequestsTable, purchaseBillsTable, suppliersTable, inventoryItemsTable } from "@workspace/db";
 import { and, desc, eq, inArray, ne, or } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
@@ -80,6 +81,7 @@ router.post("/purchase-bills/requests", authenticate, async (req: AuthRequest, r
     const [r] = await db.insert(purchaseBillRequestsTable).values({ body: req.body, supplierId: v.supplierId, pan: v.pan, billNumber: v.billNumber, billNumberKey: v.billNumberKey, billDate: v.billDate,
       total: String(v.total), department: dept, submittedBy: userOf(req) }).returning();
     await log(req, "purchase bill sent for approval", r.id, { supplierId: v.supplierId, billNumber: v.billNumber, billDate: v.billDate, total: v.total, lines: v.lines.length });
+    logActivity(req, { page: `stock_${deptOf(dept)}`, action: "add", what: `Sent purchase bill no. ${v.billNumber} (PAN ${v.pan}, ${rs(v.total)}) for approval`, refType: "purchase_request", refId: r.id });
     return (await view([r]))[0];
   }, 201);
 });
@@ -120,6 +122,7 @@ router.post("/purchase-bills/requests/:id/approve", authenticate, async (req: Au
       return b;
     });
     await log(req, "purchase bill approved", id, { billId: out.billId, pjNumber: out.pjNumber, enteredBy: cur.submittedBy });
+    logActivity(req, { page: `stock_${deptOf(cur.department)}`, action: "purchase_approve", what: `Approved purchase bill no. ${cur.billNumber} (${rs(cur.total)}) sent by ${cur.submittedBy}; entered as ${out.pjNumber}`, refType: "purchase_bill", refId: out.billId });
     const [bill] = await db.select({ id: purchaseBillsTable.id, pjNumber: purchaseBillsTable.pjNumber, total: purchaseBillsTable.total }).from(purchaseBillsTable).where(eq(purchaseBillsTable.id, out.billId));
     return { status: "approved", bill: { ...bill, total: Number(bill.total) } };
   });
@@ -139,6 +142,8 @@ async function close(req: AuthRequest, res: Response, action: "reject" | "cancel
       .where(and(eq(purchaseBillRequestsTable.id, id), eq(purchaseBillRequestsTable.status, "pending"))).returning();
     if (!u) throw new ReqError(`This bill is already ${r.status}.`, 409);
     await log(req, action === "reject" ? "purchase bill rejected" : "purchase bill cancelled", id, { reason, billNumber: r.billNumber });
+    logActivity(req, { page: `stock_${deptOf(r.department)}`, action: action === "reject" ? "purchase_approve" : "change", refType: "purchase_request", refId: id,
+      what: action === "reject" ? `Rejected purchase bill no. ${r.billNumber} sent by ${r.submittedBy}: ${reason}` : `Took back their purchase bill no. ${r.billNumber}: ${reason}` });
     return (await view([u]))[0];
   });
 }

@@ -7,6 +7,7 @@ import { tdsTypesTable } from "@workspace/db";
 import { UNCONFIRMED } from "../lib/tds";
 const tdsTypeExists = async (code: string) => (await db.select({ id: tdsTypesTable.id }).from(tdsTypesTable).where(eq(tdsTypesTable.code, code))).length > 0;
 import type { Response } from "express";
+import { logActivity, plain, rs, bsDay, changes } from "../lib/activity";
 import {
   db, suppliersTable, ingredientSuppliersTable, purchaseBillsTable, purchaseBillItemsTable, ingredientPriceHistoryTable,
   inventoryItemsTable, ingredientComponentsTable, supplierPaymentsTable, payablesSettingsTable, debitNotesTable,
@@ -71,6 +72,7 @@ router.post("/suppliers", authenticate, async (req: AuthRequest, res: Response):
   if (dup) { res.status(409).json({ error: `PAN ${v.pan} is already used by ${dup.name}.` }); return; }
   try {
     const [row] = await db.insert(suppliersTable).values({ ...v, createdBy: req.user?.username ?? "user" }).returning();
+    logActivity(req, { what: `Added supplier ${row.name} (PAN ${row.pan})`, refType: "supplier", refId: row.id });
     res.status(201).json(row);
   } catch (e) { fail(res, e); }
 });
@@ -83,8 +85,12 @@ router.patch("/suppliers/:id", authenticate, async (req: AuthRequest, res: Respo
   const [dup] = await db.select({ id: suppliersTable.id, name: suppliersTable.name }).from(suppliersTable).where(and(eq(suppliersTable.pan, v.pan), sql`${suppliersTable.id} <> ${id}`));
   if (dup) { res.status(409).json({ error: `PAN ${v.pan} is already used by ${dup.name}.` }); return; }
   try {
+    const [was] = await db.select().from(suppliersTable).where(eq(suppliersTable.id, id));
     const [row] = await db.update(suppliersTable).set({ ...v, updatedBy: req.user?.username ?? "user", updatedAt: new Date() }).where(eq(suppliersTable.id, id)).returning();
     if (!row) { res.status(404).json({ error: "Supplier not found" }); return; }
+    const w: any = was ?? {}, r: any = row;
+    const what = changes([["name", w.name, r.name], ["PAN", w.pan, r.pan], ["credit days", w.creditDays, r.creditDays], ["phone", w.phone, r.phone], ["address", w.address, r.address], ["VAT registered", w.vatRegistered ? "yes" : "no", r.vatRegistered ? "yes" : "no"], ["TDS type", w.defaultTdsType, r.defaultTdsType]]);
+    logActivity(req, { what: what ? `Changed supplier ${row.name}: ${what}` : `Saved supplier ${row.name} with no changes`, refType: "supplier", refId: id });
     res.json(row);
   } catch (e) { fail(res, e); }
 });
@@ -138,20 +144,26 @@ router.get("/ingredient-suppliers/unmapped", authenticate, async (req: AuthReque
 router.post("/ingredient-suppliers", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const inventoryItemId = Number(req.body?.inventoryItemId), supplierId = Number(req.body?.supplierId), preferred = !!req.body?.preferred;
   if (!Number.isInteger(inventoryItemId) || !Number.isInteger(supplierId)) { res.status(400).json({ error: "Choose an ingredient and a supplier." }); return; }
-  const [item] = await db.select({ id: inventoryItemsTable.id }).from(inventoryItemsTable).where(eq(inventoryItemsTable.id, inventoryItemId));
-  const [sup] = await db.select({ id: suppliersTable.id }).from(suppliersTable).where(eq(suppliersTable.id, supplierId));
+  const [item] = await db.select({ id: inventoryItemsTable.id, name: inventoryItemsTable.name }).from(inventoryItemsTable).where(eq(inventoryItemsTable.id, inventoryItemId));
+  const [sup] = await db.select({ id: suppliersTable.id, name: suppliersTable.name }).from(suppliersTable).where(eq(suppliersTable.id, supplierId));
   if (!item || !sup) { res.status(404).json({ error: "Ingredient or supplier not found." }); return; }
   await db.transaction(async (tx) => {
     if (preferred) await tx.update(ingredientSuppliersTable).set({ isPreferred: false }).where(eq(ingredientSuppliersTable.inventoryItemId, inventoryItemId));
     await tx.insert(ingredientSuppliersTable).values({ inventoryItemId, supplierId, isPreferred: preferred, createdBy: req.user?.username ?? "user" })
       .onConflictDoUpdate({ target: [ingredientSuppliersTable.inventoryItemId, ingredientSuppliersTable.supplierId], set: { isPreferred: preferred } });
   });
+  logActivity(req, { what: `Linked ${plain(item.name)} to supplier ${sup.name}${preferred ? " (preferred)" : ""}`, refType: "supplier", refId: supplierId });
   res.status(201).json({ success: true });
 });
 
 // Unlinking is a setting change (no bill or stock is affected)
 router.delete("/ingredient-suppliers/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await db.delete(ingredientSuppliersTable).where(eq(ingredientSuppliersTable.id, idOf(req.params.id)));
+  const gone = await db.delete(ingredientSuppliersTable).where(eq(ingredientSuppliersTable.id, idOf(req.params.id))).returning();
+  if (gone[0]) {
+    const [it] = await db.select({ name: inventoryItemsTable.name }).from(inventoryItemsTable).where(eq(inventoryItemsTable.id, gone[0].inventoryItemId));
+    const [su] = await db.select({ name: suppliersTable.name }).from(suppliersTable).where(eq(suppliersTable.id, gone[0].supplierId));
+    logActivity(req, { what: `Unlinked ${plain(it?.name)} from supplier ${su?.name ?? ""}`, refType: "supplier", refId: gone[0].supplierId });
+  }
   res.json({ success: true });
 });
 
@@ -189,6 +201,8 @@ router.post("/purchase-bills", authenticate, async (req: AuthRequest, res: Respo
   try {
     const r = await createPurchaseBill(db, v, { user: req.user?.username ?? "user" });
     const [bill] = await billsWithBalances(eq(purchaseBillsTable.id, r.billId));
+    const b: any = bill ?? {};
+    logActivity(req, { what: `Entered purchase bill ${b.pjNumber ?? ""} from ${b.supplierName ?? "the supplier"}: bill no. ${b.billNumber}, ${bsDay(b.billDate)}, ${rs(b.total)}${v.paidVia ? `, paid ${v.paidVia === "drawer" ? "from the drawer" : `by ${v.paidVia}`}` : ", on credit"}`, refType: "purchase_bill", refId: r.billId });
     res.status(201).json(bill);
   } catch (e) { fail(res, e); }
 });
@@ -201,6 +215,7 @@ router.post("/purchase-bills/:id/void", authenticate, async (req: AuthRequest, r
   if (!reason) { res.status(400).json({ error: "A reason is required." }); return; }
   try {
     const r = await voidPurchaseBill(db, idOf(req.params.id), { reason, user: req.user?.username ?? "user" });
+    logActivity(req, { page: "purchases", action: "change", what: `Voided purchase bill ${pb?.no ?? `#${req.params.id}`}: ${reason}`, refType: "purchase_bill", refId: idOf(req.params.id) });
     res.json({ success: true, ...r });
   } catch (e) { fail(res, e); }
 });
@@ -236,6 +251,7 @@ router.patch("/payables/settings", authenticate, async (req: AuthRequest, res: R
   if (late) { res.status(400).json({ error: `Opening bill ${late.billNumber} is dated ${late.billDate}, after that date. Void it first.` }); return; }
   const values = { openingDate: d, updatedBy: req.user?.username ?? "user", updatedAt: new Date() };
   await db.insert(payablesSettingsTable).values({ id: 1, ...values }).onConflictDoUpdate({ target: payablesSettingsTable.id, set: values });
+  logActivity(req, { what: `Set the supplier opening-balance date to ${bsDay(d)}` });
   res.json({ openingDate: d });
 });
 
@@ -246,6 +262,8 @@ router.post("/opening-bills", authenticate, async (req: AuthRequest, res: Respon
   try {
     const id = await createOpeningBill(db, v, { user: req.user?.username ?? "user" });
     const [bill] = await billsWithBalances(eq(purchaseBillsTable.id, id));
+    const b: any = bill ?? {};
+    logActivity(req, { what: `Entered opening bill ${b.billNumber} from ${b.supplierName ?? "the supplier"}: ${bsDay(b.billDate)}, ${rs(b.total)} still owed`, refType: "purchase_bill", refId: id });
     res.status(201).json(bill);
   } catch (e) { fail(res, e); }
 });
@@ -279,6 +297,8 @@ router.post("/supplier-payments", authenticate, async (req: AuthRequest, res: Re
     // 5b: a TDS type the accountant has not confirmed yet is allowed, with a warning
     const [row] = await db.select({ code: supplierPaymentsTable.tdsType }).from(supplierPaymentsTable).where(eq(supplierPaymentsTable.id, id));
     const [t] = row?.code ? await db.select().from(tdsTypesTable).where(eq(tdsTypesTable.code, row.code)) : [];
+    const pp: any = p ?? {};
+    logActivity(req, { what: `Paid supplier ${pp.supplierName}: ${pp.voucherNo}, ${rs(pp.amount)}${pp.paidVia ? ` ${pp.paidVia === "drawer" ? "from the drawer" : `by ${pp.paidVia}`}` : ""}${Number(pp.tdsAmount) > 0 ? `, TDS ${rs(pp.tdsAmount)} withheld` : ""}`, refType: "supplier_payment", refId: id });
     res.status(201).json({ ...p, tdsWarning: t && !t.confirmedAt ? UNCONFIRMED : null });
   } catch (e) { fail(res, e); }
 });
@@ -288,6 +308,8 @@ router.post("/supplier-payments/:id/allocate", authenticate, async (req: AuthReq
   try {
     await allocateSupplierPayment(db, id, req.body?.allocations, { user: req.user?.username ?? "user" });
     const [p] = await loadPayments(db, eq(supplierPaymentsTable.id, id));
+    const n = Array.isArray(req.body?.allocations) ? req.body.allocations.length : 0;
+    logActivity(req, { what: `Set off supplier payment ${(p as any)?.voucherNo} (${(p as any)?.supplierName}) against ${n} bill${n === 1 ? "" : "s"}`, refType: "supplier_payment", refId: id });
     res.json(p);
   } catch (e) { fail(res, e); }
 });
@@ -300,6 +322,7 @@ router.post("/supplier-payments/:id/void", authenticate, async (req: AuthRequest
   if (!reason) { res.status(400).json({ error: "A reason is required." }); return; }
   try {
     await voidSupplierPayment(db, idOf(req.params.id), { reason, user: req.user?.username ?? "user" });
+    logActivity(req, { page: "purchases", action: "change", what: `Voided supplier payment ${sp?.no ?? `#${req.params.id}`}: ${reason}`, refType: "supplier_payment", refId: idOf(req.params.id) });
     res.json({ success: true });
   } catch (e) { fail(res, e); }
 });
@@ -336,6 +359,8 @@ router.post("/debit-notes", authenticate, async (req: AuthRequest, res: Response
       billBalance: async (tx, billId) => (await loadBills(tx, eq(purchaseBillsTable.id, billId)))[0]?.balance ?? 0,
     });
     const [n] = await loadDebitNotes(db, eq(debitNotesTable.id, id));
+    const dn: any = n ?? {};
+    logActivity(req, { what: `Returned goods to ${dn.supplierName}: debit note ${dn.noteNo} on bill ${dn.billNumber}, ${rs(dn.total)}`, refType: "debit_note", refId: id });
     res.status(201).json(n);
   } catch (e) { fail(res, e); }
 });
@@ -345,6 +370,7 @@ router.post("/debit-notes/:id/allocate", authenticate, async (req: AuthRequest, 
   try {
     await allocateDebitNote(db, id, req.body?.allocations, { user: req.user?.username ?? "user", openBills: openBillsOf });
     const [n] = await loadDebitNotes(db, eq(debitNotesTable.id, id));
+    logActivity(req, { what: `Set off debit note ${(n as any)?.noteNo} (${(n as any)?.supplierName}) against other bills`, refType: "debit_note", refId: id });
     res.json(n);
   } catch (e) { fail(res, e); }
 });
@@ -357,6 +383,7 @@ router.post("/debit-notes/:id/void", authenticate, async (req: AuthRequest, res:
   if (!reason) { res.status(400).json({ error: "A reason is required." }); return; }
   try {
     await voidDebitNote(db, idOf(req.params.id), { reason, user: req.user?.username ?? "user" });
+    logActivity(req, { page: "purchases", action: "change", what: `Voided debit note ${dn?.no ?? `#${req.params.id}`}: ${reason}`, refType: "debit_note", refId: idOf(req.params.id) });
     res.json({ success: true });
   } catch (e) { fail(res, e); }
 });
