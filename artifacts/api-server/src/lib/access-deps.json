@@ -25,6 +25,16 @@
   {
    "page": "/dashboard",
    "needs": [
+    "expenses"
+   ],
+   "level": "edit",
+   "routes": [
+    "GET /profit/net-daily"
+   ]
+  },
+  {
+   "page": "/dashboard",
+   "needs": [
     "pos",
     "menu",
     "stock_kitchen",
@@ -67,6 +77,7 @@
    ],
    "level": "edit",
    "routes": [
+    "PATCH /inventory/:id/count-settings",
     "POST /inventory/:id/count"
    ]
   },
@@ -390,6 +401,20 @@
    ]
   }
  ],
+ "payroll": [
+  {
+   "page": "/payroll",
+   "needs": [
+    "accounts",
+    "reports",
+    "taxes"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /gl/months"
+   ]
+  }
+ ],
  "pos": [
   {
    "page": "/orders",
@@ -473,6 +498,7 @@
    ],
    "level": "edit",
    "routes": [
+    "DELETE /equipment/:id",
     "PATCH /equipment/:id",
     "PATCH /inventory/:id",
     "POST /equipment",
@@ -492,6 +518,7 @@
    ],
    "level": "edit",
    "routes": [
+    "DELETE /equipment/:id",
     "PATCH /equipment/:id",
     "PATCH /inventory/:id",
     "POST /equipment",

@@ -1,4 +1,5 @@
 import { nepalWall } from "@/lib/bsDate";
+import { useAccess } from "@/lib/access";
 import { useState, useEffect } from "react";
 import {
   useListMenuItems,
@@ -23,7 +24,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Edit2, Trash2, ChefHat, FolderPlus, BookOpen, RefreshCw, Coffee, Search, X, Copy } from "lucide-react";
 import { format } from "date-fns";
 import MenuGapsBanner from "@/components/MenuGapsBanner";
-import { useAuth } from "@/contexts/auth";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 // through the base like every other call (Build 2): a relative /api went through vercel.json's rewrite to production, even on the demo site
@@ -489,9 +489,8 @@ export default function Menu() {
   const updateMutation = useUpdateMenuItem();
   const qc = useQueryClient();
   const { toast } = useToast();
-  const { user } = useAuth();
-  const isAdmin = (user?.role as string | undefined) === "admin";
-  // 031 (owner, 2026-11-30): a sold item is retired (admin only) with a replacement; old bills keep it
+  // 031 (owner, 2026-11-30): a sold item is retired with a replacement; old bills keep it (Build 11: the "Retire and bring back" action)
+  const canRetire = useAccess().can("menu", "menu_retire");
   const liveItems = (menuItems ?? []).filter((i: any) => !i.retiredAt);
   const retiredItems = (menuItems ?? []).filter((i: any) => i.retiredAt);
   const [retireDialog, setRetireDialog] = useState<any>(null);
@@ -531,7 +530,7 @@ export default function Menu() {
       const r = await fetch(`${API_BASE}/api/menu-items/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}` } });
       if (r.status === 409) {
         const d = await r.json().catch(() => ({}));
-        if (d?.needsRetire && isAdmin) { setRetireDialog(menuItems?.find(i => i.id === id) ?? { id, name }); setRetireWith(""); setRetireReason(""); return; }
+        if (d?.needsRetire && canRetire) { setRetireDialog(menuItems?.find(i => i.id === id) ?? { id, name }); setRetireWith(""); setRetireReason(""); return; }
         toast({ title: "Can't delete this item", description: d?.error, variant: "destructive" }); return;
       }
       if (!r.ok) { const d = await r.json().catch(() => ({})); toast({ title: "Failed to delete", description: d?.error, variant: "destructive" }); return; }
@@ -685,7 +684,7 @@ export default function Menu() {
               <div className="overflow-x-auto border-t">
                 <table className="w-full text-sm text-left">
                   <thead className="bg-muted/50 text-muted-foreground uppercase tracking-wider text-xs">
-                    <tr><th className="px-5 py-2">Item</th><th className="px-5 py-2">Replaced by</th><th className="px-5 py-2">Retired</th><th className="px-5 py-2">Reason</th>{isAdmin && <th className="px-5 py-2 text-right"></th>}</tr>
+                    <tr><th className="px-5 py-2">Item</th><th className="px-5 py-2">Replaced by</th><th className="px-5 py-2">Retired</th><th className="px-5 py-2">Reason</th>{canRetire && <th className="px-5 py-2 text-right"></th>}</tr>
                   </thead>
                   <tbody className="divide-y divide-border">
                     {retiredItems.map((i: any) => (
@@ -694,7 +693,7 @@ export default function Menu() {
                         <td className="px-5 py-2">{i.replacedByName ?? "—"}</td>
                         <td className="px-5 py-2 text-muted-foreground whitespace-nowrap">{format(nepalWall(i.retiredAt), "MMM d, yyyy")} by {i.retiredBy}</td>
                         <td className="px-5 py-2 text-muted-foreground">{i.retireReason}</td>
-                        {isAdmin && <td className="px-5 py-2 text-right"><Button size="sm" variant="outline" onClick={() => bringBack(i)}>Bring back</Button></td>}
+                        {canRetire && <td className="px-5 py-2 text-right"><Button size="sm" variant="outline" onClick={() => bringBack(i)}>Bring back</Button></td>}
                       </tr>
                     ))}
                   </tbody>

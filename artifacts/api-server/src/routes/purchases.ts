@@ -26,7 +26,6 @@ import { openBillsOf } from "../lib/payables";
 
 const router = Router();
 const FIN = ["admin", "accountant"];
-const VIEW = ["admin", "accountant", "supervisor", "head_chef", "head_barista"];
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
 const idOf = (raw: string | string[]) => parseInt(Array.isArray(raw) ? raw[0] : raw, 10);
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;

@@ -117,7 +117,7 @@ export async function createRun(tx: any, y: number, m: number, festival: boolean
   return run;
 }
 
-export async function updatePayslip(tx: any, payslipId: number, body: Record<string, any>, role: string) {
+export async function updatePayslip(tx: any, payslipId: number, body: Record<string, any>, mayFine: boolean) {
   const [p] = await tx.select().from(payslipsTable).where(eq(payslipsTable.id, payslipId));
   if (!p) fail(404, "Payslip not found");
   const [run] = await tx.select().from(payrollRunsTable).where(eq(payrollRunsTable.id, p.runId));
@@ -125,7 +125,7 @@ export async function updatePayslip(tx: any, payslipId: number, body: Record<str
   const edits: Record<string, any> = {};
   for (const k of EDITABLE) edits[k] = (p as any)[k];
   for (const k of EDITABLE) if (body[k] !== undefined) {
-    if (ADMIN_ONLY.includes(k) && role !== "admin" && String(body[k] ?? "") !== String((p as any)[k] ?? "")) fail(403, "Only the admin can set a fine.");
+    if (ADMIN_ONLY.includes(k) && !mayFine && String(body[k] ?? "") !== String((p as any)[k] ?? "")) fail(403, "Your role cannot set a fine (Payroll: Set a fine). Ask the admin.");
     if (k.endsWith("Reason")) { edits[k] = String(body[k] ?? "").trim().slice(0, 200) || null; continue; }
     const v = Number(body[k]);
     if (!Number.isFinite(v) || (k !== "arrears" && v < 0)) fail(400, `${k} must be a number${k === "arrears" ? "" : " of 0 or more"}.`);

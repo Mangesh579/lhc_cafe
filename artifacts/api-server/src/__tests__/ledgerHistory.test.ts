@@ -48,10 +48,11 @@ afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.clie
 
 describe("migration 059", () => {
   it("adds history and the TRUNCATE guard to the three ledger tables: 22 tables with history, 25 guards", async () => {
-    const h = await q(`SELECT DISTINCT c.relname AS t FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid WHERE g.tgfoid = 'row_history_write'::regproc ORDER BY 1`);
+    // the pack's tables: Build 11's access_bundle_actions (migration 062) has both too, but is not a tax record (accessActions.test.ts)
+    const h = await q(`SELECT DISTINCT c.relname AS t FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid WHERE g.tgfoid = 'row_history_write'::regproc AND c.relname <> 'access_bundle_actions' ORDER BY 1`);
     expect(h).toHaveLength(22);
     expect(h.map(r => r.t)).toEqual(expect.arrayContaining(LEDGER));
-    expect((await q(`SELECT count(*)::int AS n FROM pg_trigger WHERE tgfoid = 'no_truncate'::regproc`))[0].n).toBe(25);
+    expect((await q(`SELECT count(*)::int AS n FROM pg_trigger WHERE tgfoid = 'no_truncate'::regproc AND tgrelid::regclass::text <> 'access_bundle_actions'`))[0].n).toBe(25);
     // the owner's check in 059's header and demo-setup.md
     expect((await q(`SELECT count(*)::int AS n FROM pg_trigger WHERE tgrelid IN ('accounts'::regclass, 'opening_balance_lines'::regclass, 'ledger_settings'::regclass) AND (tgname LIKE '%_row_history' OR tgname LIKE '%_no_truncate')`))[0].n).toBe(6);
     // the key column passed to the trigger: accounts by code, the others by id

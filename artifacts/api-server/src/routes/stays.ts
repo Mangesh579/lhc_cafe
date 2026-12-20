@@ -6,6 +6,7 @@ import type { Response } from "express";
 import { db, roomStaysTable, hotelSettingsTable, cafeTablesTable, loyaltyCustomersTable, ordersTable, orderItemsTable, menuItemsTable, creditNotesTable, orderPaymentsTable, stayEventsTable } from "@workspace/db";
 import { and, eq, ne, desc, asc, inArray, sql, or, ilike } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
+import { seesCosts, mayReq } from "../lib/access";
 import { nepalDay, isDay } from "../lib/ledgerData";
 import { creditInvoices } from "../lib/receivables";
 import { validateCheckIn, breakfastCost } from "../lib/stayRules";
@@ -24,13 +25,10 @@ import { openBillableRequests, openRequestsProblem } from "../lib/hotelService";
 import { audit } from "../lib/audit";
 
 const router = Router();
-const STAY_ROLES = ["admin", "supervisor", "reception"];                                          // open, close, cancel
-const VIEW_ROLES = ["admin", "supervisor", "reception", "accountant", "head_barista", "staff", "head_chef"];
 const MONEY_ROLES = ["admin", "accountant", "supervisor", "head_barista"];                     // see the folio with amounts
-const COST_ROLES = ["admin", "accountant"];
+// Build 11: cost figures follow "See costs" on Hotel rooms (before: the admin and the accountant, still the defaults)
 // 3f: the stay history and the Guests view (read only); the guest's extras bill (reception prints it, with amounts)
 const HISTORY_ROLES = ["admin", "accountant", "reception", "supervisor"];
-const BILL_ROLES = ["admin", "accountant", "supervisor", "head_barista", "reception"];
 export const BUSINESS_HEADER = { name: "Legendary House Cafe & Barista Coffee School", address: "Sulimha Durbar, Patan", pan: "194139113" };
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
 const idOf = (raw: string | string[]) => parseInt(Array.isArray(raw) ? raw[0] : raw, 10);
@@ -119,14 +117,14 @@ router.get("/stays/:id", authenticate, async (req: AuthRequest, res: Response): 
   const [stay] = await staysWithTotals(eq(roomStaysTable.id, idOf(req.params.id)));
   if (!stay) { res.status(404).json({ error: "Stay not found" }); return; }
   const history = HISTORY_ROLES.includes(roleOf(req)) ? await stayHistory(stay.id) : null;
-  if (!MONEY_ROLES.includes(roleOf(req)) && !COST_ROLES.includes(roleOf(req))) { res.json({ ...stay, bills: null, history }); return; }
+  if (!MONEY_ROLES.includes(roleOf(req)) && !seesCosts(req, ["hotel_rooms"])) { res.json({ ...stay, bills: null, history }); return; }
   const movedAway = new Set((await db.select({ id: creditNotesTable.orderId }).from(creditNotesTable).where(and(eq(creditNotesTable.status, "active"), eq(creditNotesTable.kind, "reissue")))).map(r => r.id));
   const orders = (await db.select().from(ordersTable).where(and(eq(ordersTable.roomStayId, stay.id), eq(ordersTable.paymentStatus, "paid"))).orderBy(ordersTable.id))
     .filter(o => !movedAway.has(o.id)); // moved to another room or customer: it is on the other folio now
   const inv = new Map((await creditInvoices({ orderIds: orders.map(o => o.id) })).map(i => [i.orderId, i]));
   const items = orders.length ? await db.select({ orderId: orderItemsTable.orderId, name: menuItemsTable.name, quantity: orderItemsTable.quantity, unitPrice: orderItemsTable.unitPrice, subtotal: orderItemsTable.subtotal, unitCost: orderItemsTable.unitCost, menuPrice: menuItemsTable.price })
     .from(orderItemsTable).leftJoin(menuItemsTable, eq(menuItemsTable.id, orderItemsTable.menuItemId)).where(inArray(orderItemsTable.orderId, orders.map(o => o.id))) : [];
-  const showCost = COST_ROLES.includes(roleOf(req));
+  const showCost = seesCosts(req, ["hotel_rooms"]);
   const payers = await paidByOf(orders);
   const bills = orders.map(o => {
     const its = items.filter(i => i.orderId === o.id);
@@ -234,7 +232,7 @@ router.post("/stays", authenticate, async (req: AuthRequest, res: Response): Pro
       const walkIn = await channelByCode(tx, "walk_in");
       const resv = await saveReservation(tx, {
         tableId: v.tableId, customerId: guest.id, channelId: walkIn.id, bookingRef: null, platformRoomName: null, collectModel: "hotel_collects", commissionPct: null,
-        arrival: v.checkIn, departure: v.checkOut > v.checkIn ? v.checkOut : addDays(v.checkIn, 1), adults: v.adults, children: v.children, extraBed: req.body?.extraBed === true && roleOf(req) === "admin",
+        arrival: v.checkIn, departure: v.checkOut > v.checkIn ? v.checkOut : addDays(v.checkIn, 1), adults: v.adults, children: v.children, extraBed: req.body?.extraBed === true && mayReq(req, "hotel_desk", "extra_bed"),
         breakfastIncluded: v.breakfastIncluded, currency: "NPR", rate: null, includesVat: null, notes: v.notes, ...gid,
       }, { user, role: roleOf(req), today, status: "checked_in", stayId: row.id, skipOpenStay: true });
       await tx.update(roomStaysTable).set({ reservationId: resv.id }).where(eq(roomStaysTable.id, row.id));

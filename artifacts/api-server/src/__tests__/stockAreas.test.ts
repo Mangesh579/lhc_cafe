@@ -96,7 +96,8 @@ describe("migration 061: the same access per area family before and after", () =
       };
       const family = async () => {
         const state = await loadState(db.db);
-        return Object.fromEntries(GRID_ROLES.map(r => { const e = effectiveFrom(state, r); return [r, { stock_kitchen: e.stock_kitchen, stock_drinks: e.stock_drinks, ingredients_kitchen: e.ingredients_kitchen, ingredients_drinks: e.ingredients_drinks }]; }));
+        return Object.fromEntries(GRID_ROLES.map(r => { const e = effectiveFrom(state, r); const ve = (x: { view: boolean; edit: boolean }) => ({ view: x.view, edit: x.edit }); // Build 11 adds acts; this compares the levels
+        return [r, { stock_kitchen: ve(e.stock_kitchen), stock_drinks: ve(e.stock_drinks), ingredients_kitchen: ve(e.ingredients_kitchen), ingredients_drinks: ve(e.ingredients_drinks) }]; }));
       };
       const want = Object.fromEntries(GRID_ROLES.map(r => [r, expected(r)]));
       expect(await family()).toEqual(want); // the new code on the old rows (deployed before 061 runs)

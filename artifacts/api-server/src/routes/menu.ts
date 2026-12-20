@@ -2,7 +2,8 @@ import { Router } from "express";
 import { db, menuCategoriesTable, menuItemsTable, recipesTable, inventoryItemsTable, menuChangelogsTable } from "@workspace/db";
 import { eq, and, desc, sql, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { authenticate, requireAdmin, type AuthRequest } from "../middlewares/auth";
+import { authenticate, type AuthRequest } from "../middlewares/auth";
+import { can } from "../lib/access";
 import { menuItemCosting } from "../lib/costing";
 import { menuItemOperating } from "../lib/opcosting";
 import { menuCategoriesTable as gapCategoriesTable, recipesTable as gapRecipesTable } from "@workspace/db";
@@ -219,7 +220,7 @@ router.delete("/menu-items/:id", authenticate, async (req: AuthRequest, res: Res
   // a sold item stays (its bills, costs and Food/Beverage posting point at it): mark it unavailable instead
   // 031: a sold item is retired with a replacement instead (admin only), so old bills keep it
   if (await used(sql`SELECT count(*) AS n FROM order_items WHERE menu_item_id = ${id}`)) {
-    res.status(409).json({ needsRetire: true, error: req.user?.role === "admin" ? "This item has been sold, so it is retired instead: choose the item that replaces it." : "This item has been sold, so only the admin can retire it (with a replacement item)." });
+    res.status(409).json({ needsRetire: true, error: (await can(req.user?.role ?? "", "menu", "menu_retire")) ? "This item has been sold, so it is retired instead: choose the item that replaces it." : "This item has been sold, so it is retired instead, and your role cannot retire items. Ask the admin." });
     return;
   }
   await db.delete(recipesTable).where(eq(recipesTable.menuItemId, id));
@@ -228,9 +229,9 @@ router.delete("/menu-items/:id", authenticate, async (req: AuthRequest, res: Res
   res.sendStatus(204);
 });
 
-// 031 (owner, 2026-11-30): retire a sold item, admin only. It leaves the POS, QR menu and Menu page; old bills, reports,
+// 031 (owner, 2026-11-30): retire a sold item (Build 11: the Menu page's "Retire and bring back", only the admin by default). It leaves the POS, QR menu and Menu page; old bills, reports,
 // costs and the ledger keep pointing at it. A replacement item is required; it is a link only (no price or recipe copied).
-router.post("/menu-items/:id/retire", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/menu-items/:id/retire", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const replacementId = Number(req.body?.replacementId);
   const reason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 300) : "";
@@ -253,7 +254,7 @@ router.post("/menu-items/:id/retire", authenticate, requireAdmin, async (req: Au
   res.json({ ok: true });
 });
 
-router.post("/menu-items/:id/restore", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/menu-items/:id/restore", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const [item] = await db.select().from(menuItemsTable).where(eq(menuItemsTable.id, id));
   if (!item) { res.status(404).json({ error: "Menu item not found" }); return; }
@@ -292,7 +293,7 @@ router.get("/menu-gaps/no-ingredients", authenticate, async (_req, res): Promise
   res.json(items.filter(i => !withRecipe.has(i.id)).map(i => ({ ...i, price: parseFloat(String(i.price)) })));
 });
 
-router.get("/menu-items/:id/costing", authenticate, requireAdmin, async (req, res): Promise<void> => {
+router.get("/menu-items/:id/costing", authenticate, async (req, res): Promise<void> => {
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const [item] = await db.select().from(menuItemsTable).where(eq(menuItemsTable.id, id));
   if (!item) { res.status(404).json({ error: "Menu item not found" }); return; }

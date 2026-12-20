@@ -722,8 +722,10 @@ function ShiftEditor({ userId }: { userId: number }) {
 export default function Staff() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
-  const canViewOthers = useAccess().can("shifts"); // page access: the role's bundles
-  const isSupervisorViewing = !isAdmin && (user?.role as string) === "supervisor";
+  const { can } = useAccess();
+  const canViewOthers = can("shifts"); // page access: the role's bundles
+  const mayOthers = can("shifts", "staff_others"), mayShifts = can("shifts", "staff_shifts"); // Build 11 actions (the admin's by default)
+  const isSupervisorViewing = canViewOthers && !mayOthers; // others' records are read only without Comments for others
 
   const [members, setMembers] = useState<Member[]>([]);
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
@@ -784,7 +786,7 @@ export default function Staff() {
         <TabsList>
           <TabsTrigger value="calendar">Calendar</TabsTrigger>
           <TabsTrigger value="table">Table View</TabsTrigger>
-          {isAdmin && selectedUserId && <TabsTrigger value="schedule">Shift Schedule</TabsTrigger>}
+          {mayShifts && selectedUserId && <TabsTrigger value="schedule">Shift Schedule</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="calendar" className="mt-4">
@@ -795,7 +797,7 @@ export default function Staff() {
               shifts={shifts}
               onSaved={loadData}
               targetUserId={currentTargetUserId}
-              isAdmin={isAdmin}
+              isAdmin={mayOthers}
               readOnly={isSupervisorViewing}
             />
           ) : (
@@ -811,7 +813,7 @@ export default function Staff() {
               shifts={shifts}
               onSaved={loadData}
               targetUserId={currentTargetUserId}
-              isAdmin={isAdmin}
+              isAdmin={mayOthers}
               readOnly={isSupervisorViewing}
             />
           ) : (
@@ -819,7 +821,7 @@ export default function Staff() {
           )}
         </TabsContent>
 
-        {isAdmin && selectedUserId && (
+        {mayShifts && selectedUserId && (
           <TabsContent value="schedule" className="mt-4">
             <ShiftEditor userId={selectedUserId} />
           </TabsContent>

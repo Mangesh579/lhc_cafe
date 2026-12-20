@@ -7,20 +7,20 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { useAuth } from "@/contexts/auth";
+import { useAccess } from "@/lib/access";
 import { apiJson } from "@/lib/expenseApi";
 
-const APPROVERS = ["admin", "accountant", "supervisor"];
 const rs = (n: number) => `Rs ${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const PAID: Record<string, string> = { drawer: "cash from the drawer", cheque: "cheque", online: "online transfer" };
 
 export default function PurchaseRequestsCard() {
-  const { user } = useAuth();
   const { toast } = useToast();
   const [rows, setRows] = useState<any[]>([]);
   const [open, setOpen] = useState<any>(null);
   const [busy, setBusy] = useState(false);
-  const isApprover = APPROVERS.includes((user?.role as string | undefined) ?? "");
+  // Build 11: "Approve purchase-bill requests" on either stock page (the API lists only the departments the role approves)
+  const acc = useAccess();
+  const isApprover = acc.can("stock_kitchen", "purchase_approve") || acc.can("stock_drinks", "purchase_approve");
   const load = useCallback(() => { if (isApprover) apiJson("/purchase-bills/requests").then(setRows).catch(() => setRows([])); }, [isApprover]);
   useEffect(() => { load(); }, [load]);
   if (!isApprover || !rows.length) return null;

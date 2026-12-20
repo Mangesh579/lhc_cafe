@@ -3,7 +3,7 @@ import { lockGuard } from "../lib/periodLock";
 import { nepalDay } from "../lib/ledgerData";
 import { db, wasteLogsTable, inventoryItemsTable, menuItemsTable, inventoryLogsTable, equipmentItemsTable, equipmentLogsTable } from "@workspace/db";
 import { eq, desc, and } from "drizzle-orm";
-import { authenticate, requireAdmin, deptAllowed, scopeOf, type AuthRequest } from "../middlewares/auth";
+import { authenticate, deptAllowed, scopeOf, type AuthRequest } from "../middlewares/auth";
 import { deptSql } from "../lib/access";
 import type { Response } from "express";
 
@@ -87,10 +87,12 @@ router.post("/waste", authenticate, async (req: AuthRequest, res: Response): Pro
   res.status(201).json(log);
 });
 
-router.delete("/waste/:id", authenticate, requireAdmin, async (req: AuthRequest, res): Promise<void> => {
+// Build 11: the ingredients page's Delete, for the entry's department (only the admin by default)
+router.delete("/waste/:id", authenticate, async (req: AuthRequest, res): Promise<void> => {
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const [existing] = await db.select().from(wasteLogsTable).where(eq(wasteLogsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Waste log not found" }); return; }
+  if (!(await deptAllowed(req, res, "ingredients", existing.department, "delete"))) return;
   if (!(await lockGuard(res, nepalDay(new Date(existing.createdAt)), "This waste entry"))) return;
   if (existing.orderId != null) {
     res.status(400).json({ error: `This entry was created automatically by order #${existing.orderId}. Cancel that order to reverse it.` });

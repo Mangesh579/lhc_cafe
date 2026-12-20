@@ -2,12 +2,13 @@ import type { Request, Response, NextFunction } from "express";
 import { verifyToken } from "../lib/auth";
 import { db, usersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
-import { decide, deptRefusal, stockScope } from "../lib/access";
+import { decide, deptRefusal, stockScope, accessOf, type Effective } from "../lib/access";
 import { logger } from "../lib/logger";
 import { IRD_ROLE, irdRefusal, irdExpiresOn, irdExpired } from "../lib/ird";
 
 export interface AuthRequest extends Request {
   user?: { id: number; username: string; role: string };
+  access?: Effective; // Build 11: the role's access, for checks made while answering (seesCosts)
 }
 
 export async function authenticate(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
@@ -69,6 +70,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
       return;
     }
   }
+  req.access = await accessOf(dbUser.role); // cached (10 s), already loaded by decide
   next();
 }
 
@@ -101,8 +103,8 @@ export function requireAdminOrAccountant(req: AuthRequest, res: Response, next: 
 // Build 10: the department is known only after reading the body or the row, so the handler checks it against the grid
 // (kitchen and drinks are separate areas: lib/access.ts). This replaced the fixed rule "the head chef on kitchen stock only,
 // the head barista on drinks only", which the defaults now give.
-export async function deptAllowed(req: AuthRequest, res: Response, family: "stock" | "ingredients", department: unknown): Promise<boolean> {
-  const refusal = await deptRefusal(req.user?.role ?? "", family, department);
+export async function deptAllowed(req: AuthRequest, res: Response, family: "stock" | "ingredients", department: unknown, action = "edit"): Promise<boolean> {
+  const refusal = await deptRefusal(req.user?.role ?? "", family, department, action);
   if (refusal) res.status(403).json({ error: refusal });
   return !refusal;
 }

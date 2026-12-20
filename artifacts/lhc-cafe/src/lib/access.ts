@@ -2,7 +2,8 @@
 // Users > Page access). The server enforces it on every request; the menu, the page guards and the buttons follow it.
 import { useAuth } from "@/contexts/auth";
 
-export type Access = Record<string, { view: boolean; edit: boolean }>;
+// Build 11: acts = every action the role has on the page (view, add, change, delete, approve...); edit = the everyday work
+export type Access = Record<string, { view: boolean; edit: boolean; acts?: string[] }>;
 export type Gate = { areas: string[]; level?: "view" | "edit"; orRoles?: string[]; orRequester?: boolean } | { roles: string[] };
 
 // Each page and the areas that open it (any one is enough). Pages with fixed rules keep a role list.
@@ -24,7 +25,7 @@ export const PAGE_GATE: Record<string, Gate> = {
   "/receivables": { areas: ["receivables"] },
   "/accounts/conversion": { roles: ["admin", "accountant"] },
   "/school": { areas: ["school", "school_setup", "school_reports"] },
-  "/payroll": { roles: ["admin", "accountant"] },
+  "/payroll": { areas: ["payroll"] },
   "/chart-of-accounts": { areas: ["accounts"] },
   "/reports": { areas: ["reports"] },
   "/hotel": { areas: ["hotel_rooms", "hotel_desk", "housekeeping", "hotel_money", "hotel_platform", "hotel_books", "usd_rate", "sulimha_registers", "hotel_setup"], orRoles: ["ird"] },
@@ -57,19 +58,24 @@ export function allows(gate: Gate | undefined, role: string, access: Access | un
 // Build 10: kitchen and drinks stock are separate areas. Ingredients are stored "kitchen" or "drink".
 export type Dept = "kitchen" | "drink";
 const areaOf = (family: "stock" | "ingredients", d: Dept) => `${family}_${d === "kitchen" ? "kitchen" : "drinks"}`;
-const has = (role: string, access: Access | undefined, area: string, level: "view" | "edit") => role === "admin" || !!access?.[area]?.[level] || (level === "view" && !!access?.[area]?.edit);
-// who sends a purchase bill for approval, and for which departments (the API's requestDepts in routes/purchaseRequests.ts)
-export const BILL_APPROVERS = ["admin", "accountant", "supervisor"];
+// level: view, edit, or a Build 11 action (delete, approve...), the same rule as the API's can()
+const has = (role: string, access: Access | undefined, area: string, level: string) => {
+  if (role === "admin") return true;
+  const x = access?.[area];
+  if (level === "view" || level === "edit") return !!x?.[level] || (level === "view" && !!x?.edit);
+  return !!x?.acts?.includes(level);
+};
+// who sends a purchase bill for approval, and for which departments (the API's requestDepts in routes/purchaseRequests.ts):
+// not a department it approves (Build 11: "Approve purchase-bill requests" on that stock page)
 export function requestDepts(role: string, access: Access | undefined): Dept[] {
-  if (BILL_APPROVERS.includes(role)) return [];
-  return (["kitchen", "drink"] as Dept[]).filter(d => has(role, access, areaOf("stock", d), "edit") && has(role, access, areaOf("ingredients", d), "edit"));
+  return (["kitchen", "drink"] as Dept[]).filter(d => !has(role, access, areaOf("stock", d), "purchase_approve") && has(role, access, areaOf("stock", d), "edit") && has(role, access, areaOf("ingredients", d), "edit"));
 }
 
 export function useAccess() {
   const { user } = useAuth();
   const role = (user?.role as string | undefined) ?? "";
   const access = (user as any)?.access as Access | undefined;
-  const can = (area: string, level: "view" | "edit" = "view") => has(role, access, area, level);
+  const can = (area: string, level: string = "view") => has(role, access, area, level);
   const sees = (d: Dept) => can(areaOf("stock", d));
   const writes = (d: Dept) => can(areaOf("ingredients", d), "edit");
   // the department a stock screen opens on: the one whose ingredients the role edits, else the kitchen when it sees it

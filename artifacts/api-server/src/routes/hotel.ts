@@ -9,6 +9,7 @@ import { db, cafeTablesTable, loyaltyCustomersTable, roomStaysTable, hotelSettin
   hotelRoomBlocksTable, hotelRoomNightsTable, fxRatesTable, hotelInvoicesTable, hotelPaymentsTable } from "@workspace/db";
 import { and, eq, ne, gte, lt, lte, inArray, asc, desc, sql, or, ilike } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
+import { can as canDo, mayReq } from "../lib/access";
 import { nepalDay } from "../lib/ledgerData";
 import { stayEvent } from "../lib/stayEvents";
 import { changeCollectModel, NOT_PLATFORM } from "../lib/hotelSettle";
@@ -22,10 +23,6 @@ import { icalAttention } from "../lib/icalSync";
 import { renameGuest, changeChannel, invoiceCount } from "../lib/hotelBookingEdit";
 
 const router = Router();
-const VIEW = ["admin", "supervisor", "reception", "accountant"];
-const EDIT = ["admin", "supervisor", "reception"];
-const OVERRIDE = ["admin", "supervisor"];
-const FX_EDIT = ["admin", "accountant"];
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
 const userOf = (req: AuthRequest) => req.user?.username ?? "user";
 const idOf = (raw: string | string[]) => parseInt(Array.isArray(raw) ? raw[0] : raw, 10);
@@ -95,7 +92,7 @@ async function readBooking(tx: any, b: any, role: string, forToday: string, gues
   if (!Number.isInteger(adults) || adults < 1 || adults > 20) throw new HotelError(400, "Enter the number of adults (at least 1).");
   if (!Number.isInteger(children) || children < 0 || children > 20) throw new HotelError(400, "Enter the number of children (0 or more).");
   const extraBed = b?.extraBed === true;
-  if (extraBed && role !== "admin") throw new HotelError(403, "Only the admin can allow an extra bed.");
+  if (extraBed && !(await canDo(role, "hotel_desk", "extra_bed"))) throw new HotelError(403, "Your role cannot allow an extra bed (Hotel: Allow an extra bed). Ask the admin.");
   const channel = b?.channelId ? (await tx.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, Number(b.channelId))))[0] : await channelByCode(tx, "direct");
   if (!channel || !channel.active) throw new HotelError(400, "Choose the channel (where the booking came from).");
   const bookingRef = clean(b?.bookingRef, 60);
@@ -135,7 +132,7 @@ export async function saveReservation(tx: any, r: NewReservation, opts: { user: 
   if (r.rate != null) {
     typed = true;
     const differs = [...table.values()].some(t => t && t.rate !== r.rate);
-    if (differs && (channel?.kind === "direct" || channel?.kind === "walk_in") && opts.role !== "admin") throw new HotelError(403, "This rate differs from the rate table. Only the admin can change the rate of a direct or walk-in booking.");
+    if (differs && (channel?.kind === "direct" || channel?.kind === "walk_in") && !(await canDo(opts.role, "hotel_desk", "rate_override"))) throw new HotelError(403, "This rate differs from the rate table. Your role cannot change the rate of a direct or walk-in booking (Hotel: Change a direct or walk-in rate). Ask the admin.");
     rates = new Map([...table.keys()].map(n => [n, { rate: r.rate!, includesVat: r.includesVat ?? table.get(n)?.includesVat ?? true }]));
   }
   const [row] = await tx.insert(hotelReservationsTable).values({
@@ -335,13 +332,13 @@ router.patch("/hotel/reservations/:id", authenticate, async (req: AuthRequest, r
       }
       // who collects has its own rules (owner, 2026-12-08); after check-out it is the only thing that can change. A new channel
       // brings its own who-collects and commission %, so the form's old values are ignored in the same save.
-      if (b.collectModel !== undefined && !channelChanged) await changeCollectModel(tx, id, b.collectModel, roleOf(req), clean(b.reason, 300), user, today());
+      if (b.collectModel !== undefined && !channelChanged) await changeCollectModel(tx, id, b.collectModel, mayReq(req, "hotel_desk", "collect_after_checkout"), clean(b.reason, 300), user, today());
       if (r.status === "checked_out" && b.collectModel !== undefined && Object.keys(b).every(k => k === "collectModel" || k === "reason")) return;
       if (!["confirmed", "checked_in"].includes(r.status)) throw new HotelError(400, "Only a confirmed or checked-in reservation can be changed.");
       const set: Record<string, unknown> = {};
       if (b.adults !== undefined) { const n = Number(b.adults); if (!Number.isInteger(n) || n < 1 || n > 20) throw new HotelError(400, "Enter the number of adults (at least 1)."); set.adults = n; }
       if (b.children !== undefined) { const n = Number(b.children); if (!Number.isInteger(n) || n < 0 || n > 20) throw new HotelError(400, "Enter the number of children (0 or more)."); set.children = n; }
-      if (b.extraBed !== undefined) { if (roleOf(req) !== "admin" && (b.extraBed === true) !== r.extraBed) throw new HotelError(403, "Only the admin can allow an extra bed."); set.extraBed = b.extraBed === true; }
+      if (b.extraBed !== undefined) { if ((b.extraBed === true) !== r.extraBed && !mayReq(req, "hotel_desk", "extra_bed")) throw new HotelError(403, "Your role cannot allow an extra bed (Hotel: Allow an extra bed). Ask the admin."); set.extraBed = b.extraBed === true; }
       if (b.breakfastIncluded !== undefined) set.breakfastIncluded = b.breakfastIncluded !== false;
       if (b.notes !== undefined) set.notes = clean(b.notes, 300);
       if (b.bookingRef !== undefined) set.bookingRef = clean(b.bookingRef, 60);
@@ -433,9 +430,9 @@ router.post("/hotel/reservations/:id/rate", authenticate, async (req: AuthReques
         .filter((n: any) => !invoiced.has(n.night) && (!from || n.night >= from));
       if (!nights.length) throw new HotelError(400, "Every night is invoiced already: nothing to price.");
       const [ch] = await tx.select().from(hotelChannelsTable).where(eq(hotelChannelsTable.id, r.channelId));
-      if ((ch?.kind === "direct" || ch?.kind === "walk_in") && roleOf(req) !== "admin") {
+      if ((ch?.kind === "direct" || ch?.kind === "walk_in") && !mayReq(req, "hotel_desk", "rate_override")) {
         const table = await tableRates(tx, (await roomRow(tx, r.tableId)).roomTypeId, r.currency, nights[0].night, addDays(nights[nights.length - 1].night, 1));
-        if ([...table.values()].some(t => t && t.rate !== rate)) throw new HotelError(403, "This rate differs from the rate table. Only the admin can change the rate of a direct or walk-in booking.");
+        if ([...table.values()].some(t => t && t.rate !== rate)) throw new HotelError(403, "This rate differs from the rate table. Your role cannot change the rate of a direct or walk-in booking (Hotel: Change a direct or walk-in rate). Ask the admin.");
       }
       const includesVat = typeof b.includesVat === "boolean" ? b.includesVat : null;
       for (const n of nights) await tx.update(hotelRoomNightsTable).set({ rate: String(rate), currency: r.currency, includesVat: includesVat ?? n.includesVat ?? true }).where(eq(hotelRoomNightsTable.id, n.id));
@@ -485,7 +482,7 @@ async function readyOrOverride(tx: any, tableId: number, roomName: string | null
   if (st === "ready") return;
   if (st === "out_of_order") throw new HotelError(400, `Room ${roomName} is out of order. The admin must bring it back into use first.`);
   if (!(await hotelSettingsFull(tx)).cleanBeforeCheckIn) return;
-  if (!OVERRIDE.includes(role)) throw new HotelError(400, `Room ${roomName} is ${STATUS_LABEL[st]}, not Ready. Clean it first (Housekeeping), or ask a supervisor or the admin to override.`, { needsOverride: true, roomStatus: st });
+  if (!(await canDo(role, "hotel_desk", "override"))) throw new HotelError(400, `Room ${roomName} is ${STATUS_LABEL[st]}, not Ready. Clean it first (Housekeeping), or ask a supervisor or the admin to override.`, { needsOverride: true, roomStatus: st });
   if (!override) throw new HotelError(400, `Room ${roomName} is ${STATUS_LABEL[st]}, not Ready. Give a reason to check in anyway.`, { needsOverride: true, roomStatus: st });
 }
 export { readyOrOverride };
@@ -614,7 +611,8 @@ router.post("/hotel/rooms/:tableId/status", authenticate, async (req: AuthReques
       const room = await hotelRoom(tx, tableId);
       await tx.execute(sql`SELECT 1 FROM cafe_tables WHERE id = ${tableId} FOR UPDATE`);
       const cur = await roomRow(tx, tableId);
-      const why = statusChange(cur.status, to, roleOf(req), reason);
+      const mayOoo = mayReq(req, "hotel_setup", "room_out_of_order");
+      const why = statusChange(cur.status, to, roleOf(req), reason, mayOoo);
       if (why) throw new HotelError(roleOf(req) && !HK_ROLES.includes(roleOf(req)) ? 403 : 400, why);
       if (to === "out_of_order") {
         const [open] = await tx.select({ id: roomStaysTable.id }).from(roomStaysTable).where(and(eq(roomStaysTable.tableId, tableId), eq(roomStaysTable.status, "open")));
@@ -798,7 +796,7 @@ router.delete("/hotel/channel-room-map/:id", authenticate, async (req: AuthReque
 async function deactivateOrRemove(req: AuthRequest, table: typeof hotelRatesTable | typeof hotelChannelRoomMapTable, what: string) {
   const id = idOf(req.params.id), user = userOf(req);
   if (req.query.remove === "1") {
-    if ((req.user?.role as string | undefined) !== "admin") throw new HotelError(403, `Only the admin removes a ${what} for good. Deactivate it instead.`);
+    if (!mayReq(req, "hotel_setup", "setup_remove")) throw new HotelError(403, `Your role cannot remove a ${what} for good (Hotel: Remove a rate or mapping for good). Deactivate it instead.`);
     const reason = clean(req.body?.reason, 300);
     if (!reason) throw new HotelError(400, `Give the reason for removing this ${what} for good.`);
     const [gone] = await txAs(tx => tx.delete(table).where(eq(table.id, id)).returning());

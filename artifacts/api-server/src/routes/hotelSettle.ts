@@ -62,9 +62,8 @@ router.post("/hotel/platform-settlements/:id/void", authenticate, async (req: Au
 router.get("/hotel/commissions", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, () => commissionList(db, today(), req.query.status ? String(req.query.status) : undefined));
 });
-// a commission typed by hand: the admin or the accountant (a fixed rule; the Hotel manager bundle edits the area but not this)
+// a commission typed by hand: the action "Enter a commission by hand" (Build 11; the admin and the accountant by default)
 router.post("/hotel/commissions", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!VOIDERS.includes(roleOf(req))) { res.status(403).json({ error: "Only the admin or the accountant can enter a commission by hand." }); return; }
   await run(res, () => txAs(tx => addCommission(tx, req.body ?? {}, userOf(req))), 201);
 });
 router.post("/hotel/commissions/:id/pay", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {

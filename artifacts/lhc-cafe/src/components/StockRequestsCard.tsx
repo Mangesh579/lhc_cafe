@@ -7,6 +7,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
 import { format } from "date-fns";
 import { Check, X, PackageSearch } from "lucide-react";
+import { useAccess } from "@/lib/access";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const authHeaders = () => ({ "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` });
@@ -16,12 +17,15 @@ export default function StockRequestsCard() {
   const { toast } = useToast();
   const [requests, setRequests] = useState<any[]>([]);
   const [busyId, setBusyId] = useState<number | null>(null);
-  const isAdmin = user?.role === "admin";
+  // Build 11: the stock pages' Approve (only the admin by default), per department
+  const { can } = useAccess();
+  const approves = (d: string) => can(d === "kitchen" ? "stock_kitchen" : "stock_drinks", "approve");
+  const isAdmin = approves("kitchen") || approves("drink");
 
   const load = useCallback(async () => {
     try {
       const r = await fetch(`${API_BASE}/api/inventory/requests?status=pending`, { headers: authHeaders() });
-      setRequests(r.ok ? await r.json() : []);
+      setRequests(r.ok ? (await r.json()).filter((x: any) => approves(x.department)) : []);
     } catch { /* ignore */ }
   }, []);
 

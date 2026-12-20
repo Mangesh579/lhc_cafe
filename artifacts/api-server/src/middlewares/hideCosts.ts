@@ -1,3 +1,5 @@
+import { seesCosts } from "../lib/access";
+
 const COST_KEYS = new Set(["unitCost", "costComplete", "costEstimated", "costPerUnit", "lastPurchasePrice", "lastPurchaseQty", "opCost"]);
 
 function strip(v: any): any {
@@ -13,9 +15,10 @@ function strip(v: any): any {
   return v;
 }
 
-// Ingredient costs and profit figures are for admins only: remove them from every response for other roles
-export function hideCosts(req: any, res: any, next: any) {
+// Ingredient costs and profit figures: removed from every response unless the role has "See costs" on one of the router's
+// pages (Build 11; before: the admin and the accountant, still the defaults)
+export const hideCosts = (areas: string[]) => (req: any, res: any, next: any) => {
   const send = res.json.bind(res);
-  res.json = (body: any) => (req.user?.role === "admin" || req.user?.role === "accountant" ? send(body) : send(strip(body)));
+  res.json = (body: any) => (seesCosts(req, areas) ? send(body) : send(strip(body)));
   next();
-}
+};

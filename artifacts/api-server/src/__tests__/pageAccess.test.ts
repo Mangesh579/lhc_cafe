@@ -96,7 +96,7 @@ describe("a page taken away and given back with bundles", () => {
     const r = await api("supervisor", "GET", "/receivables/customers");
     expect(r.status).toBe(403);
     expect(r.body.error).toMatch(/supervisor.*Receivables and receipts.*Ask the admin/);
-    expect((await api("supervisor", "GET", "/auth/me")).body.access.receivables).toEqual({ view: false, edit: false });
+    expect((await api("supervisor", "GET", "/auth/me")).body.access.receivables).toEqual({ view: false, edit: false, acts: [] });
     expect((await api("accountant", "GET", "/receivables/customers")).status).toBe(200);
   });
   it("editing a bundle changes every role that uses it, and is versioned; restore brings an old version back as a new one", async () => {
@@ -166,7 +166,7 @@ describe("ingredients, waste and equipment follow the grid", () => {
     expect(t.body).toMatchObject({ name: "K Black tea", department: "kitchen" });
     const sup = await api("supervisor", "PATCH", `/inventory/${t.body.id}`, { name: "Black tea", department: "drink" });
     expect(sup.status).toBe(403);
-    expect(sup.body.error).toMatch(/Only the admin can move/);
+    expect(sup.body.error).toMatch(/cannot move an ingredient to the other department/);
     expect((await api("supervisor", "PATCH", `/inventory/${t.body.id}`, { name: "K Black tea", unit: "grams", department: "kitchen" })).status).toBe(200); // same department: an ordinary edit
     const mv = await api("admin", "PATCH", `/inventory/${t.body.id}`, { name: "K Black tea", department: "drink" });
     expect(mv.status, JSON.stringify(mv.body)).toBe(200);
@@ -236,10 +236,10 @@ describe("the rules", () => {
     expect((await api("supervisor", "POST", "/auth/bundles", { name: "x" })).status).toBe(403);
     expect((await api("supervisor", "PUT", "/auth/roles/staff/bundles", { bundleIds: [] })).status).toBe(403);
     expect((await api("admin", "PUT", "/auth/roles/admin/bundles", { bundleIds: [] })).status).toBe(400);
-    expect((await api("admin", "POST", "/auth/bundles", { name: "Pay", areas: { payroll: "view" } })).body.error).toMatch(/fixed rules are not in bundles/);
+    expect((await api("admin", "POST", "/auth/bundles", { name: "VAT switch", areas: { vat_switch: "view" } })).body.error).toMatch(/fixed rules are not in bundles/);
     const all = await api("admin", "POST", "/auth/bundles", { name: "Everything in the grid", areas: Object.fromEntries((await access()).areas.map((a: any) => [a.key, a.levels.includes("edit") ? "edit" : "view"])) });
     await api("admin", "PUT", "/auth/roles/staff/bundles", { bundleIds: [all.body.id], confirmWarnings: true });
-    expect((await api("staff", "GET", "/payroll/employees")).status).toBe(403); // salaries stay the admin's and the accountant's
+    expect((await api("staff", "POST", "/payroll/runs/999999/approve", {})).status).toBe(403); // Build 11: Payroll is a page, but approving is an action Edit never includes
     expect((await api("staff", "POST", "/gl/months/2083/9/reopen", {})).status).toBe(403); // month reopen is fixed
     await api("admin", "PUT", "/auth/roles/staff/bundles", { bundleIds: [await bundleId("Staff (standard)")] });
   });

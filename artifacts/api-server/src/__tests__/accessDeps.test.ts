@@ -33,7 +33,7 @@ function filesOf(entry: string, seen = new Set<string>()): Set<string> {
 }
 
 export async function buildDeps() {
-  const { specOf } = await import("../lib/access");
+  const { specOf, specLevel } = await import("../lib/access");
   const baseline = JSON.parse(readFileSync(join(API, "__tests__/fixtures/access-baseline.json"), "utf8"));
   const routes = Object.keys(baseline).map(k => { const [method, path] = k.split(" "); return { key: k, method, re: new RegExp("^" + path.replace(/:\w+/g, "[^/]+") + "$") }; });
   // the web app's page gates and the component of each page
@@ -64,8 +64,8 @@ export async function buildDeps() {
         const sp: any = specOf(r.key);
         if (!sp || typeof sp === "string") continue; // fixed or signed in: the grid does not decide it
         if (sp.areas.some((a: string) => g.areas.includes(a))) continue; // the page's own area covers it
-        const id = `${sp.areas.join("|")}.${sp.level}`;
-        const d = found.get(id) ?? { needs: sp.areas as string[], level: sp.level as "view" | "edit", routes: [] as string[] };
+        const id = `${sp.areas.join("|")}.${specLevel(sp)}`;
+        const d = found.get(id) ?? { needs: sp.areas as string[], level: specLevel(sp), routes: [] as string[] };
         if (!d.routes.includes(r.key)) d.routes.push(r.key);
         found.set(id, d);
       }

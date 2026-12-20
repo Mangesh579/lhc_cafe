@@ -31,11 +31,12 @@ export type RoomStatus = "ready" | "occupied" | "dirty" | "cleaning" | "cleaned"
 export const STATUS_LABEL: Record<RoomStatus, string> = { ready: "Ready", occupied: "Occupied", dirty: "Dirty", cleaning: "Cleaning", cleaned: "Cleaned", out_of_order: "Out of order" };
 export const HK_ROLES = ["admin", "supervisor", "reception", "housekeeping"];
 // A manual change: who may move a room from one status to another. Occupied is never set or cleared by hand.
-export function statusChange(from: RoomStatus, to: RoomStatus, role: string, reason: string | null): string | null {
+// mayOutOfOrder: the Hotel settings action "Out of order" (Build 11; before: the admin)
+export function statusChange(from: RoomStatus, to: RoomStatus, role: string, reason: string | null, mayOutOfOrder = role === "admin"): string | null {
   if (from === to) return `The room is already ${STATUS_LABEL[to]}.`;
   if (from === "occupied" || to === "occupied") return "Occupied is set by check-in and cleared by check-out.";
   if (to === "out_of_order" || from === "out_of_order") {
-    if (role !== "admin") return "Only the admin puts a room out of order or back in use.";
+    if (!mayOutOfOrder) return "Only the admin puts a room out of order or back in use (Hotel: Out of order).";
     if (to === "out_of_order" && !reason) return "Give a reason for putting the room out of order.";
     if (from === "out_of_order" && to !== "dirty") return "A room back in use goes to Dirty first, then it is cleaned.";
     return null;

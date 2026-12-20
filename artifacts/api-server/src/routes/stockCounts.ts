@@ -9,11 +9,11 @@ import type { Response } from "express";
 import ExcelJS from "exceljs";
 import { db, inventoryItemsTable, inventoryLogsTable, stockCountsTable, MOVEMENT_TYPES } from "@workspace/db";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { authenticate, requireAdmin, deptAllowed, scopeOf, type AuthRequest } from "../middlewares/auth";
-import { deptOf, deptSql, inScope } from "../lib/access";
+import { authenticate, deptAllowed, scopeOf, type AuthRequest } from "../middlewares/auth";
+import { deptOf, deptSql, inScope, seesCosts, STOCK_AREAS } from "../lib/access";
 import { audit } from "../lib/audit";
 import { nepalDay } from "../lib/ledgerData";
-import { stockLog, summary, countStatus, toleranceOf, holdReason, hideValues, COST_ROLES, EPS, TYPE_LABEL, type LogFilter } from "../lib/stockLedger";
+import { stockLog, summary, countStatus, toleranceOf, holdReason, hideValues, EPS, TYPE_LABEL, type LogFilter } from "../lib/stockLedger";
 
 const router = Router();
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
@@ -89,7 +89,7 @@ router.get("/inventory/summary", authenticate, async (req: AuthRequest, res: Res
   await run(res, async () => {
     const f = await scopedFilter(req);
     const rows = await summary(db, { from: f.from, to: f.to, department: f.department, category: f.category, itemId: f.itemId });
-    return { from: f.from, to: f.to, rows: rows.map((r: any) => hideValues(r, roleOf(req))) };
+    return { from: f.from, to: f.to, rows: rows.map((r: any) => hideValues(r, seesCosts(req, STOCK_AREAS))) };
   });
 });
 
@@ -134,7 +134,7 @@ router.post("/inventory/:id/count", authenticate, async (req: AuthRequest, res: 
     return hideValues({ id: out.c.id, ingredient: out.item.name, unit: out.item.unit, counted, systemStock: Number(out.c.systemStock), difference: Number(out.c.difference), tolerance: Number(out.c.tolerance),
       outside: out.c.outside, status: out.c.status, holdReason: out.c.holdReason, value: out.c.value == null ? null : Number(out.c.value), unitCost: out.c.unitCost == null ? null : Number(out.c.unitCost),
       replaced: out.replaced.map(r => r.id),
-      message: out.opening ? "Saved as the opening stock (the first count of this ingredient)." : out.c.status === "pending" ? "Waiting for the admin: the difference is large, so the admin checks it before the stock changes." : out.c.outside ? "Saved. The difference is outside the tolerance: the admin will review it." : "Saved." }, role);
+      message: out.opening ? "Saved as the opening stock (the first count of this ingredient)." : out.c.status === "pending" ? "Waiting for the admin: the difference is large, so the admin checks it before the stock changes." : out.c.outside ? "Saved. The difference is outside the tolerance: the admin will review it." : "Saved." }, seesCosts(req, STOCK_AREAS));
   }, 201);
 });
 
@@ -144,22 +144,25 @@ router.get("/inventory/counts", authenticate, async (req: AuthRequest, res: Resp
   if (req.query.status) conds.push(eq(stockCountsTable.status, String(req.query.status)));
   const scoped = deptSql(inventoryItemsTable.department, await scopeOf(req));
   if (scoped) conds.push(scoped);
-  const rows = await db.select({ c: stockCountsTable, name: inventoryItemsTable.name, unit: inventoryItemsTable.unit }).from(stockCountsTable)
+  const rows = await db.select({ c: stockCountsTable, name: inventoryItemsTable.name, unit: inventoryItemsTable.unit, department: inventoryItemsTable.department }).from(stockCountsTable)
     .leftJoin(inventoryItemsTable, eq(inventoryItemsTable.id, stockCountsTable.inventoryItemId)).where(conds.length ? and(...conds) : undefined).orderBy(desc(stockCountsTable.id)).limit(300);
-  res.json(rows.map(x => hideValues({ ...x.c, name: x.name, unit: x.unit, counted: Number(x.c.counted), systemStock: Number(x.c.systemStock), difference: Number(x.c.difference), tolerance: Number(x.c.tolerance),
-    value: x.c.value == null ? null : Number(x.c.value), unitCost: x.c.unitCost == null ? null : Number(x.c.unitCost) }, roleOf(req))));
+  res.json(rows.map(x => hideValues({ ...x.c, name: x.name, unit: x.unit, department: x.department, counted: Number(x.c.counted), systemStock: Number(x.c.systemStock), difference: Number(x.c.difference), tolerance: Number(x.c.tolerance),
+    value: x.c.value == null ? null : Number(x.c.value), unitCost: x.c.unitCost == null ? null : Number(x.c.unitCost) }, seesCosts(req, STOCK_AREAS))));
 });
 
 router.get("/inventory/count-status", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const s = await countStatus(db, new Date(), await scopeOf(req));
-  const role = roleOf(req);
-  res.json({ ...s, red: s.red.map((c: any) => hideValues(c, role)), pending: s.pending.map((c: any) => hideValues(c, role)) });
+  const show = seesCosts(req, STOCK_AREAS);
+  res.json({ ...s, red: s.red.map((c: any) => hideValues(c, show)), pending: s.pending.map((c: any) => hideValues(c, show)) });
 });
 
 // The admin: approve a held count (its difference is applied to today's stock, so sales since the count are kept), reject it,
 // or review a red one (stock is not changed: a wrong count is put right by a new count)
 async function decide(req: AuthRequest, res: Response, action: "approve" | "reject" | "review") {
   const id = idOf(req.params.id), user = userOf(req), reason = String(req.body?.reason ?? "").trim().slice(0, 300);
+  // Build 11: the stock page's Approve, for the counted item's department (only the admin by default)
+  const [dep] = await db.select({ department: inventoryItemsTable.department }).from(stockCountsTable).innerJoin(inventoryItemsTable, eq(inventoryItemsTable.id, stockCountsTable.inventoryItemId)).where(eq(stockCountsTable.id, id));
+  if (dep && !(await deptAllowed(req, res, "stock", dep.department, "approve"))) return;
   await run(res, async () => {
     if (!reason) throw new CountError("Give the reason.");
     const out = await db.transaction(async (tx) => {
@@ -190,13 +193,15 @@ async function decide(req: AuthRequest, res: Response, action: "approve" | "reje
     return { ...out, counted: Number(out.counted), systemStock: Number(out.systemStock), difference: Number(out.difference) };
   });
 }
-router.post("/inventory/counts/:id/approve", authenticate, requireAdmin, (req: AuthRequest, res: Response) => decide(req, res, "approve"));
-router.post("/inventory/counts/:id/reject", authenticate, requireAdmin, (req: AuthRequest, res: Response) => decide(req, res, "reject"));
-router.post("/inventory/counts/:id/review", authenticate, requireAdmin, (req: AuthRequest, res: Response) => decide(req, res, "review"));
+router.post("/inventory/counts/:id/approve", authenticate, (req: AuthRequest, res: Response) => decide(req, res, "approve"));
+router.post("/inventory/counts/:id/reject", authenticate, (req: AuthRequest, res: Response) => decide(req, res, "reject"));
+router.post("/inventory/counts/:id/review", authenticate, (req: AuthRequest, res: Response) => decide(req, res, "review"));
 
 // The admin: an ingredient's tolerance (empty = the default for its unit) and whether it is on the weekly count list
-router.patch("/inventory/:id/count-settings", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+router.patch("/inventory/:id/count-settings", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = idOf(req.params.id), b = req.body ?? {};
+  const [it] = await db.select({ department: inventoryItemsTable.department }).from(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
+  if (it && !(await deptAllowed(req, res, "stock", it.department, "approve"))) return; // Build 11: with Approve, like the counts
   await run(res, async () => {
     const [cur] = await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
     if (!cur) throw new CountError("Ingredient not found.", 404);
@@ -214,5 +219,5 @@ router.patch("/inventory/:id/count-settings", authenticate, requireAdmin, async 
   });
 });
 
-export { COST_ROLES, TYPE_LABEL, nepalDay };
+export { TYPE_LABEL, nepalDay };
 export default router;

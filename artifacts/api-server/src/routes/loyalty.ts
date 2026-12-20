@@ -3,15 +3,16 @@ import { db, loyaltyCustomersTable, ordersTable, orderItemsTable, menuItemsTable
 import { eq, ilike, and, desc, ne, asc } from "drizzle-orm";
 import { audit } from "../lib/audit";
 import { billedCounts, isBilled, sulimhaId } from "../lib/stayEvents";
-import { authenticate, AuthRequest, requireAdmin } from "../middlewares/auth";
+import { authenticate, AuthRequest } from "../middlewares/auth";
+import { mayReq } from "../lib/access";
 
 const router = Router();
 
 // 3f: members only, never an archived customer or Sulimha Durbar (hotel guests have their own list on the Stays page).
-// ?scope=all (admin) lists everyone, for the Stays settings picker that chooses Sulimha Durbar.
+// ?scope=all lists everyone, for the Stays settings picker that chooses Sulimha Durbar (Build 11: Hotel settings Change; before: the admin).
 router.get("/loyalty/customers", authenticate, async (req: AuthRequest, res): Promise<void> => {
   const { phone } = req.query;
-  if (req.query.scope === "all" && (req.user?.role as string | undefined) === "admin") {
+  if (req.query.scope === "all" && mayReq(req, "hotel_setup", "change")) {
     res.json(await db.select().from(loyaltyCustomersTable).orderBy(loyaltyCustomersTable.name));
     return;
   }
@@ -86,7 +87,7 @@ router.patch("/loyalty/customers/:id", authenticate, async (req, res): Promise<v
   res.json(customer);
 });
 
-router.post("/loyalty/customers/:id/points", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/loyalty/customers/:id/points", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
   const { reason } = req.body ?? {};
   // audit 2026-11-29: points sent as text were joined as strings ("100" + "50" = 10050 points); now a whole number
@@ -139,7 +140,7 @@ function ladderProblem(rows: { level: number; pointsRequired: number; resetsCycl
 router.get("/loyalty/rewards", authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
   res.json(await loyaltyRewards());
 });
-router.post("/loyalty/rewards", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/loyalty/rewards", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const user = req.user?.username ?? "admin";
   try {
     const set = readReward(req.body ?? {});
@@ -155,7 +156,7 @@ router.post("/loyalty/rewards", authenticate, requireAdmin, async (req: AuthRequ
     res.status(201).json(rewardView(row));
   } catch (e: any) { res.status(400).json({ error: e.message }); }
 });
-router.patch("/loyalty/rewards/:id", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+router.patch("/loyalty/rewards/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const user = req.user?.username ?? "admin", id = Number(req.params.id);
   try {
     const rows = await db.select().from(loyaltyRewardsTable);
@@ -282,8 +283,6 @@ async function archiveCustomer(req: AuthRequest, res: Response) {
   const [row] = await db.update(loyaltyCustomersTable).set({ archived: true, archivedBy: req.user?.username ?? "user", archivedAt: new Date() }).where(eq(loyaltyCustomersTable.id, id)).returning();
   res.json(row);
 }
-const ARCHIVE_ROLES = ["admin", "supervisor"];
-const PROMOTE_ROLES = ["admin", "supervisor", "reception"];
 const roleOk = (req: AuthRequest, res: Response, roles: string[], msg: string) => { if (roles.includes((req.user?.role as string | undefined) ?? "")) return true; res.status(403).json({ error: msg }); return false; };
 router.delete("/loyalty/customers/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await archiveCustomer(req, res);

@@ -9,6 +9,7 @@ import { db, hotelChargeItemsTable, hotelFolioLinesTable, hotelPaymentsTable, ho
 import { eq, asc, sql } from "drizzle-orm";
 import { audit } from "../lib/audit";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
+import { mayReq } from "../lib/access";
 import { nepalDay, addDays } from "../lib/ledgerData";
 import { nextVoucherNumber } from "../lib/fiscal";
 import { HotelError, uniqueViolation, resEvent } from "../lib/hotel";
@@ -18,9 +19,7 @@ import { invoicePdf, creditNotePdf, receiptPdf, statementPdf, type InvoicePay } 
 import { issueCounterSale, refundCounterSale, counterPayments, counterSales } from "../lib/hotelCounter";
 
 const router = Router();
-const MONEY = ["admin", "supervisor", "reception", "accountant"];   // the folio, charges, deposits, payments, invoices, the first print
-const ADJUST = ["admin", "supervisor", "accountant"];               // discounts, reversing a folio line
-const OUTCOME = ["admin", "supervisor"];                            // refunds and keeping a deposit (owner, 2026-12-02)
+const may = (req: AuthRequest, res: Response, action: string, msg: string) => { const ok = mayReq(req, "hotel_money", action); if (!ok) res.status(403).json({ error: msg }); return ok; };
 const CREDIT = ["admin", "accountant"];                             // credit notes
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
 const userOf = (req: AuthRequest) => req.user?.username ?? "user";
@@ -68,7 +67,7 @@ router.get("/hotel/reservations/:id/folio", authenticate, async (req: AuthReques
 // A charge (from the list or typed), or a discount (a supervisor, the accountant or the admin)
 router.post("/hotel/reservations/:id/folio-lines", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const b = req.body ?? {}, kind = b.kind === "discount" ? "discount" : "charge";
-  if (kind === "discount" && !can(req, res, ADJUST, "Only a supervisor, the accountant or the admin can give a discount.")) return;
+  if (kind === "discount" && !may(req, res, "hotel_discount", "Your role cannot give a discount (Hotel: Discounts and reversing a folio line). Ask the admin.")) return;
   let lateAudit: Parameters<typeof audit>[0] | null = null; // written after the commit (audit_log is outside the transaction)
   await run(res, async () => { const out = await txAs(async (tx) => {
     const r = await lockRes(tx, idOf(req.params.id));
@@ -87,7 +86,7 @@ router.post("/hotel/reservations/:id/folio-lines", authenticate, async (req: Aut
     const amount = r2(unit * qty) * (kind === "discount" ? -1 : 1);
     // owner, 2026-12-11: after check-out only the admin adds a charge or discount, with a reason (audited below)
     const late = r.status === "checked_out";
-    if (late && roleOf(req) !== "admin") throw new HotelError(403, "The guest has checked out. Only the admin can add a charge now, with a reason.");
+    if (late && !mayReq(req, "hotel_money", "late_charge")) throw new HotelError(403, "The guest has checked out. Your role cannot add a charge now (Hotel: Charges after check-out). Ask the admin.");
     const reason = kind === "discount" || late ? clean(b.reason, 300) : null;
     if (kind === "discount" && !reason) throw new HotelError(400, "Give the reason for the discount.");
     if (late && !reason) throw new HotelError(400, "The guest has checked out: give the reason for adding this charge.");
@@ -102,7 +101,7 @@ router.post("/hotel/reservations/:id/folio-lines", authenticate, async (req: Aut
 
 // A mistake on the folio is reversed by a new line (never edited or deleted), before it is invoiced
 router.post("/hotel/folio-lines/:id/reverse", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, ADJUST, "Only a supervisor, the accountant or the admin can reverse a charge.")) return;
+  if (!may(req, res, "hotel_discount", "Your role cannot reverse a charge (Hotel: Discounts and reversing a folio line). Ask the admin.")) return;
   const reason = clean(req.body?.reason, 300);
   await run(res, async () => txAs(async (tx) => {
     if (!reason) throw new HotelError(400, "Give the reason for the reversal.");
@@ -161,7 +160,7 @@ router.post("/hotel/reservations/:id/payments", authenticate, async (req: AuthRe
 
 // Owner, 2026-12-08: the balance due at check-out recorded as owed by a company, agency or other payer (the admin)
 router.post("/hotel/reservations/:id/owed-by", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, ["admin"], "Only the admin can record who owes the balance.")) return;
+  if (!may(req, res, "owed_by", "Your role cannot record who owes the balance (Hotel: Record who owes the balance). Ask the admin.")) return;
   await run(res, async () => txAs(async (tx) => recordOwedBy(tx, idOf(req.params.id), req.body ?? {}, userOf(req), today())), 201);
 });
 
@@ -355,7 +354,6 @@ router.get("/hotel/counter-sales/:id", authenticate, async (req: AuthRequest, re
   });
 });
 router.post("/hotel/counter-sales", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  if (!can(req, res, ["admin", "reception"], "Only reception (or the admin) records a counter sale.")) return;
   await run(res, async () => {
     const id = await txAs(async (tx) => issueCounterSale(tx, req.body ?? {}, userOf(req), today()));
     return { ...(await invoiceView(db, id)), payments: await counterPayments(db, id) };
@@ -385,11 +383,10 @@ async function chargeItemsVatCounts(ex: any) {
   return { chargeItems: Number(n), taxInvoice: (ti?.invoice_no as string) ?? null };
 }
 router.get("/hotel/charge-items-plus-vat", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await run(res, async () => { if (roleOf(req) !== "admin") throw new HotelError(403, "Only the admin can do this."); return chargeItemsVatCounts(db); });
+  await run(res, async () => { if (!mayReq(req, "hotel_setup", "charge_vat_mark")) throw new HotelError(403, "Your role cannot do this (Hotel: Mark all charge items as + VAT)."); return chargeItemsVatCounts(db); });
 });
 router.post("/hotel/charge-items-plus-vat", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => {
-    if (roleOf(req) !== "admin") throw new HotelError(403, "Only the admin can do this.");
     const n = await txAs(async (tx) => {
       await tx.execute(sql`LOCK TABLE hotel_invoices IN SHARE ROW EXCLUSIVE MODE`); // no tax invoice is issued half-way through
       const c = await chargeItemsVatCounts(tx);

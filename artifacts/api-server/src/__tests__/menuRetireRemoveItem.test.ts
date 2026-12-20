@@ -186,7 +186,7 @@ describe("retiring a sold menu item", () => {
   it("a sold item asks to be retired, and only the admin may", async () => {
     const d = await call("supervisor", "DELETE", `/menu-items/${tea}`);
     expect([d.status, d.body.needsRetire]).toEqual([409, true]);
-    expect(d.body.error).toContain("only the admin");
+    expect(d.body.error).toContain("your role cannot retire items");
     expect((await call("supervisor", "POST", `/menu-items/${tea}/retire`, { replacementId: latte, reason: "new recipe" })).status).toBe(403);
   });
 

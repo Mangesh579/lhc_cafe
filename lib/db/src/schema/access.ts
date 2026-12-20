@@ -35,6 +35,13 @@ export const accessBundleAreasTable = pgTable("access_bundle_areas", {
   level: text("level").notNull(), // view | edit
 }, (t) => ({ pk: primaryKey({ columns: [t.bundleId, t.area] }) }));
 
+// Build 11 (migration 062): the actions a bundle gives beyond its level (delete, approve, print...). Edit = add + change.
+export const accessBundleActionsTable = pgTable("access_bundle_actions", {
+  bundleId: integer("bundle_id").notNull(),
+  area: text("area").notNull(),
+  action: text("action").notNull(),
+}, (t) => ({ pk: primaryKey({ columns: [t.bundleId, t.area, t.action] }) }));
+
 export const accessBundleVersionsTable = pgTable("access_bundle_versions", {
   id: serial("id").primaryKey(),
   bundleId: integer("bundle_id").notNull(),
@@ -42,6 +49,7 @@ export const accessBundleVersionsTable = pgTable("access_bundle_versions", {
   name: text("name").notNull(),
   description: text("description"),
   areas: jsonb("areas").notNull(), // { area: "view" | "edit" }
+  actions: jsonb("actions"),         // Build 11: { area: [action] }; null = saved before Build 11 (Edit then included delete and print)
   savedBy: text("saved_by").notNull(),
   savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ one: uniqueIndex("access_bundle_versions_one_idx").on(t.bundleId, t.version) }));

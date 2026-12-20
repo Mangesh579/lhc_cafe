@@ -1,16 +1,57 @@
 # Finer access control: the roadmap and the audit (Build 10)
 
-Written 2026-12-19 with Build 10. It plans three builds and lists, for Builds 11 and 12, every place where the app still decides access by a role's name instead of by the grid (Users > Page access). Line numbers are as of branch `ird-build-10`.
+Written 2026-12-19 with Build 10 (phases renumbered 2026-12-20 by the owner: the activity log is Build 12, custom roles Build 13). It plans the builds and lists, for Builds 11 and 12, every place where the app still decides access by a role's name instead of by the grid (Users > Page access). Line numbers are as of branch `ird-build-10`.
 
 ## 1. The three phases
 
 | Build | What it does | Status |
 |---|---|---|
-| **10** | Kitchen and drinks stock are separate areas: `stock_kitchen` and `stock_drinks` (view, counts, stock requests), `ingredients_kitchen` and `ingredients_drinks` (add and edit ingredients, waste, equipment). The fixed rule "the head chef on kitchen stock, the head barista on drinks" (`departmentProblem`) is gone; the defaults give the same access. Lists show only the departments a role sees. Migration 061 moves the old rows. | This build |
-| **11** | Custom roles. The owner names a role (for example "Night cashier"), gives it bundles and assigns it to users from the Users screen. Every check by role name in the API and the web (section 2) becomes an area check, so a custom role works on every page. The built-in roles stay as ready-made roles with their standard bundles. | Next |
-| **12** | Finer tasks inside every page (for example "take payments" apart from "give discounts" on the POS), and the fixed rules turned into grantable **sensitive** areas, except a short locked list (section 2.4). | After 11 |
+| **10** | Kitchen and drinks stock are separate areas: `stock_kitchen` and `stock_drinks` (view, counts, stock requests), `ingredients_kitchen` and `ingredients_drinks` (add and edit ingredients, waste, equipment). The fixed rule "the head chef on kitchen stock, the head barista on drinks" (`departmentProblem`) is gone; the defaults give the same access. Lists show only the departments a role sees. Migration 061 moves the old rows. | Done (merged 2026-12-20) |
+| **11** | Actions per page (owner's brief 2026-12-20, with addendum 1): each page has actions (View, Add, Change, Delete, Approve, Export, Print, See costs, Override, and page-specific ones), ticked per page in a bundle; Edit = Add + Change; `can(role, area, action)` is the one check; the admin-only checks and role lists become actions page by page (section 1a). Migration 062. | Done on branch `ird-build-11`, not merged (section 1a) |
+| **12** | The activity log (addendum 1 part 2, migration 063): who did what on every page, Users > Activity, Help "Who did what". Moved out of Build 11 by the owner, 2026-12-20. | Next |
+| **13** | Custom roles. The owner names a role (for example "Night cashier"), gives it bundles and assigns it to users from the Users screen. Every check by role name in the API and the web (section 2) becomes an area check, so a custom role works on every page. The built-in roles stay as ready-made roles with their standard bundles. | After 12 |
+| **14** | The rest of section 1a's pages, and finer tasks inside every page (for example "take payments" apart from "give discounts" on the POS). The locked list (section 2.4) stays in code. | After 13 |
 
-What Build 11 needs from Build 10: the area check helpers (`can`, `deptRefusal`, `stockScope` in `lib/access.ts`) are the pattern every converted check follows. A user's role stays one text column; a custom role is a row with a key, a name and its bundles, and `GRID_ROLES` comes from that table instead of a constant.
+## 1a. Build 11: what is done and what is left
+
+Done (branch `ird-build-11`; every built-in role keeps exactly its access, the baseline `fixtures/access-baseline.json` has no diff):
+
+- The engine: the action vocabulary, `can()`, actions stored per bundle (`access_bundle_actions`, versions with actions), migration 062. Pages whose old Edit also deleted or printed (the `same` lists) keep that in every custom bundle.
+- The screen (Users > Page access): No access / Read only / Choose what they can do per page; Everything on this page; New actions since you saved; the Preview tab; built-in bundles read only with Make a copy; Always the admin's (section 2.4) with reasons.
+- Inventory and stock: Delete (ingredients, waste, equipment), Approve (stock requests, counts, count settings), Change stock directly, Move to the other department; per department. Only the admin by default.
+- Menu: Retire and bring back. Only the admin by default.
+- Orders and POS: Remove items from an unpaid bill (the supervisor and the head barista by default, as `REMOVE_ROLES` was), Take the last item off a KOT and Cancel a KOT (only the admin). A role on custom bundles keeps what a role list gave it: migration 062 gives it a bundle "<Role>: kept from before Build 11".
+
+- Purchase bills (owner's decision 1, round 2): **Approve purchase-bill requests** on Kitchen stock and on Drinks stock (one department per bill), held by the admin, the accountant and the supervisor (`APPROVERS` before). It gives no View on Purchase bills. **Approve** (stock requests and counts) stays separate and the admin's.
+- Accounting (decision 2): **Reverse a journal entry**, an action of Accounting held by its Edit roles (the accountant), as before. The owner may want it the admin's only: untick it in a copy of the accountant's bundle.
+- Expenses and costing: **See costs** on Kitchen stock, Drinks stock, Order log, Hotel rooms and Expenses (the accountant); **Costing setup** on Expenses (the accountant). `requireAdminOrAccountant` is gone from costing.
+- Payroll: a page now (it was the admin's and the accountant's by name): View and Edit for the accountant; **Approve the payroll** (flagged sensitive), **Employees and salaries** and **Set a fine** held by no one but the admin. Voiding a salary payment or an advance stays locked.
+- School: **Discount or scholarship at admission** and **Change a started batch's dates** (the admin's). Withdraw, cancel and refund stay the admin's and the accountant's, and a discount after admission the admin's: they make credit notes or refunds (locked).
+- Hotel: **Override** (clean before check-in: the admin and supervisors), **Allow an extra bed**, **Change a direct or walk-in rate**, **Discounts and reversing a folio line** (admin, accountant, supervisor), **Charges after check-out**, **Record who owes the balance**, **Counter sales** (admin, reception), **Enter a commission by hand** (admin, accountant), **Mark all charge items as + VAT**, **Import the bookings sheet**.
+- Events and Loyalty: **Adjust points**, **Reward levels** (Loyalty) and **Rewards and rules** (Events), the admin's.
+
+Migration 062 (not run anywhere yet) was changed for these pages, as decided (decision 4): more rows in `kept062`, and `newarea062` for a page made from a role list (Payroll), so a role on custom bundles keeps it. It stays idempotent; `accessActions.test.ts` compares both lists with the code.
+
+Round 3 (owner's decisions 2026-12-20; one commit per page, the baseline unchanged after each):
+
+- Receivables: credit terms already follow "Receivables: PAN, terms and settings". **Record TDS a customer withheld** (the accountant), was the admin and the accountant by name. Credit notes, voids, cancel and move stay locked.
+- Owner page: **Money sections** (the accountant) and **School section** (the accountant and the head barista), as the role lists were.
+- Staff: seeing everyone's attendance, comments and shifts follows View on "Staff: members list" (the supervisor, as the list was); **Comments for others** and **Set shift schedules** (the admin's).
+- Customer phone numbers: a view-only page **Customer phone numbers in searches** (the accountant, the supervisor, the head barista: every role that may search but staff, as before; reception never reaches the search). Who may search stays fixed.
+- Hotel: renaming a guest and changing the channel before a bill follow Hotel bookings Change (the same holders as `NAME_ROLES`); **Change who collects after check-out** (Hotel bookings), **Remove a rate or mapping for good** and **Out of order** (Hotel settings), the admin's.
+- Loyalty `scope=all` (the Sulimha Durbar picker) follows Hotel settings Change (only the admin holds it by default).
+- Order Log: **Daily profit report** and **Recalculate costs**; Menu: **See costs** (an item's costing); ingredients: **Set the cost per unit** (per department). All the admin's.
+- School fee reports: **Export** (the Excel and PDF), held by the API's holders before, the accountant and the head barista (decision 2). The web download buttons follow it, so the head barista now sees them.
+- Credit notes and voids (decision 1): the wording now says they are the admin's and the accountant's today and are not changeable in bundles; they stay locked.
+- Dead role lists deleted (`deadRoleLists.test.ts` keeps them gone).
+
+Still decided by role name, with the reason:
+- Locked (section 2.4): voids, credit notes and refunds, reprints, the VAT switches, Sulimha's chart approval and opening balances, renaming a guest once a bill is issued.
+- Not on the owner's round-3 list, so left for Build 14: housekeeping's Start, Done and Ready (`HK_ROLES`), the old Room Stays lists still in use (`MONEY_ROLES`, `HISTORY_ROLES` and closing a stay with extras owed in `routes/stays.ts`), the hotel service requests' admin path, who may search customers (`CUSTOMER_PICK_ROLES`), the Owner page's backup, removals, drawer, stock and calendar-sync reminders, the cash drawer's `DRAWER_ROLES` and `PAY_VIEW`, `GL_ROLES`, `FIN` on purchase bills.
+
+Build 12 is the activity log (addendum 1 part 2, migration 063); the owner moved it out of Build 11 on 2026-12-20.
+
+What Build 11 needed from Build 10: the area check helpers (`can`, `deptRefusal`, `stockScope` in `lib/access.ts`) are the pattern every converted check follows. A user's role stays one text column; a custom role is a row with a key, a name and its bundles, and `GRID_ROLES` comes from that table instead of a constant.
 
 ## 2. Every place that tests a role by name
 
@@ -114,7 +155,7 @@ The full list, line by line, is in the appendix (433 lines: 285 in the API, 148 
 1. Users, bundles and roles (and the last-admin rule).
 2. The IRD officer's login and its fixed route list.
 3. Both VAT switches, the VAT number and date, the abbreviated-invoice limit, the ledger start date.
-4. Credit notes, voids and reversals (receipts, purchases, payments, settlements, Sulimha's book, cash movements, fees), cancelling or moving an invoice, cancelling a paid bill.
+4. Credit notes, voids and reversals (receipts, purchases, payments, settlements, Sulimha's book, cash movements, fees), cancelling or moving an invoice, cancelling a paid bill. Today credit notes and voids are the admin's and the accountant's (a few voids the admin's alone; a supervisor may cancel a paid bill of the same day); no bundle changes who does them (owner, 2026-12-20).
 5. Reprints and the print log.
 6. Month close and reopen, reopening a posted day or a drawer day, confirming and reopening opening balances.
 7. Backups and the data export.

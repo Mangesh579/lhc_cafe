@@ -73,9 +73,9 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
   const [leave, setLeave] = useState<string | null>(null); // a balance due at check-out: pay it, or the admin records who owes it
   const [queue, setQueue] = useState<{ docs: Doc[]; at: number; reason: string | null; skipped: string[] } | null>(null); // Print all
   const [, navigate] = useLocation();
-  const { can } = useAccess(); // page access: the grid's areas; discounts, credit notes, voids and reprints stay fixed rules
+  const { can } = useAccess(); // page access: the grid's areas and actions; credit notes, voids and reprints stay locked
   const money = can("hotel_money", "edit");
-  const adjust = ["admin", "supervisor", "accountant"].includes(role);
+  const adjust = can("hotel_money", "hotel_discount"), mayLate = can("hotel_money", "late_charge"); // Build 11: Hotel actions
   const outcome = can("hotel_refunds", "edit");
   const canCredit = ["admin", "accountant"].includes(role);
   const desk = can("hotel_desk", "edit");
@@ -270,7 +270,7 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
             {f.nights.length > 0 && <p className="text-xs text-muted-foreground">✓ = invoiced. Nights from today are released at check-out.</p>}
           </Block>
 
-          <Block title="Charges" right={money && live && (!late || role === "admin") ? <div className="flex gap-1.5">
+          <Block title="Charges" right={money && live && (!late || mayLate) ? <div className="flex gap-1.5">
             <Button size="sm" variant="outline" className="h-10 sm:h-8" onClick={() => { setForm({ chargeItemId: "", description: "", unitAmount: "", quantity: "1", includesVat: false }); setMode(mode === "charge" ? "" : "charge"); }}>Add charge</Button>
             {adjust && <Button size="sm" variant="outline" className="h-10 sm:h-8" onClick={() => { setForm({ description: "Discount", unitAmount: "", reason: "" }); setMode(mode === "discount" ? "" : "discount"); }}>Discount</Button>}
           </div> : undefined}>
@@ -333,7 +333,7 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
           </Block>
         </div>
         {extrasAsk && <ExtrasInvoiceDialog reservationId={f.reservationId} onCancel={() => setExtrasAsk(null)} onDone={async () => { const retry = extrasAsk.retry; setExtrasAsk(null); await load(); onChanged(); if (retry) close(retry); }} />}
-        {leave && <BalanceDueDialog reservationId={f.reservationId} message={leave} isAdmin={role === "admin"} onCancel={() => setLeave(null)} onRecorded={() => { if (late) { setLeave(null); load(); onChanged(); } else close({}); }}
+        {leave && <BalanceDueDialog reservationId={f.reservationId} message={leave} isAdmin={can("hotel_money", "owed_by")} onCancel={() => setLeave(null)} onRecorded={() => { if (late) { setLeave(null); load(); onChanged(); } else close({}); }}
           onPay={() => { setLeave(null); setForm({ kind: "payment", mode: "cash", bank: "", amount: String(Math.max(0, f.due)), reference: "" }); setMode("pay"); }} />}
         <DialogFooter className="sticky bottom-0 -mx-6 -mb-6 mt-2 flex-row flex-wrap items-center justify-between gap-2 border-t bg-background px-6 py-3">
           <div className="flex flex-wrap items-center gap-1.5">

@@ -60,6 +60,7 @@ export default function Hotel() {
   // page access: each tab follows its area in the admin's grid (Users > Page access); pressing Start, Done and Ready stays
   // the housekeeping roles' (a fixed rule)
   const { can, access } = useAccess();
+  const mayOverride = can("hotel_desk", "override"); // Build 11: the clean-before-check-in override
   const front = can("hotel_money");
   const nav = hotelNav(role, can), { sections, tabs, views } = nav;
   const [, navigate] = useLocation();
@@ -132,7 +133,7 @@ export default function Hotel() {
       </div>
       {newRes && <NewReservation preset={newRes} role={role} onClose={() => setNewRes(null)} onSaved={(id) => { setNewRes(null); changed(); setOpenRes(id); }} />}
       {openRes && <ReservationDialog id={openRes} role={role} onClose={() => setOpenRes(null)} onChanged={changed} onFolio={front ? (id) => setFolio(id) : undefined} />}
-      {folio && <FolioDialog id={folio} role={role} onClose={() => setFolio(null)} onChanged={changed} onCheckIn={fid => checkInFlow(fid, role, toast)} />}
+      {folio && <FolioDialog id={folio} role={role} onClose={() => setFolio(null)} onChanged={changed} onCheckIn={fid => checkInFlow(fid, mayOverride, toast)} />}
       <GuestIdAskHost />
     </div>
   );
@@ -144,13 +145,13 @@ const NoRef = ({ r }: { r: any }) => (r.channelKind === "ota" || r.channelKind =
 // Check in a reservation: asks for a reason when the room is not Ready (admin, supervisor), once for a shared phone, and
 // (owner, 2026-12-07) for the main guest's ID in a dialog when it is missing; the ID goes with the check-in (one step).
 // Used by the Today tab, the booking dialog (bookings typed, from the calendar sync or the sheet import) and the folio.
-export async function checkInFlow(id: number, role: string, toast: any) {
+export async function checkInFlow(id: number, mayOverride: boolean, toast: any) {
   let body: any = {};
   for (let i = 0; i < 4; i++) {
     try { await hotelApi(`/hotel/reservations/${id}/check-in`, "POST", body); toast({ title: "Checked in" }); return true; }
     catch (e: any) {
       if (e.needsConfirm && confirm(e.error)) { body = { ...body, confirmShared: true }; continue; }
-      if (e.needsOverride && ["admin", "supervisor"].includes(role)) { const why = window.prompt(`${e.error}\n\nReason:`); if (why?.trim()) { body = { ...body, overrideReason: why.trim() }; continue; } return false; }
+      if (e.needsOverride && mayOverride) { const why = window.prompt(`${e.error}\n\nReason:`); if (why?.trim()) { body = { ...body, overrideReason: why.trim() }; continue; } return false; }
       if (e.needsId) {
         const r = await hotelApi(`/hotel/reservations/${id}`).catch(() => null);
         const gid = await askGuestId(`Check in ${r?.guestName ?? "the guest"}${r?.room ? `, room ${r.room}` : ""}`, { nationality: body.nationality ?? r?.nationality, idType: body.idType ?? r?.idType, idNo: body.idNo ?? r?.idNo });
@@ -166,7 +167,7 @@ export async function checkInFlow(id: number, role: string, toast: any) {
 function TodayTab({ role, onOpen, onBills, onChanged, onGo }: { role: string; onOpen: (id: number) => void; onBills: (id: number) => void; onChanged: () => void; onGo: (t: TabKey, v?: string | null) => void }) {
   const { toast } = useToast();
   const [d, setD] = useState<any>(null);
-  const canAct = useAccess().can("hotel_desk", "edit");
+  const canAct = useAccess().can("hotel_desk", "edit"), mayOverride = useAccess().can("hotel_desk", "override");
   const pay = usePayStates((d?.inHouse ?? []).map((r: any) => r.id)); // migration 044: payment state badges (every room in house)
   const load = useCallback(() => hotelApi("/hotel/today").then(setD).catch((e: any) => toast({ title: "Could not load today", description: e.error, variant: "destructive" })), []);
   useEffect(() => { load(); }, [load]);
@@ -213,12 +214,12 @@ function TodayTab({ role, onOpen, onBills, onChanged, onGo }: { role: string; on
     <SyncToday sync={d.sync} canAct={canAct} onOpen={onOpen} onChanged={onChanged} />
     <ServiceToday service={d.service} canAct={canAct} onOpen={onOpen} onChanged={load} />
     <div className="grid gap-3 md:grid-cols-2 mt-3">
-      <Box id="today-arrivals" title="Arriving tonight" n={d.arrivals.length} empty="No arrivals today. A new booking for tonight is made with + New booking.">{d.arrivals.map((r: any) => <Row key={r.id} r={r} action={canAct && <Button size="sm" onClick={async () => { if (await checkInFlow(r.id, role, toast)) onChanged(); }}>{r.late ? "Check in (late arrival)" : "Check in"}</Button>} />)}</Box>
+      <Box id="today-arrivals" title="Arriving tonight" n={d.arrivals.length} empty="No arrivals today. A new booking for tonight is made with + New booking.">{d.arrivals.map((r: any) => <Row key={r.id} r={r} action={canAct && <Button size="sm" onClick={async () => { if (await checkInFlow(r.id, mayOverride, toast)) onChanged(); }}>{r.late ? "Check in (late arrival)" : "Check in"}</Button>} />)}</Box>
       <Box id="today-departures" title="Leaving today" n={d.departures.length} empty="Nobody leaves today.">{d.departures.map((r: any) => <Row key={r.id} r={r} bills />)}<p className="text-xs text-muted-foreground mt-1">Tap a guest to open their Bills: issue the bills, take the payment and check out there.</p></Box>
       <Box id="today-bills" title="Bills to issue" n={toIssue.length} empty="No bill waiting: every guest leaving today is billed.">{toIssue.map((r: any) => <Row key={r.id} r={r} bills />)}</Box>
       <Box id="today-unpaid" title="Unpaid (in house)" n={unpaid.length} empty="Every guest in house has paid what is billed.">{unpaid.map((r: any) => <Row key={r.id} r={r} bills />)}</Box>
       {d.overstays.length > 0 && <Box title="Overstaying (room stays blocked)" n={d.overstays.length} tone="border-red-300">{d.overstays.map((r: any) => <Row key={r.id} r={r} bills />)}</Box>}
-      {d.overdueArrivals.length > 0 && <Box title="Did not arrive" n={d.overdueArrivals.length} tone="border-amber-300">{d.overdueArrivals.map((r: any) => <Row key={r.id} r={r} action={canAct && <div className="flex flex-col gap-1 items-end sm:flex-row sm:items-center"><Button size="sm" onClick={async () => { if (await checkInFlow(r.id, role, toast)) onChanged(); }}>Check in (late arrival)</Button><Button size="sm" variant="outline" onClick={() => noShow(r)}>No-show</Button></div>} />)}</Box>}
+      {d.overdueArrivals.length > 0 && <Box title="Did not arrive" n={d.overdueArrivals.length} tone="border-amber-300">{d.overdueArrivals.map((r: any) => <Row key={r.id} r={r} action={canAct && <div className="flex flex-col gap-1 items-end sm:flex-row sm:items-center"><Button size="sm" onClick={async () => { if (await checkInFlow(r.id, mayOverride, toast)) onChanged(); }}>Check in (late arrival)</Button><Button size="sm" variant="outline" onClick={() => noShow(r)}>No-show</Button></div>} />)}</Box>}
       <Box title="Rooms to clean" n={d.roomsToClean.length} empty="Every room is clean."><div className="flex flex-wrap gap-2 pt-1">{d.roomsToClean.map((r: any) => <span key={r.id} className="text-sm">{r.name} <StatusBadge s={r.status} /></span>)}</div></Box>
       <Card><CardContent className="p-4 text-sm space-y-1">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Breakfast (included)</p>
@@ -336,6 +337,7 @@ function useSetup() {
 
 function NewReservation({ preset, role, onClose, onSaved }: { preset: { tableId?: number; arrival?: string }; role: string; onClose: () => void; onSaved: (id: number) => void }) {
   const { toast } = useToast();
+  const mayBed = useAccess().can("hotel_desk", "extra_bed"); // Build 11: Allow an extra bed
   const { setup } = useSetup();
   const arrival0 = preset.arrival ?? nepalToday();
   const [f, setF] = useState<any>({ guestName: "", phone: "", email: "", arrival: arrival0, departure: addDays(arrival0, 1), adults: "2", children: "0", channelId: "", bookingRef: "", platformRoomName: "", tableId: preset.tableId ? String(preset.tableId) : "", currency: "NPR", rate: "", breakfastIncluded: true, extraBed: false, notes: "" });
@@ -391,7 +393,7 @@ function NewReservation({ preset, role, onClose, onSaved }: { preset: { tableId?
             <div className="space-y-1"><Label htmlFor="nr-ad">Adults</Label><Input id="nr-ad" type="number" min="1" value={f.adults} onChange={e => set("adults", e.target.value)} /></div>
             <div className="space-y-1"><Label htmlFor="nr-ch2">Children</Label><Input id="nr-ch2" type="number" min="0" value={f.children} onChange={e => set("children", e.target.value)} /></div>
           </div>
-          {role === "admin" && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.extraBed} onChange={e => set("extraBed", e.target.checked)} /> Extra bed (one guest above the room's limit)</label>}
+          {mayBed && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.extraBed} onChange={e => set("extraBed", e.target.checked)} /> Extra bed (one guest above the room's limit)</label>}
           <div className="space-y-1"><Label htmlFor="nr-name">Guest name *</Label><Input id="nr-name" value={f.guestName} onChange={e => set("guestName", e.target.value)} /></div>
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1"><Label htmlFor="nr-ph">Phone</Label><Input id="nr-ph" value={f.phone} onChange={e => set("phone", e.target.value)} /></div>
@@ -423,7 +425,7 @@ function ReservationDialog({ id, role, onClose, onChanged, onFolio }: { id: numb
   const [mode, setMode] = useState<"" | "dates" | "move" | "edit">("");
   const [form, setForm] = useState<any>({});
   const [rooms, setRooms] = useState<any[]>([]);
-  const canAct = useAccess().can("hotel_desk", "edit");
+  const canAct = useAccess().can("hotel_desk", "edit"), mayOverride = useAccess().can("hotel_desk", "override");
   const { setup } = useSetup();
   const load = useCallback(() => hotelApi(`/hotel/reservations/${id}`).then(setR).catch((e: any) => toast({ title: "Could not load the booking", description: e.error, variant: "destructive" })), [id]);
   useEffect(() => { load(); }, [load]);
@@ -435,7 +437,7 @@ function ReservationDialog({ id, role, onClose, onChanged, onFolio }: { id: numb
   const act = async (path: string, body: any, ok: string) => {
     try { await hotelApi(`/hotel/reservations/${id}${path}`, path === "" ? "PATCH" : "POST", body); toast({ title: ok }); setMode(""); await load(); onChanged(); }
     catch (e: any) {
-      if (e.needsOverride && ["admin", "supervisor"].includes(role)) { const why = window.prompt(`${e.error}\n\nReason:`); if (why?.trim()) return act(path, { ...body, overrideReason: why.trim() }, ok); return; }
+      if (e.needsOverride && mayOverride) { const why = window.prompt(`${e.error}\n\nReason:`); if (why?.trim()) return act(path, { ...body, overrideReason: why.trim() }, ok); return; }
       toast({ title: "Not saved", description: e.error, variant: "destructive" });
     }
   };
@@ -516,7 +518,7 @@ function ReservationDialog({ id, role, onClose, onChanged, onFolio }: { id: numb
         </div>
         <DialogFooter className="flex-wrap gap-2 sm:justify-between">
           {canAct && ["confirmed", "checked_in"].includes(r.status) ? <div className="flex flex-wrap gap-1.5">
-            {r.status === "confirmed" && r.arrival <= today && !r.toComplete && <Button size="sm" onClick={async () => { if (await checkInFlow(id, role, toast)) { await load(); onChanged(); } }}>{r.arrival < today ? "Check in (late arrival)" : "Check in"}</Button>}
+            {r.status === "confirmed" && r.arrival <= today && !r.toComplete && <Button size="sm" onClick={async () => { if (await checkInFlow(id, mayOverride, toast)) { await load(); onChanged(); } }}>{r.arrival < today ? "Check in (late arrival)" : "Check in"}</Button>}
             {r.status === "no_show" && r.canReinstate && <Button size="sm" variant="outline" onClick={() => confirm("Reinstate this booking? Its nights come back if the room is still free; then it can be checked in.") && act("/reinstate", {}, "Booking reinstated")}>Reinstate</Button>}
             <Button size="sm" variant="outline" onClick={() => { setForm({ arrival: r.arrival, departure: r.departure }); setMode(mode === "dates" ? "" : "dates"); }}>Change dates</Button>
             <Button size="sm" variant="outline" onClick={() => { setForm({}); setMode(mode === "move" ? "" : "move"); }}>Move</Button>
@@ -535,8 +537,9 @@ function ReservationDialog({ id, role, onClose, onChanged, onFolio }: { id: numb
 }
 
 // Housekeeping on a phone: one card per room with big buttons (spec 4.8)
-function HousekeepingTab({ role }: { role: string }) {
+function HousekeepingTab({ role: _role }: { role: string }) {
   const { toast } = useToast();
+  const mayOoo = useAccess().can("hotel_setup", "room_out_of_order"); // Build 11 (the admin's by default)
   const [d, setD] = useState<any>(null);
   const load = useCallback(() => hotelApi("/hotel/housekeeping").then(setD).catch((e: any) => toast({ title: "Could not load", description: e.error, variant: "destructive" })), []);
   useEffect(() => { load(); }, [load]);
@@ -558,7 +561,7 @@ function HousekeepingTab({ role }: { role: string }) {
             <p className="text-xs text-muted-foreground truncate">{r.typeName ?? "no type"}{r.statusBy && !r.statusBy.startsWith("migration") ? ` · ${r.statusBy}, ${new Date(r.statusAt).toLocaleString("en-GB", { timeZone: "Asia/Kathmandu", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}</p>
             <div className="grid gap-1.5">
               {(next[r.status] ?? []).map(([to, label]) => <Button key={to} className="h-11" variant={label === "Report dirty" ? "outline" : "default"} onClick={() => move(r, to, label)}>{label}</Button>)}
-              {role === "admin" && r.status !== "occupied" && (r.status === "out_of_order"
+              {mayOoo && r.status !== "occupied" && (r.status === "out_of_order"
                 ? <Button className="h-10" variant="outline" onClick={() => move(r, "dirty", "back in use (Dirty)")}>Back in use</Button>
                 : <Button className="h-10" variant="outline" onClick={() => move(r, "out_of_order", "out of order")}>Put out of order</Button>)}
               {r.status === "occupied" && <p className="text-xs text-muted-foreground">A guest is in. Check-out makes the room Dirty; an amenity request does too, and after cleaning it goes back to Occupied.</p>}
@@ -582,7 +585,7 @@ function Section({ title, children, hint }: { title: string; children: ReactNode
 
 function SettingsTab() {
   const { toast } = useToast();
-  const { role: myRole } = useAccess(); // Sulimha's VAT switch stays the admin's (fixed)
+  const { role: myRole, can } = useAccess(); // Sulimha's VAT switch stays the admin's (locked)
   const { setup, reload } = useSetup();
   const [rate, setRate] = useState<any>({ roomTypeId: "", seasonId: "", currency: "NPR", rate: "", extraBedRate: "", includesVat: true });
   const [season, setSeason] = useState<any>({ name: "", from: "", to: "" });
@@ -627,7 +630,7 @@ function SettingsTab() {
             <td className="text-right whitespace-nowrap">{x.active === false
               ? <Button size="sm" variant="ghost" className="h-7" onClick={() => call("/hotel/rates", "POST", { roomTypeId: x.roomTypeId, seasonId: x.seasonId, currency: x.currency, rate: Number(x.rate), extraBedRate: x.extraBedRate, includesVat: x.includesVat }, "Rate turned on")}>Turn on</Button>
               : <Button size="sm" variant="ghost" className="h-7 text-destructive" onClick={() => confirm("Deactivate this rate? New bookings stop using it; booked nights keep their rate.") && call(`/hotel/rates/${x.id}`, "DELETE", undefined, "Rate deactivated")}>Deactivate</Button>}
-              {myRole === "admin" && <Button size="sm" variant="ghost" className="h-7 text-xs text-muted-foreground" onClick={() => removeForGood(`/hotel/rates/${x.id}`, "rate")}>Remove</Button>}</td></tr>))}
+              {can("hotel_setup", "setup_remove") && <Button size="sm" variant="ghost" className="h-7 text-xs text-muted-foreground" onClick={() => removeForGood(`/hotel/rates/${x.id}`, "rate")}>Remove</Button>}</td></tr>))}
           {!setup.rates.length && <tr><td className="py-1 text-muted-foreground">No rates yet. Add one below: room type, season and the price per night.</td></tr>}
         </tbody></table>
         <div className="grid grid-cols-2 gap-2">
@@ -668,7 +671,7 @@ function SettingsTab() {
             <span className="flex gap-3 whitespace-nowrap">{m.active === false
               ? <button className="text-xs underline" onClick={() => call("/hotel/channel-room-map", "POST", { channelId: m.channelId, roomTypeId: m.roomTypeId, platformRoomName: m.platformRoomName }, "Mapping turned on")}>Turn on</button>
               : <button className="text-xs text-destructive underline" onClick={() => call(`/hotel/channel-room-map/${m.id}`, "DELETE", undefined, "Mapping deactivated")}>Deactivate</button>}
-              {myRole === "admin" && <button className="text-xs text-muted-foreground underline" onClick={() => removeForGood(`/hotel/channel-room-map/${m.id}`, "mapping")}>Remove</button>}</span></div>)}
+              {can("hotel_setup", "setup_remove") && <button className="text-xs text-muted-foreground underline" onClick={() => removeForGood(`/hotel/channel-room-map/${m.id}`, "mapping")}>Remove</button>}</span></div>)}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <select aria-label="Channel" className={SELECT} value={map.channelId} onChange={e => setMap({ ...map, channelId: e.target.value })}><option value="">Channel…</option>{setup.channels.filter((c: any) => c.kind === "ota" || c.kind === "agency").map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
             <Input aria-label="Platform room name" placeholder="Their room name" value={map.platformRoomName} onChange={e => setMap({ ...map, platformRoomName: e.target.value })} />
@@ -701,12 +704,12 @@ function SettingsTab() {
       </Section>
 
       {myRole === "admin" && <SulimhaVat settings={setup.settings} onSaved={reload} />}
-      {myRole === "admin" && <ChargeItemsPlusVat />}
+      {can("hotel_setup", "charge_vat_mark") && <ChargeItemsPlusVat />}
       <ChargeList />
       <Section title="Calendar sync (iCal)" hint="Per room and platform: an export link the platform reads (busy dates only, no names or prices) and the platform's link we read every 15 minutes. Free; no channel manager.">
         <CalendarSyncSettings />
       </Section>
-      {myRole === "admin" && <div className="lg:col-span-2"><Section title="Import reservations from the sheet" hint="Admin only. A dry run first: nothing is written until you confirm. No payment, deposit or invoice is ever made. Imported bookings are marked as imported.">
+      {can("hotel_setup", "sheet_import") && <div className="lg:col-span-2"><Section title="Import reservations from the sheet" hint="Import the bookings sheet (an action of Hotel settings). A dry run first: nothing is written until you confirm. No payment, deposit or invoice is ever made. Imported bookings are marked as imported.">
         <SheetImport />
       </Section></div>}
     </div>

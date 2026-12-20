@@ -308,6 +308,7 @@ function useSuppliers() {
 
 function JournalsTab({ postable, settings }: { postable: any[]; settings: any }) {
   const { toast } = useToast();
+  const canReverse = useAccess().can("accounts", "gl_reverse"); // Build 11: its own action (Accounting Edit roles by default)
   const suppliers = useSuppliers();
   const [list, setList] = useState<any[]>([]);
   const [view, setView] = useState<any>(null);
@@ -348,7 +349,7 @@ function JournalsTab({ postable, settings }: { postable: any[]; settings: any })
             <table className="w-full"><tbody className="divide-y">{view.lines.map((l: any) => <tr key={l.id}><td className="py-1">{l.accountCode} {l.accountName}{l.customerName ? ` · ${l.customerName}` : ""}{l.supplierName ? ` · ${l.supplierName}` : ""}{l.memo ? <span className="text-xs text-muted-foreground"> · {l.memo}</span> : null}</td><td className="text-right">{amt(l.debit)}</td><td className="text-right">{amt(l.credit)}</td></tr>)}</tbody></table>
             <p className="text-xs text-muted-foreground">By {view.createdBy}{view.sourceRef ? ` · from ${view.sourceRef}` : ""}</p>
           </div>}
-          <DialogFooter>{view && view.kind !== "reverse" && <Button variant="outline" className="text-destructive" onClick={() => reverse(view)}>Reverse</Button>}<Button variant="outline" onClick={() => setView(null)}>Close</Button></DialogFooter>
+          <DialogFooter>{view && view.kind !== "reverse" && canReverse && <Button variant="outline" className="text-destructive" onClick={() => reverse(view)}>Reverse</Button>}<Button variant="outline" onClick={() => setView(null)}>Close</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 

@@ -10,8 +10,6 @@ import { round2 } from "../lib/payments";
 import { machineCellsBetween } from "../lib/cardRefund";
 
 const router = Router();
-const VIEW_ROLES = ["admin", "accountant", "supervisor"];
-const WRITE_ROLES = ["admin", "accountant"];
 const BANK_LABEL: Record<string, string> = { nabil: "Nabil Bank", hbl: "HBL" };
 export const BANK_CHARGE_CATEGORY = "Bank and card charges";
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;

@@ -304,19 +304,19 @@ export default function School() {
           {canAdmit && <TabsTrigger value="admit">Admit a student</TabsTrigger>}
           <TabsTrigger value="batches">Batches</TabsTrigger>
           <TabsTrigger value="courses">Courses</TabsTrigger>
-          {role !== "supervisor" && <TabsTrigger value="advance">Fees earned</TabsTrigger>}
-          {role !== "supervisor" && <TabsTrigger value="due">Fees due</TabsTrigger>}
-          {role !== "supervisor" && <TabsTrigger value="collected">Fees collected</TabsTrigger>}
-          {role !== "supervisor" && <TabsTrigger value="bybatch">By batch</TabsTrigger>}
+          {can("school_reports") && <TabsTrigger value="advance">Fees earned</TabsTrigger>}
+          {can("school_reports") && <TabsTrigger value="due">Fees due</TabsTrigger>}
+          {can("school_reports") && <TabsTrigger value="collected">Fees collected</TabsTrigger>}
+          {can("school_reports") && <TabsTrigger value="bybatch">By batch</TabsTrigger>}
         </TabsList>
         <TabsContent value="students"><Students reload={reload} role={role} /></TabsContent>
-        {canAdmit && <TabsContent value="admit"><Admit isAdmin={role === "admin"} onDone={() => setReload(r => r + 1)} /></TabsContent>}
-        <TabsContent value="batches"><Batches canSetup={canSetup} isAdmin={role === "admin"} /></TabsContent>
+        {canAdmit && <TabsContent value="admit"><Admit isAdmin={can("school", "school_discount")} onDone={() => setReload(r => r + 1)} /></TabsContent>}
+        <TabsContent value="batches"><Batches canSetup={canSetup} isAdmin={can("school_setup", "school_batch_dates")} /></TabsContent>
         <TabsContent value="courses"><Courses canSetup={canSetup} /></TabsContent>
-        {role !== "supervisor" && <TabsContent value="advance"><AdvanceFeesTab downloads={role === "admin" || role === "accountant"} /></TabsContent>}
-        {role !== "supervisor" && <TabsContent value="due"><FeesDueTab downloads={role === "admin" || role === "accountant"} /></TabsContent>}
-        {role !== "supervisor" && <TabsContent value="collected"><FeesCollectedTab downloads={role === "admin" || role === "accountant"} /></TabsContent>}
-        {role !== "supervisor" && <TabsContent value="bybatch"><BatchFeesTab downloads={role === "admin" || role === "accountant"} /></TabsContent>}
+        {can("school_reports") && <TabsContent value="advance"><AdvanceFeesTab downloads={can("school_reports", "export")} /></TabsContent>}
+        {can("school_reports") && <TabsContent value="due"><FeesDueTab downloads={can("school_reports", "export")} /></TabsContent>}
+        {can("school_reports") && <TabsContent value="collected"><FeesCollectedTab downloads={can("school_reports", "export")} /></TabsContent>}
+        {can("school_reports") && <TabsContent value="bybatch"><BatchFeesTab downloads={can("school_reports", "export")} /></TabsContent>}
       </Tabs>
     </div>
   );
