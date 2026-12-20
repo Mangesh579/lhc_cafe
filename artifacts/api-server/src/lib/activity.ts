@@ -11,6 +11,7 @@ import { logger } from "./logger";
 import { specOf, AREA, ACTIONS } from "./access";
 export { NO_LOG } from "./activityRoutes";
 import { nepalDay } from "./ledgerData";
+import { bsLabel } from "./fiscal";
 
 export type ActivityEntry = { page?: string | null; action?: string; what: string; refType?: string | null; refId?: string | number | null };
 type Req = { user?: { id: number; username: string; role: string }; method: string; route?: { path?: string }; ip?: string; activity?: ActivityEntry };
@@ -140,3 +141,5 @@ export function changes(rows: ChangeRow[]): string {
   return rows.filter(([, a, b]) => b !== undefined && !same(a, b))
     .map(([l, a, b, f = String]) => `${l} ${a == null || a === "" ? "none" : f(a)} to ${b == null || b === "" ? "none" : f(b)}`).join(", ");
 }
+// a Nepal day (YYYY-MM-DD) as the BS date people use: "1 Poush 2083"
+export const bsDay = (day: unknown) => { try { return bsLabel(String(day).slice(0, 10)); } catch { return String(day ?? ""); } };

@@ -57,6 +57,40 @@ beforeAll(async () => {
 }, 300000);
 afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); vi.useRealTimers(); }, 120000);
 
+describe("Orders, POS, tables and the cash drawer", () => {
+  it("place, add a KOT, discount, pay, cancel; tables; drawer open, movement, close", async () => {
+    const today = "2027-01-12";
+    ok(await api("admin", "POST", "/cash/open", { date: today, openingBalance: 5000 }));
+    const t = ok(await api("admin", "POST", "/tables", { tableNumber: 77 }));
+    ok(await api("admin", "PATCH", `/tables/${t.id}/rename`, { name: "Garden 1" }));
+    ok(await api("staff", "PATCH", `/tables/${t.id}/occupy`, { isOccupied: true }));
+    const [m] = await q(`INSERT INTO menu_items (name, price) VALUES ('Americano', 200) RETURNING id`);
+    const o = ok(await api("staff", "POST", "/orders", { tableId: t.id, items: [{ menuItemId: m.id, quantity: 2 }] }));
+    ok(await api("staff", "POST", "/orders", { tableId: t.id, items: [{ menuItemId: m.id, quantity: 1 }], confirmDuplicate: true }));
+    ok(await api("admin", "PATCH", `/orders/${o.id}/discount`, { discountPercent: 10, comment: "regular" }));
+    const paid = ok(await api("staff", "PATCH", `/orders/${o.id}/payment`, { paymentStatus: "paid", payments: [{ mode: "cash", amount: 340 }, { mode: "nabil_qr", amount: 200 }] }));
+    ok(await api("staff", "PATCH", `/orders/${o.id}/payment`, { paymentStatus: "paid", payments: [{ mode: "cash", amount: 340 }, { mode: "nabil_qr", amount: 200 }] })); // a double press: no second line
+    ok(await api("admin", "PATCH", `/orders/${o.id}/cancel`, { reason: "duplicate entered by mistake", refundFrom: "drawer", refundMethod: "machine" }));
+    ok(await api("admin", "POST", "/cash/movements", { date: today, kind: "owner_draw", amount: 1000, description: "lunch money" }));
+    const day = ok(await api("admin", "GET", `/cash/day?date=${today}`));
+    ok(await api("admin", "POST", "/cash/close", { date: today, counted: day.expected - 50, note: "coins missing" }));
+    const lines = await since();
+    expect(lines).toEqual([
+      "ap_admin · cash_drawer · add · Opened the cash drawer for 28 Poush 2083 with Rs 5,000",
+      "ap_admin · tables · add · Added table 77",
+      "ap_admin · tables · change · Renamed table 77 to Garden 1",
+      "ap_staff · pos · change · Opened table Garden 1 for guests",
+      `ap_staff · pos · add · Placed order #${o.id} at table Garden 1: 2 x Americano`,
+      `ap_staff · pos · add · Added KOT 2 to order #${o.id} at table Garden 1: 1 x Americano`,
+      `ap_admin · pos · change · Gave a discount on order #${o.id} at table Garden 1: 10% staff discount, Rs 60 off (regular)`,
+      `ap_staff · pos · change · Took payment for bill ${paid.invoiceNumber} at table Garden 1: Cash Rs 340 + QR Payment Rs 200`,
+      `ap_admin · order_log · change · Cancelled paid bill ${paid.invoiceNumber} at table Garden 1 (Rs 540, full refund): duplicate entered by mistake`,
+      "ap_admin · cash_drawer · add · Recorded money the owner took of Rs 1,000 on the drawer of 28 Poush 2083: lunch money",
+      expect.stringMatching(/^ap_admin · cash_drawer · change · Closed the cash drawer of 28 Poush 2083: counted Rs 3,950, expected Rs 4,000, short by Rs 50 \(coins missing\)$/),
+    ]);
+  });
+});
+
 describe("Menu", () => {
   it("categories, items, price, sold out, recipes, retire and bring back", async () => {
     const cat = ok(await api("admin", "POST", "/menu-categories", { name: "Coffee" }));

@@ -14,6 +14,7 @@ import { expandRecipeLines } from "../lib/ingredientUsage";
 import { nextInvoiceNumber } from "../lib/fiscal";
 import { MONTHLY_RETIRED_MSG } from "../lib/monthlyRetired";
 import { validateSplit, partsFor, summaryMethod, creditAmountOf, round2, billDiscount, PAYMENT_MODES, MODE_LABEL } from "../lib/payments";
+import { logActivity, rs } from "../lib/activity";
 import { allocatedByOrder, customerBalances, creditNotesByOrder, syncLoyaltyForOrder } from "../lib/receivables";
 import { orderStayEvent, sulimhaId } from "../lib/stayEvents";
 import { creditLimitWarning, outstandingOf } from "../lib/receivableRules";
@@ -37,6 +38,12 @@ router.param("id", (_req, res, next, v) => { if (/^\d+$/.test(String(v))) next()
 router.use(hideCosts(["order_log"]));
 
 // Invoice numbers like 2082/83-00001 (Nepali fiscal year). Atomic: see lib/fiscal.ts.
+// Build 12: the activity log's words for an order
+const atOf = (o: any) => (o?.tableName ? `table ${o.tableName}` : "take-away");
+const billOf = (o: any) => (o?.invoiceNumber ? `bill ${o.invoiceNumber}` : `order #${o?.id}`);
+const listOf = (xs: any[]) => xs.map(i => `${i.quantity} x ${i.menuItemName ?? i.name ?? "item"}`).join(", ");
+const modeName = (m: string) => MODE_LABEL[m] ?? m;
+
 async function getNextInvoiceNumber(ex?: Parameters<typeof nextInvoiceNumber>[0]): Promise<string> {
   return nextInvoiceNumber(ex);
 }
@@ -437,6 +444,9 @@ router.post("/orders", authenticate, async (req, res): Promise<void> => {
   await applyPrepWaste(order.id, resolvedItems, kotNo > 1 ? `Order #${order.id} (KOT ${kotNo})` : `Order #${order.id}`, (req as any).user?.username ?? "system", kotNo);
   const result = await getOrderWithItems(order.id);
   if (requestId) await completeOrderRequest(requestId, order.id, kotNo, !!openBill);
+  const kotLines = listOf((result?.items ?? []).filter((i: any) => (i.kotNumber ?? 1) === kotNo));
+  logActivity(req, { refType: "order", refId: order.id, what: isNc ? `Placed a complimentary order #${order.id} for ${ncPersonName.trim()} at ${atOf(result)}: ${kotLines}`
+    : `${openBill ? `Added KOT ${kotNo} to order #${order.id}` : `Placed order #${order.id}`} at ${atOf(result)}: ${kotLines}${backdatedAt ? ` (a missed order, dated ${nepalDay(new Date(backdatedAt))})` : ""}` });
   res.status(201).json(result ? { ...result, kotNumber: kotNo, merged: !!openBill } : result);
 });
 
@@ -465,6 +475,7 @@ router.patch("/orders/:id/status", authenticate, async (req, res): Promise<void>
   await db.update(ordersTable).set({ orderStatus: status }).where(eq(ordersTable.id, id));
   const result = await getOrderWithItems(id);
   if (!result) { res.status(404).json({ error: "Order not found" }); return; }
+  logActivity(req, { what: `Marked order #${id} at ${atOf(result)} ${String(status).replace(/_/g, " ")}`, refType: "order", refId: id });
   res.json(result);
 });
 
@@ -516,6 +527,7 @@ router.patch("/orders/:id/payment", authenticate, async (req, res): Promise<void
   if (paymentStatus !== "paid") {
     if (order.paymentStatus === "paid") { res.status(400).json({ error: "This order is already paid. Use a correction instead of editing it directly." }); return; }
     await db.update(ordersTable).set(updateData).where(eq(ordersTable.id, id));
+    logActivity(req, { what: `Changed the bill details of unpaid order #${id}`, refType: "order", refId: id });
     res.json(await getOrderWithItems(id));
     return;
   }
@@ -667,6 +679,9 @@ router.patch("/orders/:id/payment", authenticate, async (req, res): Promise<void
 
   const result = await getOrderWithItems(id);
   if (!result) { res.status(404).json({ error: "Order not found" }); return; }
+  if (!alreadyPaid) logActivity(req, { refType: "order", refId: id, what: nc ? `Settled order #${id} at ${atOf(result)} as complimentary${result.ncPersonName ? ` for ${result.ncPersonName}` : ""}`
+    : parts.length ? `Took payment for ${billOf(result)} at ${atOf(result)}: ${parts.map(p => `${modeName(p.mode)} ${rs(p.amount)}`).join(" + ")}`
+    : `Settled ${billOf(result)} at ${atOf(result)} at Rs 0` });
   res.json(alreadyPaid ? result : { ...result, creditWarning, noRecipeCost, breakfastWarning: overGuests });
   } catch (err: any) {
     console.error("PAYMENT ROUTE ERROR:", err?.message, err?.stack);
@@ -711,6 +726,7 @@ router.patch("/orders/:id/discount", authenticate, async (req, res): Promise<voi
   }).where(eq(ordersTable.id, id));
 
   const result = await getOrderWithItems(id);
+  logActivity(req, { refType: "order", refId: id, what: `Gave a discount on order #${id} at ${atOf(result)}: ${[reward ? `1 x ${reward.name} free (loyalty reward)` : "", pct > 0 ? `${pct}% staff discount` : ""].filter(Boolean).join(" and ")}, ${rs(d.discount)} off${comment?.trim() ? ` (${comment.trim()})` : ""}` });
   res.json(result);
 });
 
@@ -823,6 +839,9 @@ router.patch("/orders/:id/cancel", authenticate, requireAdminOrSupervisor, async
   await audit({ username: req.user?.username ?? null, action: "order_cancelled", ref: `order #${id}${orderBeforeCancel.invoiceNumber ? ` (${orderBeforeCancel.invoiceNumber})` : ""}`, detail: `${orderBeforeCancel.paymentStatus === "paid" ? `paid Rs. ${orderBeforeCancel.totalAmount}` : "unpaid"}${reason ? `: ${reason}` : ""}`, ip: req.ip });
   const result = await getOrderWithItems(id);
   if (!result) { res.status(404).json({ error: "Order not found" }); return; }
+  logActivity(req, { page: "order_log", action: "change", refType: "order", refId: id, what: orderBeforeCancel.paymentStatus === "paid"
+    ? `Cancelled paid ${billOf(result)} at ${atOf(result)} (${rs(orderBeforeCancel.totalAmount)}, full refund): ${reason}`
+    : `Cancelled unpaid order #${id} at ${atOf(result)}${reason ? `: ${reason}` : ""}` });
   res.json(result);
 });
 
@@ -878,6 +897,7 @@ router.post("/profit/recalculate", authenticate, async (_req, res): Promise<void
     await db.update(orderItemsTable).set({ unitCost: f.unitCost, costComplete: true, costEstimated: true }).where(eq(orderItemsTable.id, row.id));
     updated++;
   }
+  logActivity(_req, { what: `Recalculated costs: ${updated} of ${pending.length} sold items now have a cost${stillIncomplete ? `, ${stillIncomplete} still have none` : ""}` });
   res.json({ checked: pending.length, updated, stillIncomplete });
 });
 
@@ -893,6 +913,7 @@ router.patch("/orders/:id/customer", authenticate, async (req: any, res): Promis
   const [customer] = await db.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, customerId));
   if (!customer) { res.status(404).json({ error: "Customer not found" }); return; }
   await db.update(ordersTable).set({ loyaltyCustomerId: customer.id }).where(eq(ordersTable.id, id));
+  logActivity(req, { what: `Put order #${id} on ${customer.name}'s name`, refType: "order", refId: id });
   res.json({ ...(await getOrderWithItems(id)), mergedInto: null, accountOpened: false });
 });
 
@@ -956,6 +977,7 @@ router.post("/orders/:id/kots/:kot/cancel", authenticate, async (req: any, res):
   });
 
   const result = await getOrderWithItems(id);
+  logActivity(req, { refType: "order", refId: id, what: `Cancelled KOT ${kot} on order #${id} at ${atOf(result)}: ${listOf(kotItems)} (${rs(kotAmount)})${reason ? `: ${reason}` : ""}; the stock went back` });
   res.json(result);
 });
 
@@ -1038,6 +1060,8 @@ router.post("/orders/:id/items/:itemId/remove", authenticate, async (req: any, r
     if (err instanceof Refused) { res.status(err.status).json({ error: err.message }); return; }
     throw err;
   }
+  logActivity(req, { action: leftOnKot <= 0 ? "pos_last_item" : "pos_remove_item", refType: "order", refId: id,
+    what: `Took ${qty} x ${line.name ?? "item"} off order #${id} (KOT ${kot}, ${rs(amount)}): ${reason}; ${wasMade ? "already made, booked as waste" : "not made, the stock went back"}` });
   res.json(await getOrderWithItems(id));
 });
 
@@ -1111,6 +1135,7 @@ router.patch("/orders/:id/table", authenticate, async (req: any, res): Promise<v
   });
 
   const result = await getOrderWithItems(mergedInto ?? id);
+  logActivity(req, { refType: "order", refId: mergedInto ?? id, what: mergedInto ? `Moved order #${id} to ${atOf(result)}, joined to its open order #${mergedInto}` : `Moved order #${id} to ${atOf(result)}` });
   res.json({ ...result, mergedInto });
 });
 
@@ -1127,6 +1152,7 @@ router.patch("/orders/:id/notes", authenticate, async (req, res): Promise<void> 
   await db.update(ordersTable).set({ notes: notes ?? null }).where(eq(ordersTable.id, id));
   const result = await getOrderWithItems(id);
   if (!result) { res.status(404).json({ error: "Order not found" }); return; }
+  logActivity(req, { what: notes ? `Changed the note on order #${id}: ${notes}` : `Cleared the note on order #${id}`, refType: "order", refId: id });
   res.json(result);
 });
 
@@ -1179,6 +1205,8 @@ router.post("/orders/:id/corrections", authenticate, requireAdmin, async (req: a
   const movement = refund ? await recordRefund(db, { day: refund.today, orderId: id, invoice: order.invoiceNumber ?? null, mode: "credit", from: refund.from, paidToday: false, amount: amt, reason: String(reason).slice(0, 200), user: req.user?.username ?? "admin" }) : null;
   const cardRows = card ? await recordCardRefunds(db, { orderId: id, kind: "credit", day: card.day, method: card.method, refunds: card.refunds, reason: String(reason), user: req.user?.username ?? "admin" }) : [];
 
+  logActivity(req, { page: "order_log", action: "change", refType: "order", refId: id,
+    what: `Recorded a ${correctionType} correction of ${rs(amount)} on ${billOf(order)}${refund ? `, refunded from ${refund.from === "drawer" ? "today's drawer" : "the owner's pocket"}` : card ? ", refunded to the card or QR" : ""}: ${reason}` });
   res.status(201).json({ ...correction, refundMovementId: movement?.id ?? null, cardRefundIds: cardRows.map((r: any) => r.id) });
 });
 
@@ -1226,6 +1254,8 @@ router.post("/orders/:id/print-log", authenticate, requireAdmin, async (req: any
     return row;
   });
   if (!log) { res.status(400).json({ error: "Only a paid bill can be reprinted." }); return; }
+  const [o] = await db.select({ id: ordersTable.id, invoiceNumber: ordersTable.invoiceNumber }).from(ordersTable).where(eq(ordersTable.id, id));
+  logActivity(req, { page: "order_log", action: "print", what: `Reprinted ${billOf(o)} (${billType}), copy ${log.copyNo}: ${reason}`, refType: "order", refId: id });
   res.status(201).json(log);
 });
 

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { logActivity } from "../lib/activity";
 import { db, tableRequestsTable, cafeTablesTable } from "@workspace/db";
 import { eq, desc, and } from "drizzle-orm";
 import { authenticate } from "../middlewares/auth";
@@ -25,7 +26,9 @@ router.get("/table-requests", authenticate, async (_req, res): Promise<void> => 
 
 router.patch("/table-requests/:id/resolve", authenticate, async (req, res): Promise<void> => {
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
-  await db.update(tableRequestsTable).set({ status: "resolved", resolvedAt: new Date() }).where(eq(tableRequestsTable.id, id));
+  const [r] = await db.update(tableRequestsTable).set({ status: "resolved", resolvedAt: new Date() }).where(eq(tableRequestsTable.id, id)).returning();
+  const [t] = r ? await db.select({ name: cafeTablesTable.name, n: cafeTablesTable.tableNumber }).from(cafeTablesTable).where(eq(cafeTablesTable.id, r.tableId)) : [];
+  if (r) logActivity(req, { what: `Answered a ${String(r.requestType).replace(/_/g, " ")} request from table ${t?.name || t?.n || r.tableId}`, refType: "table_request", refId: id });
   res.sendStatus(204);
 });
 

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import type { Response } from "express";
+import { logActivity, rs, bsDay } from "../lib/activity";
 import { db, cashDaysTable, cashMovementsTable, expensesTable, expenseChangesTable, auditLogTable } from "@workspace/db";
 import { eq, and, lt, gte, lte, desc, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
@@ -16,6 +17,7 @@ const router = Router();
 const DRAWER_ROLES = ["admin", "supervisor", "head_barista", "accountant"];
 const PAY_VIEW = ["admin", "accountant"]; // step 7: who may see a salary
 const MOVE_KINDS = ["deposit", "owner_draw", "other_in", "other_out"];
+const MOVE_WORDS: Record<string, string> = { deposit: "a bank deposit", owner_draw: "money the owner took", other_in: "other cash in", other_out: "other cash out" };
 // Step 3b (accountant): other cash in / out names its account; a deposit names its bank
 export const OTHER_CASH_ACCOUNTS = ["4200", "7100", "3000", "3100"];
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -130,6 +132,7 @@ router.post("/cash/open", authenticate, async (req: AuthRequest, res: Response):
   const [exists] = await db.select().from(cashDaysTable).where(eq(cashDaysTable.day, day));
   if (exists) { res.status(400).json({ error: "This day is already opened." }); return; }
   await db.insert(cashDaysTable).values({ day, openingBalance: String(round2(amt)), status: "open", openedBy: req.user?.username ?? "user" });
+  logActivity(req, { what: `Opened the cash drawer for ${bsDay(day)} with ${rs(amt)}`, refType: "cash_day", refId: day });
   res.status(201).json({ success: true });
 });
 
@@ -156,6 +159,7 @@ router.post("/cash/opening", authenticate, async (req: AuthRequest, res: Respons
   if (rec.status === "closed" && rec.countedClosing != null) {
     await db.update(cashDaysTable).set({ expectedClosing: String(data.expected), difference: String(round2(num(rec.countedClosing) - data.expected)) }).where(eq(cashDaysTable.day, day));
   }
+  logActivity(req, { page: "cash_drawer", action: "change", what: `Changed the opening cash of ${bsDay(day)} from ${rs(from)} to ${rs(to)}: ${note}`, refType: "cash_day", refId: day });
   res.json({ from, to, expected: data.expected });
 });
 
@@ -184,6 +188,7 @@ router.post("/cash/movements", authenticate, async (req: AuthRequest, res: Respo
     day, kind, amount: String(round2(amt)), description: clean(req.body?.description, 300), reference: clean(req.body?.reference, 80),
     bankAccount, accountCode, createdBy: req.user?.username ?? "user",
   }).returning();
+  logActivity(req, { what: `Recorded ${MOVE_WORDS[kind]} of ${rs(amt)} on the drawer of ${bsDay(day)}${bankAccount ? ` (to ${bankAccount === "nabil" ? "Nabil" : "HBL"})` : ""}${row.description ? `: ${row.description}` : ""}`, refType: "cash_movement", refId: row.id });
   res.status(201).json(row);
 });
 
@@ -198,6 +203,7 @@ router.post("/cash/movements/:id/void", authenticate, async (req: AuthRequest, r
   const day = await requireOpenDay(m.day, res);
   if (!day) return;
   await db.update(cashMovementsTable).set({ status: "void", voidReason: `${reason} (by ${req.user?.username ?? "user"})` }).where(eq(cashMovementsTable.id, m.id));
+  logActivity(req, { page: "cash_drawer", action: "change", what: `Voided ${MOVE_WORDS[m.kind] ?? "a drawer movement"} of ${rs(m.amount)} on ${bsDay(m.day)}: ${reason}`, refType: "cash_movement", refId: m.id });
   res.json({ success: true });
 });
 
@@ -220,6 +226,7 @@ router.post("/cash/payout", authenticate, async (req: AuthRequest, res: Response
     await tx.insert(expenseChangesTable).values({ expenseId: r.id, action: "created", details: `Petty cash payout from the drawer, ${voucherNo}${v.billNumber ? `, bill no. ${v.billNumber}` : ", no bill"}`, changedBy: user });
     return r;
   });
+  logActivity(req, { what: `Paid ${rs(v.amount)} petty cash from the drawer, ${row.voucherNo}, to ${v.vendor || v.description || "no name"}${v.billNumber ? ` (bill ${v.billNumber})` : " (no bill)"}`, refType: "expense", refId: row.id });
   res.status(201).json(row);
 });
 
@@ -236,6 +243,7 @@ router.post("/cash/close", authenticate, async (req: AuthRequest, res: Response)
     status: "closed", expectedClosing: String(data.expected), countedClosing: String(round2(counted)), difference: String(diff),
     note, closedBy: req.user?.username ?? "user", closedAt: new Date(),
   }).where(eq(cashDaysTable.day, day));
+  logActivity(req, { what: `Closed the cash drawer of ${bsDay(day)}: counted ${rs(counted)}, expected ${rs(data.expected)}${Math.abs(diff) >= 0.005 ? `, ${diff > 0 ? "over" : "short"} by ${rs(Math.abs(diff))} (${note})` : ""}`, refType: "cash_day", refId: day });
   res.json({ expected: data.expected, counted: round2(counted), difference: diff });
 });
 
@@ -251,6 +259,7 @@ router.post("/cash/reopen", authenticate, async (req: AuthRequest, res: Response
     status: "open", expectedClosing: null, countedClosing: null, difference: null, closedAt: null, closedBy: null,
     note: [rec.note, `Reopened by ${req.user?.username ?? "admin"}: ${reason}`].filter(Boolean).join(" | "),
   }).where(eq(cashDaysTable.day, day));
+  logActivity(req, { page: "cash_drawer", action: "change", what: `Reopened the closed cash drawer of ${bsDay(day)}: ${reason}`, refType: "cash_day", refId: day });
   res.json({ success: true });
 });
 

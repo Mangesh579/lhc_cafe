@@ -13,7 +13,7 @@ import { NO_LOG, VIA } from "../lib/activityRoutes";
 const PENDING: RegExp[] = [
 
 
-  /^\w+ \/(orders|tables|table-requests|cash|profit)\b/, // Orders and POS
+
   /^\w+ \/(purchase-bills|debit-notes|ingredient-suppliers|opening-bills|payables|supplier-payments|suppliers)\b/, // Purchase bills
   /^\w+ \/(expenses|costing)\b/, // Expenses and costing
   /^\w+ \/payroll\b/, // Payroll
