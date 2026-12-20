@@ -23,7 +23,7 @@ const PENDING: RegExp[] = [
 
 
 
-  /^\w+ \/backups\b/, // the rest
+
 ];
 
 type R = { method: string; path: string; handlers: string };
