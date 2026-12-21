@@ -8,7 +8,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
-import { validateCashVoucher, cvWarnings, COST_LIMIT_WORDS } from "../lib/cashVoucher";
+import { validateCashVoucher, cvWarnings, COST_LIMIT_WORDS, normSeller, sellerKey } from "../lib/cashVoucher";
 
 const holder = vi.hoisted(() => ({ db: null as any }));
 vi.mock("@workspace/db", async (importOriginal) => {
@@ -42,7 +42,7 @@ beforeAll(async () => {
   // the checks a database built by the migrations has (the schema push has neither): 005's PAN check and 007's kind check;
   // 064 must widen both for a cash voucher, as found on the demo copy (a 500 "violates check constraint purchase_bills_kind_chk")
   await ctx.client.exec("ALTER TABLE purchase_bills ADD CONSTRAINT purchase_bills_pan_chk CHECK (supplier_pan ~ '^[0-9]{9}$')");
-  for (const f of ["007_supplier_payments.sql", "013_ledger_accounts_journal.sql", "014_ledger_posting.sql", "043_purchase_bill_requests.sql", "064_count_cycle_cash_voucher.sql", "064_count_cycle_cash_voucher.sql"]) await ctx.client.exec(mig(f));
+  for (const f of ["007_supplier_payments.sql", "013_ledger_accounts_journal.sql", "014_ledger_posting.sql", "043_purchase_bill_requests.sql", "064_count_cycle_cash_voucher.sql", "064_count_cycle_cash_voucher.sql", "065_purchase_supplier_guard.sql", "065_purchase_supplier_guard.sql"]) await ctx.client.exec(mig(f));
   expect(((await ctx.client.query("SELECT conname FROM pg_constraint WHERE conname IN ('purchase_bills_kind_chk', 'purchase_bills_pan_chk') ORDER BY 1")) as any).rows.map((r: any) => r.conname)).toEqual(["purchase_bills_kind_chk", "purchase_bills_pan_chk"]);
   holder.db = ctx.db;
   const { signToken } = await import("../lib/auth");
@@ -80,6 +80,14 @@ describe("the rules (no database)", () => {
     expect(cvWarnings(640, s, false)).toEqual([]);
     expect(cvWarnings(6000, s, false)).toEqual(["This voucher is above Rs 5,000."]);
     expect(cvWarnings(26000, s, true)).toEqual(["This voucher is above Rs 5,000.", COST_LIMIT_WORDS, "No VAT can be claimed on this."]);
+    // Build 13b H2: the same seller's vouchers of the day, added up
+    const words = "Today's vouchers from Asan market";
+    expect(cvWarnings(4000, s, false, { count: 1, total: 4000, words })).toEqual([]);
+    expect(cvWarnings(4000, s, false, { count: 3, total: 24000, words })).toEqual([]);
+    expect(cvWarnings(4000, s, false, { count: 3, total: 31000, words })).toEqual([`Today's vouchers from Asan market add up to Rs 31,000. ${COST_LIMIT_WORDS}`]);
+    expect(cvWarnings(26000, s, false, { count: 2, total: 31000, words })).toEqual(["This voucher is above Rs 5,000.", COST_LIMIT_WORDS, "Today's vouchers from Asan market add up to Rs 31,000."]);
+    expect(normSeller("  Asan  Market. ")).toBe("asan market");
+    expect(sellerKey({ supplierId: 4, from: "anything" })).toBe("s:4");
   });
 });
 
@@ -139,7 +147,8 @@ describe("recording a purchase without a bill", () => {
     expect((await api("acct", "POST", "/cash-vouchers", cv({ lines: [{ inventoryItemId: milk, quantity: 100, amount: 26000 }] }))).status).toBe(400);
     const r = await api("acct", "POST", "/cash-vouchers", cv({ lines: [{ inventoryItemId: milk, quantity: 100, amount: 26000 }], bigReason: "milk for the barista course week" }));
     expect(r.status).toBe(201);
-    expect(r.body.warnings).toEqual(["This voucher is above Rs 5,000.", COST_LIMIT_WORDS]);
+    // the first voucher of the day from the same market (Rs 640) is still active: Build 13b H2 adds the sum
+    expect(r.body.warnings).toEqual(["This voucher is above Rs 5,000.", COST_LIMIT_WORDS, "The vouchers of 1 Poush 2083 from vegetable market add up to Rs 26,640."]);
   });
 
   it("a role without the action is refused; the supplier option works; the accountant names who bought it", async () => {
@@ -205,5 +214,81 @@ describe("the monthly list, the accountant's review and the admin's limits", () 
     expect((await api("admin", "PATCH", "/cash-vouchers/settings", { warnAmount: 30000, costLimit: 25000 })).status).toBe(400);
     expect((await api("admin", "PATCH", "/cash-vouchers/settings", { warnAmount: 3000, costLimit: 50000 })).body).toEqual({ warnAmount: 3000, costLimit: 50000 });
     expect((await api("acct", "POST", "/cash-vouchers", cv({ lines: [{ inventoryItemId: milk, quantity: 1, amount: 3500 }] }))).status).toBe(400); // now needs a reason
+  });
+});
+
+// Build 13b (owner's brief 2026-12-21): the supplier guard in the database, splitting, the duplicate guard, the review of a void
+describe("Build 13b", () => {
+  const D2 = "2026-12-18";
+  const cols = async (t: string, skip: string[]) => (await q(`SELECT column_name FROM information_schema.columns WHERE table_name = '${t}' AND column_name NOT IN (${skip.map(c => `'${c}'`).join(", ")}) ORDER BY ordinal_position`)).map(c => c.column_name).join(", ");
+  it("H1 migration 065: the database refuses a bill or a bill request without a supplier; a cash voucher (or its request) without one is accepted", async () => {
+    expect(await q("SELECT conname, convalidated FROM pg_constraint WHERE conname IN ('purchase_bills_supplier_chk', 'purchase_bill_requests_supplier_chk') ORDER BY 1"))
+      .toEqual([{ conname: "purchase_bill_requests_supplier_chk", convalidated: true }, { conname: "purchase_bills_supplier_chk", convalidated: true }]);
+    const [v] = await q("SELECT id FROM purchase_bills WHERE kind = 'cash_voucher' AND supplier_id IS NULL ORDER BY id LIMIT 1");
+    expect(v).toBeTruthy(); // the vouchers above have no supplier: accepted
+    const c = await cols("purchase_bills", ["id", "kind", "supplier_pan", "pj_number", "bill_number", "bill_number_key"]);
+    await expect(ctx.client.query(`INSERT INTO purchase_bills (${c}, kind, supplier_pan, pj_number, bill_number, bill_number_key) SELECT ${c}, 'purchase', '600000009', 'PJ-T-1', 'T-1', 't-1' FROM purchase_bills WHERE id = ${v.id}`))
+      .rejects.toThrow(/purchase_bills_supplier_chk/);
+    await ctx.client.query(`INSERT INTO purchase_bills (${c}, kind, supplier_pan, pj_number, bill_number, bill_number_key) SELECT ${c}, 'cash_voucher', '', 'CV-T-1', 'CV-T-1', 'cv-t-1' FROM purchase_bills WHERE id = ${v.id}`);
+    await q("DELETE FROM purchase_bills WHERE pj_number = 'CV-T-1'");
+    const r = { body: "'{\"kind\": \"purchase\"}'::jsonb", pan: "'600000009'", key: "'t-2'" };
+    const base = "supplier_id, pan, bill_number, bill_number_key, bill_date, total, department, submitted_by";
+    await expect(ctx.client.query(`INSERT INTO purchase_bill_requests (body, ${base}) VALUES (${r.body}, NULL, ${r.pan}, 'T-2', ${r.key}, '${D2}', 10, 'kitchen', 'chef')`)).rejects.toThrow(/purchase_bill_requests_supplier_chk/);
+    await expect(ctx.client.query(`INSERT INTO purchase_bill_requests (body, ${base}) VALUES ('{}'::jsonb, NULL, ${r.pan}, 'T-3', 't-3', '${D2}', 10, 'kitchen', 'chef')`)).rejects.toThrow(/purchase_bill_requests_supplier_chk/); // no kind at all
+    expect((await q("SELECT count(*)::int AS n FROM purchase_bill_requests WHERE supplier_id IS NULL AND body->>'kind' = 'cash_voucher'"))[0].n).toBeGreaterThan(0); // the chef's voucher request above
+  });
+
+  it("H2 splitting: the same seller's vouchers of one day are added up; above the cash payment limit a warning with the sum (never a block), and the monthly list and Excel flag the day", async () => {
+    expect((await api("acct", "POST", "/cash/open", { date: D2, openingBalance: 200000 })).status).toBe(201);
+    const big = (from: string, amount: number, item = milk) => cv({ billDate: D2, from, bigReason: "rice for the course week", lines: [{ inventoryItemId: item, quantity: 10, amount }] });
+    const a = await api("acct", "POST", "/cash-vouchers", big("Asan Market.", 30000));
+    expect(a.status, JSON.stringify(a.body)).toBe(201);
+    expect(a.body.warnings).toEqual(["This voucher is above Rs 3,000."]); // alone it is below the limit of Rs 50,000
+    const b = await api("acct", "POST", "/cash-vouchers", big("asan  market", 25000, tomato));
+    expect(b.status).toBe(201);
+    expect(b.body.warnings).toEqual(["This voucher is above Rs 3,000.", `The vouchers of 3 Poush 2083 from asan market add up to Rs 55,000. ${COST_LIMIT_WORDS}`]);
+    const other = await api("acct", "POST", "/cash-vouchers", big("Bhaktapur dairy", 30000, onion));
+    expect(other.body.warnings).toEqual(["This voucher is above Rs 3,000."]); // another seller
+    const m = (await api("acct", "GET", "/cash-vouchers?year=2083&month=9")).body;
+    const flag = (id: number) => m.vouchers.find((v: any) => v.id === id).sameSellerDay;
+    expect([flag(a.body.id), flag(b.body.id), flag(other.body.id)]).toEqual([55000, 55000, null]);
+    const ExcelJS = (await import("exceljs")).default, wb = new ExcelJS.Workbook();
+    await wb.xlsx.load((await api("acct", "GET", "/cash-vouchers/export?year=2083&month=9")).body);
+    const cells: string[] = []; wb.worksheets[0].eachRow(r => cells.push(String(r.getCell(11).value ?? "")));
+    expect(cells.filter(c => c === "Same seller, same day: Rs 55,000")).toHaveLength(2);
+    expect(cells).toContain("Same seller, same day");
+  });
+
+  it("H3 duplicate guard: the same person, seller, lines and total within 3 minutes answers 409 and takes no number; Save anyway; two at once; after 3 minutes it saves", async () => {
+    const one = cv({ billDate: D2, from: "Patan vegetable stall", lines: [{ inventoryItemId: onion, quantity: 2, amount: 120 }] });
+    const first = await api("acct", "POST", "/cash-vouchers", one);
+    expect(first.status).toBe(201);
+    const n = async () => (await q("SELECT last_number FROM voucher_sequences WHERE voucher_type = 'CV'"))[0].last_number;
+    const before = await n();
+    const again = await api("acct", "POST", "/cash-vouchers", { ...one, from: "patan  Vegetable stall" });
+    expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({ duplicate: true, voucherNo: first.body.voucherNo, message: `A voucher like this was saved a moment ago (${first.body.voucherNo}). Save another one?` });
+    expect(await n()).toBe(before); // no number used
+    expect((await api("admin", "POST", "/cash-vouchers", one)).status).toBe(201); // another person
+    expect((await api("acct", "POST", "/cash-vouchers", { ...one, lines: [{ inventoryItemId: onion, quantity: 3, amount: 120 }] })).status).toBe(201); // other lines
+    const yes = await api("acct", "POST", "/cash-vouchers", { ...one, confirmDuplicate: true });
+    expect(yes.status).toBe(201);
+    await settle();
+    expect((await q(`SELECT what FROM activity_log WHERE ref_id = '${yes.body.id}' ORDER BY id DESC LIMIT 1`))[0].what).toMatch(new RegExp(`; saved after the warning that ${first.body.voucherNo.replace(/\//g, "\\/")} is like it$`));
+    // two at once: one is saved, the other is told about it
+    const two = cv({ billDate: D2, from: "Lagankhel shop", lines: [{ inventoryItemId: tomato, quantity: 1, amount: 77 }] });
+    const both = await Promise.all([api("acct", "POST", "/cash-vouchers", two), api("acct", "POST", "/cash-vouchers", two)]);
+    expect(both.map(r => r.status).sort()).toEqual([201, 409]);
+    const saved = both.find(r => r.status === 201)!, told = both.find(r => r.status === 409)!;
+    expect(told.body.voucherNo).toBe(saved.body.voucherNo);
+    // after 3 minutes the same voucher is a new purchase
+    await q(`UPDATE purchase_bills SET created_at = now() - interval '4 minutes' WHERE id = ${saved.body.id}`);
+    expect((await api("acct", "POST", "/cash-vouchers", two)).status).toBe(201);
+  });
+
+  it("H5 a voided voucher cannot be ticked reviewed", async () => {
+    const r = await api("acct", "POST", "/cash-vouchers", cv({ billDate: D2, from: "Jawalakhel", lines: [{ inventoryItemId: milk, quantity: 1, amount: 33 }] }));
+    expect((await api("acct", "POST", `/purchase-bills/${r.body.id}/void`, { reason: "wrong day" })).status).toBe(200);
+    expect(await api("acct", "POST", `/cash-vouchers/${r.body.id}/review`, {})).toEqual({ status: 409, body: { error: "This voucher was voided." } });
   });
 });

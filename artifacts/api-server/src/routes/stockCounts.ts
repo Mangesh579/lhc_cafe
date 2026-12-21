@@ -8,7 +8,7 @@ import { Router } from "express";
 import type { Response } from "express";
 import ExcelJS from "exceljs";
 import { db, inventoryItemsTable, inventoryLogsTable, stockCountsTable, stockCountSettingsTable, MOVEMENT_TYPES } from "@workspace/db";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { authenticate, deptAllowed, scopeOf, type AuthRequest } from "../middlewares/auth";
 import { deptOf, deptSql, inScope, seesCosts, STOCK_AREAS } from "../lib/access";
 import { audit } from "../lib/audit";
@@ -176,8 +176,15 @@ router.get("/inventory/count-cycle", authenticate, async (req: AuthRequest, res:
   const scope = await scopeOf(req), today = nepalDay(new Date());
   const items = (await db.select({ id: inventoryItemsTable.id, name: inventoryItemsTable.name, unit: inventoryItemsTable.unit, department: inventoryItemsTable.department, category: inventoryItemsTable.category })
     .from(inventoryItemsTable)).filter(i => inScope(scope, i.department));
-  const counts = (await db.select({ id: stockCountsTable.id, inventoryItemId: stockCountsTable.inventoryItemId, counted: stockCountsTable.counted, countedBy: stockCountsTable.countedBy,
-    countedAt: stockCountsTable.countedAt, status: stockCountsTable.status }).from(stockCountsTable).orderBy(desc(stockCountsTable.countedAt), desc(stockCountsTable.id)))
+  // Build 13b H4: only each ingredient's latest count that was not rejected, never the whole history. One LIMIT 1 lookup per
+  // ingredient on stock_counts_item_idx: 3.7 ms for 300 ingredients x 200 counts on PostgreSQL 18, where DISTINCT ON read and
+  // sorted every row (60-76 ms, even with an index in its order); the answers are the same.
+  // The lookup returns only the ids; the rows are then read through the schema, so counted_at (a timestamp kept in UTC) is
+  // read exactly as before, whatever the process's time zone.
+  const latest = items.length ? ((await db.execute(sql`SELECT c.id FROM unnest(ARRAY[${sql.join(items.map(i => sql`${i.id}`), sql`, `)}]::int[]) AS it(id)
+    CROSS JOIN LATERAL (SELECT s.id FROM stock_counts s WHERE s.inventory_item_id = it.id AND s.status <> 'rejected' ORDER BY s.counted_at DESC, s.id DESC LIMIT 1) c`)) as any).rows.map((r: any) => Number(r.id)) : [];
+  const counts = (latest.length ? await db.select({ id: stockCountsTable.id, inventoryItemId: stockCountsTable.inventoryItemId, counted: stockCountsTable.counted, countedBy: stockCountsTable.countedBy,
+    countedAt: stockCountsTable.countedAt, status: stockCountsTable.status }).from(stockCountsTable).where(inArray(stockCountsTable.id, latest)) : [])
     .map(c => ({ ...c, counted: Number(c.counted), day: nepalDay(new Date(c.countedAt)) }));
   const settings = await cycleSettings();
   const rows = cycleRows(items, counts, settings, today).map(r => ({ ...r, nextFromLabel: r.nextFrom ? bsLabel(r.nextFrom) : null, lastDayLabel: r.last ? bsLabel(r.last.day) : null }));

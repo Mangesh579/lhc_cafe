@@ -66,7 +66,7 @@ export function CashVouchersTab() {
               <td className="px-2 py-2">{v.boughtBy}</td>
               <td className="px-2 py-2">{v.from}</td>
               <td className="px-2 py-2">{[v.reasonLabel, v.reasonNote].filter(Boolean).join(": ")}{v.bigReason ? <div className="text-xs text-amber-800">Large amount: {v.bigReason}</div> : null}</td>
-              <td className="px-2 py-2 text-right tabular-nums">{rs(v.amount)}</td>
+              <td className="px-2 py-2 text-right tabular-nums">{rs(v.amount)}{v.sameSellerDay ? <div className="text-xs text-amber-800 whitespace-nowrap">Same seller, same day: {rs(v.sameSellerDay)}</div> : null}</td>
               <td className="px-2 py-2">{v.status === "void" ? <span className="text-xs">Void: {v.voidReason}</span> : v.reviewedAt
                 ? <span className="inline-flex items-center gap-1 text-emerald-700"><Check className="h-4 w-4" aria-hidden />{v.reviewedBy}, {new Date(v.reviewedAt).toLocaleDateString("en-GB", { timeZone: "Asia/Kathmandu", day: "numeric", month: "short" })}
                     {d.canReview && <button className="ml-1 text-xs underline text-muted-foreground" onClick={() => review(v, false)}>undo</button>}</span>

@@ -19,6 +19,8 @@ export const PG_FILES = [
   "stockAreas",
   // Build 11: actions per page (migration 062 on a real database, the converted pages)
   "accessActions", "accessStage3",
+  // Build 13b: the supplier guard in the database (migration 065), two vouchers saved at once (the duplicate guard, the CV series)
+  "cashVoucher",
 ].map(f => `src/__tests__/${f}.test.ts`);
 
 if (!process.env.TEST_PG_URL) {
