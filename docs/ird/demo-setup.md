@@ -272,7 +272,7 @@ sudo -u postgres psql cafenexus -XAtc "SELECT to_regclass('ird_logins') IS NOT N
 curl -s localhost:3000/api/healthz              # "demo":false
 ```
 
-If the API already runs on `sulimhadesk_app`, run `SELECT sulimhadesk_app_grants();` after 060 (db-role.md), so the app may read and write `ird_logins`.
+If the API already runs on `sulimhadesk_app`: after 060 (and after every later migration), re-run db/roles/app_role.sql when the file changed in that build (without `-v app_password`), then run `SELECT sulimhadesk_app_grants();` (db-role.md, "After every later migration"), so the app may read and write `ird_logins`. The function prints the protected-table count, 24 today.
 
 For the demo, `reset.sh` runs 059 and 060 and the seed now also makes the login `ird_officer` (role IRD officer, no last day). Its password comes from `DEMO_IRD_PASSWORD` in the shell (at least 8 characters); without it the seed sets a random one and says so, and the admin sets a new one on the Users screen:
 

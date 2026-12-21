@@ -118,12 +118,26 @@ Then take one café bill and one hotel bill, and press Back up now once.
 
 ## After every later migration
 
-A migration adds tables as `postgres`. The default privileges let the app use them at once. Then this one line applies the protected-table rules to them, once per database:
+A migration adds tables as `postgres`. The default privileges let the app use them at once. The protected-table rules come from the lists inside `sulimhadesk_app_grants()`, and that function is **stored in the database as it was the last time db/roles/app_role.sql was run**. Running only the function keeps the old lists: in Build 17 production printed 19 protected tables instead of 24, because 069 and 070 had added names to the file but the database still held the older function.
+
+So, once per database, after the migration:
+
+1. **When db/roles/app_role.sql changed in this build** (the build's server steps say so, with the new count): re-run the file itself, **without** `-v app_password` (the password stays as it is). That replaces the function with the new lists and applies them.
+2. **Then the function** (when the file did not change, this is the only step). It prints the count, which must equal the one the build gives.
 
 ```bash
-sudo -u postgres psql cafenexus -XAtc "SELECT sulimhadesk_app_grants()"          # sulimhadesk_app: grants applied in cafenexus, …
+cd /mnt/e/lhc_cafe        # after git pull, so the file is this build's
+# 1. only when app_role.sql changed in this build:
+sudo -u postgres psql cafenexus -X -q -v ON_ERROR_STOP=1 < db/roles/app_role.sql          # sulimhadesk_app: grants applied in cafenexus, <n> protected tables
+sudo -u postgres psql sulimhadesk_demo -X -q -v ON_ERROR_STOP=1 < db/roles/app_role.sql   # the demo, the same <n>
+# 2. always:
+sudo -u postgres psql cafenexus -XAtc "SELECT sulimhadesk_app_grants()"          # sulimhadesk_app: grants applied in cafenexus, <n> protected tables
 sudo -u postgres psql sulimhadesk_demo -XAtc "SELECT sulimhadesk_app_grants()"   # the demo (reset.sh does it by itself)
 ```
+
+The count today is **24** (14 insert-only, 9 never deleted, row_history). A lower number means the database holds an older function: re-run the file.
+
+Each build's server steps list app_role.sql explicitly when it changed, with the expected count; when they do not list it, it did not change. The test `appRoleList.test.ts` fails when a table the schema overview marks insert-only, void-only, status-only or never deleted is missing from the file's lists (LHC's own protected tables, bill_print_logs, card_refunds, journal_entries, journal_lines and stay_events, keep ordinary rights on purpose: F3 is a later build), so a new protected table cannot be forgotten in the file.
 
 ## The way back
 
