@@ -17,7 +17,10 @@
 --   * USAGE and SELECT on the sequences; EXECUTE on the functions stays as PostgreSQL's default;
 --   * default privileges, so a table a later migration adds (as postgres) is usable at once; after each migration the owner runs
 --       sudo -u postgres psql cafenexus -XAtc "SELECT sulimhadesk_app_grants()"
---     which applies the protected-table rules above to the new tables too.
+--     which applies the protected-table rules above to the new tables too. The function is stored in the database as this
+--     file was when it last ran: when this file changed in a build, re-run the whole file first (without -v app_password),
+--     or the old lists stay (docs/ird/db-role.md, "After every later migration"). appRoleList.test.ts keeps the lists
+--     in step with docs/ird/schema-overview.md.
 -- The café's and LHC's tables get the ordinary rights: their own triggers stay as they are (F3 is a later build).
 --
 -- Run as postgres, on the database the API uses. Re-runnable. The password is never in this file:
