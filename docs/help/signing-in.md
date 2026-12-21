@@ -77,6 +77,10 @@ The **Preview** tab shows, for a role or a bundle, what it may do on each page, 
 
 To see what each person actually did with their access, and every try that was not allowed, open **Users > Activity** (the admin's only). The Help topic **Who did what** explains it, with two examples.
 
+### Who can do what: the access list
+
+To check everyone's access on paper, open **Users > Roles** and press **Print access list** (or **CSV** for a spreadsheet). It lists every login, grouped by role, with the bundles it gets and, for each page, **No access**, **Read only** or the actions it holds; sensitive actions are marked, and any separation-of-duty warning is printed under the login. The page ends with the list of what is always the admin's and the date and time it was printed. Each print or download is written in **Users > Activity** ("Printed the access list (14 logins)"). Only the admin can print it.
+
 ### Always the admin's
 
 Some things are never in a bundle, whatever is ticked. **Users > Page access** lists them under **Always the admin's**, each with its reason: users, bundles and roles; the IRD officer's login; the VAT switches and the tax settings; credit notes, voids and reversals, cancelling or moving an invoice and cancelling a paid bill; reprints and the print log; month close and reopen, and reopening a posted day or a drawer day; backups and the data export; and reading **Users > Activity**.

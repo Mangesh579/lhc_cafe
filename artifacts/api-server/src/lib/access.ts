@@ -70,9 +70,15 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
   drawer_close: { label: "Close the drawer at the end of the day", description: "Count the drawer at the end of the day, give the reason for a difference and close the day. Opening, payouts and other movements are Add; reopening a closed day stays the admin's." },
   cash_voucher_add: { label: "Record a purchase without a bill", description: "Enter a purchase paid from petty cash where the seller gave no bill (a cash voucher, CV). It adds stock like a bill but is not a tax document: no PAN, no VAT." },
   cash_voucher_review: { label: "Review purchases without a bill", description: "Tick a cash voucher as reviewed by the accountant in the monthly list of purchases without a bill." },
+  // Build 15 (owner, 2026-12-21): the last hotel and Owner page rules that tested a role's name
+  housekeeping_update: { label: "Start, finish and mark rooms ready", description: "Press Start, Done and Ready on a room's cleaning (Dirty, Cleaning, Cleaned, Ready)." },
+  checkout_open_requests: { label: "Check out with service requests open", description: "Close an old Room Stays stay while a requested charge or room service is still open, with a reason (kept in the booking's history)." },
+  owner_reminders: { label: "Drawer and stock reminders", description: "The reminders of drawer days not closed or with a difference, and of ingredients below their minimum. Each also needs View on the Cash Drawer or on a stock page." },
   ingredients_move: { label: "Move to the other department", description: "Move an ingredient between kitchen and drinks (only before LHC's first posted day). Needs this on both departments." },
 };
 export const ACTION_ORDER = Object.keys(ACTIONS);
+// the actions Page access and the access list mark "sensitive" (Build 15: one list, was the web's)
+export const SENSITIVE_ACTIONS = ["delete", "approve", "see_costs", "override", "payroll_approve", "purchase_approve", "gl_reverse", "checkout_open_requests"];
 
 // roles other than the admin; the admin always has everything
 export const GRID_ROLES = ["accountant", "supervisor", "staff", "head_chef", "head_barista", "reception", "housekeeping"] as const;
@@ -80,15 +86,15 @@ const AC = "accountant", S = "supervisor", ST = "staff", HC = "head_chef", HB = 
 const CAFE = [AC, S, ST, HC, HB];
 
 export const AREAS: AreaDef[] = [
-  { key: "owner", label: "Owner page", group: "Today", levels: ["view"], view: [AC, S, HB], edit: [], hint: "The backup, the removals of the day and the hotel calendar sync stay the admin's (the sync also the supervisor's).", acts: { owner_money: [AC], owner_school: [AC, HB] }, since: { owner_money: "2026-12-20", owner_school: "2026-12-20" } },
+  { key: "owner", label: "Owner page", group: "Today", levels: ["view"], view: [AC, S, HB], edit: [], hint: "The backup and the removals of the day stay the admin's. The hotel calendar-sync reminders follow Override on Hotel bookings.", acts: { owner_money: [AC], owner_school: [AC, HB], owner_reminders: [AC, S] }, since: { owner_money: "2026-12-20", owner_school: "2026-12-20", owner_reminders: "2026-12-21" } },
   { key: "dashboard", label: "Dashboard", group: "Today", levels: ["view"], view: CAFE, edit: [] },
   { key: "pos", label: "POS and Active Orders", group: "Today", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB], acts: { pos_remove_item: [S, HB], pos_last_item: [], pos_cancel_kot: [] }, since: { pos_remove_item: "2026-12-20", pos_last_item: "2026-12-20", pos_cancel_kot: "2026-12-20" } },
   { key: "order_log", label: "Order Log", group: "Today", levels: ["view"], view: CAFE, edit: [], acts: { see_costs: [AC], profit_daily: [], profit_recalc: [] }, since: { see_costs: "2026-12-20", profit_daily: "2026-12-20", profit_recalc: "2026-12-20" } },
   // Build 13 A3: closing the day was Change; it is its own action, held by the same roles (migration 064 gives it to custom bundles that had Edit or Change)
   { key: "cash_drawer", label: "Cash Drawer", group: "Today", levels: ["view", "edit"], view: [AC, S, HB], edit: [AC, S, HB], acts: { drawer_close: [AC, S, HB] }, since: { drawer_close: "2026-12-21" } },
   { key: "hotel_rooms", label: "Hotel: rooms and stay history (read)", group: "Hotel", levels: ["view"], view: [AC, S, ST, HC, HB, R], edit: [], acts: { see_costs: [AC] }, since: { see_costs: "2026-12-20" } },
-  { key: "hotel_desk", label: "Hotel: bookings, check-in and check-out", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [S, R], hint: "Change includes renaming the guest and changing the channel before a bill is issued; after a bill only the admin renames.", acts: { override: [S], extra_bed: [], rate_override: [], collect_after_checkout: [] }, since: { override: "2026-12-20", extra_bed: "2026-12-20", rate_override: "2026-12-20", collect_after_checkout: "2026-12-20" } },
-  { key: "housekeeping", label: "Hotel: housekeeping", group: "Hotel", levels: ["view"], view: [AC, S, R, HK], edit: [], hint: "Who may press Start, Done and Ready stays fixed (reception, supervisor, admin, housekeeping)." },
+  { key: "hotel_desk", label: "Hotel: bookings, check-in and check-out", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [S, R], hint: "Change includes renaming the guest and changing the channel before a bill is issued; after a bill only the admin renames.", acts: { override: [S], extra_bed: [], rate_override: [], collect_after_checkout: [], checkout_open_requests: [] }, since: { override: "2026-12-20", extra_bed: "2026-12-20", rate_override: "2026-12-20", collect_after_checkout: "2026-12-20", checkout_open_requests: "2026-12-21" } },
+  { key: "housekeeping", label: "Hotel: housekeeping", group: "Hotel", levels: ["view"], view: [AC, S, R, HK], edit: [], acts: { housekeeping_update: [S, R, HK] }, since: { housekeeping_update: "2026-12-21" } },
   { key: "hotel_money", label: "Hotel: folio, payments and invoices", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC, S, R], same: ["print"], acts: { hotel_discount: [AC, S], late_charge: [], owed_by: [], counter_sale: [R] }, since: { hotel_discount: "2026-12-20", late_charge: "2026-12-20", owed_by: "2026-12-20", counter_sale: "2026-12-20" } },
   { key: "hotel_platform", label: "Hotel: platform receivables, settlements and commissions", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC], hint: "Voids stay with the admin and the accountant.", same: ["print"], acts: { commission_manual: [AC] }, since: { commission_manual: "2026-12-20" } },
   { key: "hotel_books", label: "Hotel: Accounts (Sulimha's books)", group: "Hotel", levels: ["view", "edit"], view: [AC], edit: [AC], hint: "Sulimha Durbar's own books, separate from LHC's. Voids, the chart approval and chart decisions stay fixed rules.", same: ["delete"] },
@@ -135,8 +141,9 @@ export const AREA = new Map(AREAS.map(a => [a.key, a]));
 export const FIXED_RULES = [
   "Reception and housekeeping work only on their hotel screens",
   "Who may search customers by name (the till, Receivables, Stays, School, Chart of Accounts): every role but the head chef; a role of your own, when it can open one of those pages",
-  "Housekeeping's Start, Done and Ready: reception, supervisors, housekeeping and the admin",
-  "The Owner page's backup and removals of the day (the admin), its drawer and stock reminders (every role but the head barista; a role of your own sees them with the Owner page) and its hotel calendar sync (the admin and supervisors)",
+  // Build 15: Start, Done and Ready, and the Owner page's reminders, are page actions now (Housekeeping; Owner page; Override on
+  // Hotel bookings)
+  "The Owner page's backup and removals of the day: the admin",
   "Renaming a hotel guest once a bill is issued, and closing an old Room Stays stay with extras owed: the admin",
 ];
 
@@ -173,7 +180,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   // Build 12: Users > Activity, the admin's only (LOCKED below)
   "GET /activity/people": "fixed", "GET /activity/pages": "fixed", "GET /activity/lines": "fixed", "GET /activity/lines/:key": "fixed", "GET /activity/download": "fixed",
   "GET /auth/users": "fixed", "POST /auth/users": "fixed", "PATCH /auth/users/:id": "fixed", "DELETE /auth/users/:id": "fixed", "POST /auth/users/:id/reset-password": "fixed",
-  "GET /auth/access": "fixed", "GET /auth/roles": "fixed", "POST /auth/roles": "fixed", "PATCH /auth/roles/:id": "fixed", "DELETE /auth/roles/:id": "fixed", "POST /auth/bundles": "fixed", "PATCH /auth/bundles/:id": "fixed", "DELETE /auth/bundles/:id": "fixed",
+  "GET /auth/access": "fixed", "GET /auth/roles": "fixed", "GET /auth/access-list": "fixed", "POST /auth/roles": "fixed", "PATCH /auth/roles/:id": "fixed", "DELETE /auth/roles/:id": "fixed", "POST /auth/bundles": "fixed", "PATCH /auth/bundles/:id": "fixed", "DELETE /auth/bundles/:id": "fixed",
   "GET /auth/bundles/:id/versions": "fixed", "POST /auth/bundles/:id/restore": "fixed", "PUT /auth/roles/:role/bundles": "fixed", "POST /auth/roles/:role/add-area": "fixed",
   "GET /speed/server": "fixed", "GET /system/health": "fixed", "GET /system/server-stats": "fixed",
   "GET /alerts/daily-summary": "fixed", "GET /alerts/low-stock-check": "fixed",
@@ -644,11 +651,14 @@ export const HANDLER_ACTIONS: string[] = [
   "school.school_discount", "school_setup.school_batch_dates",
   // Hotel: the clean-before-check-in override, an extra bed and a direct rate (routes/hotel.ts), the late charge and a discount
   // (POST /hotel/reservations/:id/charges)
+  // Build 15: Start, Done and Ready (POST /hotel/rooms/:tableId/status, which also does Out of order) and an old stay closed with
+  // service requests open (POST /stays/:id/close)
+  "housekeeping.housekeeping_update", "hotel_desk.checkout_open_requests",
   "hotel_desk.override", "hotel_desk.extra_bed", "hotel_desk.rate_override", "hotel_money.late_charge", "hotel_money.hotel_discount", "hotel_money.owed_by",
   // TDS a customer withheld on a receipt (POST /receipts with a TDS amount)
   "receivables.receipt_tds",
   // the Owner page's sections (GET /owner/summary sends only the sections the role holds)
-  "owner.owner_money", "owner.owner_school",
+  "owner.owner_money", "owner.owner_school", "owner.owner_reminders",
   // an attendance comment on another person's record (POST and DELETE /staff/comments)
   "shifts.staff_others",
   // Hotel: who collects after check-out (PATCH /hotel/reservations/:id), removing a rate or mapping for good (DELETE ...?remove=1),

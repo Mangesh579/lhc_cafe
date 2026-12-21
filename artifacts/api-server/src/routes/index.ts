@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import healthRouter from "./health";
 import activityRouter from "./activity";
+import accessListRouter from "./accessList";
 import authRouter from "./auth";
 import menuRouter from "./menu";
 import inventoryRouter from "./inventory";
@@ -46,6 +47,7 @@ const router: IRouter = Router();
 
 router.use(healthRouter);
 router.use(activityRouter);
+router.use(accessListRouter); // Build 15: Users > Roles > Print access list
 router.use(authRouter);
 router.use(menuRouter);
 router.use(stockCountsRouter);

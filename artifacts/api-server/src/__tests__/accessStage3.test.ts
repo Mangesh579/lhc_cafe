@@ -370,8 +370,8 @@ describe("Hotel: the rules left from round 2", () => {
     const { statusChange } = await import("../lib/hotel");
     for (const [area, x] of [["hotel_desk", "collect_after_checkout"], ["hotel_setup", "setup_remove"], ["hotel_setup", "room_out_of_order"]])
       for (const r of ROLES) expect(await can(r, area, x), `${r} ${x}`).toBe(r === "admin");
-    expect(statusChange("ready", "out_of_order", "supervisor", "leak")).toMatch(/Only the admin/);
-    expect(statusChange("ready", "out_of_order", "supervisor", "leak", true)).toBeNull();
+    expect(statusChange("ready", "out_of_order", { clean: true, outOfOrder: false }, "leak")).toMatch(/Only the admin/);
+    expect(statusChange("ready", "out_of_order", { clean: true, outOfOrder: true }, "leak")).toBeNull();
     const rm = (who: string) => api(who, "DELETE", "/hotel/rates/999999?remove=1", { reason: "typo" });
     expect((await rm("admin")).status).toBe(404);
     await give("supervisor", [await std("supervisor"), await bundle("Hotel setup", { hotel_setup: ["change", "delete"] })]);

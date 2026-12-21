@@ -377,6 +377,17 @@ async function roleError(role: string): Promise<string | null> {
   if (!c) return "That role was not found. Choose another role.";
   return c.active ? null : `The role "${c.name}" is switched off. Switch it on first (Users > Roles), or choose another role.`;
 }
+// Build 15 (E3): giving a login a custom role locks the role's row (FOR SHARE) in the same transaction as the user write, so a
+// delete of the role (FOR UPDATE, then counting its logins) either waits and sees the new login, or has already removed the row
+// and the login is refused. Read from the table, not the access cache, so a role switched off a moment ago is refused too.
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+async function lockRoleFor(tx: Tx, role: string): Promise<string | null> {
+  if (!isCustomRole(role)) return null;
+  const [r] = ((await tx.execute(sql`SELECT name, active FROM roles WHERE id = ${customRoleId(role)} FOR SHARE`)) as any).rows as { name: string; active: boolean }[];
+  if (!r) return "That role no longer exists (it was deleted). Choose another role.";
+  return r.active ? null : `The role "${r.name}" is switched off. Switch it on first (Users > Roles), or choose another role.`;
+}
+class RoleRefused extends Error {}
 // the role in an audit line: the built-in key as before ("staff"), a custom role by its name in quotes
 async function roleWord(role: string) { return isCustomRole(role) ? `"${roleLabelIn(await loadState(), role)}"` : role; }
 const cleanRoleName = (v: unknown) => String(v ?? "").trim().replace(/\s+/g, " ");
@@ -458,14 +469,19 @@ router.patch("/auth/roles/:id", authenticate, requireAdmin, async (req: AuthRequ
 // Delete: only a role no login has (its bundles stay; they are only taken off it)
 router.delete("/auth/roles/:id", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
   await runAccess(res, async () => {
-    const key = customRoleKey(Number(req.params.id));
-    const state = await loadState(), cur = state.custom.get(key);
-    if (!cur) throw new AccessError("Role not found.", 404);
-    const n = await usersOn(key);
-    if (n > 0) throw new AccessError(`${n} login${n === 1 ? " has" : "s have"} the role "${cur.name}". Give ${n === 1 ? "it" : "them"} another role first, or switch the role off instead.`, 409);
-    await db.transaction(async (tx) => {
+    const id = Number(req.params.id), key = customRoleKey(id);
+    if (!Number.isInteger(id) || id <= 0) throw new AccessError("Role not found.", 404);
+    // Build 15 (E3): the check that no login has the role and the delete are one transaction holding the role's row (FOR UPDATE),
+    // so a login given the role at the same moment either commits first (and is counted here) or is refused (see lockRoleFor)
+    const cur = await db.transaction(async (tx) => {
+      const [row] = ((await tx.execute(sql`SELECT id, name FROM roles WHERE id = ${id} FOR UPDATE`)) as any).rows as { id: number; name: string }[];
+      if (!row) throw new AccessError("Role not found.", 404);
+      const [c] = ((await tx.execute(sql`SELECT count(*)::int AS n FROM users WHERE role = ${key}`)) as any).rows as { n: number }[];
+      const n = Number(c?.n ?? 0);
+      if (n > 0) throw new AccessError(`${n} login${n === 1 ? " has" : "s have"} the role "${row.name}". Give ${n === 1 ? "it" : "them"} another role first, or switch the role off instead.`, 409);
       await tx.delete(roleBundlesTable).where(eq(roleBundlesTable.role, key));
-      await tx.delete(rolesTable).where(eq(rolesTable.id, cur.id));
+      await tx.delete(rolesTable).where(eq(rolesTable.id, id));
+      return row;
     });
     clearAccessCache();
     await logAll(req.user!.username, req.ip ?? null, [`role "${cur.name}" deleted`]);
@@ -518,7 +534,14 @@ router.post("/auth/users", authenticate, requireAdmin, async (req, res): Promise
     return;
   }
   if (role !== IRD_ROLE) {
-    const [user] = await db.insert(usersTable).values({ username, passwordHash: hashPassword(password), role }).returning();
+    let user: typeof usersTable.$inferSelect;
+    try {
+      [user] = await db.transaction(async tx => {
+        const bad = await lockRoleFor(tx, role);
+        if (bad) throw new RoleRefused(bad);
+        return tx.insert(usersTable).values({ username, passwordHash: hashPassword(password), role }).returning();
+      });
+    } catch (e) { if (e instanceof RoleRefused) { res.status(400).json({ error: e.message }); return; } throw e; }
     await audit({ username: (req as any).user?.username, action: "user_created", ref: user.username, detail: `role ${await roleWord(role)}`, ip: req.ip });
     res.status(201).json({ id: user.id, username: user.username, role: user.role, createdAt: user.createdAt });
     return;
@@ -548,7 +571,14 @@ router.patch("/auth/users/:id", authenticate, requireAdmin, async (req, res): Pr
   if (!irdTouched) {
     if (!username && !role) { res.status(400).json({ error: "Nothing to change: send a username or a role." }); return; }
     // a role change logs the person out (their next login carries the new role)
-    const [user] = await db.update(usersTable).set({ ...(username && { username }), ...(role && { role }), ...(role && role !== before.role ? { tokenVersion: before.tokenVersion + 1 } : {}) }).where(eq(usersTable.id, id)).returning();
+    let user: typeof usersTable.$inferSelect;
+    try {
+      [user] = await db.transaction(async tx => {
+        const bad = role && role !== before.role ? await lockRoleFor(tx, role) : null;
+        if (bad) throw new RoleRefused(bad);
+        return tx.update(usersTable).set({ ...(username && { username }), ...(role && { role }), ...(role && role !== before.role ? { tokenVersion: before.tokenVersion + 1 } : {}) }).where(eq(usersTable.id, id)).returning();
+      });
+    } catch (e) { if (e instanceof RoleRefused) { res.status(400).json({ error: e.message }); return; } throw e; }
     await audit({ username: (req as any).user?.username, action: "user_changed", ref: before.username, detail: [username && username !== before.username ? `username to ${username}` : "", role && role !== before.role ? `role ${await roleWord(before.role)} to ${await roleWord(role)}` : ""].filter(Boolean).join("; ") || "no change", ip: req.ip });
     res.json({ id: user.id, username: user.username, role: user.role, createdAt: user.createdAt });
     return;

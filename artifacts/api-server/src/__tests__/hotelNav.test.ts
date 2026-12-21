@@ -1,19 +1,20 @@
 // The Hotel page's sections and tabs (owner, 2026-12-13) per role, from the default access grid (lib/access.ts): a role sees
 // only what its areas allow, exactly as the old flat tabs did; old links land on the merged tab and view.
 import { describe, it, expect, beforeAll } from "vitest";
-import { AREA, defaultOf } from "../lib/access";
+import { AREA, defaultOf, roleActs } from "../lib/access";
 
 // the web app's file, loaded by path (it is outside this package's TypeScript project)
 const NAV = "../../../lhc-cafe/src/lib/hotelNav";
-let hotelNav: (role: string, can: (a: string, l?: "view" | "edit") => boolean) => { sections: { label: string; tabs: string[] }[]; tabs: string[]; views: Record<string, string[] | undefined> };
+let hotelNav: (role: string, can: (a: string, l?: string) => boolean) => { sections: { label: string; tabs: string[] }[]; tabs: string[]; views: Record<string, string[] | undefined> };
 let resolveTab: (t: string | null, v: string | null, mem: any, nav: any) => { tab: string; view: string | null };
 beforeAll(async () => { ({ hotelNav, resolveTab } = await import(/* @vite-ignore */ NAV)); });
 
-const canOf = (role: string) => (area: string, level: "view" | "edit" = "view") => {
+const canOf = (role: string) => (area: string, level = "view") => {
   if (role === "admin") return true;
   const a = AREA.get(area);
   if (!a) throw new Error(`unknown area ${area}`);
-  return defaultOf(role, a)[level];
+  // a page action (Build 15: Housekeeping "Start, finish and mark rooms ready") is held by default by its listed roles
+  return level === "view" || level === "edit" ? defaultOf(role, a)[level] : defaultOf(role, a).view && roleActs(role, a).includes(level);
 };
 const show = (role: string) => hotelNav(role, canOf(role)).sections.map(s => `${s.label}: ${s.tabs.join(", ")}`);
 

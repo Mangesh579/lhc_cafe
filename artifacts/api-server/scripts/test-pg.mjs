@@ -25,6 +25,8 @@ export const PG_FILES = [
   "customRoles",
   // Build 14 addendum 1: the owner's IRD trigger checks from the docs, run on a real database
   "irdOwnerChecks",
+  // Build 15: the last role-name rules as actions, migration 067, and a role delete racing a new login (the row lock)
+  "build15Access",
 ].map(f => `src/__tests__/${f}.test.ts`);
 
 if (!process.env.TEST_PG_URL) {

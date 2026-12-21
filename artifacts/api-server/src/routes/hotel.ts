@@ -13,7 +13,7 @@ import { can as canDo, mayReq } from "../lib/access";
 import { nepalDay } from "../lib/ledgerData";
 import { stayEvent } from "../lib/stayEvents";
 import { changeCollectModel, NOT_PLATFORM } from "../lib/hotelSettle";
-import { HotelError, addDays, nightsOf, realDay, paxProblem, statusChange, HK_ROLES, STATUS_LABEL, uniqueViolation, resEvent, roomRow, setRoomStatus,
+import { HotelError, addDays, nightsOf, realDay, paxProblem, statusChange, STATUS_LABEL, uniqueViolation, resEvent, roomRow, setRoomStatus,
   hotelRoom, openStayConflict, claimNights, tableRates, channelByCode, releaseNights, setDeparture, invoicedNightsFrom, invoicedNightsError, stillDue, cutoffText, type RoomStatus } from "../lib/hotel";
 import { readGuestId, idProblem, folioOf } from "../lib/hotelFolio";
 import { audit } from "../lib/audit";
@@ -637,9 +637,10 @@ router.post("/hotel/rooms/:tableId/status", authenticate, async (req: AuthReques
       const room = await hotelRoom(tx, tableId);
       await tx.execute(sql`SELECT 1 FROM cafe_tables WHERE id = ${tableId} FOR UPDATE`);
       const cur = await roomRow(tx, tableId);
-      const mayOoo = mayReq(req, "hotel_setup", "room_out_of_order");
-      const why = statusChange(cur.status, to, roleOf(req), reason, mayOoo);
-      if (why) throw new HotelError(roleOf(req) && !HK_ROLES.includes(roleOf(req)) ? 403 : 400, why);
+      const may = { clean: mayReq(req, "housekeeping", "housekeeping_update"), outOfOrder: mayReq(req, "hotel_setup", "room_out_of_order") };
+      const why = statusChange(cur.status, to, may, reason);
+      // as before: 403 for someone who may not touch cleaning at all, 400 for a move that is not allowed
+      if (why) throw new HotelError(may.clean ? 400 : 403, why);
       if (to === "out_of_order") {
         const [open] = await tx.select({ id: roomStaysTable.id }).from(roomStaysTable).where(and(eq(roomStaysTable.tableId, tableId), eq(roomStaysTable.status, "open")));
         if (open) throw new HotelError(400, `Room ${room.name} has a guest in.`);
