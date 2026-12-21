@@ -67,6 +67,7 @@ export async function hotelSettingsFull(ex: any = db) {
     sulimhaVatEnabled: !!s?.sulimhaVatEnabled, sulimhaVatStartDate: s?.sulimhaVatStartDate ?? null, sulimhaVatBy: s?.sulimhaVatBy ?? null,
     commissionDueDay: s?.commissionDueDay ?? 15, commissionMonthBasis: s?.commissionMonthBasis ?? "ad",
     arrivalsDueUntil: s?.arrivalsDueUntil ?? "12:00",
+    sulimhaGoLiveDate: (s?.sulimhaGoLiveDate ?? null) as string | null, // Build 17: app invoices count from this day; empty = all test
   };
 }
 
@@ -905,6 +906,21 @@ router.patch("/hotel/settings", authenticate, async (req: AuthRequest, res: Resp
       set.sulimhaVatEnabled = on; set.sulimhaVatStartDate = on ? start : null; set.sulimhaVatBy = userOf(req); set.sulimhaVatAt = new Date();
       vatAudit = on ? `Sulimha VAT on from ${start}` : "Sulimha VAT off";
     }
+    // Build 17 (migration 069): the go-live date, from which Sulimha's app invoices count (before it they are test and its sales
+    // are the paper invoices). Locked: the admin's alone, like the VAT switch. Refused while a paper invoice is dated on or after it.
+    let goLiveAudit: string | null = null;
+    if (b.sulimhaGoLiveDate !== undefined && (b.sulimhaGoLiveDate || null) !== cur.sulimhaGoLiveDate) {
+      if (roleOf(req) !== "admin") throw new HotelError(403, "Only the admin sets Sulimha's go-live date.");
+      const d = b.sulimhaGoLiveDate || null;
+      if (d !== null && !realDay(d)) throw new HotelError(400, "Enter the go-live date.");
+      if (d !== null) {
+        const r = await db.execute(sql`SELECT paper_no, to_char(invoice_date, 'YYYY-MM-DD') AS day FROM sulimha_paper_invoices WHERE status = 'active' AND invoice_date >= ${d} ORDER BY invoice_date LIMIT 1`);
+        const x: any = ((r as any).rows ?? r)[0];
+        if (x) throw new HotelError(400, `Paper invoice ${x.paper_no} is dated ${bsDay(x.day)}, on or after that day. The go-live date must come after every paper invoice; void it first if it was entered by mistake.`);
+      }
+      set.sulimhaGoLiveDate = d;
+      goLiveAudit = d ? `Sulimha go-live date ${d}` : "Sulimha go-live date cleared";
+    }
     if (!Object.keys(set).length) throw new HotelError(400, "Nothing to change.");
     // H2b slice 2: the start of Sulimha's books lives in its ledger settings too; it moves only while nothing is posted there
     if (set.sulimhaBooksStart) {
@@ -916,12 +932,14 @@ router.patch("/hotel/settings", authenticate, async (req: AuthRequest, res: Resp
     const full = { ...set, updatedBy: userOf(req), updatedAt: new Date() };
     await txAs(tx => tx.insert(hotelSettingsTable).values({ id: 1, ...full } as any).onConflictDoUpdate({ target: hotelSettingsTable.id, set: full }));
     if (vatAudit) await audit({ username: userOf(req), action: "Sulimha VAT switch", detail: vatAudit, ip: req.ip ?? null });
+    if (goLiveAudit) await audit({ username: userOf(req), action: "Sulimha go-live date", detail: goLiveAudit, ip: req.ip ?? null });
     const now = await hotelSettingsFull();
     const ch = changes([["check-in time", cur.checkInTime, now.checkInTime], ["check-out time", cur.checkOutTime, now.checkOutTime], ["arrivals due until", cur.arrivalsDueUntil, now.arrivalsDueUntil],
       ["clean before check-in", yesNo(cur.cleanBeforeCheckIn), yesNo(now.cleanBeforeCheckIn)], ["Sulimha's name", cur.sulimhaName, now.sulimhaName], ["Sulimha's address", cur.sulimhaAddress, now.sulimhaAddress],
       ["Sulimha's PAN", cur.sulimhaPan, now.sulimhaPan], ["books start", cur.sulimhaBooksStart, now.sulimhaBooksStart, bsDay], ["commission due day", cur.commissionDueDay, now.commissionDueDay],
       ["commission months", cur.commissionMonthBasis.toUpperCase(), now.commissionMonthBasis.toUpperCase()], ["warning days for room charges", cur.roomChargeWarnDays, now.roomChargeWarnDays],
-      ["Sulimha's VAT", cur.sulimhaVatEnabled ? "on" : "off", now.sulimhaVatEnabled ? "on" : "off"], ["VAT start", cur.sulimhaVatStartDate, now.sulimhaVatStartDate, bsDay]] as ChangeRow[]);
+      ["Sulimha's VAT", cur.sulimhaVatEnabled ? "on" : "off", now.sulimhaVatEnabled ? "on" : "off"], ["VAT start", cur.sulimhaVatStartDate, now.sulimhaVatStartDate, bsDay],
+      ["Sulimha's go-live date", cur.sulimhaGoLiveDate, now.sulimhaGoLiveDate, bsDay]] as ChangeRow[]);
     logActivity(req, { what: `Changed the hotel settings${ch ? `: ${ch}` : ""}` });
     return now;
   });

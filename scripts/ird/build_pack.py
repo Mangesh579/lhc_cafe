@@ -427,7 +427,7 @@ numbered([
     C(f"The database itself refuses UPDATE and DELETE on these records, the journal, the audit log and the print logs ({len(INSERT_ONLY + VOID_ONLY + STATUS_ONLY)} "
       f"tables in all, listed in Part 2.3), keeps the old row of every change on {len(HISTORY)} tables with the user and the time, and refuses "
       f"TRUNCATE on {len(TRUNC)} tables.", "doc:docs/ird/schema-overview.md > Database protection",
-      "test:ledgerHistory.test.ts > 22 tables with history, 25 guards", "test:rowHistory.test.ts > every tracked table: an update keeps the old and the new row") + " " +
+      "test:ledgerHistory.test.ts > 23 tables with history, 26 guards", "test:rowHistory.test.ts > every tracked table: an update keeps the old and the new row") + " " +
     C(APPROLE, "switch:app_role_on_production", "test:dbProtectionPg.test.ts > as sulimhadesk_app every way round the protection is refused") + " " +
     C("Sulimha's books in the software start on 1 Magh 2083 (15 January 2027): from then each document posts one journal entry, and a "
       "correction is a reversing entry plus a new entry.", "test:gl.test.ts > a reversal mirrors the entry once", "doc:CLAUDE.md > They start on **1 Magh 2083 (2027-01-15)**") + " " +
@@ -515,7 +515,7 @@ bullets([
       "test:rowHistory.test.ts > is refused on every protected table", "test:ledgerHistory.test.ts > TRUNCATE is refused on each"),
     C(f"{len(NON_TAX)} more tables carry the same guards but are not tax records (who may do what in the app, and how it was used), so "
       f"these counts leave them out; Appendix A shows their guards: {', '.join(sorted(NON_TAX))}.",
-      "doc:docs/ird/non-tax-tables.json > not tax records", "test:ledgerHistory.test.ts > 22 tables with history, 25 guards"),
+      "doc:docs/ird/non-tax-tables.json > not tax records", "test:ledgerHistory.test.ts > 23 tables with history, 26 guards"),
     C("A booking with a folio line, an invoice or a payment is never deleted (a database trigger). Rates and channel room codes are "
       "deactivated, not deleted; only the admin removes one for good, with a reason, kept in the history and the audit log.",
       "test:rowHistory.test.ts > a booking with a folio line, an invoice or a payment is never deleted",
@@ -682,6 +682,11 @@ rich(("Registers. ", True), (C("Books > Registers has the Sales register (the Sa
      C("Corrected and cancelled lists every correction in the dates with who, when and why: credit notes issued, payments voided, guest names "
        "corrected and a booking's channel changed.", "doc:docs/help/registers.md > ## Corrected and cancelled",
        "test:hotelExtras.test.ts > the corrected-and-cancelled report lists the credit notes with who and why"), False))
+rich(("IRD upload files (DRAFT). ", True), (C("IRD's sales book and purchase book upload templates (sheets \"Nepali SB\" and \"Nepali PB\") "
+     "are kept in docs/ird/source. They are a public copy and are not verified: they count as unverified until the owner's own download "
+     "from the Taxpayer Portal has been compared with them. Until then the sales book upload file for a month is marked DRAFT and is not "
+     "to be uploaded.", "test:irdUpload.test.ts > our sales upload headings are the saved sales template's, cell for cell",
+     "code:artifacts/api-server/src/lib/reports/irdTemplates.ts > UPLOAD_DRAFT = true"), False))
 rich(("Housekeeping, Receivables and Accounts. ", True), ("After check-out a room is Dirty; Start, Done and Ready move it through "
      "Cleaning and Cleaned to Ready, with who and when logged. Receivables lists what OTAs, agencies and named payers owe. Accounts: "
      "Sulimha's own books, which start on 1 Magh 2083. " + C("Accounts > Audit trail (the admin and the accountant, and the IRD officer) lists, "

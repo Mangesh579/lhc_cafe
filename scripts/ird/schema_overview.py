@@ -49,7 +49,7 @@ PURPOSE = {
  "account_change_requests": "Requests to move a ledger account, decided once by the admin or accountant", "card_refunds": "Card and QR refunds on cancelled or credited bills (insert-only)",
  "event_claims": "Events reward claims: the member, the post, the checks, the reward given or voided", "event_claim_entries": "The links of one events claim, per platform",
  "event_rewards": "Events reward levels (views or likes needed, free item)", "event_settings": "Events reward rules and how-to steps shown on the QR page",
- "hotel_cash_counts": "Sulimha cash box counts per day (only a void may change)", "hotel_commissions": "OTA and agency commission lines: open, paid or void",
+ "hotel_cash_counts": "Sulimha cash box counts per day (only a void may change)", "sulimha_paper_invoices": "Sulimha tax invoices and credit notes written on paper before the go-live date (only a void may change; 069)", "hotel_commissions": "OTA and agency commission lines: open, paid or void",
  "hotel_device_settlements": "Sulimha card machine and QR settlements (SD-ST-; only a void may change)", "hotel_import_batches": "Bookings imported from the old booking sheet",
  "hotel_import_mappings": "How sheet texts map to rooms and channels in the import", "hotel_platform_settlements": "Money received from an OTA or agency (only a void may change)",
  "hotel_platform_settlement_lines": "The bookings each platform settlement covers (insert-only)", "hotel_service_requests": "Guest requests from a room (items, cleaning) and what they became",

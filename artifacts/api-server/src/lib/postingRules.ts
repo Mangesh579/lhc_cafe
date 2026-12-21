@@ -148,6 +148,8 @@ export function sameLines(a: Line[], b: Line[]): boolean {
 // ── Part 3c: purchases, supplier payments, debit notes, expenses, the drawer and consumption ──
 
 export const PAYABLE = "2100", CASH = "1100", DRAWINGS = "3100", CASH_SHORT_OVER = "7050";
+// Build 17 (migration 069): a cash voucher paid by Sulimha Durbar or by the owner is owed back to them
+export const DUE_SULIMHA = "2390", DUE_OWNER = "2380";
 const INVENTORY: Record<string, string> = { kitchen: "1400", drink: "1410" };
 const CONSUMPTION: Record<string, string> = { food: "5000", beverage: "5010" };
 export const NC_COST = "5200", WASTE = "5100";
@@ -202,12 +204,13 @@ export function purchaseBillEntry(b: BillSource): Built {
   let credit: Line | null = null;
   if (b.terms === "credit") credit = { accountCode: PAYABLE, debit: 0, credit: round2(b.total), supplierId: b.supplierId };
   else if (b.paidVia === "drawer") credit = { accountCode: CASH, debit: 0, credit: round2(b.total) };
+  else if (b.kind === "cash_voucher" && (b.paidVia === "sulimha" || b.paidVia === "owner")) credit = { accountCode: b.paidVia === "sulimha" ? DUE_SULIMHA : DUE_OWNER, debit: 0, credit: round2(b.total) };
   else if (BANK_ACCOUNT[b.paidFromAccount ?? ""]) credit = { accountCode: BANK_ACCOUNT[b.paidFromAccount!], debit: 0, credit: round2(b.total) };
   else problems.push({ level: "fix", code: "bill_bank", message: `${b.pjNumber}: paid by ${b.paidVia ?? "?"} with no bank recorded.`, ref: b.pjNumber });
   if (problems.some(p => p.level === "fix") || !credit) return { entry: null, problems };
-  // Build 13: a cash voucher (no bill) is paid from the drawer; it never goes on a supplier's balance
-  if (b.kind === "cash_voucher" && credit.accountCode !== CASH) return { entry: null, problems: [...problems, { level: "fix", code: "cash_voucher", message: `${b.pjNumber}: a cash voucher is paid from the drawer.`, ref: b.pjNumber }] };
-  return { entry: { voucherType: "PB", narration: b.kind === "cash_voucher" ? `${b.pjNumber}: cash voucher (no bill), bought from ${b.supplierName}` : `${b.pjNumber}: bill ${b.billNumber} from ${b.supplierName}`, sourceType: "purchase_bill", sourceId: b.billId, sourceRef: b.pjNumber, date: b.day, lines: tidy([...stock, credit]) }, problems };
+  // Build 13: a cash voucher (no bill) never goes on a supplier's balance (Build 17: it is paid from the drawer, a bank, Sulimha or the owner)
+  if (b.kind === "cash_voucher" && credit.accountCode === PAYABLE) return { entry: null, problems: [...problems, { level: "fix", code: "cash_voucher", message: `${b.pjNumber}: a cash voucher is paid when bought, never on credit.`, ref: b.pjNumber }] };
+  return { entry: { voucherType: "PB", narration: b.kind === "cash_voucher" ? `${b.pjNumber}: cash voucher (no bill), bought from ${b.supplierName}${b.paidVia === "sulimha" ? ", paid by Sulimha Durbar" : b.paidVia === "owner" ? ", paid by the owner" : ""}` : `${b.pjNumber}: bill ${b.billNumber} from ${b.supplierName}`, sourceType: "purchase_bill", sourceId: b.billId, sourceRef: b.pjNumber, date: b.day, lines: tidy([...stock, credit]) }, problems };
 }
 
 export type PaymentSource = { paymentId: number; voucherNo: string; day: string; supplierId: number; paidVia: string; paidFromAccount: string | null; amount: number; tdsAmount?: number; tdsType?: string | null };

@@ -15,7 +15,7 @@ import { nepalDay } from "../lib/ledgerData";
 import { safeFiscalLabel } from "../lib/accountConversionRun";
 import { audit } from "../lib/audit";
 import { can, deptOf, DEPTS, type Dept } from "../lib/access";
-import { validateCashVoucher, createCashVoucher, cvSettings, cvReasonText } from "../lib/cashVoucher";
+import { validateCashVoucher, createCashVoucher, cvSettings, cvReasonText, cvPaidWords } from "../lib/cashVoucher";
 import { cvSentence } from "./cashVouchers";
 import { drawerCashError } from "./cash";
 import { randomUUID } from "node:crypto";
@@ -132,7 +132,7 @@ router.post("/purchase-bills/requests/:id/approve", authenticate, async (req: Au
     const cv = isCv(cur.body);
     const v: any = cv ? await validateCv(cur.body) : validate(cur.body);
     if ("error" in v) throw new ReqError(`${v.error} Reject it and ask for it to be entered again.`);
-    if (cv) { const short = await drawerCashError(v.billDate, v.total); if (short) throw new ReqError(short); }
+    if (cv && (v as any).paidFrom === "petty_cash") { const short = await drawerCashError(v.billDate, v.total); if (short) throw new ReqError(short); } // Build 17: only petty cash
     const out = await db.transaction(async (tx) => {
       const [r] = await tx.select().from(purchaseBillRequestsTable).where(eq(purchaseBillRequestsTable.id, id)).for("update");
       if (r.status !== "pending") throw new ReqError(`This bill is already ${r.status}.`, 409);
@@ -145,7 +145,7 @@ router.post("/purchase-bills/requests/:id/approve", authenticate, async (req: Au
     await log(req, cv ? "purchase without a bill approved" : "purchase bill approved", id, { billId: out.billId, pjNumber: out.pjNumber, enteredBy: cur.submittedBy });
     const itemName = new Map((await db.select({ id: inventoryItemsTable.id, name: inventoryItemsTable.name }).from(inventoryItemsTable).where(inArray(inventoryItemsTable.id, v.lines.map((l: any) => l.inventoryItemId)))).map(i => [i.id, i.name]));
     logActivity(req, { page: `stock_${deptOf(cur.department)}`, action: "purchase_approve", refType: "purchase_bill", refId: out.billId,
-      what: cv ? `Approved a purchase without a bill sent by ${cur.submittedBy}. ${cvSentence(out.pjNumber, v.lines.map((l: any) => itemName.get(l.inventoryItemId) ?? "an ingredient"), v.total, v.from ?? "a supplier", cvReasonText({ cvReason: v.reason, cvReasonNote: v.reasonNote }))}`
+      what: cv ? `Approved a purchase without a bill sent by ${cur.submittedBy}. ${cvSentence(out.pjNumber, v.lines.map((l: any) => itemName.get(l.inventoryItemId) ?? "an ingredient"), v.total, v.from ?? "a supplier", cvReasonText({ cvReason: v.reason, cvReasonNote: v.reasonNote }), cvPaidWords((v as any).paidFrom ?? "petty_cash", (v as any).bankAccount))}`
         : `Approved purchase bill no. ${cur.billNumber} (${rs(cur.total)}) sent by ${cur.submittedBy}; entered as ${out.pjNumber}` });
     const [bill] = await db.select({ id: purchaseBillsTable.id, pjNumber: purchaseBillsTable.pjNumber, total: purchaseBillsTable.total }).from(purchaseBillsTable).where(eq(purchaseBillsTable.id, out.billId));
     return { status: "approved", bill: { ...bill, total: Number(bill.total) } };

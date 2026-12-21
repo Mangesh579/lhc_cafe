@@ -1,7 +1,7 @@
 // Build 14 addendum 1: the owner's server checks for the IRD pack, taken from the docs and run on a test database, so the
 // numbers the owner is told to expect can never drift from the code again.
 // - docs/ird/owner-fill-in.md section 8: its SQL, run after every migration, gives the pack's numbers (pack-claims.json:
-//   history 22, truncate 25) and leaves out exactly the tables of docs/ird/non-tax-tables.json, each named in its text;
+//   history 23, truncate 26) and leaves out exactly the tables of docs/ird/non-tax-tables.json, each named in its text;
 // - every other check that counts the history or TRUNCATE triggers (docs/ird/*.md, migration headers) leaves out the same
 //   tables, and gives the number written beside it at the point it is run (after 058, or after every migration).
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
@@ -56,10 +56,10 @@ describe("owner-fill-in.md section 8", () => {
     expect(excluded(sql)).toEqual(NON_TAX);
     for (const t of NON_TAX) expect(section, t).toContain(t);
     expect([Number(expected[1]), Number(expected[2])]).toEqual([PACK.history, PACK.truncate]);
-    expect([PACK.history, PACK.truncate]).toEqual([22, 25]);
+    expect([PACK.history, PACK.truncate]).toEqual([23, 26]);
   });
 
-  it("run after every migration (066 included) gives the pack's numbers: history 22, truncate_guards 25", async () => {
+  it("run after every migration (066 included) gives the pack's numbers: history 23, truncate_guards 26", async () => {
     const [r] = await rows(all, sql);
     expect({ history: Number(r.history), truncate_guards: Number(r.truncate_guards) }).toEqual({ history: PACK.history, truncate_guards: PACK.truncate });
     // and every non-tax table is really guarded, so leaving it out is what changes the count

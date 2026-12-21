@@ -1,6 +1,6 @@
 # SulimhaDesk database: table list
 
-Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 068), PostgreSQL 18.4. 152 tables.
+Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 069), PostgreSQL 18.4. 153 tables.
 Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. 'history kept': every UPDATE and DELETE writes the old and new row to row_history, with the user and the time; nothing is refused. 'TRUNCATE refused': a trigger refuses TRUNCATE, for every user. A superuser or the table's owner can still switch triggers off; the API is meant to connect as its own role, which owns nothing (docs/ird/db-role.md).
 
 | Table | Purpose | Database protection |
@@ -146,6 +146,7 @@ Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the 
 | [stay_events](#stay_events) | History of each stay (insert-only) | yes |
 | [stock_count_settings](#stock_count_settings) | Stock count cycle and gap days per department (064) |  |
 | [stock_counts](#stock_counts) | Stock counts with the difference and its approval |  |
+| [sulimha_paper_invoices](#sulimha_paper_invoices) | Sulimha tax invoices and credit notes written on paper before the go-live date (only a void may change; 069) | void flag only; TRUNCATE refused; history kept |
 | [supplier_payment_allocations](#supplier_payment_allocations) | How each payment is set against bills |  |
 | [supplier_payments](#supplier_payments) | Payments to suppliers (CV or PV) |  |
 | [suppliers](#suppliers) | Suppliers with PAN and credit days |  |
@@ -1904,6 +1905,7 @@ Primary key: (id)
 | commission_due_day | integer | no | 15 |
 | commission_month_basis | text | no | 'ad'::text |
 | arrivals_due_until | text | no | '12:00'::text |
+| sulimha_go_live_date | date | yes |  |
 | updated_by | text | yes |  |
 | updated_at | timestamp without time zone | yes |  |
 
@@ -3122,6 +3124,35 @@ Primary key: (id)
 | reviewed_by | text | yes |  |
 | reviewed_at | timestamp without time zone | yes |  |
 | review_reason | text | yes |  |
+
+## sulimha_paper_invoices
+
+Sulimha tax invoices and credit notes written on paper before the go-live date (only a void may change; 069)  **Only the void flag may change** (trigger function hotel_settlement_void_only). Truncate refused; history kept.
+
+Primary key: (id)
+Unique: btree (kind, paper_no_key) WHERE (status = 'active'::text)
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| id | integer | no | nextval('sulimha_paper_invoices_id_seq'::regclass) |
+| kind | text | no | 'invoice'::text |
+| paper_no | text | no |  |
+| paper_no_key | text | no |  |
+| invoice_date | date | no |  |
+| against_no | text | yes |  |
+| buyer_name | text | no |  |
+| buyer_pan | text | yes |  |
+| taxable | numeric | no | '0'::numeric |
+| non_taxable | numeric | no | '0'::numeric |
+| vat | numeric | no | '0'::numeric |
+| total | numeric | no |  |
+| note | text | yes |  |
+| status | text | no | 'active'::text |
+| void_reason | text | yes |  |
+| voided_by | text | yes |  |
+| voided_at | timestamp without time zone | yes |  |
+| created_by | text | no |  |
+| created_at | timestamp without time zone | no | now() |
 
 ## supplier_payment_allocations
 

@@ -22,6 +22,7 @@ export type ReportDoc = {
   orientation: "portrait" | "landscape"; zero: "dash" | "zero";
   // the table rows the PDF would draw (headings, lines, subtotals and totals): checked against PDF_LIMIT before it is built
   pdfRows: number; sections: Section[]; signature?: boolean;
+  certify?: string; // Build 17: the taxpayer's certification under the printed book (Sulimha's books for IRD)
   business?: string[]; // the header's two business lines; LHC's when not given (Sulimha's registers give Sulimha's)
   pdfSections?: Section[]; // the PDF's tables when they differ from Excel's (a table too wide for one page is split in two)
 };
@@ -542,6 +543,7 @@ async function sulimhaAuditTrailDoc(q: Record<string, any>): Promise<ReportDoc> 
 }
 
 // ── Step 10 H2a: Sulimha Durbar's registers, under Sulimha's own name and PAN ──
+const SULIMHA_CERTIFY = "I certify that this book is complete and correct for the period shown.";
 async function sulimhaHeader() {
   const { sulimha } = await import("../hotelFolio");
   const s = await sulimha(db);
@@ -585,8 +587,9 @@ async function hotelSalesRegisterDoc(q: Record<string, any>): Promise<ReportDoc>
   const range = irdRange(q);
   const r = await hotelSalesRegister(range.from, range.to);
   const rows = regRows(r, "customer");
-  return { ...irdBase("Sales Book", "SulimhaSalesRegister", r, rows.length), business: await sulimhaHeader(),
-    extraLines: [`Month: ${bsMonths(r)}`, "Every Sulimha invoice (SD-), tax invoice (SD-TI-) and credit note (SD-CN-) in date order. A credit note is a negative line on its own date.", "Invoices before Sulimha's VAT date carry no VAT: their amount is non-taxable.", "No export sales. Discount: the invoice's discount lines, already taken off its taxable amount."],
+  return { ...irdBase("Sales Book", "SulimhaSalesRegister", r, rows.length), business: await sulimhaHeader(), certify: SULIMHA_CERTIFY,
+    extraLines: [`Month: ${bsMonths(r)}`, "Every Sulimha invoice (SD-), tax invoice (SD-TI-) and credit note (SD-CN-) in date order. A credit note is a negative line on its own date.", "Invoices before Sulimha's VAT date carry no VAT: their amount is non-taxable.", "No export sales. Discount: the invoice's discount lines, already taken off its taxable amount.",
+      ...(r.lines.some((l: any) => l.source === "paper") ? ["Paper tax invoices and credit notes: written by hand before the app's invoices count, entered here as printed (not in the SD- series)."] : [])],
     sections: [{ title: "Sales", rows, columns: salesCols() }] };
 }
 async function hotelPaymentsDoc(q: Record<string, any>): Promise<ReportDoc> {

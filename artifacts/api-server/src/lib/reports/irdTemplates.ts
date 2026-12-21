@@ -1,0 +1,21 @@
+// Build 17: IRD's upload templates as saved in docs/ird/source (public copies, DRAFT until the owner compares them with the
+// Taxpayer Portal download). Kept apart from irdUpload.ts so irdUpload.test.ts can check them without a database.
+export const UPLOAD_DRAFT = true; // set false once the owner's portal download matches docs/ird/source (irdUpload.test.ts)
+export const UPLOAD_DRAFT_NOTE = "DRAFT: IRD's template not yet checked against the Taxpayer Portal copy. Do not upload this file.";
+export const MIXED_ITEMS = "विविध सामान"; // an invoice of more than one item (owner's rule)
+
+export const TAXPAYER = (pan: string, name: string, year: string, period: string) =>
+  `करदाता दर्ता नं (PAN) : ${pan}        करदाताको नाम: ${name}         साल    ${year}      कर अवधि: ${period}`;
+// "Nepali SB" exactly as the template has it: row -> the text of each column A to O, and its merged ranges
+export const SB_SHEET = "Nepali SB";
+export const SB_COLS = 15;
+export const SB_HEAD: Record<number, string[]> = {
+  1: Array(15).fill("बिक्री खाता"),
+  2: Array(15).fill("(नियम २३ को उपनियम (१) को खण्ड  (ज) संग सम्बन्धित ) "),
+  5: [...Array(7).fill("बीजक"), "जम्मा बिक्री / निकासी (रु)", "स्थानीय कर छुटको बिक्री  मूल्य (रु)", "करयोग्य बिक्री", "करयोग्य बिक्री", ...Array(4).fill("निकासी")],
+  6: ["मिति", "बीजक नम्बर", "खरिदकर्ताको नाम", "खरिदकर्ताको स्थायी लेखा नम्बर", "वस्तु वा सेवाको नाम", "वस्तु वा सेवाको परिमाण",
+    "वस्तु वा सेवाको परिमाण मापन गर्ने इकाइ", "जम्मा बिक्री / निकासी (रु)", "स्थानीय कर छुटको बिक्री  मूल्य (रु)", "मूल्य (रु)", "कर (रु)",
+    "निकासी गरेको वस्तु वा सेवाको मूल्य (रु)", "निकासी गरेको देश", "निकासी प्रज्ञापनपत्र नम्बर", "निकासी प्रज्ञापनपत्र मिति"],
+};
+export const SB_MERGES = ["A1:O1", "A2:O2", "A3:O3", "A4:O4", "A5:G5", "H5:H6", "I5:I6", "J5:K5", "L5:O5"];
+export const TAXPAYER_LABELS = ["करदाता दर्ता नं (PAN) :", "करदाताको नाम:", "साल", "कर अवधि:"];

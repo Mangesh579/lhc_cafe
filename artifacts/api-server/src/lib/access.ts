@@ -153,7 +153,7 @@ export const FIXED_RULES = [
 export const LOCKED: { what: string; why: string; pages: string[] }[] = [
   { what: "Users, bundles and roles, and the rule that one admin always remains", why: "Whoever changes access could give themselves everything.", pages: [] },
   { what: "The IRD officer's login and what it opens", why: "The tax office's read-only access is set by the app, not by a bundle.", pages: ["sulimha_registers"] },
-  { what: "Both VAT switches, the VAT number and date, the abbreviated-invoice limit, the ledger start date", why: "Tax settings: a wrong change affects every bill from then on.", pages: ["accounts", "taxes", "hotel_setup"] },
+  { what: "Both VAT switches, the VAT number and date, the abbreviated-invoice limit, the ledger start date, Sulimha's go-live date", why: "Tax settings: a wrong change affects every bill from then on.", pages: ["accounts", "taxes", "hotel_setup"] },
   { what: "Credit notes, voids and reversals, cancelling or moving an invoice, cancelling a paid bill", why: "Tax rule: a paid bill is never changed, only corrected, with a reason. Today credit notes and voids are the admin's and the accountant's (a few voids the admin's alone, and a supervisor may cancel a paid bill of the same day); no bundle changes who does them.", pages: ["pos", "order_log", "receivables", "purchases", "expenses", "settlements", "taxes", "cash_drawer", "hotel_money", "hotel_platform", "hotel_books", "school", "accounts"] },
   { what: "Reprints and the print log", why: "Tax rule: every copy of a bill is numbered and recorded.", pages: ["pos", "order_log", "hotel_money"] },
   { what: "Month close and reopen, reopening a posted day or a drawer day, confirming and reopening opening balances", why: "Closed books stay closed unless the admin reopens them, with a reason.", pages: ["accounts", "cash_drawer", "hotel_books"] },
@@ -248,6 +248,8 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "POST /hotel/books/opening/confirm": "fixed", "POST /hotel/books/opening/reopen": "fixed",
   "GET /hotel/device-settlements": v("hotel_money", "hotel_books"), "POST /hotel/device-settlements": a("hotel_money"), "POST /hotel/device-settlements/:id/void": "fixed", "POST /hotel/device-settlements/:id/print": p("hotel_money"),
   "GET /hotel/cash-counts": v("hotel_money", "hotel_books"), "POST /hotel/cash-counts": a("hotel_money"), "POST /hotel/cash-counts/:id/void": "fixed",
+  // Build 17 part 3: Sulimha's paper invoices before the go-live date (adding is Add on its accounts; voiding is locked, fixed)
+  "GET /hotel/books/paper-invoices": v("hotel_books"), "POST /hotel/books/paper-invoices": a("hotel_books"), "POST /hotel/books/paper-invoices/:id/void": "fixed", "GET /hotel/books/ird-upload/sales": v("hotel_books"),
   "POST /hotel/folio-lines/:id/reverse": "fixed", "POST /hotel/invoices/:id/credit-notes": "fixed", "POST /hotel/payments/:id/void": "fixed", "POST /hotel/reservations/:id/owed-by": "fixed", "GET /hotel/charge-items-plus-vat": "fixed",
   // counter sales (migration 051): seen with the hotel's money; recorded by reception and the admin only (the handler decides)
   "GET /hotel/counter-sales": v("hotel_money"), "GET /hotel/counter-sales/:id": v("hotel_money"), "POST /hotel/counter-sales": act("counter_sale")("hotel_money"), "POST /hotel/charge-items-plus-vat": act("charge_vat_mark")("hotel_setup"),

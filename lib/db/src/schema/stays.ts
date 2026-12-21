@@ -53,6 +53,9 @@ export const hotelSettingsTable = pgTable("hotel_settings", {
   commissionMonthBasis: text("commission_month_basis").notNull().default("ad"),
   // migration 050 (owner, 2026-12-08): a booking stays due for check-in until this time (Nepal) on the day after its arrival
   arrivalsDueUntil: text("arrivals_due_until").notNull().default("12:00"),
+  // Build 17 (migration 069): Sulimha's app invoices count from this day (IRD's permission); before it they are test and
+  // Sulimha's sales are its paper invoices. The admin's; empty until set.
+  sulimhaGoLiveDate: date("sulimha_go_live_date"),
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at"),
 });

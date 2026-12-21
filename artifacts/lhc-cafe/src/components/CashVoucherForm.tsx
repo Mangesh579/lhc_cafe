@@ -18,6 +18,10 @@ import { Plus, X } from "lucide-react";
 const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
 const REASONS: [string, string][] = [["market", "Market seller gives no bill"], ["small_seller", "Small seller, not registered"], ["lost", "Bill lost"], ["other", "Other"]];
+// Build 17: who paid (petty cash is the drawer, as before); Sulimha's and the owner's are owed back to them
+const PAID_FROM: [string, string][] = [["petty_cash", "Petty cash (the cash drawer of that day)"], ["bank", "LHC bank account"], ["sulimha", "Sulimha's account (Sulimha paid for LHC)"], ["owner", "Owner's account (paid from his own pocket)"]];
+const BANKS: Record<string, string> = { nabil: "Nabil Bank", hbl: "HBL" };
+const paidWords = (p: string, bank: string) => p === "petty_cash" ? "from petty cash" : p === "bank" ? `from LHC's ${BANKS[bank] ?? "bank"} account` : p === "sulimha" ? "paid by Sulimha Durbar" : "paid by the owner";
 type Line = { inventoryItemId: string; quantity: string; amount: string };
 const emptyLine = (id = ""): Line => ({ inventoryItemId: id, quantity: "", amount: "" });
 
@@ -33,6 +37,9 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
   const [reason, setReason] = useState("market");
   const [reasonNote, setReasonNote] = useState("");
   const [bigReason, setBigReason] = useState("");
+  const [paidFrom, setPaidFrom] = useState("petty_cash");
+  const [bank, setBank] = useState("");
+  const [reference, setReference] = useState("");
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
   const [limits, setLimits] = useState({ warnAmount: 5000, costLimit: 25000 });
   const [saving, setSaving] = useState(false);
@@ -46,14 +53,16 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
   const setLine = (i: number, patch: Partial<Line>) => setLines(ls => ls.map((l, j) => j === i ? { ...l, ...patch } : l));
   const supplier = suppliers.find(s => String(s.id) === supplierId);
   const where = from.trim() || supplier?.name || "";
-  const ready = !!where && lines.some(l => l.inventoryItemId && parseFloat(l.quantity) > 0 && parseFloat(l.amount) > 0) && (reason !== "other" || reasonNote.trim()) && (!overWarn || bigReason.trim());
+  const ready = !!where && lines.some(l => l.inventoryItemId && parseFloat(l.quantity) > 0 && parseFloat(l.amount) > 0) && (reason !== "other" || reasonNote.trim()) && (!overWarn || bigReason.trim()) && (paidFrom !== "bank" || !!bank);
+  const paid = paidWords(paidFrom, bank);
 
   // Build 13b H3: the server says a voucher like this was saved a moment ago; "Save anyway" sends it again with confirmDuplicate
   const [dup, setDup] = useState<string | null>(null);
   const save = async (confirmDuplicate = false) => {
     const body = { ...(confirmDuplicate ? { confirmDuplicate: true } : {}), kind: "cash_voucher", billDate, boughtBy, supplierId: supplierId ? Number(supplierId) : null, from: from.trim() || null, reason, reasonNote, bigReason: overWarn ? bigReason : undefined,
+      paidFrom, ...(paidFrom === "bank" ? { bankAccount: bank, reference: reference.trim() || undefined } : {}),
       lines: lines.filter(l => l.inventoryItemId).map(l => ({ inventoryItemId: Number(l.inventoryItemId), quantity: parseFloat(l.quantity), amount: parseFloat(l.amount) })) };
-    if (!confirmDuplicate && !confirm(`${requestMode ? "Send for approval" : "Save"}: ${rs(total)} paid from petty cash to ${where}, no bill?\n\nThis is the café's own cash voucher, not a tax invoice: no PAN, no VAT.${requestMode ? "\nNothing changes until it is approved." : "\nStock is added now; a mistake is corrected by voiding it."}`)) return;
+    if (!confirmDuplicate && !confirm(`${requestMode ? "Send for approval" : "Save"}: ${rs(total)} ${paid}, to ${where}, no bill?\n\nThis is the café's own cash voucher, not a tax invoice: no PAN, no VAT.${requestMode ? "\nNothing changes until it is approved." : "\nStock is added now; a mistake is corrected by voiding it."}`)) return;
     setSaving(true); setDup(null);
     try {
       if (requestMode) {
@@ -61,11 +70,11 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
         toast({ title: "Sent for approval", description: "Stock is added and the voucher number given when it is approved." });
       } else {
         const r = await apiJson("/cash-vouchers", "POST", body);
-        toast({ title: `Cash voucher (no bill) ${r.voucherNo} saved`, description: [`${rs(r.total)} from petty cash · stock added.`, ...(r.warnings ?? [])].join(" ") });
+        toast({ title: `Cash voucher (no bill) ${r.voucherNo} saved`, description: [`${rs(r.total)} ${paid} · stock added.`, ...(r.warnings ?? [])].join(" ") });
         if (confirm(`Print cash voucher (no bill) ${r.voucherNo} to sign?`)) printCashVoucherNoBill({ voucherNo: r.voucherNo, date: billDate, from: where, boughtBy, reason: REASONS.find(x => x[0] === reason)?.[1] + (reasonNote ? `: ${reasonNote}` : ""),
-          items: body.lines.map(l => ({ name: itemById.get(String(l.inventoryItemId))?.name ?? "", quantity: l.quantity, unit: itemById.get(String(l.inventoryItemId))?.unit ?? "", amount: l.amount })), amount: r.total });
+          items: body.lines.map(l => ({ name: itemById.get(String(l.inventoryItemId))?.name ?? "", quantity: l.quantity, unit: itemById.get(String(l.inventoryItemId))?.unit ?? "", amount: l.amount })), amount: r.total, paidWords: paid });
       }
-      setLines([emptyLine()]); setFrom(""); setSupplierId(""); setReasonNote(""); setBigReason(""); onSent?.();
+      setLines([emptyLine()]); setFrom(""); setSupplierId(""); setReasonNote(""); setBigReason(""); setReference(""); onSent?.();
     } catch (e: any) {
       if (e?.duplicate) setDup(e.message);
       else toast({ title: "Not saved", description: e?.error, variant: "destructive" });
@@ -75,13 +84,20 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
 
   return (
     <div className="space-y-4">
-      <p className="text-sm rounded-md border bg-muted/30 px-3 py-2">A cash voucher is the café&apos;s own record of money really paid from petty cash when the seller gives no bill. It is <strong>not a tax invoice</strong>: no PAN, no VAT is claimed on it, and the accountant decides how it is treated for tax.</p>
+      <p className="text-sm rounded-md border bg-muted/30 px-3 py-2">A cash voucher is the café&apos;s own record of money really paid when the seller gives no bill. It is <strong>not a tax invoice</strong>: no PAN, no VAT is claimed on it, and the accountant decides how it is treated for tax.</p>
       <Card><CardContent className="p-4 grid grid-cols-1 md:grid-cols-3 gap-3">
         <div className="space-y-1"><Label htmlFor="cv-date">Day bought *</Label><Input id="cv-date" type="date" value={billDate} max={nepalToday()} onChange={e => setBillDate(e.target.value)} /></div>
         <div className="space-y-1"><Label htmlFor="cv-by">Who bought it</Label>
           <Input id="cv-by" value={boughtBy} onChange={e => setBoughtBy(e.target.value)} disabled={!acc.can("purchases", "change")} />
           {!acc.can("purchases", "change") && <p className="text-xs text-muted-foreground">You (the person entering it).</p>}</div>
-        <div className="space-y-1"><Label>Paid from</Label><p className="h-9 flex items-center text-sm">Petty cash (the cash drawer of that day)</p></div>
+        <div className="space-y-1"><Label htmlFor="cv-paid">Paid from *</Label>
+          <select id="cv-paid" className={SELECT} value={paidFrom} onChange={e => setPaidFrom(e.target.value)}>{PAID_FROM.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+          {(paidFrom === "sulimha" || paidFrom === "owner") && <p className="text-xs text-muted-foreground">LHC owes this back to {paidFrom === "sulimha" ? "Sulimha Durbar" : "the owner"}. Repaying it is not in the app yet.</p>}</div>
+        {paidFrom === "bank" && <>
+          <div className="space-y-1"><Label htmlFor="cv-bank">Which LHC bank account *</Label>
+            <select id="cv-bank" className={SELECT} value={bank} onChange={e => setBank(e.target.value)}><option value="">Choose…</option><option value="nabil">Nabil Bank</option><option value="hbl">HBL</option></select></div>
+          <div className="space-y-1"><Label htmlFor="cv-ref">Transfer reference (optional)</Label><Input id="cv-ref" value={reference} onChange={e => setReference(e.target.value)} /></div>
+        </>}
         <div className="space-y-1 md:col-span-2"><Label htmlFor="cv-from">Where or from whom *</Label>
           <Input id="cv-from" value={from} onChange={e => setFrom(e.target.value)} placeholder={supplier ? supplier.name : "e.g. vegetable market"} /></div>
         <div className="space-y-1"><Label>Or an existing supplier</Label>

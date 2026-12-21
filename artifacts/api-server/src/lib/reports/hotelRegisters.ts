@@ -37,6 +37,14 @@ export async function hotelSalesRegister(from: string, to: string) {
     lines.push({ day: n.day, dayBs: bsLabel(n.day), billNo: n.note_no, ref: n.invoice_no, party: n.buyer_name, pan: n.buyer_pan,
       total: -num(n.total), nonTaxable: tax ? 0 : -num(n.total), taxable: tax ? -num(n.net) : 0, vat: tax ? -num(n.vat) : 0, exports: 0, discount: 0, status: n.kind === "cancel" ? "credit note (rest of the invoice)" : "credit note (part)", against: n.invoice_no });
   }
+  // Build 17 part 3: Sulimha's paper tax invoices and credit notes (before the go-live date), source "paper"; a void stays with no amount
+  const { paperLines } = await import("../sulimhaPaper");
+  for (const p of await paperLines(db, from, to)) {
+    const sg = p.kind === "credit_note" ? -1 : 1, live = p.status === "active" ? sg : 0;
+    lines.push({ day: p.day, dayBs: bsLabel(p.day), billNo: p.paperNo, ref: p.againstNo, party: p.buyerName, pan: p.buyerPan,
+      total: r2(live * p.total), nonTaxable: r2(live * p.nonTaxable), taxable: r2(live * p.taxable), vat: r2(live * p.vat), exports: 0, discount: 0, source: "paper",
+      status: `${p.kind === "credit_note" ? "paper credit note" : "paper tax invoice"}${p.status === "void" ? ` (void: ${p.voidReason ?? ""})` : ""}`, against: p.kind === "credit_note" ? p.againstNo : null });
+  }
   const sorted = billOrder(lines, l => ({ day: l.day, no: l.billNo, against: l.against ?? null }));
   const totals = { total: 0, nonTaxable: 0, taxable: 0, vat: 0, exports: 0, discount: 0 };
   for (const l of lines) for (const k of Object.keys(totals) as (keyof typeof totals)[]) totals[k] = r2(totals[k] + l[k]);

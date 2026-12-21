@@ -19,7 +19,7 @@ import { vatActiveOn } from "../lib/taxes";
 import { round2 } from "../lib/payments";
 import { drawerCashError } from "./cash";
 import { PurchaseError } from "../lib/purchasePosting";
-import { validateCashVoucher, createCashVoucher, cvSettings, cvWarnings, cvReasonText, CV_REASONS, DuplicateVoucher, sameSellerDay, sellerKey } from "../lib/cashVoucher";
+import { validateCashVoucher, createCashVoucher, cvSettings, cvWarnings, cvReasonText, CV_REASONS, DuplicateVoucher, sameSellerDay, sellerKey, CV_PAID_FROM, cvPaidFromOf, cvPaidWords } from "../lib/cashVoucher";
 
 const router = Router();
 const userOf = (req: AuthRequest) => req.user?.username ?? "user";
@@ -28,22 +28,22 @@ const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
 
 // "tomatoes, onions and 2 more"
 export const itemsSummary = (names: string[]) => names.length <= 3 ? names.join(", ") : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
-export const cvSentence = (no: string, names: string[], total: number, from: string, reason: string) =>
-  `Recorded cash voucher ${no}: ${plain(itemsSummary(names))} ${rs(total)} from petty cash, bought from ${plain(from)}, no bill (${reason})`;
+export const cvSentence = (no: string, names: string[], total: number, from: string, reason: string, paid: string = "from petty cash") =>
+  `Recorded cash voucher ${no}: ${plain(itemsSummary(names))} ${rs(total)} ${paid}, bought from ${plain(from)}, no bill (${reason})`;
 
 router.post("/cash-vouchers", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!(await lockGuard(res, req.body?.billDate, "This purchase"))) return;
   const now = new Date(), s = await cvSettings(db);
   const v = validateCashVoucher(req.body, { today: nepalDay(now), currentFiscalYear: safeFiscalLabel(now), fiscalYearOf: (d) => safeFiscalLabel(new Date(`${d}T06:00:00Z`)), warnAmount: s.warnAmount });
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
-  { const short = await drawerCashError(v.billDate, v.total); if (short) { res.status(400).json({ error: short }); return; } }
+  if (v.paidFrom === "petty_cash") { const short = await drawerCashError(v.billDate, v.total); if (short) { res.status(400).json({ error: short }); return; } } // Build 17: the drawer only for petty cash
   // who bought it: the person entering it, unless their role may change purchases (the accountant enters for someone else)
   const boughtBy = v.boughtBy && mayReq(req, "purchases", "change") ? v.boughtBy : userOf(req);
   try {
     // Build 13b H3: a voucher like one this person saved a moment ago is refused once; "Save anyway" sends confirmDuplicate
     const r = await createCashVoucher(db, v, { user: userOf(req), boughtBy, duplicate: req.body?.confirmDuplicate === true ? "note" : "refuse" });
     const items = await db.select({ name: purchaseBillItemsTable.itemName }).from(purchaseBillItemsTable).where(eq(purchaseBillItemsTable.billId, r.billId));
-    logActivity(req, { what: cvSentence(r.voucherNo, items.map(i => i.name), v.total, r.sellerName, cvReasonText({ cvReason: v.reason, cvReasonNote: v.reasonNote })) + (boughtBy !== userOf(req) ? `; bought by ${boughtBy}` : "")
+    logActivity(req, { what: cvSentence(r.voucherNo, items.map(i => i.name), v.total, r.sellerName, cvReasonText({ cvReason: v.reason, cvReasonNote: v.reasonNote }), cvPaidWords(v.paidFrom, v.bankAccount)) + (boughtBy !== userOf(req) ? `; bought by ${boughtBy}` : "")
       + (r.duplicateOf ? `; saved after the warning that ${r.duplicateOf} is like it` : ""), refType: "purchase_bill", refId: r.billId });
     // Build 13b H2: the same seller's vouchers of that day, added up
     const day = await sameSellerDay(db, v.billDate, sellerKey({ supplierId: v.supplierId, from: v.from }));
@@ -71,6 +71,7 @@ async function load(fromDay: string, toDay: string, costLimit: number) {
     id: b.id, voucherNo: b.pjNumber, day: b.billDate, bsDay: bsDay(b.billDate), boughtBy: b.cvBoughtBy ?? b.createdBy, enteredBy: b.createdBy, from: b.cvFrom ?? b.supplierName,
     supplierId: b.supplierId, reason: b.cvReason, reasonLabel: CV_REASONS[b.cvReason ?? ""] ?? "", reasonNote: b.cvReasonNote, bigReason: b.cvBigReason, amount: round2(num(b.total)),
     status: b.status, voidReason: b.voidReason, reviewedBy: b.cvReviewedBy, reviewedAt: b.cvReviewedAt,
+    paidFrom: cvPaidFromOf(b.paidVia), paidFromLabel: CV_PAID_FROM[cvPaidFromOf(b.paidVia)], paidWords: cvPaidWords(cvPaidFromOf(b.paidVia), b.paidFromAccount), bankAccount: b.paidFromAccount,
     items: items.filter(i => i.billId === b.id).map(i => ({ name: i.itemName, quantity: num(i.quantity), unit: i.unit, amount: num(i.amount) })),
   }));
   const active = vouchers.filter(v => v.status === "active");
@@ -81,7 +82,9 @@ async function load(fromDay: string, toDay: string, costLimit: number) {
   for (const v of vouchers as any[]) { const d = v.status === "active" ? days.get(keyOf(v)) : undefined; v.sameSellerDay = d && d.count > 1 && d.total > costLimit + 0.004 ? d.total : null; }
   const people = new Map<string, { person: string; count: number; total: number }>();
   for (const v of active) { const p = people.get(v.boughtBy) ?? { person: v.boughtBy, count: 0, total: 0 }; p.count++; p.total = round2(p.total + v.amount); people.set(v.boughtBy, p); }
+  const owed = (who: string) => round2(active.filter(v => v.paidFrom === who).reduce((s, v) => s + v.amount, 0));
   return { vouchers, totals: { count: active.length, total: round2(active.reduce((s, v) => s + v.amount, 0)), reviewed: active.filter(v => v.reviewedAt).length,
+    owedSulimha: owed("sulimha"), owedOwner: owed("owner"), // Build 17: this month's vouchers they paid (repaying them is a later build)
     byPerson: [...people.values()].sort((a, b) => b.total - a.total || a.person.localeCompare(b.person)) } };
 }
 
@@ -98,17 +101,20 @@ router.get("/cash-vouchers/export", authenticate, async (req: AuthRequest, res: 
   const d = await load(m.fromDay, m.toDay, (await cvSettings(db)).costLimit);
   const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet("Purchases without a bill");
   ws.addRow([`Purchases without a bill (cash vouchers), ${m.label}`]).font = { bold: true };
-  ws.addRow(["A cash voucher is the café's own record of money paid from petty cash; it is not a tax invoice. No VAT is claimed on it; the accountant decides the tax treatment."]);
+  ws.addRow(["A cash voucher is the café's own record of money paid for a purchase without a bill (from petty cash, an LHC bank account, or by Sulimha or the owner); it is not a tax invoice. No VAT is claimed on it; the accountant decides the tax treatment."]);
   ws.addRow([]);
-  ws.addRow(["Voucher", "Date", "Bought by", "From", "Why no bill", "Items", "Amount", "Status", "Reviewed by", "Reviewed on", "Same seller, same day"]).font = { bold: true };
+  ws.addRow(["Voucher", "Date", "Bought by", "From", "Why no bill", "Items", "Amount", "Status", "Reviewed by", "Reviewed on", "Same seller, same day", "Paid from"]).font = { bold: true };
   for (const v of d.vouchers) ws.addRow([v.voucherNo, v.bsDay, v.boughtBy, v.from, [v.reasonLabel, v.reasonNote].filter(Boolean).join(": "), v.items.map(i => `${i.name} ${i.quantity} ${i.unit}`).join(", "),
     v.amount, v.status === "void" ? `void: ${v.voidReason ?? ""}` : "", v.reviewedBy ?? "", v.reviewedAt ? bsDay(nepalDay(new Date(v.reviewedAt))) : "",
-    (v as any).sameSellerDay ? `Same seller, same day: ${rs((v as any).sameSellerDay)}` : ""]);
+    (v as any).sameSellerDay ? `Same seller, same day: ${rs((v as any).sameSellerDay)}` : "", v.paidWords]);
   ws.addRow([]);
   ws.addRow(["Total", "", "", "", "", `${d.totals.count} vouchers`, d.totals.total]).font = { bold: true };
   for (const p of d.totals.byPerson) ws.addRow([`  ${p.person}`, "", "", "", "", `${p.count} vouchers`, p.total]);
+  ws.addRow(["Owed to Sulimha", "", "", "", "", "paid by Sulimha this month", d.totals.owedSulimha]);
+  ws.addRow(["Owed to the owner", "", "", "", "", "paid by the owner this month", d.totals.owedOwner]);
+  ws.addRow(["Repaying Sulimha or the owner is not in the app yet."]);
   ws.getColumn(7).numFmt = "#,##0.00";
-  ws.columns.forEach((c, i) => { c.width = [20, 14, 14, 22, 30, 40, 12, 14, 14, 14, 30][i] ?? 12; });
+  ws.columns.forEach((c, i) => { c.width = [20, 14, 14, 22, 30, 40, 12, 14, 14, 14, 30, 30][i] ?? 12; });
   const buf = Buffer.from(await wb.xlsx.writeBuffer());
   logActivity(req, { action: "export", what: `Downloaded the purchases without a bill of ${m.label} (${d.totals.count} vouchers, ${rs(d.totals.total)})` });
   res.setHeader("Content-Disposition", `attachment; filename="PurchasesWithoutBill_${m.year}-${String(m.month).padStart(2, "0")}.xlsx"`);

@@ -56,6 +56,8 @@ export function bsLabel(day: string): string { return bs().label(day); }
 
 // A BS date (month 1 = Baisakh) as the AD day, YYYY-MM-DD
 export function adOfBs(year: number, month: number, day: number): string { return bs().adOf(year, month, day); }
+// IRD's upload files (circular ref 12, 2078/05/05): a Nepal day as BS yyyy.mm.dd, e.g. 2026-12-16 -> "2083.09.01"
+export function bsDotted(day: string): string { const p = bs().parts(day); return `${p.year}.${String(p.month).padStart(2, "0")}.${String(p.date).padStart(2, "0")}`; }
 
 // The BS year and month (1 = Baisakh) of a Nepal day, and a BS month's first and last AD day
 export function bsYearMonthOf(day: string): { year: number; month: number } { const p = bs().parts(day); return { year: p.year, month: p.month }; }

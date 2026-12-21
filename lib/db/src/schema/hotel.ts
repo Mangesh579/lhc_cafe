@@ -558,3 +558,31 @@ export const hotelCashCountsTable = pgTable("hotel_cash_counts", {
   countedBy: text("counted_by").notNull(),
   countedAt: timestamp("counted_at").notNull().defaultNow(),
 }, (t) => ({ one: uniqueIndex("hotel_cash_counts_one_idx").on(t.day).where(sql`status = 'active'`) }));
+
+// Build 17 part 3 (migration 069): Sulimha's tax invoices and credit notes written on paper before the go-live date, one line
+// each, in its sales register and VAT return with source "paper"; never in the SD-TI series, the IRD export or the series checks.
+// Only a void may change a line (trigger); row history; no TRUNCATE.
+export const sulimhaPaperInvoicesTable = pgTable("sulimha_paper_invoices", {
+  id: serial("id").primaryKey(),
+  kind: text("kind").notNull().default("invoice"), // invoice | credit_note
+  paperNo: text("paper_no").notNull(),
+  paperNoKey: text("paper_no_key").notNull(),
+  invoiceDate: date("invoice_date").notNull(),
+  againstNo: text("against_no"),
+  buyerName: text("buyer_name").notNull(),
+  buyerPan: text("buyer_pan"),
+  taxable: numeric("taxable", { precision: 12, scale: 2 }).notNull().default("0"),
+  nonTaxable: numeric("non_taxable", { precision: 12, scale: 2 }).notNull().default("0"),
+  vat: numeric("vat", { precision: 12, scale: 2 }).notNull().default("0"),
+  total: numeric("total", { precision: 12, scale: 2 }).notNull(),
+  note: text("note"),
+  status: text("status").notNull().default("active"),
+  voidReason: text("void_reason"),
+  voidedBy: text("voided_by"),
+  voidedAt: timestamp("voided_at"),
+  createdBy: text("created_by").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({
+  oneNo: uniqueIndex("sulimha_paper_invoices_no_idx").on(t.kind, t.paperNoKey).where(sql`status = 'active'`),
+  byDate: index("sulimha_paper_invoices_date_idx").on(t.invoiceDate),
+}));
