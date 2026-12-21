@@ -56,7 +56,7 @@ export async function buildDeps() {
       const s = readFileSync(f, "utf8");
       for (const mm of s.matchAll(/[`"'](?:\$\{API_BASE\})?(?:\/api)?(\/[a-z][a-z0-9-]*(?:\/[^`"'?\s]*)?)/g)) {
         const raw = mm[1].replace(/\$\{[^}]+\}/g, "1").replace(/\/+$/, "");
-        const hits = routes.filter(r => r.re.test(raw));
+        const hits = routes.filter(r => r.re.test(raw)).sort((a, b) => a.key.split(":").length - b.key.split(":").length); // a literal path beats /:id, as Express mounts it first
         if (!hits.length) continue;
         const near = s.slice(mm.index!, mm.index! + 300);
         const meth = /method:\s*["'](POST|PATCH|PUT|DELETE)/.exec(near)?.[1] ?? /^[^)]*,\s*["'](POST|PATCH|PUT|DELETE)["']/.exec(near)?.[1] ?? "GET";

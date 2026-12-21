@@ -94,6 +94,7 @@ export async function createDebitNote(dbx: Db, body: any, ctx: DnCtx, opts: { us
     const [bill] = await tx.select().from(purchaseBillsTable).where(eq(purchaseBillsTable.id, billId));
     if (!bill) throw new PurchaseError(404, "Purchase bill not found.");
     if (bill.kind === "opening") throw new PurchaseError(400, "An opening bill has no item lines, so nothing can be returned against it. Record returns against the purchase bill they came on.");
+    if (bill.kind === "cash_voucher") throw new PurchaseError(400, "A cash voucher (no bill) has no supplier bill to return against. Void the voucher and enter it again.");
     if (bill.status !== "active") throw new PurchaseError(400, "This bill is void.");
     await tx.execute(sql`SELECT id FROM suppliers WHERE id = ${bill.supplierId} FOR UPDATE`);
     const h = validateNoteHeader(body, { ...ctx, billDate: bill.billDate });

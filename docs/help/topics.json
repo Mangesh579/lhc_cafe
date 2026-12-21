@@ -9,6 +9,7 @@
     { "slug": "tax-invoice", "title": "Issuing a tax invoice and the two copies" },
     { "slug": "counter-sales", "title": "Counter sales" },
     { "slug": "credit-notes", "title": "Credit notes and cancelling a bill" },
+    { "slug": "buying-without-a-bill", "title": "Buying without a bill" },
     { "slug": "reprint", "title": "Reprinting a Copy of Original" },
     { "slug": "day-month-close", "title": "Day close and month close" },
     { "slug": "registers", "title": "The Sales Book, the Master bill and Corrected and cancelled" },

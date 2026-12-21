@@ -42,10 +42,10 @@ export const ingredientSuppliersTable = pgTable("ingredient_suppliers", {
 // terms: cash (paid at purchase, via drawer | cheque | online) or credit (payable until paid, due = bill date + credit days).
 export const purchaseBillsTable = pgTable("purchase_bills", {
   id: serial("id").primaryKey(),
-  pjNumber: text("pj_number").notNull(), // PJ-… for purchase bills, OB-… for opening bills
+  pjNumber: text("pj_number").notNull(), // PJ-… for purchase bills, OB-… for opening bills, the CV number for a cash voucher
   // purchase: a GRN with stock lines | opening: an unpaid bill from before the opening-balance date (no lines, no stock, no expense)
-  kind: text("kind").notNull().default("purchase"),
-  supplierId: integer("supplier_id").notNull(),
+  kind: text("kind").notNull().default("purchase"), // purchase | opening | cash_voucher (Build 13: no bill, paid from petty cash)
+  supplierId: integer("supplier_id"), // empty only on a cash voucher bought from someone who is not a supplier (migration 064)
   supplierName: text("supplier_name").notNull(),
   supplierPan: text("supplier_pan").notNull(),
   billNumber: text("bill_number").notNull(),
@@ -70,6 +70,15 @@ export const purchaseBillsTable = pgTable("purchase_bills", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   billType: text("bill_type").notNull().default("pan"), // 5a: pan | vat (a VAT bill's VAT goes to 1450 from the switch-on date, 5d)
   inputVatClaimed: boolean("input_vat_claimed").notNull().default(false), // 5d (migration 023): frozen when the bill is made
+  // Build 13 (migration 064): a cash voucher (no bill). Where or from whom, who bought it, why there is no bill, the reason
+  // required above the warning amount, and the accountant's monthly review
+  cvFrom: text("cv_from"),
+  cvBoughtBy: text("cv_bought_by"),
+  cvReason: text("cv_reason"),
+  cvReasonNote: text("cv_reason_note"),
+  cvBigReason: text("cv_big_reason"),
+  cvReviewedBy: text("cv_reviewed_by"),
+  cvReviewedAt: timestamp("cv_reviewed_at", { withTimezone: true }),
 }, (t) => ({
   onePj: uniqueIndex("purchase_bills_pj_idx").on(t.pjNumber),
   noDuplicate: uniqueIndex("purchase_bills_no_duplicate_idx").on(t.supplierPan, t.billNumberKey).where(sql`status = 'active'`),
@@ -128,6 +137,9 @@ export const ingredientPriceHistoryTable = pgTable("ingredient_price_history", {
 export const payablesSettingsTable = pgTable("payables_settings", {
   id: integer("id").primaryKey(),
   openingDate: date("opening_date"),
+  // Build 13 (migration 064): a cash voucher above cv_warn_amount warns and needs a reason; above cv_cost_limit a second warning
+  cvWarnAmount: numeric("cv_warn_amount", { precision: 12, scale: 2 }).notNull().default("5000"),
+  cvCostLimit: numeric("cv_cost_limit", { precision: 12, scale: 2 }).notNull().default("25000"),
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at", { withTimezone: true }),
 });
@@ -237,7 +249,7 @@ export const debitNoteAllocationsTable = pgTable("debit_note_allocations", {
 export const purchaseBillRequestsTable = pgTable("purchase_bill_requests", {
   id: serial("id").primaryKey(),
   body: jsonb("body").notNull(),
-  supplierId: integer("supplier_id").notNull(),
+  supplierId: integer("supplier_id"), // empty on a cash voucher request with no supplier (migration 064)
   pan: text("pan").notNull(),
   billNumber: text("bill_number").notNull(),
   billNumberKey: text("bill_number_key").notNull(),

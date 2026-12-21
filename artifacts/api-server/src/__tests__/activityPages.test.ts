@@ -296,7 +296,7 @@ describe("Orders, POS, tables and the cash drawer", () => {
       `ap_staff · pos · change · Took payment for bill ${paid.invoiceNumber} at table Garden 1: Cash Rs 340 + QR Payment Rs 200`,
       `ap_admin · order_log · change · Cancelled paid bill ${paid.invoiceNumber} at table Garden 1 (Rs 540, full refund): duplicate entered by mistake`,
       "ap_admin · cash_drawer · add · Recorded money the owner took of Rs 1,000 on the drawer of 28 Poush 2083: lunch money",
-      expect.stringMatching(/^ap_admin · cash_drawer · change · Closed the cash drawer of 28 Poush 2083: counted Rs 3,950, expected Rs 4,000, short by Rs 50 \(coins missing\)$/),
+      expect.stringMatching(/^ap_admin · cash_drawer · drawer_close · Closed the cash drawer of 28 Poush 2083: counted Rs 3,950, expected Rs 4,000, short by Rs 50 \(coins missing\)$/),
     ]);
   });
 });

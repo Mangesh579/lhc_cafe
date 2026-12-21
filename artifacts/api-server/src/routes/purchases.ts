@@ -12,7 +12,7 @@ import {
   db, suppliersTable, ingredientSuppliersTable, purchaseBillsTable, purchaseBillItemsTable, ingredientPriceHistoryTable,
   inventoryItemsTable, ingredientComponentsTable, supplierPaymentsTable, payablesSettingsTable, debitNotesTable,
 } from "@workspace/db";
-import { and, eq, gte, lte, desc, inArray, sql } from "drizzle-orm";
+import { and, eq, gte, lte, desc, inArray, ne, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { drawerCashError } from "./cash";
 import { validateBill, validateSupplier, normalizePan, billNumberKey, overdueDays } from "../lib/purchaseRules";
@@ -175,6 +175,8 @@ router.get("/purchase-bills", authenticate, async (req: AuthRequest, res: Respon
   const supplierId = Number(req.query.supplierId);
   if (Number.isInteger(supplierId) && supplierId > 0) conds.push(eq(purchaseBillsTable.supplierId, supplierId));
   if (req.query.status === "active" || req.query.status === "void") conds.push(eq(purchaseBillsTable.status, req.query.status));
+  // Build 13: purchases without a bill (cash vouchers) have their own list (GET /cash-vouchers), never among the bills
+  conds.push(ne(purchaseBillsTable.kind, "cash_voucher"));
   const bills = await billsWithBalances(conds.length ? and(...conds) : undefined);
   res.json({ bills: bills.slice(0, 500), totals: totalsOf(bills) });
 });

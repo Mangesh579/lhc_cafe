@@ -7,13 +7,15 @@
 import { Router } from "express";
 import type { Response } from "express";
 import ExcelJS from "exceljs";
-import { db, inventoryItemsTable, inventoryLogsTable, stockCountsTable, MOVEMENT_TYPES } from "@workspace/db";
+import { db, inventoryItemsTable, inventoryLogsTable, stockCountsTable, stockCountSettingsTable, MOVEMENT_TYPES } from "@workspace/db";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { authenticate, deptAllowed, scopeOf, type AuthRequest } from "../middlewares/auth";
 import { deptOf, deptSql, inScope, seesCosts, STOCK_AREAS } from "../lib/access";
 import { audit } from "../lib/audit";
 import { logActivity, plain, qty, signed, changes } from "../lib/activity";
 import { nepalDay } from "../lib/ledgerData";
+import { bsLabel } from "../lib/fiscal";
+import { cycleRows, progressOf, validCycle, deptKey, CYCLE_DEFAULT, type CycleSettings } from "../lib/countCycle";
 import { stockLog, summary, countStatus, toleranceOf, holdReason, hideValues, EPS, TYPE_LABEL, type LogFilter } from "../lib/stockLedger";
 
 const router = Router();
@@ -101,7 +103,10 @@ router.post("/inventory/:id/count", authenticate, async (req: AuthRequest, res: 
   await run(res, async () => {
     const counted = Number(req.body?.counted);
     if (req.body?.counted === "" || req.body?.counted == null || !Number.isFinite(counted) || counted < 0 || counted > 100000000) throw new CountError("Type the amount you counted (0 or more).");
-    const note = String(req.body?.note ?? "").trim().slice(0, 300) || null;
+    // Build 13 A1: "Count again" before the gap has passed asks for a short reason (the screen requires it; it goes on the count's note
+    // and into the activity log). The API still takes a count without one, as before.
+    const again = String(req.body?.recountReason ?? "").trim().slice(0, 200) || null;
+    const note = [String(req.body?.note ?? "").trim().slice(0, 300) || null, again ? `counted again early: ${again}` : null].filter(Boolean).join(" · ").slice(0, 300) || null;
     const [dep] = await db.select({ department: inventoryItemsTable.department }).from(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
     if (dep && !(await deptAllowed(req, res, "stock", dep.department))) return null;
     const out = await db.transaction(async (tx) => {
@@ -134,7 +139,7 @@ router.post("/inventory/:id/count", authenticate, async (req: AuthRequest, res: 
     await log(req, out.c.status === "pending" ? "stock count held for the admin" : out.opening ? "stock count applied as the opening" : "stock count applied", out.c.id, { ingredient: out.item.name, counted, system: Number(out.c.systemStock), difference: Number(out.c.difference), outside: out.c.outside, hold: out.c.holdReason });
     const u = out.item.unit, d = Number(out.c.difference);
     logActivity(req, { page: `stock_${deptOf(out.item.department)}`, refType: "stock_count", refId: out.c.id,
-      what: `Counted ${plain(out.item.name)}: ${qty(counted, u)}` + (out.opening ? " (opening stock)" : out.c.status === "pending" ? ` (${signed(d, u)}, waiting for the admin)` : Math.abs(d) > EPS ? ` (${signed(d, u)})` : " (no difference)") });
+      what: `${again ? "Counted again early" : "Counted"} ${plain(out.item.name)}: ${qty(counted, u)}` + (out.opening ? " (opening stock)" : out.c.status === "pending" ? ` (${signed(d, u)}, waiting for the admin)` : Math.abs(d) > EPS ? ` (${signed(d, u)})` : " (no difference)") + (again ? `: ${again}` : "") });
     return hideValues({ id: out.c.id, ingredient: out.item.name, unit: out.item.unit, counted, systemStock: Number(out.c.systemStock), difference: Number(out.c.difference), tolerance: Number(out.c.tolerance),
       outside: out.c.outside, status: out.c.status, holdReason: out.c.holdReason, value: out.c.value == null ? null : Number(out.c.value), unitCost: out.c.unitCost == null ? null : Number(out.c.unitCost),
       replaced: out.replaced.map(r => r.id),
@@ -158,6 +163,43 @@ router.get("/inventory/count-status", authenticate, async (req: AuthRequest, res
   const s = await countStatus(db, new Date(), await scopeOf(req));
   const show = seesCosts(req, STOCK_AREAS);
   res.json({ ...s, red: s.red.map((c: any) => hideValues(c, show)), pending: s.pending.map((c: any) => hideValues(c, show)) });
+});
+
+// Build 13 A1: what is done and what is still to count in the current cycle, per department the role sees
+async function cycleSettings(): Promise<Record<string, CycleSettings>> {
+  const rows = await db.select().from(stockCountSettingsTable).catch(() => [] as any[]); // migration 064 not run yet: the defaults
+  const out: Record<string, CycleSettings> = { kitchen: { ...CYCLE_DEFAULT }, drink: { ...CYCLE_DEFAULT } };
+  for (const r of rows) out[deptKey(r.department)] = { cycleDays: r.cycleDays, gapDays: r.gapDays };
+  return out;
+}
+router.get("/inventory/count-cycle", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const scope = await scopeOf(req), today = nepalDay(new Date());
+  const items = (await db.select({ id: inventoryItemsTable.id, name: inventoryItemsTable.name, unit: inventoryItemsTable.unit, department: inventoryItemsTable.department, category: inventoryItemsTable.category })
+    .from(inventoryItemsTable)).filter(i => inScope(scope, i.department));
+  const counts = (await db.select({ id: stockCountsTable.id, inventoryItemId: stockCountsTable.inventoryItemId, counted: stockCountsTable.counted, countedBy: stockCountsTable.countedBy,
+    countedAt: stockCountsTable.countedAt, status: stockCountsTable.status }).from(stockCountsTable).orderBy(desc(stockCountsTable.countedAt), desc(stockCountsTable.id)))
+    .map(c => ({ ...c, counted: Number(c.counted), day: nepalDay(new Date(c.countedAt)) }));
+  const settings = await cycleSettings();
+  const rows = cycleRows(items, counts, settings, today).map(r => ({ ...r, nextFromLabel: r.nextFrom ? bsLabel(r.nextFrom) : null, lastDayLabel: r.last ? bsLabel(r.last.day) : null }));
+  const depts = [...new Set(items.map(i => deptKey(i.department)))];
+  res.json({ today, settings: Object.fromEntries(Object.entries(settings).filter(([k]) => !scope || inScope(scope, k))), departments: depts,
+    rows, progress: Object.fromEntries(["kitchen", "drink"].map(d => [d, progressOf(rows.filter(r => deptKey(r.department) === d))])) });
+});
+
+// The count cycle of a department (the stock page's Approve for that department, like the count settings)
+router.patch("/inventory/count-cycle", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const department = String(req.body?.department ?? "");
+  if (!["kitchen", "drink"].includes(department)) { res.status(400).json({ error: "Choose the department: Kitchen or Drink." }); return; }
+  if (!(await deptAllowed(req, res, "stock", department, "approve"))) return;
+  const v = validCycle(req.body?.cycleDays, req.body?.gapDays);
+  if ("error" in v) { res.status(400).json({ error: v.error }); return; }
+  const was = (await cycleSettings())[department];
+  const values = { department, ...v, updatedBy: userOf(req), updatedAt: new Date() };
+  await db.insert(stockCountSettingsTable).values(values).onConflictDoUpdate({ target: stockCountSettingsTable.department, set: values });
+  await audit({ username: userOf(req), action: "stock count cycle", ref: `stock_count_settings#${department}`, ip: req.ip ?? null, detail: JSON.stringify({ was, now: v }) });
+  const what = changes([["cycle", `${was.cycleDays} days`, `${v.cycleDays} days`], ["counted again after", `${was.gapDays} days`, `${v.gapDays} days`]]);
+  logActivity(req, { page: `stock_${deptOf(department)}`, action: "approve", refType: "count_cycle", what: what ? `Changed the count cycle of ${department === "kitchen" ? "kitchen" : "drinks"} stock: ${what}` : `Saved the count cycle of ${department === "kitchen" ? "kitchen" : "drinks"} stock with no changes` });
+  res.json(v);
 });
 
 // The admin: approve a held count (its difference is applied to today's stock, so sales since the count are kept), reject it,

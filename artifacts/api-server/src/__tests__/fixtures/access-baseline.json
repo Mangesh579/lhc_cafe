@@ -344,6 +344,24 @@
   "housekeeping",
   "ird"
  ],
+ "GET /cash-vouchers": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "GET /cash-vouchers/export": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "GET /cash/day": [
   "staff",
   "head_chef",
@@ -1003,6 +1021,11 @@
   "ird"
  ],
  "GET /inventory/components": [
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "GET /inventory/count-cycle": [
   "reception",
   "housekeeping",
   "ird"
@@ -1989,6 +2012,16 @@
   "housekeeping",
   "ird"
  ],
+ "PATCH /cash-vouchers/settings": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "PATCH /costing/profiles/:id": [
   "supervisor",
   "staff",
@@ -2229,6 +2262,16 @@
   "ird"
  ],
  "PATCH /inventory/:id/count-settings": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "PATCH /inventory/count-cycle": [
   "accountant",
   "supervisor",
   "staff",
@@ -2542,6 +2585,24 @@
  ],
  "POST /backups/request": [
   "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /cash-vouchers": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /cash-vouchers/:id/review": [
   "supervisor",
   "staff",
   "head_chef",

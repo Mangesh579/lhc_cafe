@@ -49,21 +49,12 @@
   {
    "page": "/dashboard",
    "needs": [
-    "purchases"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /purchase-bills/:id"
-   ]
-  },
-  {
-   "page": "/dashboard",
-   "needs": [
     "stock_kitchen",
     "stock_drinks"
    ],
    "level": "view",
    "routes": [
+    "GET /inventory/count-cycle",
     "GET /inventory/stock-log",
     "GET /inventory/stock-log/export",
     "GET /inventory/summary"
@@ -78,6 +69,7 @@
    "level": "edit",
    "routes": [
     "PATCH /inventory/:id/count-settings",
+    "PATCH /inventory/count-cycle",
     "POST /inventory/:id/count"
    ]
   },
@@ -387,7 +379,7 @@
    ],
    "level": "view",
    "routes": [
-    "GET /stays/:id"
+    "GET /stays/rooms"
    ]
   },
   {

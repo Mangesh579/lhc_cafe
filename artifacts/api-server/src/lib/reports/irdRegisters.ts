@@ -161,8 +161,10 @@ export async function auditTrail(from: string, to: string, opts: { user?: string
     sql`SELECT ${u(sql`n.created_at`)}, n.created_by, 'fee credit note issued', n.note_no, 'Rs ' || n.total || ': ' || n.reason FROM fee_credit_notes n`,
     sql`SELECT ${u(sql`n.voided_at`)}, n.voided_by, 'fee credit note voided', n.note_no, n.void_reason FROM fee_credit_notes n WHERE n.voided_at IS NOT NULL`,
     sql`SELECT ${u(sql`r.created_at`)}, r.created_by, 'refund paid', r.voucher_no, 'Rs ' || r.amount || ': ' || r.reason FROM fee_refunds r`,
-    sql`SELECT b.created_at, b.created_by, 'purchase bill entered', b.pj_number, b.supplier_name || ' bill ' || b.bill_number || ', Rs ' || b.total FROM purchase_bills b`,
-    sql`SELECT b.voided_at, b.voided_by, 'purchase bill voided', b.pj_number, b.void_reason FROM purchase_bills b WHERE b.voided_at IS NOT NULL`,
+    // Build 13: a cash voucher is the café's own record of a purchase without a bill, never shown as a purchase bill
+    sql`SELECT b.created_at, b.created_by, CASE WHEN b.kind = 'cash_voucher' THEN 'cash voucher (no bill) entered' ELSE 'purchase bill entered' END, b.pj_number,
+      CASE WHEN b.kind = 'cash_voucher' THEN 'bought from ' || b.supplier_name || ', no bill, Rs ' || b.total ELSE b.supplier_name || ' bill ' || b.bill_number || ', Rs ' || b.total END FROM purchase_bills b`,
+    sql`SELECT b.voided_at, b.voided_by, CASE WHEN b.kind = 'cash_voucher' THEN 'cash voucher (no bill) voided' ELSE 'purchase bill voided' END, b.pj_number, b.void_reason FROM purchase_bills b WHERE b.voided_at IS NOT NULL`,
     sql`SELECT d.created_at, d.created_by, 'debit note issued', d.note_no, 'Rs ' || d.total || ': ' || d.reason FROM debit_notes d`,
     sql`SELECT d.voided_at, d.voided_by, 'debit note voided', d.note_no, d.void_reason FROM debit_notes d WHERE d.voided_at IS NOT NULL`,
     sql`SELECT p.created_at, p.created_by, 'supplier payment', p.voucher_no, 'Rs ' || p.amount FROM supplier_payments p`,

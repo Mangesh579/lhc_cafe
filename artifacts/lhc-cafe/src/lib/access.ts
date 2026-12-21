@@ -4,7 +4,7 @@ import { useAuth } from "@/contexts/auth";
 
 // Build 11: acts = every action the role has on the page (view, add, change, delete, approve...); edit = the everyday work
 export type Access = Record<string, { view: boolean; edit: boolean; acts?: string[] }>;
-export type Gate = { areas: string[]; level?: "view" | "edit"; orRoles?: string[]; orRequester?: boolean } | { roles: string[] };
+export type Gate = { areas: string[]; level?: "view" | "edit"; orRoles?: string[]; orRequester?: boolean; orAct?: [string, string] } | { roles: string[] };
 
 // Each page and the areas that open it (any one is enough). Pages with fixed rules keep a role list.
 export const PAGE_GATE: Record<string, Gate> = {
@@ -34,7 +34,8 @@ export const PAGE_GATE: Record<string, Gate> = {
   "/suppliers": { areas: ["suppliers", "purchases"] },
   // a role with a department's stock and ingredients (edit) enters a bill for approval (migration 043; Build 10: from the grid,
   // by default the head chef and the head barista; the server keeps them to their department)
-  "/purchases/new": { areas: ["purchases"], level: "edit", orRequester: true },
+  // Build 13: and a role that records purchases without a bill
+  "/purchases/new": { areas: ["purchases"], level: "edit", orRequester: true, orAct: ["purchases", "cash_voucher_add"] },
   "/staff": { areas: ["staff", "shifts"] },
   "/data-export": { roles: ["admin", "accountant", "ird"] }, // Build 3 Part D (fixed in the API too); Build 5 Part D: the IRD officer's read-only login
   "/settings": { roles: ["admin", "accountant", "supervisor", "staff", "head_chef", "head_barista"] },
@@ -51,6 +52,7 @@ export function allows(gate: Gate | undefined, role: string, access: Access | un
   if ("roles" in gate) return gate.roles.includes(role);
   if (gate.orRoles?.includes(role)) return true;
   if (gate.orRequester && requestDepts(role, access).length) return true;
+  if (gate.orAct && has(role, access, gate.orAct[0], gate.orAct[1])) return true;
   // a level not set means View; an area with Edit only (e.g. hotel settings) opens with Edit
   return gate.areas.some(a => !!access?.[a]?.[gate.level ?? "view"] || !!access?.[a]?.edit);
 }

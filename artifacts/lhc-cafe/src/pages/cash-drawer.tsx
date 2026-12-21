@@ -31,7 +31,9 @@ export default function CashDrawer() {
   const { user } = useAuth();
   const { toast } = useToast();
   const role = user?.role as string | undefined;
-  const allowed = useAccess().can("cash_drawer"); // page access: the role's bundles
+  const acc = useAccess();
+  const allowed = acc.can("cash_drawer"); // page access: the role's bundles
+  const closes = acc.can("cash_drawer", "drawer_close"); // Build 13: closing the day is its own action
   const [date, setDate] = useState(format(nepalWall(), "yyyy-MM-dd"));
   const [d, setD] = useState<any | null>(null);
   const [history, setHistory] = useState<any[]>([]);
@@ -226,7 +228,8 @@ export default function CashDrawer() {
           </CardContent></Card>
 
           <div className="flex gap-2">
-            {isOpen && <Button onClick={() => { setCounted(""); setCloseNote(""); setCloseOpen(true); }}>Close day (count the cash)</Button>}
+            {isOpen && closes && <Button onClick={() => { setCounted(""); setCloseNote(""); setCloseOpen(true); }}>Close day (count the cash)</Button>}
+            {isOpen && !closes && <p className="text-sm text-muted-foreground self-center">Closing the day is done by someone with "Close the drawer at the end of the day".</p>}
             {isClosed && role === "admin" && <Button variant="link" size="sm" className="self-center text-muted-foreground underline" onClick={() => { const reason = window.prompt("Why reopen this day?"); if (reason) act(() => apiJson("/cash/reopen", "POST", { date, reason }), "Day reopened"); }}>Reopen day</Button>}
           </div>
         </>

@@ -134,6 +134,7 @@ async function statementLines(code: "1300" | "2100", partyId: number, from: stri
     if (l.sourceType === "credit_note" && noteKind.get(l.sourceId) === "reissue") what = "Re-issue (moved to another customer)";
     if (l.sourceType === "credit_note" && noteKind.get(l.sourceId) === "cancel") what = "Credit note (invoice cancelled)";
     if (l.sourceType === "purchase_bill" && billKind.get(l.sourceId) === "opening") what = "Opening bill";
+    if (l.sourceType === "purchase_bill" && billKind.get(l.sourceId) === "cash_voucher") what = "Cash voucher (no bill)";
     if (l.sourceType === "receipt" && rcTds.get(l.sourceId)) what = `Receipt (TDS withheld Rs ${rcTds.get(l.sourceId)!.toLocaleString("en-IN", { minimumFractionDigits: 2 })})`; // 5c
     if (l.sourceType === "supplier_payment" && code === "2100") what = "Payment";
     if (l.kind === "reversal") what = `Correction: ${what} reversed`;
