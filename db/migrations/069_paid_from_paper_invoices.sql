@@ -1,7 +1,7 @@
 -- 069_paid_from_paper_invoices.sql (Build 17, owner's brief 2026-12-21: parts 8 and 3)
 -- Part 8, LHC: a purchase without a bill (cash voucher) says who paid. purchase_bills.paid_via keeps it: 'drawer' (petty cash,
 --   as every voucher so far, so nothing is updated), 'online' with paid_from_account (an LHC bank, as a bill paid online),
---   'sulimha' (Sulimha Durbar paid for LHC) or 'owner' (the owner paid from his own pocket). The last two are allowed on a cash
+--   'sulimha' (Sulimha Durbar paid for LHC) or 'owner' (the owner paid personally). The last two are allowed on a cash
 --   voucher only (064's kind check and 005's paid check are widened for that). They post Cr 2390 Due to Sulimha Durbar or Cr 2380 Due to owner: no account of that meaning existed (1280 is
 --   what Sulimha owes LHC for card collections; 3000 is capital), so both are added, their names marked "to confirm with the
 --   accountant" (the chart has no confirmed flag). Repaying them is a later build.
