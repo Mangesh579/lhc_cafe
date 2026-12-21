@@ -28,10 +28,12 @@ const STAY_FIELD: Record<string, string> = { adults: "adults", children: "childr
 const showField = (k: string, v: unknown) => (k === "checkOut" ? bsDay(v) : typeof v === "boolean" ? (v ? "yes" : "no") : v == null || v === "" ? "none" : String(v));
 
 const router = Router();
-const MONEY_ROLES = ["admin", "accountant", "supervisor", "head_barista"];                     // see the folio with amounts
+// Build 15 (were two lists of role names): the folio with amounts follows View on Receivables (the guest's
+// extras are LHC credit bills: the admin, accountant, supervisors and head barista, as before; reception sees no amounts);
+// the stay history follows View on Hotel bookings (the admin, accountant, reception, supervisors, as before).
 // Build 11: cost figures follow "See costs" on Hotel rooms (before: the admin and the accountant, still the defaults)
-// 3f: the stay history and the Guests view (read only); the guest's extras bill (reception prints it, with amounts)
-const HISTORY_ROLES = ["admin", "accountant", "reception", "supervisor"];
+const seesAmounts = (req: AuthRequest) => mayReq(req, "receivables", "view");
+const seesHistory = (req: AuthRequest) => mayReq(req, "hotel_desk", "view");
 export const BUSINESS_HEADER = { name: "Legendary House Cafe & Barista Coffee School", address: "Sulimha Durbar, Patan", pan: "194139113" };
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
 const idOf = (raw: string | string[]) => parseInt(Array.isArray(raw) ? raw[0] : raw, 10);
@@ -120,8 +122,8 @@ router.post("/stays/guests/:customerId/promote", authenticate, async (req: AuthR
 router.get("/stays/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const [stay] = await staysWithTotals(eq(roomStaysTable.id, idOf(req.params.id)));
   if (!stay) { res.status(404).json({ error: "Stay not found" }); return; }
-  const history = HISTORY_ROLES.includes(roleOf(req)) ? await stayHistory(stay.id) : null;
-  if (!MONEY_ROLES.includes(roleOf(req)) && !seesCosts(req, ["hotel_rooms"])) { res.json({ ...stay, bills: null, history }); return; }
+  const history = seesHistory(req) ? await stayHistory(stay.id) : null;
+  if (!seesAmounts(req) && !seesCosts(req, ["hotel_rooms"])) { res.json({ ...stay, bills: null, history }); return; }
   const movedAway = new Set((await db.select({ id: creditNotesTable.orderId }).from(creditNotesTable).where(and(eq(creditNotesTable.status, "active"), eq(creditNotesTable.kind, "reissue")))).map(r => r.id));
   const orders = (await db.select().from(ordersTable).where(and(eq(ordersTable.roomStayId, stay.id), eq(ordersTable.paymentStatus, "paid"))).orderBy(ordersTable.id))
     .filter(o => !movedAway.has(o.id)); // moved to another room or customer: it is on the other folio now
@@ -351,7 +353,7 @@ router.post("/stays/:id/close", authenticate, async (req: AuthRequest, res: Resp
       if (stay.reservationId) {
         // a hotel charge or room service still "requested" stops the check-out; the admin may override with a reason (audited)
         const open = await openBillableRequests(tx, stay.reservationId);
-        const why = openRequestsProblem(open, roleOf(req), reason);
+        const why = openRequestsProblem(open, mayReq(req, "hotel_desk", "checkout_open_requests"), reason);
         if (why) throw new StayError(400, why);
         if (open.rows.length) {
           await resEvent(tx, stay.reservationId, "checkout_with_open_requests", { requests: open.rows.map((r: any) => r.id), reason }, user);

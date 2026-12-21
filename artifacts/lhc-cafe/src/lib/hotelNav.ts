@@ -3,7 +3,7 @@
 // Registers), Setup (Settings, Exchange rate). Each tab follows the same access areas as before; Bookings = the old Calendar
 // and Reservations (Calendar | List), Guests = the old History and Guests (In house | Past stays | All guests).
 export type TabKey = "today" | "rooms" | "bookings" | "housekeeping" | "guests" | "desk" | "receivables" | "commissions" | "accounts" | "registers" | "settings" | "fx";
-export type Can = (area: string, level?: "view" | "edit") => boolean;
+export type Can = (area: string, level?: string) => boolean; // level: view, edit, or a page action (Build 15)
 export const SECTIONS: { key: string; label: string; tabs: TabKey[] }[] = [
   { key: "front", label: "Front desk", tabs: ["today", "rooms", "bookings", "housekeeping", "guests"] },
   { key: "money", label: "Money", tabs: ["desk", "receivables", "commissions"] },
@@ -21,10 +21,11 @@ export function hotelNav(role: string, can: Can) {
     bookings: can("hotel_desk") ? ["calendar", "list"] : [],
     guests: [...(can("hotel_desk") ? ["inhouse"] : []), ...(can("hotel_rooms") ? ["past"] : []), ...(can("hotel_desk") ? ["all"] : [])],
   };
-  const hk = ["admin", "supervisor", "reception", "housekeeping"].includes(role); // pressing Start, Done and Ready (a fixed rule)
+  // Build 15: pressing Start, Done and Ready is the Housekeeping action (was a list of role names; same holders by default)
+  const hk = can("housekeeping", "housekeeping_update");
   // Build 5 Part D: an IRD officer's read-only login sees the Registers tab only (the API allows nothing else of the hotel)
   const allowed = (t: TabKey): boolean => role === "housekeeping" ? t === "housekeeping" : role === "ird" ? t === "registers" : ({
-    today: can("hotel_desk"), rooms: can("hotel_rooms"), bookings: !!views.bookings?.length, housekeeping: hk && can("housekeeping"), guests: !!views.guests?.length,
+    today: can("hotel_desk"), rooms: can("hotel_rooms"), bookings: !!views.bookings?.length, housekeeping: hk, guests: !!views.guests?.length,
     desk: can("hotel_money"), receivables: can("hotel_platform"), commissions: can("hotel_platform"), accounts: can("hotel_books"), registers: can("sulimha_registers"),
     settings: can("hotel_setup", "edit"), fx: can("usd_rate"),
   } as Record<TabKey, boolean>)[t];

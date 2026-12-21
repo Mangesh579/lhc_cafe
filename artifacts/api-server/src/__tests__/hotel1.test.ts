@@ -71,16 +71,18 @@ afterAll(async () => {
 
 describe("pure rules", () => {
   it("housekeeping: Dirty → Start → Done → Ready; never Ready straight from Dirty; Occupied only by check-in/out; out of order is the admin's", () => {
-    expect(statusChange("dirty", "cleaning", "reception", null)).toBeNull();
-    expect(statusChange("cleaning", "cleaned", "reception", null)).toBeNull();
-    expect(statusChange("cleaned", "ready", "reception", null)).toBeNull();
-    expect(statusChange("dirty", "ready", "reception", null)).toMatch(/cannot go straight/);
-    expect(statusChange("ready", "occupied", "admin", null)).toMatch(/check-in/);
-    expect(statusChange("occupied", "dirty", "admin", null)).toMatch(/check-out/);
-    expect(statusChange("ready", "out_of_order", "reception", "leak")).toMatch(/Only the admin/);
-    expect(statusChange("ready", "out_of_order", "admin", null)).toMatch(/reason/);
-    expect(statusChange("out_of_order", "ready", "admin", null)).toMatch(/Dirty first/);
-    expect(statusChange("dirty", "cleaning", "staff", null)).toMatch(/Only reception/);
+    // Build 15: what the person may do (Housekeeping "Start, finish and mark rooms ready"; Hotel settings "Out of order")
+    const desk = { clean: true, outOfOrder: false }, admin = { clean: true, outOfOrder: true }, none = { clean: false, outOfOrder: false };
+    expect(statusChange("dirty", "cleaning", desk, null)).toBeNull();
+    expect(statusChange("cleaning", "cleaned", desk, null)).toBeNull();
+    expect(statusChange("cleaned", "ready", desk, null)).toBeNull();
+    expect(statusChange("dirty", "ready", desk, null)).toMatch(/cannot go straight/);
+    expect(statusChange("ready", "occupied", admin, null)).toMatch(/check-in/);
+    expect(statusChange("occupied", "dirty", admin, null)).toMatch(/check-out/);
+    expect(statusChange("ready", "out_of_order", desk, "leak")).toMatch(/Only the admin/);
+    expect(statusChange("ready", "out_of_order", admin, null)).toMatch(/reason/);
+    expect(statusChange("out_of_order", "ready", admin, null)).toMatch(/Dirty first/);
+    expect(statusChange("dirty", "cleaning", none, null)).toMatch(/Start, finish and mark rooms ready/);
   });
   it("pax cap with the admin's extra bed; a season wins over the base rate; nights are [arrival, departure)", () => {
     expect(paxProblem(2, 1, 2, false)).toMatch(/takes 2 guests/);

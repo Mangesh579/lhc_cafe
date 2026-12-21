@@ -30,10 +30,11 @@ export async function openBillableRequests(ex: any, reservationId: number) {
   const label = (r: any) => `request #${r.id} "${Number(r.quantity) === 1 ? "" : `${Number(r.quantity)} × `}${r.item}" (${KIND[r.kind]}, asked by ${r.requestedBy})`;
   return { rows, text: rows.map(label).join("; ") };
 }
-export function openRequestsProblem(open: { rows: any[]; text: string }, role: string, reason: string | null): string | null {
+// mayOverride: Hotel bookings "Check out with service requests open" (Build 15; before: the admin by name, still the default)
+export function openRequestsProblem(open: { rows: any[]; text: string }, mayOverride: boolean, reason: string | null): string | null {
   if (!open.rows.length) return null;
   const head = `Still open: ${open.text}. Mark ${open.rows.length === 1 ? "it" : "them"} Delivered or Cancelled on the booking first`;
-  if (role !== "admin") return `${head}, or ask the admin.`;
+  if (!mayOverride) return `${head}, or ask the admin.`;
   if (!reason) return `${head}. Give a reason to check out with ${open.rows.length === 1 ? "it" : "them"} still open.`;
   return null;
 }

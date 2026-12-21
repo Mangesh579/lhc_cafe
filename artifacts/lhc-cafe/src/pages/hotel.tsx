@@ -57,8 +57,8 @@ export default function Hotel() {
   const { user } = useAuth();
   const { toast } = useToast();
   const role = (user?.role as string | undefined) ?? "";
-  // page access: each tab follows its area in the admin's grid (Users > Page access); pressing Start, Done and Ready stays
-  // the housekeeping roles' (a fixed rule)
+  // page access: each tab follows its area in the admin's grid (Users > Page access); pressing Start, Done and Ready is the
+  // Housekeeping action "Start, finish and mark rooms ready" (Build 15)
   const { can, access } = useAccess();
   const mayOverride = can("hotel_desk", "override"); // Build 11: the clean-before-check-in override
   const front = can("hotel_money");

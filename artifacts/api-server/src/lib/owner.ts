@@ -25,8 +25,10 @@ import { LHC } from "./books"; // H2b slice 1: the Owner page is LHC's only
 export type OwnerRole = "admin" | "accountant" | "supervisor" | "head_barista";
 export const OWNER_ROLES: OwnerRole[] = ["admin", "accountant", "supervisor", "head_barista"];
 // Build 11: the money and school sections follow the Owner page's actions (before: the admin and accountant; the school also the
-// head barista); the role class still decides the drawer, stock and hotel reminders, the backup and the removals
-export type OwnerSee = { money: boolean; school: boolean };
+// head barista). Build 15: the reminders follow page access too (before: the role class): drawer = Owner "Drawer and stock
+// reminders" + View on the Cash Drawer, stock = that action + View on a stock page, calendar sync = Override on Hotel bookings.
+// The role class decides only the backup and the removals (the admin's).
+export type OwnerSee = { money: boolean; school: boolean; drawer?: boolean; stock?: boolean; calendar?: boolean };
 
 const rows = async (q: SQL): Promise<any[]> => ((await db.execute(q)) as any).rows;
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
@@ -231,13 +233,15 @@ async function attention(role: OwnerRole, see: OwnerSee, today: string, failed: 
     const f = await cached(slowCache, "fees", 600000, () => feesDue(today));
     if (f.overdue > 0.004) out.push({ code: "A10", level: "amber", text: `Course fees overdue: Rs. ${f.overdue.toFixed(2)}`, link: "/school" });
   });
-  if (role !== "head_barista") {
+  if (see.drawer) {
     await item("drawer", async () => { // A13
       const [open] = await rows(sql`SELECT count(*)::int AS n, min(day)::text AS first FROM cash_days WHERE status = 'open' AND day < ${today}`);
       if (Number(open?.n) > 0) out.push({ code: "A13", level: "red", text: `${open.n} drawer day(s) before today not closed, from ${String(open.first).slice(0, 10)}`, link: "/cash-drawer" });
       const [diff] = await rows(sql`SELECT count(*)::int AS n FROM cash_days WHERE status = 'closed' AND day >= ${addDays(today, -7)} AND abs(COALESCE(difference, 0)) >= 0.005`);
       if (Number(diff?.n) > 0) out.push({ code: "A13", level: "amber", text: `${diff.n} drawer close(s) this week had a difference`, link: "/cash-drawer" });
     });
+  }
+  if (see.stock) {
     await item("low stock", async () => { // A14
       const [low] = await rows(sql`SELECT count(*)::int AS n FROM inventory_items WHERE min_stock_level IS NOT NULL AND current_stock < min_stock_level`);
       if (Number(low?.n) > 0) out.push({ code: "A14", level: "info", text: `${low.n} ingredient(s) below their minimum stock`, link: "/inventory" });
@@ -248,7 +252,7 @@ async function attention(role: OwnerRole, see: OwnerSee, today: string, failed: 
     if (!b.at) out.push({ code: "A15", level: "info", text: "Check that last night's backup reached Google Drive (no backup stamp is set up yet)", link: "" });
     else if (Date.now() - b.at.getTime() > 26 * 3600000) out.push({ code: "A15", level: "red", text: `The last backup was ${Math.round((Date.now() - b.at.getTime()) / 3600000)} hours ago`, link: "" });
   }
-  if (role === "admin" || role === "supervisor") await item("hotel calendar sync", async () => { // H1-H5 (step 10 H4, owner 2026-12-03)
+  if (see.calendar) await item("hotel calendar sync", async () => { // H1-H5 (step 10 H4, owner 2026-12-03)
     const { icalAttention } = await import("./icalSync");
     const sy = await icalAttention(db, today);
     const rooms = (xs: { room: string | null }[]) => [...new Set(xs.map(x => x.room))].map(r => `room ${r}`).join(", ");
@@ -327,7 +331,7 @@ async function build(role: OwnerRole, see: OwnerSee) {
 }
 
 export async function ownerSummary(role: OwnerRole, see: OwnerSee) {
-  return cached(summaryCache, `${role}:${+see.money}${+see.school}`, 45000, () => build(role, see));
+  return cached(summaryCache, `${role}:${+see.money}${+see.school}${+!!see.drawer}${+!!see.stock}${+!!see.calendar}`, 45000, () => build(role, see));
 }
 
 // The daily summary email (answer 4): the admin's figures as plain HTML, with no salary detail (none is in the summary)

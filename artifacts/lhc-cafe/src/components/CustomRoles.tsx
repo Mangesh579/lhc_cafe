@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Edit2, Trash2 } from "lucide-react";
+import { Plus, Edit2, Trash2, Printer, Download } from "lucide-react";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const api = (path: string, method = "GET", body?: object) =>
@@ -42,12 +42,29 @@ export function CustomRoles({ onOpenAccess }: { onOpenAccess: () => void }) {
     catch (e: any) { toast({ title: e?.error ?? "Could not delete the role", variant: "destructive" }); setDel(null); }
   };
 
+  // Build 15: the access list of every login (printable A4 page or CSV); each print or download is in Users > Activity
+  const accessList = async (format: "csv" | "print") => {
+    const w = format === "print" ? window.open("", "_blank") : null; // opened in the click, so no pop-up blocker stops it
+    try {
+      const r = await fetch(`${API_BASE}/api/auth/access-list${format === "print" ? "?format=print" : ""}`, { headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}` } });
+      if (!r.ok) throw await r.json().catch(() => ({}));
+      if (w) { w.document.open(); w.document.write(await r.text()); w.document.close(); w.focus(); setTimeout(() => w.print(), 300); return; }
+      const name = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1] ?? "access-list.csv";
+      const url = URL.createObjectURL(await r.blob()), a = document.createElement("a");
+      a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e: any) { w?.close(); toast({ title: e?.error ?? "The access list could not be made", variant: "destructive" }); }
+  };
+
   if (!data) return <p className="text-sm text-muted-foreground p-4">Loading…</p>;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="text-sm text-muted-foreground max-w-prose text-pretty">Roles with your own names, such as "Cashier" or "Night manager". A role of your own can do exactly what its bundles give (Page access), and never what is always the admin's.</p>
-        <Button onClick={() => setEdit({})} className="gap-2"><Plus className="w-4 h-4" /> New role</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => accessList("print")} className="gap-2"><Printer className="w-4 h-4" /> Print access list</Button>
+          <Button variant="outline" onClick={() => accessList("csv")} className="gap-2" aria-label="Download the access list as CSV"><Download className="w-4 h-4" /> CSV</Button>
+          <Button onClick={() => setEdit({})} className="gap-2"><Plus className="w-4 h-4" /> New role</Button>
+        </div>
       </div>
 
       {data.roles.length === 0 && <Card><CardContent className="p-6 text-sm text-muted-foreground text-center text-pretty">No roles of your own yet. Make one from nothing, or start from a built-in role and change its bundles.</CardContent></Card>}
