@@ -73,6 +73,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // network blip used to log everyone out; those now retry on the next check.
     const status = (meError as any)?.status ?? (meError as any)?.response?.status;
     if (isError && token && status === 401) {
+      const d = (meError as any)?.data; // Build 14: a switched-off role says why on the sign-in page
+      if (d?.roleOff && d.error) sessionStorage.setItem("lhc_signin_note", String(d.error));
       doLogout(true);
     }
   }, [isError, token, doLogout, meError]);

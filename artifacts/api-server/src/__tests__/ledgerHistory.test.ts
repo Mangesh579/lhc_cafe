@@ -4,7 +4,7 @@
 // Every migration runs first (as on the server), then 059 a second time (idempotent).
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import type { AddressInfo } from "node:net";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const holder = vi.hoisted(() => ({ db: null as any }));
@@ -22,6 +22,8 @@ let ctx: Awaited<ReturnType<typeof freshDb>>;
 let server: any, base = "";
 const tokens: Record<string, string> = {};
 const q = async (s: string) => ((await ctx.client.query(s)) as any).rows as any[];
+// Build 14 addendum 1: the guarded tables that are not tax records, from the one list (docs/ird/non-tax-tables.json)
+const NON_TAX = (JSON.parse(readFileSync(fileURLToPath(new URL("../../../../docs/ird/non-tax-tables.json", import.meta.url)), "utf8")).tables as { table: string }[]).map(t => `'${t.table}'`).join(", ");
 const hist = (t: string, key: string) => q(`SELECT operation, old_row, new_row, changed_by FROM row_history WHERE table_name = '${t}' AND row_key = '${key}' ORDER BY id`);
 async function api(who: string, method: string, path: string, body?: unknown) {
   const r = await fetch(base + path, { method, headers: { "content-type": "application/json", Authorization: `Bearer ${tokens[who]}` }, body: body ? JSON.stringify(body) : undefined });
@@ -48,12 +50,11 @@ afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.clie
 
 describe("migration 059", () => {
   it("adds history and the TRUNCATE guard to the three ledger tables: 22 tables with history, 25 guards", async () => {
-    // the pack's tables: Build 11's access_bundle_actions (migration 062) has both too, but is not a tax record (accessActions.test.ts);
-    // Build 12's activity_log (migration 063) has the TRUNCATE guard and no history: how the app was used, not a tax record either
-    const h = await q(`SELECT DISTINCT c.relname AS t FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid WHERE g.tgfoid = 'row_history_write'::regproc AND c.relname <> 'access_bundle_actions' ORDER BY 1`);
+    // the pack's tables: the guarded tables that are not tax records (access_bundle_actions 062, activity_log 063, roles 066) are left out
+    const h = await q(`SELECT DISTINCT c.relname AS t FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid WHERE g.tgfoid = 'row_history_write'::regproc AND c.relname NOT IN (${NON_TAX}) ORDER BY 1`);
     expect(h).toHaveLength(22);
     expect(h.map(r => r.t)).toEqual(expect.arrayContaining(LEDGER));
-    expect((await q(`SELECT count(*)::int AS n FROM pg_trigger WHERE tgfoid = 'no_truncate'::regproc AND tgrelid::regclass::text NOT IN ('access_bundle_actions', 'activity_log')`))[0].n).toBe(25);
+    expect((await q(`SELECT count(*)::int AS n FROM pg_trigger WHERE tgfoid = 'no_truncate'::regproc AND tgrelid::regclass::text NOT IN (${NON_TAX})`))[0].n).toBe(25);
     // the owner's check in 059's header and demo-setup.md
     expect((await q(`SELECT count(*)::int AS n FROM pg_trigger WHERE tgrelid IN ('accounts'::regclass, 'opening_balance_lines'::regclass, 'ledger_settings'::regclass) AND (tgname LIKE '%_row_history' OR tgname LIKE '%_no_truncate')`))[0].n).toBe(6);
     // the key column passed to the trigger: accounts by code, the others by id

@@ -11,7 +11,7 @@
 // The admin always passes. A route missing from the map is refused for everyone but the admin (and a test fails).
 import DEPS from "./access-deps.json";
 import { sql, type SQL } from "drizzle-orm";
-import { db, roleAreaAccessTable, accessBundlesTable, accessBundleAreasTable, accessBundleActionsTable, accessBundleVersionsTable, roleBundlesTable } from "@workspace/db";
+import { db, roleAreaAccessTable, accessBundlesTable, accessBundleAreasTable, accessBundleActionsTable, accessBundleVersionsTable, roleBundlesTable, rolesTable } from "@workspace/db";
 
 export type Level = "view" | "edit";
 // Build 11 (owner, 2026-12-20): actions per page. Edit = Add + Change (the everyday work). Every other action is separate and
@@ -134,9 +134,9 @@ export const AREA = new Map(AREAS.map(a => [a.key, a]));
 // Build 11 round 3: only what is still decided by role name outside the locked list (everything else is a page action)
 export const FIXED_RULES = [
   "Reception and housekeeping work only on their hotel screens",
-  "Who may search customers by name (the till, Receivables, Stays, School, Chart of Accounts): every role but the head chef",
+  "Who may search customers by name (the till, Receivables, Stays, School, Chart of Accounts): every role but the head chef; a role of your own, when it can open one of those pages",
   "Housekeeping's Start, Done and Ready: reception, supervisors, housekeeping and the admin",
-  "The Owner page's backup and removals of the day (the admin), its drawer and stock reminders (every role but the head barista) and its hotel calendar sync (the admin and supervisors)",
+  "The Owner page's backup and removals of the day (the admin), its drawer and stock reminders (every role but the head barista; a role of your own sees them with the Owner page) and its hotel calendar sync (the admin and supervisors)",
   "Renaming a hotel guest once a bill is issued, and closing an old Room Stays stay with extras owed: the admin",
 ];
 
@@ -173,7 +173,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   // Build 12: Users > Activity, the admin's only (LOCKED below)
   "GET /activity/people": "fixed", "GET /activity/pages": "fixed", "GET /activity/lines": "fixed", "GET /activity/lines/:key": "fixed", "GET /activity/download": "fixed",
   "GET /auth/users": "fixed", "POST /auth/users": "fixed", "PATCH /auth/users/:id": "fixed", "DELETE /auth/users/:id": "fixed", "POST /auth/users/:id/reset-password": "fixed",
-  "GET /auth/access": "fixed", "POST /auth/bundles": "fixed", "PATCH /auth/bundles/:id": "fixed", "DELETE /auth/bundles/:id": "fixed",
+  "GET /auth/access": "fixed", "GET /auth/roles": "fixed", "POST /auth/roles": "fixed", "PATCH /auth/roles/:id": "fixed", "DELETE /auth/roles/:id": "fixed", "POST /auth/bundles": "fixed", "PATCH /auth/bundles/:id": "fixed", "DELETE /auth/bundles/:id": "fixed",
   "GET /auth/bundles/:id/versions": "fixed", "POST /auth/bundles/:id/restore": "fixed", "PUT /auth/roles/:role/bundles": "fixed", "POST /auth/roles/:role/add-area": "fixed",
   "GET /speed/server": "fixed", "GET /system/health": "fixed", "GET /system/server-stats": "fixed",
   "GET /alerts/daily-summary": "fixed", "GET /alerts/low-stock-check": "fixed",
@@ -465,7 +465,8 @@ function legacyMap(rows: any[]) {
 }
 
 type BundleState = { id: number; builtinKey: string | null; name: string; areas: Levels; actions: Actions; raw?: Levels };
-type State = { bundles: Map<number, BundleState>; roles: Map<string, number[]>; legacy: Map<string, { view: boolean; edit: boolean }> };
+export type CustomRole = { id: number; key: string; name: string; description: string | null; active: boolean; basedOn: string | null };
+type State = { bundles: Map<number, BundleState>; roles: Map<string, number[]>; legacy: Map<string, { view: boolean; edit: boolean }>; custom: Map<string, CustomRole> };
 let cache: { at: number; state: State } | null = null;
 const TTL = 10_000;
 export function clearAccessCache() { cache = null; }
@@ -475,14 +476,17 @@ export const __resetConversionForTests = () => { converted = false; };
 export async function loadState(ex: any = db): Promise<State> {
   if (ex === db && cache && Date.now() - cache.at < TTL) return cache.state;
   if (!converted && ex === db) { converted = true; await convertAdjustedRoles().catch(() => { converted = false; }); }
-  const [bs, areas, acts, rb, legacy] = await Promise.all([ex.select().from(accessBundlesTable), ex.select().from(accessBundleAreasTable), ex.select().from(accessBundleActionsTable), ex.select().from(roleBundlesTable), ex.select().from(roleAreaAccessTable)]);
+  // Build 14: the custom roles (migration 066); before the migration the table is missing and there are none
+  const customRows = ex === db ? ex.select().from(rolesTable).catch(() => []) : ex.select().from(rolesTable);
+  const [bs, areas, acts, rb, legacy, cr] = await Promise.all([ex.select().from(accessBundlesTable), ex.select().from(accessBundleAreasTable), ex.select().from(accessBundleActionsTable), ex.select().from(roleBundlesTable), ex.select().from(roleAreaAccessTable), customRows]);
   const bundles: State["bundles"] = new Map(bs.map((b: any) => [b.id, { id: b.id, builtinKey: b.builtinKey, name: b.name, areas: b.builtinKey ? builtinAreas(b.builtinKey) : {}, actions: b.builtinKey ? builtinActions(b.builtinKey) : {} }]));
   for (const r of areas) { const b = bundles.get(r.bundleId); if (b && !b.builtinKey) b.areas[r.area] = r.level as Level; }
   for (const r of acts) { const b = bundles.get(r.bundleId); if (b && !b.builtinKey) (b.actions[r.area] ??= []).push(r.action); }
   for (const b of bundles.values()) if (!b.builtinKey) { b.raw = b.areas; b.areas = splitLevels(b.areas); }
   const roles = new Map<string, number[]>();
   for (const r of rb) roles.set(r.role, [...(roles.get(r.role) ?? []), r.bundleId]);
-  const state = { bundles, roles, legacy: legacyMap(legacy) };
+  const custom = new Map<string, CustomRole>((cr as any[]).map(r => [customRoleKey(r.id), { id: r.id, key: customRoleKey(r.id), name: r.name, description: r.description, active: r.active, basedOn: r.basedOn }]));
+  const state = { bundles, roles, legacy: legacyMap(legacy), custom };
   if (ex === db) cache = { at: Date.now(), state };
   return state;
 }
@@ -491,6 +495,12 @@ export function adminAccess(): Effective {
 }
 export function effectiveFrom(state: State, role: string, override?: number[]): Effective {
   if (role === "admin") return adminAccess();
+  // Build 14: a custom role has exactly what its bundles give (no defaults, no old grid rows); switched off or gone: nothing
+  if (isCustomRole(role)) {
+    if (!state.custom.get(role)?.active) return effectiveOf([]);
+    const [l, x] = fromBundles(state, override ?? state.roles.get(role) ?? [], role);
+    return effectiveOf(l, x);
+  }
   const ids = override ?? state.roles.get(role);
   if (!ids) { // no bundle (only before migration 036): the defaults with the old grid's rows
     const l: Levels = {}, x: Actions = {}, std = builtinActions(`std:${role}`);
@@ -504,8 +514,12 @@ export function effectiveFrom(state: State, role: string, override?: number[]): 
     }
     return effectiveOf([l], [x]);
   }
+  const [l, x] = fromBundles(state, ids, role);
+  return effectiveOf(l, x);
+}
+function fromBundles(state: State, ids: number[], role: string): [Levels[], Actions[]] {
   const bs = ids.map(id => state.bundles.get(id));
-  return effectiveOf(bs.map(b => (b?.raw ? splitLevels(b.raw, role) : b?.areas ?? {})), bs.map(b => b?.actions ?? {}));
+  return [bs.map(b => (b?.raw ? splitLevels(b.raw, role) : b?.areas ?? {})), bs.map(b => b?.actions ?? {})];
 }
 
 // Once, on start-up after migration 036: a role the admin had adjusted in the old grid gets "<Role> (custom)" holding
@@ -536,6 +550,30 @@ async function convertAdjustedRoles() {
   }
 }
 export const ROLE_NAME: Record<string, string> = { accountant: "Accountant", supervisor: "Supervisor", staff: "Staff", head_chef: "Head chef", head_barista: "Head barista", reception: "Reception", housekeeping: "Housekeeping" };
+
+// ── Build 14: roles with the café's own names (migration 066) ──
+// A custom role is stored "custom:<id>" (users.role, role_bundles.role). It is never the admin, never on the locked list,
+// never the IRD login and never confined like reception and housekeeping: it has only what its bundles give.
+export const customRoleKey = (id: number) => `custom:${id}`;
+export const isCustomRole = (role: unknown): boolean => typeof role === "string" && /^custom:\d+$/.test(role);
+export const customRoleId = (role: string) => Number(role.slice("custom:".length));
+// the built-in names a custom role may not take (compared in lower case, single spaces; the keys too: "head_chef")
+export const BUILTIN_ROLE_NAMES: Record<string, string> = { admin: "Admin", ...ROLE_NAME, ird: "IRD officer", disabled: "Disabled" };
+export const roleNameKey = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+const BUILTIN_KEYS = new Set(Object.entries(BUILTIN_ROLE_NAMES).flatMap(([k, n]) => [roleNameKey(k.replace(/_/g, " ")), roleNameKey(n), k, "administrator"]));
+export const isBuiltinRoleName = (s: string) => BUILTIN_KEYS.has(roleNameKey(s));
+// every role the grid and the impact preview work on: the built-in ones, then the custom ones by name
+export const gridRolesOf = (state: State): string[] => [...GRID_ROLES, ...[...state.custom.values()].sort((a, b) => a.name.localeCompare(b.name)).map(r => r.key)];
+// a role's name in words: "Head chef", "Night cashier"
+export const roleLabelIn = (state: State, role: string) => BUILTIN_ROLE_NAMES[role] ?? state.custom.get(role)?.name ?? role.replace(/_/g, " ");
+export async function roleLabel(role: string) { return BUILTIN_ROLE_NAMES[role] ?? (isCustomRole(role) ? roleLabelIn(await loadState(), role) : role.replace(/_/g, " ")); }
+// null: may sign in; otherwise the message (a custom role that was switched off or deleted)
+export async function customRoleRefusal(role: string): Promise<string | null> {
+  if (!isCustomRole(role)) return null;
+  const r = (await loadState()).custom.get(role);
+  if (!r) return "Your role was deleted. Ask the admin to give your login another role.";
+  return r.active ? null : `Your role "${r.name}" is switched off, so this login cannot be used now. Ask the admin.`;
+}
 
 // What a role may do in each area (the admin: everything)
 export async function accessOf(role: string): Promise<Effective> {
@@ -635,15 +673,15 @@ export async function decide(role: string, key: string): Promise<string | null> 
   const spec = specOf(key);
   if (!spec) return "This action is not on the access list. Ask the admin.";
   if (spec === "fixed" || spec === "signedIn") return null;
-  return decideFor(role, await accessOf(role), spec);
+  return decideFor(role, await accessOf(role), spec, isCustomRole(role) ? await roleLabel(role) : undefined);
 }
 // The same decision on a known access (tests compare it with the baseline for every route and role)
 const VERB: Record<string, string> = { view: "open", add: "change", change: "change", delete: "delete in", print: "print from" };
-export function decideFor(role: string, e: Effective, spec: { areas: string[]; action: string }): string | null {
+export function decideFor(role: string, e: Effective, spec: { areas: string[]; action: string }, label = role.replace(/_/g, " ")): string | null {
   if (role === "admin" || spec.areas.some(area => holds(e[area], spec.action))) return null;
   const a = AREA.get(spec.areas[0]);
   const verb = VERB[spec.action] ?? `use "${ACTIONS[spec.action]?.label ?? spec.action}" on`;
-  return `Your role (${role.replace(/_/g, " ")}) cannot ${verb} ${a?.label ?? "this page"}. Ask the admin.`;
+  return `Your role (${label}) cannot ${verb} ${a?.label ?? "this page"}. Ask the admin.`;
 }
 
 // ── Build 10: kitchen and drinks stock ──

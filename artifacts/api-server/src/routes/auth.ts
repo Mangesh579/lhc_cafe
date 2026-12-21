@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { isDemo } from "../lib/demo";
-import { db, usersTable, irdLoginsTable, accessBundlesTable, accessBundleAreasTable, accessBundleActionsTable, accessBundleVersionsTable, roleBundlesTable } from "@workspace/db";
-import { AREAS, AREA, GRID_ROLES, FIXED_RULES, LOCKED, BUNDLES_PER_ROLE, CONFINED, ROLE_NAME, ACTIONS, actionsOf, everydayOf, newSince, effectiveOf, accessOf, clearAccessCache, loadState, effectiveFrom, builtinAreas, builtinActions, legacyActions, levelsHash, splitLevels, sodWarnings, recommendationsFor, type Levels, type Actions } from "../lib/access";
+import { db, usersTable, irdLoginsTable, accessBundlesTable, accessBundleAreasTable, accessBundleActionsTable, accessBundleVersionsTable, roleBundlesTable, rolesTable } from "@workspace/db";
+import { AREAS, AREA, GRID_ROLES, FIXED_RULES, LOCKED, BUNDLES_PER_ROLE, CONFINED, ROLE_NAME, ACTIONS, gridRolesOf, roleLabelIn, isCustomRole, customRoleKey, customRoleId, customRoleRefusal, isBuiltinRoleName, roleNameKey, BUILTIN_ROLE_NAMES, actionsOf, everydayOf, newSince, effectiveOf, accessOf, clearAccessCache, loadState, effectiveFrom, builtinAreas, builtinActions, legacyActions, levelsHash, splitLevels, sodWarnings, recommendationsFor, type Levels, type Actions } from "../lib/access";
 import { eq, and, ne, sql, desc } from "drizzle-orm";
 import { audit } from "../lib/audit";
 import { hashPassword, comparePassword, signToken } from "../lib/auth";
@@ -46,6 +46,13 @@ router.post("/auth/login", authRateLimiter, async (req: AuthRequest, res: Respon
       return;
     }
   }
+  // Build 14: a login whose own role was switched off (or deleted) gets a clear message, not "Invalid credentials"
+  const off = await customRoleRefusal(user.role);
+  if (off) {
+    await audit({ username: user.username, action: "login refused", detail: off, ip: req.ip });
+    res.status(401).json({ error: off, roleOff: true });
+    return;
+  }
   const token = signToken({ id: user.id, username: user.username, role: user.role, tokenVersion: user.tokenVersion });
   await audit({ username: user.username, action: ird ? "sulimha ird login" : "login", detail: `role ${user.role}`, ip: req.ip });
   res.json({
@@ -60,7 +67,7 @@ router.post("/auth/logout", (_req, res): void => {
 
 // Page access: the menu and the page guards are built from `access` (area -> view / edit)
 router.get("/auth/me", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  res.json({ id: req.user!.id, username: req.user!.username, role: req.user!.role, access: await accessOf(req.user!.role), demo: isDemo() });
+  res.json({ id: req.user!.id, username: req.user!.username, role: req.user!.role, roleLabel: roleLabelIn(await loadState(), req.user!.role), access: await accessOf(req.user!.role), demo: isDemo() });
 });
 
 // ── Users > Page access (the admin): bundles of area permissions given to roles (owner, 2026-12-02) ──
@@ -135,18 +142,19 @@ function impact(state: Awaited<ReturnType<typeof loadState>>, change: { bundleId
   }
   const lines: string[] = [], warnings: string[] = [];
   let roleAccess: { role: string; label: string; areas: { area: string; label: string; before: string; after: string }[] } | undefined;
-  for (const role of GRID_ROLES) {
+  const label = (r: string) => roleLabelIn(state, r);
+  for (const role of gridRolesOf(state)) {
     const was = effectiveFrom(state, role);
     const now = effectiveFrom(after, role, change.role === role ? ids : undefined);
-    for (const a of AREAS) if (word(was[a.key]) !== word(now[a.key])) lines.push(`${ROLE_NAME[role]}: ${a.label} ${word(was[a.key])} → ${word(now[a.key])}`);
+    for (const a of AREAS) if (word(was[a.key]) !== word(now[a.key])) lines.push(`${label(role)}: ${a.label} ${word(was[a.key])} → ${word(now[a.key])}`);
     const before = new Set(sodWarnings(was));
-    for (const w of sodWarnings(now)) if (!before.has(w)) warnings.push(`${ROLE_NAME[role]}: ${w}`);
-    if (change.role === role) roleAccess = { role, label: ROLE_NAME[role], areas: AREAS.map(a => ({ area: a.key, label: a.label, before: word(was[a.key]), after: word(now[a.key]) })).filter(x => x.before !== "none" || x.after !== "none") };
+    for (const w of sodWarnings(now)) if (!before.has(w)) warnings.push(`${label(role)}: ${w}`);
+    if (change.role === role) roleAccess = { role, label: label(role), areas: AREAS.map(a => ({ area: a.key, label: a.label, before: word(was[a.key]), after: word(now[a.key]) })).filter(x => x.before !== "none" || x.after !== "none") };
   }
   let reason: string | null = null;
   if (!lines.length) {
-    if (change.bundleId != null && !change.role && !GRID_ROLES.some(r => state.roles.get(r)?.includes(change.bundleId!))) reason = "This bundle is not given to any role, so no one's access changes. It applies once a role is given it.";
-    else if (change.role) reason = `${ROLE_NAME[change.role]} already has this access (from its other bundles), so nothing changes for it.`;
+    if (change.bundleId != null && !change.role && !gridRolesOf(state).some(r => state.roles.get(r)?.includes(change.bundleId!))) reason = "This bundle is not given to any role, so no one's access changes. It applies once a role is given it.";
+    else if (change.role) reason = `${label(change.role)} already has this access (from its other bundles), so nothing changes for it.`;
     else reason = "The roles that have this bundle already have this access from their other bundles, so nothing changes.";
   }
   return { lines, warnings, reason, ...(roleAccess ? { roleAccess } : {}) };
@@ -185,15 +193,17 @@ router.get("/auth/access", authenticate, requireAdmin, async (_req: AuthRequest,
     const e = effectiveOf([b.areas], [b.actions]);
     const fresh = b.builtinKey ? {} : Object.fromEntries(AREAS.map(a => [a.key, newSince(a, e[a.key].acts, new Date(m.updatedAt ?? m.createdAt))]).filter(([, x]) => x.length));
     return { id: b.id, name: b.name, description: m.description, builtIn: !!b.builtinKey, areas: b.areas, actions: b.actions, access: e, newSince: fresh, warnings: sodWarnings(e), version: m.version, basedOn: m.basedOn,
-      basedOnChanged: changed, roles: GRID_ROLES.filter(r => state.roles.get(r)?.includes(b.id)), updatedBy: m.updatedBy ?? m.createdBy, updatedAt: m.updatedAt ?? m.createdAt };
+      basedOnChanged: changed, roles: gridRolesOf(state).filter(r => state.roles.get(r)?.includes(b.id)), updatedBy: m.updatedBy ?? m.createdBy, updatedAt: m.updatedAt ?? m.createdAt };
   }).sort((a, b) => Number(b.builtIn) - Number(a.builtIn) || a.name.localeCompare(b.name));
   const roles: Record<string, any> = {};
-  for (const role of GRID_ROLES) {
+  for (const role of gridRolesOf(state)) {
     const ids = state.roles.get(role) ?? [];
     const e = effectiveFrom(state, role);
     // which bundles give each page, and what ("Cashier (view + delete)")
     const source = Object.fromEntries(AREAS.map(a => [a.key, ids.map(id => state.bundles.get(id)).filter(b => b && (b.areas[a.key] || b.actions[a.key]?.length)).map(b => `${b!.name} (${[b!.areas[a.key] ?? "view", ...(b!.actions[a.key] ?? [])].join(" + ")})`)]));
-    roles[role] = { label: ROLE_NAME[role], bundleIds: ids, access: e, source, confined: CONFINED[role] ?? null,
+    const c = state.custom.get(role); // Build 14: a custom role, with its own name, description and switch
+    roles[role] = { label: roleLabelIn(state, role), bundleIds: ids, access: e, source, confined: CONFINED[role] ?? null,
+      ...(c ? { custom: true, id: c.id, description: c.description, active: c.active, basedOn: c.basedOn } : {}),
       recommendations: recommendationsFor(role, e).map(r => ({ ...r, label: AREA.get(r.area)!.label, forLabel: AREA.get(r.forArea)!.label })), warnings: sodWarnings(e) };
   }
   res.json({ areas: AREAS.map(a => ({ key: a.key, label: a.label, group: a.group, levels: a.levels, hint: a.hint, actions: actionsOf(a) })), actions: ACTIONS, bundles, roles, fixed: FIXED_RULES, locked: LOCKED, perRole: BUNDLES_PER_ROLE });
@@ -260,8 +270,8 @@ router.delete("/auth/bundles/:id", authenticate, requireAdmin, async (req: AuthR
     const cur = state.bundles.get(id);
     if (!cur) throw new AccessError("Bundle not found.", 404);
     if (cur.builtinKey) throw new AccessError("A built-in bundle cannot be deleted.");
-    const users = GRID_ROLES.filter(r => state.roles.get(r)?.includes(id));
-    if (users.length) throw new AccessError(`Still given to ${users.map(r => ROLE_NAME[r]).join(", ")}. Take it off those roles first.`);
+    const users = gridRolesOf(state).filter(r => state.roles.get(r)?.includes(id));
+    if (users.length) throw new AccessError(`Still given to ${users.map(r => roleLabelIn(state, r)).join(", ")}. Take it off those roles first.`);
     await db.delete(accessBundlesTable).where(eq(accessBundlesTable.id, id));
     clearAccessCache();
     await logAll(req.user!.username, req.ip ?? null, [`bundle "${cur.name}" deleted`]);
@@ -302,9 +312,9 @@ router.put("/auth/roles/:role/bundles", authenticate, requireAdmin, async (req: 
   await runAccess(res, async () => {
     const role = String(req.params.role);
     if (role === "admin") throw new AccessError("The admin's access is fixed: the admin always has everything.");
-    if (!(GRID_ROLES as readonly string[]).includes(role)) throw new AccessError(`Unknown role: ${role}.`);
     const ids = [...new Set((Array.isArray(req.body?.bundleIds) ? req.body.bundleIds : []).map(Number))] as number[];
     const state = await loadState();
+    if (!gridRolesOf(state).includes(role)) throw new AccessError(`Unknown role: ${role}.`);
     if (ids.some(id => !state.bundles.has(id))) throw new AccessError("A bundle was not found.", 404);
     if (ids.length > BUNDLES_PER_ROLE) throw new AccessError(`A role can have at most ${BUNDLES_PER_ROLE} bundles. Combine some into one.`);
     const effect = impact(state, { role, bundleIds: ids });
@@ -315,7 +325,7 @@ router.put("/auth/roles/:role/bundles", authenticate, requireAdmin, async (req: 
       if (ids.length) await tx.insert(roleBundlesTable).values(ids.map(bundleId => ({ role, bundleId, assignedBy: req.user!.username })));
     });
     clearAccessCache();
-    await logAll(req.user!.username, req.ip ?? null, [`${ROLE_NAME[role]} given: ${ids.map(id => state.bundles.get(id)!.name).join(", ") || "no bundle"}`, ...effect.lines, ...effect.warnings.map(w => `confirmed despite separation of duties: ${w}`)]);
+    await logAll(req.user!.username, req.ip ?? null, [`${roleLabelIn(state, role)} given: ${ids.map(id => state.bundles.get(id)!.name).join(", ") || "no bundle"}`, ...effect.lines, ...effect.warnings.map(w => `confirmed despite separation of duties: ${w}`)]);
     return { saved: true, ...effect };
   });
 });
@@ -324,16 +334,17 @@ router.put("/auth/roles/:role/bundles", authenticate, requireAdmin, async (req: 
 router.post("/auth/roles/:role/add-area", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
   await runAccess(res, async () => {
     const role = String(req.params.role), area = AREA.get(String(req.body?.area ?? "")), level = req.body?.level === "edit" ? "edit" : "view";
-    if (!(GRID_ROLES as readonly string[]).includes(role)) throw new AccessError(`Unknown role: ${role}.`);
-    if (!area) throw new AccessError("Unknown area.");
-    if (CONFINED[role] && !CONFINED[role].includes(area.key)) throw new AccessError(`${ROLE_NAME[role]} works only on its own screens (a fixed rule): ${area.label} would not open for it.`);
-    const name = `${ROLE_NAME[role]} (extra)`;
     const state = await loadState();
+    if (!gridRolesOf(state).includes(role)) throw new AccessError(`Unknown role: ${role}.`);
+    if (!area) throw new AccessError("Unknown area.");
+    const roleName = roleLabelIn(state, role);
+    if (CONFINED[role] && !CONFINED[role].includes(area.key)) throw new AccessError(`${roleName} works only on its own screens (a fixed rule): ${area.label} would not open for it.`);
+    const name = `${roleName} (extra)`;
     let bundle = [...state.bundles.values()].find(b => b.name === name && !b.builtinKey);
     const areas: Levels = { ...(bundle?.areas ?? {}), [area.key]: level === "edit" && area.levels.includes("edit") ? "edit" : "view" };
     const grants: Grants = { areas, actions: structuredClone(bundle?.actions ?? {}) };
     const ids = [...new Set([...(state.roles.get(role) ?? []), ...(bundle ? [bundle.id] : [])])];
-    if (!bundle && ids.length >= BUNDLES_PER_ROLE) throw new AccessError(`${ROLE_NAME[role]} has ${BUNDLES_PER_ROLE} bundles already.`);
+    if (!bundle && ids.length >= BUNDLES_PER_ROLE) throw new AccessError(`${roleName} has ${BUNDLES_PER_ROLE} bundles already.`);
     // the bundle exists: its new areas, and given to the role if it was not; no bundle yet: counted as a new one given to the role
     const effect = bundle
       ? impact(state, { bundleId: bundle.id, grants, role, bundleIds: ids })
@@ -342,7 +353,7 @@ router.post("/auth/roles/:role/add-area", authenticate, requireAdmin, async (req
     if (effect.warnings.length && req.body?.confirmWarnings !== true) throw new AccessError("Separation of duties: confirm to go ahead.", 409, { warnings: effect.warnings, lines: effect.lines });
     await db.transaction(async (tx) => {
       let id = bundle?.id;
-      if (!id) [{ id }] = await tx.insert(accessBundlesTable).values({ name, description: `Pages added to ${ROLE_NAME[role]} from the suggestions.`, createdBy: req.user!.username }).returning();
+      if (!id) [{ id }] = await tx.insert(accessBundlesTable).values({ name, description: `Pages added to ${roleName} from the suggestions.`, createdBy: req.user!.username }).returning();
       else await tx.update(accessBundlesTable).set({ version: sql`${accessBundlesTable.version} + 1`, updatedBy: req.user!.username, updatedAt: new Date() }).where(eq(accessBundlesTable.id, id));
       await writeAreas(tx, id!, grants);
       await saveVersion(tx, id!, req.user!.username);
@@ -354,6 +365,113 @@ router.post("/auth/roles/:role/add-area", authenticate, requireAdmin, async (req
   });
 });
 
+// ── Build 14: roles with the café's own names (Users > Roles; the admin's, on the locked list with users and bundles) ──
+// A custom role ("custom:<id>") has only what its bundles give: never the admin, the locked list, the IRD login or the hotel
+// confinement. Its name is 2 to 40 characters, unique whatever the capitals and spaces, and not a built-in role's name.
+// Every change is written to audit_log ("page access changed": Users > Activity shows it) and kept in row_history.
+const ROLE_LIST_WORDS = `Choose a role: ${ROLES.join(", ")}, or one of your own roles.`;
+async function roleError(role: string): Promise<string | null> {
+  if (ROLES.includes(role)) return null;
+  if (!isCustomRole(role)) return ROLE_LIST_WORDS;
+  const c = (await loadState()).custom.get(role);
+  if (!c) return "That role was not found. Choose another role.";
+  return c.active ? null : `The role "${c.name}" is switched off. Switch it on first (Users > Roles), or choose another role.`;
+}
+// the role in an audit line: the built-in key as before ("staff"), a custom role by its name in quotes
+async function roleWord(role: string) { return isCustomRole(role) ? `"${roleLabelIn(await loadState(), role)}"` : role; }
+const cleanRoleName = (v: unknown) => String(v ?? "").trim().replace(/\s+/g, " ");
+function roleNameError(name: string, state: Awaited<ReturnType<typeof loadState>>, self?: string): string | null {
+  if (name.length < 2 || name.length > 40) return "A role's name has 2 to 40 characters.";
+  if (isBuiltinRoleName(name)) return `"${name}" is the name of a built-in role. Choose another name.`;
+  const twin = [...state.custom.values()].find(r => r.key !== self && roleNameKey(r.name) === roleNameKey(name));
+  return twin ? `There is a role called "${twin.name}" already.` : null;
+}
+const usersOn = async (role: string) => Number((await db.select({ n: sql<number>`count(*)::int` }).from(usersTable).where(eq(usersTable.role, role)))[0]?.n ?? 0);
+const dupName = (e: any) => String(e?.cause?.code ?? e?.code) === "23505";
+
+router.get("/auth/roles", authenticate, requireAdmin, async (_req: AuthRequest, res: Response): Promise<void> => {
+  const state = await loadState();
+  const counts = new Map((await db.select({ role: usersTable.role, n: sql<number>`count(*)::int` }).from(usersTable).groupBy(usersTable.role)).map(r => [r.role, Number(r.n)]));
+  const bundlesOf = (r: string) => (state.roles.get(r) ?? []).map(id => ({ id, name: state.bundles.get(id)?.name ?? "" }));
+  res.json({
+    roles: gridRolesOf(state).filter(isCustomRole).map(k => { const r = state.custom.get(k)!;
+      return { ...r, users: counts.get(k) ?? 0, bundles: bundlesOf(k), warnings: sodWarnings(effectiveFrom(state, k)), basedOnLabel: r.basedOn ? roleLabelIn(state, r.basedOn) : null }; }),
+    builtIn: GRID_ROLES.map(k => ({ key: k, name: ROLE_NAME[k], users: counts.get(k) ?? 0, bundles: bundlesOf(k), confined: !!CONFINED[k] })),
+  });
+});
+
+// A new role, empty or a copy of a built-in role's bundles (copyFrom: "staff"); confirmWarnings for separation of duties
+router.post("/auth/roles", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+  await runAccess(res, async () => {
+    const b = req.body ?? {}, name = cleanRoleName(b.name), description = String(b.description ?? "").trim().slice(0, 300) || null;
+    const state = await loadState();
+    { const bad = roleNameError(name, state); if (bad) throw new AccessError(bad); }
+    const from = b.copyFrom ? String(b.copyFrom) : null;
+    if (from && !(GRID_ROLES as readonly string[]).includes(from)) throw new AccessError(from === "admin" || from === IRD_ROLE ? "The admin and the IRD login cannot be copied: their access is fixed in the app." : `Unknown role to copy: ${from}.`);
+    // the built-in role's bundles now (its standard bundle when it has none of its own)
+    const std = from ? [...state.bundles.values()].find(x => x.builtinKey === `std:${from}`)?.id : undefined;
+    const ids = from ? (state.roles.get(from) ?? (std ? [std] : [])) : [];
+    const warnings = sodWarnings(effectiveOf(...fromIds(state, ids)));
+    if (warnings.length && b.confirmWarnings !== true) throw new AccessError("Separation of duties: confirm to go ahead.", 409, { warnings: warnings.map(w => `${name}: ${w}`), lines: [] });
+    const row = await db.transaction(async (tx) => {
+      const [r] = await tx.insert(rolesTable).values({ name, description, basedOn: from, createdBy: req.user!.username }).returning();
+      if (ids.length) await tx.insert(roleBundlesTable).values(ids.map(bundleId => ({ role: customRoleKey(r.id), bundleId, assignedBy: req.user!.username })));
+      return r;
+    }).catch(e => { if (dupName(e)) throw new AccessError(`There is a role called "${name}" already.`, 409); throw e; });
+    clearAccessCache();
+    const given = ids.map(id => state.bundles.get(id)!.name).join(", ");
+    await logAll(req.user!.username, req.ip ?? null, [`role "${name}" created${from ? ` as a copy of ${ROLE_NAME[from]} (${given || "no bundle"})` : " with no bundle"}`,
+      ...warnings.map(w => `confirmed despite separation of duties: ${name}: ${w}`)]);
+    const note = from && CONFINED[from] ? `${ROLE_NAME[from]} works only on its hotel screens; "${name}" is not kept to them: it opens every page its bundles give.` : null;
+    return { id: row.id, key: customRoleKey(row.id), name, note };
+  });
+});
+function fromIds(state: Awaited<ReturnType<typeof loadState>>, ids: number[]): [Levels[], Actions[]] {
+  const bs = ids.map(id => state.bundles.get(id));
+  return [bs.map(x => x?.areas ?? {}), bs.map(x => x?.actions ?? {})];
+}
+
+// Rename, describe, switch off or on (its logins are refused at once while it is off)
+router.patch("/auth/roles/:id", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+  await runAccess(res, async () => {
+    const key = customRoleKey(Number(req.params.id)), b = req.body ?? {};
+    const state = await loadState(), cur = state.custom.get(key);
+    if (!cur) throw new AccessError("Role not found.", 404);
+    const name = b.name !== undefined ? cleanRoleName(b.name) : cur.name;
+    if (name !== cur.name) { const bad = roleNameError(name, state, key); if (bad) throw new AccessError(bad); }
+    const description = b.description !== undefined ? (String(b.description).trim().slice(0, 300) || null) : cur.description;
+    const active = b.active !== undefined ? b.active === true : cur.active;
+    if (name === cur.name && description === cur.description && active === cur.active) throw new AccessError("Nothing to change.");
+    await db.update(rolesTable).set({ name, description, active, updatedBy: req.user!.username, updatedAt: new Date() }).where(eq(rolesTable.id, cur.id))
+      .catch(e => { if (dupName(e)) throw new AccessError(`There is a role called "${name}" already.`, 409); throw e; });
+    clearAccessCache();
+    const n = await usersOn(key), logins = `${n} login${n === 1 ? "" : "s"}`;
+    await logAll(req.user!.username, req.ip ?? null, [
+      ...(name !== cur.name ? [`role "${cur.name}" renamed to "${name}"`] : []),
+      ...(description !== cur.description ? [`role "${name}": description changed`] : []),
+      ...(active !== cur.active ? [active ? `role "${name}" switched on (${logins} can sign in again)` : `role "${name}" switched off (${logins} cannot sign in while it is off)`] : []),
+    ]);
+    return { id: cur.id, key, name, description, active, users: n };
+  });
+});
+
+// Delete: only a role no login has (its bundles stay; they are only taken off it)
+router.delete("/auth/roles/:id", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+  await runAccess(res, async () => {
+    const key = customRoleKey(Number(req.params.id));
+    const state = await loadState(), cur = state.custom.get(key);
+    if (!cur) throw new AccessError("Role not found.", 404);
+    const n = await usersOn(key);
+    if (n > 0) throw new AccessError(`${n} login${n === 1 ? " has" : "s have"} the role "${cur.name}". Give ${n === 1 ? "it" : "them"} another role first, or switch the role off instead.`, 409);
+    await db.transaction(async (tx) => {
+      await tx.delete(roleBundlesTable).where(eq(roleBundlesTable.role, key));
+      await tx.delete(rolesTable).where(eq(rolesTable.id, cur.id));
+    });
+    clearAccessCache();
+    await logAll(req.user!.username, req.ip ?? null, [`role "${cur.name}" deleted`]);
+    return { deleted: true };
+  });
+});
 
 router.post("/auth/change-password", authRateLimiter, authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const currentPassword = str(req.body?.currentPassword), newPassword = str(req.body?.newPassword);
@@ -380,7 +498,9 @@ router.get("/auth/users", authenticate, requireAdmin, async (_req, res): Promise
   const users = await db.select({ id: usersTable.id, username: usersTable.username, role: usersTable.role, createdAt: usersTable.createdAt }).from(usersTable);
   // Build 5 Part D: an IRD login's last day (read only when there is one, so the list never depends on migration 060)
   const last = users.some(u => u.role === IRD_ROLE) ? new Map((await db.select().from(irdLoginsTable)).map(r => [r.userId, r.expiresOn])) : new Map();
-  res.json(users.map(u => (u.role === IRD_ROLE ? { ...u, expiresOn: last.get(u.id) ?? null } : u)));
+  const state = await loadState(); // Build 14: each login's role in words, custom roles marked
+  res.json(users.map(u => ({ ...u, roleLabel: roleLabelIn(state, u.role), ...(isCustomRole(u.role) ? { customRole: true, roleActive: !!state.custom.get(u.role)?.active } : {}),
+    ...(u.role === IRD_ROLE ? { expiresOn: last.get(u.id) ?? null } : {}) })));
 });
 
 router.post("/auth/users", authenticate, requireAdmin, async (req, res): Promise<void> => {
@@ -391,7 +511,7 @@ router.post("/auth/users", authenticate, requireAdmin, async (req, res): Promise
   }
   if (username.length > 40) { res.status(400).json({ error: "A username has at most 40 characters." }); return; }
   if (password.length < MIN_PASSWORD) { res.status(400).json({ error: `The password needs at least ${MIN_PASSWORD} characters.` }); return; }
-  if (!ROLES.includes(role)) { res.status(400).json({ error: `Choose a role: ${ROLES.join(", ")}.` }); return; }
+  { const bad = await roleError(role); if (bad) { res.status(400).json({ error: bad }); return; } }
   const [existing] = await db.select().from(usersTable).where(eq(usersTable.username, username));
   if (existing) {
     res.status(400).json({ error: "Username already exists" });
@@ -399,7 +519,7 @@ router.post("/auth/users", authenticate, requireAdmin, async (req, res): Promise
   }
   if (role !== IRD_ROLE) {
     const [user] = await db.insert(usersTable).values({ username, passwordHash: hashPassword(password), role }).returning();
-    await audit({ username: (req as any).user?.username, action: "user_created", ref: user.username, detail: `role ${role}`, ip: req.ip });
+    await audit({ username: (req as any).user?.username, action: "user_created", ref: user.username, detail: `role ${await roleWord(role)}`, ip: req.ip });
     res.status(201).json({ id: user.id, username: user.username, role: user.role, createdAt: user.createdAt });
     return;
   }
@@ -420,7 +540,7 @@ router.patch("/auth/users/:id", authenticate, requireAdmin, async (req, res): Pr
   const username = str(req.body?.username).trim(), role = str(req.body?.role);
   const expiryGiven = req.body?.expiresOn !== undefined; // Build 5 Part D: an IRD login's last day ("" or null = no end)
   if (!username && !role && !expiryGiven) { res.status(400).json({ error: "Nothing to change: send a username or a role." }); return; }
-  if (role && !ROLES.includes(role)) { res.status(400).json({ error: `Choose a role: ${ROLES.join(", ")}.` }); return; }
+  if (role) { const bad = await roleError(role); if (bad) { res.status(400).json({ error: bad }); return; } }
   const [before] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!before) { res.status(404).json({ error: "User not found" }); return; }
   if (before.role === "admin" && role && role !== "admin" && (await adminsBesides(id)) === 0) { res.status(400).json({ error: "This is the last admin: make someone else admin first." }); return; }
@@ -429,7 +549,7 @@ router.patch("/auth/users/:id", authenticate, requireAdmin, async (req, res): Pr
     if (!username && !role) { res.status(400).json({ error: "Nothing to change: send a username or a role." }); return; }
     // a role change logs the person out (their next login carries the new role)
     const [user] = await db.update(usersTable).set({ ...(username && { username }), ...(role && { role }), ...(role && role !== before.role ? { tokenVersion: before.tokenVersion + 1 } : {}) }).where(eq(usersTable.id, id)).returning();
-    await audit({ username: (req as any).user?.username, action: "user_changed", ref: before.username, detail: [username && username !== before.username ? `username to ${username}` : "", role && role !== before.role ? `role ${before.role} to ${role}` : ""].filter(Boolean).join("; ") || "no change", ip: req.ip });
+    await audit({ username: (req as any).user?.username, action: "user_changed", ref: before.username, detail: [username && username !== before.username ? `username to ${username}` : "", role && role !== before.role ? `role ${await roleWord(before.role)} to ${await roleWord(role)}` : ""].filter(Boolean).join("; ") || "no change", ip: req.ip });
     res.json({ id: user.id, username: user.username, role: user.role, createdAt: user.createdAt });
     return;
   }

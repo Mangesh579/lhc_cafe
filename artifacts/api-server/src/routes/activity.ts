@@ -9,7 +9,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { authenticate, requireAdmin, type AuthRequest } from "../middlewares/auth";
 import { nepalDay, isDay, dayRangeUtc } from "../lib/ledgerData";
 import { logActivity, PAGE_NAME, pageName, bsDay } from "../lib/activity";
-import { ACTIONS } from "../lib/access";
+import { ACTIONS, loadState, isCustomRole, roleLabelIn } from "../lib/access";
 
 const router = Router();
 async function rows(q: SQL): Promise<any[]> { const r: any = await db.execute(q); return r.rows ?? r; }
@@ -68,6 +68,12 @@ function linesSql(f: Filter) {
       CASE WHEN a.action IN ('login_failed', 'sulimha ird login failed', 'sulimha ird login refused') THEN 'refused' ELSE 'done' END, ${auditWhat}, NULL, NULL, 1, a.ip, ${auditKind}
       FROM audit_log a WHERE ${sql.join(aud, sql` AND `)}`;
 }
+// Build 14: a custom role ("custom:<id>") is shown by its name; built-in keys go to the screen as before
+async function named<T extends { role?: unknown }>(xs: T[]): Promise<T[]> {
+  if (!xs.some(x => isCustomRole(String(x.role ?? "")))) return xs;
+  const s = await loadState();
+  return xs.map(x => (isCustomRole(String(x.role ?? "")) ? { ...x, role: roleLabelIn(s, String(x.role)) } : x));
+}
 const lineOut = (x: any) => ({ key: `${x.src}${x.id}`, at: new Date(x.at).toISOString(), day: nepalDay(new Date(x.at)), username: x.username, role: x.role,
   page: x.page, pageName: x.page ? pageName(x.page) : null, action: x.action, actionName: x.src === "a" ? ACTIONS[x.action]?.label ?? x.action : null,
   outcome: x.outcome, kind: x.kind, what: x.what, count: Number(x.count) });
@@ -80,7 +86,7 @@ router.get("/activity/people", authenticate, requireAdmin, async (_req: AuthRequ
       (SELECT count(*)::int FROM activity_log l WHERE l.user_id = u.id AND l.at >= ${from} AND l.at < ${to} AND l.outcome = 'done' AND l.action <> 'view') AS today,
       (SELECT count(*)::int FROM activity_log l WHERE l.user_id = u.id AND l.at >= ${from} AND l.at < ${to} AND l.outcome = 'refused') AS refused_today
     FROM users u ORDER BY last_seen DESC NULLS LAST, u.username`);
-  res.json({ today: nepalDay(new Date()), people: list.map(p => ({ id: p.id, username: p.username, role: p.role, lastSeen: p.last_seen ? new Date(p.last_seen).toISOString() : null, today: p.today, refusedToday: p.refused_today })) });
+  res.json({ today: nepalDay(new Date()), people: await named(list.map(p => ({ id: p.id, username: p.username, role: p.role, lastSeen: p.last_seen ? new Date(p.last_seen).toISOString() : null, today: p.today, refusedToday: p.refused_today }))) });
 });
 
 // ── By page: the pages with today's changes (the users page also counts the sign-ins and access changes) ──
@@ -105,7 +111,7 @@ router.get("/activity/lines", authenticate, requireAdmin, async (req: AuthReques
     rows(sql`SELECT to_char((at AT TIME ZONE 'UTC') + ${NEPAL}, 'YYYY-MM-DD') AS day, count(*)::int AS n FROM (${base}) x GROUP BY 1 ORDER BY 1 DESC`),
   ]);
   const total = days.reduce((s, d) => s + d.n, 0);
-  res.json({ filter: f, page, pageSize: limit, total, pages: Math.max(1, Math.ceil(total / limit)), days: days.map(d => ({ day: d.day, bs: bsDay(d.day), n: d.n })), lines: list.map(lineOut) });
+  res.json({ filter: f, page, pageSize: limit, total, pages: Math.max(1, Math.ceil(total / limit)), days: days.map(d => ({ day: d.day, bs: bsDay(d.day), n: d.n })), lines: await named(list.map(lineOut)) });
 });
 
 // ── one line: the record and "what changed" ──
@@ -144,7 +150,7 @@ router.get("/activity/lines/:key", authenticate, requireAdmin, async (req: AuthR
     const o = h.old_row ?? {}, n = h.new_row ?? {};
     return Object.keys(n).filter(k => !HIDDEN.test(k) && JSON.stringify(o[k]) !== JSON.stringify(n[k])).map(k => ({ field: k.replace(/_pct$/, " %").replace(/_id$/, "").replace(/_/g, " "), from: show(o[k]), to: show(n[k]) }));
   });
-  res.json({ ...lineOut(x), ip: x.ip, record: x.ref_type ? { type: x.ref_type, id: x.ref_id, exists } : null, changed });
+  res.json({ ...(await named([lineOut(x)]))[0], ip: x.ip, record: x.ref_type ? { type: x.ref_type, id: x.ref_id, exists } : null, changed });
 });
 
 // ── the download: CSV or a printable A4 page, the same columns, the filter at the top; it logs itself ──
@@ -159,7 +165,7 @@ const esc = (v: unknown) => String(v ?? "").replace(/[&<>"]/g, c => ({ "&": "&am
 const MAX_DOWNLOAD = 20000;
 router.get("/activity/download", authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
   const f = filterOf(req), print = req.query.format === "print";
-  const list = (await rows(sql`SELECT * FROM (${linesSql(f)}) x ORDER BY at DESC, src, id::bigint DESC LIMIT ${MAX_DOWNLOAD + 1}`)).map(lineOut);
+  const list = await named((await rows(sql`SELECT * FROM (${linesSql(f)}) x ORDER BY at DESC, src, id::bigint DESC LIMIT ${MAX_DOWNLOAD + 1}`)).map(lineOut));
   const cut = list.length > MAX_DOWNLOAD; if (cut) list.pop();
   const head = ["Date", "Time", "Person", "Role", "Page", "What", "Outcome"];
   const cells = (l: ReturnType<typeof lineOut>) => [bsDay(l.day), nepalTime(new Date(l.at)), l.username ?? "", l.role ?? "", l.pageName ?? "", l.what, l.outcome === "refused" ? "Not allowed" : "Done"];

@@ -34,6 +34,15 @@ async function api(who: string, method: string, path: string, body?: unknown) {
 const DAY = "2026-12-16";
 const cv = (o: any = {}) => ({ billDate: DAY, from: "vegetable market", reason: "market", lines: [{ inventoryItemId: tomato, quantity: 4, amount: 400 }, { inventoryItemId: onion, quantity: 3, amount: 240 }], ...o });
 const settle = () => new Promise(res => setTimeout(res, 60)); // activity lines are written when the response finishes
+// the newest activity line of a record, waited for (on a busy real PostgreSQL 60 ms was not always enough)
+async function lineOf(id: number): Promise<string> {
+  for (let i = 0; i < 60; i++) {
+    const [r] = ((await ctx.client.query(`SELECT what FROM activity_log WHERE ref_id = '${id}' ORDER BY id DESC LIMIT 1`)) as any).rows;
+    if (r) return r.what;
+    await new Promise(res => setTimeout(res, 50));
+  }
+  throw new Error(`no activity line for ${id}`);
+}
 
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -273,8 +282,7 @@ describe("Build 13b", () => {
     expect((await api("acct", "POST", "/cash-vouchers", { ...one, lines: [{ inventoryItemId: onion, quantity: 3, amount: 120 }] })).status).toBe(201); // other lines
     const yes = await api("acct", "POST", "/cash-vouchers", { ...one, confirmDuplicate: true });
     expect(yes.status).toBe(201);
-    await settle();
-    expect((await q(`SELECT what FROM activity_log WHERE ref_id = '${yes.body.id}' ORDER BY id DESC LIMIT 1`))[0].what).toMatch(new RegExp(`; saved after the warning that ${first.body.voucherNo.replace(/\//g, "\\/")} is like it$`));
+    expect(await lineOf(yes.body.id)).toMatch(new RegExp(`; saved after the warning that ${first.body.voucherNo.replace(/\//g, "\\/")} is like it$`));
     // two at once: one is saved, the other is told about it
     const two = cv({ billDate: D2, from: "Lagankhel shop", lines: [{ inventoryItemId: tomato, quantity: 1, amount: 77 }] });
     const both = await Promise.all([api("acct", "POST", "/cash-vouchers", two), api("acct", "POST", "/cash-vouchers", two)]);

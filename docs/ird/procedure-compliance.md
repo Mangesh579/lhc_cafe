@@ -298,6 +298,8 @@ Reference tables, listed only (what they have, and why nothing is added):
 
 Not tracked, and why: `journal_entries`, `journal_lines` are shared with LHC's book and already insert-only; the iCal feeds, events, exports and conflicts and the import mappings are the sync job's own state, rewritten every 15 minutes, with no money in them; the insert-only documents need none.
 
+Not counted (Build 14 addendum 1): `access_bundle_actions` (062, history and TRUNCATE guard), `activity_log` (063, insert-only and TRUNCATE guard) and `roles` (066, history and TRUNCATE guard) have the same guards but hold the app's access settings and its use, not tax records, so the counts here and in the pack (22 keep history, 25 refuse TRUNCATE) leave them out. The list is [non-tax-tables.json](non-tax-tables.json); `irdOwnerChecks.test.ts` runs the owner's check queries on a test database against it.
+
 ### k. The protection on a real PostgreSQL (6 ख, F4; Build 4)
 
 Tested on a local PostgreSQL 18 (never the server), in a fresh database with the migrations, by `src/__tests__/dbProtectionPg.test.ts` (`TEST_PG_URL` and `TEST_PG_APP=1`). Every attempt runs in a transaction that is rolled back.

@@ -106,7 +106,9 @@ counts_line = re.search(r"HAVE (\d+), PARTLY (\d+), GAP (\d+), N/A (\d+)", text)
 if not counts_line or [int(x) for x in counts_line.groups()] != [want[k] for k in ("HAVE", "PARTLY", "GAP", "N/A")]: fail("Appendix B counts line differs from the audit")
 if f"{len(rows)} rows" not in text: fail(f"'{len(rows)} rows' not in the pack")
 sch = (IRD / "schema-overview.md").read_text(encoding="utf-8")
-prot = [l.strip("|").split("|")[2] for l in sch.splitlines() if l.startswith("| [")]
+# Build 14 addendum 1: guarded tables that are not tax records are not counted (one list: docs/ird/non-tax-tables.json)
+NON_TAX = {t["table"] for t in json.loads((IRD / "non-tax-tables.json").read_text(encoding="utf-8"))["tables"]}
+prot = [l.strip("|").split("|")[2] for l in sch.splitlines() if l.startswith("| [") and l.strip("|").split("|")[0].strip().split("]")[0].lstrip("[") not in NON_TAX]
 hist, trunc = sum("history kept" in p for p in prot), sum("TRUNCATE refused" in p for p in prot)
 if (hist, trunc) != (DATA["history"], DATA["truncate"]) or (hist, trunc) != (22, 25): fail(f"history/truncate {hist}/{trunc}, pack {DATA['history']}/{DATA['truncate']}")
 for needle in [f"these {hist} tables", f"on {trunc} tables", f"{DATA['tables']} tables"]:
