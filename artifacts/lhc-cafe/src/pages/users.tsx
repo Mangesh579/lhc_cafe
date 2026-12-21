@@ -13,6 +13,7 @@ import { format } from "date-fns";
 import { useAuth } from "@/contexts/auth";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageAccess } from "@/components/PageAccess";
+import { ActivityLog } from "@/components/ActivityLog";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const APIJSON = (path: string, method = "GET", body?: object) =>
@@ -158,8 +159,8 @@ export default function Users() {
         <h1 className="text-3xl font-serif font-bold">User Management</h1>
         {tab === "users" && <Button onClick={() => setUserDialog({ open: true })} className="gap-2"><Plus className="w-4 h-4" /> Add User</Button>}
       </div>
-      <Tabs value={tab} onValueChange={setTab}><TabsList><TabsTrigger value="users">Users</TabsTrigger><TabsTrigger value="access">Page access</TabsTrigger></TabsList></Tabs>
-      {tab === "access" ? <PageAccess /> : <>
+      <Tabs value={tab} onValueChange={setTab}><TabsList><TabsTrigger value="users">Users</TabsTrigger><TabsTrigger value="access">Page access</TabsTrigger><TabsTrigger value="activity">Activity</TabsTrigger></TabsList></Tabs>
+      {tab === "activity" ? <ActivityLog /> : tab === "access" ? <PageAccess /> : <>
       <Card>
         <CardContent className="p-0 overflow-x-auto">
           <table className="w-full text-sm text-left">

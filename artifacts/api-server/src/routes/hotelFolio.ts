@@ -8,12 +8,15 @@ import { db, hotelChargeItemsTable, hotelFolioLinesTable, hotelPaymentsTable, ho
   hotelChannelsTable, hotelReservationsTable, HOTEL_PAY_MODES } from "@workspace/db";
 import { eq, asc, sql } from "drizzle-orm";
 import { audit } from "../lib/audit";
+import { logActivity, rs, qty as fmtQty, changes, type ChangeRow } from "../lib/activity";
+import { bookingName } from "../lib/activityHotel";
+const modeWords = (mode: unknown, bank?: unknown) => `${MODE_LABEL[String(mode)] ?? mode}${bank ? ` (${bank === "hbl" ? "HBL" : "Nabil"})` : ""}`;
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { mayReq } from "../lib/access";
 import { nepalDay, addDays } from "../lib/ledgerData";
 import { nextVoucherNumber } from "../lib/fiscal";
 import { HotelError, uniqueViolation, resEvent } from "../lib/hotel";
-import { folioOf, issueInvoice, invoiceView, prefetchInvoiceRate, createCreditNote, logPrint, lockRes, sulimha, r2, fmt, PLATFORM_MODES, vatOnDay } from "../lib/hotelFolio";
+import { folioOf, issueInvoice, invoiceView, prefetchInvoiceRate, createCreditNote, logPrint, lockRes, sulimha, r2, fmt, PLATFORM_MODES, vatOnDay, MODE_LABEL } from "../lib/hotelFolio";
 import { owedLines, paymentState, refuseVoidOfSettled, recordOwedBy, syncOtaShare } from "../lib/hotelSettle";
 import { invoicePdf, creditNotePdf, receiptPdf, statementPdf, type InvoicePay } from "../lib/hotelDocs";
 import { issueCounterSale, refundCounterSale, counterPayments, counterSales } from "../lib/hotelCounter";
@@ -93,6 +96,7 @@ router.post("/hotel/reservations/:id/folio-lines", authenticate, async (req: Aut
     const [line] = await tx.insert(hotelFolioLinesTable).values({ reservationId: r.id, day: today(), kind, chargeItemId: itemId, description, quantity: String(qty), unitAmount: String(unit), amount: String(amount), includesVat, reason, createdBy: userOf(req) }).returning();
     await resEvent(tx, r.id, kind === "discount" ? "discount" : "charge", { description, amount, ...(late ? { afterCheckOut: true, reason } : {}) }, userOf(req));
     if (late) lateAudit = { username: userOf(req), action: "hotel charge after check-out", ref: `booking #${r.id}`, detail: `${description}: Rs. ${amount}. ${reason}`, ip: req.ip ?? null };
+    logActivity(req, { what: `${kind === "discount" ? "Gave a discount" : "Added a charge"} on the bill of ${await bookingName(r.id, tx)}: ${qty === 1 ? "" : `${fmtQty(qty)} x `}${description} ${rs(Math.abs(amount))}${late ? ` after check-out (${reason})` : reason ? ` (${reason})` : ""}`, refType: "booking", refId: r.id });
     return { ...line, amount: Number(line.amount), quantity: Number(line.quantity), unitAmount: Number(line.unitAmount) };
   });
   if (lateAudit) await audit(lateAudit);
@@ -117,6 +121,7 @@ router.post("/hotel/folio-lines/:id/reverse", authenticate, async (req: AuthRequ
     const [rev] = await tx.insert(hotelFolioLinesTable).values({ reservationId: line.reservationId, day: today(), kind: "correction", description: `Reversal: ${line.description}`, quantity: line.quantity, unitAmount: line.unitAmount,
       amount: String(amount), includesVat: line.includesVat, reversesId: line.id, reason, createdBy: userOf(req) }).returning();
     await resEvent(tx, line.reservationId, "charge_reversed", { description: line.description, amount: Number(line.amount), reason }, userOf(req));
+    logActivity(req, { page: "hotel_money", action: "change", what: `Reversed ${line.description} of ${rs(Math.abs(Number(line.amount)))} on the bill of ${await bookingName(line.reservationId, tx)}: ${reason}`, refType: "booking", refId: line.reservationId });
     return { ...rev, amount };
   }), 201);
 });
@@ -154,6 +159,8 @@ router.post("/hotel/reservations/:id/payments", authenticate, async (req: AuthRe
     const [p] = await tx.insert(hotelPaymentsTable).values({ receiptNo, reservationId: r.id, kind, mode, bank, channelId, day: today(), amount: String(amount), usdAmount: usd == null ? null : String(usd),
       reference: clean(b.reference, 80), createdBy: userOf(req) }).returning();
     await resEvent(tx, r.id, kind, { amount, mode, ...(bank ? { bank } : {}), ...(receiptNo ? { receiptNo } : {}) }, userOf(req));
+    logActivity(req, { what: PLATFORM_MODES.includes(mode) ? `Recorded ${rs(amount)} as owed by the ${mode === "ota_collect" ? "OTA" : "agency"} for ${await bookingName(r.id, tx)}`
+      : `Took a ${kind} of ${rs(amount)}${usd != null ? ` (USD ${usd})` : ""} by ${modeWords(mode, bank)} for ${await bookingName(r.id, tx)}, receipt ${receiptNo}`, refType: "booking", refId: r.id });
     return { ...p, amount };
   }), 201);
 });
@@ -161,7 +168,9 @@ router.post("/hotel/reservations/:id/payments", authenticate, async (req: AuthRe
 // Owner, 2026-12-08: the balance due at check-out recorded as owed by a company, agency or other payer (the admin)
 router.post("/hotel/reservations/:id/owed-by", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!may(req, res, "owed_by", "Your role cannot record who owes the balance (Hotel: Record who owes the balance). Ask the admin.")) return;
-  await run(res, async () => txAs(async (tx) => recordOwedBy(tx, idOf(req.params.id), req.body ?? {}, userOf(req), today())), 201);
+  await run(res, async () => txAs(async (tx) => { const out = await recordOwedBy(tx, idOf(req.params.id), req.body ?? {}, userOf(req), today());
+    logActivity(req, { page: "hotel_money", action: "change", what: `Recorded the balance of ${await bookingName(idOf(req.params.id), tx)} as owed by ${clean(req.body?.payerName, 120) ?? "a payer"}${req.body?.reason ? `: ${clean(req.body.reason, 300)}` : ""}`, refType: "booking", refId: idOf(req.params.id) });
+    return out; }), 201);
 });
 
 // ── money out: a refund (any booking with money left over), or a deposit kept on a cancelled booking or a no-show ──
@@ -183,6 +192,7 @@ async function outflow(req: AuthRequest, res: Response, kind: "refund" | "forfei
     }
     const [p] = await tx.insert(hotelPaymentsTable).values({ reservationId: r.id, kind, mode, bank, day: today(), amount: String(amount), reference: clean(b.reference, 80), reason, createdBy: userOf(req) }).returning();
     await resEvent(tx, r.id, kind === "refund" ? "refund" : "deposit_kept", { amount, reason, ...(mode ? { mode } : {}) }, userOf(req));
+    logActivity(req, { what: kind === "refund" ? `Refunded ${rs(amount)} by ${modeWords(mode, bank)} on ${await bookingName(r.id, tx)}: ${reason}` : `Kept the deposit of ${rs(amount)} on ${await bookingName(r.id, tx)}: ${reason}`, refType: "booking", refId: r.id });
     return { ...p, amount };
   }), 201);
 }
@@ -208,6 +218,7 @@ router.post("/hotel/payments/:id/void", authenticate, async (req: AuthRequest, r
     await refuseVoidOfSettled(tx, p, today()); // migration 044: a settled platform share is voided with its settlement first
     await tx.update(hotelPaymentsTable).set({ status: "void", voidReason: reason, voidedBy: userOf(req), voidedAt: new Date() }).where(eq(hotelPaymentsTable.id, p.id));
     await resEvent(tx, p.reservationId, "payment_voided", { paymentId: p.id, receiptNo: p.receiptNo, amount: Number(p.amount), reason }, userOf(req));
+    logActivity(req, { page: "hotel_money", action: "change", what: `Voided the ${p.kind} ${p.receiptNo ?? ""} of ${rs(p.amount)} on ${await bookingName(p.reservationId, tx)}: ${reason}`.replace(/  +/g, " "), refType: "booking", refId: p.reservationId });
     return p;
   });
   // F5 (owner, 2026-12-15): also in the insert-only audit_log, beside the booking event (written after the commit, as audit() is)
@@ -252,6 +263,7 @@ router.post("/hotel/reservations/:id/invoice", authenticate, async (req: AuthReq
       const [inv] = await tx.select().from(hotelInvoicesTable).where(eq(hotelInvoicesTable.id, invId));
       await resEvent(tx, inv.reservationId!, "invoiced", { invoiceNo: inv.invoiceNo, total: Number(inv.total) }, userOf(req));
       await syncOtaShare(tx, inv.reservationId!, userOf(req), today()); // the OTA collects: its share of these nights is owed by it
+      logActivity(req, { what: `Issued invoice ${inv.invoiceNo} of ${rs(inv.total)}${Number(inv.vat) ? ` (VAT ${rs(inv.vat)})` : ""} for ${await bookingName(inv.reservationId, tx)}`, refType: "hotel_invoice", refId: inv.id });
       return invId;
     });
     return invoiceView(db, id);
@@ -269,9 +281,11 @@ router.post("/hotel/invoices/:id/credit-notes", authenticate, async (req: AuthRe
     const [inv] = await tx.select().from(hotelInvoicesTable).where(eq(hotelInvoicesTable.id, note.invoiceId));
     if (inv.reservationId == null) { // a counter sale: the credit is refunded at once (G1's rules for Sulimha's machines)
       const refund = await refundCounterSale(tx, inv.id, note, req.body ?? {}, userOf(req), today());
+      logActivity(req, { page: "hotel_money", action: "add", what: `Issued credit note ${note.noteNo} of ${rs(note.total)} on counter sale ${inv.invoiceNo}, refunded at once: ${note.reason}`, refType: "hotel_invoice", refId: inv.id });
       return { ...note, net: Number(note.net), vat: Number(note.vat), total: Number(note.total), refund };
     }
     await resEvent(tx, inv.reservationId, "credit_note", { noteNo: note.noteNo, invoiceNo: inv.invoiceNo, total: Number(note.total), reason: note.reason }, userOf(req));
+    logActivity(req, { page: "hotel_money", action: "add", what: `Issued credit note ${note.noteNo} of ${rs(note.total)} on invoice ${inv.invoiceNo} (${await bookingName(inv.reservationId, tx)}): ${note.reason}`, refType: "hotel_invoice", refId: inv.id });
     await syncOtaShare(tx, inv.reservationId, userOf(req), today(), true); // a credited night lowers the OTA's share
     return { ...note, net: Number(note.net), vat: Number(note.vat), total: Number(note.total) };
   }), 201);
@@ -288,6 +302,7 @@ router.post("/hotel/invoices/:id/print", authenticate, async (req: AuthRequest, 
       if (!inv) throw new HotelError(404, "Invoice not found.");
       const copyNo = await logPrint(tx, "invoice", id, roleOf(req), userOf(req), clean(req.body?.reason, 300));
       const view = await invoiceView(tx, id);
+      logActivity(req, { what: `${copyNo ? `Reprinted invoice ${view.invoiceNo} (copy ${copyNo}${req.body?.reason ? `: ${clean(req.body.reason, 300)}` : ""})` : `Printed invoice ${view.invoiceNo}`}`, refType: "hotel_invoice", refId: id });
       return { pdf: await invoicePdf(view, copyNo, userOf(req), await invoicePay(tx, view)), name: view.invoiceNo };
     });
   });
@@ -305,6 +320,7 @@ router.post("/hotel/credit-notes/:id/print", authenticate, async (req: AuthReque
       const lines = (await tx.select({ c: hotelCreditNoteLinesTable, description: hotelInvoiceLinesTable.description, invoiced: hotelInvoiceLinesTable.amount }).from(hotelCreditNoteLinesTable)
         .innerJoin(hotelInvoiceLinesTable, eq(hotelInvoiceLinesTable.id, hotelCreditNoteLinesTable.invoiceLineId)).where(eq(hotelCreditNoteLinesTable.noteId, id)).orderBy(asc(hotelCreditNoteLinesTable.id)))
         .map(x => ({ description: x.description, invoiced: Number(x.invoiced), amount: Number(x.c.amount) }));
+      logActivity(req, { what: `${copyNo ? `Reprinted credit note ${note.noteNo} (copy ${copyNo}${req.body?.reason ? `: ${clean(req.body.reason, 300)}` : ""})` : `Printed credit note ${note.noteNo}`}`, refType: "hotel_invoice", refId: note.invoiceId });
       return { pdf: await creditNotePdf(note, inv, lines, copyNo, userOf(req)), name: note.noteNo };
     });
   });
@@ -319,6 +335,7 @@ router.post("/hotel/payments/:id/print", authenticate, async (req: AuthRequest, 
       if (!p.receiptNo || p.reservationId == null) throw new HotelError(400, "Only a deposit or a payment received by Sulimha has a receipt (a counter sale's invoice is its receipt).");
       const copyNo = await logPrint(tx, "receipt", id, roleOf(req), userOf(req), clean(req.body?.reason, 300));
       const f = await folioOf(tx, p.reservationId);
+      logActivity(req, { what: `${copyNo ? `Reprinted receipt ${p.receiptNo} (copy ${copyNo}${req.body?.reason ? `: ${clean(req.body.reason, 300)}` : ""})` : `Printed receipt ${p.receiptNo}`} of ${rs(p.amount)} for ${f.guestName ?? "a guest"}`, refType: "booking", refId: p.reservationId });
       return { pdf: await receiptPdf(p, await sulimha(tx), f.guestName ?? "Guest", f.room, copyNo, userOf(req)), name: p.receiptNo! };
     });
   });
@@ -332,6 +349,7 @@ router.post("/hotel/reservations/:id/statement", authenticate, async (req: AuthR
       await lockRes(tx, id);
       await logPrint(tx, "statement", id, roleOf(req), userOf(req), null);
       const f = await folioOf(tx, id, { today: today() });
+      logActivity(req, { what: `Printed the guest statement of ${await bookingName(id, tx)}`, refType: "booking", refId: id });
       return { pdf: await statementPdf(f, await sulimha(tx), 0, userOf(req)), name: `Statement-${id}` };
     });
   });
@@ -356,7 +374,9 @@ router.get("/hotel/counter-sales/:id", authenticate, async (req: AuthRequest, re
 router.post("/hotel/counter-sales", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, async () => {
     const id = await txAs(async (tx) => issueCounterSale(tx, req.body ?? {}, userOf(req), today()));
-    return { ...(await invoiceView(db, id)), payments: await counterPayments(db, id) };
+    const view = await invoiceView(db, id), payments = await counterPayments(db, id);
+    logActivity(req, { what: `Sold at the hotel counter: invoice ${view.invoiceNo} of ${rs(view.total)}${view.buyerName ? ` to ${view.buyerName}` : ""}, paid by ${payments.filter((p: any) => p.kind === "payment").map((p: any) => `${p.label} ${rs(p.amount)}`).join(", ")}`, refType: "hotel_invoice", refId: id });
+    return { ...view, payments };
   }, 201);
 });
 
@@ -371,6 +391,7 @@ router.post("/hotel/charge-items", authenticate, async (req: AuthRequest, res: R
     if (!name) throw new HotelError(400, "Name the charge.");
     if (!(amount >= 0 && amount <= 10000000)) throw new HotelError(400, "Enter the usual amount (0 or more).");
     const [i] = await db.insert(hotelChargeItemsTable).values({ name, amount: String(amount), includesVat: b.includesVat === true, sortOrder: Number.isInteger(b.sortOrder) ? b.sortOrder : 0 }).returning();
+    logActivity(req, { what: `Added hotel charge ${name}: ${rs(amount)} ${b.includesVat === true ? "including VAT" : "+ VAT"}`, refType: "charge_item", refId: i.id });
     return { ...i, amount };
   }, 201);
 });
@@ -395,6 +416,7 @@ router.post("/hotel/charge-items-plus-vat", authenticate, async (req: AuthReques
       return c.chargeItems;
     });
     await audit({ username: userOf(req), action: "hotel charge items set to + VAT", detail: `${n} charge item(s)`, ip: req.ip ?? null });
+    logActivity(req, { what: `Marked all hotel charges as + VAT (${n} changed)` });
     return { chargeItems: n };
   });
 });
@@ -406,8 +428,11 @@ router.patch("/hotel/charge-items/:id", authenticate, async (req: AuthRequest, r
     if (b.includesVat !== undefined) set.includesVat = b.includesVat === true;
     if (b.active !== undefined) set.active = b.active !== false;
     if (!Object.keys(set).length) throw new HotelError(400, "Nothing to change.");
+    const [was] = await db.select().from(hotelChargeItemsTable).where(eq(hotelChargeItemsTable.id, idOf(req.params.id)));
     const [i] = await txAs(tx => tx.update(hotelChargeItemsTable).set(set).where(eq(hotelChargeItemsTable.id, idOf(req.params.id))).returning());
     if (!i) throw new HotelError(404, "Charge not found.");
+    const ch = changes([["name", was?.name, i.name], ["amount", was?.amount, i.amount, rs], ["VAT", was?.includesVat ? "included" : "+ VAT", i.includesVat ? "included" : "+ VAT"], ["active", was?.active ? "yes" : "no", i.active ? "yes" : "no"]] as ChangeRow[]);
+    logActivity(req, { what: `Changed hotel charge ${i.name}${ch ? `: ${ch}` : ""}`, refType: "charge_item", refId: i.id });
     return { ...i, amount: Number(i.amount) };
   });
 });

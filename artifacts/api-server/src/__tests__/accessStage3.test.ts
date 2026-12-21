@@ -542,7 +542,8 @@ describe("the locked list and roles with no view", () => {
     const { AREAS, actionsOf } = await import("../lib/access");
     const all = Object.fromEntries(AREAS.map(a => [a.key, actionsOf(a)]));
     await give("supervisor", [await bundle("Everything", all)]);
-    for (const [m, p] of [["GET", "/auth/users"], ["GET", "/auth/access"], ["POST", "/auth/bundles"], ["POST", "/backups/request"], ["GET", "/data-export/sets"], ["GET", "/system/server-stats"]] as const) {
+    for (const [m, p] of [["GET", "/auth/users"], ["GET", "/auth/access"], ["POST", "/auth/bundles"], ["POST", "/backups/request"], ["GET", "/data-export/sets"], ["GET", "/system/server-stats"],
+      ["GET", "/activity/people"], ["GET", "/activity/pages"], ["GET", "/activity/lines"], ["GET", "/activity/lines/a1"], ["GET", "/activity/download"]] as const) {
       const r = await api("supervisor", m, p, m === "POST" ? {} : undefined);
       expect(r.status, `${m} ${p}`).toBe(403);
     }

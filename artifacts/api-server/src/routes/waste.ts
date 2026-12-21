@@ -6,6 +6,8 @@ import { eq, desc, and } from "drizzle-orm";
 import { authenticate, deptAllowed, scopeOf, type AuthRequest } from "../middlewares/auth";
 import { deptSql } from "../lib/access";
 import type { Response } from "express";
+import { logActivity, plain, qty } from "../lib/activity";
+import { deptOf } from "../lib/access";
 
 const router = Router();
 
@@ -84,6 +86,7 @@ router.post("/waste", authenticate, async (req: AuthRequest, res: Response): Pro
     }
   }
 
+  logActivity(req, { page: `ingredients_${deptOf(department)}`, what: `Logged waste: ${qty(quantity, unit)} of ${plain(itemName)} (${reason})`, refType: "waste", refId: log.id });
   res.status(201).json(log);
 });
 
@@ -142,6 +145,7 @@ router.delete("/waste/:id", authenticate, async (req: AuthRequest, res): Promise
     done = true;
   });
   if (!done) { res.status(404).json({ error: "This entry was already deleted." }); return; }
+  logActivity(req, { page: `ingredients_${deptOf(existing.department)}`, what: `Deleted the waste entry of ${qty(existing.quantity, existing.unit)} ${plain(existing.itemName)} (${existing.reason}); the stock went back`, refType: "waste", refId: id });
   res.sendStatus(204);
 });
 

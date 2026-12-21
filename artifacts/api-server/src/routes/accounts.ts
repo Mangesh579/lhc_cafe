@@ -4,6 +4,7 @@ import { eq, or, ilike } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { MONTHLY_RETIRED_MSG } from "../lib/monthlyRetired";
 import { mayReq } from "../lib/access";
+import { logActivity } from "../lib/activity";
 
 // Monthly accounts were retired on 2026-11-24 (every open bill was converted into credit invoices).
 // Old account bills, converted bills and the conversion history stay readable elsewhere
@@ -39,7 +40,8 @@ router.patch("/accounts/:id", authenticate, async (req: AuthRequest, res): Promi
   const role = req.user?.role as string | undefined;
   if (!["admin", "supervisor", "head_barista"].includes(role ?? "")) { res.status(403).json({ error: "Not allowed" }); return; }
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
-  await db.update(loyaltyCustomersTable).set({ paysMonthly: false }).where(eq(loyaltyCustomersTable.id, id));
+  const [c] = await db.update(loyaltyCustomersTable).set({ paysMonthly: false }).where(eq(loyaltyCustomersTable.id, id)).returning({ name: loyaltyCustomersTable.name });
+  if (c) logActivity(req, { page: "receivables", action: "change", what: `Turned off the old monthly-account mark on ${c.name}`, refType: "customer", refId: id });
   res.json({ success: true });
 });
 

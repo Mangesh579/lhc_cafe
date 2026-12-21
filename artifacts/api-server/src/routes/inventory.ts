@@ -12,6 +12,8 @@ import accountsRouter from "./accounts";
 import cashRouter from "./cash";
 import ledgersRouter from "./ledgers";
 import type { Response } from "express";
+import { logActivity, plain, qty, rs, signed, changes, type ChangeRow } from "../lib/activity";
+const deptWord = (d: unknown) => (d === "kitchen" ? "kitchen" : "drinks");
 
 const router = Router();
 router.use(hideCosts(STOCK_AREAS));
@@ -57,6 +59,7 @@ router.post("/inventory", authenticate, async (req: AuthRequest, res: Response):
     // step 3e: starting stock is a hand adjustment (posts to 5150 at the cost given)
     ...(parseFloat(String(currentStock ?? 0)) > 0 ? { kind: "adjustment", unitCost: item.costPerUnit } : {}),
   });
+  logActivity(req, { page: `ingredients_${deptOf(department)}`, what: `Added ingredient ${plain(item.name)} (${deptWord(department)}) with ${qty(item.currentStock, item.unit)} in stock`, refType: "ingredient", refId: item.id });
   res.status(201).json(item);
 });
 
@@ -111,6 +114,14 @@ router.patch("/inventory/:id", authenticate, async (req: AuthRequest, res: Respo
       kind: "adjustment", unitCost: item.costPerUnit, movementType: "adjustment",
     });
   }
+  const moved = item.department !== existing.department;
+  const what = changes(([["name", plain(existing.name), plain(item.name)], ["unit", existing.unit, item.unit], ["category", existing.category, item.category],
+    ["stock", existing.currentStock, item.currentStock, v => qty(v, item.unit)], ["cost per unit", existing.costPerUnit, item.costPerUnit, rs],
+    ["minimum stock", existing.minStockLevel, item.minStockLevel, v => qty(v, item.unit)], ["calories per unit", existing.caloriesPerUnit, item.caloriesPerUnit]
+    ] as ChangeRow[]).filter(([l]) => !(moved && (l === "name" || l === "category"))));
+  logActivity(req, { page: `ingredients_${deptOf(item.department)}`, action: moved ? "ingredients_move" : undefined, refType: "ingredient", refId: id,
+    what: moved ? `Moved ingredient ${plain(existing.name)} from ${deptWord(existing.department)} to ${deptWord(item.department)}${what ? `; ${what}` : ""}`
+      : what ? `Changed ingredient ${plain(item.name)}: ${what}` : `Saved ingredient ${plain(item.name)} with no changes` });
   res.json(item);
 });
 
@@ -121,6 +132,7 @@ router.delete("/inventory/:id", authenticate, async (req: AuthRequest, res): Pro
   if (!existing) { res.status(404).json({ error: "Item not found" }); return; }
   if (!(await deptAllowed(req, res, "ingredients", existing.department, "delete"))) return;
   await db.delete(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
+  logActivity(req, { page: `ingredients_${deptOf(existing.department)}`, what: `Deleted ingredient ${plain(existing.name)} (${deptWord(existing.department)})`, refType: "ingredient", refId: id });
   res.sendStatus(204);
 });
 
@@ -172,6 +184,7 @@ router.post("/inventory/:id/adjust", authenticate, async (req: AuthRequest, res:
     const [request] = await db.insert(inventoryAdjustmentRequestsTable).values({
       inventoryItemId: id, quantity: String(qty), reason, requestedBy: req.user?.username ?? "staff",
     }).returning();
+    logActivity(req, { page: `stock_${deptOf(current.department)}`, action: "change", what: `Asked to change the stock of ${plain(current.name)} by ${signed(qty, current.unit)} (stock request #${request.id}: ${reason})`, refType: "stock_request", refId: request.id });
     res.status(202).json({ pending: true, request });
     return;
   }
@@ -184,6 +197,7 @@ router.post("/inventory/:id/adjust", authenticate, async (req: AuthRequest, res:
     reason, changedBy: req.user?.username ?? "staff",
     kind: "adjustment", unitCost: current.costPerUnit, movementType: "adjustment",
   });
+  logActivity(req, { page: `stock_${deptOf(current.department)}`, action: "stock_direct_adjust", what: `Changed the stock of ${plain(current.name)} by ${signed(quantity, current.unit)} to ${qty(stockAfter, current.unit)} (${reason})`, refType: "ingredient", refId: id });
   res.json(item);
 });
 
@@ -470,6 +484,7 @@ router.post("/inventory/requests/:id/approve", authenticate, async (req: AuthReq
     applied = true;
   });
   if (!applied) { res.status(400).json({ error: "This request was already handled." }); return; }
+  logActivity(req, { page: `stock_${deptOf(current.department)}`, what: `Approved stock request #${id}: ${plain(current.name)} ${signed(change, current.unit)} to ${qty(stockAfter, current.unit)}, asked by ${request.requestedBy}`, refType: "stock_request", refId: id });
   res.json({ success: true, stockBefore, stockAfter });
 });
 
@@ -488,6 +503,7 @@ router.post("/inventory/requests/:id/cancel", authenticate, async (req: AuthRequ
     .where(and(eq(inventoryAdjustmentRequestsTable.id, id), eq(inventoryAdjustmentRequestsTable.status, "pending")))
     .returning();
   if (updated.length === 0) { res.status(400).json({ error: "This request was already handled." }); return; }
+  logActivity(req, { page: reqItem ? `stock_${deptOf(reqItem.department)}` : undefined, what: `Cancelled their stock request #${id} (${signed(request.quantity)})`, refType: "stock_request", refId: id });
   res.json({ success: true });
 });
 
@@ -503,6 +519,7 @@ router.post("/inventory/requests/:id/reject", authenticate, async (req: AuthRequ
     .where(and(eq(inventoryAdjustmentRequestsTable.id, id), eq(inventoryAdjustmentRequestsTable.status, "pending")))
     .returning();
   if (updated.length === 0) { res.status(400).json({ error: "This request was already handled." }); return; }
+  logActivity(req, { page: item ? `stock_${deptOf(item.department)}` : undefined, action: "approve", what: `Rejected stock request #${id} (${signed(request.quantity)}, asked by ${request.requestedBy})${note ? `: ${note}` : ""}`, refType: "stock_request", refId: id });
   res.json({ success: true });
 });
 
@@ -573,6 +590,7 @@ router.put("/inventory/:id/components", authenticate, async (req: AuthRequest, r
     .set({ batchYield: String(batchYield), caloriesPerUnit })
     .where(eq(inventoryItemsTable.id, id))
     .returning();
+  logActivity(req, { page: `ingredients_${deptOf(parent.department)}`, what: components.length ? `Set the recipe of ${plain(parent.name)}: ${components.length} component${components.length === 1 ? "" : "s"}, makes ${qty(batchYield, parent.unit)}` : `Removed the recipe of ${plain(parent.name)}`, refType: "ingredient", refId: id });
   res.json(updated);
 });
 

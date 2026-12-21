@@ -1,5 +1,6 @@
 import { Router } from "express";
 import type { Response } from "express";
+import { logActivity, rs } from "../lib/activity";
 import { db, operatingResourcesTable, operatingProfilesTable, operatingProfileUsageTable, costingSettingsTable, menuItemsTable, menuCategoriesTable, ordersTable, orderItemsTable, expensesTable, wasteLogsTable, inventoryItemsTable } from "@workspace/db";
 import { eq, and, inArray, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
@@ -77,6 +78,7 @@ router.put("/costing/settings", authenticate, async (req, res): Promise<void> =>
   };
   const updated = await db.update(costingSettingsTable).set(values).where(eq(costingSettingsTable.id, 1)).returning();
   if (updated.length === 0) await db.insert(costingSettingsTable).values({ id: 1, ...values });
+  logActivity(req, { what: `Changed the costing settings: shared costs ${method === "by_sales" ? "by sales" : "per dish"}${values.expectedMonthlyDishes ? `, ${values.expectedMonthlyDishes} dishes a month expected` : ""}` });
   res.json({ success: true });
 });
 
@@ -85,6 +87,7 @@ router.post("/costing/resources", authenticate, async (req, res): Promise<void> 
   const name = clean(req.body?.name, 60), unit = clean(req.body?.unit, 20);
   if (!name || !unit) { res.status(400).json({ error: "A name and a unit are required." }); return; }
   const [row] = await db.insert(operatingResourcesTable).values({ name, unit, unitCost: numOrNull(req.body?.unitCost) == null ? null : String(numOrNull(req.body?.unitCost)), expenseCategory: clean(req.body?.expenseCategory, 80) }).returning();
+  logActivity(req, { what: `Added costing resource ${name} (${unit}${row.unitCost != null ? `, ${rs(row.unitCost)} a ${unit}` : ""})`, refType: "costing_resource", refId: row.id });
   res.status(201).json(row);
 });
 
@@ -96,12 +99,15 @@ router.patch("/costing/resources/:id", authenticate, async (req, res): Promise<v
   if (clean(req.body?.name, 60)) set.name = clean(req.body.name, 60);
   if (clean(req.body?.unit, 20)) set.unit = clean(req.body.unit, 20);
   if (Object.keys(set).length === 0) { res.json({ success: true }); return; }
+  const [was] = await db.select().from(operatingResourcesTable).where(eq(operatingResourcesTable.id, id));
   await db.update(operatingResourcesTable).set(set).where(eq(operatingResourcesTable.id, id));
+  logActivity(req, { what: `Changed costing resource ${was?.name ?? set.name}${set.unitCost !== undefined ? `: cost ${was?.unitCost == null ? "none" : rs(was.unitCost)} to ${set.unitCost == null ? "none" : rs(set.unitCost)} a ${set.unit ?? was?.unit}` : ""}`, refType: "costing_resource", refId: id });
   res.json({ success: true });
 });
 
 router.delete("/costing/resources/:id", authenticate, async (req, res): Promise<void> => {
-  await db.delete(operatingResourcesTable).where(eq(operatingResourcesTable.id, idOf(req.params.id)));
+  const gone = await db.delete(operatingResourcesTable).where(eq(operatingResourcesTable.id, idOf(req.params.id))).returning();
+  if (gone[0]) logActivity(req, { what: `Deleted costing resource ${gone[0].name}`, refType: "costing_resource", refId: gone[0].id });
   res.sendStatus(204);
 });
 
@@ -121,6 +127,7 @@ router.post("/costing/profiles", authenticate, async (req, res): Promise<void> =
   if (!name) { res.status(400).json({ error: "A profile name is required." }); return; }
   const [row] = await db.insert(operatingProfilesTable).values({ name, note: clean(req.body?.note, 200) }).returning();
   await writeUsage(row.id, req.body?.usage);
+  logActivity(req, { what: `Added costing profile ${name}`, refType: "costing_profile", refId: row.id });
   res.status(201).json(row);
 });
 
@@ -129,13 +136,16 @@ router.patch("/costing/profiles/:id", authenticate, async (req, res): Promise<vo
   const name = clean(req.body?.name, 60);
   if (name) await db.update(operatingProfilesTable).set({ name, note: req.body?.note !== undefined ? clean(req.body.note, 200) : undefined }).where(eq(operatingProfilesTable.id, id));
   if (req.body?.usage !== undefined) await writeUsage(id, req.body.usage);
+  const [p] = await db.select({ name: operatingProfilesTable.name }).from(operatingProfilesTable).where(eq(operatingProfilesTable.id, id));
+  logActivity(req, { what: `Changed costing profile ${p?.name ?? name}${req.body?.usage !== undefined ? " and what it uses" : ""}`, refType: "costing_profile", refId: id });
   res.json({ success: true });
 });
 
 router.delete("/costing/profiles/:id", authenticate, async (req, res): Promise<void> => {
   const id = idOf(req.params.id);
   await db.update(menuItemsTable).set({ operatingProfileId: null }).where(eq(menuItemsTable.operatingProfileId, id));
-  await db.delete(operatingProfilesTable).where(eq(operatingProfilesTable.id, id));
+  const gone = await db.delete(operatingProfilesTable).where(eq(operatingProfilesTable.id, id)).returning();
+  if (gone[0]) logActivity(req, { what: `Deleted costing profile ${gone[0].name}`, refType: "costing_profile", refId: id });
   res.sendStatus(204);
 });
 
@@ -144,6 +154,8 @@ router.put("/costing/assign-profile", authenticate, async (req, res): Promise<vo
   const pid = req.body?.profileId == null || req.body.profileId === "" ? null : parseInt(String(req.body.profileId), 10);
   if (ids.length === 0) { res.status(400).json({ error: "No menu items given." }); return; }
   await db.update(menuItemsTable).set({ operatingProfileId: pid }).where(inArray(menuItemsTable.id, ids));
+  const [p] = pid ? await db.select({ name: operatingProfilesTable.name }).from(operatingProfilesTable).where(eq(operatingProfilesTable.id, pid)) : [];
+  logActivity(req, { what: pid ? `Gave ${ids.length} menu item${ids.length === 1 ? "" : "s"} the costing profile ${p?.name ?? ""}` : `Took the costing profile off ${ids.length} menu item${ids.length === 1 ? "" : "s"}` });
   res.json({ updated: ids.length });
 });
 
@@ -177,6 +189,7 @@ router.post("/costing/seed-defaults", authenticate, async (_req, res): Promise<v
     const [row] = await db.insert(operatingProfilesTable).values({ name: p.name, note: p.note }).returning();
     await writeUsage(row.id, Object.entries(p.use).map(([rid, q]) => ({ resourceId: Number(rid), quantity: q })));
   }
+  logActivity(_req, { what: `Set up the starting costing resources (${defs.length}) and profiles (${profiles.length}), without prices` });
   res.status(201).json({ resources: defs.length, profiles: profiles.length });
 });
 

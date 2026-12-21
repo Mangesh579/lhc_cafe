@@ -9,6 +9,9 @@ import { mayReq } from "../lib/access";
 // shift schedules are its actions (before: the admin)
 const seesAll = (req: AuthRequest) => mayReq(req, "shifts", "view");
 import type { Response } from "express";
+import { logActivity, bsDay } from "../lib/activity";
+const DAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const userName = async (id: number) => { const [u] = await db.select({ name: usersTable.username }).from(usersTable).where(eq(usersTable.id, id)); return u?.name ?? "someone"; };
 
 const router = Router();
 
@@ -48,6 +51,7 @@ router.put("/staff/shifts/:userId", authenticate, async (req, res): Promise<void
   }
 
   const updated = await db.select().from(staffShiftsTable).where(eq(staffShiftsTable.userId, userId)).orderBy(asc(staffShiftsTable.dayOfWeek));
+  logActivity(req, { what: `Set ${await userName(userId)}'s shifts: ${updated.map(s => `${DAY[Number(s.dayOfWeek)] ?? s.dayOfWeek} ${s.startTime} to ${s.endTime}`).join(", ") || "none"}`, refType: "user", refId: userId });
   res.json(updated);
 });
 
@@ -70,6 +74,7 @@ router.post("/staff/punch", authenticate, async (req: AuthRequest, res: Response
     return { punch };
   });
   if ("error" in out) { res.status(409).json({ error: out.error }); return; }
+  logActivity(req, { what: punchType === "in" ? "Clocked in" : "Clocked out", refType: "user", refId: userId });
   res.status(201).json(out.punch);
 });
 
@@ -121,6 +126,7 @@ router.post("/staff/comments", authenticate, async (req: AuthRequest, res: Respo
       .set({ comment })
       .where(eq(attendanceCommentsTable.id, existing.id))
       .returning();
+    logActivity(req, { what: `Changed the attendance note ${userId === req.user!.id ? "for themselves" : `for ${await userName(userId)}`} on ${bsDay(date)}`, refType: "user", refId: userId });
     res.json(updated);
     return;
   }
@@ -130,6 +136,7 @@ router.post("/staff/comments", authenticate, async (req: AuthRequest, res: Respo
     commentDate: date,
     comment,
   }).returning();
+  logActivity(req, { what: `Wrote an attendance note ${userId === req.user!.id ? "for themselves" : `for ${await userName(userId)}`} on ${bsDay(date)}`, refType: "user", refId: userId });
   res.status(201).json(created);
 });
 
@@ -148,6 +155,7 @@ router.delete("/staff/comments/:id", authenticate, async (req: AuthRequest, res:
   }
 
   await db.delete(attendanceCommentsTable).where(eq(attendanceCommentsTable.id, id));
+  logActivity(req, { what: `Deleted the attendance note ${existing.userId === req.user!.id ? "for themselves" : `for ${await userName(existing.userId)}`} of ${bsDay(existing.commentDate)}`, refType: "user", refId: existing.userId });
   res.sendStatus(204);
 });
 

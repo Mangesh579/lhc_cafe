@@ -12,6 +12,7 @@ import { planBill, summarise, type GroupBy } from "../lib/accountConversion";
 import { fiscalLabel } from "../lib/fiscal";
 import { creditDefaults } from "../lib/receivables";
 import { nepalDay } from "../lib/ledgerData";
+import { logActivity, rs } from "../lib/activity";
 import { daysBetween } from "../lib/receivableRules";
 import { previewConversion, convertBill, ConversionError } from "../lib/accountConversionRun";
 
@@ -132,6 +133,8 @@ router.post("/accounts/conversion/customers/:id/convert", authenticate, async (r
   if (req.body?.confirm !== true) { res.status(400).json({ error: "Confirm the conversion." }); return; }
   try {
     const r = await convertBill(db, { billId, customerId, fingerprint, user: req.user?.username ?? "admin" });
+    const [c] = await db.select({ name: loyaltyCustomersTable.name }).from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, customerId));
+    logActivity(req, { page: "receivables", action: "change", what: `Converted ${c?.name ?? "a customer"}'s old monthly bill of ${rs(r.billTotal)} into ${r.invoices.length} credit invoice${r.invoices.length === 1 ? "" : "s"} (${rs(r.invoicesTotal)})`, refType: "customer", refId: customerId });
     res.status(201).json(r);
   } catch (e: any) {
     if (e instanceof ConversionError) { res.status(e.status).json({ error: e.message, details: e.details }); return; }

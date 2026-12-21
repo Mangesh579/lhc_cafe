@@ -145,6 +145,7 @@ export const LOCKED: { what: string; why: string; pages: string[] }[] = [
   { what: "Reprints and the print log", why: "Tax rule: every copy of a bill is numbered and recorded.", pages: ["pos", "order_log", "hotel_money"] },
   { what: "Month close and reopen, reopening a posted day or a drawer day, confirming and reopening opening balances", why: "Closed books stay closed unless the admin reopens them, with a reason.", pages: ["accounts", "cash_drawer", "hotel_books"] },
   { what: "Backups and the data export", why: "They hold all of the café's data.", pages: [] },
+  { what: "Who did what (Users > Activity)", why: "The log shows everyone's work, including the people who could change access: only the admin reads it.", pages: [] },
 ];
 
 // Build 11: each area route names its action (any listed area with that action opens it)
@@ -163,6 +164,8 @@ const STOCK_VIEW = ["stock_kitchen", "stock_drinks"], ING = ["ingredients_kitche
 export const ROUTE_ACCESS: Record<string, Spec> = {
   // auth and system
   "GET /auth/me": "signedIn", "GET /healthz": "signedIn", "GET /speed/ping": "signedIn",
+  // Build 12: Users > Activity, the admin's only (LOCKED below)
+  "GET /activity/people": "fixed", "GET /activity/pages": "fixed", "GET /activity/lines": "fixed", "GET /activity/lines/:key": "fixed", "GET /activity/download": "fixed",
   "GET /auth/users": "fixed", "POST /auth/users": "fixed", "PATCH /auth/users/:id": "fixed", "DELETE /auth/users/:id": "fixed", "POST /auth/users/:id/reset-password": "fixed",
   "GET /auth/access": "fixed", "POST /auth/bundles": "fixed", "PATCH /auth/bundles/:id": "fixed", "DELETE /auth/bundles/:id": "fixed",
   "GET /auth/bundles/:id/versions": "fixed", "POST /auth/bundles/:id/restore": "fixed", "PUT /auth/roles/:role/bundles": "fixed", "POST /auth/roles/:role/add-area": "fixed",
@@ -213,7 +216,8 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /hotel/reservations/:id/requests": v("hotel_desk"), "POST /hotel/reservations/:id/requests": a("hotel_desk"), "POST /hotel/requests/:id/deliver": c("hotel_desk"),
   "POST /hotel/requests/:id/cancel": c("hotel_desk"), "PATCH /hotel/reservations/:id/room-note": c("hotel_desk"), "GET /hotel/requests/open": v("hotel_desk"),
   // migration 040: the sheet import, admin only (requireAdmin in the routes)
-  "GET /hotel/import": act("sheet_import")("hotel_setup"), "POST /hotel/import/dry-run": act("sheet_import")("hotel_setup"), "GET /hotel/import/:id": act("sheet_import")("hotel_setup"), "PATCH /hotel/import/:id/rows/:row": act("sheet_import")("hotel_setup"),
+  // Build 12 (owner, 2026-12-20): the import list and one import are reads, so they are views (the activity log logs actions only)
+  "GET /hotel/import": v("hotel_setup"), "POST /hotel/import/dry-run": act("sheet_import")("hotel_setup"), "GET /hotel/import/:id": v("hotel_setup"), "PATCH /hotel/import/:id/rows/:row": act("sheet_import")("hotel_setup"),
   "PUT /hotel/import/mappings": act("sheet_import")("hotel_setup"), "POST /hotel/import/:id/confirm": act("sheet_import")("hotel_setup"),
   // migration 044 (owner, 2026-12-06): paying later, platform settlements and commissions; front desk views only
   "GET /hotel/platform-receivables": v("hotel_platform"), "GET /hotel/platform-settlements": v("hotel_platform"), "GET /hotel/commissions": v("hotel_platform"),

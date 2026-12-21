@@ -3,6 +3,7 @@ import { ledgerSettings } from "../lib/ledger";
 import { feeAllocationsTable, feeInvoicesTable, feeCreditNotesTable, feeRefundsTable } from "@workspace/db";
 import { feeInvoices, validateFeeAllocations } from "../lib/school";
 import type { Response } from "express";
+import { logActivity, rs, bsDay } from "../lib/activity";
 import { db, customerReceiptsTable, receiptAllocationsTable, loyaltyCustomersTable, ordersTable, orderItemsTable, menuItemsTable, creditNotesTable, creditNoteItemsTable, creditSettingsTable, orderPaymentsTable, roomStaysTable, hotelSettingsTable } from "@workspace/db";
 import { and, eq, gte, lte, desc, inArray, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
@@ -23,6 +24,14 @@ const ADMIN_ROLES = ["admin", "accountant"];
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
 const idOf = (raw: string | string[]) => parseInt(Array.isArray(raw) ? raw[0] : raw, 10);
 const clean = (v: unknown, max: number): string | null => { const s = String(v ?? "").trim().slice(0, max); return s || null; };
+const custName = async (id: unknown) => { const [c] = await db.select({ name: loyaltyCustomersTable.name }).from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, Number(id) || 0)); return c?.name ?? "a customer"; };
+// "bill 2083/84-00012 Rs 1,200, fee invoice FI-... Rs 5,000": what a receipt settled
+async function settled(orders: { orderId: number; amount: number }[], fees: { feeInvoiceId: number; amount: number }[]) {
+  const o = orders.length ? await db.select({ id: ordersTable.id, no: ordersTable.invoiceNumber }).from(ordersTable).where(inArray(ordersTable.id, orders.map(a => a.orderId))) : [];
+  const f = fees.length ? await db.select({ id: feeInvoicesTable.id, no: feeInvoicesTable.invoiceNo }).from(feeInvoicesTable).where(inArray(feeInvoicesTable.id, fees.map(a => a.feeInvoiceId))) : [];
+  return [...orders.map(a => `bill ${o.find(x => x.id === a.orderId)?.no ?? ""} ${rs(a.amount)}`), ...fees.map(a => `fee invoice ${f.find(x => x.id === a.feeInvoiceId)?.no ?? ""} ${rs(a.amount)}`)].join(", ");
+}
+const modeText = (mode: string, bank?: string | null) => `${RECEIPT_MODE_LABEL[mode] ?? mode}${bank ? ` (${bank === "hbl" ? "HBL" : "Nabil"})` : ""}`;
 const num = (v: unknown) => parseFloat(String(v ?? ""));
 
 function can(req: AuthRequest, res: Response, roles: string[], msg = "Not allowed"): boolean {
@@ -134,6 +143,7 @@ router.patch("/receivables/customers/:id/terms", authenticate, async (req: AuthR
   const [row] = await db.update(loyaltyCustomersTable).set({ creditLimit: limit === null ? null : String(round2(limit)), creditDays: days })
     .where(eq(loyaltyCustomersTable.id, id)).returning({ id: loyaltyCustomersTable.id });
   if (!row) { res.status(404).json({ error: "Customer not found" }); return; }
+  logActivity(req, { what: `Set ${await custName(id)}'s credit terms: limit ${limit === null ? "the default" : rs(limit)}, ${days === null ? "the default days" : `${days} days`}`, refType: "customer", refId: id });
   res.json({ success: true });
 });
 
@@ -143,6 +153,7 @@ router.patch("/receivables/customers/:id/pan", authenticate, async (req: AuthReq
   if (pan && !/^\d{9}$/.test(pan)) { res.status(400).json({ error: "A PAN is 9 digits, or empty." }); return; }
   const [row] = await db.update(loyaltyCustomersTable).set({ pan: pan || null }).where(eq(loyaltyCustomersTable.id, idOf(req.params.id))).returning({ id: loyaltyCustomersTable.id, pan: loyaltyCustomersTable.pan });
   if (!row) { res.status(404).json({ error: "Customer not found" }); return; }
+  logActivity(req, { what: pan ? `Set ${await custName(row.id)}'s PAN to ${pan}` : `Cleared ${await custName(row.id)}'s PAN`, refType: "customer", refId: row.id });
   res.json(row);
 });
 
@@ -159,6 +170,7 @@ router.patch("/receivables/settings", authenticate, async (req: AuthRequest, res
   if (!(Number.isInteger(days) && days >= 0 && days <= 365)) { res.status(400).json({ error: "Default credit days must be a whole number from 0 to 365." }); return; }
   const values = { defaultCreditDays: days, defaultCreditLimit: limit === null ? null : String(round2(limit)), updatedBy: req.user?.username ?? "user", updatedAt: new Date() };
   await db.insert(creditSettingsTable).values({ id: 1, ...values }).onConflictDoUpdate({ target: creditSettingsTable.id, set: values });
+  logActivity(req, { what: `Set the default credit terms: ${days} days, ${limit === null ? "no limit" : `limit ${rs(limit)}`}` });
   res.json(await creditDefaults());
 });
 
@@ -266,7 +278,11 @@ router.post("/receipts", authenticate, async (req: AuthRequest, res: Response): 
       for (const a of v.allocations) await tx.insert(receiptAllocationsTable).values({ receiptId: row.id, orderId: a.orderId, amount: String(a.amount), createdBy: user });
       for (const a of v.allocations) await syncLoyaltyForOrder(tx, a.orderId, `Points for Rs. ${a.amount.toFixed(2)} paid by ${voucherNo}`, user);
       for (const a of fv.allocations) await tx.insert(feeAllocationsTable).values({ receiptId: row.id, feeInvoiceId: a.feeInvoiceId, amount: String(a.amount), createdBy: user }); // 6a: no points on fees
-      return row.id;
+      return { id: row.id, voucherNo, orders: v.allocations, fees: fv.allocations };
+    }).then(async (x) => {
+      const what = await settled(x.orders, x.fees);
+      logActivity(req, { what: `Received ${rs(amount)} from ${await custName(customerId)} by ${modeText(mode, bankAccount)} on ${bsDay(date)}, ${x.voucherNo}${tds > 0 ? `, TDS withheld ${rs(tds)}` : ""}${what ? `, for ${what}` : ", not yet allocated"}`, refType: "receipt", refId: x.id });
+      return x.id;
     });
     const [r] = await receiptsWithAllocations(eq(customerReceiptsTable.id, id));
     res.status(201).json(r);
@@ -300,7 +316,8 @@ router.post("/receipts/:id/allocate", authenticate, async (req: AuthRequest, res
       for (const a of fv.allocations) await tx.insert(feeAllocationsTable).values({ receiptId: id, feeInvoiceId: a.feeInvoiceId, amount: String(a.amount), createdBy: user });
       for (const a of v.allocations) await tx.insert(receiptAllocationsTable).values({ receiptId: id, orderId: a.orderId, amount: String(a.amount), createdBy: user });
       for (const a of v.allocations) await syncLoyaltyForOrder(tx, a.orderId, `Points for Rs. ${a.amount.toFixed(2)} paid by ${rc.voucherNo}`, user);
-    });
+      return { rc, orders: v.allocations, fees: fv.allocations };
+    }).then(async (x) => logActivity(req, { what: `Allocated receipt ${x.rc.voucherNo} from ${await custName(x.rc.customerId)} to ${await settled(x.orders, x.fees)}`, refType: "receipt", refId: id }));
     const [r] = await receiptsWithAllocations(eq(customerReceiptsTable.id, id));
     res.json(r);
   } catch (e: any) {
@@ -331,6 +348,7 @@ router.post("/receipts/:id/void", authenticate, async (req: AuthRequest, res: Re
     const allocs = await tx.select({ orderId: receiptAllocationsTable.orderId }).from(receiptAllocationsTable).where(eq(receiptAllocationsTable.receiptId, id));
     for (const orderId of new Set(allocs.map(a => a.orderId))) await syncLoyaltyForOrder(tx, orderId, `Points taken back: ${rc.voucherNo} voided`, user);
   });
+  logActivity(req, { page: "receivables", action: "change", what: `Voided receipt ${rc.voucherNo} of ${rs(rc.amount)} from ${await custName(rc.customerId)} (${bsDay(rc.receiptDate)}): ${reason}`, refType: "receipt", refId: id });
   res.json({ success: true });
 });
 
@@ -344,6 +362,7 @@ router.patch("/receivables/receipts/:id/tds-reference", authenticate, async (req
   const reference = clean(req.body?.tdsReference, 80);
   const user = req.user?.username ?? "user";
   await db.update(customerReceiptsTable).set({ tdsReference: reference, tdsReferenceBy: user, tdsReferenceAt: new Date() }).where(eq(customerReceiptsTable.id, id));
+  logActivity(req, { what: `${reference ? `Added TDS certificate ${reference}` : "Cleared the TDS certificate"} on receipt ${rc.voucherNo} from ${await custName(rc.customerId)} (TDS ${rs(rc.tdsAmount)})`, refType: "receipt", refId: id });
   const [r] = await receiptsWithAllocations(eq(customerReceiptsTable.id, id));
   res.json(r);
 });
@@ -446,6 +465,7 @@ router.post("/credit-notes", authenticate, async (req: AuthRequest, res: Respons
       return row.id;
     });
     const [n] = await notesWithItems(eq(creditNotesTable.id, id));
+    logActivity(req, { page: "receivables", action: "add", what: `Issued credit note ${n.noteNo} of ${rs(n.total)} on bill ${n.invoiceNumber} for ${n.customerName}, ${bsDay(n.noteDate)}: ${reason}`, refType: "credit_note", refId: id });
     res.status(201).json(n);
   } catch (e: any) {
     if (e instanceof HttpError) { res.status(e.status).json({ error: e.message }); return; }
@@ -475,7 +495,8 @@ router.post("/credit-notes/:id/void", authenticate, async (req: AuthRequest, res
       }
       await syncLoyaltyForOrder(tx, n.orderId, `${n.noteNo} voided`, user);
       await orderStayEvent(tx, n.orderId, "order_credited", { noteNo: n.noteNo, voided: true, reason }, user);
-    });
+      return n;
+    }).then(async (n) => logActivity(req, { page: "receivables", action: "change", what: `Voided credit note ${n.noteNo} of ${rs(n.total)} for ${await custName(n.customerId)}: ${reason}`, refType: "credit_note", refId: id }));
     res.json({ success: true });
   } catch (e: any) {
     if (e instanceof HttpError) { res.status(e.status).json({ error: e.message }); return; }
@@ -547,6 +568,7 @@ router.post("/receivables/invoices/:orderId/cancel", authenticate, async (req: A
       return row.id;
     });
     const [n] = await notesWithItems(eq(creditNotesTable.id, id));
+    logActivity(req, { page: "receivables", action: "add", what: `Cancelled credit bill ${n.invoiceNumber} of ${n.customerName} with credit note ${n.noteNo} of ${rs(n.total)}${restoreStock ? " (not served: stock put back)" : ""}: ${reason}`, refType: "credit_note", refId: id });
     res.status(201).json({ ...n, stock });
   } catch (e: any) {
     if (e instanceof HttpError) { res.status(e.status).json({ error: e.message }); return; }
@@ -577,6 +599,7 @@ router.post("/receivables/invoices/:orderId/move", authenticate, async (req: Aut
   try {
     const out = await db.transaction(async (tx) => reissueInvoice(tx, orderId, toId, reason, user, stayId));
     const [note] = await notesWithItems(eq(creditNotesTable.id, out.noteId));
+    logActivity(req, { page: "receivables", action: "add", what: `Moved credit bill ${note.invoiceNumber} from ${note.customerName} to ${await custName(toId)} as bill ${out.invoiceNumber} (credit note ${note.noteNo}${stayId ? ", to another room" : ""}): ${reason}`, refType: "credit_note", refId: out.noteId });
     res.status(201).json({ note, newInvoice: { orderId: out.orderId, invoiceNumber: out.invoiceNumber } });
   } catch (e: any) {
     if (e instanceof HttpError) { res.status(e.status).json({ error: e.message }); return; }

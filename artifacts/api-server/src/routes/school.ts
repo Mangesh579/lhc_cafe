@@ -4,6 +4,7 @@
 // Fees are paid with the existing Record receipt (Receivables), set against the fee invoice.
 import { Router } from "express";
 import type { Response } from "express";
+import { logActivity, rs, bsDay, changes, type ChangeRow } from "../lib/activity";
 import { db, feeCreditNotesTable, feeRefundsTable, coursesTable, courseChargesTable, courseBatchesTable, enrolmentsTable, feeScheduleTable, feeInvoicesTable, feeInvoiceLinesTable, feeAllocationsTable, loyaltyCustomersTable, customerReceiptsTable } from "@workspace/db";
 import { and, eq, desc, asc, inArray, ne, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
@@ -28,6 +29,14 @@ function can(req: AuthRequest, res: Response, roles: string[], msg = "The school
   if (roles.includes(roleOf(req))) return true;
   res.status(403).json({ error: msg }); return false;
 }
+// "Asha Rai, Barista basics (Batch 3)": the student and the course of an admission
+async function admissionOf(enrolmentId: unknown) {
+  const [r] = (await db.execute(sql`SELECT s.name AS student, c.name AS course, b.name AS batch FROM enrolments e LEFT JOIN loyalty_customers s ON s.id = e.customer_id
+    LEFT JOIN course_batches b ON b.id = e.batch_id LEFT JOIN courses c ON c.id = b.course_id WHERE e.id = ${Number(enrolmentId) || 0}`) as any).rows;
+  return r ? `${r.student}, ${r.course} (${r.batch})` : "an admission";
+}
+const noteText = (n: any) => n ? `, credit note ${n.noteNo} of ${rs(n.total)}` : "";
+const viaText = (f: any) => f.paidVia === "drawer" ? "from the cash drawer" : f.paidVia === "cheque" ? "by cheque" : f.paidVia === "receipt" ? "" : "by bank transfer";
 class SchoolError extends Error { constructor(public status: number, message: string) { super(message); } }
 
 // ── Courses ──
@@ -47,6 +56,7 @@ router.post("/school/courses", authenticate, async (req: AuthRequest, res: Respo
     for (const ch of v.charges ?? []) await tx.insert(courseChargesTable).values({ courseId: c.id, name: ch.name, amount: String(ch.amount), earned: ch.earned });
     return c;
   });
+  logActivity(req, { what: `Added course ${row.name} (${row.code}): fee ${rs(row.fee)}, ${row.lengthDays} days${v.charges?.length ? `, charges ${v.charges.map(ch => `${ch.name} ${rs(ch.amount)}`).join(", ")}` : ""}`, refType: "course", refId: row.id });
   res.status(201).json(row);
 });
 
@@ -69,6 +79,8 @@ router.patch("/school/courses/:id", authenticate, async (req: AuthRequest, res: 
     }
   });
   const [row] = await db.select().from(coursesTable).where(eq(coursesTable.id, id));
+  const ch = changes([["name", c.name, row.name], ["fee", c.fee, row.fee, rs], ["days", c.lengthDays, row.lengthDays], ["hours", c.hours, row.hours], ["VAT", c.vatTreatment, row.vatTreatment], ["active", c.active ? "yes" : "no", row.active ? "yes" : "no"]] as ChangeRow[]);
+  logActivity(req, { what: `Changed course ${row.name}${ch ? `: ${ch}` : ""}${v.charges ? `${ch ? "," : ":"} charges now ${v.charges.map(x => `${x.name} ${rs(x.amount)}`).join(", ") || "none"}` : ""}`, refType: "course", refId: id });
   res.json(row);
 });
 
@@ -88,6 +100,7 @@ router.post("/school/batches", authenticate, async (req: AuthRequest, res: Respo
   const v = validateBatch(req.body, c.lengthDays);
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
   const [row] = await db.insert(courseBatchesTable).values({ courseId: c.id, ...v, createdBy: userOf(req) }).returning();
+  logActivity(req, { what: `Added batch ${row.name} of ${c.name}: ${bsDay(row.startDate)} to ${bsDay(row.endDate)}${row.capacity ? `, ${row.capacity} places` : ""}${row.trainer ? `, trainer ${row.trainer}` : ""}`, refType: "batch", refId: row.id });
   res.status(201).json(row);
 });
 
@@ -116,6 +129,8 @@ router.patch("/school/batches/:id", authenticate, async (req: AuthRequest, res: 
     if ((n?.n ?? 0) > 0) { res.status(400).json({ error: `${n.n} student(s) are still admitted on this batch: cancel or withdraw each admission first.` }); return; }
   }
   const [row] = await db.update(courseBatchesTable).set({ ...v, status, datesNote }).where(eq(courseBatchesTable.id, id)).returning();
+  const ch = changes([["name", b.name, row.name], ["start", b.startDate, row.startDate, bsDay], ["end", b.endDate, row.endDate, bsDay], ["places", b.capacity, row.capacity], ["trainer", b.trainer, row.trainer], ["status", b.status, row.status]] as ChangeRow[]);
+  logActivity(req, { what: `Changed batch ${row.name} of ${c?.name ?? "a course"}${ch ? `: ${ch}` : ""}${datesChange && started ? ` (${String(body.reason ?? "").trim()})` : ""}`, refType: "batch", refId: id });
   res.json(row);
 });
 
@@ -227,6 +242,8 @@ router.post("/school/enrolments", authenticate, async (req: AuthRequest, res: Re
       return { id: e.id, warning: batch.capacity && n > batch.capacity ? `${batch.name} now has ${n} students for ${batch.capacity} places.` : null };
     });
     const [row] = await enrolmentRows(eq(enrolmentsTable.id, out.id));
+    const [inv] = await db.select().from(feeInvoicesTable).where(eq(feeInvoicesTable.enrolmentId, out.id));
+    logActivity(req, { what: `Admitted ${await admissionOf(out.id)}: fee invoice ${inv?.invoiceNo ?? ""} of ${rs(inv?.total)}${num(row?.discount) > 0 ? `, discount ${rs(row.discount)} (${String(b.discount?.reason ?? "").trim()})` : ""}`, refType: "enrolment", refId: out.id });
     res.status(201).json({ ...row, capacityWarning: out.warning });
   } catch (e: any) {
     if (e instanceof SchoolError) { res.status(e.status).json({ error: e.message }); return; }
@@ -255,35 +272,41 @@ router.post("/school/enrolments/:id/withdraw", authenticate, async (req: AuthReq
   if (!can(req, res, FEE_CORRECT, "Only the admin or the accountant can withdraw a student.")) return;
   const today = nepalDay(new Date());
   if (!(await lockGuard(res, today, "This credit note"))) return;
-  await corrected(res, () => db.transaction(tx => withdraw(tx, idOf(req.params.id), req.body ?? {}, today, userOf(req))));
+  await corrected(res, async () => { const out = await db.transaction(tx => withdraw(tx, idOf(req.params.id), req.body ?? {}, today, userOf(req)));
+    logActivity(req, { page: "school", action: "change", what: `Withdrew ${await admissionOf(idOf(req.params.id))}, last day ${bsDay(req.body?.lastDay)}${noteText(out.note)}: ${String(req.body?.reason ?? "").trim()}`, refType: "enrolment", refId: idOf(req.params.id) }); return out; });
 });
 router.post("/school/enrolments/:id/cancel", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, FEE_CORRECT, "Only the admin or the accountant can cancel an admission.")) return;
   const today = nepalDay(new Date());
   if (!(await lockGuard(res, today, "This credit note"))) return;
-  await corrected(res, () => db.transaction(tx => cancelAdmission(tx, idOf(req.params.id), req.body?.reason, today, userOf(req))));
+  await corrected(res, async () => { const out = await db.transaction(tx => cancelAdmission(tx, idOf(req.params.id), req.body?.reason, today, userOf(req)));
+    logActivity(req, { page: "school", action: "change", what: `Cancelled the admission of ${await admissionOf(idOf(req.params.id))}${noteText(out.note)}: ${String(req.body?.reason ?? "").trim()}`, refType: "enrolment", refId: idOf(req.params.id) }); return out; });
 });
 router.post("/school/enrolments/:id/adjust", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, ["admin"], "Only the admin can give a discount after admission.")) return;
   const today = nepalDay(new Date());
   if (!(await lockGuard(res, today, "This credit note"))) return;
-  await corrected(res, () => db.transaction(tx => adjustFee(tx, idOf(req.params.id), req.body?.fee, req.body?.reason, today, userOf(req))));
+  await corrected(res, async () => { const out = await db.transaction(tx => adjustFee(tx, idOf(req.params.id), req.body?.fee, req.body?.reason, today, userOf(req)));
+    logActivity(req, { page: "school", action: "change", what: `Gave ${await admissionOf(idOf(req.params.id))} a discount of ${rs(req.body?.fee)} after admission${noteText((out as any)?.note)}: ${String(req.body?.reason ?? "").trim()}`, refType: "enrolment", refId: idOf(req.params.id) }); return out; });
 });
 router.post("/school/enrolments/:id/complete", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  await corrected(res, async () => { await db.transaction(tx => completeAdmission(tx, idOf(req.params.id), req.body ?? {}, nepalDay(new Date()), userOf(req))); return { success: true }; });
+  await corrected(res, async () => { await db.transaction(tx => completeAdmission(tx, idOf(req.params.id), req.body ?? {}, nepalDay(new Date()), userOf(req)));
+    logActivity(req, { what: `Marked ${await admissionOf(idOf(req.params.id))} as completed${req.body?.certificateNo ? `, certificate ${String(req.body.certificateNo).trim()}` : ""}`, refType: "enrolment", refId: idOf(req.params.id) }); return { success: true }; });
 });
 router.post("/school/fee-invoices/:id/void", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, ["admin"], "Only the admin can void a fee invoice.")) return;
   const [f] = await db.select().from(feeInvoicesTable).where(eq(feeInvoicesTable.id, idOf(req.params.id)));
   if (f && !(await lockGuard(res, f.invoiceDate, `Fee invoice ${f.invoiceNo}`, { alt: "Withdraw or cancel the admission instead (a credit note dated today), or ask the admin to reopen the day." }))) return;
-  await corrected(res, async () => { await db.transaction(tx => voidFeeInvoice(tx, idOf(req.params.id), req.body?.reason, nepalDay(new Date()), userOf(req))); return { success: true }; });
+  await corrected(res, async () => { await db.transaction(tx => voidFeeInvoice(tx, idOf(req.params.id), req.body?.reason, nepalDay(new Date()), userOf(req)));
+    logActivity(req, { page: "school", action: "change", what: `Voided fee invoice ${f?.invoiceNo} of ${rs(f?.total)} (${await admissionOf(f?.enrolmentId)}): ${String(req.body?.reason ?? "").trim()}`, refType: "fee_invoice", refId: f?.id }); return { success: true }; });
 });
 router.post("/school/credit-notes/:id/void", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, ["admin"], "Only the admin can void a fee credit note.")) return;
   const [n] = await db.select().from(feeCreditNotesTable).where(eq(feeCreditNotesTable.id, idOf(req.params.id)));
   // QA polish (finding 16): a void cannot be "entered on today's date"
   if (n && !(await lockGuard(res, n.noteDate, `Fee credit note ${n.noteNo}`, { alt: "Ask the admin to reopen the day." }))) return;
-  await corrected(res, async () => { await db.transaction(tx => voidCreditNote(tx, idOf(req.params.id), req.body?.reason, userOf(req))); return { success: true }; });
+  await corrected(res, async () => { await db.transaction(tx => voidCreditNote(tx, idOf(req.params.id), req.body?.reason, userOf(req)));
+    logActivity(req, { page: "school", action: "change", what: `Voided fee credit note ${n?.noteNo} of ${rs(n?.total)} (${await admissionOf(n?.enrolmentId)}): ${String(req.body?.reason ?? "").trim()}`, refType: "fee_credit_note", refId: n?.id }); return { success: true }; });
 });
 
 router.get("/school/credit-notes", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -317,14 +340,17 @@ router.post("/school/refunds", authenticate, async (req: AuthRequest, res: Respo
   if (!(await lockGuard(res, today, "This refund"))) return;
   if (req.body?.paidVia === "drawer" && await isDrawerClosed(today)) { res.status(400).json({ error: "Today's cash drawer is closed. Ask the admin to reopen it first, or pay by cheque or online." }); return; }
   if (req.body?.paidVia === "drawer") { const short = await drawerCashError(today, Number(req.body?.amount)); if (short) { res.status(400).json({ error: short }); return; } }
-  await corrected(res, () => db.transaction(tx => createRefund(tx, req.body ?? {}, today, userOf(req))));
+  await corrected(res, async () => { const f = await db.transaction(tx => createRefund(tx, req.body ?? {}, today, userOf(req)));
+    const [c] = await db.select({ name: loyaltyCustomersTable.name }).from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, f.customerId));
+    logActivity(req, { page: "school", action: "add", what: `Refunded ${rs(f.amount)} to ${c?.name ?? "a customer"} ${viaText(f)}, ${f.voucherNo}: ${f.reason ?? ""}`.replace(/  +/g, " ").replace(/: $/, ""), refType: "fee_refund", refId: f.id }); return f; });
 });
 router.post("/school/refunds/:id/void", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, ["admin"], "Only the admin can void a refund.")) return;
   const [f] = await db.select().from(feeRefundsTable).where(eq(feeRefundsTable.id, idOf(req.params.id)));
   if (f && !(await lockGuard(res, f.refundDate, `Refund ${f.voucherNo}`, { alt: "Ask the admin to reopen the day." }))) return;
   if (f?.paidVia === "drawer" && await isDrawerClosed(f.refundDate)) { res.status(400).json({ error: "That day's cash drawer is closed. Ask the admin to reopen it first." }); return; }
-  await corrected(res, async () => { await db.transaction(tx => voidRefund(tx, idOf(req.params.id), req.body?.reason, userOf(req))); return { success: true }; });
+  await corrected(res, async () => { await db.transaction(tx => voidRefund(tx, idOf(req.params.id), req.body?.reason, userOf(req)));
+    logActivity(req, { page: "school", action: "change", what: `Voided refund ${f?.voucherNo} of ${rs(f?.amount)}: ${String(req.body?.reason ?? "").trim()}`, refType: "fee_refund", refId: f?.id }); return { success: true }; });
 });
 
 export default router;

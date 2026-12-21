@@ -23,6 +23,9 @@ import { readGuestId, idProblem, checkoutProblem, folioOf } from "../lib/hotelFo
 import { commissionAtCheckout } from "../lib/hotelSettle";
 import { openBillableRequests, openRequestsProblem } from "../lib/hotelService";
 import { audit } from "../lib/audit";
+import { logActivity, rs, bsDay } from "../lib/activity";
+const STAY_FIELD: Record<string, string> = { adults: "adults", children: "children", breakfastIncluded: "breakfast included", checkOut: "check-out", notes: "notes" };
+const showField = (k: string, v: unknown) => (k === "checkOut" ? bsDay(v) : typeof v === "boolean" ? (v ? "yes" : "no") : v == null || v === "" ? "none" : String(v));
 
 const router = Router();
 const MONEY_ROLES = ["admin", "accountant", "supervisor", "head_barista"];                     // see the folio with amounts
@@ -109,6 +112,7 @@ router.get("/stays/guests", authenticate, async (req: AuthRequest, res: Response
 router.post("/stays/guests/:customerId/promote", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const r = await promoteGuest(db, idOf(req.params.customerId), req.body?.phone ?? null, req.body?.email ?? null, null, req.user?.username ?? "user");
   if ("error" in r) { res.status(r.status).json({ error: r.error }); return; }
+  logActivity(req, { what: `Made hotel guest ${r.customer.name} a loyalty member`, refType: "customer", refId: r.customer.id });
   res.json(r.customer);
 });
 
@@ -185,6 +189,7 @@ router.post("/stays/:id/bill", authenticate, async (req: AuthRequest, res: Respo
   const sum = (k: "total" | "credited" | "paid" | "outstanding") => round2(invoices.reduce((t, x) => t + x[k], 0));
   const user = req.user?.username ?? "user";
   await db.transaction(async (tx) => stayEvent(tx, stay.id, "bill_printed", { invoices: invoices.map(i => i.invoiceNumber), outstanding: sum("outstanding") }, user));
+  logActivity(req, { action: "print", what: `Printed the extras bill of ${stay.guestName}, room ${stay.room}: ${invoices.length} bill${invoices.length === 1 ? "" : "s"}, ${rs(sum("outstanding"))} still owed`, refType: "stay", refId: stay.id });
   res.json({ business: BUSINESS_HEADER, stay: { id: stay.id, room: stay.room, guestName: stay.guestName, guestPhone: stay.guestPhone, checkIn: stay.checkIn, checkOut: stay.checkOut, adults: stay.adults, children: stay.children, status: stay.status },
     invoices, totals: { total: sum("total"), credited: sum("credited"), paid: sum("paid"), outstanding: sum("outstanding") }, printedBy: user, printedAt: new Date() });
 });
@@ -240,6 +245,7 @@ router.post("/stays", authenticate, async (req: AuthRequest, res: Response): Pro
       return row.id;
     });
     const [stay] = await staysWithTotals(eq(roomStaysTable.id, id));
+    logActivity(req, { what: `Checked in walk-in guest ${stay.guestName} to room ${stay.room} from ${bsDay(stay.checkIn)} to ${bsDay(stay.checkOut)} (${stay.adults} adult${stay.adults === 1 ? "" : "s"}${stay.children ? `, ${stay.children} children` : ""}${stay.breakfastIncluded ? ", breakfast included" : ""})`, refType: "stay", refId: id });
     res.status(201).json(stay);
   } catch (e: any) {
     if (e instanceof StayError || e instanceof HotelError) { res.status(e.status).json({ error: e.message, ...e.extra }); return; }
@@ -323,6 +329,8 @@ router.patch("/stays/:id", authenticate, async (req: AuthRequest, res: Response)
     }
   }
   const [stay] = await staysWithTotals(eq(roomStaysTable.id, s.id));
+  const said = [...(rename ? [`guest name ${rename.old} to ${rename.name}`] : []), ...changed.map(([k, v]) => `${STAY_FIELD[k] ?? k} ${showField(k, (s as any)[k])} to ${showField(k, v)}`)].join(", ");
+  logActivity(req, { what: `Changed the stay in room ${stay.room} (${stay.guestName})${said ? `: ${said}` : " (no changes)"}`, refType: "stay", refId: s.id });
   res.json(stay);
 });
 
@@ -388,6 +396,7 @@ router.post("/stays/:id/close", authenticate, async (req: AuthRequest, res: Resp
       return out;
     });
     if (overrideNote) await audit({ username: user, action: "hotel check-out with open requests", ref: `room_stays#${id}`, detail: JSON.stringify(overrideNote), ip: req.ip ?? null });
+    logActivity(req, { what: `Checked out ${stay.guestName} from room ${stay.room}${Array.isArray(moved) && moved.length ? `, unpaid extras moved to Sulimha Durbar (${moved.length} bill${moved.length === 1 ? "" : "s"})` : ""}${reason ? `: ${reason}` : ""}${overrideNote ? ` (open requests: ${(overrideNote as any).requests})` : ""}`, refType: "stay", refId: id });
     res.json({ success: true, movedToSulimha: moved });
   } catch (e: any) {
     if (e instanceof StayError || (e?.status && e?.message)) { res.status(e.status).json({ error: e.message }); return; }
@@ -431,6 +440,8 @@ router.post("/stays/:id/cancel", authenticate, async (req: AuthRequest, res: Res
     const before = (await roomRow(tx, s.tableId)).prevStatus;
     await setRoomStatus(tx, s.tableId, before && before !== "occupied" ? before : "ready", user, `stay #${id} cancelled as a mistake: back to the status before check-in`);
   });
+  const [st] = await staysWithTotals(eq(roomStaysTable.id, id));
+  logActivity(req, { what: `Cancelled the stay of ${st?.guestName ?? "a guest"} in room ${st?.room ?? ""} as a mistake: ${reason}`, refType: "stay", refId: id });
   res.json({ success: true });
 });
 
@@ -450,6 +461,8 @@ router.patch("/stays-settings", authenticate, async (req: AuthRequest, res: Resp
     set.sulimhaCustomerId = cid;
   }
   await db.insert(hotelSettingsTable).values({ id: 1, ...set } as any).onConflictDoUpdate({ target: hotelSettingsTable.id, set });
+  const parts = [set.breakfastPrice !== undefined ? `included breakfast ${rs(set.breakfastPrice)} a person` : null, set.sulimhaCustomerId !== undefined ? "the customer that is Sulimha Durbar" : null].filter(Boolean);
+  logActivity(req, { what: `Changed the room stay settings${parts.length ? `: ${parts.join(", ")}` : ""}` });
   res.json(await hotelSettings());
 });
 
