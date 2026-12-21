@@ -3,7 +3,7 @@ import { db, loyaltyCustomersTable } from "@workspace/db";
 import { eq, or, ilike } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { MONTHLY_RETIRED_MSG } from "../lib/monthlyRetired";
-import { mayReq } from "../lib/access";
+import { mayReq, isCustomRole } from "../lib/access";
 import { logActivity } from "../lib/activity";
 
 // Monthly accounts were retired on 2026-11-24 (every open bill was converted into credit invoices).
@@ -20,9 +20,13 @@ router.get("/accounts", authenticate, async (_req: AuthRequest, res): Promise<vo
 // Step 8 hardening (7.1): only the roles whose pages pick a customer (the till, Receivables, Stays, School, Chart of
 // Accounts). Build 11: phone numbers follow the page "Customer phone numbers in searches" (before: every role here but staff)
 const CUSTOMER_PICK_ROLES = ["admin", "accountant", "supervisor", "head_barista", "staff", "reception"];
+const PICK_PAGES = ["pos", "receivables", "hotel_desk", "school", "accounts"];
 router.get("/accounts/customers", authenticate, async (req: AuthRequest, res): Promise<void> => {
   const role = (req.user?.role as string | undefined) ?? "";
-  if (!CUSTOMER_PICK_ROLES.includes(role)) { res.status(403).json({ error: "Not allowed" }); return; }
+  // Build 14: a custom role searches when it can open a page that picks a customer (the till, Receivables, Stays, School,
+  // Chart of Accounts); the built-in roles keep the fixed list
+  const pick = CUSTOMER_PICK_ROLES.includes(role) || (isCustomRole(role) && PICK_PAGES.some(a => mayReq(req, a, "view")));
+  if (!pick) { res.status(403).json({ error: "Not allowed" }); return; }
   const q = String(req.query.search ?? "").trim();
   const rows = await db
     // every customer: members, hotel guests and Sulimha Durbar (Record receipt and Wrong customer pick from here)

@@ -1,6 +1,7 @@
 // Page access (owner, 2026-12-02; migration 035): the admin's changes to the defaults, per role and area. No row = the
 // default in code (artifacts/api-server/src/lib/access.ts). The admin has no rows: the admin always has everything.
 import { pgTable, text, boolean, timestamp, primaryKey, serial, integer, jsonb, uniqueIndex } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const roleAreaAccessTable = pgTable("role_area_access", {
   role: text("role").notNull(),
@@ -60,3 +61,17 @@ export const roleBundlesTable = pgTable("role_bundles", {
   assignedBy: text("assigned_by").notNull(),
   assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ pk: primaryKey({ columns: [t.role, t.bundleId] }) }));
+
+// Build 14 (migration 066): roles with the café's own names. A login with one stores users.role = "custom:<id>"; the role's
+// access is only its bundles (role_bundles.role = "custom:<id>"). Switched off (active false): its logins cannot sign in.
+export const rolesTable = pgTable("roles", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  description: text("description"),
+  active: boolean("active").notNull().default(true),
+  basedOn: text("based_on"),
+  createdBy: text("created_by").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: text("updated_by"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }),
+}, (t) => ({ nameKey: uniqueIndex("roles_name_key").on(sql`lower(regexp_replace(btrim(${t.name}), '\s+', ' ', 'g'))`) }));

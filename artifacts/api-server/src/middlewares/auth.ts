@@ -2,7 +2,7 @@ import type { Request, Response, NextFunction } from "express";
 import { verifyToken } from "../lib/auth";
 import { db, usersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
-import { decide, deptRefusal, stockScope, accessOf, type Effective } from "../lib/access";
+import { decide, deptRefusal, stockScope, accessOf, customRoleRefusal, type Effective } from "../lib/access";
 import { logger } from "../lib/logger";
 import { watchActivity, turnedAway } from "../lib/activity";
 import { IRD_ROLE, irdRefusal, irdExpiresOn, irdExpired } from "../lib/ird";
@@ -53,6 +53,8 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
   // audit 2026-11-29: the role and name come from the database, so a demoted or disabled user loses the old powers
   // at once (the token's copy could be up to 8 hours old)
   if (dbUser.role === "disabled") { res.status(401).json({ error: "This login is disabled." }); return; }
+  // Build 14: a custom role that was switched off (or deleted) stops at once, with its own message
+  { const off = await customRoleRefusal(dbUser.role); if (off) { res.status(401).json({ error: off, roleOff: true }); return; } }
   // Build 5 / B5 Part D: an IRD officer's login reaches only lib/ird.ts's fixed list (all reads), and only until its last day
   if (dbUser.role === IRD_ROLE) {
     const refusal = irdRefusal(req.route?.path ? `${req.method === "HEAD" ? "GET" : req.method} ${req.route.path}` : "");
