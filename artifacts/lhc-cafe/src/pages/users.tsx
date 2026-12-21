@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectGroup, SelectLabel, SelectSeparator } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { Plus, Edit2, Trash2, UserCheck, UserX, KeyRound } from "lucide-react";
@@ -14,13 +14,14 @@ import { useAuth } from "@/contexts/auth";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageAccess } from "@/components/PageAccess";
 import { ActivityLog } from "@/components/ActivityLog";
+import { CustomRoles, type CustomRole } from "@/components/CustomRoles";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const APIJSON = (path: string, method = "GET", body?: object) =>
   fetch(`${API_BASE}/api${path}`, {
     method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` }, body: body ? JSON.stringify(body) : undefined }).then(r => r.ok ? r.json() : r.json().then((d: any) => Promise.reject(d)));
 
-function UserDialog({ user, open, onClose, onSaved }: { user?: any; open: boolean; onClose: () => void; onSaved: () => void }) {
+function UserDialog({ user, open, onClose, onSaved, customRoles }: { user?: any; open: boolean; onClose: () => void; onSaved: () => void; customRoles: CustomRole[] }) {
   const [username, setUsername] = useState(user?.username ?? "");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState(user?.role ?? "staff");
@@ -68,6 +69,10 @@ function UserDialog({ user, open, onClose, onSaved }: { user?: any; open: boolea
                 <SelectItem value="supervisor">Supervisor</SelectItem>
                 <SelectItem value="admin">Admin</SelectItem>
                 <SelectItem value="ird">IRD officer (read only)</SelectItem>
+                {/* Build 14: the admin's own roles (Users > Roles); a switched-off one only for the login that already has it */}
+                {customRoles.some(c => c.active || c.key === user?.role) && <><SelectSeparator /><SelectGroup><SelectLabel>Your roles</SelectLabel>
+                  {customRoles.filter(c => c.active || c.key === user?.role).map(c => <SelectItem key={c.key} value={c.key} disabled={!c.active}>{c.name} (your role{c.active ? "" : ", switched off"})</SelectItem>)}
+                </SelectGroup></>}
               </SelectContent>
             </Select>
             {role === "ird" && <p id="ird-role-help" className="text-xs text-muted-foreground text-pretty">Read only: Sulimha's registers, its audit trail, the Data export and Help. The officer cannot issue, change, print or void anything.</p>}
@@ -129,12 +134,13 @@ export default function Users() {
   const [userDialog, setUserDialog] = useState<{ open: boolean; user?: any }>({ open: false });
   const [resetDialog, setResetDialog] = useState<{ open: boolean; user?: any }>({ open: false });
   const [deleteUser, setDeleteUser] = useState<any>(null);
+  const [customRoles, setCustomRoles] = useState<CustomRole[]>([]); // Build 14
   const { user: currentUser } = useAuth();
   const { toast } = useToast();
 
   const loadUsers = async () => {
     setLoading(true);
-    try { const d = await APIJSON("/auth/users"); setUsers(Array.isArray(d) ? d : []); }
+    try { const d = await APIJSON("/auth/users"); setUsers(Array.isArray(d) ? d : []); APIJSON("/auth/roles").then(r => setCustomRoles(r.roles ?? [])).catch(() => setCustomRoles([])); }
     catch { toast({ title: "Failed to load users", variant: "destructive" }); }
     finally { setLoading(false); }
   };
@@ -159,8 +165,8 @@ export default function Users() {
         <h1 className="text-3xl font-serif font-bold">User Management</h1>
         {tab === "users" && <Button onClick={() => setUserDialog({ open: true })} className="gap-2"><Plus className="w-4 h-4" /> Add User</Button>}
       </div>
-      <Tabs value={tab} onValueChange={setTab}><TabsList><TabsTrigger value="users">Users</TabsTrigger><TabsTrigger value="access">Page access</TabsTrigger><TabsTrigger value="activity">Activity</TabsTrigger></TabsList></Tabs>
-      {tab === "activity" ? <ActivityLog /> : tab === "access" ? <PageAccess /> : <>
+      <Tabs value={tab} onValueChange={setTab}><TabsList><TabsTrigger value="users">Users</TabsTrigger><TabsTrigger value="roles">Roles</TabsTrigger><TabsTrigger value="access">Page access</TabsTrigger><TabsTrigger value="activity">Activity</TabsTrigger></TabsList></Tabs>
+      {tab === "activity" ? <ActivityLog /> : tab === "access" ? <PageAccess /> : tab === "roles" ? <CustomRoles onOpenAccess={() => setTab("access")} /> : <>
       <Card>
         <CardContent className="p-0 overflow-x-auto">
           <table className="w-full text-sm text-left">
@@ -184,8 +190,9 @@ export default function Users() {
                   <td className="px-5 py-3">
                     <Badge variant={user.role === "admin" ? "default" : user.role === "supervisor" ? "outline" : "secondary"} className="gap-1">
                       {user.role === "admin" ? <UserCheck className="w-3 h-3" /> : <UserX className="w-3 h-3" />}
-                      {user.role === "ird" ? "IRD officer" : user.role}
+                      {user.role === "ird" ? "IRD officer" : user.customRole ? user.roleLabel : user.role}
                     </Badge>
+                    {user.customRole && <span className={`block mt-1 text-xs ${user.roleActive ? "text-muted-foreground" : "text-red-700"}`}>{user.roleActive ? "Your role" : "Your role, switched off: cannot sign in"}</span>}
                     {user.role === "ird" && <span className={`block mt-1 text-xs tabular-nums ${user.expiresOn && user.expiresOn < new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10) ? "text-red-700" : "text-muted-foreground"}`}>
                       {user.expiresOn ? `${user.expiresOn < new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10) ? "Expired" : "Last day"} ${user.expiresOn}` : "No last day"}</span>}
                   </td>
@@ -210,7 +217,7 @@ export default function Users() {
       </Card>
       </>}
 
-      <UserDialog user={userDialog.user} open={userDialog.open} onClose={() => setUserDialog({ open: false })} onSaved={loadUsers} />
+      <UserDialog user={userDialog.user} open={userDialog.open} onClose={() => setUserDialog({ open: false })} onSaved={loadUsers} customRoles={customRoles} />
       <ResetPasswordDialog user={resetDialog.user} open={resetDialog.open} onClose={() => setResetDialog({ open: false })} />
 
       <Dialog open={!!deleteUser} onOpenChange={(o) => !o && setDeleteUser(null)}>

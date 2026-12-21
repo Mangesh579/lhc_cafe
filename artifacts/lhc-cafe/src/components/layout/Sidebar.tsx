@@ -134,7 +134,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
           <div className="flex items-center justify-between">
             <div className="flex flex-col">
               <span className="text-sm font-medium">{user.username}</span>
-              <span className="text-xs text-sidebar-foreground/60">{ROLE_LABEL[user.role as string] ?? user.role}</span>
+              <span className="text-xs text-sidebar-foreground/60">{ROLE_LABEL[user.role as string] ?? (user as any).roleLabel ?? user.role}</span>
             </div>
             <Button aria-label="Log out" variant="ghost" size="icon" onClick={() => logout()} className="text-sidebar-foreground/80 hover:text-destructive">
               <LogOut className="w-4 h-4" />

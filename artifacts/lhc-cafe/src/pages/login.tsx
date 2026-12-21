@@ -14,6 +14,8 @@ export default function Login() {
   const [isLoading, setIsLoading] = useState(false);
   const { login } = useAuth();
   const { toast } = useToast();
+  // Build 14: why this login was signed out (its role was switched off), left by the auth context
+  const [note] = useState(() => { const n = sessionStorage.getItem("lhc_signin_note"); sessionStorage.removeItem("lhc_signin_note"); return n; });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -21,9 +23,10 @@ export default function Login() {
     try {
       await login({ username, password });
     } catch (err) {
+      const d = (err as { data?: { roleOff?: boolean; error?: string } } | null)?.data;
       toast({
         title: "Login Failed",
-        description: "Invalid username or password.",
+        description: d?.roleOff && d.error ? d.error : "Invalid username or password.",
         variant: "destructive",
       });
     } finally {
@@ -41,6 +44,7 @@ export default function Login() {
           </CardDescription>
         </CardHeader>
         <CardContent>
+          {note && <p role="status" className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 text-pretty">{note}</p>}
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="username">Username</Label>

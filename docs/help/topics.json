@@ -15,6 +15,7 @@
     { "slug": "registers", "title": "The Sales Book, the Master bill and Corrected and cancelled" },
     { "slug": "audit-trail", "title": "The audit trail" },
     { "slug": "who-did-what", "title": "Who did what" },
+    { "slug": "roles-with-your-own-names", "title": "Roles with your own names" },
     { "slug": "backups", "title": "Backups" },
     { "slug": "data-export", "title": "Exporting data" },
     { "slug": "offline", "title": "When the internet or the server is down" },

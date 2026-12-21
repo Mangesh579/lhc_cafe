@@ -26,7 +26,7 @@ describe("the Help topics", () => {
   });
   it("covers the topics of the brief", () => {
     expect(index.topics.map(t => t.slug)).toEqual(["signing-in", "booking-check-in", "folio", "charges", "payments", "tax-invoice", "counter-sales", "credit-notes", "buying-without-a-bill", "reprint",
-      "day-month-close", "registers", "audit-trail", "who-did-what", "backups", "data-export", "offline", "contacts"]);
+      "day-month-close", "registers", "audit-trail", "who-did-what", "roles-with-your-own-names", "backups", "data-export", "offline", "contacts"]);
   });
   it("the roles topic explains the kitchen and drinks split in the grid (Build 10)", () => {
     const md = body("signing-in");

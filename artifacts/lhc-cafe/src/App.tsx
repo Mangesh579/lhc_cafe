@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { allows, gateFor, type Access } from "@/lib/access";
+import { allows, gateFor, startPage, type Access } from "@/lib/access";
 import { Switch, Route, Router as WouterRouter, useLocation, Redirect } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { DemoBanner } from "@/components/DemoBanner";
@@ -123,6 +123,9 @@ function Router() {
 
   // Page access: a page the admin's grid does not open for this role says so instead of rendering (the API refuses it too)
   if (user && !allows(gateFor(location), user.role as string, (user as any).access as Access | undefined)) {
+    // Build 14: a role without the Dashboard (one of the admin's own roles) starts on the first page it can open
+    const start = startPage(user.role as string, (user as any).access as Access | undefined);
+    if (location === "/dashboard" && start !== "/dashboard") return <Redirect to={start} />;
     return <AppLayout><NoAccess /></AppLayout>;
   }
 

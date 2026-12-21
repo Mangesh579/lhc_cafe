@@ -4,7 +4,7 @@ import { useAuth } from "@/contexts/auth";
 
 // Build 11: acts = every action the role has on the page (view, add, change, delete, approve...); edit = the everyday work
 export type Access = Record<string, { view: boolean; edit: boolean; acts?: string[] }>;
-export type Gate = { areas: string[]; level?: "view" | "edit"; orRoles?: string[]; orRequester?: boolean; orAct?: [string, string] } | { roles: string[] };
+export type Gate = { areas: string[]; level?: "view" | "edit"; orRoles?: string[]; orRequester?: boolean; orAct?: [string, string] } | { roles: string[]; custom?: boolean };
 
 // Each page and the areas that open it (any one is enough). Pages with fixed rules keep a role list.
 export const PAGE_GATE: Record<string, Gate> = {
@@ -38,8 +38,16 @@ export const PAGE_GATE: Record<string, Gate> = {
   "/purchases/new": { areas: ["purchases"], level: "edit", orRequester: true, orAct: ["purchases", "cash_voucher_add"] },
   "/staff": { areas: ["staff", "shifts"] },
   "/data-export": { roles: ["admin", "accountant", "ird"] }, // Build 3 Part D (fixed in the API too); Build 5 Part D: the IRD officer's read-only login
-  "/settings": { roles: ["admin", "accountant", "supervisor", "staff", "head_chef", "head_barista"] },
+  "/settings": { roles: ["admin", "accountant", "supervisor", "staff", "head_chef", "head_barista"], custom: true }, // Build 14: a role of your own too (the password change)
 };
+
+// Build 14: a role the admin made in Users > Roles ("custom:<id>"); it has only what its bundles give
+export const isCustomRole = (role: string) => role.startsWith("custom:");
+// where a login starts: the admin on the Owner page, everyone else on the Dashboard, or else the first page it can open
+export function startPage(role: string, access: Access | undefined): string {
+  if (role === "admin") return "/owner";
+  return ["/dashboard", ...Object.keys(PAGE_GATE)].find(p => allows(PAGE_GATE[p], role, access)) ?? "/settings";
+}
 
 export function gateFor(path: string): Gate | undefined {
   if (PAGE_GATE[path]) return PAGE_GATE[path];
@@ -49,7 +57,7 @@ export function gateFor(path: string): Gate | undefined {
 
 export function allows(gate: Gate | undefined, role: string, access: Access | undefined): boolean {
   if (!gate || role === "admin") return true;
-  if ("roles" in gate) return gate.roles.includes(role);
+  if ("roles" in gate) return gate.roles.includes(role) || (!!gate.custom && isCustomRole(role));
   if (gate.orRoles?.includes(role)) return true;
   if (gate.orRequester && requestDepts(role, access).length) return true;
   if (gate.orAct && has(role, access, gate.orAct[0], gate.orAct[1])) return true;

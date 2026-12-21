@@ -21,7 +21,8 @@ type Acc = { view: boolean; edit: boolean; acts: string[] };
 type Bundle = { id: number; name: string; description: string | null; builtIn: boolean; areas: Record<string, "view" | "edit">; actions: Record<string, string[]>;
   access: Record<string, Acc>; newSince: Record<string, string[]>; warnings: string[]; version: number; basedOn: string | null; basedOnChanged: boolean; roles: string[] };
 type RoleInfo = { label: string; bundleIds: number[]; access: Record<string, Acc>; source: Record<string, string[]>; confined: string[] | null;
-  recommendations: { area: string; level: "view" | "edit"; forArea: string; page: string; routes: string[]; label: string; forLabel: string }[]; warnings: string[] };
+  recommendations: { area: string; level: "view" | "edit"; forArea: string; page: string; routes: string[]; label: string; forLabel: string }[]; warnings: string[];
+  custom?: boolean; active?: boolean }; // Build 14: a role made in Users > Roles
 type Locked = { what: string; why: string; pages: string[] };
 type Data = { areas: Area[]; actions: Record<string, { label: string; description: string }>; bundles: Bundle[]; roles: Record<string, RoleInfo>; fixed: string[]; locked: Locked[]; perRole: number };
 type RoleAccess = { role: string; label: string; areas: { area: string; label: string; before: string; after: string }[] };
@@ -169,10 +170,11 @@ export function PageAccess() {
 
       {view === "roles" && <div className="space-y-3">
         <div className="flex flex-wrap gap-1.5" aria-label="Role">{Object.entries(data.roles).map(([k, x]) =>
-          <button key={k} onClick={() => setRole(k)} aria-pressed={role === k} className={`min-h-10 rounded-full border px-3 py-1.5 text-sm ${role === k ? "bg-foreground text-background" : "bg-background"}`}>{x.label}</button>)}</div>
+          <button key={k} onClick={() => setRole(k)} aria-pressed={role === k} className={`min-h-10 rounded-full border px-3 py-1.5 text-sm ${role === k ? "bg-foreground text-background" : "bg-background"} ${x.custom && x.active === false ? "opacity-60" : ""}`}>{x.label}{x.custom && <span className="ml-1 text-xs opacity-75">{x.active === false ? "(your role, off)" : "(your role)"}</span>}</button>)}</div>
 
         <Card><CardContent className="p-4 space-y-3">
           <p className="font-semibold">{r.label}: bundles</p>
+          {r.custom && <p className="text-xs text-muted-foreground text-pretty">A role of your own (Users &gt; Roles): it has exactly what these bundles give, and never the admin's locked list.{r.active === false ? " It is switched off, so its logins cannot sign in." : ""}</p>}
           {r.confined && <p className="text-xs text-muted-foreground">{r.label} works only on its hotel screens (a fixed rule): other pages would not open for it even if a bundle gives them.</p>}
           <div className="flex flex-wrap gap-2">{ids.map(id => <span key={id} className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm">{bundle(id)?.name}{bundle(id)?.builtIn && <Badge variant="secondary" className="ml-1">built-in</Badge>}
             <button aria-label={`Take ${bundle(id)?.name} off ${r.label}`} className="ml-1 text-muted-foreground hover:text-foreground" onClick={() => setDraftIds(ids.filter(x => x !== id))}>✕</button></span>)}
