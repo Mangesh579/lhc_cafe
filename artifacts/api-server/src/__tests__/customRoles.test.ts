@@ -98,7 +98,7 @@ describe("names", () => {
       for (const name of ["Boss", "Bos", "Bo ss"]) await add(name);
       for (const twin of ["boss ", " BOSS", "bo  ss", "Bo\tss", "BOS"]) await expect(add(twin), twin).rejects.toThrow();
     } finally { await pushed.client.close(); }
-  });
+  }, 120000); // a second database: on real PostgreSQL, with the other files running, it can take longer than 20 s
 });
 
 describe("copy a built-in role", () => {

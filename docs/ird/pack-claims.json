@@ -424,9 +424,9 @@
   },
   {
    "part": "Part 2",
-   "text": "152 tables, generated from a database built from the code with all migrations 001 to 067.",
+   "text": "152 tables, generated from a database built from the code with all migrations 001 to 068.",
    "sources": [
-    "doc:docs/ird/schema-overview.md > (all migrations to 067)",
+    "doc:docs/ird/schema-overview.md > (all migrations to 068)",
     "doc:docs/ird/schema-overview.md > 152 tables."
    ]
   },
@@ -989,7 +989,7 @@
  },
  "rows": 45,
  "tables": 152,
- "migration": "067",
+ "migration": "068",
  "history": 22,
  "truncate": 25,
  "guarded": 22

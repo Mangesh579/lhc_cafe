@@ -429,6 +429,28 @@
    "routes": [
     "POST /opening-bills"
    ]
+  },
+  {
+   "page": "/suppliers",
+   "needs": [
+    "ingredients_kitchen",
+    "ingredients_drinks"
+   ],
+   "level": "edit",
+   "routes": [
+    "PATCH /inventory/:id/made-in-house"
+   ]
+  },
+  {
+   "page": "/suppliers",
+   "needs": [
+    "stock_kitchen",
+    "stock_drinks"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /inventory/components"
+   ]
   }
  ],
  "receivables": [
@@ -563,6 +585,28 @@
    "level": "edit",
    "routes": [
     "POST /opening-bills"
+   ]
+  },
+  {
+   "page": "/suppliers",
+   "needs": [
+    "ingredients_kitchen",
+    "ingredients_drinks"
+   ],
+   "level": "edit",
+   "routes": [
+    "PATCH /inventory/:id/made-in-house"
+   ]
+  },
+  {
+   "page": "/suppliers",
+   "needs": [
+    "stock_kitchen",
+    "stock_drinks"
+   ],
+   "level": "view",
+   "routes": [
+    "GET /inventory/components"
    ]
   }
  ],

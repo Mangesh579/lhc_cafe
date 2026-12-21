@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db, inventoryItemsTable, inventoryLogsTable, recipesTable, menuItemsTable, ingredientComponentsTable, inventoryAdjustmentRequestsTable, postingDaysTable } from "@workspace/db";
-import { eq, desc, and, gte, lte, inArray, sql } from "drizzle-orm";
+import { eq, desc, and, gte, lte, inArray, sql, getTableColumns } from "drizzle-orm";
 import * as os from "os";
 import * as fs from "fs";
 import { authenticate, requireAdmin, deptAllowed, scopeOf, type AuthRequest } from "../middlewares/auth";
@@ -36,7 +36,8 @@ function withDeptPrefix(name: string, department: string): string {
 router.get("/inventory", authenticate, async (req: AuthRequest, res): Promise<void> => {
   const { department } = req.query;
   const conds = [department ? eq(inventoryItemsTable.department, department as string) : undefined, deptSql(inventoryItemsTable.department, await scopeOf(req))].filter(Boolean);
-  const items = await db.select().from(inventoryItemsTable).where(conds.length ? and(...conds) : undefined).orderBy(inventoryItemsTable.name);
+  const items = await db.select({ ...getTableColumns(inventoryItemsTable), hasRecipe: sql<boolean>`EXISTS (SELECT 1 FROM ingredient_components c WHERE c.parent_item_id = ${inventoryItemsTable.id})` })
+    .from(inventoryItemsTable).where(conds.length ? and(...conds) : undefined).orderBy(inventoryItemsTable.name);
   res.json(items);
 });
 
@@ -574,13 +575,6 @@ router.put("/inventory/:id/components", authenticate, async (req: AuthRequest, r
     return;
   }
 
-  await db.transaction(async (tx) => {
-    await tx.delete(ingredientComponentsTable).where(eq(ingredientComponentsTable.parentItemId, id));
-    for (const c of components) {
-      await tx.insert(ingredientComponentsTable).values({ parentItemId: id, childItemId: c.childItemId, quantity: String(c.quantity) });
-    }
-  });
-
   // Calories per unit = sum of component calories / amount the recipe makes
   let caloriesPerUnit: string | null = parent.caloriesPerUnit;
   if (components.length > 0) {
@@ -590,11 +584,36 @@ router.put("/inventory/:id/components", authenticate, async (req: AuthRequest, r
     if (total > 0) caloriesPerUnit = String(total / batchYield);
   }
 
-  const [updated] = await db.update(inventoryItemsTable)
-    .set({ batchYield: String(batchYield), caloriesPerUnit })
-    .where(eq(inventoryItemsTable.id, id))
-    .returning();
+  // Build 16: a recipe makes the item made in-house; removing the recipe leaves the mark (cleared by hand on Suppliers)
+  const updated = await db.transaction(async (tx) => {
+    await tx.delete(ingredientComponentsTable).where(eq(ingredientComponentsTable.parentItemId, id));
+    for (const c of components) {
+      await tx.insert(ingredientComponentsTable).values({ parentItemId: id, childItemId: c.childItemId, quantity: String(c.quantity) });
+    }
+    const [row] = await tx.update(inventoryItemsTable)
+      .set({ batchYield: String(batchYield), caloriesPerUnit, ...(components.length > 0 ? { madeInHouse: true } : {}) })
+      .where(eq(inventoryItemsTable.id, id))
+      .returning();
+    return row;
+  });
   logActivity(req, { page: `ingredients_${deptOf(parent.department)}`, what: components.length ? `Set the recipe of ${plain(parent.name)}: ${components.length} component${components.length === 1 ? "" : "s"}, makes ${qty(batchYield, parent.unit)}` : `Removed the recipe of ${plain(parent.name)}`, refType: "ingredient", refId: id });
+  res.json(updated);
+});
+
+// Build 16: made in-house (needs no supplier) or bought from suppliers. Same department rule and access as the recipe.
+router.patch("/inventory/:id/made-in-house", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
+  const value = req.body?.value;
+  if (typeof value !== "boolean") { res.status(400).json({ error: "Say whether the item is made in-house (true or false)." }); return; }
+  const [item] = await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
+  if (!item) { res.status(404).json({ error: "Item not found" }); return; }
+  if (!(await deptAllowed(req, res, "ingredients", item.department))) return;
+  if (!value) {
+    const [part] = await db.select({ n: sql<number>`count(*)::int` }).from(ingredientComponentsTable).where(eq(ingredientComponentsTable.parentItemId, id));
+    if (part.n > 0) { res.status(400).json({ error: `${plain(item.name)} is made from other ingredients. Remove its recipe first, then mark it as bought.` }); return; }
+  }
+  const [updated] = await db.update(inventoryItemsTable).set({ madeInHouse: value }).where(eq(inventoryItemsTable.id, id)).returning();
+  if (item.madeInHouse !== value) logActivity(req, { page: `ingredients_${deptOf(item.department)}`, what: value ? `Marked ${plain(item.name)} as made in-house` : `Marked ${plain(item.name)} as bought from suppliers`, refType: "ingredient", refId: id });
   res.json(updated);
 });
 

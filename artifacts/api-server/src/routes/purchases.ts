@@ -131,12 +131,13 @@ router.get("/ingredient-suppliers", authenticate, async (req: AuthRequest, res: 
   res.json(rows);
 });
 
-// Ingredients bought from outside (not made from other ingredients) with no supplier linked
+// Ingredients bought from outside with no supplier linked: not made in-house and no recipe (Build 16)
 router.get("/ingredient-suppliers/unmapped", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const rows = await db.select({ id: inventoryItemsTable.id, name: inventoryItemsTable.name, department: inventoryItemsTable.department, category: inventoryItemsTable.category })
     .from(inventoryItemsTable)
     .where(sql`${inventoryItemsTable.id} NOT IN (SELECT inventory_item_id FROM ingredient_suppliers)
-      AND ${inventoryItemsTable.id} NOT IN (SELECT parent_item_id FROM ingredient_components)`)
+      AND ${inventoryItemsTable.id} NOT IN (SELECT parent_item_id FROM ingredient_components)
+      AND NOT ${inventoryItemsTable.madeInHouse}`)
     .orderBy(inventoryItemsTable.department, inventoryItemsTable.name);
   res.json(rows);
 });
