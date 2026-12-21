@@ -21,6 +21,8 @@ export const PG_FILES = [
   "accessActions", "accessStage3",
   // Build 13b: the supplier guard in the database (migration 065), two vouchers saved at once (the duplicate guard, the CV series)
   "cashVoucher",
+  // Build 14: custom roles (migration 066: the unique name index, the triggers)
+  "customRoles",
 ].map(f => `src/__tests__/${f}.test.ts`);
 
 if (!process.env.TEST_PG_URL) {
