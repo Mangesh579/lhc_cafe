@@ -2859,7 +2859,7 @@ Primary key: (role, bundle_id)
 The café's own role names, switched on or off (066; access settings, not a tax record) Truncate refused; history kept.
 
 Primary key: (id)
-Unique: btree (lower(regexp_replace(btrim(name), 's+'::text, ' '::text, 'g'::text)))
+Unique: btree (lower(regexp_replace(btrim(name), '\s+'::text, ' '::text, 'g'::text)))
 
 | Column | Type | Null | Default |
 |---|---|---|---|

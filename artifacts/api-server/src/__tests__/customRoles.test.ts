@@ -87,6 +87,18 @@ describe("names", () => {
     await expect(ctx.client.query(`INSERT INTO roles (name) VALUES ('night   LEAD')`)).rejects.toThrow();
     await expect(ctx.client.query(`INSERT INTO roles (name) VALUES ('z')`)).rejects.toThrow();
   });
+
+  // the schema push (lib/db) makes the same index as 066: '\s+' folds spaces; a lost backslash made it fold runs of "s"
+  it("on a database made by the schema push alone: Boss and Bos are two names; other capitals or extra spaces are the same name", async () => {
+    const pushed = await freshDb();
+    try {
+      const def = ((await pushed.client.query(`SELECT indexdef FROM pg_indexes WHERE indexname = 'roles_name_key'`)) as any).rows[0].indexdef as string;
+      expect(def).toContain(String.raw`'\s+'`);
+      const add = (name: string) => pushed.client.query(`INSERT INTO roles (name, created_by) VALUES ($1, 'test')`, [name]);
+      for (const name of ["Boss", "Bos", "Bo ss"]) await add(name);
+      for (const twin of ["boss ", " BOSS", "bo  ss", "Bo\tss", "BOS"]) await expect(add(twin), twin).rejects.toThrow();
+    } finally { await pushed.client.close(); }
+  });
 });
 
 describe("copy a built-in role", () => {
