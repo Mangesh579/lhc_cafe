@@ -424,9 +424,10 @@
   },
   {
    "part": "Part 2",
-   "text": "148 tables, generated from a database built from the code with all migrations 001 to 060.",
+   "text": "152 tables, generated from a database built from the code with all migrations 001 to 067.",
    "sources": [
-    "doc:docs/ird/schema-overview.md > tables."
+    "doc:docs/ird/schema-overview.md > (all migrations to 067)",
+    "doc:docs/ird/schema-overview.md > 152 tables."
    ]
   },
   {
@@ -471,6 +472,14 @@
     "mig:059_ledger_history.sql",
     "test:rowHistory.test.ts > is refused on every protected table",
     "test:ledgerHistory.test.ts > TRUNCATE is refused on each"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "3 more tables carry the same guards but are not tax records (who may do what in the app, and how it was used), so these counts leave them out; Appendix A shows their guards: access_bundle_actions, activity_log, roles.",
+   "sources": [
+    "doc:docs/ird/non-tax-tables.json > not tax records",
+    "test:ledgerHistory.test.ts > 22 tables with history, 25 guards"
    ]
   },
   {
@@ -979,7 +988,8 @@
   "HAVE": 15
  },
  "rows": 45,
- "tables": 148,
+ "tables": 152,
+ "migration": "067",
  "history": 22,
  "truncate": 25,
  "guarded": 22

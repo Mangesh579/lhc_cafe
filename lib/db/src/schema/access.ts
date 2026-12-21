@@ -74,4 +74,5 @@ export const rolesTable = pgTable("roles", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at", { withTimezone: true }),
-}, (t) => ({ nameKey: uniqueIndex("roles_name_key").on(sql`lower(regexp_replace(btrim(${t.name}), '\s+', ' ', 'g'))`) }));
+// '\\s+': a template literal drops a lone backslash, so '\s+' here became 's+' (the same index as migration 066)
+}, (t) => ({ nameKey: uniqueIndex("roles_name_key").on(sql`lower(regexp_replace(btrim(${t.name}), '\\s+', ' ', 'g'))`) }));
