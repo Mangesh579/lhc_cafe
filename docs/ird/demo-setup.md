@@ -244,14 +244,14 @@ git pull
 for f in 054_ird_master_bill 055_ird_master_bill_payment 056_row_history 057_truncate_guard 058_billing_who_when; do
   sudo -u postgres psql cafenexus -v ON_ERROR_STOP=1 < db/migrations/$f.sql || break
 done                                            # 054 and 055 only if not run yet; each is safe to run again
-sudo -u postgres psql cafenexus -XAtc "SELECT count(DISTINCT tgrelid) FROM pg_trigger WHERE tgfoid = 'row_history_write'::regproc"   # 19
-sudo -u postgres psql cafenexus -XAtc "SELECT count(*) FROM pg_trigger WHERE tgfoid = 'no_truncate'::regproc"         # 22
+sudo -u postgres psql cafenexus -XAtc "SELECT count(DISTINCT tgrelid) FROM pg_trigger WHERE tgfoid = 'row_history_write'::regproc AND tgrelid::regclass::text NOT IN ('access_bundle_actions', 'activity_log', 'roles')"   # 19
+sudo -u postgres psql cafenexus -XAtc "SELECT count(*) FROM pg_trigger WHERE tgfoid = 'no_truncate'::regproc AND tgrelid::regclass::text NOT IN ('access_bundle_actions', 'activity_log', 'roles')"         # 22
 sudo -u postgres psql cafenexus -XAtc "SELECT count(*) FROM row_history"                                                 # 0
 ./deploy.sh
 curl -s localhost:3000/api/healthz              # "demo":false
 ```
 
-The demo gets them from `reset.sh` (it runs every migration). The app's own role (`db/roles/app_role.sql`) is a separate step, demo first: [db-role.md](db-role.md). Once the demo runs on it, `reset.sh` needs `DEMO_OWNER_URL` in the shell (db-role.md section 3).
+The trigger counts above and below leave out three later tables that have the same guards but are not tax records (access_bundle_actions, activity_log, roles; the list is [non-tax-tables.json](non-tax-tables.json)), so the numbers stay right after any later migration. The demo gets them from `reset.sh` (it runs every migration). The app's own role (`db/roles/app_role.sql`) is a separate step, demo first: [db-role.md](db-role.md). Once the demo runs on it, `reset.sh` needs `DEMO_OWNER_URL` in the shell (db-role.md section 3).
 
 **Build 5** brings migrations 059 (row history on the three shared ledger tables) and 060 (the table `ird_logins`, the IRD officer's last day). Production runs them after 056 to 058, after the same backup, **before** `deploy.sh` (the new sign-in reads `ird_logins` for an IRD user):
 
@@ -264,8 +264,8 @@ ls -lh /root/cafenexus_before_059_*.dump        # not 0 bytes
 git pull
 sudo -u postgres psql cafenexus -v ON_ERROR_STOP=1 < db/migrations/059_ledger_history.sql
 sudo -u postgres psql cafenexus -v ON_ERROR_STOP=1 < db/migrations/060_ird_login.sql
-sudo -u postgres psql cafenexus -XAtc "SELECT count(DISTINCT tgrelid) FROM pg_trigger WHERE tgfoid = 'row_history_write'::regproc"   # 22
-sudo -u postgres psql cafenexus -XAtc "SELECT count(*) FROM pg_trigger WHERE tgfoid = 'no_truncate'::regproc"         # 25
+sudo -u postgres psql cafenexus -XAtc "SELECT count(DISTINCT tgrelid) FROM pg_trigger WHERE tgfoid = 'row_history_write'::regproc AND tgrelid::regclass::text NOT IN ('access_bundle_actions', 'activity_log', 'roles')"   # 22
+sudo -u postgres psql cafenexus -XAtc "SELECT count(*) FROM pg_trigger WHERE tgfoid = 'no_truncate'::regproc AND tgrelid::regclass::text NOT IN ('access_bundle_actions', 'activity_log', 'roles')"         # 25
 sudo -u postgres psql cafenexus -XAtc "SELECT count(*) FROM pg_trigger WHERE tgrelid IN ('accounts'::regclass, 'opening_balance_lines'::regclass, 'ledger_settings'::regclass) AND (tgname LIKE '%_row_history' OR tgname LIKE '%_no_truncate')"   # 6
 sudo -u postgres psql cafenexus -XAtc "SELECT to_regclass('ird_logins') IS NOT NULL, (SELECT count(*) FROM ird_logins)"   # t|0
 ./deploy.sh

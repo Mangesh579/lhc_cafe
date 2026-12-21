@@ -110,12 +110,16 @@ rebuild (`python scripts/ird/build_pack.py <old pack.docx> <new pack.docx>`) and
 ## 8. Before printing: checks on the server (read only)
 
 ```sql
--- 22 tables keep history, 25 refuse TRUNCATE (the pack's numbers; migration 059 must have been run). Build 11's
--- access_bundle_actions (migration 062) has both guards too but is not a tax record, so it is left out of the count.
+-- 22 tables keep history, 25 refuse TRUNCATE (the pack's numbers; migration 059 must have been run).
+-- Three newer tables have the same guards but are not tax records, so they are left out of the count:
+-- access_bundle_actions (062, who may do what), activity_log (063, how the app was used), roles (066, the café's own roles).
 SELECT count(*) FILTER (WHERE tgfoid = 'row_history_write'::regproc) AS history,
        count(*) FILTER (WHERE tgfoid = 'no_truncate'::regproc)       AS truncate_guards
-FROM pg_trigger WHERE NOT tgisinternal AND tgrelid::regclass::text <> 'access_bundle_actions';
+FROM pg_trigger
+WHERE NOT tgisinternal AND tgrelid::regclass::text NOT IN ('access_bundle_actions', 'activity_log', 'roles');
 -- expected: history 22, truncate_guards 25
 ```
+
+The pack counts the tables that hold tax records: bills, payments, purchases, the journal, the number series and their logs. The three tables left out above also refuse to be emptied, and two of them keep a history, but they hold the app's settings and its use, not tax records, so the pack does not count them. Their list is kept in one place, [non-tax-tables.json](non-tax-tables.json); a test runs this query on a test database and expects 22 and 25, so these numbers and the code cannot drift apart.
 
 If the numbers differ, the server is missing a migration: do not print the pack until they match.

@@ -58,6 +58,8 @@ ROWS = compliance_rows()
 COUNT = Counter(r["hotel"] for r in ROWS)
 NROWS = len(ROWS)
 
+# the tables with database guards that are not tax records (one list: docs/ird/non-tax-tables.json)
+NON_TAX = {t["table"] for t in json.loads((IRD / "non-tax-tables.json").read_text(encoding="utf-8"))["tables"]}
 def schema_facts():
     s = (IRD / "schema-overview.md").read_text(encoding="utf-8")
     tables = re.search(r"\. (\d+) tables\.", s).group(1)
@@ -65,7 +67,8 @@ def schema_facts():
     for line in s.splitlines():
         if line.startswith("| ["):
             c = [x.strip() for x in line.strip("|").split("|")]
-            prot[c[0].split("]")[0].lstrip("[")] = c[2]
+            t = c[0].split("]")[0].lstrip("[")
+            if t not in NON_TAX: prot[t] = c[2]  # Build 14 addendum 1: guarded tables that are not tax records are not counted
     has = lambda w: sorted(t for t, p in prot.items() if w in p.split("; "))
     return int(tables), has("yes"), has("void flag only"), has("status only"), has("history kept"), has("TRUNCATE refused")
 NTABLES, INSERT_ONLY, VOID_ONLY, STATUS_ONLY, HISTORY, TRUNC = schema_facts()

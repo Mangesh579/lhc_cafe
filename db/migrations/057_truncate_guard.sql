@@ -43,4 +43,4 @@ END $$;
 COMMIT;
 
 -- Checks (read-only):
---   SELECT count(*) FROM pg_trigger WHERE tgname LIKE '%\_no\_truncate';      -- 22
+--   SELECT count(*) FROM pg_trigger WHERE tgname LIKE '%\_no\_truncate' AND tgrelid::regclass::text NOT IN ('access_bundle_actions', 'activity_log', 'roles');   -- 22 (the tables of docs/ird/non-tax-tables.json are left out)

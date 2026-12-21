@@ -41,6 +41,6 @@ END $$;
 COMMIT;
 
 -- Checks (read-only):
---   SELECT count(DISTINCT tgrelid) FROM pg_trigger WHERE tgfoid = 'row_history_write'::regproc;   -- 22 (19 + 3)
---   SELECT count(*) FROM pg_trigger WHERE tgfoid = 'no_truncate'::regproc;                        -- 25 (22 + 3)
+--   SELECT count(DISTINCT tgrelid) FROM pg_trigger WHERE tgfoid = 'row_history_write'::regproc AND tgrelid::regclass::text NOT IN ('access_bundle_actions', 'activity_log', 'roles');   -- 22 (19 + 3; docs/ird/non-tax-tables.json left out)
+--   SELECT count(*) FROM pg_trigger WHERE tgfoid = 'no_truncate'::regproc AND tgrelid::regclass::text NOT IN ('access_bundle_actions', 'activity_log', 'roles');   -- 25 (22 + 3; docs/ird/non-tax-tables.json left out)
 --   SELECT tgrelid::regclass, tgname FROM pg_trigger WHERE tgrelid IN ('accounts'::regclass, 'opening_balance_lines'::regclass, 'ledger_settings'::regclass) AND (tgname LIKE '%_row_history' OR tgname LIKE '%_no_truncate') ORDER BY 1, 2;   -- 6 rows
