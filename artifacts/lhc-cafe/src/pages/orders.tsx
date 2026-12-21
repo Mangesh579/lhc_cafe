@@ -758,7 +758,7 @@ export default function Orders() {
                     <Button size="sm" onClick={() => handleStatusChange(order.id, 'ready')} className="text-xs h-8 px-4">Ready</Button>
                   )}
                   {order.orderStatus === 'ready' && (
-                    <Button size="sm" variant={isPaymentPending ? "outline" : "default"} disabled={isPaymentPending} onClick={() => handleStatusChange(order.id, 'completed')} className="text-xs h-8 px-4">Done</Button>
+                    <Button size="sm" variant={isPaymentPending ? "outline" : "default"} disabled={isPaymentPending} onClick={() => handleStatusChange(order.id, 'completed')} className="text-xs h-8 px-4">Mark done</Button>
                   )}
                   {isPaymentPending && (
                     <Button size="sm" variant="outline" onClick={() => openPaymentModal(order)} className="gap-1.5 text-xs h-8 px-4">
@@ -1337,8 +1337,8 @@ export default function Orders() {
             <div className="space-y-1.5">
               <Label>Was it already made?</Label>
               <div className="grid grid-cols-2 gap-2">
-                <Button type="button" variant={removeMade === false ? "default" : "outline"} onClick={() => setRemoveMade(false)}>No</Button>
-                <Button type="button" variant={removeMade === true ? "default" : "outline"} onClick={() => setRemoveMade(true)}>Yes</Button>
+                <Button type="button" variant={removeMade === false ? "default" : "outline"} onClick={() => setRemoveMade(false)}>No, put it back in stock</Button>
+                <Button type="button" variant={removeMade === true ? "default" : "outline"} onClick={() => setRemoveMade(true)}>Yes, count it as waste</Button>
               </div>
               <p className="text-xs text-muted-foreground">{removeMade === null ? "No puts the ingredients back in stock. Yes keeps them used and records them as waste." : removeMade ? "The ingredients stay used and are recorded as waste." : "The ingredients go back into stock."}</p>
             </div>

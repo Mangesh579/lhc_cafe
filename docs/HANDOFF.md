@@ -441,6 +441,7 @@
 - **API docs:** the OpenAPI spec and generated client still list only cash and nabil_qr as payment methods.
 
 # Next work
+- UI pass 1 (branch ui-pass-1, not merged; docs/ui-audit.md, CLAUDE.md "UI rules"): one popup behaviour in the shared Dialog (never taller than the screen, title and buttons fixed, only the middle scrolls; the 9 popups that ran off the screen before now fit at 1366x768, 125% and 150% zoom and on a phone), sections in the ingredient and booking forms, clearer button names, and the popup check (artifacts/lhc-cafe/tests/ui/popup-fit.mjs). Pass 2 on the same branch: every page screenshotted per role and size, the browser's confirm and prompt boxes moved onto the shared popup, the wording rules on every page.
 Roadmap step 3: plan approved (docs/specs/step3-ledger.md, answers in its section 13). Parts 3a, 3b and 3c are built (items 27, 28, 29). Next is part 3d: the automatic lock of a posted day after N days, refusing new or backdated documents in a locked day, admin reopen with a reason, the Nepali month close and its trial balance. For the posting:
 - ask the accountant for the Sulimha Durbar receivable account;
 - follow the posting rules in docs/specs/step2-suppliers.md section 13 and docs/specs/room-stays.md section 5;

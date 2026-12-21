@@ -191,7 +191,7 @@ export default function AccountConversion() {
       )}
 
       <Dialog open={!!conv} onOpenChange={o => { if (!o && !busy) setConv(null); }}>
-        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader><DialogTitle>Convert {conv?.name}&apos;s monthly bill into credit invoices</DialogTitle></DialogHeader>
           {conv && conv.data.bills.length === 0 && <p className="text-sm text-muted-foreground">This customer has no open monthly-account bill.</p>}
           {conv && conv.data.bills.map((b: any) => (

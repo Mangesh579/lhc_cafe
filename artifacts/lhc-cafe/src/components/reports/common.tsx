@@ -108,7 +108,7 @@ export function EntryDialog({ id, onClose, onOpen, onConsumption }: { id: number
   const e = d?.entry;
   return (
     <Dialog open={!!id} onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader><DialogTitle>{e ? `${e.entryNo} · ${e.dateBs}` : "Journal entry"}</DialogTitle></DialogHeader>
         {err && <p className="text-sm text-red-700">{err}</p>}
         {e && (
@@ -154,7 +154,7 @@ export function ConsumptionDialog({ day, onClose, onOpen }: { day: string | null
   useEffect(() => { setC(null); if (day) apiJson(`/reports/consumption/${day}`).then(setC).catch(() => setC({ entries: [] })); }, [day]);
   return (
     <Dialog open={!!day} onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader><DialogTitle>Consumption of {c?.dayBs ?? day}</DialogTitle></DialogHeader>
         {!c ? <p className="text-sm text-muted-foreground">Loading…</p> : c.entries.length === 0 ? <p className="text-sm text-muted-foreground">No consumption entry for this day (not posted yet, or nothing was used).</p> : c.entries.map((e: any) => (
           <div key={e.id} className="space-y-1 text-sm">

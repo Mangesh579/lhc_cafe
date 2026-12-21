@@ -191,7 +191,7 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
 
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-2xl max-h-[92vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader><DialogTitle>Bills · {f.guestName} · room {f.room} <span className="text-sm font-normal text-muted-foreground">booking #{f.reservationId}</span></DialogTitle></DialogHeader>
         <div className="space-y-4 text-sm">
           <div className="flex flex-wrap gap-2 items-center">

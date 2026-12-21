@@ -239,7 +239,7 @@ export function HotelReceivables({ role }: { role: string }) {
       </CardContent></Card>
 
       {settle && <Dialog open onOpenChange={o => !o && setSettle(null)}>
-        <DialogContent className="sm:max-w-2xl max-h-[92vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader><DialogTitle>Record settlement · {settle.group.payerName}</DialogTitle></DialogHeader>
           <div className="space-y-3 text-sm">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">

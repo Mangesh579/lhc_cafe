@@ -87,7 +87,7 @@ export function DebitNoteDialog({ bill, onClose, onSaved }: { bill: any | null; 
 
   return (
     <Dialog open={!!bill} onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader><DialogTitle>Return items from bill {bill?.billNumber}</DialogTitle></DialogHeader>
         <div className="space-y-3 py-1 text-sm">
           <p className="text-muted-foreground">{bill?.supplierName} · bill date {bill?.billDate}. Stock goes down in each item&apos;s own inventory; what we owe goes down by the returned value with its VAT share.</p>

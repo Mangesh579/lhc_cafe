@@ -359,7 +359,7 @@ export default function Expenses() {
       </Tabs>
 
       <Dialog open={formOpen} onOpenChange={o => !o && setFormOpen(false)}>
-        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader><DialogTitle>{editing ? `Edit expense #${editing.id}` : "Add expense"}</DialogTitle></DialogHeader>
           <div className="space-y-4 py-2">
             {linked && <p className="text-xs bg-amber-50 text-amber-800 border border-amber-200 rounded-md px-3 py-2">This expense came from a stock purchase. Its amount and category are fixed. To correct them, void it and record the purchase again from Inventory.</p>}
@@ -456,7 +456,7 @@ export default function Expenses() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setFormOpen(false)}>Cancel</Button>
-            <Button onClick={save} disabled={saving}>{saving ? "Saving…" : editing ? "Update" : "Add"}</Button>
+            <Button onClick={save} disabled={saving}>{saving ? "Saving…" : editing ? "Save expense" : "Add expense"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

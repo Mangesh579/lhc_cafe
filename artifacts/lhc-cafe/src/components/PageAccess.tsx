@@ -259,7 +259,7 @@ export function PageAccess() {
       </CardContent></Card>
 
       <Dialog open={!!editing} onOpenChange={o => !o && setEditing(null)}>
-        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader><DialogTitle>{editing?.id == null ? "New bundle" : editing.builtIn ? editing.name : `Edit ${editing.name}`}</DialogTitle></DialogHeader>
           {editing && <div className="space-y-3 min-w-0">
             {editing.builtIn ? <p className="text-sm text-muted-foreground">Built in: it follows the app and cannot be changed. Make a copy to change it.</p> : <>
@@ -284,7 +284,7 @@ export function PageAccess() {
       </Dialog>
 
       <Dialog open={!!preview} onOpenChange={o => !o && setPreview(null)}>
-        <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader><DialogTitle>{preview?.title}: what changes</DialogTitle></DialogHeader>
           {preview && <div className="space-y-3 text-sm">
             {preview.lines.length ? <ul className="list-disc pl-5 space-y-0.5">{preview.lines.map(l => <li key={l}>{plain(l)}</li>)}</ul> : <p className="text-muted-foreground">No role's access changes.{preview.reason ? ` ${preview.reason}` : ""}</p>}

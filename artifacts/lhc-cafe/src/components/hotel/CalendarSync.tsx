@@ -90,7 +90,7 @@ export function SyncToday({ sync, canAct, onOpen, onChanged }: { sync: any; canA
         </CardContent></Card>}
         {sync.manualClose?.bookings.length > 0 && <Card className="border-amber-300"><CardContent className="p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1">Close by hand on {sync.manualClose.platforms.join(" / ")} <span className="text-foreground">{sync.manualClose.bookings.length}</span></p>
-          {sync.manualClose.bookings.map((r: any) => <ResLine key={r.id} r={r} action={canAct && <Button size="sm" variant="outline" onClick={() => run(`/hotel/reservations/${r.id}/manual-close`, {}, "Marked as closed there")}>Done</Button>} />)}
+          {sync.manualClose.bookings.map((r: any) => <ResLine key={r.id} r={r} action={canAct && <Button size="sm" variant="outline" onClick={() => run(`/hotel/reservations/${r.id}/manual-close`, {}, "Marked as closed there")}>Mark as closed there</Button>} />)}
           <p className="text-xs text-muted-foreground mt-1">{sync.manualClose.platforms.join(" and ")} have no calendar link: close this room for these dates in their extranet, then tick Done. New dates or a new room ask again.</p>
         </CardContent></Card>}
         {sync.platformAlerts.length > 0 && <Card className="border-amber-300"><CardContent className="p-4">

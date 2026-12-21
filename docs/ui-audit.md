@@ -1,0 +1,269 @@
+# UI audit: popups, wording and screen sizes (branch ui-pass-1)
+
+Started 2026-12-22 from the owner's brief: popups such as "Edit ingredient" opened taller than the screen, so the Save
+button was out of reach; many screens make staff guess what a button, icon or field does. Staff are not technical:
+every screen must be usable without being told how. Layout and wording only: no button does anything different, no
+permission, number or API changed, and nothing that prints on bills, invoices, IRD documents or the pack was renamed.
+
+The rules are also in CLAUDE.md ("UI rules"), so every later build follows them.
+
+## 1. One popup behaviour (done in pass 1)
+
+The cause was the shared popup (`components/ui/dialog.tsx`): a fixed box centred on the screen with no height limit, so
+a long form grew past the top and bottom of the screen. Twenty-one popups had patched it with their own
+`max-h-[90vh] overflow-y-auto`, which made the whole popup scroll, Save and title included.
+
+Now, in the shared component, for every popup at once:
+
+| Rule | How |
+|---|---|
+| Never taller or wider than the visible screen | `max-h: 100dvh - 3rem` (1rem on a phone), `width: 100vw - 2rem` (1rem on a phone); `dvh` follows the browser's real visible height, also at 125% and 150% zoom |
+| Title at the top, Save / Cancel at the bottom, only the middle scrolls | the panel is a column; its middle scrolls; `DialogHeader` sticks to the top and `DialogFooter` to the bottom of it, with a line above the buttons. The close (X) button stays in the corner |
+| The page behind does not scroll | Radix locks it while a popup is open (unchanged) |
+| Esc closes | Radix (unchanged) |
+| A click outside closes, unless something was typed | after any typing, a click outside shows "Discard what you typed?" with **Keep editing** and **Discard and close** |
+| The first field gets the cursor | Radix focuses the first field; the X is now after the form, so it is never the first |
+| Enter saves in a one-line form | Enter in a one-line field presses the footer's last button, only when it plainly saves (Save, Add, Create, Update, Record, Apply, Send, Rename, Change) and is not red; a real `<form>` already submits by itself; never in a form with a text area; never a button that cancels, voids, closes the day or cancels a bill |
+| Save shows "Saving..." and cannot be pressed twice | per popup (the button is disabled while it runs); fixed in the popups changed in pass 1, the rest in pass 2 |
+| Phone (390 px wide) | full width (1rem margin), up to the full height, the same fixed title and button row; the buttons stack, Save on top |
+| Long forms get section headings | `DialogSection` (a heading across the form): Edit / Add ingredient (The ingredient, Stock, Buying, Cost), New booking (The stay, The guest, Price and notes) |
+
+Callers no longer set their own height or scrolling: the `max-h-[..vh]`, `overflow-y-auto` and `flex flex-col` classes
+were removed from the 21 popups that had them. `AlertDialog` got the same height and width limits.
+
+### Hand-made popups
+
+None: every popup in the web app uses the shared `Dialog` (84 places, listed below, plus the command palette in
+`components/ui/command.tsx`). The other fixed boxes are not popups: the red demo banner, the "new version" notice and
+the searchable drop-down list (`FloatingSelect`).
+
+The browser's own boxes (`window.confirm` and `window.prompt`) are used in 44 files, 126 times (section 4). They always
+fit the screen, but their buttons only say OK and Cancel and a reason is typed into a bare box: they are moved onto
+the shared popup in pass 2, with buttons named for the action.
+
+### Every popup
+
+| # | File and line | Page | Popup (title) |
+|---|---|---|---|
+| 1 | [components/ActivityLog.tsx:193](../artifacts/lhc-cafe/src/components/ActivityLog.tsx#L193) | /users | (title set in code) |
+| 2 | [components/CreditNoteDialog.tsx:83](../artifacts/lhc-cafe/src/components/CreditNoteDialog.tsx#L83) | /order-log, /orders, /receivables, /stays | Credit note on |
+| 3 | [components/CustomRoles.tsx:104](../artifacts/lhc-cafe/src/components/CustomRoles.tsx#L104) | /users | Delete "…"? |
+| 4 | [components/CustomRoles.tsx:142](../artifacts/lhc-cafe/src/components/CustomRoles.tsx#L142) | /users | (title set in code) |
+| 5 | [components/DebitNotes.tsx:90](../artifacts/lhc-cafe/src/components/DebitNotes.tsx#L90) | /suppliers | Return items from bill |
+| 6 | [components/DebitNotes.tsx:147](../artifacts/lhc-cafe/src/components/DebitNotes.tsx#L147) | /suppliers | Allocate the credit of |
+| 7 | [components/InvoiceActions.tsx:49](../artifacts/lhc-cafe/src/components/InvoiceActions.tsx#L49) | /order-log, /orders, /receivables, /stays | (title set in code) |
+| 8 | [components/InvoiceFix.tsx:58](../artifacts/lhc-cafe/src/components/InvoiceFix.tsx#L58) | /order-log, /orders, /stays | Move … to another room |
+| 9 | [components/LoyaltyRewards.tsx:50](../artifacts/lhc-cafe/src/components/LoyaltyRewards.tsx#L50) | /loyalty | (title set in code) |
+| 10 | [components/PageAccess.tsx:262](../artifacts/lhc-cafe/src/components/PageAccess.tsx#L262) | /users | (title set in code) |
+| 11 | [components/PageAccess.tsx:287](../artifacts/lhc-cafe/src/components/PageAccess.tsx#L287) | /users | : what changes |
+| 12 | [components/PaidBillCancel.tsx:43](../artifacts/lhc-cafe/src/components/PaidBillCancel.tsx#L43) | /order-log, /orders | How was the bill refunded? |
+| 13 | [components/PaidBillCancel.tsx:62](../artifacts/lhc-cafe/src/components/PaidBillCancel.tsx#L62) | /order-log, /orders | Why is this paid bill cancelled? |
+| 14 | [components/PurchaseRequestsCard.tsx:55](../artifacts/lhc-cafe/src/components/PurchaseRequestsCard.tsx#L55) | /dashboard | : bill |
+| 15 | [components/StockLedger.tsx:226](../artifacts/lhc-cafe/src/components/StockLedger.tsx#L226) | /dashboard, /inventory | Count: |
+| 16 | [components/StockLedger.tsx:240](../artifacts/lhc-cafe/src/components/StockLedger.tsx#L240) | /dashboard, /inventory | : |
+| 17 | [components/SupplierPayables.tsx:110](../artifacts/lhc-cafe/src/components/SupplierPayables.tsx#L110) | /suppliers | (title set in code) |
+| 18 | [components/hotel/CounterSales.tsx:65](../artifacts/lhc-cafe/src/components/hotel/CounterSales.tsx#L65) | /hotel | New counter sale |
+| 19 | [components/hotel/CounterSales.tsx:142](../artifacts/lhc-cafe/src/components/hotel/CounterSales.tsx#L142) | /hotel | Credit note |
+| 20 | [components/hotel/Folio.tsx:194](../artifacts/lhc-cafe/src/components/hotel/Folio.tsx#L194) | /hotel, /stay-folio, /stays | Bills · … · room … booking # |
+| 21 | [components/hotel/GuestIdAsk.tsx:34](../artifacts/lhc-cafe/src/components/hotel/GuestIdAsk.tsx#L34) | /hotel, /stays | (title set in code) |
+| 22 | [components/hotel/PlatformMoney.tsx:92](../artifacts/lhc-cafe/src/components/hotel/PlatformMoney.tsx#L92) | /hotel, /stay-folio, /stays | Balance due at check-out |
+| 23 | [components/hotel/PlatformMoney.tsx:141](../artifacts/lhc-cafe/src/components/hotel/PlatformMoney.tsx#L141) | /hotel, /stay-folio, /stays | Issue the extras bill |
+| 24 | [components/hotel/PlatformMoney.tsx:242](../artifacts/lhc-cafe/src/components/hotel/PlatformMoney.tsx#L242) | /hotel, /stay-folio, /stays | Record settlement · |
+| 25 | [components/hotel/PlatformMoney.tsx:333](../artifacts/lhc-cafe/src/components/hotel/PlatformMoney.tsx#L333) | /hotel, /stay-folio, /stays | Mark commission paid · |
+| 26 | [components/hotel/PlatformMoney.tsx:344](../artifacts/lhc-cafe/src/components/hotel/PlatformMoney.tsx#L344) | /hotel, /stay-folio, /stays | Add commission by hand |
+| 27 | [components/reports/common.tsx:111](../artifacts/lhc-cafe/src/components/reports/common.tsx#L111) | /hotel, /payroll, /reports, /school | (title set in code) |
+| 28 | [components/reports/common.tsx:157](../artifacts/lhc-cafe/src/components/reports/common.tsx#L157) | /hotel, /payroll, /reports, /school | Consumption of |
+| 29 | [pages/account-conversion.tsx:194](../artifacts/lhc-cafe/src/pages/account-conversion.tsx#L194) | /accounts/conversion | Convert …&apos;s monthly bill into credit invoices |
+| 30 | [pages/cash-drawer.tsx:258](../artifacts/lhc-cafe/src/pages/cash-drawer.tsx#L258) | /cash-drawer | Change the opening cash of |
+| 31 | [pages/cash-drawer.tsx:273](../artifacts/lhc-cafe/src/pages/cash-drawer.tsx#L273) | /cash-drawer | Close |
+| 32 | [pages/chart-of-accounts.tsx:217](../artifacts/lhc-cafe/src/pages/chart-of-accounts.tsx#L217) | /chart-of-accounts | Add account |
+| 33 | [pages/chart-of-accounts.tsx:231](../artifacts/lhc-cafe/src/pages/chart-of-accounts.tsx#L231) | /chart-of-accounts | (title set in code) |
+| 34 | [pages/chart-of-accounts.tsx:345](../artifacts/lhc-cafe/src/pages/chart-of-accounts.tsx#L345) | /chart-of-accounts | · |
+| 35 | [pages/chart-of-accounts.tsx:357](../artifacts/lhc-cafe/src/pages/chart-of-accounts.tsx#L357) | /chart-of-accounts | New journal voucher (JV) |
+| 36 | [pages/chart-of-accounts.tsx:441](../artifacts/lhc-cafe/src/pages/chart-of-accounts.tsx#L441) | /chart-of-accounts | (title set in code) |
+| 37 | [pages/events.tsx:279](../artifacts/lhc-cafe/src/pages/events.tsx#L279) | /events | (title set in code) |
+| 38 | [pages/expenses.tsx:362](../artifacts/lhc-cafe/src/pages/expenses.tsx#L362) | /expenses | (title set in code) |
+| 39 | [pages/expenses.tsx:465](../artifacts/lhc-cafe/src/pages/expenses.tsx#L465) | /expenses | Void expense # |
+| 40 | [pages/hotel.tsx:369](../artifacts/lhc-cafe/src/pages/hotel.tsx#L369) | /hotel | New booking |
+| 41 | [pages/hotel.tsx:452](../artifacts/lhc-cafe/src/pages/hotel.tsx#L452) | /hotel | Booking #… · |
+| 42 | [pages/inventory.tsx:185](../artifacts/lhc-cafe/src/pages/inventory.tsx#L185) | /inventory | (title set in code) |
+| 43 | [pages/inventory.tsx:309](../artifacts/lhc-cafe/src/pages/inventory.tsx#L309) | /inventory | (title set in code) |
+| 44 | [pages/inventory.tsx:412](../artifacts/lhc-cafe/src/pages/inventory.tsx#L412) | /inventory | Log … Waste |
+| 45 | [pages/inventory.tsx:520](../artifacts/lhc-cafe/src/pages/inventory.tsx#L520) | /inventory | Components — |
+| 46 | [pages/inventory.tsx:1405](../artifacts/lhc-cafe/src/pages/inventory.tsx#L1405) | /inventory | Adjust Stock: |
+| 47 | [pages/inventory.tsx:1428](../artifacts/lhc-cafe/src/pages/inventory.tsx#L1428) | /inventory | Ingredient Usage Report |
+| 48 | [pages/inventory.tsx:1464](../artifacts/lhc-cafe/src/pages/inventory.tsx#L1464) | /inventory | Export Stock Log (…) |
+| 49 | [pages/inventory.tsx:1481](../artifacts/lhc-cafe/src/pages/inventory.tsx#L1481) | /inventory | Export Waste Log (…) |
+| 50 | [pages/loyalty.tsx:428](../artifacts/lhc-cafe/src/pages/loyalty.tsx#L428) | /loyalty | Register Loyalty Customer |
+| 51 | [pages/loyalty.tsx:457](../artifacts/lhc-cafe/src/pages/loyalty.tsx#L457) | /loyalty | Edit Customer |
+| 52 | [pages/loyalty.tsx:485](../artifacts/lhc-cafe/src/pages/loyalty.tsx#L485) | /loyalty | 's Order History |
+| 53 | [pages/loyalty.tsx:531](../artifacts/lhc-cafe/src/pages/loyalty.tsx#L531) | /loyalty | Adjust Points — |
+| 54 | [pages/loyalty.tsx:593](../artifacts/lhc-cafe/src/pages/loyalty.tsx#L593) | /loyalty | Archive customer |
+| 55 | [pages/menu.tsx:158](../artifacts/lhc-cafe/src/pages/menu.tsx#L158) | /menu | (title set in code) |
+| 56 | [pages/menu.tsx:323](../artifacts/lhc-cafe/src/pages/menu.tsx#L323) | /menu | Ingredients — |
+| 57 | [pages/menu.tsx:461](../artifacts/lhc-cafe/src/pages/menu.tsx#L461) | /menu | (title set in code) |
+| 58 | [pages/menu.tsx:793](../artifacts/lhc-cafe/src/pages/menu.tsx#L793) | /menu | Retire |
+| 59 | [pages/menu.tsx:818](../artifacts/lhc-cafe/src/pages/menu.tsx#L818) | /menu | Delete Category |
+| 60 | [pages/order-log.tsx:1088](../artifacts/lhc-cafe/src/pages/order-log.tsx#L1088) | /order-log | Export Order Log |
+| 61 | [pages/order-log.tsx:1110](../artifacts/lhc-cafe/src/pages/order-log.tsx#L1110) | /order-log | Print Bill — Order # |
+| 62 | [pages/orders.tsx:946](../artifacts/lhc-cafe/src/pages/orders.tsx#L946) | /orders | Process Payment — Order # |
+| 63 | [pages/orders.tsx:1291](../artifacts/lhc-cafe/src/pages/orders.tsx#L1291) | /orders | : Order # |
+| 64 | [pages/orders.tsx:1318](../artifacts/lhc-cafe/src/pages/orders.tsx#L1318) | /orders | Remove … — Order # |
+| 65 | [pages/orders.tsx:1355](../artifacts/lhc-cafe/src/pages/orders.tsx#L1355) | /orders | Change table — Order # |
+| 66 | [pages/orders.tsx:1387](../artifacts/lhc-cafe/src/pages/orders.tsx#L1387) | /orders | Add Correction — Order # |
+| 67 | [pages/pos.tsx:43](../artifacts/lhc-cafe/src/pages/pos.tsx#L43) | /pos | (title set in code) |
+| 68 | [pages/pos.tsx:524](../artifacts/lhc-cafe/src/pages/pos.tsx#L524) | /pos | Order Placed |
+| 69 | [pages/pos.tsx:631](../artifacts/lhc-cafe/src/pages/pos.tsx#L631) | /pos | Log Missed Order |
+| 70 | [pages/receivables.tsx:546](../artifacts/lhc-cafe/src/pages/receivables.tsx#L546) | /receivables | (title set in code) |
+| 71 | [pages/receivables.tsx:631](../artifacts/lhc-cafe/src/pages/receivables.tsx#L631) | /receivables | Default credit terms |
+| 72 | [pages/receivables.tsx:651](../artifacts/lhc-cafe/src/pages/receivables.tsx#L651) | /receivables | Credit terms: |
+| 73 | [pages/settlements.tsx:201](../artifacts/lhc-cafe/src/pages/settlements.tsx#L201) | /settlements | Settle …: |
+| 74 | [pages/settlements.tsx:235](../artifacts/lhc-cafe/src/pages/settlements.tsx#L235) | /settlements | Settlement settings |
+| 75 | [pages/stays.tsx:221](../artifacts/lhc-cafe/src/pages/stays.tsx#L221) | /stays | (title set in code) |
+| 76 | [pages/stays.tsx:291](../artifacts/lhc-cafe/src/pages/stays.tsx#L291) | /stays | Café account, room …: |
+| 77 | [pages/stays.tsx:358](../artifacts/lhc-cafe/src/pages/stays.tsx#L358) | /stays | Hotel settings |
+| 78 | [pages/stays.tsx:431](../artifacts/lhc-cafe/src/pages/stays.tsx#L431) | /stays | Make … a loyalty member |
+| 79 | [pages/suppliers.tsx:397](../artifacts/lhc-cafe/src/pages/suppliers.tsx#L397) | /suppliers | (title set in code) |
+| 80 | [pages/suppliers.tsx:420](../artifacts/lhc-cafe/src/pages/suppliers.tsx#L420) | /suppliers | Purchase bill |
+| 81 | [pages/tables.tsx:195](../artifacts/lhc-cafe/src/pages/tables.tsx#L195) | /tables | Rename Table |
+| 82 | [pages/users.tsx:53](../artifacts/lhc-cafe/src/pages/users.tsx#L53) | /users | (title set in code) |
+| 83 | [pages/users.tsx:116](../artifacts/lhc-cafe/src/pages/users.tsx#L116) | /users | Reset Password — |
+| 84 | [pages/users.tsx:224](../artifacts/lhc-cafe/src/pages/users.tsx#L224) | /users | Delete User |
+
+## 2. The popup check (stops it coming back)
+
+`artifacts/lhc-cafe/tests/ui/popup-fit.mjs`, a Playwright script kept with the web package and not part of any normal
+test run. It opens the popups of every page (and every tab of a page, and each Hotel tab), at the sizes asked for, and
+fails when a popup is taller or wider than the screen or its last button (Save) is not on screen without scrolling.
+
+It clicks the buttons that look like they open something (Add, New, Edit, View, Record ...) and closes each popup with
+Esc. **Every request that would change data (anything but GET) is blocked in the browser**, so a button that acts at
+once changes nothing; the run prints how many it blocked. Run it on the local demo copy only, never production.
+
+How to run it (PowerShell, on the dev PC, with the demo copy's API and web running):
+
+```powershell
+cd artifacts\lhc-cafe                  # from the repo folder
+# once: a folder with playwright-core (no browser download; it uses the installed Microsoft Edge)
+npm install --prefix C:\tools\pw playwright-core
+$env:PLAYWRIGHT_CORE = 'C:\tools\pw\node_modules\playwright-core'
+$env:UI_USER = '<a demo admin login>'; $env:UI_PASSWORD = '<its password>'   # never a production login; never commit them
+$env:UI_WEB = 'http://localhost:5173'; $env:UI_API = 'http://localhost:3100/api'
+$env:UI_SIZES = '1366x768,390x844'          # the hotel PC and a phone (add 1093x614 and 911x512 for 125% and 150% zoom)
+$env:UI_SHOTS = "$env:TEMP\popup-shots"     # optional: a screenshot of every popup, and popup-fit.json
+node tests/ui/popup-fit.mjs                 # exit 0: every popup fits; 1: the FAIL lines say which
+```
+
+`UI_ROUTES=inventory,hotel?tab=today` checks only some pages. `UI_TOKEN` can replace the user and password.
+
+## 3. Results
+
+Run on 2026-12-22 against the local demo copy (fictional data), signed in as the admin, on built copies of main
+(ebe80c8, before) and this branch (after). Every request that would change data was blocked. Sizes: the hotel PC
+(1366x768), the same PC at 125% zoom (1093x614) and 150% zoom (911x512), and a phone (390x844).
+
+| Size | Before: popups checked | Before: failing | After: popups checked | After: failing |
+|---|---|---|---|---|
+| 1366x768 | 46 | 1 | 46 | 0 |
+| 1093x614 (125%) | 46 | 2 | 39 | 0 |
+| 911x512 (150%) | 46 | 5 | 46 | 0 |
+| 390x844 (phone) | 42 | 1 | 46 | 0 |
+| **All** | **180** | **9** | **177** | **0** |
+
+The 9 failures before (the panel ran past the screen; the check measured its last button, which on main was the
+close X, so the top of the panel was cut off and Save was below the screen):
+
+| Size | Page | Popup | Panel on the screen |
+|---|---|---|---|
+| 1366x768 | Inventory | Add ingredient | 859 px tall on a 768 px screen (45 px above the top) |
+| 1093x614 | Inventory | Add ingredient | 859 px on 614 |
+| 911x512 | Inventory | Add ingredient | 859 px on 512 |
+| 390x844 | Inventory | Add ingredient | 901 px on 844 |
+| 1093x614 | Hotel > Rooms | Check in | 750 px on 614 |
+| 911x512 | Hotel > Rooms | Check in | 750 px on 512 |
+| 911x512 | Inventory > Equipment | Add equipment | 574 px on 512 |
+| 911x512 | Inventory > Waste Log | Log waste | 534 px on 512 |
+| 911x512 | Suppliers | Add supplier | 586 px on 512 |
+
+Edit ingredient (the owner's example) is taller still (955 px at 1366x768); the check reached it in an earlier run
+(it failed at all three sizes before, and passes now).
+
+The check reaches 39 to 46 of the 84 popups: the others open only from a row in a particular state (a paid bill to
+credit, a booking to check out, a request to approve) that the demo copy does not have on every page, or from a
+button the check does not press (print, export, download). Those share the same component, so they follow the same
+rules; pass 2 adds the rows they need to the demo copy where it can.
+
+## 4. Still to do (pass 2, same branch)
+
+- Screenshots of every page (not only popups) at 1366x768, 1920x1080, 768x1024 and 390x844, signed in as the admin,
+  the head chef, the front desk, the cashier / supervisor and a restricted custom role; each problem recorded here.
+- The browser's own confirm and prompt boxes moved onto the shared popup, with buttons named for the action:
+
+  | File | Times | Which |
+  |---|---|---|
+  | components/BackupsCard.tsx | 1 | 1 confirm |
+  | components/CashVoucherForm.tsx | 2 | 2 confirm |
+  | components/CashVouchersTab.tsx | 2 | 2 prompt |
+  | components/CreditNoteDialog.tsx | 1 | 1 confirm |
+  | components/DebitNotes.tsx | 1 | 1 prompt |
+  | components/InvoiceFix.tsx | 1 | 1 confirm |
+  | components/MonthClose.tsx | 1 | 1 confirm |
+  | components/OperatingCosts.tsx | 3 | 3 confirm |
+  | components/PageAccess.tsx | 2 | 1 confirm, 1 prompt |
+  | components/PurchaseRequestsCard.tsx | 1 | 1 prompt |
+  | components/StockLedger.tsx | 1 | 1 prompt |
+  | components/StockRequestsCard.tsx | 1 | 1 prompt |
+  | components/SupplierPayables.tsx | 2 | 1 confirm, 1 prompt |
+  | components/TaxPayments.tsx | 1 | 1 prompt |
+  | components/TaxesTab.tsx | 1 | 1 confirm |
+  | components/hotel/CalendarSync.tsx | 4 | 2 confirm, 2 prompt |
+  | components/hotel/CounterSales.tsx | 1 | 1 prompt |
+  | components/hotel/Folio.tsx | 7 | 1 confirm, 6 prompt |
+  | components/hotel/PlatformMoney.tsx | 3 | 3 prompt |
+  | components/hotel/RoomService.tsx | 2 | 2 prompt |
+  | components/hotel/SheetImport.tsx | 3 | 1 confirm, 2 prompt |
+  | components/hotel/SulimhaAccounts.tsx | 11 | 3 confirm, 8 prompt |
+  | components/hotel/SulimhaPaperInvoices.tsx | 2 | 1 confirm, 1 prompt |
+  | components/hotel/SulimhaPurchases.tsx | 1 | 1 prompt |
+  | components/hotel/SulimhaVatReturn.tsx | 1 | 1 confirm |
+  | components/school/Corrections.tsx | 3 | 1 confirm, 2 prompt |
+  | pages/cash-drawer.tsx | 2 | 2 prompt |
+  | pages/chart-of-accounts.tsx | 3 | 1 confirm, 2 prompt |
+  | pages/events.tsx | 1 | 1 prompt |
+  | pages/expenses.tsx | 2 | 2 confirm |
+  | pages/hotel.tsx | 12 | 7 confirm, 5 prompt |
+  | pages/inventory.tsx | 5 | 5 confirm |
+  | pages/menu.tsx | 2 | 2 confirm |
+  | pages/order-log.tsx | 1 | 1 confirm |
+  | pages/orders.tsx | 4 | 3 confirm, 1 prompt |
+  | pages/payroll.tsx | 5 | 5 prompt |
+  | pages/pos.tsx | 1 | 1 confirm |
+  | pages/public-order.tsx | 1 | 1 alert |
+  | pages/purchase-bill.tsx | 3 | 2 confirm, 1 prompt |
+  | pages/receivables.tsx | 7 | 3 confirm, 4 prompt |
+  | pages/school.tsx | 4 | 1 confirm, 3 prompt |
+  | pages/settlements.tsx | 2 | 1 confirm, 1 prompt |
+  | pages/stays.tsx | 7 | 3 confirm, 4 prompt |
+  | pages/suppliers.tsx | 4 | 3 confirm, 1 prompt |
+  | pages/tables.tsx | 2 | 2 confirm |
+
+- Buttons and fields across all pages: names that say what they do, labels above fields, hints and units, a reason
+  next to every disabled button, errors next to the field, empty lists that say what they are for, "What is this page
+  for?" help on Accounts, VAT return, Purchases, Counts and Roles.
+
+## 5. One name for each thing
+
+| Use | Not | Meaning |
+|---|---|---|
+| Ingredient | item, stock item, inventory item | what the kitchen and bar keep in stock |
+| Menu item | item, product, dish | what is sold |
+| Supplier | vendor, seller (except "market seller" on a cash voucher) | who LHC buys from |
+| Purchase bill | invoice (for a supplier's bill) | a supplier's bill |
+| Bill | receipt (for a sale) | what a café customer pays |
+| Invoice | bill (for the hotel) | Sulimha's room and extras invoices, and credit invoices |
+| Booking | reservation | a hotel stay that was booked |
+| Room bill, Extras bill | folio | the hotel's two bills of a stay |
+| Cash drawer | till, drawer box | the café's one cash drawer |
+| Customer / Guest / Member | client | a café customer, a hotel guest, a loyalty member |
+| Cancel | Close, Back (on a popup with something to save) | leave the popup without saving |
+| Close | Cancel, OK, Done (on a popup with nothing to save) | leave a popup that only shows something |

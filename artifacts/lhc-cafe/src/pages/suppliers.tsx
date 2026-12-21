@@ -417,7 +417,7 @@ export default function Suppliers() {
       </Dialog>
 
       <Dialog open={!!billDetail} onOpenChange={o => { if (!o) { setBillDetail(null); if (new URLSearchParams(search).get("bill")) setLocation("/suppliers"); } }}>
-        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader><DialogTitle>Purchase bill {billDetail?.billNumber}</DialogTitle></DialogHeader>
           {billDetail && (
             <div className="space-y-2 text-sm">

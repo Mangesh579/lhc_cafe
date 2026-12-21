@@ -52,7 +52,7 @@ export default function PurchaseRequestsCard() {
         <Button size="sm" onClick={() => setOpen(r)}>Review</Button>
       </li>)}</ul>
       <Dialog open={!!open} onOpenChange={o => !o && close()}>
-        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader><DialogTitle>{open?.supplierName}: bill {open?.billNumber}</DialogTitle></DialogHeader>
           {open && <div className="space-y-2 text-sm">
             <p>PAN {open.pan} · dated {open.billDate} · {b.terms === "cash" ? `paid ${PAID[b.paidVia] ?? b.paidVia}${b.paymentReference ? ` (${b.paymentReference})` : ""}` : `on credit, ${dayCount(b.creditDays)}`} · {b.billType === "vat" ? "VAT bill" : "PAN bill"}</p>

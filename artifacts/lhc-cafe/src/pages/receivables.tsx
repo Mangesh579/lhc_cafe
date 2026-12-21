@@ -543,7 +543,7 @@ export default function Receivables() {
       )}
 
       <Dialog open={rvOpen} onOpenChange={setRvOpen}>
-        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto [&>*]:min-w-0">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader><DialogTitle>{rvTarget ? `Allocate the rest of ${rvTarget.voucherNo}` : "New receipt voucher"}</DialogTitle></DialogHeader>
           <div className="space-y-3 py-1">
             {!rvCustomer ? (

@@ -62,7 +62,7 @@ function NewSaleDialog({ vatOn, onDone, onCancel }: { vatOn: boolean; onDone: ()
   };
   return (
     <Dialog open onOpenChange={o => !o && onCancel()}>
-      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader><DialogTitle>New counter sale</DialogTitle></DialogHeader>
         <div className="space-y-4 text-sm">
           {items.length > 0 && <div className="space-y-1"><p className="font-medium">Quick items</p>

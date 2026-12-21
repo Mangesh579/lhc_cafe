@@ -482,7 +482,7 @@ export default function Loyalty() {
         </DialogContent>
       </Dialog>
       <Dialog open={!!historyCustomer} onOpenChange={o => !o && setHistoryCustomer(null)}>
-        <DialogContent className="sm:max-w-lg max-h-[85vh] flex flex-col">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{historyCustomer?.name}'s Order History</DialogTitle>
           </DialogHeader>
