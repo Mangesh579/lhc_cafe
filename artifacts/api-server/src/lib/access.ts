@@ -66,6 +66,10 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
   profit_recalc: { label: "Recalculate costs", description: "Give orders that have no complete cost a cost at today's ingredient prices (marked as estimates)." },
   cost_set: { label: "Set the cost per unit", description: "Type an ingredient's cost per unit when adding or editing it (a purchase bill sets it otherwise)." },
   menu_retire: { label: "Retire and bring back", description: "Take a sold item off the menu with a replacement item and a reason, and bring a retired item back." },
+  // Build 13 Part A (owner, 2026-12-21)
+  drawer_close: { label: "Close the drawer at the end of the day", description: "Count the drawer at the end of the day, give the reason for a difference and close the day. Opening, payouts and other movements are Add; reopening a closed day stays the admin's." },
+  cash_voucher_add: { label: "Record a purchase without a bill", description: "Enter a purchase paid from petty cash where the seller gave no bill (a cash voucher, CV). It adds stock like a bill but is not a tax document: no PAN, no VAT." },
+  cash_voucher_review: { label: "Review purchases without a bill", description: "Tick a cash voucher as reviewed by the accountant in the monthly list of purchases without a bill." },
   ingredients_move: { label: "Move to the other department", description: "Move an ingredient between kitchen and drinks (only before LHC's first posted day). Needs this on both departments." },
 };
 export const ACTION_ORDER = Object.keys(ACTIONS);
@@ -80,7 +84,8 @@ export const AREAS: AreaDef[] = [
   { key: "dashboard", label: "Dashboard", group: "Today", levels: ["view"], view: CAFE, edit: [] },
   { key: "pos", label: "POS and Active Orders", group: "Today", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB], acts: { pos_remove_item: [S, HB], pos_last_item: [], pos_cancel_kot: [] }, since: { pos_remove_item: "2026-12-20", pos_last_item: "2026-12-20", pos_cancel_kot: "2026-12-20" } },
   { key: "order_log", label: "Order Log", group: "Today", levels: ["view"], view: CAFE, edit: [], acts: { see_costs: [AC], profit_daily: [], profit_recalc: [] }, since: { see_costs: "2026-12-20", profit_daily: "2026-12-20", profit_recalc: "2026-12-20" } },
-  { key: "cash_drawer", label: "Cash Drawer", group: "Today", levels: ["view", "edit"], view: [AC, S, HB], edit: [AC, S, HB] },
+  // Build 13 A3: closing the day was Change; it is its own action, held by the same roles (migration 064 gives it to custom bundles that had Edit or Change)
+  { key: "cash_drawer", label: "Cash Drawer", group: "Today", levels: ["view", "edit"], view: [AC, S, HB], edit: [AC, S, HB], acts: { drawer_close: [AC, S, HB] }, since: { drawer_close: "2026-12-21" } },
   { key: "hotel_rooms", label: "Hotel: rooms and stay history (read)", group: "Hotel", levels: ["view"], view: [AC, S, ST, HC, HB, R], edit: [], acts: { see_costs: [AC] }, since: { see_costs: "2026-12-20" } },
   { key: "hotel_desk", label: "Hotel: bookings, check-in and check-out", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [S, R], hint: "Change includes renaming the guest and changing the channel before a bill is issued; after a bill only the admin renames.", acts: { override: [S], extra_bed: [], rate_override: [], collect_after_checkout: [] }, since: { override: "2026-12-20", extra_bed: "2026-12-20", rate_override: "2026-12-20", collect_after_checkout: "2026-12-20" } },
   { key: "housekeeping", label: "Hotel: housekeeping", group: "Hotel", levels: ["view"], view: [AC, S, R, HK], edit: [], hint: "Who may press Start, Done and Ready stays fixed (reception, supervisor, admin, housekeeping)." },
@@ -101,7 +106,8 @@ export const AREAS: AreaDef[] = [
   { key: "ingredients_drinks", label: "Drinks ingredients, waste and equipment: add and edit", group: "Stock & menu", levels: ["edit"], view: [], edit: [S, HB], hint: "Give it with Drinks stock, so the list shows.", acts: { delete: [], ingredients_move: [], cost_set: [] }, since: { delete: "2026-12-20", ingredients_move: "2026-12-20", cost_set: "2026-12-20" } },
   { key: "tables", label: "Tables", group: "Stock & menu", levels: ["view", "edit"], view: [S], edit: [S], same: ["delete"] },
   { key: "suppliers", label: "Suppliers and ingredient links", group: "Stock & menu", levels: ["view", "edit"], view: [AC, S, HC, HB], edit: [AC], same: ["delete"] },
-  { key: "purchases", label: "Purchase bills, supplier payments, debit notes", group: "Stock & menu", levels: ["view", "edit"], view: [AC], edit: [AC] },
+  // Build 13 A2: a purchase without a bill (cash voucher): added by whoever enters bills (kitchen and drinks roles send it for approval, as a bill), reviewed by the accountant
+  { key: "purchases", label: "Purchase bills, supplier payments, debit notes", group: "Stock & menu", levels: ["view", "edit"], view: [AC], edit: [AC], acts: { cash_voucher_add: [AC], cash_voucher_review: [AC] }, since: { cash_voucher_add: "2026-12-21", cash_voucher_review: "2026-12-21" } },
   { key: "loyalty", label: "Loyalty customers", group: "People & school", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB], acts: { loyalty_points: [], loyalty_rewards: [] }, since: { loyalty_points: "2026-12-20", loyalty_rewards: "2026-12-20" } },
   { key: "events", label: "Events rewards (social posts)", group: "People & school", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB], hint: "Verify a guest's post and give the reward on a bill. Voiding a claim stays the admin's.", acts: { events_setup: [] }, since: { events_setup: "2026-12-20" } },
   { key: "customer_phones", label: "Customer phone numbers in searches", group: "People & school", levels: ["view"], view: [AC, S, HB], edit: [], fromRoles: true, hint: "The customer search of the till, Receivables, School and Chart of Accounts shows phone numbers only with this. Who may search stays fixed." },
@@ -185,7 +191,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /order-corrections": "fixed", "GET /bill-print-logs": "fixed",
   "GET /table-requests": v("pos", "order_log"), "PATCH /table-requests/:id/resolve": c("pos"),
   "GET /tables": v("pos", "tables", "order_log"), "PATCH /tables/:id/occupy": c("pos"), "POST /tables": a("tables"), "DELETE /tables/:id": d("tables"), "PATCH /tables/:id/rename": c("tables"),
-  "GET /cash/day": v("cash_drawer"), "GET /cash/history": v("cash_drawer"), "POST /cash/open": a("cash_drawer"), "POST /cash/close": c("cash_drawer"), "POST /cash/movements": a("cash_drawer"), "POST /cash/payout": a("cash_drawer"),
+  "GET /cash/day": v("cash_drawer"), "GET /cash/history": v("cash_drawer"), "POST /cash/open": a("cash_drawer"), "POST /cash/close": act("drawer_close")("cash_drawer"), "POST /cash/movements": a("cash_drawer"), "POST /cash/payout": a("cash_drawer"),
   "POST /cash/movements/:id/void": "fixed", "POST /cash/reopen": "fixed", "POST /cash/opening": "fixed",
   // hotel
   "GET /stays": v("hotel_rooms", "pos"), "GET /stays/:id": v("hotel_rooms", "pos"), "GET /stays/rooms": v("hotel_rooms", "pos"),
@@ -261,6 +267,11 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /suppliers/:id/ledger": v("purchases"), "GET /price-history": v("purchases"), "GET /payables/aging": v("purchases"), "GET /payables/settings": v("purchases"), "PATCH /payables/settings": c("purchases"),
   "GET /purchase-bills": v("purchases"), "GET /purchase-bills/:id": v("purchases"), "GET /purchase-bills/:id/returnable": v("purchases"), "GET /purchase-bills/check": v("purchases", ...STOCK_VIEW), "POST /purchase-bills": a("purchases"),
   "POST /purchase-bills/:id/void": "fixed",
+  // Build 13 A2: purchases without a bill (cash vouchers), the monthly list and its download, the accountant's review, the admin's limits
+  "POST /cash-vouchers": act("cash_voucher_add")("purchases"), "GET /cash-vouchers": v("purchases"), "GET /cash-vouchers/export": v("purchases"),
+  "POST /cash-vouchers/:id/review": act("cash_voucher_review")("purchases"), "PATCH /cash-vouchers/settings": "fixed",
+  // Build 13 A1: the count cycle (what is done and what is due), and its settings (the stock page's Approve, like the count settings)
+  "GET /inventory/count-cycle": v(...STOCK_VIEW), "PATCH /inventory/count-cycle": act("approve")(...STOCK_VIEW),
   // migration 043: the head chef / head barista send a bill for approval; the admin, accountant or a supervisor decide (role rules in the routes)
   "POST /purchase-bills/requests": "fixed", "GET /purchase-bills/requests": "fixed", "POST /purchase-bills/requests/:id/approve": "fixed",
   "POST /purchase-bills/requests/:id/reject": "fixed", "POST /purchase-bills/requests/:id/cancel": "fixed",

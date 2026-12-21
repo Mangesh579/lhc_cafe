@@ -1,0 +1,110 @@
+// Build 13 A2 (owner, 2026-12-21): "No bill: paid from petty cash". A purchase where the seller gave no bill, recorded on the
+// café's own cash voucher (CV). It adds stock like a bill and is paid from the cash drawer, but it is not a tax document: no PAN,
+// no VAT. A kitchen or drinks role sends it for approval, as a bill. The accountant reviews the monthly list.
+import { useEffect, useMemo, useState } from "react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/contexts/auth";
+import { useAccess } from "@/lib/access";
+import { SearchableSelect } from "@/components/SearchableSelect";
+import { apiJson } from "@/lib/expenseApi";
+import { round2, rs } from "@/lib/payments";
+import { printCashVoucherNoBill } from "@/lib/pettyCash";
+import { Plus, X } from "lucide-react";
+
+const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
+const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
+const REASONS: [string, string][] = [["market", "Market seller gives no bill"], ["small_seller", "Small seller, not registered"], ["lost", "Bill lost"], ["other", "Other"]];
+type Line = { inventoryItemId: string; quantity: string; amount: string };
+const emptyLine = (id = ""): Line => ({ inventoryItemId: id, quantity: "", amount: "" });
+
+export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { items: any[]; suppliers: any[]; requestMode: boolean; onSent?: () => void }) {
+  const { toast } = useToast();
+  const { user } = useAuth();
+  const acc = useAccess();
+  const me = user?.username ?? "";
+  const [billDate, setBillDate] = useState(nepalToday());
+  const [boughtBy, setBoughtBy] = useState(me);
+  const [supplierId, setSupplierId] = useState("");
+  const [from, setFrom] = useState("");
+  const [reason, setReason] = useState("market");
+  const [reasonNote, setReasonNote] = useState("");
+  const [bigReason, setBigReason] = useState("");
+  const [lines, setLines] = useState<Line[]>([emptyLine()]);
+  const [limits, setLimits] = useState({ warnAmount: 5000, costLimit: 25000 });
+  const [saving, setSaving] = useState(false);
+  // the admin's warning amounts (a role without the list keeps the defaults; the server checks again)
+  useEffect(() => { if (acc.can("purchases")) apiJson("/cash-vouchers").then((d: any) => d?.settings && setLimits(d.settings)).catch(() => {}); }, []);
+
+  const itemById = useMemo(() => new Map(items.map(i => [String(i.id), i])), [items]);
+  const itemOptions = useMemo(() => items.map(i => ({ value: String(i.id), label: `${i.name} (${i.unit}, ${i.department === "drink" ? "drink" : "kitchen"})` })), [items]);
+  const total = round2(lines.reduce((s, l) => s + (parseFloat(l.amount) || 0), 0));
+  const overWarn = total > limits.warnAmount, overLimit = total > limits.costLimit;
+  const setLine = (i: number, patch: Partial<Line>) => setLines(ls => ls.map((l, j) => j === i ? { ...l, ...patch } : l));
+  const supplier = suppliers.find(s => String(s.id) === supplierId);
+  const where = from.trim() || supplier?.name || "";
+  const ready = !!where && lines.some(l => l.inventoryItemId && parseFloat(l.quantity) > 0 && parseFloat(l.amount) > 0) && (reason !== "other" || reasonNote.trim()) && (!overWarn || bigReason.trim());
+
+  const save = async () => {
+    const body = { kind: "cash_voucher", billDate, boughtBy, supplierId: supplierId ? Number(supplierId) : null, from: from.trim() || null, reason, reasonNote, bigReason: overWarn ? bigReason : undefined,
+      lines: lines.filter(l => l.inventoryItemId).map(l => ({ inventoryItemId: Number(l.inventoryItemId), quantity: parseFloat(l.quantity), amount: parseFloat(l.amount) })) };
+    if (!confirm(`${requestMode ? "Send for approval" : "Save"}: ${rs(total)} paid from petty cash to ${where}, no bill?\n\nThis is the café's own cash voucher, not a tax invoice: no PAN, no VAT.${requestMode ? "\nNothing changes until it is approved." : "\nStock is added now; a mistake is corrected by voiding it."}`)) return;
+    setSaving(true);
+    try {
+      if (requestMode) {
+        await apiJson("/purchase-bills/requests", "POST", body);
+        toast({ title: "Sent for approval", description: "Stock is added and the voucher number given when it is approved." });
+      } else {
+        const r = await apiJson("/cash-vouchers", "POST", body);
+        toast({ title: `Cash voucher (no bill) ${r.voucherNo} saved`, description: [`${rs(r.total)} from petty cash · stock added.`, ...(r.warnings ?? [])].join(" ") });
+        if (confirm(`Print cash voucher (no bill) ${r.voucherNo} to sign?`)) printCashVoucherNoBill({ voucherNo: r.voucherNo, date: billDate, from: where, boughtBy, reason: REASONS.find(x => x[0] === reason)?.[1] + (reasonNote ? `: ${reasonNote}` : ""),
+          items: body.lines.map(l => ({ name: itemById.get(String(l.inventoryItemId))?.name ?? "", quantity: l.quantity, unit: itemById.get(String(l.inventoryItemId))?.unit ?? "", amount: l.amount })), amount: r.total });
+      }
+      setLines([emptyLine()]); setFrom(""); setSupplierId(""); setReasonNote(""); setBigReason(""); onSent?.();
+    } catch (e: any) { toast({ title: "Not saved", description: e?.error, variant: "destructive" }); }
+    finally { setSaving(false); }
+  };
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm rounded-md border bg-muted/30 px-3 py-2">A cash voucher is the café&apos;s own record of money really paid from petty cash when the seller gives no bill. It is <strong>not a tax invoice</strong>: no PAN, no VAT is claimed on it, and the accountant decides how it is treated for tax.</p>
+      <Card><CardContent className="p-4 grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="space-y-1"><Label htmlFor="cv-date">Day bought *</Label><Input id="cv-date" type="date" value={billDate} max={nepalToday()} onChange={e => setBillDate(e.target.value)} /></div>
+        <div className="space-y-1"><Label htmlFor="cv-by">Who bought it</Label>
+          <Input id="cv-by" value={boughtBy} onChange={e => setBoughtBy(e.target.value)} disabled={!acc.can("purchases", "change")} />
+          {!acc.can("purchases", "change") && <p className="text-xs text-muted-foreground">You (the person entering it).</p>}</div>
+        <div className="space-y-1"><Label>Paid from</Label><p className="h-9 flex items-center text-sm">Petty cash (the cash drawer of that day)</p></div>
+        <div className="space-y-1 md:col-span-2"><Label htmlFor="cv-from">Where or from whom *</Label>
+          <Input id="cv-from" value={from} onChange={e => setFrom(e.target.value)} placeholder={supplier ? supplier.name : "e.g. vegetable market"} /></div>
+        <div className="space-y-1"><Label>Or an existing supplier</Label>
+          <SearchableSelect options={[{ value: "", label: "(none)" }, ...suppliers.map(s => ({ value: String(s.id), label: s.name }))]} value={supplierId} onChange={setSupplierId} placeholder="Optional" /></div>
+        <div className="space-y-1"><Label htmlFor="cv-reason">Why there is no bill *</Label>
+          <select id="cv-reason" className={SELECT} value={reason} onChange={e => setReason(e.target.value)}>{REASONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+        <div className="space-y-1 md:col-span-2"><Label htmlFor="cv-note">{reason === "other" ? "Say why *" : "More detail (optional)"}</Label><Input id="cv-note" value={reasonNote} onChange={e => setReasonNote(e.target.value)} /></div>
+      </CardContent></Card>
+
+      <Card><CardContent className="p-4 space-y-2">
+        <p className="text-sm font-semibold">Ingredients bought</p>
+        {lines.map((l, i) => {
+          const it = itemById.get(l.inventoryItemId);
+          return <div key={i} className="grid grid-cols-[1fr_6rem_7rem_2rem] gap-2 items-end">
+            <div className="space-y-1">{i === 0 && <Label>Ingredient</Label>}<SearchableSelect options={itemOptions} value={l.inventoryItemId} onChange={v => setLine(i, { inventoryItemId: v })} placeholder="Type to find…" /></div>
+            <div className="space-y-1">{i === 0 && <Label>Quantity</Label>}<Input inputMode="decimal" aria-label={`Quantity, line ${i + 1}`} value={l.quantity} onChange={e => setLine(i, { quantity: e.target.value })} placeholder={it?.unit ?? ""} /></div>
+            <div className="space-y-1">{i === 0 && <Label>Amount (Rs)</Label>}<Input inputMode="decimal" aria-label={`Amount, line ${i + 1}`} value={l.amount} onChange={e => setLine(i, { amount: e.target.value })} /></div>
+            <Button variant="ghost" size="icon" aria-label={`Remove line ${i + 1}`} disabled={lines.length === 1} onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}><X className="h-4 w-4" /></Button>
+          </div>;
+        })}
+        <Button variant="outline" size="sm" onClick={() => setLines(ls => [...ls, emptyLine()])}><Plus className="h-4 w-4 mr-1" />Add a line</Button>
+        <p className="text-right text-lg font-bold tabular-nums">Total {rs(total)}</p>
+        {overWarn && <div className="rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-sm space-y-2">
+          <p>This voucher is above {rs(limits.warnAmount)}.{overLimit ? " A single cash payment above this amount may not be accepted as a business cost; ask your accountant." : ""}</p>
+          <div className="space-y-1"><Label htmlFor="cv-big">Why so much in cash without a bill? *</Label><Input id="cv-big" value={bigReason} onChange={e => setBigReason(e.target.value)} /></div>
+        </div>}
+      </CardContent></Card>
+      <div className="flex justify-end"><Button disabled={!ready || saving} onClick={save}>{requestMode ? "Send for approval" : "Save cash voucher"}</Button></div>
+    </div>
+  );
+}

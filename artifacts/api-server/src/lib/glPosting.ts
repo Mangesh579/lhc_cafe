@@ -83,17 +83,18 @@ async function settlementSources(where: any) {
 // ── Part 3c sources ──
 
 async function billSources(where: any) {
-  const bills = await db.select().from(purchaseBillsTable).where(and(eq(purchaseBillsTable.kind, "purchase"), where)); // opening bills are in the opening balances
+  // opening bills are in the opening balances; Build 13: a cash voucher (no bill) posts like a bill paid from the drawer
+  const bills = await db.select().from(purchaseBillsTable).where(and(inArray(purchaseBillsTable.kind, ["purchase", "cash_voucher"]), where));
   const ids = bills.map(b => b.id);
   const items = ids.length ? await db.select().from(purchaseBillItemsTable).where(inArray(purchaseBillItemsTable.billId, ids)) : [];
-  const claimedSup = [...new Set(bills.filter(b => (b as any).inputVatClaimed).map(b => b.supplierId))];
+  const claimedSup = [...new Set(bills.filter(b => (b as any).inputVatClaimed && b.supplierId != null).map(b => b.supplierId!))];
   const vatReg = new Map(claimedSup.length ? (await db.select({ id: suppliersTable.id, r: suppliersTable.vatRegistered }).from(suppliersTable).where(inArray(suppliersTable.id, claimedSup))).map(s => [s.id, !!s.r]) : []);
   return bills.map(b => {
     const claimed = !!(b as any).inputVatClaimed; // 5d: frozen on the bill when it was made
-    return { id: b.id, day: b.billDate, postable: b.status === "active", built: purchaseBillEntry({ billId: b.id, pjNumber: b.pjNumber, billNumber: b.billNumber, day: b.billDate, supplierId: b.supplierId, supplierName: b.supplierName,
+    return { id: b.id, day: b.billDate, postable: b.status === "active", built: purchaseBillEntry({ billId: b.id, pjNumber: b.pjNumber, billNumber: b.billNumber, day: b.billDate, supplierId: b.supplierId, supplierName: b.supplierName, kind: b.kind,
       terms: b.terms, paidVia: b.paidVia, paidFromAccount: b.paidFromAccount, total: round2(num(b.total)),
       lines: items.filter(i => i.billId === b.id).map(i => ({ department: i.department, lineTotal: round2(num(claimed ? i.amount : i.lineTotal)) })),
-      inputVat: claimed ? { claimed, billType: b.billType, vat: round2(num(b.vatAmount)), supplierVatRegistered: vatReg.get(b.supplierId) ?? false } : undefined }) };
+      inputVat: claimed ? { claimed, billType: b.billType, vat: round2(num(b.vatAmount)), supplierVatRegistered: vatReg.get(b.supplierId ?? 0) ?? false } : undefined }) };
   });
 }
 async function paymentSources(where: any) {
@@ -401,7 +402,7 @@ const pendingNet = (drafts: Line[][], accounts: string[], byCustomer = false, by
 export async function payablesAsOf(day: string) {
   const m = new Map<number, number>();
   const plus = (s: number, v: number) => m.set(s, round2((m.get(s) ?? 0) + v));
-  for (const b of await db.select().from(purchaseBillsTable).where(and(eq(purchaseBillsTable.status, "active"), eq(purchaseBillsTable.terms, "credit"), lte(purchaseBillsTable.billDate, day)))) plus(b.supplierId, num(b.total));
+  for (const b of await db.select().from(purchaseBillsTable).where(and(eq(purchaseBillsTable.status, "active"), eq(purchaseBillsTable.terms, "credit"), lte(purchaseBillsTable.billDate, day)))) if (b.supplierId != null) plus(b.supplierId, num(b.total));
   for (const p of await db.select().from(supplierPaymentsTable).where(and(eq(supplierPaymentsTable.status, "active"), lte(supplierPaymentsTable.paymentDate, day)))) plus(p.supplierId, -num(p.amount));
   for (const n of await db.select().from(debitNotesTable).where(and(eq(debitNotesTable.status, "active"), lte(debitNotesTable.noteDate, day)))) plus(n.supplierId, -num(n.total));
   return m;

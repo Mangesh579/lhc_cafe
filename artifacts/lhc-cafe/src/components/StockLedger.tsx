@@ -12,6 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAccess } from "@/lib/access";
 import { useAuth } from "@/contexts/auth";
 import { Link } from "wouter";
+import { CountCycle } from "@/components/CountCycle";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const hdrs = () => ({ "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` });
@@ -162,16 +163,19 @@ export function StockCounts() {
   // Build 11: approving counts and setting tolerances is the stock page's Approve, for the item's department
   const approves = (d: string) => can(d === "kitchen" ? "stock_kitchen" : "stock_drinks", "approve");
   const [dept, setDept] = useState<"kitchen" | "drink">(homeDept);
-  const shown = items.filter(i => (dept === "kitchen") === (i.department === "kitchen"));
   const [status, setStatus] = useState<any>(null);
   const [counting, setCounting] = useState<any>(null);
   const [result, setResult] = useState<any>(null);
   const [history, setHistory] = useState<any[]>([]);
   const [settings, setSettings] = useState<Record<number, any>>({});
-  const load = useCallback(async () => { setStatus(await call("/inventory/count-status").catch(() => null)); setHistory(await call("/inventory/counts").catch(() => [])); }, []);
+  const [cycle, setCycle] = useState<any>(null);
+  const load = useCallback(async () => {
+    setStatus(await call("/inventory/count-status").catch(() => null)); setHistory(await call("/inventory/counts").catch(() => []));
+    setCycle(await call("/inventory/count-cycle").catch(() => null)); // Build 13: what is done and what is due in this cycle
+  }, []);
   useEffect(() => { load(); }, [load]);
   const submit = async () => {
-    try { const r = await call(`/inventory/${counting.item.id}/count`, "POST", { counted: counting.counted === "" ? null : Number(counting.counted), note: counting.note }); setResult(r); setCounting(null); load(); }
+    try { const r = await call(`/inventory/${counting.item.id}/count`, "POST", { counted: counting.counted === "" ? null : Number(counting.counted), note: counting.note, ...(counting.again ? { recountReason: counting.reason } : {}) }); setResult(r); setCounting(null); load(); }
     catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); }
   };
   const decide = async (id: number, action: "approve" | "reject" | "review") => {
@@ -186,6 +190,11 @@ export function StockCounts() {
   };
   const tol = (it: any) => settings[it.id]?.tolerance ?? (it.countTolerance != null ? Number(it.countTolerance) : defaultTolerance(it.unit));
   const weekly = (it: any) => settings[it.id]?.countWeekly ?? it.countWeekly;
+  const itemOf = (id: number) => items.find(i => i.id === id) ?? { id };
+  const saveCycle = async (cycleDays: number, gapDays: number) => {
+    try { await call("/inventory/count-cycle", "PATCH", { department: dept, cycleDays, gapDays }); toast({ title: "Count cycle saved" }); load(); }
+    catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); }
+  };
   const Line = ({ c }: { c: any }) => (
     <li className="py-1.5 flex flex-wrap items-center justify-between gap-2">
       <span><strong>{c.name}</strong>: counted {fmt(c.counted, c.unit)}, system {fmt(c.systemStock, c.unit)}, difference <span className={c.difference < 0 ? "text-red-700" : "text-green-700"}>{signed(c.difference)}</span>{c.value != null ? ` (${rs(c.value)})` : ""} · {c.countedBy}{c.holdReason ? ` · held: ${c.holdReason}` : ""}</span>
@@ -203,14 +212,13 @@ export function StockCounts() {
         {([["kitchen", "Kitchen"], ["drink", "Drink / Coffee"]] as const).filter(([k]) => sees(k)).map(([k, l]) => <button key={k} role="tab" aria-selected={dept === k} onClick={() => setDept(k)}
           className={`px-3 py-1.5 text-sm rounded transition-colors ${dept === k ? "bg-background shadow-sm font-medium" : "text-muted-foreground"}`}>{l} ({items.filter(i => (k === "kitchen") === (i.department === "kitchen")).length})</button>)}
       </div>
-      <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm">
-        <thead className="bg-muted/40 text-xs text-muted-foreground text-left"><tr><th className="px-3 py-2">Ingredient</th><th className="px-2 py-2">Tolerance</th><th className="px-2 py-2">Weekly</th><th className="px-3 py-2" /></tr></thead>
-        <tbody className="divide-y">{!shown.length && <tr><td colSpan={4} className="px-3 py-3 text-muted-foreground">No {dept === "kitchen" ? "kitchen" : "drink / coffee"} ingredients.</td></tr>}{shown.map(it => <tr key={it.id}>
-          <td className="px-3 py-1.5">{it.name} <span className="text-xs text-muted-foreground">{it.unit} · {it.department}</span></td>
-          <td className="px-2 py-1.5">{approves(it.department) ? <span className="inline-flex items-center gap-1.5"><span className="text-muted-foreground">±</span><Input aria-label={`Tolerance for ${it.name} in ${it.unit}`} className="h-8 w-24" inputMode="decimal" defaultValue={it.countTolerance ?? ""} placeholder={String(tol(it))} onBlur={e => { if (e.target.value !== String(it.countTolerance ?? "")) saveSetting(it, { countTolerance: e.target.value }); }} /><span className="text-xs text-muted-foreground whitespace-nowrap">{it.unit}</span></span> : `±${fmt(tol(it))} ${it.unit}`}</td>
-          <td className="px-2 py-1.5">{approves(it.department) ? <input type="checkbox" aria-label={`Count ${it.name} weekly`} checked={!!weekly(it)} onChange={e => saveSetting(it, { countWeekly: e.target.checked })} /> : weekly(it) ? "Yes" : ""}</td>
-          <td className="px-3 py-1.5 text-right"><Button size="sm" variant="outline" onClick={() => setCounting({ item: it, counted: "", note: "" })}>Count</Button></td>
-        </tr>)}</tbody></table></CardContent></Card>
+      <CountCycle data={cycle} dept={dept} approves={approves(dept)} onSaveCycle={saveCycle}
+        onCount={r => setCounting({ item: itemOf(r.id), counted: "", note: "" })}
+        onCountAgain={r => setCounting({ item: itemOf(r.id), counted: "", note: "", again: true, reason: "", last: r.last, nextFrom: r.nextFromLabel })}
+        extra={approves(dept) ? (r => { const it: any = itemOf(r.id); return <span className="mt-1 flex flex-wrap items-center gap-3 text-xs">
+          <span className="inline-flex items-center gap-1.5"><span className="text-muted-foreground">Tolerance ±</span><Input aria-label={`Tolerance for ${it.name} in ${it.unit}`} className="h-7 w-20" inputMode="decimal" defaultValue={it.countTolerance ?? ""} placeholder={String(tol(it))} onBlur={e => { if (e.target.value !== String(it.countTolerance ?? "")) saveSetting(it, { countTolerance: e.target.value }); }} />{it.unit}</span>
+          <label className="inline-flex items-center gap-1"><input type="checkbox" aria-label={`Count ${it.name} weekly`} checked={!!weekly(it)} onChange={e => saveSetting(it, { countWeekly: e.target.checked })} /> Weekly</label>
+        </span>; }) : undefined} />
       {history.length > 0 && <details><summary className="cursor-pointer text-sm text-muted-foreground">Recent counts ({history.length})</summary>
         <ul className="text-sm divide-y">{history.slice(0, 50).map(c => <li key={c.id} className="py-1">{new Date(c.countedAt).toLocaleString("en-GB", { timeZone: "Asia/Kathmandu", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · <strong>{c.name}</strong> {fmt(c.counted, c.unit)} ({signed(c.difference)}) · {c.status}{c.outside ? " · outside tolerance" : ""}{c.reviewReason ? ` · reviewed: ${c.reviewReason}` : ""}{c.decisionReason ? ` · ${c.decisionReason}` : ""}</li>)}</ul></details>}
 
@@ -221,8 +229,11 @@ export function StockCounts() {
             <p className="text-muted-foreground">Count what is on the shelf and type it. The system amount is shown after you save.</p>
             <div className="space-y-1"><Label htmlFor="ct-amount">Counted ({counting.item.unit})</Label><Input id="ct-amount" inputMode="decimal" autoFocus value={counting.counted} onChange={e => setCounting({ ...counting, counted: e.target.value })} /></div>
             <div className="space-y-1"><Label htmlFor="ct-note">Note (optional)</Label><Input id="ct-note" value={counting.note} onChange={e => setCounting({ ...counting, note: e.target.value })} /></div>
+            {counting.again && <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-2">
+              <p className="text-xs">Already counted{counting.last ? ` by ${counting.last.countedBy}` : ""}{counting.nextFrom ? `; the next count is from ${counting.nextFrom}` : ""}. A count again goes through the same checks and approval.</p>
+              <Label htmlFor="ct-again">Why count it again? *</Label><Input id="ct-again" value={counting.reason} onChange={e => setCounting({ ...counting, reason: e.target.value })} placeholder="e.g. the first count was wrong" /></div>}
           </div>}
-          <DialogFooter><Button variant="outline" onClick={() => setCounting(null)}>Cancel</Button><Button disabled={counting?.counted === ""} onClick={submit}>Save count</Button></DialogFooter>
+          <DialogFooter><Button variant="outline" onClick={() => setCounting(null)}>Cancel</Button><Button disabled={counting?.counted === "" || (counting?.again && !counting.reason.trim())} onClick={submit}>Save count</Button></DialogFooter>
         </DialogContent>
       </Dialog>
       <Dialog open={!!result} onOpenChange={o => !o && setResult(null)}>

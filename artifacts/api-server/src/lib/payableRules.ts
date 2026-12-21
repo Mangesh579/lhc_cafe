@@ -143,7 +143,7 @@ export type LedgerDebitNote = { id: number; noteNo: string; noteDate: string; bi
 export function supplierLedger(bills: LedgerBill[], payments: LedgerPayment[], debitNotes: LedgerDebitNote[] = []) {
   const items: { date: string; t: string; type: string; ref: string; description: string; billed: number; paid: number }[] = [];
   for (const b of bills) {
-    items.push({ date: b.billDate, t: b.createdAt, type: b.kind === "opening" ? "opening" : "bill", ref: b.billNumber, description: b.kind === "opening" ? `Opening bill ${b.billNumber} (${b.pjNumber})` : `Bill ${b.billNumber} (${b.pjNumber})`, billed: b.total, paid: 0 });
+    items.push({ date: b.billDate, t: b.createdAt, type: b.kind === "opening" ? "opening" : "bill", ref: b.billNumber, description: b.kind === "opening" ? `Opening bill ${b.billNumber} (${b.pjNumber})` : b.kind === "cash_voucher" ? `Cash voucher (no bill) ${b.pjNumber}, paid from petty cash` : `Bill ${b.billNumber} (${b.pjNumber})`, billed: b.total, paid: 0 });
     if (b.terms === "cash") items.push({ date: b.billDate, t: b.createdAt + "z", type: "paid_at_purchase", ref: b.billNumber, description: `Paid at purchase (${b.paidVia === "drawer" ? "cash drawer" : b.paidVia})`, billed: 0, paid: b.total });
   }
   for (const p of payments) items.push({ date: p.paymentDate, t: p.createdAt, type: "payment", ref: p.voucherNo, description: `Payment ${p.voucherNo} (${p.paidVia === "drawer" ? "cash drawer" : p.paidVia}${p.reference ? ` ${p.reference}` : ""})`, billed: 0, paid: p.amount });

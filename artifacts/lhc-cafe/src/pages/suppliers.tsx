@@ -20,6 +20,7 @@ import { ArrowLeft, Plus } from "lucide-react";
 import * as XLSX from "xlsx";
 import { PaymentDialog, PaymentsTab, AgingTab, OpeningTab, printSupplierVoucher, VIA_LABEL, BANK_LABEL } from "@/components/SupplierPayables";
 import { DebitNoteDialog, DebitNotesTab, printDebitNote } from "@/components/DebitNotes";
+import { CashVouchersTab } from "@/components/CashVouchersTab";
 
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
 const PAID_VIA: Record<string, string> = { drawer: "Cash drawer", cheque: "Cheque", online: "Online transfer" };
@@ -153,6 +154,7 @@ export default function Suppliers() {
         {fin && <div className="flex gap-2">
           <Button variant="outline" onClick={() => setEdit({ ...blankSupplier })}>Add supplier</Button>
           <Button className="gap-1" onClick={() => setLocation("/purchases/new")}><Plus className="w-4 h-4" /> New purchase bill</Button>
+          {can("purchases", "cash_voucher_add") && <Button variant="outline" onClick={() => setLocation("/purchases/new?kind=cv")}>No bill (petty cash)</Button>}
         </div>}
       </div>
 
@@ -244,6 +246,7 @@ export default function Suppliers() {
           <TabsList>
             <TabsTrigger value="suppliers">Suppliers</TabsTrigger>
             {fin && <TabsTrigger value="bills">Purchase bills</TabsTrigger>}
+            {fin && <TabsTrigger value="no-bill">Without a bill</TabsTrigger>}
             <TabsTrigger value="ingredients">Ingredients {unmapped.length > 0 && <Badge variant="destructive" className="ml-1.5 h-5 px-1.5">{unmapped.length}</Badge>}</TabsTrigger>
             {fin && <TabsTrigger value="prices">Price history</TabsTrigger>}
             {fin && <TabsTrigger value="payments">Payments</TabsTrigger>}
@@ -335,6 +338,7 @@ export default function Suppliers() {
               )}
             </TabsContent>
           )}
+          {fin && <TabsContent value="no-bill" className="mt-4">{tab === "no-bill" && <CashVouchersTab />}</TabsContent>}
           {fin && <TabsContent value="payments" className="mt-4">{tab === "payments" && <PaymentsTab suppliers={suppliers} reloadAll={load} />}</TabsContent>}
           {fin && <TabsContent value="returns" className="mt-4">{tab === "returns" && <DebitNotesTab reloadAll={load} />}</TabsContent>}
           {fin && <TabsContent value="aging" className="mt-4">{tab === "aging" && <AgingTab />}</TabsContent>}

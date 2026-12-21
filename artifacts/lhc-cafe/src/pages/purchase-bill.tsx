@@ -13,6 +13,7 @@ import { SearchableSelect } from "@/components/SearchableSelect";
 import { apiJson } from "@/lib/expenseApi";
 import { round2, rs } from "@/lib/payments";
 import { Plus, X } from "lucide-react";
+import { CashVoucherForm } from "@/components/CashVoucherForm";
 
 const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
@@ -32,7 +33,10 @@ export default function PurchaseBill() {
   // supervisor, and nothing changes until it is approved
   const myDepts = canPost ? [] : acc.requestDepts;
   const requestMode = myDepts.length > 0;
-  const allowed = canPost || requestMode;
+  // Build 13 A2: a purchase without a bill (cash voucher): "Record a purchase without a bill", or sent for approval like a bill
+  const canCv = acc.can("purchases", "cash_voucher_add") || requestMode;
+  const allowed = canPost || requestMode || canCv;
+  const [kind, setKind] = useState<"bill" | "cv">(new URLSearchParams(search).get("kind") === "cv" || !(canPost || requestMode) ? "cv" : "bill");
   const [mine, setMine] = useState<any[]>([]);
   const loadMine = () => { if (requestMode) apiJson("/purchase-bills/requests?status=all").then(setMine).catch(() => setMine([])); };
   useEffect(() => { loadMine(); }, [requestMode]);
@@ -142,13 +146,19 @@ Nothing changes (stock, supplier, expenses) until the admin, the accountant or a
   };
 
   if (!allowed) return <div className="p-8 text-center text-muted-foreground">Only the admin or the accountant can enter purchase bills (the head chef and head barista send theirs for approval).</div>;
+  const title = kind === "cv" ? "New purchase without a bill" : "New purchase bill";
 
   return (
     <div className="p-4 md:p-6 max-w-4xl mx-auto space-y-5">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <h1 className="text-2xl md:text-3xl font-serif font-bold">New purchase bill</h1>
+        <h1 className="text-2xl md:text-3xl font-serif font-bold">{title}</h1>
         <Button variant="outline" size="sm" onClick={() => setLocation(backTo)}>{requestMode ? "Back to Inventory" : "Back to Suppliers"}</Button>
       </div>
+      {canCv && (canPost || requestMode) && <div className="inline-flex rounded-md border p-0.5 bg-muted/30" role="tablist" aria-label="Is there a bill?">
+        {([["bill", "I have the seller's bill"], ["cv", "No bill: paid from petty cash"]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={kind === k} onClick={() => setKind(k)}
+          className={`px-3 py-1.5 text-sm rounded transition-colors ${kind === k ? "bg-background shadow-sm font-medium" : "text-muted-foreground"}`}>{l}</button>)}
+      </div>}
+      {kind === "cv" ? <CashVoucherForm items={items} suppliers={suppliers} requestMode={requestMode && !canPost} onSent={loadMine} /> : <>
       {requestMode && <p className="text-sm rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 px-3 py-2">You enter {myDepts.map(d => d === "kitchen" ? "kitchen" : "drinks").join(" or ")} bills for approval{myDepts.length > 1 ? " (one department per bill)" : ""}. Nothing changes (stock, supplier, expenses) until the admin, the accountant or a supervisor approves it.</p>}
 
       <Card><CardContent className="p-4 grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -238,10 +248,11 @@ Nothing changes (stock, supplier, expenses) until the admin, the accountant or a
           {saving ? "Saving…" : requestMode ? `Send for approval (${rs(total)})` : `Save bill (${rs(total)})`}
         </Button>
       </div>
+      </>}
       {requestMode && mine.length > 0 && <Card><CardContent className="p-4 space-y-2">
         <p className="font-semibold">My bills sent for approval</p>
         <ul className="divide-y text-sm">{mine.map(r => <li key={r.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
-          <span>{r.billDate} · {r.supplierName} · bill {r.billNumber} · {rs(r.total)}{r.decisionReason ? <span className="text-muted-foreground"> · {r.decisionReason}</span> : null}</span>
+          <span>{r.billDate} · {r.supplierName} · {r.kind === "cash_voucher" ? "no bill (petty cash)" : `bill ${r.billNumber}`} · {rs(r.total)}{r.decisionReason ? <span className="text-muted-foreground"> · {r.decisionReason}</span> : null}</span>
           <span className="flex items-center gap-2"><span className={`rounded px-2 py-0.5 text-xs font-medium ${r.status === "pending" ? "bg-amber-100 text-amber-900" : r.status === "approved" ? "bg-emerald-100 text-emerald-900" : "bg-muted text-muted-foreground"}`}>
             {r.status === "pending" ? "Waiting for approval" : r.status === "approved" ? `Approved by ${r.decidedBy}` : r.status === "rejected" ? `Rejected by ${r.decidedBy}` : "Cancelled"}</span>
             {r.status === "pending" && <Button size="sm" variant="ghost" onClick={() => cancelMine(r)}>Cancel</Button>}</span>

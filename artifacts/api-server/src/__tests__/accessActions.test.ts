@@ -123,7 +123,7 @@ describe("migration 062", () => {
     // the role-name rules that became page actions: the same (role, page, action) list as the code's defaults
     const kept = sql.slice(sql.indexOf("INSERT INTO kept062 VALUES"), sql.indexOf(";", sql.indexOf("INSERT INTO kept062 VALUES")));
     const keptSql = [...kept.matchAll(/\('([a-z_]+)', '([a-z_]+)', '([a-z_]+)'\)/g)].map(m => `${m[1]}.${m[2]}.${m[3]}`).sort();
-    const keptCode = AREAS.flatMap(a => Object.entries(a.acts ?? {}).flatMap(([x, roles]) => roles.map(r => `${r}.${a.key}.${x}`))).sort();
+    const keptCode = AREAS.flatMap(a => Object.entries(a.acts ?? {}).filter(([x]) => (a.since?.[x] ?? "") <= "2026-12-20").flatMap(([x, roles]) => roles.map(r => `${r}.${a.key}.${x}`))).sort(); // actions of later builds come in their own migration (064)
     expect(keptSql).toEqual(keptCode);
     // pages Build 11 made from a role list: each role keeps the level it had by default
     const na = sql.slice(sql.indexOf("INSERT INTO newarea062 VALUES"), sql.indexOf(";", sql.indexOf("INSERT INTO newarea062 VALUES")));

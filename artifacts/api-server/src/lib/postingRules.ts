@@ -181,7 +181,7 @@ function inventoryLines(lines: { department: string; lineTotal: number }[], side
   return out;
 }
 
-export type BillSource = { billId: number; pjNumber: string; billNumber: string; day: string; supplierId: number; supplierName: string; terms: string; paidVia: string | null; paidFromAccount: string | null; total: number; lines: { department: string; lineTotal: number }[];
+export type BillSource = { billId: number; pjNumber: string; billNumber: string; day: string; supplierId: number | null; supplierName: string; kind?: string; terms: string; paidVia: string | null; paidFromAccount: string | null; total: number; lines: { department: string; lineTotal: number }[];
   inputVat?: { claimed: boolean; billType: string; vat: number; supplierVatRegistered: boolean } }; // 5d: lines then carry the amount before VAT
 export const INPUT_VAT = "1450";
 
@@ -205,7 +205,9 @@ export function purchaseBillEntry(b: BillSource): Built {
   else if (BANK_ACCOUNT[b.paidFromAccount ?? ""]) credit = { accountCode: BANK_ACCOUNT[b.paidFromAccount!], debit: 0, credit: round2(b.total) };
   else problems.push({ level: "fix", code: "bill_bank", message: `${b.pjNumber}: paid by ${b.paidVia ?? "?"} with no bank recorded.`, ref: b.pjNumber });
   if (problems.some(p => p.level === "fix") || !credit) return { entry: null, problems };
-  return { entry: { voucherType: "PB", narration: `${b.pjNumber}: bill ${b.billNumber} from ${b.supplierName}`, sourceType: "purchase_bill", sourceId: b.billId, sourceRef: b.pjNumber, date: b.day, lines: tidy([...stock, credit]) }, problems };
+  // Build 13: a cash voucher (no bill) is paid from the drawer; it never goes on a supplier's balance
+  if (b.kind === "cash_voucher" && credit.accountCode !== CASH) return { entry: null, problems: [...problems, { level: "fix", code: "cash_voucher", message: `${b.pjNumber}: a cash voucher is paid from the drawer.`, ref: b.pjNumber }] };
+  return { entry: { voucherType: "PB", narration: b.kind === "cash_voucher" ? `${b.pjNumber}: cash voucher (no bill), bought from ${b.supplierName}` : `${b.pjNumber}: bill ${b.billNumber} from ${b.supplierName}`, sourceType: "purchase_bill", sourceId: b.billId, sourceRef: b.pjNumber, date: b.day, lines: tidy([...stock, credit]) }, problems };
 }
 
 export type PaymentSource = { paymentId: number; voucherNo: string; day: string; supplierId: number; paidVia: string; paidFromAccount: string | null; amount: number; tdsAmount?: number; tdsType?: string | null };

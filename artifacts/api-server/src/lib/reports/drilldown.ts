@@ -109,6 +109,8 @@ export async function sourceDocument(type: string, id: number): Promise<Doc | nu
       const b = await one(sql`SELECT * FROM purchase_bills WHERE id = ${id}`);
       if (!b) return null;
       const it = await rows(sql`SELECT item_name, quantity, unit, rate, line_total FROM purchase_bill_items WHERE bill_id = ${id} ORDER BY id`);
+      if (b.kind === "cash_voucher") return { title: `Cash voucher (no bill) ${b.pj_number}`, fields: [["Bought from", b.supplier_name], ["Bought by", b.cv_bought_by], ["Why no bill", [b.cv_reason, b.cv_reason_note].filter(Boolean).join(": ")], ["Date", dayOf(b.bill_date)], ["Paid via", "petty cash (the drawer)"], ["Total", rs(b.total)], ["Reviewed by the accountant", b.cv_reviewed_by ?? "not yet"], ["Status", b.status]],
+        items: { cols: ["Item", "Qty", "Rate", "Amount"], rows: it.map(i => [i.item_name, `${num(i.quantity)} ${i.unit ?? ""}`.trim(), rs(i.rate), rs(i.line_total)]) } };
       return { title: `Purchase bill ${b.pj_number}`, fields: [["Supplier", b.supplier_name], ["PAN", b.supplier_pan], ["Bill no.", b.bill_number], ["Date", dayOf(b.bill_date)], ["Terms", b.terms], ["Paid via", b.paid_via], ...vatField(b.vat_amount, !!b.input_vat_claimed), ["Total", rs(b.total)], ["Status", b.status]],
         items: { cols: ["Item", "Qty", "Rate", "Amount"], rows: it.map(i => [i.item_name, `${num(i.quantity)} ${i.unit ?? ""}`.trim(), rs(i.rate), rs(i.line_total)]) } };
     }

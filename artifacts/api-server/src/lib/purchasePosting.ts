@@ -69,60 +69,72 @@ export async function createPurchaseBill(dbx: Db, input: BillInput, opts: { user
       inputVatClaimed: claimed, notes: input.notes, createdBy: opts.user,
     }).returning();
 
-    for (const line of input.lines) {
-      // Lock the ingredient so two bills for it cannot interleave their cost updates
-      await tx.execute(sql`SELECT id FROM inventory_items WHERE id = ${line.inventoryItemId} FOR UPDATE`);
-      const [item] = await tx.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, line.inventoryItemId));
-      if (!item) throw new PurchaseError(400, `Ingredient #${line.inventoryItemId} not found.`);
-      const [comp] = await tx.select().from(ingredientComponentsTable).where(eq(ingredientComponentsTable.parentItemId, item.id)).limit(1);
-      if (comp) throw new PurchaseError(400, `${item.name} is made from other ingredients. Buy its basic ingredients instead.`);
-
-      // 5d: with input VAT claimed the stock costs the amount before VAT (the VAT is in 1450); otherwise VAT is cost
-      const cost = claimed ? line.amount : line.lineTotal;
-      const stockBefore = num(item.currentStock);
-      const stockAfter = stockBefore + line.quantity;
-      const oldCost = item.costPerUnit != null ? num(item.costPerUnit) : null;
-      const latest = isLatestPurchase(input.billDate, item.lastPurchaseDate);
-      // An older (backdated) bill never sets the cost to its own price: it is not the latest price
-      const costAfter = costAfterPurchase({ stockBefore, oldCost, quantity: line.quantity, lineTotal: cost, method: latest ? input.costMethod : "average" });
-
-      await tx.update(inventoryItemsTable).set({
-        currentStock: String(stockAfter), costPerUnit: n4(costAfter),
-        ...(latest ? { lastPurchasePrice: String(cost), lastPurchaseQty: n4(line.quantity), lastPurchaseDate: input.billDate, lastSupplier: supplier.name } : {}),
-      }).where(eq(inventoryItemsTable.id, item.id));
-      await tx.insert(inventoryLogsTable).values({
-        inventoryItemId: item.id, changeAmount: String(line.quantity), stockBefore: String(stockBefore), stockAfter: String(stockAfter),
-        reason: `Purchase ${pjNumber}: ${line.quantity} ${item.unit} for Rs. ${cost.toFixed(2)}${claimed ? " before VAT" : ""} from ${supplier.name} (bill ${input.billNumber})`, movementType: "purchase", changedBy: opts.user,
-      });
-      const [bi] = await tx.insert(purchaseBillItemsTable).values({
-        billId: bill.id, inventoryItemId: item.id, itemName: item.name, department: item.department, quantity: n4(line.quantity), unit: item.unit,
-        rate: n4(line.rate), amount: String(line.amount), vatAmount: String(line.vatAmount), lineTotal: String(line.lineTotal),
-        stockBefore: String(stockBefore), stockAfter: String(stockAfter), costBefore: oldCost != null ? n4(oldCost) : null, costAfter: n4(costAfter),
-        setLastPurchase: latest, lastPriceBefore: item.lastPurchasePrice, lastQtyBefore: item.lastPurchaseQty, lastDateBefore: item.lastPurchaseDate, lastSupplierBefore: item.lastSupplier,
-      }).returning();
-      // The direct expense: the cost record for P&L, cash profit and the Expenses page (read-only there)
-      const [exp] = await tx.insert(expensesTable).values({
-        expenseDate: input.billDate, type: "direct", category: expenseCategoryFor(item.department), subcategory: item.category ?? null,
-        description: `${item.name}: ${line.quantity} ${item.unit} purchased (${pjNumber}, bill ${input.billNumber})${input.paidFromAccount ? `, paid by ${input.paidVia === "cheque" ? "cheque" : "online transfer"} ${input.paymentReference} from ${BANK_NAME[input.paidFromAccount]}` : ""}`,
-        vendor: supplier.name, amount: String(cost),
-        paymentMethod: input.terms === "credit" ? "credit" : EXPENSE_METHOD[input.paidVia!],
-        paidFromDrawer: input.paidVia === "drawer", billNumber: input.billNumber,
-        inventoryItemId: item.id, purchaseQuantity: n4(line.quantity), purchaseBillId: bill.id, purchaseBillItemId: bi.id,
-        isRecurring: false, createdBy: opts.user,
-      } as any).returning();
-      await tx.insert(expenseChangesTable).values({ expenseId: exp.id, action: "created", details: `Booked by purchase bill ${pjNumber}`, changedBy: opts.user });
-      await tx.update(purchaseBillItemsTable).set({ expenseId: exp.id }).where(eq(purchaseBillItemsTable.id, bi.id));
-      await tx.insert(ingredientPriceHistoryTable).values({
-        inventoryItemId: item.id, supplierId: supplier.id, billId: bill.id, billItemId: bi.id, billDate: input.billDate,
-        quantity: n4(line.quantity), unit: item.unit, rate: n4(line.rate), landedUnitCost: n4(cost / line.quantity),
-      });
-      // Link the supplier to the ingredient if not linked yet (preferred if the ingredient has none)
-      const [pref] = await tx.select({ id: ingredientSuppliersTable.id }).from(ingredientSuppliersTable)
-        .where(and(eq(ingredientSuppliersTable.inventoryItemId, item.id), eq(ingredientSuppliersTable.isPreferred, true)));
-      await tx.insert(ingredientSuppliersTable).values({ inventoryItemId: item.id, supplierId: supplier.id, isPreferred: !pref, createdBy: opts.user }).onConflictDoNothing();
-    }
+    await addBillLines(tx, { billId: bill.id, pjNumber, billNumber: input.billNumber, billDate: input.billDate, costMethod: input.costMethod, lines: input.lines, claimed,
+      seller: { id: supplier.id, name: supplier.name }, terms: input.terms, paidVia: input.paidVia, paidFromAccount: input.paidFromAccount, paymentReference: input.paymentReference }, opts.user);
     return { billId: bill.id, pjNumber };
   });
+}
+
+
+export type LinesOf = { billId: number; pjNumber: string; billNumber: string; billDate: string; costMethod: "average" | "last"; lines: BillInput["lines"]; claimed: boolean;
+  seller: { id: number | null; name: string }; terms: string; paidVia: string | null; paidFromAccount: string | null; paymentReference: string | null; cashVoucher?: boolean };
+// The stock, cost, expense and price-history rows of a bill's lines (a purchase bill, or Build 13's cash voucher), in its transaction
+export async function addBillLines(tx: Db, b: LinesOf, user: string) {
+  for (const line of b.lines) {
+    // Lock the ingredient so two bills for it cannot interleave their cost updates
+    await tx.execute(sql`SELECT id FROM inventory_items WHERE id = ${line.inventoryItemId} FOR UPDATE`);
+    const [item] = await tx.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, line.inventoryItemId));
+    if (!item) throw new PurchaseError(400, `Ingredient #${line.inventoryItemId} not found.`);
+    const [comp] = await tx.select().from(ingredientComponentsTable).where(eq(ingredientComponentsTable.parentItemId, item.id)).limit(1);
+    if (comp) throw new PurchaseError(400, `${item.name} is made from other ingredients. Buy its basic ingredients instead.`);
+
+    // 5d: with input VAT claimed the stock costs the amount before VAT (the VAT is in 1450); otherwise VAT is cost
+    const cost = b.claimed ? line.amount : line.lineTotal;
+    const stockBefore = num(item.currentStock);
+    const stockAfter = stockBefore + line.quantity;
+    const oldCost = item.costPerUnit != null ? num(item.costPerUnit) : null;
+    const latest = isLatestPurchase(b.billDate, item.lastPurchaseDate);
+    // An older (backdated) bill never sets the cost to its own price: it is not the latest price
+    const costAfter = costAfterPurchase({ stockBefore, oldCost, quantity: line.quantity, lineTotal: cost, method: latest ? b.costMethod : "average" });
+
+    await tx.update(inventoryItemsTable).set({
+      currentStock: String(stockAfter), costPerUnit: n4(costAfter),
+      ...(latest ? { lastPurchasePrice: String(cost), lastPurchaseQty: n4(line.quantity), lastPurchaseDate: b.billDate, lastSupplier: b.seller.name } : {}),
+    }).where(eq(inventoryItemsTable.id, item.id));
+    await tx.insert(inventoryLogsTable).values({
+      inventoryItemId: item.id, changeAmount: String(line.quantity), stockBefore: String(stockBefore), stockAfter: String(stockAfter),
+      reason: `Purchase ${b.pjNumber}: ${line.quantity} ${item.unit} for Rs. ${cost.toFixed(2)}${b.claimed ? " before VAT" : ""} from ${b.seller.name} ${b.cashVoucher ? "(cash voucher, no bill)" : `(bill ${b.billNumber})`}`, movementType: "purchase", changedBy: user,
+    });
+    const [bi] = await tx.insert(purchaseBillItemsTable).values({
+      billId: b.billId, inventoryItemId: item.id, itemName: item.name, department: item.department, quantity: n4(line.quantity), unit: item.unit,
+      rate: n4(line.rate), amount: String(line.amount), vatAmount: String(line.vatAmount), lineTotal: String(line.lineTotal),
+      stockBefore: String(stockBefore), stockAfter: String(stockAfter), costBefore: oldCost != null ? n4(oldCost) : null, costAfter: n4(costAfter),
+      setLastPurchase: latest, lastPriceBefore: item.lastPurchasePrice, lastQtyBefore: item.lastPurchaseQty, lastDateBefore: item.lastPurchaseDate, lastSupplierBefore: item.lastSupplier,
+    }).returning();
+    // The direct expense: the cost record for P&L, cash profit and the Expenses page (read-only there)
+    const [exp] = await tx.insert(expensesTable).values({
+      expenseDate: b.billDate, type: "direct", category: expenseCategoryFor(item.department), subcategory: item.category ?? null,
+      description: `${item.name}: ${line.quantity} ${item.unit} purchased (${b.pjNumber}, ${b.cashVoucher ? "no bill" : `bill ${b.billNumber}`})${b.paidFromAccount ? `, paid by ${b.paidVia === "cheque" ? "cheque" : "online transfer"} ${b.paymentReference} from ${BANK_NAME[b.paidFromAccount]}` : ""}`,
+      vendor: b.seller.name, amount: String(cost),
+      paymentMethod: b.terms === "credit" ? "credit" : EXPENSE_METHOD[b.paidVia!],
+      paidFromDrawer: b.paidVia === "drawer", billNumber: b.cashVoucher ? null : b.billNumber,
+      inventoryItemId: item.id, purchaseQuantity: n4(line.quantity), purchaseBillId: b.billId, purchaseBillItemId: bi.id,
+      isRecurring: false, createdBy: user,
+    } as any).returning();
+    await tx.insert(expenseChangesTable).values({ expenseId: exp.id, action: "created", details: `Booked by ${b.cashVoucher ? "cash voucher (no bill)" : "purchase bill"} ${b.pjNumber}`, changedBy: user });
+    await tx.update(purchaseBillItemsTable).set({ expenseId: exp.id }).where(eq(purchaseBillItemsTable.id, bi.id));
+    // price history and the ingredient link are per supplier: a cash voucher from someone who is not a supplier has neither
+    if (b.seller.id == null) continue;
+    const supplierId = b.seller.id;
+    await tx.insert(ingredientPriceHistoryTable).values({
+      inventoryItemId: item.id, supplierId, billId: b.billId, billItemId: bi.id, billDate: b.billDate,
+      quantity: n4(line.quantity), unit: item.unit, rate: n4(line.rate), landedUnitCost: n4(cost / line.quantity),
+    });
+    // Link the supplier to the ingredient if not linked yet (preferred if the ingredient has none)
+    const [pref] = await tx.select({ id: ingredientSuppliersTable.id }).from(ingredientSuppliersTable)
+      .where(and(eq(ingredientSuppliersTable.inventoryItemId, item.id), eq(ingredientSuppliersTable.isPreferred, true)));
+    await tx.insert(ingredientSuppliersTable).values({ inventoryItemId: item.id, supplierId, isPreferred: !pref, createdBy: user }).onConflictDoNothing();
+  }
 }
 
 export type VoidResult = { costRestored: string[]; costLeft: string[] };

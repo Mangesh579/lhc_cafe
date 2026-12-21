@@ -24,6 +24,16 @@ export const inventoryItemsTable = pgTable("inventory_items", {
   countWeekly: boolean("count_weekly").notNull().default(false),
 });
 
+// Build 13 (migration 064): the count cycle per department ("kitchen" | "drink"): everything is counted every cycle_days, and a
+// counted item is offered again after gap_days (the admin's settings on the Counts tab)
+export const stockCountSettingsTable = pgTable("stock_count_settings", {
+  department: text("department").primaryKey(),
+  cycleDays: integer("cycle_days").notNull().default(15),
+  gapDays: integer("gap_days").notNull().default(12),
+  updatedBy: text("updated_by"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }),
+});
+
 export const inventoryLogsTable = pgTable("inventory_logs", {
   id: serial("id").primaryKey(),
   inventoryItemId: integer("inventory_item_id").notNull(),
