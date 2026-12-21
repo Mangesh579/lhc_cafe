@@ -22,6 +22,9 @@ The warnings never stop the purchase.
 - Above the warning amount, Rs 5,000 unless the admin changes it, the form asks for a reason.
 - Above the cash payment limit, Rs 25,000 unless the admin changes it, it says: *A single cash payment above this amount may not be accepted as a business cost; ask your accountant.*
 - When the cafe is VAT registered it says: *No VAT can be claimed on this.*
+- The vouchers of one day from the same seller are added up. The same seller means the same supplier, or the same place typed in, whatever the capitals, spaces or full stops. When they come to more than the cash payment limit together, it says so with the sum, for example *Today's vouchers from Asan market add up to Rs 31,000*, followed by the cash payment warning. The monthly list marks those vouchers **Same seller, same day: Rs 31,000**, and so does the Excel download.
+
+If you save a voucher and then save the same one again within 3 minutes (same seller, same ingredients and quantities, same amount), the app asks first: *A voucher like this was saved a moment ago (CV-2083/84-00012). Save another one?* **Cancel** saves nothing and uses no number. **Save anyway** saves it, and the activity log notes that it was saved after the warning.
 
 ## The kitchen and the drinks counter
 
@@ -35,6 +38,6 @@ A saved voucher is never edited. The admin or the accountant voids it with a rea
 
 **Suppliers > Without a bill** lists the purchases without a bill of a Nepali month: the voucher number, the date, who bought, from whom, the reason and the amount, with the totals for the month and for each person. **Excel** downloads the list.
 
-Each month the accountant goes through the list and ticks **Reviewed** on each voucher. The tick shows the date and who ticked it, and it is written to the activity log. A tick put on by mistake can be taken off with a reason.
+Each month the accountant goes through the list and ticks **Reviewed** on each voucher. The tick shows the date and who ticked it, and it is written to the activity log. A tick put on by mistake can be taken off with a reason. A voided voucher cannot be ticked.
 
 The admin sets the warning amount and the cash payment limit at the foot of the same page.
