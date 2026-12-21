@@ -156,6 +156,21 @@ async function main() {
   }
   say(`${issued.length} tax invoices: ${issued[0]} to ${issued[issued.length - 1]}; credit notes ${cn1.noteNo} (full, on ${i6.invoiceNo}) and ${cn2.noteNo} (part, on ${i7.invoiceNo}); one reprint of ${i2.invoiceNo}`);
   if (issued.length !== 20) throw new Error(`expected 20 invoices, made ${issued.length}`);
+
+  // 6. Build 17 (migration 070): Sulimha's VAT books. Two paper tax invoices (the go-live date stays empty, so the app's
+  // invoices above are tests), and its purchases: a VAT bill, a PAN bill, an import, a debit note on the VAT bill and a voided
+  // bill. Every one is dated today, after the VAT registration and before the ledger start (VAT books only, nothing posts).
+  for (const [paperNo, buyerName, taxable] of [["P-0001", "Demo Paper Buyer 1", 10000], ["P-0002", "Demo Paper Buyer 2", 4500]] as const)
+    await must(`paper invoice ${paperNo}`, call(acct, "POST", "/hotel/books/paper-invoices", { kind: "invoice", paperNo, invoiceDate: day, buyerName, taxable, nonTaxable: 0, vat: taxable * 0.13 }));
+  const bill = (what: string, body: object) => must(what, call(acct, "POST", "/hotel/books/purchases", { kind: "bill", origin: "local", billDate: day, ...body }));
+  const vatBill = await bill("VAT bill", { supplierName: "Demo Supplier VAT", supplierPan: "600000001", billNo: "DS-101", lines: [
+    { description: "Bed linen (demo)", quantity: 20, unit: "nos", kind: "goods", amount: 30000, vat: 3900 }, { description: "Laundry service (demo)", kind: "services", amount: 5000, vat: 650 }] });
+  await bill("PAN bill", { supplierName: "Demo Supplier PAN", supplierPan: "600000002", billNo: "SP-7", lines: [{ description: "Flowers (demo)", kind: "non_claimable", amount: 1500, vat: 0 }] });
+  await bill("import bill", { origin: "import", supplierName: "Demo Importer", billNo: "IMP-1", customsNoticeNo: "DEMO-CN-0001", lines: [{ description: "Coffee machine (demo)", quantity: 1, unit: "nos", kind: "capital", amount: 80000, vat: 10400 }] });
+  await must("debit note", call(acct, "POST", "/hotel/books/purchases", { kind: "debit_note", againstId: vatBill.id, billNo: "DN-1", billDate: day, lines: [{ description: "Bed linen returned (demo)", quantity: 2, unit: "nos", kind: "goods", amount: 3000, vat: 390 }] }));
+  const wrong = await bill("bill to void", { supplierName: "Demo Supplier VAT", supplierPan: "600000001", billNo: "DS-102", lines: [{ description: "Entered twice (demo)", kind: "goods", amount: 1000, vat: 130 }] });
+  await must("void", call(acct, "POST", `/hotel/books/purchases/${wrong.id}/void`, { reason: "Entered by mistake (demo)" }));
+  say(`Sulimha: 2 paper invoices, 4 purchase bills and a debit note (bill DS-102 voided); ${vatBill.beforeLedgerStart ?? "after the ledger start"}`);
 }
 
 main().catch(e => { console.error("SEED FAILED:", e.message); process.exit(1); });

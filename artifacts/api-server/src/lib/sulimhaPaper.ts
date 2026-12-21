@@ -17,7 +17,7 @@ export type PaperInput = { kind: "invoice" | "credit_note"; paperNo: string; inv
   taxable: number; nonTaxable: number; vat: number; total: number; note: string | null };
 
 // Pure checks. ctx: today (Nepal day), the go-live date (null = not set: every day is before it), the VAT rate in force.
-export function validatePaper(b: any, ctx: { today: string; goLive: string | null; vatRate: number }): { input: PaperInput; warnings: string[] } | { error: string } {
+export function validatePaper(b: any, ctx: { today: string; goLive: string | null; vatRate: number; registeredOn?: string }): { input: PaperInput; warnings: string[] } | { error: string } {
   const kind = b?.kind === "credit_note" ? "credit_note" : b?.kind == null || b.kind === "invoice" ? "invoice" : null;
   if (!kind) return { error: "Choose a paper tax invoice or a paper credit note." };
   const what = kind === "invoice" ? "invoice" : "credit note";
@@ -26,6 +26,7 @@ export function validatePaper(b: any, ctx: { today: string; goLive: string | nul
   if (!isDay(b?.invoiceDate)) return { error: `Enter the date on the paper ${what}.` };
   const invoiceDate: string = b.invoiceDate;
   if (invoiceDate > ctx.today) return { error: "The date cannot be in the future." };
+  if (ctx.registeredOn && invoiceDate < ctx.registeredOn) return { error: `Sulimha's paper tax invoices start at its VAT registration (${ctx.registeredOn}); this one is dated before it.` };
   if (ctx.goLive && invoiceDate >= ctx.goLive) return { error: `From the go-live date (${ctx.goLive}) Sulimha's invoices are made in the app; a paper ${what} dated on or after it cannot be entered.` };
   const againstNo = kind === "credit_note" ? clean(b?.againstNo, 40) : null;
   if (kind === "credit_note" && !againstNo) return { error: "Enter the number of the paper invoice this credit note corrects." };
@@ -56,6 +57,9 @@ export async function addPaper(ex: Ex, input: PaperInput, user: string) {
     await tx.execute(sql`SELECT 1 FROM hotel_settings WHERE id = 1 FOR SHARE`); // the go-live date cannot move under us
     const goLive = await goLiveDate(tx);
     if (goLive && input.invoiceDate >= goLive) throw new HotelError(400, `From the go-live date (${goLive}) Sulimha's invoices are made in the app; a paper one dated on or after it cannot be entered.`);
+    const { filedMonthOf } = await import("./sulimhaPurchases");
+    const filed = await filedMonthOf(tx, input.invoiceDate);
+    if (filed) throw new HotelError(400, `Sulimha's VAT return for ${filed} is filed: that month is read-only.`);
     const key = paperKey(input.paperNo);
     const dup = ((await tx.execute(sql`SELECT id FROM sulimha_paper_invoices WHERE kind = ${input.kind} AND paper_no_key = ${key} AND status = 'active'`)) as any).rows;
     if (dup.length) throw new HotelError(409, `Paper ${input.kind === "invoice" ? "invoice" : "credit note"} ${input.paperNo} is already entered.`);

@@ -83,7 +83,8 @@ def C(text, *src):
     CLAIMS.append({"part": SECTION[0], "text": red(text), "sources": list(src)}); return text
 def D(text):
     CLAIMS.append({"part": SECTION[0], "text": red(text), "sources": ["owner's declaration"]}); return text
-def O(text, *src): return C(text, "owner:2026-12-18", *src)  # Build 7: a fact the owner gave on 2026-12-18
+def O(text, *src): return C(text, "owner:2026-12-18", *src)
+T = "test:sulimhaVat.test.ts > "  # Build 17: the sources of Sulimha's VAT books  # Build 7: a fact the owner gave on 2026-12-18
 def sw(key, done, notyet):
     v = bool(STATUS[key]); USED[key] = "done" if v else "not yet"; SWTEXT.setdefault(key, []).append({"done": done, "not yet": notyet})
     return done if v else notyet
@@ -427,7 +428,7 @@ numbered([
     C(f"The database itself refuses UPDATE and DELETE on these records, the journal, the audit log and the print logs ({len(INSERT_ONLY + VOID_ONLY + STATUS_ONLY)} "
       f"tables in all, listed in Part 2.3), keeps the old row of every change on {len(HISTORY)} tables with the user and the time, and refuses "
       f"TRUNCATE on {len(TRUNC)} tables.", "doc:docs/ird/schema-overview.md > Database protection",
-      "test:ledgerHistory.test.ts > 23 tables with history, 26 guards", "test:rowHistory.test.ts > every tracked table: an update keeps the old and the new row") + " " +
+      "test:ledgerHistory.test.ts > 27 tables with history, 30 guards", "test:rowHistory.test.ts > every tracked table: an update keeps the old and the new row") + " " +
     C(APPROLE, "switch:app_role_on_production", "test:dbProtectionPg.test.ts > as sulimhadesk_app every way round the protection is refused") + " " +
     C("Sulimha's books in the software start on 1 Magh 2083 (15 January 2027): from then each document posts one journal entry, and a "
       "correction is a reversing entry plus a new entry.", "test:gl.test.ts > a reversal mirrors the entry once", "doc:CLAUDE.md > They start on **1 Magh 2083 (2027-01-15)**") + " " +
@@ -515,7 +516,7 @@ bullets([
       "test:rowHistory.test.ts > is refused on every protected table", "test:ledgerHistory.test.ts > TRUNCATE is refused on each"),
     C(f"{len(NON_TAX)} more tables carry the same guards but are not tax records (who may do what in the app, and how it was used), so "
       f"these counts leave them out; Appendix A shows their guards: {', '.join(sorted(NON_TAX))}.",
-      "doc:docs/ird/non-tax-tables.json > not tax records", "test:ledgerHistory.test.ts > 23 tables with history, 26 guards"),
+      "doc:docs/ird/non-tax-tables.json > not tax records", "test:ledgerHistory.test.ts > 27 tables with history, 30 guards"),
     C("A booking with a folio line, an invoice or a payment is never deleted (a database trigger). Rates and channel room codes are "
       "deactivated, not deleted; only the admin removes one for good, with a reason, kept in the history and the audit log.",
       "test:rowHistory.test.ts > a booking with a folio line, an invoice or a payment is never deleted",
@@ -609,8 +610,13 @@ bullets([
       "is 0 and its Transaction Id holds the payment references typed at the desk.", "mig:055_ird_master_bill_payment.sql > VAT_Refund_Amount",
       "doc:docs/ird/procedure-compliance.md > | 6 त |"),
     NO_ABBR,
-    C("No VAT return report and no purchase register for Sulimha yet: Sulimha's purchases are not entered in the software, and the hotel "
-      "sales register carries the VAT columns.", "doc:docs/ird/procedure-compliance.md > | Sch 6 (sales book) |"),
+    C("Sulimha's VAT books are kept, but nothing in them is posted to Sulimha's ledger yet (a later build): the purchase bills, the "
+      "Purchase Register and the VAT return are VAT books only.", "code:artifacts/api-server/src/routes/sulimhaPurchases.ts > Not posted to Sulimha's ledger",
+      T+"nothing posts: no journal entry for Sulimha at all"),
+    C("The purchase book has no column for VAT that cannot be claimed (a purchase not for the business): such a line is in the purchase's "
+      "total only. Units and quantities are filled only where the bill's line has them, and a bill of more than one line shows \"विविध सामान\" "
+      "(several items) in the description, as on the sales book.", "doc:docs/ird/upload-templates.md > What the purchase file cannot fill",
+      T+"the upload file of Poush: the template's headings"),
     C("The IRD officer login cannot print or reprint: a print writes the print log, and reprints are the admin's.", "test:irdRole.test.ts > refuses writes and everything else"),
 ])
 
@@ -686,7 +692,28 @@ rich(("IRD upload files (DRAFT). ", True), (C("IRD's sales book and purchase boo
      "are kept in docs/ird/source. They are a public copy and are not verified: they count as unverified until the owner's own download "
      "from the Taxpayer Portal has been compared with them. Until then the sales book upload file for a month is marked DRAFT and is not "
      "to be uploaded.", "test:irdUpload.test.ts > our sales upload headings are the saved sales template's, cell for cell",
-     "code:artifacts/api-server/src/lib/reports/irdTemplates.ts > UPLOAD_DRAFT = true"), False))
+     "code:artifacts/api-server/src/lib/reports/irdTemplates.ts > UPLOAD_DRAFT = true") + " " +
+     C("The purchase book upload file follows the purchase template's 16 columns cell for cell, with the same DRAFT label; a month with no "
+       "purchases gives the headings only.", T+"the template's headings, BS dates as text, the import's notice number, negative debit note; Magh is the headings only"), False))
+rich(("Purchases and the VAT return (Sulimha). ", True), (C("Hotel > Accounts > Purchases: each purchase bill is entered as printed, from Sulimha's "
+     "VAT registration (23 Mangsir 2083): the supplier, PAN (required on a VAT bill), bill number and date, and per line the description, "
+     "quantity and unit, the kind (goods, services, capital asset, exempt, VAT not claimable), the value and the VAT; an import gives its "
+     "customs notice number. The same bill from the same supplier is refused. A wrong bill is voided with a reason, never edited or deleted, "
+     "and a void is a negative line in the month it is done; a purchase return is a debit note, a negative line.",
+     T+"enters bills, an import and a debit note; refuses a duplicate", T+"a void is a negative line in the month it is done",
+     T+"the database keeps them: lines never change, a bill only by its void", "mig:070_sulimha_purchases_vat_return.sql > sulimha_purchase_bills") + " " +
+     C("A bill's VAT is claimed in its own BS month; when that month's return is filed, in the next open month, marked \"claimed late\". "
+       "The Purchase Register lists the bills by date in IRD's purchase book columns, PDF and Excel.", T+"a filed month is read-only and a later bill of it is claimed late",
+       T+"the Purchase Register lists the documents by date and the voids on their day") + " " +
+     C("Accounts > VAT return shows one BS month: the sales book (paper invoices, and the app's invoices from the go-live date), the purchase "
+       "book, output and input VAT, the credit carried forward and the VAT payable, and a check against both registers. The first month "
+       "starts on the registration day. Until the go-live date is set it prints \"DRAFT: app invoices are test until IRD permission\".",
+       T+"Mangsir starts on the registration day, is a DRAFT while the go-live date is not set") + " " +
+     C("Filing records the day, IRD's acknowledgement number and the amount paid (the full payable), month by month in order, after the month "
+       "has ended, by the admin or the accountant only; it posts nothing and the month becomes read-only. The IRD circular's checklist (sales "
+       "book uploaded, purchase book uploaded, return filed) is ticked with the day, once each, and logged; a nil month says it still needs "
+       "both books uploaded and the return filed.", T+"files in order, for the full payable", T+"the checklist: each item once, with its day, after the month; logged",
+       T+"Magh is a nil month"), False))
 rich(("Housekeeping, Receivables and Accounts. ", True), ("After check-out a room is Dirty; Start, Done and Ready move it through "
      "Cleaning and Cleaned to Ready, with who and when logged. Receivables lists what OTAs, agencies and named payers owe. Accounts: "
      "Sulimha's own books, which start on 1 Magh 2083. " + C("Accounts > Audit trail (the admin and the accountant, and the IRD officer) lists, "
@@ -809,11 +836,10 @@ table(["#", "Sample", "File"], [
     ["6", "Payment receipt", "6-payment-receipt-SD-RC-2083-84-00009.pdf"],
     ["7", "Guest statement (NOT A TAX INVOICE)", "7-guest-statement-booking-56.pdf"],
     ["8", "Hotel sales register with VAT, PDF and Excel", "8-hotel-sales-register.pdf, 8-hotel-sales-register.xlsx"],
-    ["9", "VAT sales register / VAT return", "The sales register (8, 17) carries the VAT columns; Sulimha has no VAT return report yet"],
+    ["9", "VAT sales register / VAT return", "The sales register (8, 17) carries the VAT columns; the VAT return is sample 23"],
     ["10", "Payments by mode; deposits held", "10a-payments-by-mode.pdf, 10b-deposits-held.pdf"],
     ["11", "Sulimha audit trail, PDF and Excel", "11-sulimha-audit-trail.pdf, 11-sulimha-audit-trail.xlsx"],
     ["12", "Sample invoices in Excel (20 tax invoices and 2 credit notes)", "12-sample-invoices-and-credit-notes.xlsx"],
-    ["-", "Purchase register", "None: Sulimha's purchases are not entered in the software yet"],
     ["13", "An original printed as two copies: \"Tax Invoice\" (buyer) and \"Invoice\" (seller), with S.No, method of payment, transaction and issue dates", "demo/01-tax-invoice-original-two-copies-SD-TI-2083-84-00010.pdf"],
     ["14", "Copy of Original (1) and Copy of Original (2)", "demo/02-copy-of-original-1-SD-TI-2083-84-00010.pdf, demo/03-copy-of-original-2-SD-TI-2083-84-00010.pdf"],
     ["15", "A credit invoice (method of payment: Credit); an extras invoice with a discount line; a counter sale", "demo/04-, demo/05-, demo/06-"],
@@ -822,7 +848,9 @@ table(["#", "Sample", "File"], [
     ["18", "The 20 sample invoices with their lines, in Excel (for the pen drive)", "demo/sample-invoices.xlsx"],
     ["19", "Master bill (Schedule 5), PDF and Excel", "demo/11-master-bill-schedule-5.pdf and .xlsx"],
     ["20", "Corrected and cancelled, PDF and Excel", "demo/12-corrected-and-cancelled.pdf and .xlsx"],
-    ["21", "Data export: the audit log (Excel), hotel invoices with lines and the Master bill (XML)", "demo/13-data-export-audit-log.xlsx, demo/13-data-export-hotel-invoices-with-lines.xml, demo/13-data-export-master-bill.xml"]], [0.4, 3.4, 3.0])
+    ["21", "Data export: the audit log (Excel), hotel invoices with lines and the Master bill (XML)", "demo/13-data-export-audit-log.xlsx, demo/13-data-export-hotel-invoices-with-lines.xml, demo/13-data-export-master-bill.xml"],
+    ["22", "Purchase Register (IRD's purchase book columns): a VAT bill, a PAN bill, an import, a debit note and a void, PDF and Excel", "demo/14-purchase-register.pdf and .xlsx"],
+    ["23", "VAT return for one month (DRAFT: the go-live date is not set), PDF and Excel", "demo/15-vat-return-2083-09.pdf and .xlsx"]], [0.4, 3.4, 3.0])
 P(SCOPE)
 P(NO_ABBR)
 

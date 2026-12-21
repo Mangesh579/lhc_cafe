@@ -14,6 +14,7 @@ import { dayBook, generalLedger, book, trialBalancePeriod, journalParties, BOOKS
 import { entryDetail, sourceDocument, consumptionView, SOURCE_LINKS } from "../lib/reports/drilldown";
 import { bsLabel, bsMonthRange } from "../lib/fiscal";
 import { EXPORTS, ExportError, irdRange } from "../lib/reports/exportDocs";
+const SULIMHA_VAT_EXPORTS = new Set(["sulimha-purchase-register", "sulimha-vat-return"]);
 import { salesRegister, purchaseRegister, auditTrail } from "../lib/reports/irdRegisters";
 import { toXlsx, toPdf, PDF_LIMIT, PDF_TOO_BIG } from "../lib/reportExport";
 import { fileName } from "../lib/reportFormat";
@@ -132,7 +133,9 @@ const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.s
 router.get("/reports/export/:report", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   // page access: each export needs View on its own report's area (Reports, Sulimha registers); the school's fee reports need
   // their Export action (Build 11, owner's decision 2: the API's holders before, the accountant and the head barista)
-  const area = exportArea(String(req.params.report)), action = area === "school_reports" ? "export" : "view";
+  // Build 17: Sulimha's Purchase Register and VAT return are downloaded with Export (Excel) or Print (PDF) on Sulimha's accounts
+  const area = exportArea(String(req.params.report)), sulimhaVat = SULIMHA_VAT_EXPORTS.has(String(req.params.report));
+  const action = area === "school_reports" ? "export" : sulimhaVat ? (req.query.format === "pdf" ? "print" : "export") : "view";
   const ird = req.user?.role === IRD_ROLE; // Build 5 Part D: an IRD login downloads only lib/ird.ts's reports
   if (ird ? !irdExport(String(req.params.report)) : !(await canAccess(req.user?.role ?? "", area, action))) { res.status(403).json({ error: action === "export" ? `Your role cannot download ${AREA.get(area)?.label} (Export). Ask the admin.` : `Your role cannot open ${AREA.get(area)?.label ?? "this report"}. Ask the admin.` }); return; }
   const format = String(req.query.format ?? "");

@@ -1,6 +1,7 @@
 // Step 4c: each report as one neutral document for the Excel and PDF builders (docs/specs/step4c-exports.md).
 // Every adapter calls the same lib/reports function as the screen and only reshapes its JSON: nothing is recalculated.
 // Read-only.
+import { MIXED_ITEMS } from "./irdTemplates";
 import { db } from "@workspace/db";
 import { trialBalance } from "../ledger";
 import { isDay } from "../ledgerData";
@@ -711,7 +712,65 @@ async function sulimhaStatementDocs(q: Record<string, any>, which: "pl" | "bs"):
     sections: [{ title: pl ? "Profit and Loss" : "Balance Sheet", rows, columns: [{ key: "line", label: pl ? "Income and expenses" : "Assets, liabilities and equity", type: "text", width: 48 }, { key: "amount", label: "Amount (Rs.)", type: "money" }] }] };
 }
 
+// ── Build 17: Sulimha's Purchase Register (IRD's purchase book, Rule 23(1)(chha): the "Nepali PB" template's 16 columns in its
+// order, in English for the PDF's font) and Sulimha's VAT return ──
+const PB_COLS: Col[] = [DATE_COL, { key: "billNo", label: "Invoice no.", type: "text", width: 16 }, { key: "noticeNo", label: "Customs notice no.", type: "text", width: 14 },
+  { key: "supplier", label: "Supplier", type: "text", width: 22 }, { key: "pan", label: "Supplier PAN", type: "text", width: 11 },
+  { key: "description", label: "Goods or services", type: "text", width: 20 }, { key: "quantity", label: "Quantity", type: "text", width: 8 }, { key: "unit", label: "Unit", type: "text", width: 7 },
+  { key: "total", label: "Total purchase", type: "money" }, { key: "exempt", label: "Exempt purchase or import", type: "money" },
+  { key: "localValue", label: "Taxable purchase (not capital): value", type: "money" }, { key: "localVat", label: "Taxable purchase (not capital): tax", type: "money" },
+  { key: "importValue", label: "Taxable import (not capital): value", type: "money" }, { key: "importVat", label: "Taxable import (not capital): tax", type: "money" },
+  { key: "capitalValue", label: "Capital purchase or import: value", type: "money" }, { key: "capitalVat", label: "Capital purchase or import: tax", type: "money" }];
+const MONEY_KEYS = ["total", "exempt", "localValue", "localVat", "importValue", "importVat", "capitalValue", "capitalVat"] as const;
+const pbRows = (rows: any[], totals: any): XRow[] => [...rows.map(r => ({ cells: { date: r.dayBs, ad: r.day, billNo: r.billNo, noticeNo: r.noticeNo ?? "", supplier: nameCell(r.supplierName, "supplier", null),
+  pan: r.supplierPan ?? "", description: pdfDrawable(r.description ?? "") ? r.description : { text: r.description, pdf: r.description === MIXED_ITEMS ? "Several items (see Excel)" : "(description in Excel)" }, quantity: r.quantity == null ? "" : String(r.quantity), unit: r.unit ?? "", ...Object.fromEntries(MONEY_KEYS.map(k => [k, r[k]])) } })),
+  { style: "total" as const, cells: { date: "Total", ...Object.fromEntries(MONEY_KEYS.map(k => [k, totals[k]])) } }];
+const PB_NOTES = ["Debit notes (purchase returns) and voids are negative lines: a void on the day it was done.",
+  "A purchase whose VAT cannot be claimed is in the total only (IRD's book has no column for it).",
+  "VAT books only: nothing here is posted to Sulimha's ledger yet; bills before 1 Magh 2083 never will be (before the ledger start)."];
+async function sulimhaPurchaseRegisterDoc(q: Record<string, any>): Promise<ReportDoc> {
+  const { purchaseRegister } = await import("../sulimhaPurchases");
+  const range = irdRange(q);
+  const r = await purchaseRegister(db, range.from, range.to);
+  const rows = pbRows(r.rows, r.totals);
+  return { ...irdBase("Purchase Book", "SulimhaPurchaseRegister", range, rows.length), business: await sulimhaHeader(), certify: SULIMHA_CERTIFY,
+    extraLines: [`Month: ${bsMonths({ fromBs: bsLabelOf(range.from), toBs: bsLabelOf(range.to) })}`, "IRD's purchase book (VAT Rules 2053, rule 23(1)(chha)): every Sulimha purchase bill, import and debit note by its date."],
+    sections: [{ title: "Purchases", rows, columns: PB_COLS, notes: PB_NOTES }] };
+}
+async function sulimhaVatReturnDoc(q: Record<string, any>): Promise<ReportDoc> {
+  const { sulimhaVatReturn } = await import("./sulimhaVatReturn");
+  const [y, m] = String(q.month ?? "").split("-").map(Number);
+  if (!(Number.isInteger(y) && Number.isInteger(m) && m >= 1 && m <= 12)) throw new ExportError(400, "Choose the BS month, like 2083-09.");
+  let r: Awaited<ReturnType<typeof sulimhaVatReturn>>;
+  try { r = await sulimhaVatReturn(y, m); } catch (e: any) { throw new ExportError(e?.status ?? 400, e?.message ?? "No return for that month."); }
+  const sum: XRow[] = [["Output VAT (sales)", r.summary.output], ["Input VAT (purchases claimed)", r.summary.input], ["Credit brought in", r.summary.creditIn],
+    ["VAT payable", r.summary.payable], ["Credit carried out", r.summary.carryOut]].map(([k, v], i) => ({ style: i === 3 ? "total" as const : undefined, cells: { item: k as string, amount: v as number } }));
+  const sales: XRow[] = [...r.sales.map(l => ({ cells: { date: l.dayBs, ad: l.day, billNo: l.billNo, party: nameCell(l.party, "customer", null), pan: l.pan ?? "", source: l.source === "paper" ? "paper" : "app",
+    total: l.total, nonTaxable: l.nonTaxable, taxable: l.taxable, vat: l.vat } })),
+    { style: "total" as const, cells: { date: "Total", total: r.sales.reduce((t, l) => t + l.total, 0), vat: r.summary.output } }];
+  const ticks = (Object.entries({ ...r.checklist }) as [string, any][]).map(([k, v]) => ({ cells: { item: k === "filed" ? "Return filed" : k === "sales_uploaded" ? "Sales book uploaded" : "Purchase book uploaded",
+    state: v ? `${v.dayBs}, by ${v.by}` : "not yet" } }));
+  return { title: "VAT return", fileReport: "SulimhaVatReturn", filePeriod: `${y}-${String(m).padStart(2, "0")}`, periodText: `${r.label} (${bsWithAd(r.from)} to ${bsWithAd(r.to)})`,
+    postedText: "Sulimha's VAT books (not the ledger)", warning: r.draft, orientation: "landscape", zero: "dash", signature: true, certify: SULIMHA_CERTIFY,
+    business: await sulimhaHeader(), pdfRows: sum.length + sales.length + r.purchases.length + 12,
+    extraLines: [...(r.nil ? [r.nil] : []), ...(r.filed ? [`Filed on ${bsLabelOf(r.filed.day)}, acknowledgement ${r.filed.ackNo}, paid Rs ${r.filed.paid.toFixed(2)}.`] : ["Not filed yet."]), r.due.text, r.ledger],
+    sections: [
+      { title: "Summary", columns: [{ key: "item", label: "", type: "text", width: 32 }, { key: "amount", label: "Rs", type: "money" }], rows: sum },
+      { title: "Sales book", columns: [DATE_COL, { key: "billNo", label: "Invoice no.", type: "text", width: 16 }, { key: "party", label: "Buyer", type: "text", width: 22 }, { key: "pan", label: "PAN", type: "text", width: 11 },
+        { key: "source", label: "Made", type: "text", width: 7 }, { key: "total", label: "Total", type: "money" }, { key: "nonTaxable", label: "Non-taxable", type: "money" },
+        { key: "taxable", label: "Taxable", type: "money" }, { key: "vat", label: "VAT", type: "money" }], rows: sales,
+        notes: ["Paper invoices and credit notes, and the app's invoices from the go-live date; credit notes are negative."] },
+      { title: "Purchase book (claimed this month)", columns: PB_COLS, rows: pbRows(r.purchases, r.purchaseTotals), notes: [...PB_NOTES.slice(0, 2), "A bill is claimed in its own month, or in the next month not filed yet when its own was filed (claimed late)."] },
+      { title: "Check against the registers", columns: [{ key: "item", label: "", type: "text", width: 30 }, { key: "register", label: "Register", type: "money" }, { key: "thisReturn", label: "This return", type: "money" }, { key: "state", label: "", type: "text", width: 18 }],
+        rows: [{ cells: { item: "Output VAT: the Sales Book", register: r.check.output.register, thisReturn: r.check.output.book, state: r.check.output.agrees ? "agrees" : "differs" } },
+          { cells: { item: "Input VAT: the Purchase Register", register: r.check.input.register, thisReturn: r.check.input.book, state: r.check.input.agrees ? "agrees" : "differs (see the note)" } }],
+        notes: [r.check.input.note] },
+      { title: "Checklist", columns: [{ key: "item", label: "", type: "text", width: 26 }, { key: "state", label: "Done", type: "text", width: 30 }], rows: ticks },
+    ] };
+}
+
 export const EXPORTS: Record<string, (q: Record<string, any>) => Promise<ReportDoc>> = {
+  "sulimha-purchase-register": sulimhaPurchaseRegisterDoc, "sulimha-vat-return": sulimhaVatReturnDoc,
   "sulimha-trial-balance": sulimhaTrialBalanceDoc, "sulimha-audit-trail": sulimhaAuditTrailDoc, "sulimha-profit-loss": q => sulimhaStatementDocs(q, "pl"), "sulimha-balance-sheet": q => sulimhaStatementDocs(q, "bs"),
   "hotel-receivables": hotelReceivablesDoc, "hotel-commissions": hotelCommissionsDoc,
   "hotel-sales-register": hotelSalesRegisterDoc, "hotel-master-bill": hotelMasterBillDoc, "hotel-corrections": hotelCorrectionsDoc, "hotel-payments": hotelPaymentsDoc, "hotel-deposits": hotelDepositsDoc,

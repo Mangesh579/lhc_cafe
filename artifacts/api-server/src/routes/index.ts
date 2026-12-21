@@ -43,6 +43,7 @@ import purchasesRouter from "./purchases";
 import purchaseRequestsRouter from "./purchaseRequests";
 import cashVouchersRouter from "./cashVouchers";
 import sulimhaPaperRouter from "./sulimhaPaper";
+import sulimhaPurchasesRouter from "./sulimhaPurchases";
 
 const router: IRouter = Router();
 
@@ -71,6 +72,7 @@ router.use(accountConversionRouter);
 router.use(purchaseRequestsRouter); // before purchasesRouter: /purchase-bills/requests is not a bill id
 router.use(cashVouchersRouter); // Build 13: purchases without a bill
 router.use(sulimhaPaperRouter); // Build 17: Sulimha's paper invoices before the go-live date
+router.use(sulimhaPurchasesRouter); // Build 17: Sulimha's purchases, Purchase Register and VAT return
 router.use(purchasesRouter);
 router.use(staysRouter);
 router.use("/hotel", actorContext); // Build 4: the user named in row_history (lib/actor.ts)

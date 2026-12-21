@@ -240,8 +240,10 @@ describe("the sales book upload file (IRD's Nepali SB layout, DRAFT until the ow
     return { ws, data, a3: String(ws.getCell("A3").value), a4: String(ws.getCell("A4").value), name: /filename="([^"]+)"/.exec(String(r.headers["content-disposition"]))?.[1] };
   };
   it("one BS month per file, BS dates as yyyy.mm.dd text, voids left out, credit notes negative; a nil month is the headings only", async () => {
-    // a paper invoice of Kartik 2083 (before the go-live date) lands in Kartik's file only
-    expect((await api("acct", "POST", "/hotel/books/paper-invoices", { paperNo: "K-1", invoiceDate: "2026-11-10", buyerName: "Walk-in guest", taxable: 0, nonTaxable: 500, vat: 0 })).status).toBe(201);
+    // the sales book starts at Sulimha's VAT registration (23 Mangsir 2083, 2026-12-09): a paper tax invoice before it is refused
+    const early = await api("acct", "POST", "/hotel/books/paper-invoices", { paperNo: "K-1", invoiceDate: "2026-11-10", buyerName: "Walk-in guest", taxable: 0, nonTaxable: 500, vat: 0 });
+    expect(early.status).toBe(400);
+    expect(early.body.error).toMatch(/start at its VAT registration/);
     const mangsir = await sheet(2083, 8);
     expect(mangsir.data).toEqual([
       ["2083.08.24", "101", "Himal Treks", "123456789", null, null, null, 11300, 0, 10000, 1300, 0, null, null, null],
@@ -251,7 +253,7 @@ describe("the sales book upload file (IRD's Nepali SB layout, DRAFT until the ow
     expect(mangsir.a4).toMatch(/^करदाता दर्ता नं \(PAN\) : \d{9} .*कर अवधि: 2083\.08$/);
     expect(mangsir.name).toBe("Sulimha_SalesBook_2083.08_DRAFT.xlsx");
     const kartik = await sheet(2083, 7);
-    expect(kartik.data).toEqual([["2083.07.24", "K-1", "Walk-in guest", null, null, null, null, 500, 500, 0, 0, 0, null, null, null]]);
+    expect(kartik.data).toEqual([]); // before the registration: no tax invoices
     const poush = await sheet(2083, 9); // after the go-live date, with no app invoices yet: a nil month
     expect(poush.ws.rowCount).toBe(6);
     expect(poush.data).toEqual([]);

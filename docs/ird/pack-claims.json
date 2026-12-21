@@ -264,10 +264,10 @@
   },
   {
    "part": "Part 1",
-   "text": "The database itself refuses UPDATE and DELETE on these records, the journal, the audit log and the print logs (23 tables in all, listed in Part 2.3), keeps the old row of every change on 23 tables with the user and the time, and refuses TRUNCATE on 26 tables.",
+   "text": "The database itself refuses UPDATE and DELETE on these records, the journal, the audit log and the print logs (27 tables in all, listed in Part 2.3), keeps the old row of every change on 27 tables with the user and the time, and refuses TRUNCATE on 30 tables.",
    "sources": [
     "doc:docs/ird/schema-overview.md > Database protection",
-    "test:ledgerHistory.test.ts > 23 tables with history, 26 guards",
+    "test:ledgerHistory.test.ts > 27 tables with history, 30 guards",
     "test:rowHistory.test.ts > every tracked table: an update keeps the old and the new row"
    ]
   },
@@ -424,10 +424,10 @@
   },
   {
    "part": "Part 2",
-   "text": "153 tables, generated from a database built from the code with all migrations 001 to 069.",
+   "text": "157 tables, generated from a database built from the code with all migrations 001 to 070.",
    "sources": [
-    "doc:docs/ird/schema-overview.md > (all migrations to 069)",
-    "doc:docs/ird/schema-overview.md > 153 tables."
+    "doc:docs/ird/schema-overview.md > (all migrations to 070)",
+    "doc:docs/ird/schema-overview.md > 157 tables."
    ]
   },
   {
@@ -447,7 +447,7 @@
   },
   {
    "part": "Part 2",
-   "text": "These 16 tables refuse UPDATE and DELETE in the database itself: audit_log, bill_print_logs, card_refunds, hotel_credit_note_lines, hotel_credit_notes, hotel_folio_lines, hotel_invoice_lines, hotel_invoices, hotel_platform_settlement_lines, hotel_print_log, hotel_reservation_events, hotel_room_status_log, journal_entries, journal_lines, row_history, stay_events. On 5 only the void fields may change, once, from active to void: hotel_cash_counts, hotel_device_settlements, hotel_payments, hotel_platform_settlements, sulimha_paper_invoices. On 2 a status may only move forward: account_change_requests, hotel_commissions.",
+   "text": "These 19 tables refuse UPDATE and DELETE in the database itself: audit_log, bill_print_logs, card_refunds, hotel_credit_note_lines, hotel_credit_notes, hotel_folio_lines, hotel_invoice_lines, hotel_invoices, hotel_platform_settlement_lines, hotel_print_log, hotel_reservation_events, hotel_room_status_log, journal_entries, journal_lines, row_history, stay_events, sulimha_purchase_lines, sulimha_vat_checklist, sulimha_vat_filings. On 6 only the void fields may change, once, from active to void: hotel_cash_counts, hotel_device_settlements, hotel_payments, hotel_platform_settlements, sulimha_paper_invoices, sulimha_purchase_bills. On 2 a status may only move forward: account_change_requests, hotel_commissions.",
    "sources": [
     "doc:docs/ird/schema-overview.md > Database protection",
     "test:hotel2a.test.ts > the database refuses changing or deleting invoices",
@@ -456,7 +456,7 @@
   },
   {
    "part": "Part 2",
-   "text": "History of every change: an UPDATE or DELETE on any of these 23 tables writes the old row (and the new one) to row_history, with the time and the user of the change: account_change_requests, accounts, fx_rates, hotel_cash_counts, hotel_channel_room_map, hotel_channels, hotel_charge_items, hotel_commissions, hotel_device_settlements, hotel_payments, hotel_platform_settlements, hotel_rates, hotel_reservations, hotel_room_blocks, hotel_room_nights, hotel_room_types, hotel_rooms, hotel_seasons, hotel_service_requests, hotel_settings, ledger_settings, opening_balance_lines, sulimha_paper_invoices. Nothing is refused by it, and row_history itself cannot be changed.",
+   "text": "History of every change: an UPDATE or DELETE on any of these 27 tables writes the old row (and the new one) to row_history, with the time and the user of the change: account_change_requests, accounts, fx_rates, hotel_cash_counts, hotel_channel_room_map, hotel_channels, hotel_charge_items, hotel_commissions, hotel_device_settlements, hotel_payments, hotel_platform_settlements, hotel_rates, hotel_reservations, hotel_room_blocks, hotel_room_nights, hotel_room_types, hotel_rooms, hotel_seasons, hotel_service_requests, hotel_settings, ledger_settings, opening_balance_lines, sulimha_paper_invoices, sulimha_purchase_bills, sulimha_purchase_lines, sulimha_vat_checklist, sulimha_vat_filings. Nothing is refused by it, and row_history itself cannot be changed.",
    "sources": [
     "mig:056_row_history.sql",
     "mig:059_ledger_history.sql",
@@ -466,7 +466,7 @@
   },
   {
    "part": "Part 2",
-   "text": "TRUNCATE (emptying a table at once) is refused by a trigger, for every user, on 26 tables: the documents, the payments, the journal, the audit and print logs, the number series, row_history and the ledger masters.",
+   "text": "TRUNCATE (emptying a table at once) is refused by a trigger, for every user, on 30 tables: the documents, the payments, the journal, the audit and print logs, the number series, row_history and the ledger masters.",
    "sources": [
     "mig:057_truncate_guard.sql",
     "mig:059_ledger_history.sql",
@@ -479,7 +479,7 @@
    "text": "3 more tables carry the same guards but are not tax records (who may do what in the app, and how it was used), so these counts leave them out; Appendix A shows their guards: access_bundle_actions, activity_log, roles.",
    "sources": [
     "doc:docs/ird/non-tax-tables.json > not tax records",
-    "test:ledgerHistory.test.ts > 23 tables with history, 26 guards"
+    "test:ledgerHistory.test.ts > 27 tables with history, 30 guards"
    ]
   },
   {
@@ -748,9 +748,18 @@
   },
   {
    "part": "Part 2",
-   "text": "No VAT return report and no purchase register for Sulimha yet: Sulimha's purchases are not entered in the software, and the hotel sales register carries the VAT columns.",
+   "text": "Sulimha's VAT books are kept, but nothing in them is posted to Sulimha's ledger yet (a later build): the purchase bills, the Purchase Register and the VAT return are VAT books only.",
    "sources": [
-    "doc:docs/ird/procedure-compliance.md > | Sch 6 (sales book) |"
+    "code:artifacts/api-server/src/routes/sulimhaPurchases.ts > Not posted to Sulimha's ledger",
+    "test:sulimhaVat.test.ts > nothing posts: no journal entry for Sulimha at all"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "The purchase book has no column for VAT that cannot be claimed (a purchase not for the business): such a line is in the purchase's total only. Units and quantities are filled only where the bill's line has them, and a bill of more than one line shows \"विविध सामान\" (several items) in the description, as on the sales book.",
+   "sources": [
+    "doc:docs/ird/upload-templates.md > What the purchase file cannot fill",
+    "test:sulimhaVat.test.ts > the upload file of Poush: the template's headings"
    ]
   },
   {
@@ -880,6 +889,47 @@
   },
   {
    "part": "Part 3",
+   "text": "The purchase book upload file follows the purchase template's 16 columns cell for cell, with the same DRAFT label; a month with no purchases gives the headings only.",
+   "sources": [
+    "test:sulimhaVat.test.ts > the template's headings, BS dates as text, the import's notice number, negative debit note; Magh is the headings only"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Hotel > Accounts > Purchases: each purchase bill is entered as printed, from Sulimha's VAT registration (23 Mangsir 2083): the supplier, PAN (required on a VAT bill), bill number and date, and per line the description, quantity and unit, the kind (goods, services, capital asset, exempt, VAT not claimable), the value and the VAT; an import gives its customs notice number. The same bill from the same supplier is refused. A wrong bill is voided with a reason, never edited or deleted, and a void is a negative line in the month it is done; a purchase return is a debit note, a negative line.",
+   "sources": [
+    "test:sulimhaVat.test.ts > enters bills, an import and a debit note; refuses a duplicate",
+    "test:sulimhaVat.test.ts > a void is a negative line in the month it is done",
+    "test:sulimhaVat.test.ts > the database keeps them: lines never change, a bill only by its void",
+    "mig:070_sulimha_purchases_vat_return.sql > sulimha_purchase_bills"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "A bill's VAT is claimed in its own BS month; when that month's return is filed, in the next open month, marked \"claimed late\". The Purchase Register lists the bills by date in IRD's purchase book columns, PDF and Excel.",
+   "sources": [
+    "test:sulimhaVat.test.ts > a filed month is read-only and a later bill of it is claimed late",
+    "test:sulimhaVat.test.ts > the Purchase Register lists the documents by date and the voids on their day"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Accounts > VAT return shows one BS month: the sales book (paper invoices, and the app's invoices from the go-live date), the purchase book, output and input VAT, the credit carried forward and the VAT payable, and a check against both registers. The first month starts on the registration day. Until the go-live date is set it prints \"DRAFT: app invoices are test until IRD permission\".",
+   "sources": [
+    "test:sulimhaVat.test.ts > Mangsir starts on the registration day, is a DRAFT while the go-live date is not set"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Filing records the day, IRD's acknowledgement number and the amount paid (the full payable), month by month in order, after the month has ended, by the admin or the accountant only; it posts nothing and the month becomes read-only. The IRD circular's checklist (sales book uploaded, purchase book uploaded, return filed) is ticked with the day, once each, and logged; a nil month says it still needs both books uploaded and the return filed.",
+   "sources": [
+    "test:sulimhaVat.test.ts > files in order, for the full payable",
+    "test:sulimhaVat.test.ts > the checklist: each item once, with its day, after the month; logged",
+    "test:sulimhaVat.test.ts > Magh is a nil month"
+   ]
+  },
+  {
+   "part": "Part 3",
    "text": "Accounts > Audit trail (the admin and the accountant, and the IRD officer) lists, for a range of days and optionally one user, every hotel invoice, credit note, receipt, print and reprint, payment void, booking event, guest rename and channel change, day reopen and month close, and every IRD sign-in and export, with who and when; it cannot be edited, and downloads as PDF and Excel under Sulimha's name and PAN/VAT number.",
    "sources": [
     "test:hotel2a.test.ts > invoices, credit notes, payments, the void, prints and reprints and booking events",
@@ -996,9 +1046,9 @@
   "HAVE": 15
  },
  "rows": 45,
- "tables": 153,
- "migration": "069",
- "history": 23,
- "truncate": 26,
- "guarded": 23
+ "tables": 157,
+ "migration": "070",
+ "history": 27,
+ "truncate": 30,
+ "guarded": 27
 }

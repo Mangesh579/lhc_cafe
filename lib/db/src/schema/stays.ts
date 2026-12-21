@@ -56,6 +56,7 @@ export const hotelSettingsTable = pgTable("hotel_settings", {
   // Build 17 (migration 069): Sulimha's app invoices count from this day (IRD's permission); before it they are test and
   // Sulimha's sales are its paper invoices. The admin's; empty until set.
   sulimhaGoLiveDate: date("sulimha_go_live_date"),
+  sulimhaVatRegisteredOn: date("sulimha_vat_registered_on"), // 070: the first VAT return starts on it
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at"),
 });

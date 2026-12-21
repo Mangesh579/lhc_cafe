@@ -14,6 +14,8 @@ import { bsDay, nepalToday, addDays } from "@/lib/bsDate";
 import { DownloadButtons } from "@/components/reports/common";
 import { openPdf } from "@/components/hotel/Folio";
 import { SulimhaPaperInvoices } from "@/components/hotel/SulimhaPaperInvoices";
+import { SulimhaPurchases } from "@/components/hotel/SulimhaPurchases";
+import { SulimhaVatReturn } from "@/components/hotel/SulimhaVatReturn";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm";
@@ -28,8 +30,8 @@ const When = ({ day }: { day: string }) => <>{bsDay(day)} <span className="text-
 const th = "px-3 py-1.5 text-left", thr = "px-3 py-1.5 text-right", td = "px-3 py-1.5", tdr = "px-3 py-1.5 text-right tabular-nums";
 
 export function SulimhaAccounts({ role }: { role: string }) {
-  const [view, setView] = useState<"days" | "tb" | "pl" | "bs" | "chart" | "opening" | "audit" | "paper">("days");
-  const tabs: [typeof view, string][] = [["days", "Days"], ["tb", "Trial Balance"], ["pl", "P&L"], ["bs", "Balance Sheet"], ["chart", "Chart"], ["opening", "Opening"], ["audit", "Audit trail"], ["paper", "Paper invoices"]];
+  const [view, setView] = useState<"days" | "tb" | "pl" | "bs" | "chart" | "opening" | "audit" | "paper" | "purchases" | "vat">("days");
+  const tabs: [typeof view, string][] = [["days", "Days"], ["tb", "Trial Balance"], ["pl", "P&L"], ["bs", "Balance Sheet"], ["chart", "Chart"], ["opening", "Opening"], ["audit", "Audit trail"], ["paper", "Paper invoices"], ["purchases", "Purchases"], ["vat", "VAT return"]];
   return (
     <div className="space-y-3 mt-3">
       <p className="text-xs text-muted-foreground">Sulimha Durbar's own books (PAN 108826304), kept apart from LHC's. Nothing here is added to LHC's figures.</p>
@@ -43,6 +45,8 @@ export function SulimhaAccounts({ role }: { role: string }) {
       {view === "opening" && <Opening role={role} />}
       {view === "audit" && <AuditTrail />}
       {view === "paper" && <SulimhaPaperInvoices role={role} />}
+      {view === "purchases" && <SulimhaPurchases />}
+      {view === "vat" && <SulimhaVatReturn />}
     </div>
   );
 }

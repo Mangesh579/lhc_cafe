@@ -68,6 +68,7 @@ export async function hotelSettingsFull(ex: any = db) {
     commissionDueDay: s?.commissionDueDay ?? 15, commissionMonthBasis: s?.commissionMonthBasis ?? "ad",
     arrivalsDueUntil: s?.arrivalsDueUntil ?? "12:00",
     sulimhaGoLiveDate: (s?.sulimhaGoLiveDate ?? null) as string | null, // Build 17: app invoices count from this day; empty = all test
+    sulimhaVatRegisteredOn: ((s as any)?.sulimhaVatRegisteredOn ?? null) as string | null, // Build 17 (070): Sulimha's first VAT return starts on it
   };
 }
 
@@ -918,8 +919,31 @@ router.patch("/hotel/settings", authenticate, async (req: AuthRequest, res: Resp
         const x: any = ((r as any).rows ?? r)[0];
         if (x) throw new HotelError(400, `Paper invoice ${x.paper_no} is dated ${bsDay(x.day)}, on or after that day. The go-live date must come after every paper invoice; void it first if it was entered by mistake.`);
       }
+      // a filed VAT return is final: the go-live date may not move into or before a filed month (from either side)
+      const [f]: any[] = ((await db.execute(sql`SELECT bs_year, bs_month FROM sulimha_vat_filings ORDER BY bs_year DESC, bs_month DESC LIMIT 1`)) as any).rows ?? [];
+      if (f) {
+        const { bsMonthRange } = await import("../lib/fiscal");
+        const end = bsMonthRange(Number(f.bs_year), Number(f.bs_month));
+        if ((cur.sulimhaGoLiveDate ?? "9999") <= end.toDay || (d ?? "9999") <= end.toDay)
+          throw new HotelError(400, `Sulimha's VAT return for ${end.label} is filed: the go-live date cannot move into a filed month.`);
+      }
       set.sulimhaGoLiveDate = d;
       goLiveAudit = d ? `Sulimha go-live date ${d}` : "Sulimha go-live date cleared";
+    }
+    // Build 17 (migration 070): Sulimha's VAT registration day (its first return starts on it). Locked like the go-live date;
+    // refused once a return is filed, or with a purchase or paper invoice dated before the new day.
+    if (b.sulimhaVatRegisteredOn !== undefined && b.sulimhaVatRegisteredOn !== cur.sulimhaVatRegisteredOn) {
+      if (roleOf(req) !== "admin") throw new HotelError(403, "Only the admin sets Sulimha's VAT registration day.");
+      const d = b.sulimhaVatRegisteredOn;
+      if (!realDay(d)) throw new HotelError(400, "Enter Sulimha's VAT registration day.");
+      const r = await db.execute(sql`SELECT (SELECT count(*)::int FROM sulimha_vat_filings) AS f,
+        (SELECT min(bill_date)::text FROM sulimha_purchase_bills WHERE status = 'active') AS p, (SELECT min(invoice_date)::text FROM sulimha_paper_invoices WHERE status = 'active') AS q`);
+      const x: any = ((r as any).rows ?? r)[0];
+      if (Number(x?.f)) throw new HotelError(400, "A Sulimha VAT return is filed: the registration day can no longer change.");
+      const first = [x?.p, x?.q].filter(Boolean).sort()[0];
+      if (first && first < d) throw new HotelError(400, `A purchase or paper invoice is dated ${bsDay(first)}, before that day.`);
+      (set as any).sulimhaVatRegisteredOn = d;
+      goLiveAudit = [goLiveAudit, `Sulimha VAT registration day ${d}`].filter(Boolean).join("; ");
     }
     if (!Object.keys(set).length) throw new HotelError(400, "Nothing to change.");
     // H2b slice 2: the start of Sulimha's books lives in its ledger settings too; it moves only while nothing is posted there
@@ -939,7 +963,7 @@ router.patch("/hotel/settings", authenticate, async (req: AuthRequest, res: Resp
       ["Sulimha's PAN", cur.sulimhaPan, now.sulimhaPan], ["books start", cur.sulimhaBooksStart, now.sulimhaBooksStart, bsDay], ["commission due day", cur.commissionDueDay, now.commissionDueDay],
       ["commission months", cur.commissionMonthBasis.toUpperCase(), now.commissionMonthBasis.toUpperCase()], ["warning days for room charges", cur.roomChargeWarnDays, now.roomChargeWarnDays],
       ["Sulimha's VAT", cur.sulimhaVatEnabled ? "on" : "off", now.sulimhaVatEnabled ? "on" : "off"], ["VAT start", cur.sulimhaVatStartDate, now.sulimhaVatStartDate, bsDay],
-      ["Sulimha's go-live date", cur.sulimhaGoLiveDate, now.sulimhaGoLiveDate, bsDay]] as ChangeRow[]);
+      ["Sulimha's go-live date", cur.sulimhaGoLiveDate, now.sulimhaGoLiveDate, bsDay], ["Sulimha's VAT registration day", cur.sulimhaVatRegisteredOn, now.sulimhaVatRegisteredOn, bsDay]] as ChangeRow[]);
     logActivity(req, { what: `Changed the hotel settings${ch ? `: ${ch}` : ""}` });
     return now;
   });

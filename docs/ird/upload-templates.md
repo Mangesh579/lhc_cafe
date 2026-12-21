@@ -48,7 +48,7 @@ Voided lines are left out, and credit notes are negative.
 | D | खरिदकर्ताको स्थायी लेखा नम्बर | the buyer's PAN, as text (empty when not given) |
 | E | वस्तु वा सेवाको नाम | an app invoice with one item: that item's description; more than one item: "विविध सामान"; credit notes and paper lines: empty |
 | F | वस्तु वा सेवाको परिमाण | the quantity, for a one-item app invoice only |
-| G | … मापन गर्ने इकाइ | **empty: we store no units** |
+| G | … मापन गर्ने इकाइ | where F is filled: "night" on a room-night line, "nos" on any other (the owner's rule, 2026-12-21); otherwise empty |
 | H | जम्मा बिक्री / निकासी (रु) | the total, VAT included (to confirm: does IRD's total include the tax?) |
 | I | स्थानीय कर छुटको बिक्री मूल्य (रु) | the non-taxable amount (invoices before Sulimha's VAT date, the paper non-taxable part) |
 | J, K | करयोग्य बिक्री: मूल्य, कर | the taxable value and the VAT |
@@ -57,20 +57,34 @@ Voided lines are left out, and credit notes are negative.
 
 The circular says description and quantity are optional for e-invoice taxpayers.
 
-## Purchase upload file (not built)
+## Purchase upload file (built, DRAFT)
 
-Sulimha has no purchase entry in the app yet (Build 17 part 1), so there is nothing to put in "Nepali PB". An empty file would wrongly say "no purchases", so none is made.
+The file is downloaded from Hotel > Accounts > Purchases, one BS month per file (GET /hotel/books/ird-upload/purchases, Export on Sulimha's accounts). It has one sheet, "Nepali PB", and copies the template's rows 1, 2, 5 and 6 cell for cell, with the same merged cells and General format; rows 3 and 4 and the file name are as in the sales file (Sulimha_PurchaseBook_yyyy.mm_DRAFT.xlsx). A month with no purchases gives rows 1 to 6 only.
 
-Once purchase entry exists:
-- A to H come from the bill: date, invoice number, customs notice (प्रज्ञापनपत्र) number for imports, supplier name, supplier PAN, description, quantity and unit;
-- I is the total;
-- J is exempt purchases or imports;
-- K and L are taxable purchases excluding capital goods (value, tax);
-- M and N are taxable imports excluding capital goods (value, tax);
-- O and P are capital purchases or imports (value, tax).
+The month holds what its VAT return claims: the bills and debit notes whose claim month it is (a bill dated in a filed month is claimed in the next open month, "claimed late"), and a negative line for each void done in the month. Debit notes are negative.
 
-The purchase entry would need fields that no bill holds today: the customs notice number, whether the purchase is an import, whether it is a capital purchase, the exempt part, and the unit.
+Each bill (Build 17, migration 070) is entered with the supplier, PAN, bill number and date, local or import (an import needs its customs notice number), and lines with a description, an optional quantity and unit (both or neither), a kind and the value and VAT. The kinds follow IRD's purchase book: goods, services, capital asset, exempt (no VAT) and VAT not claimable.
 
+| Column | Template heading | What we put there |
+|---|---|---|
+| A | मिति | the bill's BS date as text, yyyy.mm.dd (a void: the day it was voided) |
+| B | बीजक नं. | the bill or debit note number |
+| C | प्रज्ञापनपत्र नं. | the customs notice number of an import; otherwise empty |
+| D, E | आपूर्तिकर्ताको नाम, आपूर्तिकर्ताको स्थायी लेखा नम्बर | the supplier's name and PAN (as text; empty when the bill has none) |
+| F, G, H | खरिद/पैठारी गरिएका वस्तु वा सेवाको विवरण, … परिमाण, … मापन गर्ने इकाइ | a bill of one line: its description, quantity and unit; more than one line: "विविध सामान" and no quantity or unit |
+| I | जम्मा खरिद मूल्य (रु) | the bill's total, VAT included (the owner's decision for the sales file, applied here too) |
+| J | कर छुट हुने वस्तु वा सेवाको खरिद / पैठारी मूल्य (रु) | the exempt lines |
+| K, L | करयोग्य खरिद (पूंजीगत बाहेक): मूल्य, कर | local goods and services: value and VAT |
+| M, N | करयोग्य पैठारी (पूंजीगत बाहेक): मूल्य, कर | imported goods and services: value and VAT |
+| O, P | पूंजीगत करयोग्य खरिद / पैठारी: मूल्य, कर | capital assets, local or imported: value and VAT |
+
+### What the purchase file cannot fill
+
+- VAT that cannot be claimed (a line of kind "VAT not claimable", e.g. not for the business): the template has no column for it, so it is in I (the total) only, and J to P do not add up to I for such a bill.
+- A PAN bill (a supplier without VAT) has no VAT column of its own: its lines are exempt (J) or not claimable (I only). The accountant to confirm which.
+- Quantity and unit are optional on a bill line, so F to H are often empty; a bill of more than one line never fills G and H.
+- A capital asset bought from abroad and one bought here go in the same O and P (the template does not split them).
+- The template is the unverified public copy, as for the sales file.
 ## Template vs our Sales Book (Schedule 6), reported, not changed
 
 | | Our Sales Book (Hotel > Accounts > Registers) | IRD's Nepali SB |

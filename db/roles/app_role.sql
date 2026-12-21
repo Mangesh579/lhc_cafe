@@ -42,10 +42,12 @@ CREATE OR REPLACE FUNCTION sulimhadesk_app_grants() RETURNS text LANGUAGE plpgsq
 DECLARE
   t text; n int := 0;
   insert_only text[] := ARRAY['hotel_invoices','hotel_invoice_lines','hotel_credit_notes','hotel_credit_note_lines','hotel_folio_lines','hotel_print_log',
-    'hotel_reservation_events','hotel_room_status_log','hotel_platform_settlement_lines','audit_log','activity_log'];
+    'hotel_reservation_events','hotel_room_status_log','hotel_platform_settlement_lines','audit_log','activity_log',
+    'sulimha_purchase_lines','sulimha_vat_filings','sulimha_vat_checklist'];  -- 070
   locked text[] := ARRAY['hotel_credit_notes','hotel_platform_settlement_lines'];  -- SELECT ... FOR UPDATE in the API
   no_delete text[] := ARRAY['hotel_payments','hotel_platform_settlements','hotel_commissions','hotel_device_settlements','hotel_cash_counts',
-    'account_change_requests','hotel_reservations','sulimha_paper_invoices'];  -- 069: paper invoices are voided, never deleted
+    'account_change_requests','hotel_reservations','sulimha_paper_invoices',  -- 069: paper invoices are voided, never deleted
+    'sulimha_purchase_bills'];  -- 070: Sulimha's purchase bills are voided, never deleted
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_roles r ON r.oid = c.relowner WHERE r.rolname = 'sulimhadesk_app') THEN
     RAISE EXCEPTION 'sulimhadesk_app owns a table or sequence here: it must own nothing (REASSIGN OWNED BY sulimhadesk_app TO postgres)';

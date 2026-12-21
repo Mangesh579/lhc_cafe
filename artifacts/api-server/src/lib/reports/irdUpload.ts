@@ -13,23 +13,24 @@ import { sql } from "drizzle-orm";
 import { bsMonthRange, bsDotted, fiscalLabel } from "../fiscal";
 import { hotelSalesRegister } from "./hotelRegisters";
 import { goLiveDate } from "../sulimhaPaper";
+import { registeredOn } from "../sulimhaPurchases";
 
-import { UPLOAD_DRAFT, UPLOAD_DRAFT_NOTE, MIXED_ITEMS, TAXPAYER, SB_SHEET, SB_HEAD, SB_MERGES } from "./irdTemplates";
+import { UPLOAD_DRAFT, UPLOAD_DRAFT_NOTE, MIXED_ITEMS, TAXPAYER, SB_SHEET, SB_HEAD, SB_MERGES, PB_SHEET, PB_HEAD, PB_MERGES } from "./irdTemplates";
 export { UPLOAD_DRAFT };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-export async function salesUploadLines(year: number, month: number) {
+export async function salesUploadLines(year: number, month: number, ex: any = db) {
   const m = bsMonthRange(year, month);
-  const goLive = await goLiveDate(db);
-  const reg = await hotelSalesRegister(m.fromDay, m.toDay);
+  const goLive = await goLiveDate(ex), regOn = await registeredOn(ex);
+  const reg = await hotelSalesRegister(m.fromDay < regOn ? regOn : m.fromDay, m.toDay, ex); // the book starts at Sulimha's VAT registration
   const lines = reg.lines.filter((l: any) => !/void/.test(l.status) && (l.source === "paper" || (!!goLive && l.day >= goLive)));
   // an app invoice's items: one item gives its name, quantity and unit ("night" for room nights, "nos" otherwise), more than one "विविध सामान"; credit notes and paper lines
   // carry no items here (description and quantity are optional for e-invoice taxpayers)
   const nos = lines.filter((l: any) => l.source !== "paper" && !l.against).map((l: any) => l.billNo);
   const items = new Map<string, { n: number; name: string; qty: number; kind: string }>();
   if (nos.length) {
-    const r: any = await db.execute(sql`SELECT i.invoice_no, COUNT(*)::int AS n, MIN(l.description) AS name, SUM(l.quantity)::float AS qty, MIN(l.kind) AS kind
+    const r: any = await ex.execute(sql`SELECT i.invoice_no, COUNT(*)::int AS n, MIN(l.description) AS name, SUM(l.quantity)::float AS qty, MIN(l.kind) AS kind
       FROM hotel_invoices i JOIN hotel_invoice_lines l ON l.invoice_id = i.id
       WHERE l.amount >= 0 AND i.invoice_no IN (${sql.join(nos.map((n: string) => sql`${n}`), sql`, `)}) GROUP BY i.invoice_no`);
     for (const x of (r.rows ?? r)) items.set(x.invoice_no, { n: x.n, name: x.name, qty: x.qty, kind: x.kind });
@@ -37,23 +38,43 @@ export async function salesUploadLines(year: number, month: number) {
   return { month: m, goLive, lines, items };
 }
 
-// shortcut: one file per month, no split at IRD's 100 MB limit (a month of Sulimha's sales is a few hundred rows); split when a month nears it
-export async function salesUploadWorkbook(year: number, month: number): Promise<{ buffer: Buffer; fileName: string; rows: number; nil: boolean; label: string }> {
-  const d = await salesUploadLines(year, month);
+// IRD's template sheet with its headings (rows 1 to 6 as saved), the DRAFT note in row 3 while unverified, the taxpayer line
+// in row 4, and the data from row 7 in General format (empty cells stay empty)
+async function bookWorkbook(t: { sheet: string; head: Record<number, string[]>; merges: string[] }, year: number, month: number, rows: (string | number | null)[][]) {
   const { sulimha } = await import("../hotelFolio");
   const s = await sulimha(db);
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet(SB_SHEET);
-  for (const [r, texts] of Object.entries(SB_HEAD)) texts.forEach((t, c) => { ws.getCell(Number(r), c + 1).value = t; });
+  const ws = wb.addWorksheet(t.sheet);
+  for (const [r, texts] of Object.entries(t.head)) texts.forEach((x, c) => { ws.getCell(Number(r), c + 1).value = x; });
   if (UPLOAD_DRAFT) ws.getCell("A3").value = UPLOAD_DRAFT_NOTE;
   const mm = String(month).padStart(2, "0");
-  ws.getCell("A4").value = TAXPAYER(s.pan ?? "", s.name, fiscalLabel(new Date(`${d.month.fromDay}T12:00:00Z`)), `${year}.${mm}`);
-  for (const m of SB_MERGES) ws.mergeCells(m);
-  for (const l of d.lines as any[]) {
+  ws.getCell("A4").value = TAXPAYER(s.pan ?? "", s.name, fiscalLabel(new Date(`${bsMonthRange(year, month).fromDay}T12:00:00Z`)), `${year}.${mm}`);
+  for (const m of t.merges) ws.mergeCells(m);
+  for (const r of rows) ws.addRow(r);
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+const fileOf = (book: string, year: number, month: number) => `Sulimha_${book}_${year}.${String(month).padStart(2, "0")}${UPLOAD_DRAFT ? "_DRAFT" : ""}.xlsx`;
+
+// shortcut: one file per month, no split at IRD's 100 MB limit (a month of Sulimha's sales is a few hundred rows); split when a month nears it
+export async function salesUploadWorkbook(year: number, month: number): Promise<{ buffer: Buffer; fileName: string; rows: number; nil: boolean; label: string }> {
+  const d = await salesUploadLines(year, month);
+  const rows = (d.lines as any[]).map(l => {
     const it = l.source !== "paper" && !l.against ? d.items.get(l.billNo) : undefined;
-    // General format as in the template: the BS date and the PAN are text, amounts numbers
-    ws.addRow([bsDotted(l.day), l.billNo, l.party || null, l.pan || null, it ? (it.n > 1 ? MIXED_ITEMS : it.name) : null, it && it.n === 1 ? it.qty : null, it && it.n === 1 ? (it.kind === "night" ? "night" : "nos") : null, // owner: the unit wherever a quantity is filled
-      r2(l.total), r2(l.nonTaxable), r2(l.taxable), r2(l.vat), r2(l.exports ?? 0), null, null, null]); // empty cells stay empty
-  }
-  return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), fileName: `Sulimha_SalesBook_${year}.${mm}${UPLOAD_DRAFT ? "_DRAFT" : ""}.xlsx`, rows: d.lines.length, nil: d.lines.length === 0, label: d.month.label };
+    // the BS date and the PAN are text, amounts numbers
+    return [bsDotted(l.day), l.billNo, l.party || null, l.pan || null, it ? (it.n > 1 ? MIXED_ITEMS : it.name) : null, it && it.n === 1 ? it.qty : null,
+      it && it.n === 1 ? (it.kind === "night" ? "night" : "nos") : null, // owner: the unit wherever a quantity is filled
+      r2(l.total), r2(l.nonTaxable), r2(l.taxable), r2(l.vat), r2(l.exports ?? 0), null, null, null];
+  });
+  return { buffer: await bookWorkbook({ sheet: SB_SHEET, head: SB_HEAD, merges: SB_MERGES }, year, month, rows), fileName: fileOf("SalesBook", year, month), rows: rows.length, nil: !rows.length, label: d.month.label };
+}
+
+// Build 17: the purchase book of one BS month (the purchases its return claims, and the voids done in it) as IRD's "Nepali PB".
+// Non-claimable purchases are in the total (I) only: the template has no column for them.
+export async function purchaseUploadWorkbook(year: number, month: number): Promise<{ buffer: Buffer; fileName: string; rows: number; nil: boolean; label: string }> {
+  const { purchaseBookMonth } = await import("../sulimhaPurchases");
+  const b = await purchaseBookMonth(db, year, month);
+  const z = (n: number) => r2(n);
+  const rows = b.rows.map(r => [bsDotted(r.day), r.billNo, r.noticeNo, r.supplierName, r.supplierPan, r.description, r.quantity, r.unit,
+    z(r.total), z(r.exempt), z(r.localValue), z(r.localVat), z(r.importValue), z(r.importVat), z(r.capitalValue), z(r.capitalVat)]);
+  return { buffer: await bookWorkbook({ sheet: PB_SHEET, head: PB_HEAD, merges: PB_MERGES }, year, month, rows), fileName: fileOf("PurchaseBook", year, month), rows: rows.length, nil: !rows.length, label: bsMonthRange(year, month).label };
 }

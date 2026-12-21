@@ -586,3 +586,67 @@ export const sulimhaPaperInvoicesTable = pgTable("sulimha_paper_invoices", {
   oneNo: uniqueIndex("sulimha_paper_invoices_no_idx").on(t.kind, t.paperNoKey).where(sql`status = 'active'`),
   byDate: index("sulimha_paper_invoices_date_idx").on(t.invoiceDate),
 }));
+
+// Build 17 (migration 070): Sulimha's purchase book (VAT books only, never posted in this build) and its VAT return
+export const sulimhaPurchaseBillsTable = pgTable("sulimha_purchase_bills", {
+  id: serial("id").primaryKey(),
+  kind: text("kind").notNull().default("bill"), // bill | debit_note
+  againstId: integer("against_id"),
+  origin: text("origin").notNull().default("local"), // local | import
+  supplierName: text("supplier_name").notNull(),
+  supplierPan: text("supplier_pan"),
+  billNo: text("bill_no").notNull(),
+  billNoKey: text("bill_no_key").notNull(),
+  customsNoticeNo: text("customs_notice_no"),
+  billDate: date("bill_date").notNull(),
+  claimYear: integer("claim_year").notNull(),
+  claimMonth: integer("claim_month").notNull(),
+  claimLate: boolean("claim_late").notNull().default(false),
+  note: text("note"),
+  status: text("status").notNull().default("active"),
+  voidReason: text("void_reason"),
+  voidedBy: text("voided_by"),
+  voidedAt: timestamp("voided_at"),
+  createdBy: text("created_by").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({
+  oneNo: uniqueIndex("sulimha_purchase_bills_no_idx").on(t.kind, sql`COALESCE(supplier_pan, lower(btrim(supplier_name)))`, t.billNoKey).where(sql`status = 'active'`),
+  byDate: index("sulimha_purchase_bills_date_idx").on(t.billDate),
+  byClaim: index("sulimha_purchase_bills_claim_idx").on(t.claimYear, t.claimMonth),
+}));
+export const sulimhaPurchaseLinesTable = pgTable("sulimha_purchase_lines", {
+  id: serial("id").primaryKey(),
+  billId: integer("bill_id").notNull(),
+  lineNo: integer("line_no").notNull(),
+  description: text("description").notNull(),
+  quantity: numeric("quantity", { precision: 12, scale: 3 }),
+  unit: text("unit"),
+  kind: text("kind").notNull(), // goods | services | capital | exempt | non_claimable
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  vat: numeric("vat", { precision: 12, scale: 2 }).notNull().default("0"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({ no: uniqueIndex("sulimha_purchase_lines_no").on(t.billId, t.lineNo) }));
+export const sulimhaVatFilingsTable = pgTable("sulimha_vat_filings", {
+  id: serial("id").primaryKey(),
+  bsYear: integer("bs_year").notNull(),
+  bsMonth: integer("bs_month").notNull(),
+  filedOn: date("filed_on").notNull(),
+  ackNo: text("ack_no").notNull(),
+  amountPaid: numeric("amount_paid", { precision: 12, scale: 2 }).notNull(),
+  outputVat: numeric("output_vat", { precision: 12, scale: 2 }).notNull(),
+  inputVat: numeric("input_vat", { precision: 12, scale: 2 }).notNull(),
+  creditIn: numeric("credit_in", { precision: 12, scale: 2 }).notNull(),
+  payable: numeric("payable", { precision: 12, scale: 2 }).notNull(),
+  carryOut: numeric("carry_out", { precision: 12, scale: 2 }).notNull(),
+  filedBy: text("filed_by").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({ month: uniqueIndex("sulimha_vat_filings_month").on(t.bsYear, t.bsMonth) }));
+export const sulimhaVatChecklistTable = pgTable("sulimha_vat_checklist", {
+  id: serial("id").primaryKey(),
+  bsYear: integer("bs_year").notNull(),
+  bsMonth: integer("bs_month").notNull(),
+  item: text("item").notNull(), // sales_uploaded | purchase_uploaded
+  doneOn: date("done_on").notNull(),
+  tickedBy: text("ticked_by").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({ item: uniqueIndex("sulimha_vat_checklist_item").on(t.bsYear, t.bsMonth, t.item) }));
