@@ -1,6 +1,6 @@
 # SulimhaDesk database: table list
 
-Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 067), PostgreSQL 18.4. 152 tables.
+Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 068), PostgreSQL 18.4. 152 tables.
 Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. 'history kept': every UPDATE and DELETE writes the old and new row to row_history, with the user and the time; nothing is refused. 'TRUNCATE refused': a trigger refuses TRUNCATE, for every user. A superuser or the table's owner can still switch triggers off; the API is meant to connect as its own role, which owns nothing (docs/ird/db-role.md).
 
 | Table | Purpose | Database protection |
@@ -2023,6 +2023,7 @@ Primary key: (id)
 | last_supplier | text | yes |  |
 | count_tolerance | numeric | yes |  |
 | count_weekly | boolean | no | false |
+| made_in_house | boolean | no | false |
 
 ## inventory_logs
 

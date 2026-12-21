@@ -265,7 +265,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "POST /inventory/counts/:id/approve": act("approve")(...STOCK_VIEW), "POST /inventory/counts/:id/reject": act("approve")(...STOCK_VIEW),
   "POST /inventory/counts/:id/review": act("approve")(...STOCK_VIEW), "PATCH /inventory/:id/count-settings": act("approve")(...STOCK_VIEW),
   "GET /inventory/unlinked": v(...STOCK_VIEW), "GET /inventory/usage-map": v(...STOCK_VIEW), "GET /inventory/usage-report": v(...STOCK_VIEW),
-  "POST /inventory": a(...ING), "PATCH /inventory/:id": c(...ING), "POST /inventory/:id/adjust": c(...ING), "POST /inventory/requests/:id/cancel": c(...STOCK_VIEW), "PUT /inventory/:id/components": c(...ING),
+  "POST /inventory": a(...ING), "PATCH /inventory/:id": c(...ING), "POST /inventory/:id/adjust": c(...ING), "POST /inventory/requests/:id/cancel": c(...STOCK_VIEW), "PUT /inventory/:id/components": c(...ING), "PATCH /inventory/:id/made-in-house": c(...ING),
   "DELETE /inventory/:id": d(...ING), "POST /inventory/requests/:id/approve": act("approve")(...STOCK_VIEW), "POST /inventory/requests/:id/reject": act("approve")(...STOCK_VIEW), "POST /inventory/:id/purchase": a("purchases"),
   "GET /waste": v(...STOCK_VIEW), "GET /waste/monthly-report": v(...STOCK_VIEW), "POST /waste": a(...ING), "DELETE /waste/:id": d(...ING),
   "GET /equipment": v(...STOCK_VIEW), "GET /equipment/logs": v(...STOCK_VIEW), "POST /equipment": a(...ING), "PATCH /equipment/:id": c(...ING), "POST /equipment/:id/log": a(...ING), "DELETE /equipment/:id": d(...ING),

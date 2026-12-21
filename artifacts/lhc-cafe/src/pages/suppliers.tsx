@@ -42,6 +42,7 @@ export default function Suppliers() {
   const [links, setLinks] = useState<any[]>([]);
   const [unmapped, setUnmapped] = useState<any[]>([]);
   const [items, setItems] = useState<any[]>([]);
+  const [madeOf, setMadeOf] = useState<Record<number, string>>({}); // Build 16: "milk 500 ml, sugar 50 g" per made-in-house item
   const [bills, setBills] = useState<any | null>(null);
   const [ledger, setLedger] = useState<any | null>(null);
   const [billDetail, setBillDetail] = useState<any | null>(null);
@@ -60,7 +61,13 @@ export default function Suppliers() {
     try {
       const [s, l, u] = await Promise.all([apiJson("/suppliers"), apiJson("/ingredient-suppliers"), apiJson("/ingredient-suppliers/unmapped")]);
       setSuppliers(s); setLinks(l); setUnmapped(u);
-      if (fin) { setBills(await apiJson("/purchase-bills")); setItems(await apiJson("/inventory")); }
+      setItems(await apiJson("/inventory").catch(() => []));
+      apiJson("/inventory/components").then((rows: any[]) => {
+        const m: Record<number, string[]> = {};
+        for (const c of rows ?? []) (m[c.parentItemId] ??= []).push(`${String(c.childName).replace(/^[KD]\s+/, "")} ${parseFloat(String(c.quantity))} ${c.childUnit}`);
+        setMadeOf(Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v.join(", ")])));
+      }).catch(() => setMadeOf({})); // a role without the stock pages sees "has a recipe" instead
+      if (fin) setBills(await apiJson("/purchase-bills"));
     } catch (e: any) { fail(e, "Failed to load suppliers"); }
   }, [fin]);
   useEffect(() => { if (canView) load(); }, [canView, load]);
@@ -93,6 +100,15 @@ export default function Suppliers() {
       setBillDetail(null); await load(); if (ledger) openLedger(ledger.supplier.id);
     } catch (e: any) { fail(e, "Couldn't void"); }
   };
+
+  // Build 16: made in-house needs no supplier; whoever changes that ingredient's page may mark it
+  const mayMark = (dept: string) => can(dept === "kitchen" ? "ingredients_kitchen" : "ingredients_drinks", "change");
+  const markMade = async (it: any, value: boolean) => {
+    try { await apiJson(`/inventory/${it.id}/made-in-house`, "PATCH", { value }); toast({ title: value ? `${it.name} is made in-house` : `${it.name} is bought from suppliers` }); await load(); }
+    catch (e: any) { fail(e, "Not changed"); }
+  };
+  const madeInHouse = items.filter(i => i.madeInHouse || i.hasRecipe);
+  const deptName = (d: string) => (d === "kitchen" ? "Kitchen" : "Drinks");
 
   const addLink = async () => {
     try { await apiJson("/ingredient-suppliers", "POST", { inventoryItemId: Number(linkForm.inventoryItemId), supplierId: Number(linkForm.supplierId), preferred: linkForm.preferred }); toast({ title: "Linked" }); setLinkForm({ inventoryItemId: "", supplierId: "", preferred: true }); await load(); }
@@ -291,7 +307,7 @@ export default function Suppliers() {
           <TabsContent value="ingredients" className="mt-4 space-y-3">
             {fin && (
               <Card><CardContent className="p-3 grid grid-cols-1 md:grid-cols-4 gap-2 items-end text-sm">
-                <div className="space-y-1"><Label>Ingredient</Label><SearchableSelect options={items.map(i => ({ value: String(i.id), label: i.name }))} value={linkForm.inventoryItemId} onChange={v => setLinkForm({ ...linkForm, inventoryItemId: v })} placeholder="Ingredient…" /></div>
+                <div className="space-y-1"><Label>Ingredient</Label><SearchableSelect options={items.map(i => ({ value: String(i.id), label: i.madeInHouse || i.hasRecipe ? `${i.name} (made in-house)` : i.name }))} value={linkForm.inventoryItemId} onChange={v => setLinkForm({ ...linkForm, inventoryItemId: v })} placeholder="Ingredient…" /></div>
                 <div className="space-y-1"><Label>Supplier</Label><SearchableSelect options={suppliers.filter(s => s.active).map(s => ({ value: String(s.id), label: s.name }))} value={linkForm.supplierId} onChange={v => setLinkForm({ ...linkForm, supplierId: v })} placeholder="Supplier…" /></div>
                 <label className="flex items-center gap-2 h-9"><input type="checkbox" checked={linkForm.preferred} onChange={e => setLinkForm({ ...linkForm, preferred: e.target.checked })} /> Preferred supplier</label>
                 <Button disabled={!linkForm.inventoryItemId || !linkForm.supplierId} onClick={addLink}>Link</Button>
@@ -300,8 +316,33 @@ export default function Suppliers() {
             {unmapped.length > 0 && (
               <Card><CardContent className="p-3 text-sm">
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">No supplier linked ({unmapped.length})</p>
-                <p className="text-xs">{unmapped.map(u => `${u.name} (${u.department})`).join(", ")}</p>
-                <p className="text-xs text-muted-foreground mt-1">A supplier is linked automatically the first time a purchase bill for that ingredient is saved.</p>
+                <ul className="divide-y">
+                  {unmapped.map(u => (
+                    <li key={u.id} className="flex items-center justify-between gap-2 py-1.5">
+                      <span>{u.name} <span className="text-xs text-muted-foreground">{deptName(u.department)}</span></span>
+                      {mayMark(u.department) && <Button size="sm" variant="outline" className="h-7" onClick={() => markMade(u, true)}>Made in-house</Button>}
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-xs text-muted-foreground mt-1">A supplier is linked automatically the first time a purchase bill for that ingredient is saved. An ingredient made here from other ingredients needs no supplier: mark it Made in-house.</p>
+              </CardContent></Card>
+            )}
+            {madeInHouse.length > 0 && (
+              <Card><CardContent className="p-3 text-sm">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">Made in-house ({madeInHouse.length})</p>
+                <ul className="divide-y">
+                  {madeInHouse.map(i => (
+                    <li key={i.id} className="flex items-center justify-between gap-2 py-1.5 flex-wrap">
+                      <span>
+                        {i.name} <span className="text-xs text-muted-foreground">{deptName(i.department)}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {i.hasRecipe ? (madeOf[i.id] ? `made from: ${madeOf[i.id]}` : "has a recipe") : <>no recipe yet · <button className="underline" onClick={() => setLocation(`/inventory?recipe=${i.id}`)}>write its recipe</button></>}
+                        </span>
+                      </span>
+                      {!i.hasRecipe && mayMark(i.department) && <Button size="sm" variant="outline" className="h-7" onClick={() => markMade(i, false)}>Buy from a supplier instead</Button>}
+                    </li>
+                  ))}
+                </ul>
               </CardContent></Card>
             )}
             <Card><CardContent className="p-0"><table className="w-full text-sm"><tbody className="divide-y">

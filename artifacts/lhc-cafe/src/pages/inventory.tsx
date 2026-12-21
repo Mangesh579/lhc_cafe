@@ -79,6 +79,7 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
   const [costPerUnit, setCostPerUnit] = useState(item?.costPerUnit != null ? String(parseFloat(String(item.costPerUnit))) : "");
   const [buyPrice, setBuyPrice] = useState("");
   const [buyQty, setBuyQty] = useState("");
+  const [madeInHouse, setMadeInHouse] = useState(!!item?.madeInHouse); // Build 16: needs no supplier
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
@@ -91,7 +92,7 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
       setCalories(item?.caloriesPerUnit ? String(parseFloat(String(item.caloriesPerUnit))) : "");
       setCategory(item?.category ?? ""); setDept(item?.department ?? department);
       setCostPerUnit(item?.costPerUnit != null ? String(parseFloat(String(item.costPerUnit))) : "");
-      setBuyPrice(""); setBuyQty("");
+      setBuyPrice(""); setBuyQty(""); setMadeInHouse(!!item?.madeInHouse);
     }
   }, [open, item]);
 
@@ -111,8 +112,8 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
     };
     if (item && dept !== item.department && !confirm(`Move ${name} to ${dept === "kitchen" ? "Kitchen" : "Drink / Coffee"}? Its stock and history move with it; it will be saved as "${dept === "kitchen" ? "K" : "D"} ${name.replace(/^[KD]\s+/, "")}".`)) { setLoading(false); return; }
     try {
-      if (item) await APIJSON(`/inventory/${item.id}`, "PATCH", data);
-      else await APIJSON(`/inventory`, "POST", data);
+      const saved = item ? await APIJSON(`/inventory/${item.id}`, "PATCH", data) : await APIJSON(`/inventory`, "POST", data);
+      if (madeInHouse !== !!item?.madeInHouse) await APIJSON(`/inventory/${item?.id ?? saved?.id}/made-in-house`, "PATCH", { value: madeInHouse });
       toast({ title: item ? "Item updated" : "Item added" }); onSaved(); onClose();
     } catch (err: any) { toast({ title: "Error", description: err?.error ?? "Failed to save", variant: "destructive" }); }
     finally { setLoading(false); }
@@ -178,6 +179,13 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
               <option value="kitchen">Kitchen</option><option value="drink">Drink / Coffee</option></select>
             <p className="text-xs text-muted-foreground">Only to correct an ingredient filed under the wrong department.</p>
           </div>}
+          <div className="col-span-2 space-y-1">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={madeInHouse} disabled={!!item?.hasRecipe && madeInHouse} onChange={e => setMadeInHouse(e.target.checked)} />
+              Made in-house (made here from other ingredients, needs no supplier)
+            </label>
+            {!!item?.hasRecipe && <p className="text-xs text-muted-foreground">It has a recipe, so it stays made in-house. Remove its recipe first to mark it as bought.</p>}
+          </div>
           <div className="col-span-2 space-y-1 border-t pt-3" style={{ display: mayCost ? "block" : "none" }}>
             <Label>Cost per {unit} (Rs.) <span className="text-xs font-normal text-muted-foreground">— admin only, used for profit</span></Label>
             <Input type="number" step="any" value={costPerUnit} onChange={e => setCostPerUnit(e.target.value)} placeholder="e.g. 1 for Rs. 1 per gram" />
@@ -574,7 +582,16 @@ export default function Inventory() {
   const [, setLocation] = useLocation();
   // the tab lives in the address (/inventory?tab=counts): the Dashboard's "open" lands on Counts, and Back returns to the tab
   const INV_TABS = ["ingredients", "equipment", "waste", "inv-log", "by-date", "summary", "counts", "eq-log"];
-  const askedTab = new URLSearchParams(useSearch()).get("tab");
+  const askedParams = new URLSearchParams(useSearch());
+  const askedTab = askedParams.get("tab");
+  const askedRecipe = Number(askedParams.get("recipe")); // Build 16: Suppliers > Made in-house opens an item's recipe
+  useEffect(() => {
+    const it = askedRecipe ? (inventory as any[]).find(i => i.id === askedRecipe) : null;
+    if (!it) return;
+    setIngredientDept(it.department === "kitchen" ? "kitchen" : "drink");
+    setCompDialog({ open: true, item: it });
+    setLocation("/inventory", { replace: true });
+  }, [askedRecipe, inventory]);
   const invTab = askedTab && INV_TABS.includes(askedTab) ? askedTab : "ingredients";
 
   const [usageDialog, setUsageDialog] = useState(false);
@@ -985,7 +1002,7 @@ export default function Inventory() {
                     return (
                       <tr key={item.id} className={`hover:bg-muted/20 ${isLow ? "bg-red-50/50" : ""}`}>
                         <td className={`px-4 md:px-5 py-3 sticky left-0 z-10 max-w-[9rem] md:max-w-none md:static ${isLow ? "bg-red-50 md:bg-transparent" : "bg-card md:bg-transparent"}`}>
-                          <div className="font-medium">{item.name}</div>
+                          <div className="font-medium">{item.name}{item.madeInHouse && <Badge variant="secondary" className="ml-1.5 h-5 px-1.5 text-[10px] bg-blue-50 text-blue-800">Made in-house</Badge>}</div>
                           {item.category && <span className="inline-block text-[10px] px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground mt-0.5">{item.category}</span>}
                           {unlinkedIds.has(item.id) && <div className="text-[10px] text-amber-700">Not used in any dish</div>}
                           {role === "admin" && (

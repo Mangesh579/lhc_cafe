@@ -27,6 +27,8 @@ export const PG_FILES = [
   "irdOwnerChecks",
   // Build 15: the last role-name rules as actions, migration 067, and a role delete racing a new login (the row lock)
   "build15Access",
+  // Build 16: made in-house items (migration 068 on a database in the 067 state, the recipe save's transaction)
+  "madeInHouse",
 ].map(f => `src/__tests__/${f}.test.ts`);
 
 if (!process.env.TEST_PG_URL) {

@@ -22,6 +22,8 @@ export const inventoryItemsTable = pgTable("inventory_items", {
   // migration 042: stock counts. Empty tolerance = the default (15 for grams and ml, 0 otherwise); count_weekly = on the weekly list
   countTolerance: numeric("count_tolerance", { precision: 12, scale: 4 }),
   countWeekly: boolean("count_weekly").notNull().default(false),
+  // migration 068: made from other ingredients here, so it needs no supplier (set by saving a recipe or by hand)
+  madeInHouse: boolean("made_in_house").notNull().default(false),
 });
 
 // Build 13 (migration 064): the count cycle per department ("kitchen" | "drink"): everything is counted every cycle_days, and a

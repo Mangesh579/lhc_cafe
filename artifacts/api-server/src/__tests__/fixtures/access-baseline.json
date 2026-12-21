@@ -2271,6 +2271,13 @@
   "housekeeping",
   "ird"
  ],
+ "PATCH /inventory/:id/made-in-house": [
+  "accountant",
+  "staff",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "PATCH /inventory/count-cycle": [
   "accountant",
   "supervisor",
