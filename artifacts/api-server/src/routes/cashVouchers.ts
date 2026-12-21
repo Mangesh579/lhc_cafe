@@ -19,7 +19,7 @@ import { vatActiveOn } from "../lib/taxes";
 import { round2 } from "../lib/payments";
 import { drawerCashError } from "./cash";
 import { PurchaseError } from "../lib/purchasePosting";
-import { validateCashVoucher, createCashVoucher, cvSettings, cvWarnings, cvReasonText, CV_REASONS } from "../lib/cashVoucher";
+import { validateCashVoucher, createCashVoucher, cvSettings, cvWarnings, cvReasonText, CV_REASONS, DuplicateVoucher, sameSellerDay, sellerKey } from "../lib/cashVoucher";
 
 const router = Router();
 const userOf = (req: AuthRequest) => req.user?.username ?? "user";
@@ -40,12 +40,17 @@ router.post("/cash-vouchers", authenticate, async (req: AuthRequest, res: Respon
   // who bought it: the person entering it, unless their role may change purchases (the accountant enters for someone else)
   const boughtBy = v.boughtBy && mayReq(req, "purchases", "change") ? v.boughtBy : userOf(req);
   try {
-    const r = await createCashVoucher(db, v, { user: userOf(req), boughtBy });
+    // Build 13b H3: a voucher like one this person saved a moment ago is refused once; "Save anyway" sends confirmDuplicate
+    const r = await createCashVoucher(db, v, { user: userOf(req), boughtBy, duplicate: req.body?.confirmDuplicate === true ? "note" : "refuse" });
     const items = await db.select({ name: purchaseBillItemsTable.itemName }).from(purchaseBillItemsTable).where(eq(purchaseBillItemsTable.billId, r.billId));
-    logActivity(req, { what: cvSentence(r.voucherNo, items.map(i => i.name), v.total, r.sellerName, cvReasonText({ cvReason: v.reason, cvReasonNote: v.reasonNote })) + (boughtBy !== userOf(req) ? `; bought by ${boughtBy}` : ""),
-      refType: "purchase_bill", refId: r.billId });
-    res.status(201).json({ id: r.billId, voucherNo: r.voucherNo, total: v.total, warnings: cvWarnings(v.total, s, await vatActiveOn(v.billDate)) });
+    logActivity(req, { what: cvSentence(r.voucherNo, items.map(i => i.name), v.total, r.sellerName, cvReasonText({ cvReason: v.reason, cvReasonNote: v.reasonNote })) + (boughtBy !== userOf(req) ? `; bought by ${boughtBy}` : "")
+      + (r.duplicateOf ? `; saved after the warning that ${r.duplicateOf} is like it` : ""), refType: "purchase_bill", refId: r.billId });
+    // Build 13b H2: the same seller's vouchers of that day, added up
+    const day = await sameSellerDay(db, v.billDate, sellerKey({ supplierId: v.supplierId, from: v.from }));
+    const words = `${v.billDate === nepalDay(now) ? "Today's vouchers" : `The vouchers of ${bsDay(v.billDate)}`} from ${plain(r.sellerName)}`;
+    res.status(201).json({ id: r.billId, voucherNo: r.voucherNo, total: v.total, warnings: cvWarnings(v.total, s, await vatActiveOn(v.billDate), { ...day, words }) });
   } catch (e: any) {
+    if (e instanceof DuplicateVoucher) { res.status(409).json({ duplicate: true, voucherNo: e.voucherNo, message: e.message, error: e.message }); return; }
     if (e instanceof PurchaseError) { res.status(e.status).json({ error: e.message }); return; }
     throw e;
   }
@@ -58,7 +63,7 @@ async function monthOf(q: any) {
   if (!(year >= 2080 && year <= 2100 && month >= 1 && month <= 12)) return null;
   return { year, month, ...bsMonthRange(year, month) };
 }
-async function load(fromDay: string, toDay: string) {
+async function load(fromDay: string, toDay: string, costLimit: number) {
   const bills = await db.select().from(purchaseBillsTable).where(and(eq(purchaseBillsTable.kind, "cash_voucher"), gte(purchaseBillsTable.billDate, fromDay), lte(purchaseBillsTable.billDate, toDay)))
     .orderBy(purchaseBillsTable.billDate, purchaseBillsTable.id);
   const items = bills.length ? await db.select().from(purchaseBillItemsTable).where(inArray(purchaseBillItemsTable.billId, bills.map(b => b.id))).orderBy(purchaseBillItemsTable.id) : [];
@@ -69,6 +74,11 @@ async function load(fromDay: string, toDay: string) {
     items: items.filter(i => i.billId === b.id).map(i => ({ name: i.itemName, quantity: num(i.quantity), unit: i.unit, amount: num(i.amount) })),
   }));
   const active = vouchers.filter(v => v.status === "active");
+  // Build 13b H2: a day on which one seller's vouchers add up above the cash payment limit ("Same seller, same day: Rs X")
+  const keyOf = (v: { day: string; supplierId: number | null; from: string }) => `${v.day}|${sellerKey({ supplierId: v.supplierId, from: v.from })}`;
+  const days = new Map<string, { count: number; total: number }>();
+  for (const v of active) { const d = days.get(keyOf(v)) ?? { count: 0, total: 0 }; d.count++; d.total = round2(d.total + v.amount); days.set(keyOf(v), d); }
+  for (const v of vouchers as any[]) { const d = v.status === "active" ? days.get(keyOf(v)) : undefined; v.sameSellerDay = d && d.count > 1 && d.total > costLimit + 0.004 ? d.total : null; }
   const people = new Map<string, { person: string; count: number; total: number }>();
   for (const v of active) { const p = people.get(v.boughtBy) ?? { person: v.boughtBy, count: 0, total: 0 }; p.count++; p.total = round2(p.total + v.amount); people.set(v.boughtBy, p); }
   return { vouchers, totals: { count: active.length, total: round2(active.reduce((s, v) => s + v.amount, 0)), reviewed: active.filter(v => v.reviewedAt).length,
@@ -78,25 +88,27 @@ async function load(fromDay: string, toDay: string) {
 router.get("/cash-vouchers", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const m = await monthOf(req.query);
   if (!m) { res.status(400).json({ error: "Choose the month." }); return; }
-  res.json({ month: m, ...(await load(m.fromDay, m.toDay)), settings: await cvSettings(db), reasons: CV_REASONS, canReview: mayReq(req, "purchases", "cash_voucher_review") });
+  const settings = await cvSettings(db);
+  res.json({ month: m, ...(await load(m.fromDay, m.toDay, settings.costLimit)), settings, reasons: CV_REASONS, canReview: mayReq(req, "purchases", "cash_voucher_review") });
 });
 
 router.get("/cash-vouchers/export", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const m = await monthOf(req.query);
   if (!m) { res.status(400).json({ error: "Choose the month." }); return; }
-  const d = await load(m.fromDay, m.toDay);
+  const d = await load(m.fromDay, m.toDay, (await cvSettings(db)).costLimit);
   const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet("Purchases without a bill");
   ws.addRow([`Purchases without a bill (cash vouchers), ${m.label}`]).font = { bold: true };
   ws.addRow(["A cash voucher is the café's own record of money paid from petty cash; it is not a tax invoice. No VAT is claimed on it; the accountant decides the tax treatment."]);
   ws.addRow([]);
-  ws.addRow(["Voucher", "Date", "Bought by", "From", "Why no bill", "Items", "Amount", "Status", "Reviewed by", "Reviewed on"]).font = { bold: true };
+  ws.addRow(["Voucher", "Date", "Bought by", "From", "Why no bill", "Items", "Amount", "Status", "Reviewed by", "Reviewed on", "Same seller, same day"]).font = { bold: true };
   for (const v of d.vouchers) ws.addRow([v.voucherNo, v.bsDay, v.boughtBy, v.from, [v.reasonLabel, v.reasonNote].filter(Boolean).join(": "), v.items.map(i => `${i.name} ${i.quantity} ${i.unit}`).join(", "),
-    v.amount, v.status === "void" ? `void: ${v.voidReason ?? ""}` : "", v.reviewedBy ?? "", v.reviewedAt ? bsDay(nepalDay(new Date(v.reviewedAt))) : ""]);
+    v.amount, v.status === "void" ? `void: ${v.voidReason ?? ""}` : "", v.reviewedBy ?? "", v.reviewedAt ? bsDay(nepalDay(new Date(v.reviewedAt))) : "",
+    (v as any).sameSellerDay ? `Same seller, same day: ${rs((v as any).sameSellerDay)}` : ""]);
   ws.addRow([]);
   ws.addRow(["Total", "", "", "", "", `${d.totals.count} vouchers`, d.totals.total]).font = { bold: true };
   for (const p of d.totals.byPerson) ws.addRow([`  ${p.person}`, "", "", "", "", `${p.count} vouchers`, p.total]);
   ws.getColumn(7).numFmt = "#,##0.00";
-  ws.columns.forEach((c, i) => { c.width = [20, 14, 14, 22, 30, 40, 12, 14, 14, 14][i] ?? 12; });
+  ws.columns.forEach((c, i) => { c.width = [20, 14, 14, 22, 30, 40, 12, 14, 14, 14, 30][i] ?? 12; });
   const buf = Buffer.from(await wb.xlsx.writeBuffer());
   logActivity(req, { action: "export", what: `Downloaded the purchases without a bill of ${m.label} (${d.totals.count} vouchers, ${rs(d.totals.total)})` });
   res.setHeader("Content-Disposition", `attachment; filename="PurchasesWithoutBill_${m.year}-${String(m.month).padStart(2, "0")}.xlsx"`);
@@ -111,6 +123,7 @@ router.post("/cash-vouchers/:id/review", authenticate, async (req: AuthRequest, 
   if (!reviewed && !reason) { res.status(400).json({ error: "Give the reason for taking the review off." }); return; }
   const [b] = await db.select().from(purchaseBillsTable).where(and(eq(purchaseBillsTable.id, id), eq(purchaseBillsTable.kind, "cash_voucher")));
   if (!b) { res.status(404).json({ error: "Cash voucher not found." }); return; }
+  if (b.status === "void") { res.status(409).json({ error: "This voucher was voided." }); return; } // Build 13b H5
   if (reviewed && b.cvReviewedAt) { res.status(409).json({ error: `Already reviewed by ${b.cvReviewedBy}.` }); return; }
   if (!reviewed && !b.cvReviewedAt) { res.status(409).json({ error: "This voucher is not reviewed." }); return; }
   const [u] = await db.update(purchaseBillsTable).set(reviewed ? { cvReviewedBy: userOf(req), cvReviewedAt: new Date() } : { cvReviewedBy: null, cvReviewedAt: null })

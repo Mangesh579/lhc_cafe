@@ -163,4 +163,23 @@ describe("the count cycle on the Counts tab (routes)", () => {
     const [a] = await q("SELECT what FROM activity_log WHERE what LIKE 'Changed the count cycle%' ORDER BY id DESC LIMIT 1");
     expect(a.what).toBe("Changed the count cycle of kitchen stock: cycle 15 days to 20 days, counted again after 12 days to 14 days");
   });
+
+  it("Build 13b H4: many old counts and a newer rejected one change nothing: only the latest count that was not rejected is read", async () => {
+    const before = (await api("staff", "GET", "/inventory/count-cycle")).body.rows.find((x: any) => x.id === ids.flour);
+    expect(before.last).not.toBeNull();
+    const cols = (await q("SELECT column_name FROM information_schema.columns WHERE table_name = 'stock_counts' AND column_name NOT IN ('id', 'counted_at', 'status') ORDER BY ordinal_position")).map(c => c.column_name).join(", ");
+    const id = before.last.id;
+    await ctx.client.exec(`INSERT INTO stock_counts (${cols}, counted_at, status) SELECT ${cols}, counted_at - make_interval(days => g), 'applied' FROM stock_counts, generate_series(1, 400) g WHERE id = ${id}`);
+    await ctx.client.exec(`INSERT INTO stock_counts (${cols}, counted_at, status) SELECT ${cols}, counted_at + interval '1 hour', 'rejected' FROM stock_counts WHERE id = ${id}`);
+    const after = (await api("staff", "GET", "/inventory/count-cycle")).body;
+    expect(after.rows.find((x: any) => x.id === ids.flour)).toEqual(before);
+    expect((await q(`SELECT count(*)::int AS n FROM stock_counts WHERE inventory_item_id = ${ids.flour}`))[0].n).toBeGreaterThan(400);
+  });
+
+  it("Build 13b H6a: PATCH /inventory/:id with only the cost per unit, by a role that may not set it, answers 400 in plain words (was 500)", async () => {
+    const r = await api("sup", "PATCH", `/inventory/${ids.flour}`, { costPerUnit: 5 });
+    expect(r).toEqual({ status: 400, body: { error: "You cannot change that field: the cost per unit is set by a role with \"Set the cost per unit\"." } });
+    expect(await api("sup", "PATCH", `/inventory/${ids.flour}`, {})).toEqual({ status: 400, body: { error: "There is nothing to change." } });
+    expect((await api("sup", "PATCH", `/inventory/${ids.flour}`, { minStockLevel: 2 })).status).toBe(200); // a field it may set still saves
+  });
 });

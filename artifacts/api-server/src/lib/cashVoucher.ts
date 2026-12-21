@@ -5,8 +5,8 @@
 // no TDS. Stock, costs and the expense record move exactly as for a purchase bill (lib/purchasePosting.ts addBillLines) and it
 // posts like a bill paid from the drawer (Dr stock, Cr 1100). It is kept out of the purchase register, the VAT return and the
 // IRD export; the accountant reviews the monthly list and decides the tax treatment.
-import { purchaseBillsTable, payablesSettingsTable, suppliersTable, cashDaysTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { purchaseBillsTable, purchaseBillItemsTable, payablesSettingsTable, suppliersTable, cashDaysTable } from "@workspace/db";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { round2 } from "./payments";
 import { nextVoucherNumber } from "./fiscal";
 import { addBillLines, PurchaseError } from "./purchasePosting";
@@ -71,21 +71,65 @@ export function validateCashVoucher(body: any, ctx: { today: string; fiscalYearO
   return { billDate, supplierId: sid, from, boughtBy: clean(body?.boughtBy, 60), reason, reasonNote, bigReason, notes: clean(body?.notes, 300), lines, total };
 }
 
-// The warnings shown with the voucher (never blocking)
-export function cvWarnings(total: number, s: { warnAmount: number; costLimit: number }, vatOn: boolean): string[] {
+// Build 13b H2: one seller is the supplier when one is chosen, otherwise the place typed in, compared in lower case without
+// punctuation or extra spaces ("Asan Market." and "asan  market" are the same seller)
+export const normSeller = (s: string | null | undefined) => String(s ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+export const sellerKey = (b: { supplierId: number | null; from: string | null }) => b.supplierId != null ? `s:${b.supplierId}` : `f:${normSeller(b.from)}`;
+const keyOfBill = (b: { supplierId: number | null; cvFrom: string | null; supplierName: string }) => sellerKey({ supplierId: b.supplierId, from: b.cvFrom ?? b.supplierName });
+
+// The same seller's active vouchers of one day (a saved voucher included), added up
+export async function sameSellerDay(ex: Db, day: string, key: string): Promise<{ count: number; total: number }> {
+  const rows = await ex.select({ supplierId: purchaseBillsTable.supplierId, cvFrom: purchaseBillsTable.cvFrom, supplierName: purchaseBillsTable.supplierName, total: purchaseBillsTable.total })
+    .from(purchaseBillsTable).where(and(eq(purchaseBillsTable.kind, "cash_voucher"), eq(purchaseBillsTable.status, "active"), eq(purchaseBillsTable.billDate, day)));
+  const mine = rows.filter((r: any) => keyOfBill(r) === key);
+  return { count: mine.length, total: round2(mine.reduce((t: number, r: any) => t + Number(r.total), 0)) };
+}
+
+// The warnings shown with the voucher (never blocking). sameDay: the seller's vouchers of that day, this one included, and
+// the words that name them ("Today's vouchers from Asan market").
+export function cvWarnings(total: number, s: { warnAmount: number; costLimit: number }, vatOn: boolean, sameDay?: { count: number; total: number; words: string }): string[] {
+  const alone = total > s.costLimit + 0.004, together = !!sameDay && sameDay.count > 1 && sameDay.total > s.costLimit + 0.004;
+  const sum = together ? `${sameDay!.words} add up to Rs ${sameDay!.total.toLocaleString("en-IN")}.` : "";
   return [
     ...(total > s.warnAmount + 0.004 ? [`This voucher is above Rs ${s.warnAmount.toLocaleString("en-IN")}.`] : []),
-    ...(total > s.costLimit + 0.004 ? [COST_LIMIT_WORDS] : []),
+    ...(alone ? [COST_LIMIT_WORDS] : []),
+    ...(together ? [alone ? sum : `${sum} ${COST_LIMIT_WORDS}`] : []),
     ...(vatOn ? ["No VAT can be claimed on this."] : []),
   ];
 }
+
+// Build 13b H3: the same person saved a voucher like this (same seller, same lines, same total) a moment ago
+export const DUPLICATE_MINUTES = 3;
+export class DuplicateVoucher extends Error {
+  constructor(public voucherNo: string) { super(`A voucher like this was saved a moment ago (${voucherNo}). Save another one?`); }
+}
+const linesSig = (ls: { inventoryItemId: number; quantity: unknown; amount: unknown }[]) =>
+  ls.map(l => `${l.inventoryItemId}:${Number(l.quantity)}:${Number(l.amount)}`).sort().join("|");
 
 export const cvReasonText = (b: { cvReason?: string | null; cvReasonNote?: string | null }) =>
   [b.cvReason && b.cvReason !== "other" ? CV_REASONS[b.cvReason]?.toLowerCase() : null, b.cvReasonNote].filter(Boolean).join(": ") || "no reason given";
 
 // Saves the voucher in ONE transaction: the CV number is taken in it, so a failure leaves no gap in the series
-export async function createCashVoucher(dbx: Db, input: CvInput, opts: { user: string; boughtBy: string }): Promise<{ billId: number; voucherNo: string; sellerName: string }> {
+// duplicate: "refuse" throws DuplicateVoucher (before the number is taken, so nothing is used up), "note" only reports it,
+// none skips the check (an approved kitchen request, which was checked when it was sent for approval)
+export async function createCashVoucher(dbx: Db, input: CvInput, opts: { user: string; boughtBy: string; duplicate?: "refuse" | "note" }): Promise<{ billId: number; voucherNo: string; sellerName: string; duplicateOf: string | null }> {
   return dbx.transaction(async (tx: Db) => {
+    let duplicateOf: string | null = null;
+    if (opts.duplicate) {
+      // one at a time per person, so two requests sent together see each other
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${"cash_voucher:" + opts.user}))`);
+      const recent = await tx.select({ id: purchaseBillsTable.id, no: purchaseBillsTable.pjNumber, supplierId: purchaseBillsTable.supplierId, cvFrom: purchaseBillsTable.cvFrom, supplierName: purchaseBillsTable.supplierName })
+        .from(purchaseBillsTable).where(and(eq(purchaseBillsTable.kind, "cash_voucher"), eq(purchaseBillsTable.status, "active"), eq(purchaseBillsTable.createdBy, opts.user),
+          eq(purchaseBillsTable.total, String(input.total)), sql`${purchaseBillsTable.createdAt} > now() - make_interval(mins => ${DUPLICATE_MINUTES})`)).orderBy(desc(purchaseBillsTable.id));
+      const key = sellerKey({ supplierId: input.supplierId, from: input.from }), want = linesSig(input.lines);
+      for (const r of recent) {
+        if (keyOfBill(r) !== key) continue;
+        const ls = await tx.select({ inventoryItemId: purchaseBillItemsTable.inventoryItemId, quantity: purchaseBillItemsTable.quantity, amount: purchaseBillItemsTable.amount })
+          .from(purchaseBillItemsTable).where(eq(purchaseBillItemsTable.billId, r.id));
+        if (linesSig(ls) === want) { duplicateOf = r.no; break; }
+      }
+      if (duplicateOf && opts.duplicate === "refuse") throw new DuplicateVoucher(duplicateOf);
+    }
     let seller: { id: number | null; name: string } = { id: null, name: input.from ?? "" };
     if (input.supplierId != null) {
       const [s] = await tx.select().from(suppliersTable).where(eq(suppliersTable.id, input.supplierId));
@@ -105,6 +149,6 @@ export async function createCashVoucher(dbx: Db, input: CvInput, opts: { user: s
     }).returning();
     await addBillLines(tx, { billId: bill.id, pjNumber: voucherNo, billNumber: voucherNo, billDate: input.billDate, costMethod: "average", lines: input.lines, claimed: false,
       seller, terms: "cash", paidVia: "drawer", paidFromAccount: null, paymentReference: null, cashVoucher: true }, opts.user);
-    return { billId: bill.id, voucherNo, sellerName: seller.name };
+    return { billId: bill.id, voucherNo, sellerName: seller.name, duplicateOf };
   });
 }

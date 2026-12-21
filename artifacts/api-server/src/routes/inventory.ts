@@ -104,6 +104,10 @@ router.patch("/inventory/:id", authenticate, async (req: AuthRequest, res: Respo
   if (costPerUnit !== undefined && mayReq(req, `ingredients_${deptOf(existing.department)}`, "cost_set")) updateData.costPerUnit = costPerUnit === null || costPerUnit === "" ? null : String(costPerUnit);
   if (minStockLevel !== undefined) updateData.minStockLevel = minStockLevel != null ? String(minStockLevel) : null;
   if (caloriesPerUnit !== undefined) updateData.caloriesPerUnit = caloriesPerUnit != null ? String(caloriesPerUnit) : null;
+  if (Object.keys(updateData).length === 0) { // Build 13b H6a: was a 500 (an update with nothing to set)
+    res.status(400).json({ error: costPerUnit !== undefined ? "You cannot change that field: the cost per unit is set by a role with \"Set the cost per unit\"." : "There is nothing to change." });
+    return;
+  }
   const [item] = await db.update(inventoryItemsTable).set(updateData).where(eq(inventoryItemsTable.id, id)).returning();
   if (updateData.currentStock !== undefined) {
     const before = parseFloat(String(existing.currentStock));

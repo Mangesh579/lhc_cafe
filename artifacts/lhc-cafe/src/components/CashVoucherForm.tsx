@@ -48,11 +48,13 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
   const where = from.trim() || supplier?.name || "";
   const ready = !!where && lines.some(l => l.inventoryItemId && parseFloat(l.quantity) > 0 && parseFloat(l.amount) > 0) && (reason !== "other" || reasonNote.trim()) && (!overWarn || bigReason.trim());
 
-  const save = async () => {
-    const body = { kind: "cash_voucher", billDate, boughtBy, supplierId: supplierId ? Number(supplierId) : null, from: from.trim() || null, reason, reasonNote, bigReason: overWarn ? bigReason : undefined,
+  // Build 13b H3: the server says a voucher like this was saved a moment ago; "Save anyway" sends it again with confirmDuplicate
+  const [dup, setDup] = useState<string | null>(null);
+  const save = async (confirmDuplicate = false) => {
+    const body = { ...(confirmDuplicate ? { confirmDuplicate: true } : {}), kind: "cash_voucher", billDate, boughtBy, supplierId: supplierId ? Number(supplierId) : null, from: from.trim() || null, reason, reasonNote, bigReason: overWarn ? bigReason : undefined,
       lines: lines.filter(l => l.inventoryItemId).map(l => ({ inventoryItemId: Number(l.inventoryItemId), quantity: parseFloat(l.quantity), amount: parseFloat(l.amount) })) };
-    if (!confirm(`${requestMode ? "Send for approval" : "Save"}: ${rs(total)} paid from petty cash to ${where}, no bill?\n\nThis is the café's own cash voucher, not a tax invoice: no PAN, no VAT.${requestMode ? "\nNothing changes until it is approved." : "\nStock is added now; a mistake is corrected by voiding it."}`)) return;
-    setSaving(true);
+    if (!confirmDuplicate && !confirm(`${requestMode ? "Send for approval" : "Save"}: ${rs(total)} paid from petty cash to ${where}, no bill?\n\nThis is the café's own cash voucher, not a tax invoice: no PAN, no VAT.${requestMode ? "\nNothing changes until it is approved." : "\nStock is added now; a mistake is corrected by voiding it."}`)) return;
+    setSaving(true); setDup(null);
     try {
       if (requestMode) {
         await apiJson("/purchase-bills/requests", "POST", body);
@@ -64,7 +66,10 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
           items: body.lines.map(l => ({ name: itemById.get(String(l.inventoryItemId))?.name ?? "", quantity: l.quantity, unit: itemById.get(String(l.inventoryItemId))?.unit ?? "", amount: l.amount })), amount: r.total });
       }
       setLines([emptyLine()]); setFrom(""); setSupplierId(""); setReasonNote(""); setBigReason(""); onSent?.();
-    } catch (e: any) { toast({ title: "Not saved", description: e?.error, variant: "destructive" }); }
+    } catch (e: any) {
+      if (e?.duplicate) setDup(e.message);
+      else toast({ title: "Not saved", description: e?.error, variant: "destructive" });
+    }
     finally { setSaving(false); }
   };
 
@@ -104,7 +109,12 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
           <div className="space-y-1"><Label htmlFor="cv-big">Why so much in cash without a bill? *</Label><Input id="cv-big" value={bigReason} onChange={e => setBigReason(e.target.value)} /></div>
         </div>}
       </CardContent></Card>
-      <div className="flex justify-end"><Button disabled={!ready || saving} onClick={save}>{requestMode ? "Send for approval" : "Save cash voucher"}</Button></div>
+      {dup && <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 flex flex-wrap items-center gap-2">
+        <span className="flex-1 min-w-[12rem]">{dup}</span>
+        <Button size="sm" variant="outline" onClick={() => setDup(null)}>Cancel</Button>
+        <Button size="sm" disabled={saving} onClick={() => save(true)}>Save anyway</Button>
+      </div>}
+      <div className="flex justify-end"><Button disabled={!ready || saving} onClick={() => save()}>{requestMode ? "Send for approval" : "Save cash voucher"}</Button></div>
     </div>
   );
 }
