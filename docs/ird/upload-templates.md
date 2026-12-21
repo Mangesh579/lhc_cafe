@@ -21,6 +21,8 @@ The two files have the same layout:
 
 A press report says IRD's model has 14 columns, so this copy may be a different version.
 
+The repository is public, so the files' creator and last-modified-by fields (Excel's document properties) were cleared on 2026-12-21; nothing else in the files was changed, and irdUpload.test.ts checks that both fields stay empty. Clear them again in any newer copy before committing it.
+
 ## Sales upload file (built, DRAFT)
 
 The file is downloaded from Hotel > Accounts > Paper invoices, one BS month per file. It has one sheet, "Nepali SB", and copies the template's rows 1, 2, 5 and 6 cell for cell, with the same merged cells and General format. The data starts on row 7.

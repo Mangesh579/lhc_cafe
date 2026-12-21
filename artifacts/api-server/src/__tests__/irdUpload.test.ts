@@ -17,6 +17,7 @@ describe("IRD's upload templates (docs/ird/source)", () => {
   ])("%s holds the book its name says (sheet, title, rule, column count, party heading)", async (file, sheet, title, clause, cols, party) => {
     const wb = await open(file);
     expect(wb.worksheets.map(w => w.name)).toEqual([sheet]);
+    expect([wb.creator ?? "", wb.lastModifiedBy ?? ""]).toEqual(["", ""]); // the repository is public: no person's name in the file
     const ws = wb.worksheets[0];
     expect(ws.getCell("A1").value).toBe(title);
     expect(String(ws.getCell("A2").value)).toContain(`खण्ड  ${clause}`);

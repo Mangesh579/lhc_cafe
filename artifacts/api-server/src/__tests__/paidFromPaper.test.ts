@@ -258,18 +258,20 @@ describe("the sales book upload file (IRD's Nepali SB layout, DRAFT until the ow
     expect((await api("staff", "GET", "/hotel/books/ird-upload/sales?year=2083&month=8")).status).toBe(403);
     expect((await api("acct", "GET", "/hotel/books/ird-upload/sales?year=2083&month=13")).status).toBe(400);
   });
-  it("app invoices count from the go-live date: one item gives its name and quantity, more than one item \"विविध सामान\"", async () => {
+  it("app invoices count from the go-live date: one item gives its name, quantity and unit (night or nos), more than one item \"विविध सामान\"", async () => {
     const inv = (no: string, day: string, lines: [string, number, number][]) => `
       WITH i AS (INSERT INTO hotel_invoices (invoice_no, kind, invoice_date, buyer_name, buyer_pan, seller_name, seller_address, seller_pan, net, vat, total, created_by)
         VALUES ('${no}', 'tax_invoice', '${day}', 'Guest ${no}', NULL, 'Sulimha Durbar', 'Patan', '108826304', 10000, 1300, 11300, 'admin') RETURNING id)
       INSERT INTO hotel_invoice_lines (invoice_id, kind, description, quantity, includes_vat, amount, net, vat)
-        SELECT i.id, v.k, v.d, v.q, true, v.a, v.a, 0 FROM i, (VALUES ${lines.map(([d, q, a]) => `('${a < 0 ? "discount" : "night"}', '${d}', ${q}::numeric, ${a}::numeric)`).join(", ")}) AS v(k, d, q, a);`;
+        SELECT i.id, v.k, v.d, v.q, true, v.a, v.a, 0 FROM i, (VALUES ${lines.map(([d, q, a]) => `('${a < 0 ? "discount" : d.startsWith("Room") ? "night" : "charge"}', '${d}', ${q}::numeric, ${a}::numeric)`).join(", ")}) AS v(k, d, q, a);`;
     await ctx.client.exec(inv("SD-TI-T1", "2026-12-10", [["Room 103", 1, 11300]])); // before the go-live date: a test, left out
     await ctx.client.exec(inv("SD-TI-A1", "2027-01-20", [["Room 104", 2, 11300]]));
     await ctx.client.exec(inv("SD-TI-A2", "2027-01-21", [["Room 201", 1, 8000], ["Laundry", 3, 3800], ["Discount", 1, -500]])); // the discount is not an item
+    await ctx.client.exec(inv("SD-TI-A3", "2027-01-22", [["Laundry", 3, 11300]]));
     expect((await sheet(2083, 8)).data.map(r => r[1])).toEqual(["101", "102"]);
-    expect((await sheet(2083, 10)).data.map(r => [r[0], r[1], r[4], r[5], r[7], r[9], r[10]])).toEqual([
-      ["2083.10.06", "SD-TI-A1", "Room 104", 2, 11300, 10000, 1300],
-      ["2083.10.07", "SD-TI-A2", "विविध सामान", null, 11300, 10000, 1300]]);
+    expect((await sheet(2083, 10)).data.map(r => [r[0], r[1], r[4], r[5], r[6], r[7], r[9], r[10]])).toEqual([
+      ["2083.10.06", "SD-TI-A1", "Room 104", 2, "night", 11300, 10000, 1300],
+      ["2083.10.07", "SD-TI-A2", "विविध सामान", null, null, 11300, 10000, 1300],
+      ["2083.10.08", "SD-TI-A3", "Laundry", 3, "nos", 11300, 10000, 1300]]);
   });
 });

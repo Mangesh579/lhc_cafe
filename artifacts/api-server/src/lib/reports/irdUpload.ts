@@ -24,15 +24,15 @@ export async function salesUploadLines(year: number, month: number) {
   const goLive = await goLiveDate(db);
   const reg = await hotelSalesRegister(m.fromDay, m.toDay);
   const lines = reg.lines.filter((l: any) => !/void/.test(l.status) && (l.source === "paper" || (!!goLive && l.day >= goLive)));
-  // an app invoice's items: one item gives its name and quantity, more than one "विविध सामान"; credit notes and paper lines
+  // an app invoice's items: one item gives its name, quantity and unit ("night" for room nights, "nos" otherwise), more than one "विविध सामान"; credit notes and paper lines
   // carry no items here (description and quantity are optional for e-invoice taxpayers)
   const nos = lines.filter((l: any) => l.source !== "paper" && !l.against).map((l: any) => l.billNo);
-  const items = new Map<string, { n: number; name: string; qty: number }>();
+  const items = new Map<string, { n: number; name: string; qty: number; kind: string }>();
   if (nos.length) {
-    const r: any = await db.execute(sql`SELECT i.invoice_no, COUNT(*)::int AS n, MIN(l.description) AS name, SUM(l.quantity)::float AS qty
+    const r: any = await db.execute(sql`SELECT i.invoice_no, COUNT(*)::int AS n, MIN(l.description) AS name, SUM(l.quantity)::float AS qty, MIN(l.kind) AS kind
       FROM hotel_invoices i JOIN hotel_invoice_lines l ON l.invoice_id = i.id
       WHERE l.amount >= 0 AND i.invoice_no IN (${sql.join(nos.map((n: string) => sql`${n}`), sql`, `)}) GROUP BY i.invoice_no`);
-    for (const x of (r.rows ?? r)) items.set(x.invoice_no, { n: x.n, name: x.name, qty: x.qty });
+    for (const x of (r.rows ?? r)) items.set(x.invoice_no, { n: x.n, name: x.name, qty: x.qty, kind: x.kind });
   }
   return { month: m, goLive, lines, items };
 }
@@ -52,7 +52,7 @@ export async function salesUploadWorkbook(year: number, month: number): Promise<
   for (const l of d.lines as any[]) {
     const it = l.source !== "paper" && !l.against ? d.items.get(l.billNo) : undefined;
     // General format as in the template: the BS date and the PAN are text, amounts numbers
-    ws.addRow([bsDotted(l.day), l.billNo, l.party || null, l.pan || null, it ? (it.n > 1 ? MIXED_ITEMS : it.name) : null, it && it.n === 1 ? it.qty : null, null,
+    ws.addRow([bsDotted(l.day), l.billNo, l.party || null, l.pan || null, it ? (it.n > 1 ? MIXED_ITEMS : it.name) : null, it && it.n === 1 ? it.qty : null, it && it.n === 1 ? (it.kind === "night" ? "night" : "nos") : null, // owner: the unit wherever a quantity is filled
       r2(l.total), r2(l.nonTaxable), r2(l.taxable), r2(l.vat), r2(l.exports ?? 0), null, null, null]); // empty cells stay empty
   }
   return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), fileName: `Sulimha_SalesBook_${year}.${mm}${UPLOAD_DRAFT ? "_DRAFT" : ""}.xlsx`, rows: d.lines.length, nil: d.lines.length === 0, label: d.month.label };
