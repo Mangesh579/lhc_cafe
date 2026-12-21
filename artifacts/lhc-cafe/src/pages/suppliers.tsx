@@ -370,7 +370,7 @@ export default function Suppliers() {
                   <tbody className="divide-y">
                     {history.length === 0 && <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">No purchase bills for this ingredient yet.</td></tr>}
                     {history.map(h => (
-                      <tr key={h.id}><td className="px-3 py-2">{h.billDate}</td><td className="px-3 py-2">{h.supplierName}</td><td className="px-3 py-2 text-right">{h.quantity} {h.unit}{h.returnedQuantity > 0 && <span className="block text-xs text-amber-700">bought {h.boughtQuantity}, returned {h.returnedQuantity}</span>}</td>
+                      <tr key={h.id}><td className="px-3 py-2">{h.billDate}</td><td className="px-3 py-2">{h.supplierName}</td><td className="px-3 py-2 text-right">{h.quantity} {h.unit}{h.pack && <span className="block text-xs text-muted-foreground">{h.pack}</span>}{h.returnedQuantity > 0 && <span className="block text-xs text-amber-700">bought {h.boughtQuantity}, returned {h.returnedQuantity}</span>}</td>
                         <td className="px-3 py-2 text-right">Rs. {h.rate.toFixed(2)}</td><td className="px-3 py-2 text-right">Rs. {h.landedUnitCost.toFixed(2)}</td>
                         <td className="px-3 py-2"><button className="underline text-xs" onClick={() => openBill(h.billId)}>{h.pjNumber}</button></td></tr>
                     ))}
@@ -426,7 +426,7 @@ export default function Suppliers() {
               {billDetail.status === "void" && <p className="text-red-700">VOID: {billDetail.voidReason} ({billDetail.voidedBy})</p>}
               <table className="w-full text-xs border rounded"><tbody className="divide-y">
                 {billDetail.items.map((i: any) => (
-                  <tr key={i.id}><td className="px-2 py-1">{i.itemName}</td><td className="px-2 py-1 text-right">{i.quantity} {i.unit}</td><td className="px-2 py-1 text-right">@ {i.rate.toFixed(2)}</td>
+                  <tr key={i.id}><td className="px-2 py-1">{i.itemName}</td><td className="px-2 py-1 text-right">{i.quantity} {i.unit}{i.pack && <span className="block text-muted-foreground">{i.pack}</span>}</td><td className="px-2 py-1 text-right">@ {i.rate.toFixed(2)}</td>
                     <td className="px-2 py-1 text-right">{i.vatAmount > 0 ? `VAT ${rs(i.vatAmount)}` : ""}</td><td className="px-2 py-1 text-right font-medium">{rs(i.lineTotal)}</td></tr>
                 ))}
               </tbody></table>

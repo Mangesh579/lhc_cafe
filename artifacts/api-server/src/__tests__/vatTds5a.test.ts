@@ -121,13 +121,13 @@ describe("the new fields on documents", () => {
   });
   it("purchase bills keep their type: a bill with VAT is a VAT bill; contradictions are refused", async () => {
     const [sup] = await ctx.db.insert(suppliersTable).values({ name: "Valley Traders", pan: "600000001", createdBy: "x" }).returning();
-    const bill = (o: Record<string, unknown>) => api("acct", "POST", "/purchase-bills", { supplierId: sup.id, pan: "600000001", billNumber: `B-${Math.random()}`, billDate: "2026-12-20", terms: "cash", paidVia: "cheque", paymentReference: "CHQ-1", paidFromAccount: "nabil", lines: [{ inventoryItemId: rice, quantity: 1, amount: 100, vatAmount: 13 }], ...o });
+    const bill = (o: Record<string, unknown>) => api("acct", "POST", "/purchase-bills", { supplierId: sup.id, pan: "600000001", billNumber: `B-${Math.random()}`, billDate: "2026-12-20", terms: "cash", paidVia: "cheque", paymentReference: "CHQ-1", paidFromAccount: "nabil", lines: [{ inventoryItemId: rice, quantity: 1, amount: 100, vatAmount: 13, priceConfirmed: true }], ...o });
     const v = await bill({});
     expect(v.status, JSON.stringify(v.body)).toBe(201);
     expect((await ctx.db.select().from(purchaseBillsTable).where(eq(purchaseBillsTable.id, v.body.id)))[0].billType).toBe("vat");
     expect((await bill({ billType: "pan" })).body.error).toMatch(/A PAN bill has no VAT/);
     expect((await bill({ billType: "vat", lines: [{ inventoryItemId: rice, quantity: 1, amount: 100 }] })).body.error).toMatch(/A VAT bill shows its VAT/);
-    const p = await bill({ lines: [{ inventoryItemId: rice, quantity: 1, amount: 100 }] });
+    const p = await bill({ lines: [{ inventoryItemId: rice, quantity: 1, amount: 100, priceConfirmed: true }] });
     expect((await ctx.db.select().from(purchaseBillsTable).where(eq(purchaseBillsTable.id, p.body.id)))[0].billType).toBe("pan");
   });
   it("expenses: bill type, the VAT inside the amount and the supplier's PAN; edits are logged", async () => {

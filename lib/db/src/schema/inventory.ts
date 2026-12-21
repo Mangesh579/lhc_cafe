@@ -24,6 +24,9 @@ export const inventoryItemsTable = pgTable("inventory_items", {
   countWeekly: boolean("count_weekly").notNull().default(false),
   // migration 068: made from other ingredients here, so it needs no supplier (set by saving a recipe or by hand)
   madeInHouse: boolean("made_in_house").notNull().default(false),
+  // migration 071: the pack it is usually bought in ("packet" of 4 pcs); both set or both empty. Stock stays in unit.
+  packName: text("pack_name"),
+  packSize: numeric("pack_size", { precision: 12, scale: 4 }),
 });
 
 // Build 13 (migration 064): the count cycle per department ("kitchen" | "drink"): everything is counted every cycle_days, and a

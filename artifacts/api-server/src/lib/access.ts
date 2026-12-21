@@ -264,7 +264,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "POST /menu-items": a("menu"), "DELETE /menu-items/:id": d("menu"), "POST /menu-items/:id/recipes": a("menu"), "PATCH /menu-items/:id/recipes/:ingredientId": c("menu"), "DELETE /menu-items/:id/recipes/:ingredientId": d("menu"),
   "POST /menu-categories": a("menu"), "PATCH /menu-categories/:id": c("menu"), "DELETE /menu-categories/:id": d("menu"),
   "GET /menu-items/:id/costing": act("see_costs")("menu"), "POST /menu-items/:id/retire": act("menu_retire")("menu"), "POST /menu-items/:id/restore": act("menu_retire")("menu"),
-  "GET /inventory": v(...STOCK_VIEW, "owner", "suppliers", "purchases"), "GET /inventory/components": v(...STOCK_VIEW), "GET /inventory/export-data": v(...STOCK_VIEW), "GET /inventory/logs": v(...STOCK_VIEW), "GET /inventory/requests": v(...STOCK_VIEW, "dashboard"),
+  "GET /inventory": v(...STOCK_VIEW, "owner", "suppliers", "purchases"), "GET /inventory/components": v(...STOCK_VIEW), "GET /inventory/pack-suggestions": v(...STOCK_VIEW), "GET /inventory/export-data": v(...STOCK_VIEW), "GET /inventory/logs": v(...STOCK_VIEW), "GET /inventory/requests": v(...STOCK_VIEW, "dashboard"),
   // migration 042: the Stock Log by date, the summary, counts (anyone with Inventory edit counts; the admin decides and sets tolerances)
   "GET /inventory/stock-log": v(...STOCK_VIEW), "GET /inventory/stock-log/export": v(...STOCK_VIEW), "GET /inventory/summary": v(...STOCK_VIEW), "GET /inventory/counts": v(...STOCK_VIEW, "dashboard"),
   "GET /inventory/count-status": v(...STOCK_VIEW, "dashboard"), "POST /inventory/:id/count": a(...STOCK_VIEW),

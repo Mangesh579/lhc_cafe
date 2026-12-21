@@ -6,7 +6,7 @@ import { allocateDiscount } from "./accountConversion";
 export const PAID_VIA = ["drawer", "cheque", "online"] as const;
 export const BANK_ACCOUNTS = ["nabil", "hbl"] as const;
 export const SUPPLIER_TYPES = ["goods", "service"] as const;
-const round4 = (n: number) => Math.round(n * 10000) / 10000;
+export const round4 = (n: number) => Math.round(n * 10000) / 10000;
 const clean = (v: unknown, max: number): string | null => { const s = String(v ?? "").trim().replace(/\s+/g, " ").slice(0, max); return s || null; };
 const isDay = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
 
@@ -45,7 +45,16 @@ export function overdueDays(dueDate: string, today: string, balance: number): nu
   return balance > 0.004 ? Math.max(0, daysBetween(dueDate, today)) : 0;
 }
 
-export type BillLine = { inventoryItemId: number; quantity: number; rate: number; amount: number; vatAmount: number; lineTotal: number };
+// Build 18: packQty = what was typed in packs (quantity is already packs x pack size); priceConfirmed = "Yes, this price is correct"
+export type BillLine = { inventoryItemId: number; quantity: number; rate: number; amount: number; vatAmount: number; lineTotal: number; packQty?: number | null; priceConfirmed?: boolean };
+// Build 18: the pack quantity and the price confirmation of a typed line (shared with the cash voucher)
+export function packFields(l: any, n: number): { packQty: number | null; priceConfirmed: boolean } | { error: string } {
+  const priceConfirmed = l?.priceConfirmed === true;
+  if (l?.packQty == null || l?.packQty === "") return { packQty: null, priceConfirmed };
+  const packQty = round4(parseFloat(String(l.packQty)));
+  if (!(packQty > 0)) return { error: `Line ${n}: enter the number of packs above 0.` };
+  return { packQty, priceConfirmed };
+}
 export type BillInput = {
   supplierId: number; pan: string; billNumber: string; billNumberKey: string; billDate: string;
   terms: "cash" | "credit"; paidVia: (typeof PAID_VIA)[number] | null; paymentReference: string | null; paidFromAccount: (typeof BANK_ACCOUNTS)[number] | null;
@@ -88,7 +97,7 @@ export function validateBill(body: any, ctx: { today: string; fiscalYearOf: (day
 
   if (!Array.isArray(body?.lines) || body.lines.length === 0) return { error: "Add at least one item." };
   if (body.lines.length > 100) return { error: "Too many lines on one bill." };
-  const raw: { inventoryItemId: number; quantity: number; amount: number; vat: number | null }[] = [];
+  const raw: { inventoryItemId: number; quantity: number; amount: number; vat: number | null; packQty: number | null; priceConfirmed: boolean }[] = [];
   for (const [i, l] of (body.lines as any[]).entries()) {
     const n = i + 1;
     const inventoryItemId = Number(l?.inventoryItemId);
@@ -100,7 +109,9 @@ export function validateBill(body: any, ctx: { today: string; fiscalYearOf: (day
     if (!Number.isFinite(amount) || amount < 0) return { error: `Line ${n}: enter the rate or the amount.` };
     const vat = l?.vatAmount != null && l?.vatAmount !== "" ? round2(parseFloat(String(l.vatAmount))) : null;
     if (vat != null && (!Number.isFinite(vat) || vat < 0)) return { error: `Line ${n}: VAT cannot be negative.` };
-    raw.push({ inventoryItemId, quantity, amount, vat });
+    const pk = packFields(l, n);
+    if ("error" in pk) return pk;
+    raw.push({ inventoryItemId, quantity, amount, vat, ...pk });
   }
   // VAT may be entered per line, or once for the whole bill (shared over the lines by amount, to the paisa)
   const billVat = body?.billVat != null && body?.billVat !== "" ? round2(parseFloat(String(body.billVat))) : null;
@@ -109,7 +120,7 @@ export function validateBill(body: any, ctx: { today: string; fiscalYearOf: (day
   const shares = billVat != null ? allocateDiscount(raw.map(r => r.amount), billVat) : raw.map(r => r.vat ?? 0);
   const lines: BillLine[] = raw.map((r, i) => {
     const vatAmount = round2(shares[i]);
-    return { inventoryItemId: r.inventoryItemId, quantity: r.quantity, amount: r.amount, rate: round4(r.amount / r.quantity), vatAmount, lineTotal: round2(r.amount + vatAmount) };
+    return { inventoryItemId: r.inventoryItemId, quantity: r.quantity, amount: r.amount, rate: round4(r.amount / r.quantity), vatAmount, lineTotal: round2(r.amount + vatAmount), packQty: r.packQty, priceConfirmed: r.priceConfirmed };
   });
   const zero = lines.findIndex(l => !(l.lineTotal > 0));
   if (zero >= 0) return { error: `Line ${zero + 1}: the amount must be above 0.` };

@@ -18,6 +18,9 @@ export default function PurchaseRequestsCard() {
   const [rows, setRows] = useState<any[]>([]);
   const [open, setOpen] = useState<any>(null);
   const [busy, setBusy] = useState(false);
+  // Build 18: the price check at approval (costs may have moved since it was sent): the lines it stopped, and the approver's tick
+  const [stop, setStop] = useState<string[] | null>(null);
+  const [priceOk, setPriceOk] = useState(false);
   // Build 11: "Approve purchase-bill requests" on either stock page (the API lists only the departments the role approves)
   const acc = useAccess();
   const isApprover = acc.can("stock_kitchen", "purchase_approve") || acc.can("stock_drinks", "purchase_approve");
@@ -26,16 +29,20 @@ export default function PurchaseRequestsCard() {
   if (!isApprover || !rows.length) return null;
   const approve = async (r: any) => {
     setBusy(true);
-    try { const a = await apiJson(`/purchase-bills/requests/${r.id}/approve`, "POST", {}); toast({ title: `Approved: ${a.bill.pjNumber}`, description: "Stock, supplier and costs are updated." }); setOpen(null); load(); }
-    catch (e: any) { toast({ title: "Not approved", description: e?.error, variant: "destructive" }); }
+    try { const a = await apiJson(`/purchase-bills/requests/${r.id}/approve`, "POST", stop && priceOk ? { confirmPrices: true } : {}); toast({ title: `Approved: ${a.bill.pjNumber}`, description: "Stock, supplier and costs are updated." }); close(); load(); }
+    catch (e: any) {
+      if (Array.isArray(e?.priceCheck)) { setStop(e.priceCheck.map((f: any) => f.message)); setPriceOk(false); }
+      else toast({ title: "Not approved", description: e?.error, variant: "destructive" });
+    }
     finally { setBusy(false); }
   };
   const reject = async (r: any) => {
     const reason = window.prompt(`Reject bill ${r.billNumber} from ${r.supplierName}? Reason (the person who entered it sees it):`);
     if (!reason?.trim()) return;
-    try { await apiJson(`/purchase-bills/requests/${r.id}/reject`, "POST", { reason }); toast({ title: "Rejected" }); setOpen(null); load(); }
+    try { await apiJson(`/purchase-bills/requests/${r.id}/reject`, "POST", { reason }); toast({ title: "Rejected" }); close(); load(); }
     catch (e: any) { toast({ title: "Not rejected", description: e?.error, variant: "destructive" }); }
   };
+  const close = () => { setOpen(null); setStop(null); setPriceOk(false); };
   const b = open?.body ?? {};
   return (
     <Card className="border-amber-300"><CardContent className="p-4 text-sm space-y-2">
@@ -44,19 +51,24 @@ export default function PurchaseRequestsCard() {
         <span><strong>{r.supplierName}</strong> · bill {r.billNumber} · {r.billDate} · {rs(r.total)} <span className="text-muted-foreground">· entered by {r.submittedBy} ({r.department === "kitchen" ? "kitchen" : "drinks"})</span></span>
         <Button size="sm" onClick={() => setOpen(r)}>Review</Button>
       </li>)}</ul>
-      <Dialog open={!!open} onOpenChange={o => !o && setOpen(null)}>
+      <Dialog open={!!open} onOpenChange={o => !o && close()}>
         <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>{open?.supplierName}: bill {open?.billNumber}</DialogTitle></DialogHeader>
           {open && <div className="space-y-2 text-sm">
             <p>PAN {open.pan} · dated {open.billDate} · {b.terms === "cash" ? `paid ${PAID[b.paidVia] ?? b.paidVia}${b.paymentReference ? ` (${b.paymentReference})` : ""}` : `on credit, ${dayCount(b.creditDays)}`} · {b.billType === "vat" ? "VAT bill" : "PAN bill"}</p>
             <table className="w-full text-sm"><thead className="text-xs text-muted-foreground text-left"><tr><th className="py-1">Ingredient</th><th className="py-1 text-right">Quantity</th><th className="py-1 text-right">Amount</th></tr></thead>
-              <tbody className="divide-y">{open.lines.map((l: any, i: number) => <tr key={i}><td className="py-1">{l.name}</td><td className="py-1 text-right">{l.quantity} {l.unit}</td><td className="py-1 text-right">{rs(l.amount)}{l.vatAmount ? ` + VAT ${rs(l.vatAmount)}` : ""}</td></tr>)}</tbody></table>
+              <tbody className="divide-y">{open.lines.map((l: any, i: number) => <tr key={i}><td className="py-1">{l.name}</td><td className="py-1 text-right">{l.quantity} {l.unit}{l.packWords ? <div className="text-xs text-muted-foreground">{l.packWords}</div> : null}</td><td className="py-1 text-right">{rs(l.amount)}{l.vatAmount ? ` + VAT ${rs(l.vatAmount)}` : ""}</td></tr>)}</tbody></table>
             {b.billVat ? <p>VAT on the bill: {rs(b.billVat)}</p> : null}
             <p className="font-semibold">Total {rs(open.total)}</p>
             {b.notes && <p className="text-muted-foreground">Note: {b.notes}</p>}
+            {(open.lines ?? []).some((l: any) => l.priceConfirmed) && <p className="text-xs">The sender ticked "Yes, this price is correct" on {open.lines.filter((l: any) => l.priceConfirmed).map((l: any) => l.name).join(", ")}.</p>}
+            {stop && <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200 px-3 py-2 space-y-1">
+              {stop.map((m, i) => <p key={i}>{m}</p>)}
+              <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={priceOk} onChange={e => setPriceOk(e.target.checked)} />Yes, this price is correct</label>
+            </div>}
             <p className="text-xs text-muted-foreground">Entered by {open.submittedBy} on {new Date(open.submittedAt).toLocaleString("en-GB", { timeZone: "Asia/Kathmandu", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}. Check it against the paper bill. Approving posts it now: stock, the supplier's balance and costs change.</p>
           </div>}
-          <DialogFooter><Button variant="outline" onClick={() => reject(open)}>Reject</Button><Button disabled={busy} onClick={() => approve(open)}>{busy ? "Approving…" : "Approve"}</Button></DialogFooter>
+          <DialogFooter><Button variant="outline" onClick={() => reject(open)}>Reject</Button><Button disabled={busy || (!!stop && !priceOk)} onClick={() => approve(open)}>{busy ? "Approving…" : "Approve"}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </CardContent></Card>

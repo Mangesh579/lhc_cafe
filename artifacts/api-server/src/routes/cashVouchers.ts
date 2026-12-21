@@ -10,6 +10,7 @@ import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { lockGuard } from "../lib/periodLock";
 import { mayReq } from "../lib/access";
+import { purchaseErrorJson, confirmedWords, packWords } from "../lib/purchasePacks";
 import { audit } from "../lib/audit";
 import { logActivity, rs, bsDay, plain, changes } from "../lib/activity";
 import { nepalDay } from "../lib/ledgerData";
@@ -43,7 +44,7 @@ router.post("/cash-vouchers", authenticate, async (req: AuthRequest, res: Respon
     // Build 13b H3: a voucher like one this person saved a moment ago is refused once; "Save anyway" sends confirmDuplicate
     const r = await createCashVoucher(db, v, { user: userOf(req), boughtBy, duplicate: req.body?.confirmDuplicate === true ? "note" : "refuse" });
     const items = await db.select({ name: purchaseBillItemsTable.itemName }).from(purchaseBillItemsTable).where(eq(purchaseBillItemsTable.billId, r.billId));
-    logActivity(req, { what: cvSentence(r.voucherNo, items.map(i => i.name), v.total, r.sellerName, cvReasonText({ cvReason: v.reason, cvReasonNote: v.reasonNote }), cvPaidWords(v.paidFrom, v.bankAccount)) + (boughtBy !== userOf(req) ? `; bought by ${boughtBy}` : "")
+    logActivity(req, { what: cvSentence(r.voucherNo, items.map(i => i.name), v.total, r.sellerName, cvReasonText({ cvReason: v.reason, cvReasonNote: v.reasonNote }), cvPaidWords(v.paidFrom, v.bankAccount)) + (boughtBy !== userOf(req) ? `; bought by ${boughtBy}` : "") + confirmedWords(r.priceConfirmed)
       + (r.duplicateOf ? `; saved after the warning that ${r.duplicateOf} is like it` : ""), refType: "purchase_bill", refId: r.billId });
     // Build 13b H2: the same seller's vouchers of that day, added up
     const day = await sameSellerDay(db, v.billDate, sellerKey({ supplierId: v.supplierId, from: v.from }));
@@ -51,7 +52,7 @@ router.post("/cash-vouchers", authenticate, async (req: AuthRequest, res: Respon
     res.status(201).json({ id: r.billId, voucherNo: r.voucherNo, total: v.total, warnings: cvWarnings(v.total, s, await vatActiveOn(v.billDate), { ...day, words }) });
   } catch (e: any) {
     if (e instanceof DuplicateVoucher) { res.status(409).json({ duplicate: true, voucherNo: e.voucherNo, message: e.message, error: e.message }); return; }
-    if (e instanceof PurchaseError) { res.status(e.status).json({ error: e.message }); return; }
+    if (e instanceof PurchaseError) { res.status(e.status).json(purchaseErrorJson(e, req)); return; }
     throw e;
   }
 });
@@ -72,7 +73,8 @@ async function load(fromDay: string, toDay: string, costLimit: number) {
     supplierId: b.supplierId, reason: b.cvReason, reasonLabel: CV_REASONS[b.cvReason ?? ""] ?? "", reasonNote: b.cvReasonNote, bigReason: b.cvBigReason, amount: round2(num(b.total)),
     status: b.status, voidReason: b.voidReason, reviewedBy: b.cvReviewedBy, reviewedAt: b.cvReviewedAt,
     paidFrom: cvPaidFromOf(b.paidVia), paidFromLabel: CV_PAID_FROM[cvPaidFromOf(b.paidVia)], paidWords: cvPaidWords(cvPaidFromOf(b.paidVia), b.paidFromAccount), bankAccount: b.paidFromAccount,
-    items: items.filter(i => i.billId === b.id).map(i => ({ name: i.itemName, quantity: num(i.quantity), unit: i.unit, amount: num(i.amount) })),
+    items: items.filter(i => i.billId === b.id).map(i => ({ name: i.itemName, quantity: num(i.quantity), unit: i.unit, amount: num(i.amount),
+      pack: i.packQty != null && i.packName ? packWords(num(i.packQty), num(i.packSize), i.packName, i.unit) : null })),
   }));
   const active = vouchers.filter(v => v.status === "active");
   // Build 13b H2: a day on which one seller's vouchers add up above the cash payment limit ("Same seller, same day: Rs X")

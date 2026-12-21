@@ -10,13 +10,15 @@ import { costAfterPurchase, isLatestPurchase, type BillInput } from "./purchaseR
 import { nextVoucherNumber } from "./fiscal";
 import { claimsInputVat } from "./taxes";
 import { round2 } from "./payments";
+import { packError, priceFlag, priceRefusal, packWords, type PriceFlag } from "./purchasePacks";
 
 type Db = any;
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
 const n4 = (v: number) => String(Math.round(v * 10000) / 10000);
 
 export class PurchaseError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  // extra: more for the 400 body (Build 18: priceCheck, the lines the unit-mismatch check stopped)
+  constructor(public status: number, message: string, public extra?: Record<string, unknown>) { super(message); }
 }
 
 // Same expense categories Record purchase used, by the ingredient's inventory
@@ -39,7 +41,7 @@ export async function findDuplicate(ex: Db, pan: string, key: string) {
   return d ?? null;
 }
 
-export async function createPurchaseBill(dbx: Db, input: BillInput, opts: { user: string }): Promise<{ billId: number; pjNumber: string }> {
+export async function createPurchaseBill(dbx: Db, input: BillInput, opts: { user: string }): Promise<{ billId: number; pjNumber: string; priceConfirmed: PriceFlag[] }> {
   return dbx.transaction(async (tx: Db) => {
     const [supplier] = await tx.select().from(suppliersTable).where(eq(suppliersTable.id, input.supplierId));
     if (!supplier) throw new PurchaseError(400, "Supplier not found.");
@@ -71,9 +73,9 @@ export async function createPurchaseBill(dbx: Db, input: BillInput, opts: { user
       inputVatClaimed: claimed, notes: input.notes, createdBy: opts.user,
     }).returning();
 
-    await addBillLines(tx, { billId: bill.id, pjNumber, billNumber: input.billNumber, billDate: input.billDate, costMethod: input.costMethod, lines: input.lines, claimed,
+    const priceConfirmed = await addBillLines(tx, { billId: bill.id, pjNumber, billNumber: input.billNumber, billDate: input.billDate, costMethod: input.costMethod, lines: input.lines, claimed,
       seller: { id: supplier.id, name: supplier.name }, terms: input.terms, paidVia: input.paidVia, paidFromAccount: input.paidFromAccount, paymentReference: input.paymentReference }, opts.user);
-    return { billId: bill.id, pjNumber };
+    return { billId: bill.id, pjNumber, priceConfirmed };
   });
 }
 
@@ -81,7 +83,24 @@ export async function createPurchaseBill(dbx: Db, input: BillInput, opts: { user
 export type LinesOf = { billId: number; pjNumber: string; billNumber: string; billDate: string; costMethod: "average" | "last"; lines: BillInput["lines"]; claimed: boolean;
   seller: { id: number | null; name: string }; terms: string; paidVia: string | null; paidFromAccount: string | null; paymentReference: string | null; cashVoucher?: boolean };
 // The stock, cost, expense and price-history rows of a bill's lines (a purchase bill, or Build 13's cash voucher), in its transaction
-export async function addBillLines(tx: Db, b: LinesOf, user: string) {
+// Build 18: the pack check and the unit-mismatch check, before anything is written. Returns the confirmed unusual prices.
+export async function checkBillLines(ex: Db, lines: BillInput["lines"], claimed: boolean, lock = false): Promise<PriceFlag[]> {
+  const stopped: PriceFlag[] = [], confirmed: PriceFlag[] = [];
+  for (const [i, line] of lines.entries()) {
+    if (lock) await ex.execute(sql`SELECT id FROM inventory_items WHERE id = ${line.inventoryItemId} FOR UPDATE`);
+    const [item] = await ex.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, line.inventoryItemId));
+    if (!item) throw new PurchaseError(400, `Ingredient #${line.inventoryItemId} not found.`);
+    const pe = packError(item, line, i + 1);
+    if (pe) throw new PurchaseError(400, pe);
+    const f = priceFlag(item, line, claimed ? line.amount : line.lineTotal, i + 1);
+    if (f) (line.priceConfirmed ? confirmed : stopped).push(f);
+  }
+  if (stopped.length) throw new PurchaseError(400, priceRefusal(stopped), { priceCheck: stopped });
+  return confirmed;
+}
+
+export async function addBillLines(tx: Db, b: LinesOf, user: string): Promise<PriceFlag[]> {
+  const priceConfirmed = await checkBillLines(tx, b.lines, b.claimed, true);
   for (const line of b.lines) {
     // Lock the ingredient so two bills for it cannot interleave their cost updates
     await tx.execute(sql`SELECT id FROM inventory_items WHERE id = ${line.inventoryItemId} FOR UPDATE`);
@@ -94,6 +113,8 @@ export async function addBillLines(tx: Db, b: LinesOf, user: string) {
     const cost = b.claimed ? line.amount : line.lineTotal;
     const stockBefore = num(item.currentStock);
     const stockAfter = stockBefore + line.quantity;
+    const pack = line.packQty != null && item.packName && item.packSize ? { packQty: n4(line.packQty), packSize: String(item.packSize), packName: item.packName } : null;
+    const packText = pack ? ` (${packWords(line.packQty!, num(item.packSize), item.packName!, item.unit)})` : "";
     const oldCost = item.costPerUnit != null ? num(item.costPerUnit) : null;
     const latest = isLatestPurchase(b.billDate, item.lastPurchaseDate);
     // An older (backdated) bill never sets the cost to its own price: it is not the latest price
@@ -105,18 +126,19 @@ export async function addBillLines(tx: Db, b: LinesOf, user: string) {
     }).where(eq(inventoryItemsTable.id, item.id));
     await tx.insert(inventoryLogsTable).values({
       inventoryItemId: item.id, changeAmount: String(line.quantity), stockBefore: String(stockBefore), stockAfter: String(stockAfter),
-      reason: `Purchase ${b.pjNumber}: ${line.quantity} ${item.unit} for Rs. ${cost.toFixed(2)}${b.claimed ? " before VAT" : ""} from ${b.seller.name} ${b.cashVoucher ? "(cash voucher, no bill)" : `(bill ${b.billNumber})`}`, movementType: "purchase", changedBy: user,
+      reason: `Purchase ${b.pjNumber}: ${line.quantity} ${item.unit}${packText} for Rs. ${cost.toFixed(2)}${b.claimed ? " before VAT" : ""} from ${b.seller.name} ${b.cashVoucher ? "(cash voucher, no bill)" : `(bill ${b.billNumber})`}`, movementType: "purchase", changedBy: user,
     });
     const [bi] = await tx.insert(purchaseBillItemsTable).values({
       billId: b.billId, inventoryItemId: item.id, itemName: item.name, department: item.department, quantity: n4(line.quantity), unit: item.unit,
       rate: n4(line.rate), amount: String(line.amount), vatAmount: String(line.vatAmount), lineTotal: String(line.lineTotal),
       stockBefore: String(stockBefore), stockAfter: String(stockAfter), costBefore: oldCost != null ? n4(oldCost) : null, costAfter: n4(costAfter),
       setLastPurchase: latest, lastPriceBefore: item.lastPurchasePrice, lastQtyBefore: item.lastPurchaseQty, lastDateBefore: item.lastPurchaseDate, lastSupplierBefore: item.lastSupplier,
+      ...(pack ?? {}),
     }).returning();
     // The direct expense: the cost record for P&L, cash profit and the Expenses page (read-only there)
     const [exp] = await tx.insert(expensesTable).values({
       expenseDate: b.billDate, type: "direct", category: expenseCategoryFor(item.department), subcategory: item.category ?? null,
-      description: `${item.name}: ${line.quantity} ${item.unit} purchased (${b.pjNumber}, ${b.cashVoucher ? "no bill" : `bill ${b.billNumber}`})${b.paidFromAccount ? `, paid by ${b.paidVia === "cheque" ? "cheque" : "online transfer"}${b.paymentReference ? ` ${b.paymentReference}` : ""} from ${BANK_NAME[b.paidFromAccount]}` : PAID_BY_WORDS[b.paidVia ?? ""] ?? ""}`,
+      description: `${item.name}: ${line.quantity} ${item.unit}${packText} purchased (${b.pjNumber}, ${b.cashVoucher ? "no bill" : `bill ${b.billNumber}`})${b.paidFromAccount ? `, paid by ${b.paidVia === "cheque" ? "cheque" : "online transfer"}${b.paymentReference ? ` ${b.paymentReference}` : ""} from ${BANK_NAME[b.paidFromAccount]}` : PAID_BY_WORDS[b.paidVia ?? ""] ?? ""}`,
       vendor: b.seller.name, amount: String(cost),
       paymentMethod: b.terms === "credit" ? "credit" : EXPENSE_METHOD[b.paidVia!],
       paidFromDrawer: b.paidVia === "drawer", billNumber: b.cashVoucher ? null : b.billNumber,
@@ -137,6 +159,7 @@ export async function addBillLines(tx: Db, b: LinesOf, user: string) {
       .where(and(eq(ingredientSuppliersTable.inventoryItemId, item.id), eq(ingredientSuppliersTable.isPreferred, true)));
     await tx.insert(ingredientSuppliersTable).values({ inventoryItemId: item.id, supplierId, isPreferred: !pref, createdBy: user }).onConflictDoNothing();
   }
+  return priceConfirmed;
 }
 
 export type VoidResult = { costRestored: string[]; costLeft: string[] };
