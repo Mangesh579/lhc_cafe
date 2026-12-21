@@ -14,6 +14,7 @@ import { apiJson } from "@/lib/expenseApi";
 import { round2, rs } from "@/lib/payments";
 import { printCashVoucherNoBill } from "@/lib/pettyCash";
 import { Plus, X } from "lucide-react";
+import { PackInputs, PackLineNote, lineToSend, lineStopped, applyServerFlags, packDefaults, packWords, type PackState } from "@/components/PurchaseLinePack";
 
 const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
@@ -22,8 +23,8 @@ const REASONS: [string, string][] = [["market", "Market seller gives no bill"], 
 const PAID_FROM: [string, string][] = [["petty_cash", "Petty cash (the cash drawer of that day)"], ["bank", "LHC bank account"], ["sulimha", "Sulimha's account (Sulimha paid for LHC)"], ["owner", "Owner's account (paid from his own pocket)"]];
 const BANKS: Record<string, string> = { nabil: "Nabil Bank", hbl: "HBL" };
 const paidWords = (p: string, bank: string) => p === "petty_cash" ? "from petty cash" : p === "bank" ? `from LHC's ${BANKS[bank] ?? "bank"} account` : p === "sulimha" ? "paid by Sulimha Durbar" : "paid by the owner";
-type Line = { inventoryItemId: string; quantity: string; amount: string };
-const emptyLine = (id = ""): Line => ({ inventoryItemId: id, quantity: "", amount: "" });
+type Line = { inventoryItemId: string; quantity: string; amount: string; pack: PackState };
+const emptyLine = (id = ""): Line => ({ inventoryItemId: id, quantity: "", amount: "", pack: packDefaults });
 
 export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { items: any[]; suppliers: any[]; requestMode: boolean; onSent?: () => void }) {
   const { toast } = useToast();
@@ -48,20 +49,25 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
 
   const itemById = useMemo(() => new Map(items.map(i => [String(i.id), i])), [items]);
   const itemOptions = useMemo(() => items.map(i => ({ value: String(i.id), label: `${i.name} (${i.unit}, ${i.department === "drink" ? "drink" : "kitchen"})` })), [items]);
-  const total = round2(lines.reduce((s, l) => s + (parseFloat(l.amount) || 0), 0));
+  // Build 18: a line in packs is sent as packs x pack size at the rate per pack
+  const sendOf = (l: Line) => lineToSend(itemById.get(l.inventoryItemId), l.pack, l.quantity, l.amount);
+  const total = round2(lines.reduce((s, l) => s + (sendOf(l).amount || 0), 0));
+  const stopped = lines.some(l => lineStopped(itemById.get(l.inventoryItemId), l.pack, l.quantity, l.amount));
   const overWarn = total > limits.warnAmount, overLimit = total > limits.costLimit;
   const setLine = (i: number, patch: Partial<Line>) => setLines(ls => ls.map((l, j) => j === i ? { ...l, ...patch } : l));
   const supplier = suppliers.find(s => String(s.id) === supplierId);
   const where = from.trim() || supplier?.name || "";
-  const ready = !!where && lines.some(l => l.inventoryItemId && parseFloat(l.quantity) > 0 && parseFloat(l.amount) > 0) && (reason !== "other" || reasonNote.trim()) && (!overWarn || bigReason.trim()) && (paidFrom !== "bank" || !!bank);
+  const ready = !!where && lines.some(l => l.inventoryItemId && sendOf(l).quantity > 0 && sendOf(l).amount > 0) && !stopped && (reason !== "other" || reasonNote.trim()) && (!overWarn || bigReason.trim()) && (paidFrom !== "bank" || !!bank);
   const paid = paidWords(paidFrom, bank);
 
+  // Build 18: "3 packets x 4 pcs" on the printed voucher
+  const packText = (l: { inventoryItemId: number; packQty?: number }) => { const it = itemById.get(String(l.inventoryItemId)); return l.packQty && it?.packName ? packWords(l.packQty, parseFloat(String(it.packSize)), it.packName, it.unit) : null; };
   // Build 13b H3: the server says a voucher like this was saved a moment ago; "Save anyway" sends it again with confirmDuplicate
   const [dup, setDup] = useState<string | null>(null);
   const save = async (confirmDuplicate = false) => {
     const body = { ...(confirmDuplicate ? { confirmDuplicate: true } : {}), kind: "cash_voucher", billDate, boughtBy, supplierId: supplierId ? Number(supplierId) : null, from: from.trim() || null, reason, reasonNote, bigReason: overWarn ? bigReason : undefined,
       paidFrom, ...(paidFrom === "bank" ? { bankAccount: bank, reference: reference.trim() || undefined } : {}),
-      lines: lines.filter(l => l.inventoryItemId).map(l => ({ inventoryItemId: Number(l.inventoryItemId), quantity: parseFloat(l.quantity), amount: parseFloat(l.amount) })) };
+      lines: lines.filter(l => l.inventoryItemId).map(l => ({ inventoryItemId: Number(l.inventoryItemId), ...sendOf(l) })) };
     if (!confirmDuplicate && !confirm(`${requestMode ? "Send for approval" : "Save"}: ${rs(total)} ${paid}, to ${where}, no bill?\n\nThis is the café's own cash voucher, not a tax invoice: no PAN, no VAT.${requestMode ? "\nNothing changes until it is approved." : "\nStock is added now; a mistake is corrected by voiding it."}`)) return;
     setSaving(true); setDup(null);
     try {
@@ -72,11 +78,12 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
         const r = await apiJson("/cash-vouchers", "POST", body);
         toast({ title: `Cash voucher (no bill) ${r.voucherNo} saved`, description: [`${rs(r.total)} ${paid} · stock added.`, ...(r.warnings ?? [])].join(" ") });
         if (confirm(`Print cash voucher (no bill) ${r.voucherNo} to sign?`)) printCashVoucherNoBill({ voucherNo: r.voucherNo, date: billDate, from: where, boughtBy, reason: REASONS.find(x => x[0] === reason)?.[1] + (reasonNote ? `: ${reasonNote}` : ""),
-          items: body.lines.map(l => ({ name: itemById.get(String(l.inventoryItemId))?.name ?? "", quantity: l.quantity, unit: itemById.get(String(l.inventoryItemId))?.unit ?? "", amount: l.amount })), amount: r.total, paidWords: paid });
+          items: body.lines.map(l => ({ name: itemById.get(String(l.inventoryItemId))?.name ?? "", quantity: l.quantity, unit: itemById.get(String(l.inventoryItemId))?.unit ?? "", amount: l.amount, pack: packText(l) })), amount: r.total, paidWords: paid });
       }
       setLines([emptyLine()]); setFrom(""); setSupplierId(""); setReasonNote(""); setBigReason(""); setReference(""); onSent?.();
     } catch (e: any) {
       if (e?.duplicate) setDup(e.message);
+      else if (applyServerFlags(lines, e)) { setLines(applyServerFlags(lines, e)!); toast({ title: "Check the price", description: e?.error, variant: "destructive" }); }
       else toast({ title: "Not saved", description: e?.error, variant: "destructive" });
     }
     finally { setSaving(false); }
@@ -112,10 +119,10 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
         {lines.map((l, i) => {
           const it = itemById.get(l.inventoryItemId);
           return <div key={i} className="grid grid-cols-[1fr_6rem_7rem_2rem] gap-2 items-end">
-            <div className="space-y-1">{i === 0 && <Label>Ingredient</Label>}<SearchableSelect options={itemOptions} value={l.inventoryItemId} onChange={v => setLine(i, { inventoryItemId: v })} placeholder="Type to find…" /></div>
-            <div className="space-y-1">{i === 0 && <Label>Quantity</Label>}<Input inputMode="decimal" aria-label={`Quantity, line ${i + 1}`} value={l.quantity} onChange={e => setLine(i, { quantity: e.target.value })} placeholder={it?.unit ?? ""} /></div>
-            <div className="space-y-1">{i === 0 && <Label>Amount (Rs)</Label>}<Input inputMode="decimal" aria-label={`Amount, line ${i + 1}`} value={l.amount} onChange={e => setLine(i, { amount: e.target.value })} /></div>
+            <div className="space-y-1"><Label className="text-xs">Ingredient</Label><SearchableSelect options={itemOptions} value={l.inventoryItemId} onChange={v => setLine(i, { inventoryItemId: v, quantity: "", amount: "", pack: packDefaults })} placeholder="Type to find…" /></div>
+            <PackInputs item={it} s={l.pack} quantity={l.quantity} amount={l.amount} idPrefix={`cv-${i}`} onChange={p => setLine(i, p)} />
             <Button variant="ghost" size="icon" aria-label={`Remove line ${i + 1}`} disabled={lines.length === 1} onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}><X className="h-4 w-4" /></Button>
+            <PackLineNote item={it} s={l.pack} quantity={l.quantity} amount={l.amount} onChange={p => setLine(i, { pack: p })} />
           </div>;
         })}
         <Button variant="outline" size="sm" onClick={() => setLines(ls => [...ls, emptyLine()])}><Plus className="h-4 w-4 mr-1" />Add a line</Button>

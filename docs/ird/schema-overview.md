@@ -1,6 +1,6 @@
 # SulimhaDesk database: table list
 
-Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 070), PostgreSQL 18.4. 157 tables.
+Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 071), PostgreSQL 18.4. 157 tables.
 Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. 'history kept': every UPDATE and DELETE writes the old and new row to row_history, with the user and the time; nothing is refused. 'TRUNCATE refused': a trigger refuses TRUNCATE, for every user. A superuser or the table's owner can still switch triggers off; the API is meant to connect as its own role, which owns nothing (docs/ird/db-role.md).
 
 | Table | Purpose | Database protection |
@@ -2031,6 +2031,8 @@ Primary key: (id)
 | count_tolerance | numeric | yes |  |
 | count_weekly | boolean | no | false |
 | made_in_house | boolean | no | false |
+| pack_name | text | yes |  |
+| pack_size | numeric | yes |  |
 
 ## inventory_logs
 
@@ -2708,6 +2710,9 @@ Primary key: (id)
 | last_date_before | text | yes |  |
 | last_supplier_before | text | yes |  |
 | expense_id | integer | yes |  |
+| pack_qty | numeric | yes |  |
+| pack_size | numeric | yes |  |
+| pack_name | text | yes |  |
 
 ## purchase_bill_requests
 

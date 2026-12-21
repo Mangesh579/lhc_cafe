@@ -167,7 +167,7 @@ describe("purchase bills", () => {
     expect((await item(rice)).currentStock).toBe(stockBefore);
     expect((await api("acct", "GET", "/purchase-bills/check?pan=123456789&billNumber=CLOSED-1")).body.duplicate).toBeNull();
     // the same day by cheque is fine: only the drawer is closed
-    const ok = await api("acct", "POST", "/purchase-bills", bill({ billNumber: "CLOSED-1", billDate: "2026-11-21", terms: "cash", paidVia: "cheque", paymentReference: "CHQ 10045", paidFromAccount: "nabil", billVat: undefined, lines: [{ inventoryItemId: rice, quantity: 1, amount: 50 }] }));
+    const ok = await api("acct", "POST", "/purchase-bills", bill({ billNumber: "CLOSED-1", billDate: "2026-11-21", terms: "cash", paidVia: "cheque", paymentReference: "CHQ 10045", paidFromAccount: "nabil", billVat: undefined, lines: [{ inventoryItemId: rice, quantity: 1, amount: 50, priceConfirmed: true }] }));
     expect(ok.status).toBe(201);
   });
 

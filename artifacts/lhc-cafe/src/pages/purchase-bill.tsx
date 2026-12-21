@@ -14,11 +14,12 @@ import { apiJson } from "@/lib/expenseApi";
 import { round2, rs } from "@/lib/payments";
 import { Plus, X } from "lucide-react";
 import { CashVoucherForm } from "@/components/CashVoucherForm";
+import { PackInputs, PackLineNote, lineToSend, lineStopped, applyServerFlags, packDefaults, type PackState } from "@/components/PurchaseLinePack";
 
 const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
-type Line = { inventoryItemId: string; quantity: string; amount: string; vatAmount: string };
-const emptyLine = (id = ""): Line => ({ inventoryItemId: id, quantity: "", amount: "", vatAmount: "" });
+type Line = { inventoryItemId: string; quantity: string; amount: string; vatAmount: string; pack: PackState };
+const emptyLine = (id = ""): Line => ({ inventoryItemId: id, quantity: "", amount: "", vatAmount: "", pack: packDefaults });
 
 export default function PurchaseBill() {
   const { user } = useAuth();
@@ -92,7 +93,10 @@ export default function PurchaseBill() {
 
   const itemById = useMemo(() => new Map(items.map(i => [String(i.id), i])), [items]);
   const itemOptions = useMemo(() => items.map(i => ({ value: String(i.id), label: `${i.name} (${i.unit}, ${i.department === "drink" ? "drink" : "kitchen"})` })), [items]);
-  const subtotal = round2(lines.reduce((s, l) => s + (parseFloat(l.amount) || 0), 0));
+  // Build 18: a line in packs is sent as packs x pack size at the rate per pack (lineToSend)
+  const sendOf = (l: Line) => lineToSend(itemById.get(l.inventoryItemId), l.pack, l.quantity, l.amount);
+  const subtotal = round2(lines.reduce((s, l) => s + (sendOf(l).amount || 0), 0));
+  const stopped = lines.some(l => lineStopped(itemById.get(l.inventoryItemId), l.pack, l.quantity, l.amount, vatMode === "line" ? (parseFloat(l.vatAmount) || 0) : 0));
   const vat = vatMode === "bill" ? round2(parseFloat(billVat) || 0) : vatMode === "line" ? round2(lines.reduce((s, l) => s + (parseFloat(l.vatAmount) || 0), 0)) : 0;
   const total = round2(subtotal + vat);
   const due = terms === "credit" ? new Date(new Date(`${billDate}T00:00:00Z`).getTime() + (parseInt(creditDays) || 0) * 864e5).toISOString().slice(0, 10) : billDate;
@@ -106,8 +110,10 @@ export default function PurchaseBill() {
         paidFromAccount: terms === "cash" && paidVia !== "drawer" ? bankAccount : undefined,
         billType: vat > 0 ? "vat" : "pan",
         costMethod, notes, billVat: vatMode === "bill" ? (parseFloat(billVat) || 0) : undefined,
-        lines: lines.filter(l => l.inventoryItemId).map(l => ({ inventoryItemId: Number(l.inventoryItemId), quantity: parseFloat(l.quantity), amount: parseFloat(l.amount), vatAmount: vatMode === "line" ? (parseFloat(l.vatAmount) || 0) : undefined })),
+        lines: lines.filter(l => l.inventoryItemId).map(l => ({ inventoryItemId: Number(l.inventoryItemId), ...sendOf(l), vatAmount: vatMode === "line" ? (parseFloat(l.vatAmount) || 0) : undefined })),
   });
+  // the server's price check (it knows the cost when this screen does not): mark the lines it stopped
+  const serverStopped = (e: any) => { const marked = applyServerFlags(lines, e); if (marked) setLines(marked); return !!marked; };
   const sendForApproval = async () => {
     if (!confirm(`Send bill ${billNumber} from ${supplier?.name ?? "?"} for ${rs(total)} for approval?
 
@@ -117,7 +123,7 @@ Nothing changes (stock, supplier, expenses) until the admin, the accountant or a
       await apiJson("/purchase-bills/requests", "POST", body());
       toast({ title: "Sent for approval", description: "Stock is updated when it is approved." });
       setBillNumber(""); setLines([emptyLine()]); setNotes(""); setBillVat(""); setDuplicate(null); loadMine();
-    } catch (e: any) { toast({ title: "Not sent", description: e?.error, variant: "destructive" }); }
+    } catch (e: any) { serverStopped(e); toast({ title: "Not sent", description: e?.error, variant: "destructive" }); }
     finally { setSaving(false); }
   };
   const cancelMine = async (r: any) => {
@@ -130,18 +136,11 @@ Nothing changes (stock, supplier, expenses) until the admin, the accountant or a
     if (!confirm(`Save purchase bill ${billNumber} from ${supplier?.name ?? "?"} for ${rs(total)}?\n\nStock and costs are updated now. The bill cannot be edited afterwards; only voided.`)) return;
     setSaving(true);
     try {
-      const b = await apiJson("/purchase-bills", "POST", {
-        supplierId: Number(supplierId), pan, billNumber, billDate, terms, creditDays: parseInt(creditDays) || 0,
-        paidVia: terms === "cash" ? paidVia : undefined, paymentReference: terms === "cash" ? reference : undefined,
-        paidFromAccount: terms === "cash" && paidVia !== "drawer" ? bankAccount : undefined,
-        // 5a: a bill with VAT is a VAT bill (its VAT goes to Input VAT from the VAT switch-on date; until then it is part of the cost)
-        billType: vat > 0 ? "vat" : "pan",
-        costMethod, notes, billVat: vatMode === "bill" ? (parseFloat(billVat) || 0) : undefined,
-        lines: lines.filter(l => l.inventoryItemId).map(l => ({ inventoryItemId: Number(l.inventoryItemId), quantity: parseFloat(l.quantity), amount: parseFloat(l.amount), vatAmount: vatMode === "line" ? (parseFloat(l.vatAmount) || 0) : undefined })),
-      });
+      // 5a: a bill with VAT is a VAT bill (its VAT goes to Input VAT from the VAT switch-on date; until then it is part of the cost)
+      const b = await apiJson("/purchase-bills", "POST", body());
       toast({ title: `Purchase bill ${b.pjNumber} saved`, description: `${rs(b.total)} · stock and costs updated${b.terms === "credit" ? ` · due ${b.dueDate}` : ""}.` });
       setLocation(`/suppliers?bill=${b.id}`);
-    } catch (e: any) { toast({ title: "Not saved", description: e?.error, variant: "destructive" }); }
+    } catch (e: any) { serverStopped(e); toast({ title: "Not saved", description: e?.error, variant: "destructive" }); }
     finally { setSaving(false); }
   };
 
@@ -206,18 +205,17 @@ Nothing changes (stock, supplier, expenses) until the admin, the accountant or a
         <div className="divide-y">
           {lines.map((l, i) => {
             const it = itemById.get(l.inventoryItemId);
-            const q = parseFloat(l.quantity) || 0, a = parseFloat(l.amount) || 0;
             return (
               <div key={i} className="p-3 grid grid-cols-12 gap-2 items-end">
                 <div className="col-span-12 md:col-span-5 space-y-1"><Label className="text-xs">Ingredient</Label>
-                  <SearchableSelect options={itemOptions} value={l.inventoryItemId} onChange={v => setLine(i, { inventoryItemId: v })} placeholder="Type to find…" /></div>
-                <div className="col-span-4 md:col-span-2 space-y-1"><Label className="text-xs">Qty{it ? ` (${it.unit})` : ""}</Label><Input type="number" min="0" step="any" value={l.quantity} onChange={e => setLine(i, { quantity: e.target.value })} /></div>
-                <div className="col-span-4 md:col-span-2 space-y-1"><Label className="text-xs">Amount (Rs.)</Label><Input type="number" min="0" step="0.01" value={l.amount} onChange={e => setLine(i, { amount: e.target.value })} />
-                  {q > 0 && a > 0 && <p className="text-[10px] text-muted-foreground">Rs. {(a / q).toFixed(2)} per {it?.unit ?? "unit"}</p>}</div>
+                  <SearchableSelect options={itemOptions} value={l.inventoryItemId} onChange={v => setLine(i, { inventoryItemId: v, quantity: "", amount: "", pack: packDefaults })} placeholder="Type to find…" /></div>
+                <div className="col-span-8 md:col-span-4 grid grid-cols-2 gap-2 items-start">
+                  <PackInputs item={it} s={l.pack} quantity={l.quantity} amount={l.amount} idPrefix={`pb-${i}`} onChange={p => setLine(i, p)} /></div>
                 {vatMode === "line"
                   ? <div className="col-span-3 md:col-span-2 space-y-1"><Label className="text-xs">VAT (Rs.)</Label><Input type="number" min="0" step="0.01" value={l.vatAmount} onChange={e => setLine(i, { vatAmount: e.target.value })} /></div>
                   : <div className="col-span-3 md:col-span-2" />}
                 <div className="col-span-1 text-right">{lines.length > 1 && <Button aria-label="Remove this line" size="icon" variant="ghost" className="h-9 w-9" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}><X className="w-4 h-4" /></Button>}</div>
+                <PackLineNote item={it} s={l.pack} quantity={l.quantity} amount={l.amount} extraCost={vatMode === "line" ? (parseFloat(l.vatAmount) || 0) : 0} onChange={p => setLine(i, { pack: p })} />
               </div>
             );
           })}
@@ -244,7 +242,7 @@ Nothing changes (stock, supplier, expenses) until the admin, the accountant or a
 
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={() => setLocation(backTo)}>Cancel</Button>
-        <Button disabled={saving || !supplierId || !pan.trim() || !billNumber.trim() || !!duplicate || !(total > 0) || (terms === "cash" && paidVia !== "drawer" && (!reference.trim() || !bankAccount)) || lines.some(l => l.inventoryItemId && !(parseFloat(l.quantity) > 0))} onClick={save}>
+        <Button disabled={saving || !supplierId || !pan.trim() || !billNumber.trim() || !!duplicate || !(total > 0) || (terms === "cash" && paidVia !== "drawer" && (!reference.trim() || !bankAccount)) || lines.some(l => l.inventoryItemId && !(parseFloat(l.quantity) > 0)) || stopped} onClick={save}>
           {saving ? "Saving…" : requestMode ? `Send for approval (${rs(total)})` : `Save bill (${rs(total)})`}
         </Button>
       </div>

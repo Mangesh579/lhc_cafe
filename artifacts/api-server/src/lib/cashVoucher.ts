@@ -10,6 +10,8 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { round2 } from "./payments";
 import { nextVoucherNumber } from "./fiscal";
 import { addBillLines, PurchaseError } from "./purchasePosting";
+import { packFields } from "./purchaseRules";
+import type { PriceFlag } from "./purchasePacks";
 
 type Db = any;
 const round4 = (n: number) => Math.round(n * 10000) / 10000;
@@ -42,7 +44,7 @@ export const cvPaidWords = (paidFrom: CvPaidFrom, bank?: string | null) => paidF
   : paidFrom === "bank" ? `from LHC's ${BANK_WORDS[bank ?? ""] ?? "bank"} account` : paidFrom === "sulimha" ? "paid by Sulimha Durbar" : "paid by the owner";
 export const COST_LIMIT_WORDS = "A single cash payment above this amount may not be accepted as a business cost; ask your accountant.";
 
-export type CvLine = { inventoryItemId: number; quantity: number; rate: number; amount: number; vatAmount: number; lineTotal: number };
+export type CvLine = { inventoryItemId: number; quantity: number; rate: number; amount: number; vatAmount: number; lineTotal: number; packQty?: number | null; priceConfirmed?: boolean };
 export type CvInput = { billDate: string; supplierId: number | null; from: string | null; boughtBy: string | null; reason: string; reasonNote: string | null;
   bigReason: string | null; notes: string | null; lines: CvLine[]; total: number; paidFrom: CvPaidFrom; bankAccount: string | null; reference: string | null };
 
@@ -85,7 +87,9 @@ export function validateCashVoucher(body: any, ctx: { today: string; fiscalYearO
     const amount = round2(parseFloat(String(l?.amount ?? "")));
     if (!(Number.isFinite(amount) && amount > 0)) return { error: `Line ${n}: enter the amount paid.` };
     if (l?.vatAmount != null && l.vatAmount !== "" && Number(l.vatAmount) !== 0) return { error: "A purchase without a bill has no VAT." };
-    lines.push({ inventoryItemId, quantity, rate: round4(amount / quantity), amount, vatAmount: 0, lineTotal: amount });
+    const pk = packFields(l, n);
+    if ("error" in pk) return pk;
+    lines.push({ inventoryItemId, quantity, rate: round4(amount / quantity), amount, vatAmount: 0, lineTotal: amount, ...pk });
   }
   if (new Set(lines.map(l => l.inventoryItemId)).size !== lines.length) return { error: "Each ingredient once per voucher: add the quantities together." };
   const total = round2(lines.reduce((s, l) => s + l.amount, 0));
@@ -135,7 +139,7 @@ export const cvReasonText = (b: { cvReason?: string | null; cvReasonNote?: strin
 // Saves the voucher in ONE transaction: the CV number is taken in it, so a failure leaves no gap in the series
 // duplicate: "refuse" throws DuplicateVoucher (before the number is taken, so nothing is used up), "note" only reports it,
 // none skips the check (an approved kitchen request, which was checked when it was sent for approval)
-export async function createCashVoucher(dbx: Db, input: CvInput, opts: { user: string; boughtBy: string; duplicate?: "refuse" | "note" }): Promise<{ billId: number; voucherNo: string; sellerName: string; duplicateOf: string | null }> {
+export async function createCashVoucher(dbx: Db, input: CvInput, opts: { user: string; boughtBy: string; duplicate?: "refuse" | "note" }): Promise<{ billId: number; voucherNo: string; sellerName: string; duplicateOf: string | null; priceConfirmed: PriceFlag[] }> {
   return dbx.transaction(async (tx: Db) => {
     let duplicateOf: string | null = null;
     if (opts.duplicate) {
@@ -173,8 +177,8 @@ export async function createCashVoucher(dbx: Db, input: CvInput, opts: { user: s
       billType: "pan", inputVatClaimed: false, notes: input.notes, createdBy: opts.user,
       cvFrom: seller.name, cvBoughtBy: opts.boughtBy, cvReason: input.reason, cvReasonNote: input.reasonNote, cvBigReason: input.bigReason,
     }).returning();
-    await addBillLines(tx, { billId: bill.id, pjNumber: voucherNo, billNumber: voucherNo, billDate: input.billDate, costMethod: "average", lines: input.lines, claimed: false,
+    const priceConfirmed = await addBillLines(tx, { billId: bill.id, pjNumber: voucherNo, billNumber: voucherNo, billDate: input.billDate, costMethod: "average", lines: input.lines, claimed: false,
       seller, terms: "cash", paidVia, paidFromAccount: bank, paymentReference: paidFrom === "bank" ? (input.reference ?? null) : null, cashVoucher: true }, opts.user);
-    return { billId: bill.id, voucherNo, sellerName: seller.name, duplicateOf };
+    return { billId: bill.id, voucherNo, sellerName: seller.name, duplicateOf, priceConfirmed };
   });
 }

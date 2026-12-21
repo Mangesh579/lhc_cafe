@@ -153,8 +153,8 @@ describe("recording a purchase without a bill", () => {
   });
 
   it("the warnings and the reason above the warning amount", async () => {
-    expect((await api("acct", "POST", "/cash-vouchers", cv({ lines: [{ inventoryItemId: milk, quantity: 100, amount: 26000 }] }))).status).toBe(400);
-    const r = await api("acct", "POST", "/cash-vouchers", cv({ lines: [{ inventoryItemId: milk, quantity: 100, amount: 26000 }], bigReason: "milk for the barista course week" }));
+    expect((await api("acct", "POST", "/cash-vouchers", cv({ lines: [{ inventoryItemId: milk, quantity: 100, amount: 26000, priceConfirmed: true }] }))).status).toBe(400);
+    const r = await api("acct", "POST", "/cash-vouchers", cv({ lines: [{ inventoryItemId: milk, quantity: 100, amount: 26000, priceConfirmed: true }], bigReason: "milk for the barista course week" }));
     expect(r.status).toBe(201);
     // the first voucher of the day from the same market (Rs 640) is still active: Build 13b H2 adds the sum
     expect(r.body.warnings).toEqual(["This voucher is above Rs 5,000.", COST_LIMIT_WORDS, "The vouchers of 1 Poush 2083 from vegetable market add up to Rs 26,640."]);
@@ -249,7 +249,7 @@ describe("Build 13b", () => {
 
   it("H2 splitting: the same seller's vouchers of one day are added up; above the cash payment limit a warning with the sum (never a block), and the monthly list and Excel flag the day", async () => {
     expect((await api("acct", "POST", "/cash/open", { date: D2, openingBalance: 200000 })).status).toBe(201);
-    const big = (from: string, amount: number, item = milk) => cv({ billDate: D2, from, bigReason: "rice for the course week", lines: [{ inventoryItemId: item, quantity: 10, amount }] });
+    const big = (from: string, amount: number, item = milk) => cv({ billDate: D2, from, bigReason: "rice for the course week", lines: [{ inventoryItemId: item, quantity: 10, amount, priceConfirmed: true }] });
     const a = await api("acct", "POST", "/cash-vouchers", big("Asan Market.", 30000));
     expect(a.status, JSON.stringify(a.body)).toBe(201);
     expect(a.body.warnings).toEqual(["This voucher is above Rs 3,000."]); // alone it is below the limit of Rs 50,000
@@ -269,7 +269,7 @@ describe("Build 13b", () => {
   });
 
   it("H3 duplicate guard: the same person, seller, lines and total within 3 minutes answers 409 and takes no number; Save anyway; two at once; after 3 minutes it saves", async () => {
-    const one = cv({ billDate: D2, from: "Patan vegetable stall", lines: [{ inventoryItemId: onion, quantity: 2, amount: 120 }] });
+    const one = cv({ billDate: D2, from: "Patan vegetable stall", lines: [{ inventoryItemId: onion, quantity: 2, amount: 120, priceConfirmed: true }] });
     const first = await api("acct", "POST", "/cash-vouchers", one);
     expect(first.status).toBe(201);
     const n = async () => (await q("SELECT last_number FROM voucher_sequences WHERE voucher_type = 'CV'"))[0].last_number;
@@ -279,12 +279,12 @@ describe("Build 13b", () => {
     expect(again.body).toMatchObject({ duplicate: true, voucherNo: first.body.voucherNo, message: `A voucher like this was saved a moment ago (${first.body.voucherNo}). Save another one?` });
     expect(await n()).toBe(before); // no number used
     expect((await api("admin", "POST", "/cash-vouchers", one)).status).toBe(201); // another person
-    expect((await api("acct", "POST", "/cash-vouchers", { ...one, lines: [{ inventoryItemId: onion, quantity: 3, amount: 120 }] })).status).toBe(201); // other lines
+    expect((await api("acct", "POST", "/cash-vouchers", { ...one, lines: [{ inventoryItemId: onion, quantity: 3, amount: 120, priceConfirmed: true }] })).status).toBe(201); // other lines
     const yes = await api("acct", "POST", "/cash-vouchers", { ...one, confirmDuplicate: true });
     expect(yes.status).toBe(201);
     expect(await lineOf(yes.body.id)).toMatch(new RegExp(`; saved after the warning that ${first.body.voucherNo.replace(/\//g, "\\/")} is like it$`));
     // two at once: one is saved, the other is told about it
-    const two = cv({ billDate: D2, from: "Lagankhel shop", lines: [{ inventoryItemId: tomato, quantity: 1, amount: 77 }] });
+    const two = cv({ billDate: D2, from: "Lagankhel shop", lines: [{ inventoryItemId: tomato, quantity: 1, amount: 77, priceConfirmed: true }] });
     const both = await Promise.all([api("acct", "POST", "/cash-vouchers", two), api("acct", "POST", "/cash-vouchers", two)]);
     expect(both.map(r => r.status).sort()).toEqual([201, 409]);
     const saved = both.find(r => r.status === 201)!, told = both.find(r => r.status === 409)!;
@@ -295,7 +295,7 @@ describe("Build 13b", () => {
   });
 
   it("H5 a voided voucher cannot be ticked reviewed", async () => {
-    const r = await api("acct", "POST", "/cash-vouchers", cv({ billDate: D2, from: "Jawalakhel", lines: [{ inventoryItemId: milk, quantity: 1, amount: 33 }] }));
+    const r = await api("acct", "POST", "/cash-vouchers", cv({ billDate: D2, from: "Jawalakhel", lines: [{ inventoryItemId: milk, quantity: 1, amount: 33, priceConfirmed: true }] }));
     expect((await api("acct", "POST", `/purchase-bills/${r.body.id}/void`, { reason: "wrong day" })).status).toBe(200);
     expect(await api("acct", "POST", `/cash-vouchers/${r.body.id}/review`, {})).toEqual({ status: 409, body: { error: "This voucher was voided." } });
   });

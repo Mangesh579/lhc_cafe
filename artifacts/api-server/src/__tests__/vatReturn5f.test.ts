@@ -264,6 +264,6 @@ describe("Build 17: LHC's VAT return and registers are byte-identical to before"
     const file = fileURLToPath(new URL("./fixtures/lhc-vat-before-build17.json", import.meta.url));
     if (process.env.LHC_SNAPSHOT_WRITE === "1") writeFileSync(file, text + "\n");
     expect(existsSync(file)).toBe(true);
-    expect(text + "\n").toBe(readFileSync(file, "utf8"));
+    expect(text + "\n").toBe(readFileSync(file, "utf8").replace(/\r\n/g, "\n")); // a Windows checkout may write the copy with CRLF
   });
 });

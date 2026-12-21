@@ -29,7 +29,7 @@ async function api(who: string, method: string, path: string, body?: unknown) {
 }
 const countExpenses = async () => (await ctx.db.select().from(expensesTable)).length;
 async function creditBill(supplierId: number, pan: string, billNumber: string, billDate: string, creditDays: number, amount: number) {
-  const r = await api("acct", "POST", "/purchase-bills", { supplierId, pan, billNumber, billDate, terms: "credit", creditDays, lines: [{ inventoryItemId: rice, quantity: 1, amount }] });
+  const r = await api("acct", "POST", "/purchase-bills", { supplierId, pan, billNumber, billDate, terms: "credit", creditDays, lines: [{ inventoryItemId: rice, quantity: 1, amount, priceConfirmed: true }] });
   expect(r.status).toBe(201);
   return r.body.id as number;
 }
@@ -184,7 +184,7 @@ describe("opening balances", () => {
 
   it("the duplicate rule (supplier PAN + bill number) covers opening and purchase bills both ways", async () => {
     expect((await api("acct", "POST", "/opening-bills", { supplierId: dairy, billNumber: "inv-a", billDate: "2026-10-01", dueDate: "2026-10-30", amount: 10 })).status).toBe(409);
-    const r = await api("acct", "POST", "/purchase-bills", { supplierId: dairy, pan: "123456789", billNumber: " OLD-1 ", billDate: TODAY, terms: "credit", creditDays: 15, lines: [{ inventoryItemId: rice, quantity: 1, amount: 10 }] });
+    const r = await api("acct", "POST", "/purchase-bills", { supplierId: dairy, pan: "123456789", billNumber: " OLD-1 ", billDate: TODAY, terms: "credit", creditDays: 15, lines: [{ inventoryItemId: rice, quantity: 1, amount: 10, priceConfirmed: true }] });
     expect(r.status).toBe(409);
   });
 

@@ -109,6 +109,10 @@ export const purchaseBillItemsTable = pgTable("purchase_bill_items", {
   lastDateBefore: text("last_date_before"),
   lastSupplierBefore: text("last_supplier_before"),
   expenseId: integer("expense_id"),
+  // migration 071: what was typed when the line was entered in packs (display only; quantity = pack_qty x pack_size)
+  packQty: numeric("pack_qty", { precision: 12, scale: 4 }),
+  packSize: numeric("pack_size", { precision: 12, scale: 4 }),
+  packName: text("pack_name"),
 }, (t) => ({
   byBill: index("purchase_bill_items_bill_idx").on(t.billId),
   byItem: index("purchase_bill_items_item_idx").on(t.inventoryItemId),

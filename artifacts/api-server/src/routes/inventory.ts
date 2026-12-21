@@ -6,6 +6,7 @@ import * as fs from "fs";
 import { authenticate, requireAdmin, deptAllowed, scopeOf, type AuthRequest } from "../middlewares/auth";
 import { deptSql, deptOf, can, seesCosts, mayReq, STOCK_AREAS } from "../lib/access";
 import { hideCosts } from "../middlewares/hideCosts";
+import { PRICE_CHECK_FACTOR } from "../lib/purchasePacks";
 import expensesRouter from "./expenses";
 import opcostingRouter from "./opcosting";
 import accountsRouter from "./accounts";
@@ -33,6 +34,18 @@ function withDeptPrefix(name: string, department: string): string {
   return prefix + stripped;
 }
 
+// Build 18 (migration 071): the buying pack ("packet" of 4 pcs). Both or neither; undefined = not sent (keep as it is)
+const packText = (i: { packName: string | null; packSize: string | null; unit: string }) => (i.packName && i.packSize ? `${i.packName} of ${qty(i.packSize, i.unit)}` : null);
+function parsePack(body: any): { packName: string | null; packSize: string | null } | { error: string } | undefined {
+  if (body?.packName === undefined && body?.packSize === undefined) return undefined;
+  const name = String(body.packName ?? "").trim().replace(/\s+/g, " ").slice(0, 30);
+  const size = body.packSize == null || body.packSize === "" ? null : Math.round(parseFloat(String(body.packSize)) * 10000) / 10000;
+  if (!name && size == null) return { packName: null, packSize: null };
+  if (!name || size == null) return { error: "A buying pack needs both its name (e.g. packet) and how many units are in one." };
+  if (!(size > 0)) return { error: "The number of units in one pack must be above 0." };
+  return { packName: name, packSize: String(size) };
+}
+
 router.get("/inventory", authenticate, async (req: AuthRequest, res): Promise<void> => {
   const { department } = req.query;
   const conds = [department ? eq(inventoryItemsTable.department, department as string) : undefined, deptSql(inventoryItemsTable.department, await scopeOf(req))].filter(Boolean);
@@ -41,10 +54,33 @@ router.get("/inventory", authenticate, async (req: AuthRequest, res): Promise<vo
   res.json(items);
 });
 
+// Build 18: "Set up buying packs": ingredients with no pack bought 3 or more times, most often stopped first. "Stopped" counts the
+// active purchase lines whose landed cost per unit was PRICE_CHECK_FACTOR times the line before or more, or 1/factor or less:
+// what the unit-mismatch check fires on, worked out from the bills (so it includes bills from before the check existed)
+router.get("/inventory/pack-suggestions", authenticate, async (req: AuthRequest, res): Promise<void> => {
+  const scoped = deptSql(sql`i.department`, await scopeOf(req));
+  const f = PRICE_CHECK_FACTOR;
+  const r: any = await db.execute(sql`
+    WITH l AS (
+      SELECT bi.inventory_item_id AS id, b.bill_date, bi.id AS line_id,
+        (CASE WHEN b.input_vat_claimed THEN bi.amount ELSE bi.line_total END) / NULLIF(bi.quantity, 0) AS uc
+      FROM purchase_bill_items bi JOIN purchase_bills b ON b.id = bi.bill_id AND b.status = 'active'),
+    w AS (SELECT id, uc, LAG(uc) OVER (PARTITION BY id ORDER BY bill_date, line_id) AS prev FROM l)
+    SELECT i.id, i.name, i.unit, i.department, count(*)::int AS bought,
+      (count(*) FILTER (WHERE w.prev > 0 AND (w.uc >= w.prev * ${f} OR w.uc <= w.prev / ${f})))::int AS stopped
+    FROM w JOIN inventory_items i ON i.id = w.id
+    WHERE i.pack_name IS NULL ${scoped ? sql`AND ${scoped}` : sql``}
+    GROUP BY i.id, i.name, i.unit, i.department HAVING count(*) >= 3
+    ORDER BY stopped DESC, bought DESC, i.name LIMIT 10`);
+  res.json((r.rows ?? r).map((x: any) => ({ id: Number(x.id), name: x.name, unit: x.unit, department: x.department, bought: Number(x.bought), stopped: Number(x.stopped) })));
+});
+
 router.post("/inventory", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const { name, currentStock, unit, minStockLevel, caloriesPerUnit, department, category, costPerUnit } = req.body;
   if (!name || !unit || !department) { res.status(400).json({ error: "Name, unit, and department required" }); return; }
   if (!(await deptAllowed(req, res, "ingredients", department))) return;
+  const pack = parsePack(req.body);
+  if (pack && "error" in pack) { res.status(400).json({ error: pack.error }); return; }
 
   const [item] = await db.insert(inventoryItemsTable).values({
     name: withDeptPrefix(name, department), currentStock: String(currentStock ?? 0), unit, department,
@@ -52,6 +88,7 @@ router.post("/inventory", authenticate, async (req: AuthRequest, res: Response):
     costPerUnit: mayReq(req, `ingredients_${deptOf(department)}`, "cost_set") && costPerUnit != null && costPerUnit !== "" ? String(costPerUnit) : null,
     minStockLevel: minStockLevel != null ? String(minStockLevel) : null,
     caloriesPerUnit: caloriesPerUnit != null ? String(caloriesPerUnit) : null,
+    ...(pack ?? {}),
   }).returning();
   await db.insert(inventoryLogsTable).values({
     inventoryItemId: item.id, changeAmount: String(currentStock ?? 0),
@@ -60,7 +97,7 @@ router.post("/inventory", authenticate, async (req: AuthRequest, res: Response):
     // step 3e: starting stock is a hand adjustment (posts to 5150 at the cost given)
     ...(parseFloat(String(currentStock ?? 0)) > 0 ? { kind: "adjustment", unitCost: item.costPerUnit } : {}),
   });
-  logActivity(req, { page: `ingredients_${deptOf(department)}`, what: `Added ingredient ${plain(item.name)} (${deptWord(department)}) with ${qty(item.currentStock, item.unit)} in stock`, refType: "ingredient", refId: item.id });
+  logActivity(req, { page: `ingredients_${deptOf(department)}`, what: `Added ingredient ${plain(item.name)} (${deptWord(department)}) with ${qty(item.currentStock, item.unit)} in stock${item.packName ? `, bought in ${plain(item.packName)}s of ${qty(item.packSize, item.unit)}` : ""}`, refType: "ingredient", refId: item.id });
   res.status(201).json(item);
 });
 
@@ -105,6 +142,9 @@ router.patch("/inventory/:id", authenticate, async (req: AuthRequest, res: Respo
   if (costPerUnit !== undefined && mayReq(req, `ingredients_${deptOf(existing.department)}`, "cost_set")) updateData.costPerUnit = costPerUnit === null || costPerUnit === "" ? null : String(costPerUnit);
   if (minStockLevel !== undefined) updateData.minStockLevel = minStockLevel != null ? String(minStockLevel) : null;
   if (caloriesPerUnit !== undefined) updateData.caloriesPerUnit = caloriesPerUnit != null ? String(caloriesPerUnit) : null;
+  const pack = parsePack(req.body);
+  if (pack && "error" in pack) { res.status(400).json({ error: pack.error }); return; }
+  if (pack) Object.assign(updateData, pack);
   if (Object.keys(updateData).length === 0) { // Build 13b H6a: was a 500 (an update with nothing to set)
     res.status(400).json({ error: costPerUnit !== undefined ? "You cannot change that field: the cost per unit is set by a role with \"Set the cost per unit\"." : "There is nothing to change." });
     return;
@@ -122,7 +162,8 @@ router.patch("/inventory/:id", authenticate, async (req: AuthRequest, res: Respo
   const moved = item.department !== existing.department;
   const what = changes(([["name", plain(existing.name), plain(item.name)], ["unit", existing.unit, item.unit], ["category", existing.category, item.category],
     ["stock", existing.currentStock, item.currentStock, v => qty(v, item.unit)], ["cost per unit", existing.costPerUnit, item.costPerUnit, rs],
-    ["minimum stock", existing.minStockLevel, item.minStockLevel, v => qty(v, item.unit)], ["calories per unit", existing.caloriesPerUnit, item.caloriesPerUnit]
+    ["minimum stock", existing.minStockLevel, item.minStockLevel, v => qty(v, item.unit)], ["calories per unit", existing.caloriesPerUnit, item.caloriesPerUnit],
+    ["buying pack", packText(existing), packText(item)]
     ] as ChangeRow[]).filter(([l]) => !(moved && (l === "name" || l === "category"))));
   logActivity(req, { page: `ingredients_${deptOf(item.department)}`, action: moved ? "ingredients_move" : undefined, refType: "ingredient", refId: id,
     what: moved ? `Moved ingredient ${plain(existing.name)} from ${deptWord(existing.department)} to ${deptWord(item.department)}${what ? `; ${what}` : ""}`

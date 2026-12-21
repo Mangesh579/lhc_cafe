@@ -13,6 +13,7 @@ import { nextVoucherNumber } from "./fiscal";
 import { nepalDay } from "./ledgerData";
 import { round2 } from "./payments";
 import { PurchaseError, findDuplicate } from "./purchasePosting";
+import { packWords } from "./purchasePacks";
 import { dnAllocatedByBill, dnAdvancesBySupplier, returnedByBillItem } from "./debitNotes";
 
 type Db = any;
@@ -64,6 +65,8 @@ export async function loadBills(ex: Db, where: any, today = nepalDay(new Date())
         id: i.id, inventoryItemId: i.inventoryItemId, itemName: i.itemName, department: i.department, quantity: num(i.quantity), unit: i.unit,
         rate: num(i.rate), amount: num(i.amount), vatAmount: num(i.vatAmount), lineTotal: num(i.lineTotal),
         returnedQty: returned.get(i.id)?.qty ?? 0,
+        // Build 18: what was typed in packs ("3 packets x 4 pcs"), for the bill view and its print
+        pack: i.packQty != null && i.packName ? packWords(num(i.packQty), num(i.packSize), i.packName, i.unit) : null,
       })),
     };
   });

@@ -64,6 +64,29 @@ function DeptToggle({ value, onChange }: { value: Dept; onChange: (v: Dept) => v
   );
 }
 
+// Build 18: "Set up buying packs": ingredients with no pack bought 3+ times, those the price check would stop most often first
+function PackSetupCard({ onSetUp, canWrite, refreshKey }: { onSetUp: (id: number) => void; canWrite: (dept: string) => boolean; refreshKey: unknown }) {
+  const [rows, setRows] = useState<any[]>([]);
+  const [open, setOpen] = useState(true);
+  useEffect(() => { APIJSON("/inventory/pack-suggestions").then(setRows).catch(() => setRows([])); }, [refreshKey]); // again after an ingredient is saved
+  if (!rows.length) return null;
+  return (
+    <Card><CardContent className="p-4 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-semibold text-sm">Set up buying packs</p>
+        <Button size="sm" variant="ghost" onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? "Hide" : "Show"}</Button>
+      </div>
+      {open && <>
+        <p className="text-xs text-muted-foreground">Bought often and without a pack. Give each the pack it comes in (a packet of 4, a box of 12) so a bill is typed in packs and the stock is counted right.</p>
+        <ul className="divide-y text-sm">{rows.map(r => <li key={r.id} className="py-1.5 flex flex-wrap items-center justify-between gap-2">
+          <span>{r.name} <span className="text-muted-foreground">({r.unit}) · bought {r.bought} times{r.stopped ? ` · price far from the one before ${r.stopped} time${r.stopped > 1 ? "s" : ""}` : ""}</span></span>
+          {canWrite(r.department) && <Button size="sm" variant="outline" onClick={() => onSetUp(r.id)}>Set the pack</Button>}
+        </li>)}</ul>
+      </>}
+    </CardContent></Card>
+  );
+}
+
 // ─── Ingredient Form Dialog ────────────────────────────────────────────────────
 function IngredientDialog({ item, department, categories, open, onClose, onSaved }: { item?: any; department: Dept; categories: string[]; open: boolean; onClose: () => void; onSaved: () => void }) {
   const acc = useAccess(); // Build 11: moving needs "Move to the other department" on both departments
@@ -80,6 +103,9 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
   const [buyPrice, setBuyPrice] = useState("");
   const [buyQty, setBuyQty] = useState("");
   const [madeInHouse, setMadeInHouse] = useState(!!item?.madeInHouse); // Build 16: needs no supplier
+  // Build 18: the pack it is usually bought in (purchase lines are then entered in packs; stock stays in the unit)
+  const [packName, setPackName] = useState(item?.packName ?? "");
+  const [packSize, setPackSize] = useState(item?.packSize != null ? String(parseFloat(String(item.packSize))) : "");
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
@@ -93,11 +119,13 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
       setCategory(item?.category ?? ""); setDept(item?.department ?? department);
       setCostPerUnit(item?.costPerUnit != null ? String(parseFloat(String(item.costPerUnit))) : "");
       setBuyPrice(""); setBuyQty(""); setMadeInHouse(!!item?.madeInHouse);
+      setPackName(item?.packName ?? ""); setPackSize(item?.packSize != null ? String(parseFloat(String(item.packSize))) : "");
     }
   }, [open, item]);
 
   const handleSave = async () => {
     if (!name || !unit) { toast({ title: "Name and unit are required", variant: "destructive" }); return; }
+    if (!!packName.trim() !== !!packSize.trim()) { toast({ title: "Buying pack", description: "Give both the pack's name and how many are in one, or leave both empty.", variant: "destructive" }); return; }
     // app scan 2026-12-06: Milk was saved at Rs. 120 per ml (a litre price), and costs and NC bills came out 1,000 times too high
     const cpu = parseFloat(costPerUnit);
     if (mayCost && smallUnit(unit) && cpu > COST_CHECK && !confirm(`Rs. ${cpu} per ${unit} is Rs. ${(cpu * 1000).toLocaleString("en-IN")} per ${smallUnit(unit) === "ml" ? "litre" : "kg"}. Save it?`)) return;
@@ -109,6 +137,7 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
       category: category.trim(),
       costPerUnit: mayCost ? (costPerUnit.trim() === "" ? null : parseFloat(costPerUnit)) : undefined,
       department: item ? dept : department,
+      packName: packName.trim() || null, packSize: packSize.trim() ? parseFloat(packSize) : null,
     };
     if (item && dept !== item.department && !confirm(`Move ${name} to ${dept === "kitchen" ? "Kitchen" : "Drink / Coffee"}? Its stock and history move with it; it will be saved as "${dept === "kitchen" ? "K" : "D"} ${name.replace(/^[KD]\s+/, "")}".`)) { setLoading(false); return; }
     try {
@@ -172,6 +201,17 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
             <Input list={`ing-cats-${department}`} value={category} onChange={e => setCategory(e.target.value)} placeholder={department === "kitchen" ? "e.g. Vegetables, Dairy, Spices…" : "e.g. Coffee Beans, Milk, Syrups…"} />
             <datalist id={`ing-cats-${department}`}>{categories.map(c => <option key={c} value={c} />)}</datalist>
             <p className="text-xs text-muted-foreground">Pick an existing category or type a new one. Kitchen and Drink / Coffee keep separate categories.</p>
+          </div>
+          <div className="col-span-2 space-y-1">
+            <Label>Buying pack <span className="text-xs font-normal text-muted-foreground">(optional)</span></Label>
+            <div className="flex items-center gap-2 text-sm">
+              <span>Bought in</span>
+              <Input aria-label="Pack name" className="h-9 w-28" value={packName} onChange={e => setPackName(e.target.value)} placeholder="packet" />
+              <span>of</span>
+              <Input aria-label={`${unit} in one pack`} type="number" min="0" step="any" className="h-9 w-20" value={packSize} onChange={e => setPackSize(e.target.value)} placeholder="4" />
+              <span>{unit}</span>
+            </div>
+            <p className="text-xs text-muted-foreground">Purchases are then entered in {packName.trim() ? `${packName.trim()}s` : "packs"}; stock, recipes and costs stay in {unit}.</p>
           </div>
           {item && canMove && <div className="col-span-2 space-y-1">
             <Label htmlFor="ing-dept">Department</Label>
@@ -901,6 +941,7 @@ export default function Inventory() {
       </div>
 
       {["admin", "accountant", "supervisor", "head_chef", "head_barista"].includes(String(role)) && <SupplierGapsBanner />}
+      <PackSetupCard refreshKey={inventory} canWrite={d => d === "kitchen" ? canWriteKitchen : canWriteDrink} onSetUp={id => { const it = (inventory as any[]).find(i => i.id === id); if (it) setIngDialog({ open: true, item: it }); }} />
 
       {lowStockItems.length > 0 && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-center justify-between gap-3 flex-wrap">

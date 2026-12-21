@@ -1104,6 +1104,11 @@
   "housekeeping",
   "ird"
  ],
+ "GET /inventory/pack-suggestions": [
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "GET /inventory/requests": [
   "reception",
   "housekeeping",

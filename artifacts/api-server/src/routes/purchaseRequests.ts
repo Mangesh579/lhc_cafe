@@ -10,7 +10,9 @@ import { and, desc, eq, inArray, ne, or } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { lockGuard } from "../lib/periodLock";
 import { validateBill } from "../lib/purchaseRules";
-import { createPurchaseBill, findDuplicate, PurchaseError } from "../lib/purchasePosting";
+import { createPurchaseBill, findDuplicate, PurchaseError, checkBillLines } from "../lib/purchasePosting";
+import { purchaseErrorJson, confirmedWords, packWords } from "../lib/purchasePacks";
+import { claimsInputVat } from "../lib/taxes";
 import { nepalDay } from "../lib/ledgerData";
 import { safeFiscalLabel } from "../lib/accountConversionRun";
 import { audit } from "../lib/audit";
@@ -54,10 +56,11 @@ const validateCv = async (body: any) => {
   return validateCashVoucher(body, { today: nepalDay(now), currentFiscalYear: safeFiscalLabel(now), fiscalYearOf: (d) => safeFiscalLabel(new Date(`${d}T06:00:00Z`)), warnAmount: (await cvSettings(db)).warnAmount });
 };
 const what = (r: { body: any; billNumber: string }) => isCv(r.body) ? "purchase without a bill" : `purchase bill no. ${r.billNumber}`;
-async function run(res: Response, fn: () => Promise<unknown>, status = 200) {
+async function run(res: Response, fn: () => Promise<unknown>, status = 200, req?: AuthRequest) {
   try { const out = await fn(); if (!res.headersSent) res.status(status).json(out); }
   catch (e: any) {
-    if (e instanceof ReqError || e instanceof PurchaseError) { res.status(e.status).json({ error: e.message }); return; }
+    if (e instanceof PurchaseError) { res.status(e.status).json(purchaseErrorJson(e, req ?? {})); return; }
+    if (e instanceof ReqError) { res.status(e.status).json({ error: e.message }); return; }
     if (String(e?.cause?.code ?? e?.code) === "23505") { res.status(409).json({ error: "This bill (same PAN and bill number) is already waiting for approval." }); return; }
     throw e;
   }
@@ -69,9 +72,11 @@ const log = (req: AuthRequest, action: string, id: number, detail: Record<string
 async function view(rows: any[]) {
   const sup = new Map((await db.select({ id: suppliersTable.id, name: suppliersTable.name }).from(suppliersTable)).map(s => [s.id, s.name]));
   const itemIds = [...new Set(rows.flatMap(r => (r.body?.lines ?? []).map((l: any) => Number(l.inventoryItemId))))] as number[];
-  const items = new Map(itemIds.length ? (await db.select({ id: inventoryItemsTable.id, name: inventoryItemsTable.name, unit: inventoryItemsTable.unit }).from(inventoryItemsTable).where(inArray(inventoryItemsTable.id, itemIds))).map(i => [i.id, i]) : []);
+  const items = new Map(itemIds.length ? (await db.select({ id: inventoryItemsTable.id, name: inventoryItemsTable.name, unit: inventoryItemsTable.unit, packName: inventoryItemsTable.packName, packSize: inventoryItemsTable.packSize }).from(inventoryItemsTable).where(inArray(inventoryItemsTable.id, itemIds))).map(i => [i.id, i]) : []);
   return rows.map(r => ({ ...r, total: Number(r.total), kind: isCv(r.body) ? "cash_voucher" : "bill", supplierName: isCv(r.body) ? (r.body?.from || sup.get(r.supplierId) || "") : sup.get(r.supplierId) ?? `#${r.supplierId}`,
-    lines: (r.body?.lines ?? []).map((l: any) => ({ ...l, name: items.get(Number(l.inventoryItemId))?.name ?? `#${l.inventoryItemId}`, unit: items.get(Number(l.inventoryItemId))?.unit ?? "" })) }));
+    lines: (r.body?.lines ?? []).map((l: any) => ({ ...l, name: items.get(Number(l.inventoryItemId))?.name ?? `#${l.inventoryItemId}`, unit: items.get(Number(l.inventoryItemId))?.unit ?? "",
+      // Build 18: a line typed in packs shows "3 packets x 4 pcs"
+      packWords: l.packQty != null && items.get(Number(l.inventoryItemId))?.packName ? packWords(Number(l.packQty), Number(items.get(Number(l.inventoryItemId))!.packSize), items.get(Number(l.inventoryItemId))!.packName!, items.get(Number(l.inventoryItemId))!.unit) : null })) }));
 }
 
 // The head chef or head barista: send a bill for approval
@@ -88,6 +93,9 @@ router.post("/purchase-bills/requests", authenticate, async (req: AuthRequest, r
     const billDepts = [...new Set(lineItems.map(i => deptOf(i.department)))];
     if (billDepts.length > 1) throw new ReqError("This bill has kitchen and drinks ingredients. Send one bill for each department.");
     const dept = (billDepts[0] ?? depts[0]) === "kitchen" ? "kitchen" : "bar";
+    // Build 18: the pack and unit-mismatch checks as the bill would get them (checked again at approval)
+    const claimed = cv ? false : await claimsInputVat({ billType: v.billType, vatAmount: v.vatAmount, day: v.billDate }, db);
+    const priceConfirmed = await checkBillLines(db, v.lines, claimed);
     if (!cv) {
       const dup = await findDuplicate(db, v.pan, v.billNumberKey);
       if (dup) throw new ReqError(`Bill "${v.billNumber}" from PAN ${v.pan} is already entered (${dup.pjNumber}, ${dup.billDate}).`, 409);
@@ -98,9 +106,9 @@ router.post("/purchase-bills/requests", authenticate, async (req: AuthRequest, r
       total: String(v.total), department: dept, submittedBy: userOf(req) }).returning();
     await log(req, cv ? "purchase without a bill sent for approval" : "purchase bill sent for approval", r.id, { supplierId: v.supplierId, billNumber: cv ? null : v.billNumber, billDate: v.billDate, total: v.total, lines: v.lines.length });
     logActivity(req, { page: `stock_${deptOf(dept)}`, action: "add", refType: "purchase_request", refId: r.id,
-      what: cv ? `Sent a purchase without a bill (${rs(v.total)} from petty cash, bought from ${v.from ?? "a supplier"}) for approval` : `Sent purchase bill no. ${v.billNumber} (PAN ${v.pan}, ${rs(v.total)}) for approval` });
+      what: (cv ? `Sent a purchase without a bill (${rs(v.total)} from petty cash, bought from ${v.from ?? "a supplier"}) for approval` : `Sent purchase bill no. ${v.billNumber} (PAN ${v.pan}, ${rs(v.total)}) for approval`) + confirmedWords(priceConfirmed) });
     return (await view([r]))[0];
-  }, 201);
+  }, 201, req);
 });
 
 // Approvers see every request (?status=pending|all); a head chef or head barista sees their own
@@ -132,12 +140,14 @@ router.post("/purchase-bills/requests/:id/approve", authenticate, async (req: Au
     const cv = isCv(cur.body);
     const v: any = cv ? await validateCv(cur.body) : validate(cur.body);
     if ("error" in v) throw new ReqError(`${v.error} Reject it and ask for it to be entered again.`);
+    // Build 18: "Yes, this price is correct" ticked by the approver confirms every line the check stops now
+    if (req.body?.confirmPrices === true) v.lines = v.lines.map((l: any) => ({ ...l, priceConfirmed: true }));
     if (cv && (v as any).paidFrom === "petty_cash") { const short = await drawerCashError(v.billDate, v.total); if (short) throw new ReqError(short); } // Build 17: only petty cash
     const out = await db.transaction(async (tx) => {
       const [r] = await tx.select().from(purchaseBillRequestsTable).where(eq(purchaseBillRequestsTable.id, id)).for("update");
       if (r.status !== "pending") throw new ReqError(`This bill is already ${r.status}.`, 409);
       const notes = [v.notes, `Entered by ${r.submittedBy}, approved by ${user}`].filter(Boolean).join(" · ").slice(0, 300);
-      const b = cv ? await createCashVoucher(tx, { ...v, notes }, { user, boughtBy: String((r.body as any)?.boughtBy ?? r.submittedBy) }).then(x => ({ billId: x.billId, pjNumber: x.voucherNo }))
+      const b = cv ? await createCashVoucher(tx, { ...v, notes }, { user, boughtBy: String((r.body as any)?.boughtBy ?? r.submittedBy) }).then(x => ({ billId: x.billId, pjNumber: x.voucherNo, priceConfirmed: x.priceConfirmed }))
         : await createPurchaseBill(tx, { ...v, notes: [v.notes, `Entered by ${r.submittedBy}, approved by ${user}`].filter(Boolean).join(" · ").slice(0, 500) }, { user });
       await tx.update(purchaseBillRequestsTable).set({ status: "approved", decidedBy: user, decidedAt: new Date(), billId: b.billId }).where(eq(purchaseBillRequestsTable.id, id));
       return b;
@@ -145,11 +155,11 @@ router.post("/purchase-bills/requests/:id/approve", authenticate, async (req: Au
     await log(req, cv ? "purchase without a bill approved" : "purchase bill approved", id, { billId: out.billId, pjNumber: out.pjNumber, enteredBy: cur.submittedBy });
     const itemName = new Map((await db.select({ id: inventoryItemsTable.id, name: inventoryItemsTable.name }).from(inventoryItemsTable).where(inArray(inventoryItemsTable.id, v.lines.map((l: any) => l.inventoryItemId)))).map(i => [i.id, i.name]));
     logActivity(req, { page: `stock_${deptOf(cur.department)}`, action: "purchase_approve", refType: "purchase_bill", refId: out.billId,
-      what: cv ? `Approved a purchase without a bill sent by ${cur.submittedBy}. ${cvSentence(out.pjNumber, v.lines.map((l: any) => itemName.get(l.inventoryItemId) ?? "an ingredient"), v.total, v.from ?? "a supplier", cvReasonText({ cvReason: v.reason, cvReasonNote: v.reasonNote }), cvPaidWords((v as any).paidFrom ?? "petty_cash", (v as any).bankAccount))}`
-        : `Approved purchase bill no. ${cur.billNumber} (${rs(cur.total)}) sent by ${cur.submittedBy}; entered as ${out.pjNumber}` });
+      what: (cv ? `Approved a purchase without a bill sent by ${cur.submittedBy}. ${cvSentence(out.pjNumber, v.lines.map((l: any) => itemName.get(l.inventoryItemId) ?? "an ingredient"), v.total, v.from ?? "a supplier", cvReasonText({ cvReason: v.reason, cvReasonNote: v.reasonNote }), cvPaidWords((v as any).paidFrom ?? "petty_cash", (v as any).bankAccount))}`
+        : `Approved purchase bill no. ${cur.billNumber} (${rs(cur.total)}) sent by ${cur.submittedBy}; entered as ${out.pjNumber}`) + confirmedWords(out.priceConfirmed) });
     const [bill] = await db.select({ id: purchaseBillsTable.id, pjNumber: purchaseBillsTable.pjNumber, total: purchaseBillsTable.total }).from(purchaseBillsTable).where(eq(purchaseBillsTable.id, out.billId));
     return { status: "approved", bill: { ...bill, total: Number(bill.total) } };
-  });
+  }, 200, req);
 });
 
 // Reject (an approver) or cancel (the person who entered it), with a reason; nothing was posted, so nothing is undone

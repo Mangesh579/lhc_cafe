@@ -31,6 +31,8 @@ export const PG_FILES = [
   "madeInHouse",
   "paidFromPaper",
   "sulimhaVat",
+  // Build 18: buying packs (migration 071's checks; with TEST_PG_APP=1 the pack columns are written as sulimhadesk_app)
+  "buyingPacks",
 ].map(f => `src/__tests__/${f}.test.ts`);
 
 if (!process.env.TEST_PG_URL) {

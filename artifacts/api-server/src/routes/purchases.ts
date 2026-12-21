@@ -8,6 +8,7 @@ import { UNCONFIRMED } from "../lib/tds";
 const tdsTypeExists = async (code: string) => (await db.select({ id: tdsTypesTable.id }).from(tdsTypesTable).where(eq(tdsTypesTable.code, code))).length > 0;
 import type { Response } from "express";
 import { logActivity, plain, rs, bsDay, changes } from "../lib/activity";
+import { purchaseErrorJson, confirmedWords, packWords } from "../lib/purchasePacks";
 import {
   db, suppliersTable, ingredientSuppliersTable, purchaseBillsTable, purchaseBillItemsTable, ingredientPriceHistoryTable,
   inventoryItemsTable, ingredientComponentsTable, supplierPaymentsTable, payablesSettingsTable, debitNotesTable,
@@ -34,8 +35,8 @@ function can(req: AuthRequest, res: Response, roles: string[]): boolean {
   if (!roles.includes(roleOf(req))) { res.status(403).json({ error: roles === FIN ? "Only the admin or the accountant can see purchase amounts." : "Not allowed" }); return false; }
   return true;
 }
-function fail(res: Response, e: any) {
-  if (e instanceof PurchaseError) { res.status(e.status).json({ error: e.message }); return; }
+function fail(res: Response, e: any, req?: AuthRequest) {
+  if (e instanceof PurchaseError) { res.status(e.status).json(purchaseErrorJson(e, req ?? {})); return; }
   if (String(e?.code) === "23505" || String(e?.cause?.code) === "23505") { res.status(409).json({ error: "That would create a duplicate (same PAN, or the same bill number from the same PAN)." }); return; }
   throw e;
 }
@@ -205,9 +206,9 @@ router.post("/purchase-bills", authenticate, async (req: AuthRequest, res: Respo
     const r = await createPurchaseBill(db, v, { user: req.user?.username ?? "user" });
     const [bill] = await billsWithBalances(eq(purchaseBillsTable.id, r.billId));
     const b: any = bill ?? {};
-    logActivity(req, { what: `Entered purchase bill ${b.pjNumber ?? ""} from ${b.supplierName ?? "the supplier"}: bill no. ${b.billNumber}, ${bsDay(b.billDate)}, ${rs(b.total)}${v.paidVia ? `, paid ${v.paidVia === "drawer" ? "from the drawer" : `by ${v.paidVia}`}` : ", on credit"}`, refType: "purchase_bill", refId: r.billId });
+    logActivity(req, { what: `Entered purchase bill ${b.pjNumber ?? ""} from ${b.supplierName ?? "the supplier"}: bill no. ${b.billNumber}, ${bsDay(b.billDate)}, ${rs(b.total)}${v.paidVia ? `, paid ${v.paidVia === "drawer" ? "from the drawer" : `by ${v.paidVia}`}` : ", on credit"}${confirmedWords(r.priceConfirmed)}`, refType: "purchase_bill", refId: r.billId });
     res.status(201).json(bill);
-  } catch (e) { fail(res, e); }
+  } catch (e) { fail(res, e, req); }
 });
 
 router.post("/purchase-bills/:id/void", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -232,12 +233,15 @@ router.get("/price-history", authenticate, async (req: AuthRequest, res: Respons
     quantity: ingredientPriceHistoryTable.quantity, unit: ingredientPriceHistoryTable.unit, rate: ingredientPriceHistoryTable.rate,
     landedUnitCost: ingredientPriceHistoryTable.landedUnitCost, billId: ingredientPriceHistoryTable.billId, pjNumber: purchaseBillsTable.pjNumber,
     returnedQuantity: ingredientPriceHistoryTable.returnedQuantity,
+    packQty: purchaseBillItemsTable.packQty, packSize: purchaseBillItemsTable.packSize, packName: purchaseBillItemsTable.packName,
   }).from(ingredientPriceHistoryTable)
     .innerJoin(suppliersTable, eq(ingredientPriceHistoryTable.supplierId, suppliersTable.id))
+    .leftJoin(purchaseBillItemsTable, eq(ingredientPriceHistoryTable.billItemId, purchaseBillItemsTable.id))
     .innerJoin(purchaseBillsTable, eq(ingredientPriceHistoryTable.billId, purchaseBillsTable.id))
     .where(and(eq(ingredientPriceHistoryTable.inventoryItemId, itemId), eq(ingredientPriceHistoryTable.status, "active")))
     .orderBy(desc(ingredientPriceHistoryTable.billDate), desc(ingredientPriceHistoryTable.id)).limit(200);
-  res.json(rows.map(r => ({ ...r, quantity: round2(num(r.quantity) - num(r.returnedQuantity)), boughtQuantity: num(r.quantity), returnedQuantity: num(r.returnedQuantity), rate: num(r.rate), landedUnitCost: num(r.landedUnitCost) })));
+  res.json(rows.map(r => ({ ...r, quantity: round2(num(r.quantity) - num(r.returnedQuantity)), boughtQuantity: num(r.quantity), returnedQuantity: num(r.returnedQuantity), rate: num(r.rate), landedUnitCost: num(r.landedUnitCost),
+    pack: r.packQty != null && r.packName ? packWords(num(r.packQty), num(r.packSize), r.packName, r.unit) : null })));
 });
 
 // ── Part B: opening-balance date and opening bills ──
