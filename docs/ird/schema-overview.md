@@ -1,10 +1,11 @@
 # SulimhaDesk database: table list
 
-Generated from the demo database built from the code (scripts/demo/reset.sh, Build 5, commit 91e3807) (all migrations to 060), PostgreSQL 18.4. 148 tables.
+Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 067), PostgreSQL 18.4. 152 tables.
 Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. 'history kept': every UPDATE and DELETE writes the old and new row to row_history, with the user and the time; nothing is refused. 'TRUNCATE refused': a trigger refuses TRUNCATE, for every user. A superuser or the table's owner can still switch triggers off; the API is meant to connect as its own role, which owns nothing (docs/ird/db-role.md).
 
 | Table | Purpose | Database protection |
 |---|---|---|
+| [access_bundle_actions](#access_bundle_actions) | The actions ticked per page in each bundle (062; access settings, not a tax record) | TRUNCATE refused; history kept |
 | [access_bundle_areas](#access_bundle_areas) | The areas and levels in each bundle |  |
 | [access_bundle_versions](#access_bundle_versions) | Every saved version of a bundle |  |
 | [access_bundles](#access_bundles) | Named bundles of page permissions |  |
@@ -12,6 +13,7 @@ Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the 
 | [account_conversion_invoices](#account_conversion_invoices) | The invoices made by each conversion |  |
 | [account_conversions](#account_conversions) | Monthly-bill customers converted to invoices (step 5) |  |
 | [accounts](#accounts) | Chart of accounts: code, name, type and normal side | TRUNCATE refused; history kept |
+| [activity_log](#activity_log) | How people used the app, one plain line per change (insert-only; 063; not a tax record) | yes; TRUNCATE refused |
 | [attendance_comments](#attendance_comments) | Comments on attendance |  |
 | [attendance_punches](#attendance_punches) | Attendance punches in and out |  |
 | [audit_log](#audit_log) | Who did what and when (insert-only): logins, prints, voids, settings, access changes | yes; TRUNCATE refused |
@@ -131,6 +133,7 @@ Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the 
 | [report_settings](#report_settings) | Report header settings (business name, PAN, signature line) |  |
 | [role_area_access](#role_area_access) | Older per-role page access (before bundles) |  |
 | [role_bundles](#role_bundles) | Which bundles each role has |  |
+| [roles](#roles) | The café's own role names, switched on or off (066; access settings, not a tax record) | TRUNCATE refused; history kept |
 | [room_stays](#room_stays) | Room stays charged from the café (older stay model) |  |
 | [row_history](#row_history) | The old and new row of every update and delete on the tracked tables, with who and when (insert-only; 056) | yes; TRUNCATE refused |
 | [salary_payments](#salary_payments) | Salary payments |  |
@@ -141,6 +144,7 @@ Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the 
 | [staff_advances](#staff_advances) | Staff advances and their recovery |  |
 | [staff_shifts](#staff_shifts) | Staff members and shifts |  |
 | [stay_events](#stay_events) | History of each stay (insert-only) | yes |
+| [stock_count_settings](#stock_count_settings) | Stock count cycle and gap days per department (064) |  |
 | [stock_counts](#stock_counts) | Stock counts with the difference and its approval |  |
 | [supplier_payment_allocations](#supplier_payment_allocations) | How each payment is set against bills |  |
 | [supplier_payments](#supplier_payments) | Payments to suppliers (CV or PV) |  |
@@ -153,6 +157,18 @@ Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the 
 | [users](#users) | Logins: username, password hash, role, token version |  |
 | [voucher_sequences](#voucher_sequences) | Gap-free number series for vouchers (RV, CV, PV, JV, CN, DN, FI ...) | TRUNCATE refused |
 | [waste_logs](#waste_logs) | Waste entries with reason |  |
+
+## access_bundle_actions
+
+The actions ticked per page in each bundle (062; access settings, not a tax record) Truncate refused; history kept.
+
+Primary key: (bundle_id, area, action)
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| bundle_id | integer | no |  |
+| area | text | no |  |
+| action | text | no |  |
 
 ## access_bundle_areas
 
@@ -181,6 +197,7 @@ Unique: btree (bundle_id, version)
 | name | text | no |  |
 | description | text | yes |  |
 | areas | jsonb | no |  |
+| actions | jsonb | yes |  |
 | saved_by | text | no |  |
 | saved_at | timestamp with time zone | no | now() |
 
@@ -294,6 +311,28 @@ Primary key: (code)
 | created_at | timestamp without time zone | no | now() |
 | updated_by | text | yes |  |
 | updated_at | timestamp without time zone | yes |  |
+
+## activity_log
+
+How people used the app, one plain line per change (insert-only; 063; not a tax record)  **Insert-only** (trigger function ird_insert_only). Truncate refused.
+
+Primary key: (id)
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| id | bigint | no | nextval('activity_log_id_seq'::regclass) |
+| at | timestamp with time zone | no | now() |
+| user_id | integer | yes |  |
+| username | text | yes |  |
+| role | text | yes |  |
+| page | text | yes |  |
+| action | text | no |  |
+| outcome | text | no | 'done'::text |
+| what | text | no |  |
+| ref_type | text | yes |  |
+| ref_id | text | yes |  |
+| count | integer | no | 1 |
+| ip | text | yes |  |
 
 ## attendance_comments
 
@@ -2503,6 +2542,8 @@ Primary key: (id)
 |---|---|---|---|
 | id | integer | no |  |
 | opening_date | date | yes |  |
+| cv_warn_amount | numeric | no | '5000'::numeric |
+| cv_cost_limit | numeric | no | '25000'::numeric |
 | updated_by | text | yes |  |
 | updated_at | timestamp with time zone | yes |  |
 
@@ -2671,7 +2712,7 @@ Unique: btree (pan, bill_number_key) WHERE (status = 'pending'::text)
 |---|---|---|---|
 | id | integer | no | nextval('purchase_bill_requests_id_seq'::regclass) |
 | body | jsonb | no |  |
-| supplier_id | integer | no |  |
+| supplier_id | integer | yes |  |
 | pan | text | no |  |
 | bill_number | text | no |  |
 | bill_number_key | text | no |  |
@@ -2698,7 +2739,7 @@ Unique: btree (supplier_pan, bill_number_key) WHERE (status = 'active'::text); b
 | id | integer | no | nextval('purchase_bills_id_seq'::regclass) |
 | pj_number | text | no |  |
 | kind | text | no | 'purchase'::text |
-| supplier_id | integer | no |  |
+| supplier_id | integer | yes |  |
 | supplier_name | text | no |  |
 | supplier_pan | text | no |  |
 | bill_number | text | no |  |
@@ -2723,6 +2764,13 @@ Unique: btree (supplier_pan, bill_number_key) WHERE (status = 'active'::text); b
 | created_at | timestamp with time zone | no | now() |
 | bill_type | text | no | 'pan'::text |
 | input_vat_claimed | boolean | no | false |
+| cv_from | text | yes |  |
+| cv_bought_by | text | yes |  |
+| cv_reason | text | yes |  |
+| cv_reason_note | text | yes |  |
+| cv_big_reason | text | yes |  |
+| cv_reviewed_by | text | yes |  |
+| cv_reviewed_at | timestamp with time zone | yes |  |
 
 ## qr_session_customers
 
@@ -2805,6 +2853,25 @@ Primary key: (role, bundle_id)
 | bundle_id | integer | no |  |
 | assigned_by | text | no |  |
 | assigned_at | timestamp with time zone | no | now() |
+
+## roles
+
+The café's own role names, switched on or off (066; access settings, not a tax record) Truncate refused; history kept.
+
+Primary key: (id)
+Unique: btree (lower(regexp_replace(btrim(name), 's+'::text, ' '::text, 'g'::text)))
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| id | integer | no | nextval('roles_id_seq'::regclass) |
+| name | text | no |  |
+| description | text | yes |  |
+| active | boolean | no | true |
+| based_on | text | yes |  |
+| created_by | text | no |  |
+| created_at | timestamp with time zone | no | now() |
+| updated_by | text | yes |  |
+| updated_at | timestamp with time zone | yes |  |
 
 ## room_stays
 
@@ -3010,6 +3077,20 @@ Primary key: (id)
 | detail | jsonb | no | '{}'::jsonb |
 | user_name | text | no |  |
 | created_at | timestamp without time zone | no | now() |
+
+## stock_count_settings
+
+Stock count cycle and gap days per department (064)
+
+Primary key: (department)
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| department | text | no |  |
+| cycle_days | integer | no | 15 |
+| gap_days | integer | no | 12 |
+| updated_by | text | yes |  |
+| updated_at | timestamp with time zone | yes |  |
 
 ## stock_counts
 

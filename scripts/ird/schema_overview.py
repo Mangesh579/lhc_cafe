@@ -68,6 +68,11 @@ PURPOSE = {
  "hotel_ical_exports": "Secret calendar export links (token hash only)", "hotel_ical_feeds": "Calendar import links per room and platform", "hotel_ical_events": "Events read from platform calendars", "hotel_ical_conflicts": "Double bookings found by calendar sync",
  "row_history": "The old and new row of every update and delete on the tracked tables, with who and when (insert-only; 056)",
  "ird_logins": "The IRD officer login's optional last day and who set it (060)",
+ # 061 to 067 (not tax records: docs/ird/non-tax-tables.json)
+ "access_bundle_actions": "The actions ticked per page in each bundle (062; access settings, not a tax record)",
+ "activity_log": "How people used the app, one plain line per change (insert-only; 063; not a tax record)",
+ "roles": "The café's own role names, switched on or off (066; access settings, not a tax record)",
+ "stock_count_settings": "Stock count cycle and gap days per department (064)",
  "fx_rates": "USD rates from Nepal Rastra Bank or entered with a reason", "room_stays": "Room stays charged from the café (older stay model)", "stay_events": "History of each stay (insert-only)",
 }
 

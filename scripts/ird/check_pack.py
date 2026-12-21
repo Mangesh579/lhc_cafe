@@ -8,7 +8,8 @@ Reads docs/ird/pack-claims.json (written by build_pack.py). Exits 1 on any failu
   anything, unless its switch is true;
 - no stray TODO / YOUR- / XXX, and every [bracket] is listed in docs/ird/owner-fill-in.md;
 - every Part and Appendix the text refers to exists as a heading;
-- the counts in the text equal the audit (procedure-compliance.md) and the schema overview.
+- the counts in the text equal the audit (procedure-compliance.md) and the schema overview;
+- the schema overview was made at the newest migration file (else it is stale) and its table count is the tables it lists.
 Build 7: an "owner:2026-12-18" source is the owner's statement of that day; each switch's forbidden phrases must match its own
 "done" text and not its "not yet" text (so the check cannot go blind when a text is reworded); no tracked file may hold a value
 of scripts/ird/private-facts.json (phone numbers, the second contact's name), and that file must stay git-ignored.
@@ -113,6 +114,14 @@ hist, trunc = sum("history kept" in p for p in prot), sum("TRUNCATE refused" in 
 if (hist, trunc) != (DATA["history"], DATA["truncate"]) or (hist, trunc) != (22, 25): fail(f"history/truncate {hist}/{trunc}, pack {DATA['history']}/{DATA['truncate']}")
 for needle in [f"these {hist} tables", f"on {trunc} tables", f"{DATA['tables']} tables"]:
     if needle not in text: fail(f"'{needle}' not in the pack")
+# the overview must be made at the newest migration, so a new migration cannot leave the pack's counts stale
+ov_tables = int(re.search(r"\. (\d+) tables\.", sch).group(1))
+ov_mig = re.search(r"\(all migrations to (\d{3})\)", sch).group(1)
+newest = max(p.name[:3] for p in (ROOT / "db" / "migrations").glob("[0-9][0-9][0-9]_*.sql"))
+if ov_mig != newest: fail(f"schema-overview.md was made at migration {ov_mig}, the newest migration is {newest}: regenerate it (docs/ird/README.md)")
+if ov_tables != sum(l.startswith("| [") for l in sch.splitlines()): fail(f"schema-overview.md says {ov_tables} tables but lists {sum(l.startswith('| [') for l in sch.splitlines())}")
+if (ov_tables, ov_mig) != (DATA["tables"], DATA.get("migration")): fail(f"pack-claims.json has {DATA['tables']} tables at {DATA.get('migration')}, the overview {ov_tables} at {ov_mig}: rebuild the pack")
+if f"{ov_tables} tables, generated from a database built from the code with all migrations 001 to {ov_mig}." not in text: fail(f"the pack does not say '{ov_tables} tables ... 001 to {ov_mig}'")
 appb = next(t for t in d.tables if t.rows[0].cells[0].text == "Clause")
 if len(appb.rows) - 1 != len(rows): fail(f"Appendix B has {len(appb.rows) - 1} rows, the audit {len(rows)}")
 
@@ -184,7 +193,8 @@ out += ["", "## Removed or reworded (Build 6)", "",
         f"- Headings: {len(headings)}; tables: {len(d.tables)}; pictures: {images}; page breaks: {breaks}.",
         f"- Brackets left for the owner: {len(brackets)}, every one listed in docs/ird/owner-fill-in.md.",
         f"- Counts: {len(rows)} rows, HAVE {want['HAVE']}, PARTLY {want['PARTLY']}, GAP {want['GAP']}, N/A {want['N/A']}; "
-        f"{hist} tables keep history, {trunc} refuse TRUNCATE; {DATA['tables']} tables. Equal to the audit and the schema.",
+        f"{hist} tables keep history, {trunc} refuse TRUNCATE; {DATA['tables']} tables, the schema overview made at migration "
+        f"{ov_mig}, the newest migration {newest}. Equal to the audit and the schema.",
         "- No TODO, YOUR- or XXX; every Part and Appendix referred to has its heading.",
         "- Each switch's forbidden phrases catch its done text and not its not-yet text; no tracked file holds a private value.",
         f"- Result: {'PASS' if not fails else 'FAIL: ' + str(len(fails))}.", ""]

@@ -41,7 +41,6 @@ if not PRIVF.exists():
              "(never committed): ask the owner for it, see docs/ird/owner-fill-in.md section 4.")
 PRIV = json.loads(PRIVF.read_text(encoding="utf-8"))
 PRIVATE = [v for k, v in PRIV.items() if not k.startswith("_")]
-MIG = max(p.name[:3] for p in (ROOT / "db" / "migrations").glob("[0-9][0-9][0-9]_*.sql"))
 
 # ── facts read from the audit and the schema, never typed here ──
 def compliance_rows():
@@ -63,6 +62,7 @@ NON_TAX = {t["table"] for t in json.loads((IRD / "non-tax-tables.json").read_tex
 def schema_facts():
     s = (IRD / "schema-overview.md").read_text(encoding="utf-8")
     tables = re.search(r"\. (\d+) tables\.", s).group(1)
+    mig = re.search(r"\(all migrations to (\d{3})\)", s).group(1)  # the overview's own range, never the newest file name
     prot = {}
     for line in s.splitlines():
         if line.startswith("| ["):
@@ -70,8 +70,8 @@ def schema_facts():
             t = c[0].split("]")[0].lstrip("[")
             if t not in NON_TAX: prot[t] = c[2]  # Build 14 addendum 1: guarded tables that are not tax records are not counted
     has = lambda w: sorted(t for t, p in prot.items() if w in p.split("; "))
-    return int(tables), has("yes"), has("void flag only"), has("status only"), has("history kept"), has("TRUNCATE refused")
-NTABLES, INSERT_ONLY, VOID_ONLY, STATUS_ONLY, HISTORY, TRUNC = schema_facts()
+    return int(tables), mig, has("yes"), has("void flag only"), has("status only"), has("history kept"), has("TRUNCATE refused")
+NTABLES, MIG, INSERT_ONLY, VOID_ONLY, STATUS_ONLY, HISTORY, TRUNC = schema_facts()
 
 # ── claims, declarations and switches ──
 CLAIMS, SECTION, USED, SWTEXT = [], ["Front"], {}, {}
@@ -493,7 +493,7 @@ P(D("No data-centre (hosting or co-location) agreement is needed: the API and th
     "service above keeps accounting records apart from the backup copies on the owner's Google Drive, which are outside Nepal."))
 
 H2("2.2 Database overview")
-P(C(f"{NTABLES} tables, generated from a database built from the code with all migrations 001 to {MIG}.", "doc:docs/ird/schema-overview.md > tables.") + " " +
+P(C(f"{NTABLES} tables, generated from a database built from the code with all migrations 001 to {MIG}.", f"doc:docs/ird/schema-overview.md > (all migrations to {MIG})", f"doc:docs/ird/schema-overview.md > {NTABLES} tables.") + " " +
   C("Schema changes are numbered SQL migrations that the owner runs on the server after a backup; they never run by themselves.", "doc:CLAUDE.md > Migrations are NOT automatic") +
   " The complete list with every column, key and purpose is the attached file schema-overview; Appendix A gives each table, its purpose and its database protection.")
 
@@ -513,6 +513,9 @@ bullets([
     C(f"TRUNCATE (emptying a table at once) is refused by a trigger, for every user, on {len(TRUNC)} tables: the documents, the payments, "
       "the journal, the audit and print logs, the number series, row_history and the ledger masters.", "mig:057_truncate_guard.sql", "mig:059_ledger_history.sql",
       "test:rowHistory.test.ts > is refused on every protected table", "test:ledgerHistory.test.ts > TRUNCATE is refused on each"),
+    C(f"{len(NON_TAX)} more tables carry the same guards but are not tax records (who may do what in the app, and how it was used), so "
+      f"these counts leave them out; Appendix A shows their guards: {', '.join(sorted(NON_TAX))}.",
+      "doc:docs/ird/non-tax-tables.json > not tax records", "test:ledgerHistory.test.ts > 22 tables with history, 25 guards"),
     C("A booking with a folio line, an invoice or a payment is never deleted (a database trigger). Rates and channel room codes are "
       "deactivated, not deleted; only the admin removes one for good, with a reason, kept in the history and the audit log.",
       "test:rowHistory.test.ts > a booking with a folio line, an invoice or a payment is never deleted",
@@ -846,6 +849,6 @@ table(["Clause", "Requirement", "Hotel", "Café", "What is open, and next"],
 d.save(NEW)
 FILLF.write_text(json.dumps(FILL, indent=1, sort_keys=True) + "\n", encoding="utf-8")
 (IRD / "pack-claims.json").write_text(json.dumps({"switches": USED, "switch_texts": SWTEXT, "claims": CLAIMS, "counts": dict(COUNT), "rows": NROWS,
-    "tables": NTABLES, "history": len(HISTORY), "truncate": len(TRUNC), "guarded": len(INSERT_ONLY + VOID_ONLY + STATUS_ONLY)}, ensure_ascii=False, indent=1), encoding="utf-8")
+    "tables": NTABLES, "migration": MIG, "history": len(HISTORY), "truncate": len(TRUNC), "guarded": len(INSERT_ONLY + VOID_ONLY + STATUS_ONLY)}, ensure_ascii=False, indent=1), encoding="utf-8")
 print("saved", NEW, f"{NTABLES} tables, {NROWS} rows", dict(COUNT), f"history {len(HISTORY)}, truncate {len(TRUNC)}, {len(CLAIMS)} claims")
 for k, v in USED.items(): print(f"switch {k}: {v}")
