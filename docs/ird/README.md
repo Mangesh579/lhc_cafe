@@ -15,7 +15,7 @@ Material for **SulimhaDesk_IRD_Submission_Pack.docx** (kept beside the old Cafe_
 | [db-role.md](db-role.md) | Build 4: the API's own database role `sulimhadesk_app` (no owner rights, so no DISABLE or DROP TRIGGER): demo first, the .env change, checks with the expected output, the way back |
 | [owner-fill-in.md](owner-fill-in.md) | Every bracket in the pack and how to fill it (server commands for 2.5) |
 | [configuration.md](configuration.md) | Part 2.6: env variable names, where each part runs, build and deploy, the health check |
-| [schema-overview.md](schema-overview.md) | All 152 tables (migrations to 068, from a scratch database built from the code: drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) with columns, keys, purpose and the database protection (insert-only, history kept, TRUNCATE refused). `python scripts/ird/schema_overview.py <schema.json> <triggers.txt> docs/ird/schema-overview.md <newest migration> <pg version> "<source>"`; schema.json is `{cols, cons, idx}` from information_schema.columns, pg_constraint (p, f, u) and the unique indexes that are not constraints; triggers.txt is `table|function|before|update|delete|truncate`. Regenerate it with every new migration: build_pack.py takes the table count and the migration range from it, and check_pack.py fails while it is older than the newest migration file. |
+| [schema-overview.md](schema-overview.md) | All 157 tables (migrations to 070, from a scratch database built from the code: drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) with columns, keys, purpose and the database protection (insert-only, history kept, TRUNCATE refused). `python scripts/ird/schema_overview.py <schema.json> <triggers.txt> docs/ird/schema-overview.md <newest migration> <pg version> "<source>"`; schema.json is `{cols, cons, idx}` from information_schema.columns, pg_constraint (p, f, u) and the unique indexes that are not constraints; triggers.txt is `table|function|before|update|delete|truncate`. Regenerate it with every new migration: build_pack.py takes the table count and the migration range from it, and check_pack.py fails while it is older than the newest migration file. |
 | [pack-status.json](pack-status.json) | Build 6: the switches the pack reads (log archive, the app's database role, Drive encryption, CBMS, the server schedule, the IRD login, the backup watcher), each with its check; Build 7: backup_watcher_on_production true, the other six false |
 | [pack-claims-audit.md](pack-claims-audit.md), [pack-claims.json](pack-claims.json) | Build 6: every sentence of the pack about what the software does, with its source; what was removed. `python scripts/ird/build_pack.py <old.docx> <new.docx>` then `python scripts/ird/check_pack.py <new.docx>` (fails on an unresolved source, a forbidden claim, an unlisted bracket, a missing Part or a wrong count; Build 7: also when a switch's forbidden phrases miss its own "done" text, and when a tracked file holds a value of the git-ignored scripts/ird/private-facts.json, which the build needs for the phone numbers) |
 | [architecture.svg](architecture.svg), [architecture.png](architecture.png) | Part 2.1 figure (the PNG is the SVG rendered at 2x) |
@@ -34,11 +34,11 @@ Material for **SulimhaDesk_IRD_Submission_Pack.docx** (kept beside the old Cafe_
 | 6 | 6-payment-receipt-SD-RC-2083-84-00009.pdf |
 | 7 | 7-guest-statement-booking-56.pdf ("NOT A TAX INVOICE") |
 | 8 | 8-hotel-sales-register.pdf and .xlsx (with the VAT columns; one date column, "Date (BS) · AD" in the PDF) |
-| 9 | none: Sulimha has no VAT return report yet; the sales register carries the VAT |
+| 9 | the sales register carries the VAT; Sulimha's VAT return is demo sample 15 (Build 17) |
 | 10 | 10a-payments-by-mode.pdf, 10b-deposits-held.pdf |
 | 11 | 11-sulimha-audit-trail.pdf and .xlsx: Hotel > Books > Accounts > Audit trail under Sulimha's header (invoices, credit notes, receipts, prints and reprints, a payment void, booking events, the guest rename) |
 | 12 | 12-sample-invoices-and-credit-notes.xlsx (20 tax invoices and 2 credit notes) |
-| — | no purchase register: Sulimha's purchases are not entered in the software yet |
+| — | the Purchase Register is demo sample 14 (Build 17) |
 
 ## Demo samples ([samples/demo/](samples/demo/), `scripts/demo/export-samples.ts`, watermarked SAMPLE)
 | # | File |
@@ -51,6 +51,8 @@ Material for **SulimhaDesk_IRD_Submission_Pack.docx** (kept beside the old Cafe_
 | 12 | the corrected and cancelled records (procedure 6 ta), PDF and Excel |
 | sample-invoices.xlsx | the master bill again, for the pen drive (Schedule 3) |
 | 13 | Data export (Build 3, procedure 6 ठ): the master bill and the hotel invoices with their lines in XML (each with the comment "SAMPLE – NOT A TAX DOCUMENT"), the audit log in Excel |
+| 14 | Build 17: the Purchase Register in IRD's purchase book columns (a VAT bill, a PAN bill, an import with its customs notice, a debit note and a void), PDF and Excel |
+| 15 | Build 17: Sulimha's VAT return for the seed's month, PDF and Excel: DRAFT (the go-live date is not set), so only the two paper invoices are sales |
 
 **Build 8.** The login (Sulimha's logo), Users and Page access (3.1) and the three Help screens (3.5) were retaken on the demo, so the pack shows no test accounts and no Help placeholders. `scripts/ird/build_pack.py` cuts each picture below its content (scripts/ird/png_fill.py; cached in screenshots/_fill.json) and leaves out 3.2 Accounts, 3.3 Month close, 3.4 School and 3.4 Purchase bills, which showed only an empty list.
 

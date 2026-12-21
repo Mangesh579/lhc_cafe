@@ -786,6 +786,24 @@
   "housekeeping",
   "ird"
  ],
+ "GET /hotel/books/ird-upload/purchases": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "GET /hotel/books/ird-upload/sales": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "GET /hotel/books/opening": [
   "supervisor",
   "staff",
@@ -795,7 +813,34 @@
   "housekeeping",
   "ird"
  ],
+ "GET /hotel/books/paper-invoices": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "GET /hotel/books/profit-loss": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "GET /hotel/books/purchase-register": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "GET /hotel/books/purchases": [
   "supervisor",
   "staff",
   "head_chef",
@@ -814,6 +859,15 @@
   "ird"
  ],
  "GET /hotel/books/trial-balance": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "GET /hotel/books/vat-return": [
   "supervisor",
   "staff",
   "head_chef",
@@ -3089,7 +3143,61 @@
   "housekeeping",
   "ird"
  ],
+ "POST /hotel/books/paper-invoices": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /hotel/books/paper-invoices/:id/void": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /hotel/books/purchases": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /hotel/books/purchases/:id/void": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "POST /hotel/books/requests/:id/decide": [
+  "housekeeping",
+  "ird"
+ ],
+ "POST /hotel/books/vat-return/checklist": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /hotel/books/vat-return/file": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
   "housekeeping",
   "ird"
  ],

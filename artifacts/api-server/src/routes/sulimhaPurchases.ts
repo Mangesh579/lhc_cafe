@@ -1,0 +1,132 @@
+// Build 17 parts 1, 2 and 4 (owner's brief 2026-12-21; migration 070): Hotel > Accounts > Purchases and VAT return.
+// Sulimha's purchase bills, imports and debit notes (lib/sulimhaPurchases.ts), the Purchase Register, the purchase book upload
+// file, and the VAT return with its filing and checklist (lib/reports/sulimhaVatReturn.ts). Nothing here posts to any ledger.
+// Access: viewing is View on Sulimha's accounts, entering Add, the upload file Export; voids, filing and the checklist are on
+// the locked list (the admin and the accountant, fixed).
+import { Router } from "express";
+import type { Response } from "express";
+import { db } from "@workspace/db";
+import { authenticate, type AuthRequest } from "../middlewares/auth";
+import { HotelError } from "../lib/hotel";
+import { nepalDay, isDay } from "../lib/ledgerData";
+import { vatRateOn } from "../lib/taxes";
+import { logActivity, rs, bsDay, plain } from "../lib/activity";
+import { validatePurchase, addPurchase, voidPurchase, purchaseDocs, purchaseRegister, bookRow, registeredOn, LEDGER_START, LINE_KINDS } from "../lib/sulimhaPurchases";
+import { sql } from "drizzle-orm";
+import { bsMonthRange } from "../lib/fiscal";
+
+const router = Router();
+const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
+const userOf = (req: AuthRequest) => req.user?.username ?? "user";
+const LOCKED_ROLES = ["admin", "accountant"];
+const PAGE = "hotel_books";
+const NOT_POSTED = "Not posted to Sulimha's ledger: this build keeps Sulimha's VAT books only (posting is a later build).";
+const BEFORE_START = "VAT books only, before ledger start";
+async function run(res: Response, fn: () => Promise<unknown>) {
+  try { res.json(await fn()); }
+  catch (e: any) { if (e instanceof HotelError) { res.status(e.status).json({ error: e.message }); return; } throw e; }
+}
+const monthOf = (req: AuthRequest): { year: number; month: number } | null => {
+  const year = Number(req.query.year ?? req.body?.year), month = Number(req.query.month ?? req.body?.month);
+  return Number.isInteger(year) && year >= 2080 && year <= 2100 && Number.isInteger(month) && month >= 1 && month <= 12 ? { year, month } : null;
+};
+
+router.get("/hotel/books/purchases", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const from = String(req.query.from ?? ""), to = String(req.query.to ?? "");
+  if (!isDay(from) || !isDay(to) || from > to) { res.status(400).json({ error: "Choose the days." }); return; }
+  const docs = await purchaseDocs(db, sql`b.bill_date BETWEEN ${from} AND ${to}`);
+  res.json({ from, to, registeredOn: await registeredOn(db), ledgerStart: LEDGER_START, notPosted: NOT_POSTED, kinds: LINE_KINDS,
+    docs: docs.map(d => ({ ...d, claimLabel: bsMonthRange(d.claimYear, d.claimMonth).label, beforeLedgerStart: d.day < LEDGER_START ? BEFORE_START : null,
+      row: bookRow(d, { sign: d.kind === "debit_note" ? -1 : 1, day: d.day, what: "" }) })),
+    canVoid: LOCKED_ROLES.includes(roleOf(req)) });
+});
+
+router.post("/hotel/books/purchases", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const today = nepalDay(new Date());
+  const v = validatePurchase(req.body, { today, registeredOn: await registeredOn(db), vatRate: (await vatRateOn(String(req.body?.billDate ?? today))) ?? 13 });
+  if ("error" in v) { res.status(400).json({ error: v.error }); return; }
+  await run(res, async () => {
+    const r = await addPurchase(db, v.input, userOf(req));
+    const i = v.input, claim = bsMonthRange(r.claim.year, r.claim.month).label;
+    const doc = i.kind === "bill" ? `${i.origin === "import" ? "import bill" : "purchase bill"} ${i.billNo}` : `debit note ${i.billNo}`;
+    logActivity(req, { page: PAGE, action: "add", refType: "sulimha_purchase", refId: r.id,
+      what: `Entered Sulimha's ${doc} of ${bsDay(i.billDate)} from ${plain(r.supplierName)}: ${rs(r.total)}, VAT ${rs(r.vat)}; claimed in ${claim}${r.claim.late ? " (late)" : ""}${i.billDate < LEDGER_START ? ` (${BEFORE_START})` : ""}` });
+    res.status(201);
+    return { id: r.id, claimMonth: claim, claimLate: r.claim.late, beforeLedgerStart: i.billDate < LEDGER_START ? BEFORE_START : null, notPosted: NOT_POSTED, warnings: v.warnings };
+  });
+});
+
+router.post("/hotel/books/purchases/:id/void", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!LOCKED_ROLES.includes(roleOf(req))) { res.status(403).json({ error: "Only the admin or the accountant can void a Sulimha purchase." }); return; }
+  const reason = String(req.body?.reason ?? "").trim().slice(0, 300);
+  if (!reason) { res.status(400).json({ error: "Give the reason for voiding it." }); return; }
+  await run(res, async () => {
+    const d = await voidPurchase(db, Number(req.params.id), reason, userOf(req));
+    logActivity(req, { page: PAGE, action: "change", refType: "sulimha_purchase", refId: Number(req.params.id),
+      what: `Voided Sulimha's ${d.kind === "debit_note" ? "debit note" : "purchase bill"} ${d.billNo} of ${bsDay(d.day)} from ${plain(d.supplierName)}: ${reason}` });
+    return { success: true };
+  });
+});
+
+router.get("/hotel/books/purchase-register", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const from = String(req.query.from ?? ""), to = String(req.query.to ?? "");
+  if (!isDay(from) || !isDay(to) || from > to) { res.status(400).json({ error: "Choose the days." }); return; }
+  res.json({ ...(await purchaseRegister(db, from, to)), notPosted: NOT_POSTED });
+});
+
+// the purchase book of one BS month (what its return claims, and the voids done in it) as IRD's upload file (DRAFT)
+router.get("/hotel/books/ird-upload/purchases", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const m = monthOf(req);
+  if (!m) { res.status(400).json({ error: "Choose the BS month." }); return; }
+  const { purchaseUploadWorkbook, UPLOAD_DRAFT } = await import("../lib/reports/irdUpload");
+  const f = await purchaseUploadWorkbook(m.year, m.month);
+  logActivity(req, { page: PAGE, action: "export", what: `Downloaded Sulimha's purchase book upload file${UPLOAD_DRAFT ? " (draft)" : ""} for ${f.label}: ${f.nil ? "no purchases (a nil month)" : `${f.rows} lines`}` });
+  res.setHeader("Content-Disposition", `attachment; filename="${f.fileName}"`);
+  res.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
+  res.type("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet").send(f.buffer);
+});
+
+router.get("/hotel/books/vat-return", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const m = monthOf(req);
+  if (!m) { res.status(400).json({ error: "Choose the BS month." }); return; }
+  const { sulimhaVatReturn } = await import("../lib/reports/sulimhaVatReturn");
+  await run(res, async () => ({ ...(await sulimhaVatReturn(m.year, m.month)), canFile: LOCKED_ROLES.includes(roleOf(req)) }));
+});
+
+router.post("/hotel/books/vat-return/file", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!LOCKED_ROLES.includes(roleOf(req))) { res.status(403).json({ error: "Only the admin or the accountant files Sulimha's VAT return." }); return; }
+  const m = monthOf(req);
+  if (!m) { res.status(400).json({ error: "Choose the BS month." }); return; }
+  const filedOn = String(req.body?.filedOn ?? ""), ackNo = String(req.body?.ackNo ?? "").trim().replace(/\s+/g, " ").slice(0, 60), amountPaid = Number(req.body?.amountPaid);
+  if (!isDay(filedOn) || filedOn > nepalDay(new Date())) { res.status(400).json({ error: "Enter the day it was filed on IRD's portal (today or earlier)." }); return; }
+  if (!ackNo) { res.status(400).json({ error: "Enter IRD's acknowledgement number." }); return; }
+  if (!(Number.isFinite(amountPaid) && amountPaid >= 0)) { res.status(400).json({ error: "Enter the amount paid (0 for a nil or credit month)." }); return; }
+  const { fileSulimhaReturn } = await import("../lib/reports/sulimhaVatReturn");
+  await run(res, async () => {
+    const r = await fileSulimhaReturn(m.year, m.month, { filedOn, ackNo, amountPaid }, userOf(req));
+    logActivity(req, { page: PAGE, action: "change", refType: "sulimha_vat_return", refId: m.year * 100 + m.month,
+      what: `Filed Sulimha's VAT return for ${r.label} on ${bsDay(filedOn)}, acknowledgement ${plain(ackNo)}: output VAT ${rs(r.summary.output)}, input VAT ${rs(r.summary.input)}, paid ${rs(amountPaid)}` });
+    res.status(201);
+    return { success: true, label: r.label };
+  });
+});
+
+router.post("/hotel/books/vat-return/checklist", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (!LOCKED_ROLES.includes(roleOf(req))) { res.status(403).json({ error: "Only the admin or the accountant ticks Sulimha's VAT checklist." }); return; }
+  const m = monthOf(req);
+  if (!m) { res.status(400).json({ error: "Choose the BS month." }); return; }
+  const { tickChecklist, CHECK_ITEMS } = await import("../lib/reports/sulimhaVatReturn");
+  const item = String(req.body?.item ?? "");
+  if (!(item in CHECK_ITEMS)) { res.status(400).json({ error: "Choose Sales book uploaded or Purchase book uploaded." }); return; }
+  const doneOn = String(req.body?.doneOn ?? "");
+  if (!isDay(doneOn) || doneOn > nepalDay(new Date())) { res.status(400).json({ error: "Enter the day it was uploaded (today or earlier)." }); return; }
+  await run(res, async () => {
+    const r = await tickChecklist(m.year, m.month, item as keyof typeof CHECK_ITEMS, doneOn, userOf(req));
+    logActivity(req, { page: PAGE, action: "change", refType: "sulimha_vat_return", refId: m.year * 100 + m.month,
+      what: `Ticked "${CHECK_ITEMS[item as keyof typeof CHECK_ITEMS]}" for Sulimha's ${r.label} on ${bsDay(doneOn)}` });
+    res.status(201);
+    return { success: true };
+  });
+});
+
+export default router;

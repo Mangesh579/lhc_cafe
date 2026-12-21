@@ -23,7 +23,9 @@ export class PurchaseError extends Error {
 export function expenseCategoryFor(department: string): string {
   return department === "drink" ? "Beverages and drink ingredients" : "Food ingredients (meat, vegetables, fruits)";
 }
-const EXPENSE_METHOD: Record<string, string> = { drawer: "cash", cheque: "cheque", online: "bank_transfer" };
+// Build 17: a cash voucher paid by Sulimha or the owner (no money of LHC's moved; owed back to them)
+const EXPENSE_METHOD: Record<string, string> = { drawer: "cash", cheque: "cheque", online: "bank_transfer", sulimha: "paid_by_sulimha", owner: "paid_by_owner" };
+const PAID_BY_WORDS: Record<string, string> = { sulimha: ", paid by Sulimha Durbar", owner: ", paid by the owner" };
 export const BANK_NAME: Record<string, string> = { nabil: "Nabil Bank", hbl: "HBL" };
 
 async function drawerClosed(tx: Db, day: string) {
@@ -114,7 +116,7 @@ export async function addBillLines(tx: Db, b: LinesOf, user: string) {
     // The direct expense: the cost record for P&L, cash profit and the Expenses page (read-only there)
     const [exp] = await tx.insert(expensesTable).values({
       expenseDate: b.billDate, type: "direct", category: expenseCategoryFor(item.department), subcategory: item.category ?? null,
-      description: `${item.name}: ${line.quantity} ${item.unit} purchased (${b.pjNumber}, ${b.cashVoucher ? "no bill" : `bill ${b.billNumber}`})${b.paidFromAccount ? `, paid by ${b.paidVia === "cheque" ? "cheque" : "online transfer"} ${b.paymentReference} from ${BANK_NAME[b.paidFromAccount]}` : ""}`,
+      description: `${item.name}: ${line.quantity} ${item.unit} purchased (${b.pjNumber}, ${b.cashVoucher ? "no bill" : `bill ${b.billNumber}`})${b.paidFromAccount ? `, paid by ${b.paidVia === "cheque" ? "cheque" : "online transfer"}${b.paymentReference ? ` ${b.paymentReference}` : ""} from ${BANK_NAME[b.paidFromAccount]}` : PAID_BY_WORDS[b.paidVia ?? ""] ?? ""}`,
       vendor: b.seller.name, amount: String(cost),
       paymentMethod: b.terms === "credit" ? "credit" : EXPENSE_METHOD[b.paidVia!],
       paidFromDrawer: b.paidVia === "drawer", billNumber: b.cashVoucher ? null : b.billNumber,

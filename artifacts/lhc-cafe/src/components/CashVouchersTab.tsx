@@ -54,25 +54,31 @@ export function CashVouchersTab() {
       {d && <>
         <div className="flex flex-wrap gap-3 text-sm">
           <Card><CardContent className="p-3"><p className="text-xs text-muted-foreground">{d.month.label}</p><p className="text-lg font-bold tabular-nums">{rs(d.totals.total)}</p><p className="text-xs text-muted-foreground">{d.totals.count} vouchers · {d.totals.reviewed} reviewed</p></CardContent></Card>
+          {/* Build 17: what this month's vouchers paid by Sulimha or the owner add up to (repaying them is a later build) */}
+          {(d.totals.owedSulimha > 0 || d.totals.owedOwner > 0) && <Card><CardContent className="p-3 text-sm space-y-0.5">
+            <p className="tabular-nums">Owed to Sulimha: <span className="font-semibold">{rs(d.totals.owedSulimha)}</span></p>
+            <p className="tabular-nums">Owed to the owner: <span className="font-semibold">{rs(d.totals.owedOwner)}</span></p>
+            <p className="text-xs text-muted-foreground">This month&apos;s vouchers they paid. Repaying them is not in the app yet.</p></CardContent></Card>}
           {d.totals.byPerson.map((p: any) => <Card key={p.person}><CardContent className="p-3"><p className="text-xs text-muted-foreground">{p.person}</p><p className="font-semibold tabular-nums">{rs(p.total)}</p><p className="text-xs text-muted-foreground">{p.count} vouchers</p></CardContent></Card>)}
         </div>
         <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm">
-          <thead className="bg-muted/40 text-xs text-muted-foreground text-left"><tr><th className="px-3 py-2">Voucher</th><th className="px-2 py-2">Date</th><th className="px-2 py-2">Bought by</th><th className="px-2 py-2">From</th><th className="px-2 py-2">Why no bill</th><th className="px-2 py-2 text-right">Amount</th><th className="px-2 py-2">Reviewed by the accountant</th><th className="px-3 py-2" /></tr></thead>
+          <thead className="bg-muted/40 text-xs text-muted-foreground text-left"><tr><th className="px-3 py-2">Voucher</th><th className="px-2 py-2">Date</th><th className="px-2 py-2">Bought by</th><th className="px-2 py-2">From</th><th className="px-2 py-2">Why no bill</th><th className="px-2 py-2">Paid from</th><th className="px-2 py-2 text-right">Amount</th><th className="px-2 py-2">Reviewed by the accountant</th><th className="px-3 py-2" /></tr></thead>
           <tbody className="divide-y">
-            {!d.vouchers.length && <tr><td colSpan={8} className="px-3 py-4 text-muted-foreground">No purchases without a bill in {d.month.label}.</td></tr>}
+            {!d.vouchers.length && <tr><td colSpan={9} className="px-3 py-4 text-muted-foreground">No purchases without a bill in {d.month.label}.</td></tr>}
             {d.vouchers.map((v: any) => <tr key={v.id} className={v.status === "void" ? "opacity-60" : ""}>
               <td className="px-3 py-2 whitespace-nowrap"><span className="font-medium">{v.voucherNo}</span><div className="text-xs text-muted-foreground">{v.items.map((i: any) => i.name).join(", ")}</div></td>
               <td className="px-2 py-2 whitespace-nowrap">{v.bsDay}</td>
               <td className="px-2 py-2">{v.boughtBy}</td>
               <td className="px-2 py-2">{v.from}</td>
               <td className="px-2 py-2">{[v.reasonLabel, v.reasonNote].filter(Boolean).join(": ")}{v.bigReason ? <div className="text-xs text-amber-800">Large amount: {v.bigReason}</div> : null}</td>
+              <td className="px-2 py-2">{v.paidFromLabel}{v.bankAccount ? ` (${v.bankAccount === "nabil" ? "Nabil Bank" : "HBL"})` : ""}</td>
               <td className="px-2 py-2 text-right tabular-nums">{rs(v.amount)}{v.sameSellerDay ? <div className="text-xs text-amber-800 whitespace-nowrap">Same seller, same day: {rs(v.sameSellerDay)}</div> : null}</td>
               <td className="px-2 py-2">{v.status === "void" ? <span className="text-xs">Void: {v.voidReason}</span> : v.reviewedAt
                 ? <span className="inline-flex items-center gap-1 text-emerald-700"><Check className="h-4 w-4" aria-hidden />{v.reviewedBy}, {new Date(v.reviewedAt).toLocaleDateString("en-GB", { timeZone: "Asia/Kathmandu", day: "numeric", month: "short" })}
                     {d.canReview && <button className="ml-1 text-xs underline text-muted-foreground" onClick={() => review(v, false)}>undo</button>}</span>
                 : d.canReview ? <Button size="sm" variant="outline" onClick={() => review(v, true)}>Mark reviewed</Button> : <span className="text-xs text-muted-foreground">Not yet</span>}</td>
               <td className="px-3 py-2 text-right whitespace-nowrap">
-                <Button size="sm" variant="ghost" onClick={() => printCashVoucherNoBill({ voucherNo: v.voucherNo, date: v.bsDay, from: v.from, boughtBy: v.boughtBy, reason: [v.reasonLabel, v.reasonNote].filter(Boolean).join(": "), items: v.items, amount: v.amount })}>Print</Button>
+                <Button size="sm" variant="ghost" onClick={() => printCashVoucherNoBill({ voucherNo: v.voucherNo, date: v.bsDay, from: v.from, boughtBy: v.boughtBy, reason: [v.reasonLabel, v.reasonNote].filter(Boolean).join(": "), items: v.items, amount: v.amount, paidWords: v.paidWords })}>Print</Button>
                 {v.status === "active" && ["admin", "accountant"].includes(role) && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => voidIt(v)}>Void</Button>}
               </td>
             </tr>)}

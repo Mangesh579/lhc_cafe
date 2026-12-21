@@ -97,7 +97,7 @@ export const AREAS: AreaDef[] = [
   { key: "housekeeping", label: "Hotel: housekeeping", group: "Hotel", levels: ["view"], view: [AC, S, R, HK], edit: [], acts: { housekeeping_update: [S, R, HK] }, since: { housekeeping_update: "2026-12-21" } },
   { key: "hotel_money", label: "Hotel: folio, payments and invoices", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC, S, R], same: ["print"], acts: { hotel_discount: [AC, S], late_charge: [], owed_by: [], counter_sale: [R] }, since: { hotel_discount: "2026-12-20", late_charge: "2026-12-20", owed_by: "2026-12-20", counter_sale: "2026-12-20" } },
   { key: "hotel_platform", label: "Hotel: platform receivables, settlements and commissions", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC], hint: "Voids stay with the admin and the accountant.", same: ["print"], acts: { commission_manual: [AC] }, since: { commission_manual: "2026-12-20" } },
-  { key: "hotel_books", label: "Hotel: Accounts (Sulimha's books)", group: "Hotel", levels: ["view", "edit"], view: [AC], edit: [AC], hint: "Sulimha Durbar's own books, separate from LHC's. Voids, the chart approval and chart decisions stay fixed rules.", same: ["delete"] },
+  { key: "hotel_books", label: "Hotel: Accounts (Sulimha's books)", group: "Hotel", levels: ["view", "edit"], view: [AC], edit: [AC], hint: "Sulimha Durbar's own books, separate from LHC's. Voids, the chart approval and chart decisions stay fixed rules. Sulimha's VAT return filing and its checklist are the admin's and the accountant's (locked).", same: ["delete"], acts: { export: [AC], print: [AC] }, since: { export: "2026-12-21", print: "2026-12-21" } },
   { key: "hotel_refunds", label: "Hotel: refunds and kept deposits", group: "Hotel", levels: ["edit"], view: [], edit: [S] },
   { key: "hotel_setup", label: "Hotel: settings, rates, channels, charges, blocks", group: "Hotel", levels: ["edit"], view: [], edit: [], hint: "Sulimha's VAT switch stays the admin's.", same: ["delete"], acts: { charge_vat_mark: [], sheet_import: [], setup_remove: [], room_out_of_order: [] }, since: { charge_vat_mark: "2026-12-20", sheet_import: "2026-12-20", setup_remove: "2026-12-20", room_out_of_order: "2026-12-20" } },
   { key: "usd_rate", label: "Hotel: USD rate", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC] },
@@ -153,8 +153,9 @@ export const FIXED_RULES = [
 export const LOCKED: { what: string; why: string; pages: string[] }[] = [
   { what: "Users, bundles and roles, and the rule that one admin always remains", why: "Whoever changes access could give themselves everything.", pages: [] },
   { what: "The IRD officer's login and what it opens", why: "The tax office's read-only access is set by the app, not by a bundle.", pages: ["sulimha_registers"] },
-  { what: "Both VAT switches, the VAT number and date, the abbreviated-invoice limit, the ledger start date", why: "Tax settings: a wrong change affects every bill from then on.", pages: ["accounts", "taxes", "hotel_setup"] },
+  { what: "Both VAT switches, the VAT number and date, the abbreviated-invoice limit, the ledger start date, Sulimha's go-live date and VAT registration day", why: "Tax settings: a wrong change affects every bill from then on.", pages: ["accounts", "taxes", "hotel_setup"] },
   { what: "Credit notes, voids and reversals, cancelling or moving an invoice, cancelling a paid bill", why: "Tax rule: a paid bill is never changed, only corrected, with a reason. Today credit notes and voids are the admin's and the accountant's (a few voids the admin's alone, and a supervisor may cancel a paid bill of the same day); no bundle changes who does them.", pages: ["pos", "order_log", "receivables", "purchases", "expenses", "settlements", "taxes", "cash_drawer", "hotel_money", "hotel_platform", "hotel_books", "school", "accounts"] },
+  { what: "Filing Sulimha's VAT return and ticking its checklist (Sales book uploaded, Purchase book uploaded)", why: "A filed return is final: its month becomes read-only. The admin and the accountant, by name.", pages: ["hotel_books"] },
   { what: "Reprints and the print log", why: "Tax rule: every copy of a bill is numbered and recorded.", pages: ["pos", "order_log", "hotel_money"] },
   { what: "Month close and reopen, reopening a posted day or a drawer day, confirming and reopening opening balances", why: "Closed books stay closed unless the admin reopens them, with a reason.", pages: ["accounts", "cash_drawer", "hotel_books"] },
   { what: "Backups and the data export", why: "They hold all of the café's data.", pages: [] },
@@ -248,6 +249,12 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "POST /hotel/books/opening/confirm": "fixed", "POST /hotel/books/opening/reopen": "fixed",
   "GET /hotel/device-settlements": v("hotel_money", "hotel_books"), "POST /hotel/device-settlements": a("hotel_money"), "POST /hotel/device-settlements/:id/void": "fixed", "POST /hotel/device-settlements/:id/print": p("hotel_money"),
   "GET /hotel/cash-counts": v("hotel_money", "hotel_books"), "POST /hotel/cash-counts": a("hotel_money"), "POST /hotel/cash-counts/:id/void": "fixed",
+  // Build 17 part 3: Sulimha's paper invoices before the go-live date (adding is Add on its accounts; voiding is locked, fixed)
+  "GET /hotel/books/paper-invoices": v("hotel_books"), "POST /hotel/books/paper-invoices": a("hotel_books"), "POST /hotel/books/paper-invoices/:id/void": "fixed", "GET /hotel/books/ird-upload/sales": act("export")("hotel_books"),
+  // Build 17 parts 1, 2, 4 (migration 070): Sulimha's purchases, Purchase Register, VAT return; voids, filing and the checklist are locked
+  "GET /hotel/books/purchases": v("hotel_books"), "POST /hotel/books/purchases": a("hotel_books"), "POST /hotel/books/purchases/:id/void": "fixed",
+  "GET /hotel/books/purchase-register": v("hotel_books"), "GET /hotel/books/ird-upload/purchases": act("export")("hotel_books"),
+  "GET /hotel/books/vat-return": v("hotel_books"), "POST /hotel/books/vat-return/file": "fixed", "POST /hotel/books/vat-return/checklist": "fixed",
   "POST /hotel/folio-lines/:id/reverse": "fixed", "POST /hotel/invoices/:id/credit-notes": "fixed", "POST /hotel/payments/:id/void": "fixed", "POST /hotel/reservations/:id/owed-by": "fixed", "GET /hotel/charge-items-plus-vat": "fixed",
   // counter sales (migration 051): seen with the hotel's money; recorded by reception and the admin only (the handler decides)
   "GET /hotel/counter-sales": v("hotel_money"), "GET /hotel/counter-sales/:id": v("hotel_money"), "POST /hotel/counter-sales": act("counter_sale")("hotel_money"), "POST /hotel/charge-items-plus-vat": act("charge_vat_mark")("hotel_setup"),
@@ -639,6 +646,8 @@ export const HANDLER_ACTIONS: string[] = [
   "stock_kitchen.stock_direct_adjust", "stock_drinks.stock_direct_adjust",
   // moving an ingredient to the other department (PATCH /inventory/:id with a new department)
   "ingredients_kitchen.ingredients_move", "ingredients_drinks.ingredients_move",
+  // Build 17: Sulimha's Purchase Register and VAT return downloads (GET /reports/export/:report, pdf = print, xlsx = export)
+  "hotel_books.print", "hotel_books.export",
   // the last item of a KOT (POST /orders/:id/items/:itemId/remove)
   "pos.pos_last_item",
   // approving a purchase bill a kitchen or drinks role sent (routes/purchaseRequests.ts: the bill's department)

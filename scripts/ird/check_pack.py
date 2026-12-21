@@ -111,7 +111,7 @@ sch = (IRD / "schema-overview.md").read_text(encoding="utf-8")
 NON_TAX = {t["table"] for t in json.loads((IRD / "non-tax-tables.json").read_text(encoding="utf-8"))["tables"]}
 prot = [l.strip("|").split("|")[2] for l in sch.splitlines() if l.startswith("| [") and l.strip("|").split("|")[0].strip().split("]")[0].lstrip("[") not in NON_TAX]
 hist, trunc = sum("history kept" in p for p in prot), sum("TRUNCATE refused" in p for p in prot)
-if (hist, trunc) != (DATA["history"], DATA["truncate"]) or (hist, trunc) != (22, 25): fail(f"history/truncate {hist}/{trunc}, pack {DATA['history']}/{DATA['truncate']}")
+if (hist, trunc) != (DATA["history"], DATA["truncate"]) or (hist, trunc) != (27, 30): fail(f"history/truncate {hist}/{trunc}, pack {DATA['history']}/{DATA['truncate']}")
 for needle in [f"these {hist} tables", f"on {trunc} tables", f"{DATA['tables']} tables"]:
     if needle not in text: fail(f"'{needle}' not in the pack")
 # the overview must be made at the newest migration, so a new migration cannot leave the pack's counts stale

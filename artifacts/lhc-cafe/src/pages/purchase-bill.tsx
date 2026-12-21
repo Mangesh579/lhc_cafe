@@ -155,7 +155,7 @@ Nothing changes (stock, supplier, expenses) until the admin, the accountant or a
         <Button variant="outline" size="sm" onClick={() => setLocation(backTo)}>{requestMode ? "Back to Inventory" : "Back to Suppliers"}</Button>
       </div>
       {canCv && (canPost || requestMode) && <div className="inline-flex rounded-md border p-0.5 bg-muted/30" role="tablist" aria-label="Is there a bill?">
-        {([["bill", "I have the seller's bill"], ["cv", "No bill: paid from petty cash"]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={kind === k} onClick={() => setKind(k)}
+        {([["bill", "I have the seller's bill"], ["cv", "No bill: cash voucher"]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={kind === k} onClick={() => setKind(k)}
           className={`px-3 py-1.5 text-sm rounded transition-colors ${kind === k ? "bg-background shadow-sm font-medium" : "text-muted-foreground"}`}>{l}</button>)}
       </div>}
       {kind === "cv" ? <CashVoucherForm items={items} suppliers={suppliers} requestMode={requestMode && !canPost} onSent={loadMine} /> : <>
@@ -252,7 +252,7 @@ Nothing changes (stock, supplier, expenses) until the admin, the accountant or a
       {requestMode && mine.length > 0 && <Card><CardContent className="p-4 space-y-2">
         <p className="font-semibold">My bills sent for approval</p>
         <ul className="divide-y text-sm">{mine.map(r => <li key={r.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
-          <span>{r.billDate} · {r.supplierName} · {r.kind === "cash_voucher" ? "no bill (petty cash)" : `bill ${r.billNumber}`} · {rs(r.total)}{r.decisionReason ? <span className="text-muted-foreground"> · {r.decisionReason}</span> : null}</span>
+          <span>{r.billDate} · {r.supplierName} · {r.kind === "cash_voucher" ? "no bill (cash voucher)" : `bill ${r.billNumber}`} · {rs(r.total)}{r.decisionReason ? <span className="text-muted-foreground"> · {r.decisionReason}</span> : null}</span>
           <span className="flex items-center gap-2"><span className={`rounded px-2 py-0.5 text-xs font-medium ${r.status === "pending" ? "bg-amber-100 text-amber-900" : r.status === "approved" ? "bg-emerald-100 text-emerald-900" : "bg-muted text-muted-foreground"}`}>
             {r.status === "pending" ? "Waiting for approval" : r.status === "approved" ? `Approved by ${r.decidedBy}` : r.status === "rejected" ? `Rejected by ${r.decidedBy}` : "Cancelled"}</span>
             {r.status === "pending" && <Button size="sm" variant="ghost" onClick={() => cancelMine(r)}>Cancel</Button>}</span>

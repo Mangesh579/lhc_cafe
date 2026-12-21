@@ -7,7 +7,7 @@ import { MODE_LABEL, OWED_MODES, heldOf } from "../hotelFolio";
 
 const r2 = (n: number) => Math.round(n * 100) / 100 || 0;
 const num = (v: unknown) => (v == null ? 0 : Number(v));
-async function rows(q: any): Promise<any[]> { const r = await db.execute(q); return ((r as any).rows ?? r) as any[]; }
+async function rows(q: any, ex: any = db): Promise<any[]> { const r = await ex.execute(q); return ((r as any).rows ?? r) as any[]; }
 
 // Build 3 A3: bills by date, then number, with each credit note directly after its own invoice (then by its own date and
 // number). A note whose invoice is outside the list sits at its own date, by its invoice's number.
@@ -20,12 +20,12 @@ export function billOrder<T>(list: T[], key: (r: T) => { day: string; no: string
   return list.map(r => [sortKey(r), r] as const).sort((a, b) => cmp(a[0], b[0])).map(x => x[1]);
 }
 
-export async function hotelSalesRegister(from: string, to: string) {
+export async function hotelSalesRegister(from: string, to: string, ex: any = db) { // ex: a transaction reads through it (the VAT filing)
   const inv = await rows(sql`SELECT i.invoice_no, i.kind, i.reservation_id, i.invoice_date::text AS day, i.buyer_name, i.buyer_pan, i.channel_name, i.booking_ref, i.net, i.vat, i.total,
       COALESCE((SELECT -SUM(l.amount) FROM hotel_invoice_lines l WHERE l.invoice_id = i.id AND l.amount < 0), 0) AS discount
-    FROM hotel_invoices i WHERE i.invoice_date BETWEEN ${from} AND ${to}`);
+    FROM hotel_invoices i WHERE i.invoice_date BETWEEN ${from} AND ${to}`, ex);
   const notes = await rows(sql`SELECT n.note_no, n.kind, n.note_date::text AS day, n.net, n.vat, n.total, i.invoice_no, i.kind AS inv_kind, i.buyer_name, i.buyer_pan
-    FROM hotel_credit_notes n JOIN hotel_invoices i ON i.id = n.invoice_id WHERE n.note_date BETWEEN ${from} AND ${to}`);
+    FROM hotel_credit_notes n JOIN hotel_invoices i ON i.id = n.invoice_id WHERE n.note_date BETWEEN ${from} AND ${to}`, ex);
   const lines: any[] = [];
   for (const i of inv) {
     const tax = i.kind === "tax_invoice";
@@ -36,6 +36,14 @@ export async function hotelSalesRegister(from: string, to: string) {
     const tax = n.inv_kind === "tax_invoice";
     lines.push({ day: n.day, dayBs: bsLabel(n.day), billNo: n.note_no, ref: n.invoice_no, party: n.buyer_name, pan: n.buyer_pan,
       total: -num(n.total), nonTaxable: tax ? 0 : -num(n.total), taxable: tax ? -num(n.net) : 0, vat: tax ? -num(n.vat) : 0, exports: 0, discount: 0, status: n.kind === "cancel" ? "credit note (rest of the invoice)" : "credit note (part)", against: n.invoice_no });
+  }
+  // Build 17 part 3: Sulimha's paper tax invoices and credit notes (before the go-live date), source "paper"; a void stays with no amount
+  const { paperLines } = await import("../sulimhaPaper");
+  for (const p of await paperLines(ex, from, to)) {
+    const sg = p.kind === "credit_note" ? -1 : 1, live = p.status === "active" ? sg : 0;
+    lines.push({ day: p.day, dayBs: bsLabel(p.day), billNo: p.paperNo, ref: p.againstNo, party: p.buyerName, pan: p.buyerPan,
+      total: r2(live * p.total), nonTaxable: r2(live * p.nonTaxable), taxable: r2(live * p.taxable), vat: r2(live * p.vat), exports: 0, discount: 0, source: "paper",
+      status: `${p.kind === "credit_note" ? "paper credit note" : "paper tax invoice"}${p.status === "void" ? ` (void: ${p.voidReason ?? ""})` : ""}`, against: p.kind === "credit_note" ? p.againstNo : null });
   }
   const sorted = billOrder(lines, l => ({ day: l.day, no: l.billNo, against: l.against ?? null }));
   const totals = { total: 0, nonTaxable: 0, taxable: 0, vat: 0, exports: 0, discount: 0 };

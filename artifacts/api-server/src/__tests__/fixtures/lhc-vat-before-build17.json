@@ -1,0 +1,504 @@
+{
+ "vat-return 2083-09": {
+  "year": 2083,
+  "month": 9,
+  "label": "Poush 2083",
+  "from": "2026-12-16",
+  "to": "2027-01-14",
+  "posted": {
+   "startDate": "2026-12-16",
+   "startDateBs": "1 Poush 2083",
+   "postedUpTo": "2027-02-16",
+   "postedUpToBs": "4 Falgun 2083",
+   "unposted": 0,
+   "beforeStart": false,
+   "warning": null
+  },
+  "sales": [
+   {
+    "kind": "invoice",
+    "ref": "TI-2083/84-00001",
+    "against": null,
+    "day": "2026-12-17",
+    "party": null,
+    "pan": null,
+    "taxable": 800,
+    "vat": 104,
+    "total": 904,
+    "note": null,
+    "dayBs": "2 Poush 2083",
+    "nonTaxable": 0
+   },
+   {
+    "kind": "invoice",
+    "ref": "TI-2083/84-00002",
+    "against": null,
+    "day": "2026-12-17",
+    "party": "Asha",
+    "pan": null,
+    "taxable": 500,
+    "vat": 65,
+    "total": 565,
+    "note": null,
+    "dayBs": "2 Poush 2083",
+    "nonTaxable": 0
+   },
+   {
+    "kind": "credit_note",
+    "ref": "CN-2083/84-00002",
+    "against": "TI-2083/84-00002",
+    "day": "2026-12-18",
+    "party": "Asha",
+    "pan": null,
+    "taxable": -250,
+    "vat": -32.5,
+    "total": -282.5,
+    "note": "on TI-2083/84-00002",
+    "dayBs": "3 Poush 2083",
+    "nonTaxable": 0
+   },
+   {
+    "kind": "invoice",
+    "ref": "TI-2083/84-00003",
+    "against": null,
+    "day": "2026-12-18",
+    "party": "Asha",
+    "pan": null,
+    "taxable": 0,
+    "vat": 0,
+    "total": 0,
+    "note": "cancelled",
+    "dayBs": "3 Poush 2083",
+    "nonTaxable": 0
+   },
+   {
+    "kind": "invoice",
+    "ref": "TI-2083/84-00004",
+    "against": null,
+    "day": "2026-12-18",
+    "party": "Asha",
+    "pan": null,
+    "taxable": 400,
+    "vat": 52,
+    "total": 452,
+    "note": null,
+    "dayBs": "3 Poush 2083",
+    "nonTaxable": 0
+   }
+  ],
+  "purchases": [
+   {
+    "kind": "expense",
+    "ref": "Expense #2",
+    "against": null,
+    "day": "2026-12-17",
+    "party": null,
+    "pan": "600000023",
+    "billNo": "KC-1",
+    "taxable": 1000,
+    "vat": 130,
+    "total": 1130,
+    "note": null,
+    "dayBs": "2 Poush 2083",
+    "nonTaxable": 0
+   },
+   {
+    "kind": "bill",
+    "ref": "PJ-2083/84-00001",
+    "against": null,
+    "day": "2026-12-17",
+    "party": "Bhatbhateni Wholesale",
+    "pan": "600000021",
+    "billNo": "BW-1",
+    "taxable": 1000,
+    "vat": 130,
+    "total": 1130,
+    "note": null,
+    "dayBs": "2 Poush 2083",
+    "nonTaxable": 0
+   },
+   {
+    "kind": "debit_note",
+    "ref": "DN-2083/84-00001",
+    "against": "PJ-2083/84-00001",
+    "day": "2026-12-18",
+    "party": "Bhatbhateni Wholesale",
+    "pan": "600000021",
+    "billNo": "BW-1",
+    "taxable": -200,
+    "vat": -26,
+    "total": -226,
+    "note": "on PJ-2083/84-00001",
+    "dayBs": "3 Poush 2083",
+    "nonTaxable": 0
+   }
+  ],
+  "summary": {
+   "output": 188.5,
+   "input": 234,
+   "creditIn": 0,
+   "payable": 0,
+   "carryOut": 45.5
+  },
+  "check": {
+   "output": {
+    "ledger": 188.5,
+    "documents": 188.5,
+    "agrees": true
+   },
+   "input": {
+    "ledger": 234,
+    "documents": 234,
+    "agrees": true
+   },
+   "note": "The posted days (up to 2027-02-16) against the 2200 and 1450 movements of the month, leaving out the VAT payment"
+  },
+  "balances": {
+   "output2200": 188.5,
+   "input1450": 234
+  },
+  "filed": {
+   "id": 2,
+   "voucherNo": "TX-2083/84-00002",
+   "year": 2083,
+   "month": 9,
+   "day": "2027-02-17",
+   "output": 188.5,
+   "input": 234,
+   "creditIn": 0,
+   "used": 188.5,
+   "paid": 0,
+   "carryOut": 45.5,
+   "bankAccount": "nabil",
+   "reference": null
+  },
+  "unfiledBefore": [],
+  "changedAfterFiling": null,
+  "due": {
+   "day": "2027-02-08",
+   "dayBs": "25 Magh 2083",
+   "text": "Due by the 25th of Magh 2083 (25 Magh 2083), as a reminder; file it on IRD's portal."
+  },
+  "vatMonth": true
+ },
+ "vat-return 2083-10": {
+  "year": 2083,
+  "month": 10,
+  "label": "Magh 2083",
+  "from": "2027-01-15",
+  "to": "2027-02-12",
+  "posted": {
+   "startDate": "2026-12-16",
+   "startDateBs": "1 Poush 2083",
+   "postedUpTo": "2027-02-16",
+   "postedUpToBs": "4 Falgun 2083",
+   "unposted": 0,
+   "beforeStart": false,
+   "warning": null
+  },
+  "sales": [
+   {
+    "kind": "credit_note",
+    "ref": "CN-2083/84-00003",
+    "against": "TI-2083/84-00002",
+    "day": "2027-01-15",
+    "party": "Asha",
+    "pan": null,
+    "taxable": -250,
+    "vat": -32.5,
+    "total": -282.5,
+    "note": "on TI-2083/84-00002",
+    "dayBs": "1 Magh 2083",
+    "nonTaxable": 0
+   },
+   {
+    "kind": "invoice",
+    "ref": "TI-2083/84-00005",
+    "against": null,
+    "day": "2027-01-15",
+    "party": null,
+    "pan": null,
+    "taxable": 1600,
+    "vat": 208,
+    "total": 1808,
+    "note": null,
+    "dayBs": "1 Magh 2083",
+    "nonTaxable": 0
+   },
+   {
+    "kind": "credit_note",
+    "ref": "CN-2083/84-00004",
+    "against": "TI-2083/84-00004",
+    "day": "2027-01-16",
+    "party": "Asha",
+    "pan": null,
+    "taxable": -400,
+    "vat": -52,
+    "total": -452,
+    "note": "cancels TI-2083/84-00004",
+    "dayBs": "2 Magh 2083",
+    "nonTaxable": 0
+   }
+  ],
+  "purchases": [],
+  "summary": {
+   "output": 123.5,
+   "input": 0,
+   "creditIn": 45.5,
+   "payable": 78,
+   "carryOut": 0
+  },
+  "check": {
+   "output": {
+    "ledger": 123.5,
+    "documents": 123.5,
+    "agrees": true
+   },
+   "input": {
+    "ledger": 0,
+    "documents": 0,
+    "agrees": true
+   },
+   "note": "The posted days (up to 2027-02-16) against the 2200 and 1450 movements of the month, leaving out the VAT payment"
+  },
+  "balances": {
+   "output2200": 312,
+   "input1450": 234
+  },
+  "filed": {
+   "id": 3,
+   "voucherNo": "TX-2083/84-00003",
+   "year": 2083,
+   "month": 10,
+   "day": "2027-02-17",
+   "output": 123.5,
+   "input": 0,
+   "creditIn": 45.5,
+   "used": 45.5,
+   "paid": 78,
+   "carryOut": 0,
+   "bankAccount": "nabil",
+   "reference": "IRD-78"
+  },
+  "unfiledBefore": [],
+  "changedAfterFiling": null,
+  "due": {
+   "day": "2027-03-09",
+   "dayBs": "25 Falgun 2083",
+   "text": "Due by the 25th of Falgun 2083 (25 Falgun 2083), as a reminder; file it on IRD's portal."
+  },
+  "vatMonth": true
+ },
+ "sales-register": {
+  "from": "2026-12-16",
+  "to": "2027-02-12",
+  "fromBs": "1 Poush 2083",
+  "toBs": "29 Magh 2083",
+  "lines": [
+   {
+    "day": "2026-12-17",
+    "dayBs": "2 Poush 2083",
+    "billNo": "TI-2083/84-00001",
+    "ref": "2083/84-00001",
+    "party": null,
+    "pan": null,
+    "total": 904,
+    "nonTaxable": 0,
+    "taxable": 800,
+    "vat": 104,
+    "exports": 0,
+    "discount": 0,
+    "status": "abbreviated tax invoice",
+    "kind": "sale"
+   },
+   {
+    "day": "2026-12-17",
+    "dayBs": "2 Poush 2083",
+    "billNo": "TI-2083/84-00002",
+    "ref": "2083/84-00002",
+    "party": "Asha",
+    "pan": null,
+    "total": 565,
+    "nonTaxable": 0,
+    "taxable": 500,
+    "vat": 65,
+    "exports": 0,
+    "discount": 0,
+    "status": "tax invoice",
+    "kind": "sale"
+   },
+   {
+    "day": "2026-12-18",
+    "dayBs": "3 Poush 2083",
+    "billNo": "TI-2083/84-00003",
+    "ref": "2083/84-00003",
+    "party": "Asha",
+    "pan": null,
+    "total": 452,
+    "nonTaxable": 0,
+    "taxable": 400,
+    "vat": 52,
+    "exports": 0,
+    "discount": 0,
+    "status": "tax invoice",
+    "kind": "sale"
+   },
+   {
+    "day": "2026-12-18",
+    "dayBs": "3 Poush 2083",
+    "billNo": "TI-2083/84-00004",
+    "ref": "2083/84-00004",
+    "party": "Asha",
+    "pan": null,
+    "total": 452,
+    "nonTaxable": 0,
+    "taxable": 400,
+    "vat": 52,
+    "exports": 0,
+    "discount": 0,
+    "status": "tax invoice",
+    "kind": "sale"
+   },
+   {
+    "day": "2026-12-18",
+    "dayBs": "3 Poush 2083",
+    "billNo": "CN-2083/84-00001",
+    "ref": "TI-2083/84-00003",
+    "party": "Asha",
+    "pan": null,
+    "total": -452,
+    "nonTaxable": 0,
+    "taxable": -400,
+    "vat": -52,
+    "status": "credit note (invoice cancelled)",
+    "kind": "credit_note"
+   },
+   {
+    "day": "2026-12-18",
+    "dayBs": "3 Poush 2083",
+    "billNo": "CN-2083/84-00002",
+    "ref": "TI-2083/84-00002",
+    "party": "Asha",
+    "pan": null,
+    "total": -282.5,
+    "nonTaxable": 0,
+    "taxable": -250,
+    "vat": -32.5,
+    "status": "credit note (sales return)",
+    "kind": "credit_note"
+   },
+   {
+    "day": "2027-01-15",
+    "dayBs": "1 Magh 2083",
+    "billNo": "TI-2083/84-00005",
+    "ref": "2083/84-00005",
+    "party": null,
+    "pan": null,
+    "total": 1808,
+    "nonTaxable": 0,
+    "taxable": 1600,
+    "vat": 208,
+    "exports": 0,
+    "discount": 0,
+    "status": "abbreviated tax invoice",
+    "kind": "sale"
+   },
+   {
+    "day": "2027-01-15",
+    "dayBs": "1 Magh 2083",
+    "billNo": "CN-2083/84-00003",
+    "ref": "TI-2083/84-00002",
+    "party": "Asha",
+    "pan": null,
+    "total": -282.5,
+    "nonTaxable": 0,
+    "taxable": -250,
+    "vat": -32.5,
+    "status": "credit note (sales return)",
+    "kind": "credit_note"
+   },
+   {
+    "day": "2027-01-16",
+    "dayBs": "2 Magh 2083",
+    "billNo": "CN-2083/84-00004",
+    "ref": "TI-2083/84-00004",
+    "party": "Asha",
+    "pan": null,
+    "total": -452,
+    "nonTaxable": 0,
+    "taxable": -400,
+    "vat": -52,
+    "status": "credit note (invoice cancelled)",
+    "kind": "credit_note"
+   }
+  ],
+  "count": 9,
+  "totals": {
+   "total": 2712,
+   "nonTaxable": 0,
+   "taxable": 2400,
+   "vat": 312,
+   "exports": 0,
+   "discount": 0
+  }
+ },
+ "purchase-register": {
+  "from": "2026-12-16",
+  "to": "2027-02-12",
+  "fromBs": "1 Poush 2083",
+  "toBs": "29 Magh 2083",
+  "lines": [
+   {
+    "day": "2026-12-17",
+    "dayBs": "2 Poush 2083",
+    "billNo": "BW-1",
+    "ref": "PJ-2083/84-00001",
+    "party": "Bhatbhateni Wholesale",
+    "pan": "600000021",
+    "total": 1130,
+    "nonTaxable": 0,
+    "taxable": 1000,
+    "vat": 130,
+    "status": "VAT bill",
+    "kind": "purchase"
+   },
+   {
+    "day": "2026-12-17",
+    "dayBs": "2 Poush 2083",
+    "billNo": "KC-1",
+    "ref": "Expense #2",
+    "party": null,
+    "pan": "600000023",
+    "total": 1130,
+    "nonTaxable": 0,
+    "taxable": 1000,
+    "vat": 130,
+    "status": "expense: Other administrative and operational",
+    "kind": "expense"
+   },
+   {
+    "day": "2026-12-18",
+    "dayBs": "3 Poush 2083",
+    "billNo": "DN-2083/84-00001",
+    "ref": "BW-1",
+    "party": "Bhatbhateni Wholesale",
+    "pan": "600000021",
+    "total": -226,
+    "nonTaxable": 0,
+    "taxable": -200,
+    "vat": -26,
+    "status": "debit note (purchase return)",
+    "kind": "debit_note"
+   }
+  ],
+  "count": 3,
+  "totals": {
+   "total": 2034,
+   "nonTaxable": 0,
+   "taxable": 1800,
+   "vat": 234,
+   "exports": 0,
+   "discount": 0
+  }
+ }
+}

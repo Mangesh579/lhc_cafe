@@ -79,6 +79,15 @@ async function main() {
   save("13-data-export-master-bill.xml", await dx("master-bill", "xml"));
   save("13-data-export-hotel-invoices-with-lines.xml", await dx("hotel-invoices", "xml"));
   save("13-data-export-audit-log.xlsx", await dx("audit-log", "xlsx"));
+  // Build 17 (migration 070): Sulimha's Purchase Register (IRD's purchase book columns) and its VAT return for the seed's BS
+  // month; the month has not ended, so the return is a draft with no filing (and says DRAFT: the go-live date is not set)
+  const [ym] = await q("SELECT claim_year AS year, claim_month AS month FROM sulimha_purchase_bills ORDER BY id LIMIT 1");
+  if (!ym) throw new Error("no Sulimha purchases: run reset.sh again (the seed enters them)");
+  const month = `${ym.year}-${String(ym.month).padStart(2, "0")}`;
+  for (const f of ["pdf", "xlsx"]) {
+    save(`14-purchase-register.${f}`, await call(tok, "GET", `/reports/export/sulimha-purchase-register?from=${day}&to=${last}&format=${f}`));
+    save(`15-vat-return-${month}.${f}`, await call(tok, "GET", `/reports/export/sulimha-vat-return?month=${month}&format=${f}`));
+  }
   await pool.end();
 }
 

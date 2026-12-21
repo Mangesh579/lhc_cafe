@@ -29,6 +29,8 @@ export const PG_FILES = [
   "build15Access",
   // Build 16: made in-house items (migration 068 on a database in the 067 state, the recipe save's transaction)
   "madeInHouse",
+  "paidFromPaper",
+  "sulimhaVat",
 ].map(f => `src/__tests__/${f}.test.ts`);
 
 if (!process.env.TEST_PG_URL) {

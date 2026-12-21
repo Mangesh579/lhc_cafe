@@ -247,3 +247,23 @@ describe("5f-fix: a VAT return is filed for the full payable", () => {
   }, 120000); // posting 25 days
 });
 
+
+// Build 17 (owner's brief, part 9): Sulimha's VAT books must not change any LHC figure. The JSON of LHC's VAT returns and its
+// sales and purchase registers here, at the end of this file's story (two months, filed), is compared byte for byte with the
+// copy produced on main before Build 17 (fixtures/lhc-vat-before-build17.json; LHC_SNAPSHOT_WRITE=1 writes it). Fields that
+// carry the clock of the test run (posted-at times) are taken out first.
+describe("Build 17: LHC's VAT return and registers are byte-identical to before", () => {
+  it("Poush and Magh 2083: the returns, the sales register and the purchase register", async () => {
+    const { writeFileSync, existsSync } = await import("node:fs");
+    const clean = (v: any): any => Array.isArray(v) ? v.map(clean) : v && typeof v === "object"
+      ? Object.fromEntries(Object.entries(v).filter(([k]) => !/(At|_at)$/.test(k)).map(([k, x]) => [k, clean(x)])) : v;
+    const got: Record<string, any> = {};
+    for (const m of ["2083-09", "2083-10"]) got[`vat-return ${m}`] = clean(await ret(m));
+    for (const r of ["sales-register", "purchase-register"]) got[r] = clean((await api("acct", "GET", `/reports/${r}?from=2026-12-16&to=2027-02-12`)).body);
+    const text = JSON.stringify(got, null, 1);
+    const file = fileURLToPath(new URL("./fixtures/lhc-vat-before-build17.json", import.meta.url));
+    if (process.env.LHC_SNAPSHOT_WRITE === "1") writeFileSync(file, text + "\n");
+    expect(existsSync(file)).toBe(true);
+    expect(text + "\n").toBe(readFileSync(file, "utf8"));
+  });
+});

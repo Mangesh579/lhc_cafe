@@ -138,15 +138,48 @@ export async function purchaseBook(fromDay: string, toDay: string): Promise<Book
 const sumVat = (ls: BookLine[], upTo?: string) => paisa(ls.filter(l => !upTo || l.day <= upTo).reduce((t, l) => t + l.vat, 0));
 const key = (y: number, m: number) => y * 100 + m;
 
+// Build 17: the return's arithmetic, shared by LHC's return and Sulimha's (lib/reports/sulimhaVatReturn.ts); each book
+// passes its own books and its own filed months, nothing is added across books.
+// The credit carried along filed months in order: what each month brought in, used and carried out.
+export function carryChain(filed: { output: number; input: number }[]) {
+  let carry = 0;
+  return filed.map(({ output, input }) => {
+    const creditIn = carry;
+    const used = paisa(Math.min(output, input + creditIn));
+    carry = paisa(Math.max(0, creditIn + input - output));
+    return { creditIn, used, carryOut: carry };
+  });
+}
+const nextMonth = (p: { y: number; m: number }) => (p.m === 12 ? { y: p.y + 1, m: 1 } : { y: p.y, m: p.m + 1 });
+// One month's summary against the filed chain: the credit brought in, the payable, the credit carried out, the months before
+// it not filed yet (from the month VAT started), a change after filing, and the due day (the 25th of the next BS month)
+export function returnSummary<F extends { year: number; month: number; output: number; input: number; creditIn: number; carryOut: number }>(
+  year: number, month: number, output: number, input: number, filed: F[], start: { y: number; m: number } | null) {
+  const mine = filed.find(f => f.year === year && f.month === month) ?? null;
+  const before = filed.filter(f => key(f.year, f.month) < key(year, month));
+  const creditIn = mine ? mine.creditIn : (before.at(-1)?.carryOut ?? 0);
+  const payable = paisa(Math.max(0, output - input - creditIn));
+  const carryOut = paisa(Math.max(0, creditIn + input - output));
+  const unfiled: string[] = [];
+  if (start) for (let p = { y: start.y, m: start.m }; key(p.y, p.m) < key(year, month); p = nextMonth(p)) {
+    if (!filed.some(f => f.year === p.y && f.month === p.m)) unfiled.push(bsMonthRange(p.y, p.m).label);
+  }
+  const { y: ny, m: nm } = nextMonth({ y: year, m: month });
+  const due = adOfBs(ny, nm, 25);
+  const changed = mine && (Math.abs(mine.output - output) >= 0.005 || Math.abs(mine.input - input) >= 0.005)
+    ? { output: paisa(output - mine.output), input: paisa(input - mine.input), text: `Changed after filing: output VAT ${paisa(output - mine.output)}, input VAT ${paisa(input - mine.input)}. The difference goes into the next return.` } : null;
+  return { mine, creditIn, payable, carryOut, unfiled, changed,
+    due: { day: due, dayBs: bsLabel(due), text: `Due by the 25th of ${bsMonthRange(ny, nm).label} (${bsLabel(due)}), as a reminder; file it on IRD's portal.` },
+    vatMonth: !!start && key(year, month) >= key(start.y, start.m) };
+}
+
 // The filed VAT returns (active vat_payment vouchers) in order, with the credit carried along the chain
 export async function filedReturns() {
   const fl = await rows(sql`SELECT * FROM tax_payments WHERE kind = 'vat_payment' AND status = 'active' ORDER BY bs_year, bs_month`);
-  let carry = 0;
-  return fl.map(f => {
-    const output = paisa(num(f.vat_output)), input = paisa(num(f.vat_input)), creditIn = carry;
-    const used = paisa(Math.min(output, input + creditIn));
-    carry = paisa(Math.max(0, creditIn + input - output));
-    return { id: Number(f.id), voucherNo: f.voucher_no, year: Number(f.bs_year), month: Number(f.bs_month), day: dayOf(f.payment_date), output, input, creditIn, used, paid: paisa(num(f.amount)), carryOut: carry,
+  const chain = carryChain(fl.map(f => ({ output: paisa(num(f.vat_output)), input: paisa(num(f.vat_input)) })));
+  return fl.map((f, i) => {
+    const output = paisa(num(f.vat_output)), input = paisa(num(f.vat_input)), { creditIn, used, carryOut } = chain[i];
+    return { id: Number(f.id), voucherNo: f.voucher_no, year: Number(f.bs_year), month: Number(f.bs_month), day: dayOf(f.payment_date), output, input, creditIn, used, paid: paisa(num(f.amount)), carryOut,
       bankAccount: f.bank_account, reference: f.reference };
   });
 }
@@ -165,17 +198,9 @@ export async function vatReturn(year: number, month: number) {
   const purchases = await purchaseBook(range.fromDay, range.toDay);
   const output = sumVat(sales), input = sumVat(purchases);
   const filed = await filedReturns();
-  const mine = filed.find(f => f.year === year && f.month === month) ?? null;
-  const before = filed.filter(f => key(f.year, f.month) < key(year, month));
-  const creditIn = mine ? mine.creditIn : (before.at(-1)?.carryOut ?? 0);
-  const payable = paisa(Math.max(0, output - input - creditIn));
-  const carryOut = paisa(Math.max(0, creditIn + input - output));
   // the months VAT was in force before this one that are not filed yet (returns are filed in order)
   const start = await vatStartMonth();
-  const unfiled: string[] = [];
-  if (start) for (let p = { y: start.y, m: start.m }; key(p.y, p.m) < key(year, month); p = p.m === 12 ? { y: p.y + 1, m: 1 } : { y: p.y, m: p.m + 1 }) {
-    if (!filed.some(f => f.year === p.y && f.month === p.m)) unfiled.push(bsMonthRange(p.y, p.m).label);
-  }
+  const { mine, creditIn, payable, carryOut, unfiled, changed, due, vatMonth } = returnSummary(year, month, output, input, filed, start);
   // the ledger: 2200 credits less debits, 1450 debits less credits, leaving out the VAT payment vouchers; posted days only
   const posted = await postedInfo(range.fromDay, range.toDay);
   const upTo = posted.postedUpTo && posted.postedUpTo < range.toDay ? posted.postedUpTo : range.toDay;
@@ -185,10 +210,6 @@ export async function vatReturn(year: number, month: number) {
     WHERE je.book = ${LHC} AND jl.account_code = ${code} AND je.entry_date <= ${range.toDay}`))[0]?.n);
   const ledgerOutput = paisa(-(await mv("2200"))), ledgerInput = paisa(await mv("1450"));
   const docsOutput = posted.postedUpTo ? sumVat(sales, upTo) : 0, docsInput = posted.postedUpTo ? sumVat(purchases, upTo) : 0;
-  const ny = month === 12 ? year + 1 : year, nm = month === 12 ? 1 : month + 1;
-  const due = adOfBs(ny, nm, 25);
-  const changed = mine && (Math.abs(mine.output - output) >= 0.005 || Math.abs(mine.input - input) >= 0.005)
-    ? { output: paisa(output - mine.output), input: paisa(input - mine.input), text: `Changed after filing: output VAT ${paisa(output - mine.output)}, input VAT ${paisa(input - mine.input)}. The difference goes into the next return.` } : null;
   return {
     year, month, label: range.label, from: range.fromDay, to: range.toDay, posted, sales, purchases,
     summary: { output, input, creditIn, payable, carryOut },
@@ -199,7 +220,7 @@ export async function vatReturn(year: number, month: number) {
     },
     balances: { output2200: paisa(-(await bal("2200"))), input1450: paisa(await bal("1450")) },
     filed: mine, unfiledBefore: unfiled, changedAfterFiling: changed,
-    due: { day: due, dayBs: bsLabel(due), text: `Due by the 25th of ${bsMonthRange(ny, nm).label} (${bsLabel(due)}), as a reminder; file it on IRD's portal.` },
-    vatMonth: !!start && key(year, month) >= key(start.y, start.m),
+    due,
+    vatMonth,
   };
 }

@@ -1,6 +1,6 @@
 # SulimhaDesk database: table list
 
-Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 068), PostgreSQL 18.4. 152 tables.
+Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 070), PostgreSQL 18.4. 157 tables.
 Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. 'history kept': every UPDATE and DELETE writes the old and new row to row_history, with the user and the time; nothing is refused. 'TRUNCATE refused': a trigger refuses TRUNCATE, for every user. A superuser or the table's owner can still switch triggers off; the API is meant to connect as its own role, which owns nothing (docs/ird/db-role.md).
 
 | Table | Purpose | Database protection |
@@ -146,6 +146,11 @@ Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the 
 | [stay_events](#stay_events) | History of each stay (insert-only) | yes |
 | [stock_count_settings](#stock_count_settings) | Stock count cycle and gap days per department (064) |  |
 | [stock_counts](#stock_counts) | Stock counts with the difference and its approval |  |
+| [sulimha_paper_invoices](#sulimha_paper_invoices) | Sulimha tax invoices and credit notes written on paper before the go-live date (only a void may change; 069) | void flag only; TRUNCATE refused; history kept |
+| [sulimha_purchase_bills](#sulimha_purchase_bills) | Sulimha purchase bills, imports (customs notice) and debit notes for its VAT books, with the claim month (only a void may change; 070) | void flag only; TRUNCATE refused; history kept |
+| [sulimha_purchase_lines](#sulimha_purchase_lines) | Lines of each Sulimha purchase bill: description, quantity and unit, goods / services / capital / exempt / not claimable, value and VAT (insert-only; 070) | yes; TRUNCATE refused; history kept |
+| [sulimha_vat_checklist](#sulimha_vat_checklist) | IRD circular checklist per month: sales book and purchase book uploaded, with the day (insert-only; 070) | yes; TRUNCATE refused; history kept |
+| [sulimha_vat_filings](#sulimha_vat_filings) | Sulimha VAT returns filed on IRD's portal: day, acknowledgement, amount paid, the frozen figures (insert-only; 070) | yes; TRUNCATE refused; history kept |
 | [supplier_payment_allocations](#supplier_payment_allocations) | How each payment is set against bills |  |
 | [supplier_payments](#supplier_payments) | Payments to suppliers (CV or PV) |  |
 | [suppliers](#suppliers) | Suppliers with PAN and credit days |  |
@@ -1904,6 +1909,8 @@ Primary key: (id)
 | commission_due_day | integer | no | 15 |
 | commission_month_basis | text | no | 'ad'::text |
 | arrivals_due_until | text | no | '12:00'::text |
+| sulimha_go_live_date | date | yes |  |
+| sulimha_vat_registered_on | date | yes |  |
 | updated_by | text | yes |  |
 | updated_at | timestamp without time zone | yes |  |
 
@@ -3122,6 +3129,125 @@ Primary key: (id)
 | reviewed_by | text | yes |  |
 | reviewed_at | timestamp without time zone | yes |  |
 | review_reason | text | yes |  |
+
+## sulimha_paper_invoices
+
+Sulimha tax invoices and credit notes written on paper before the go-live date (only a void may change; 069)  **Only the void flag may change** (trigger function hotel_settlement_void_only). Truncate refused; history kept.
+
+Primary key: (id)
+Unique: btree (kind, paper_no_key) WHERE (status = 'active'::text)
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| id | integer | no | nextval('sulimha_paper_invoices_id_seq'::regclass) |
+| kind | text | no | 'invoice'::text |
+| paper_no | text | no |  |
+| paper_no_key | text | no |  |
+| invoice_date | date | no |  |
+| against_no | text | yes |  |
+| buyer_name | text | no |  |
+| buyer_pan | text | yes |  |
+| taxable | numeric | no | '0'::numeric |
+| non_taxable | numeric | no | '0'::numeric |
+| vat | numeric | no | '0'::numeric |
+| total | numeric | no |  |
+| note | text | yes |  |
+| status | text | no | 'active'::text |
+| void_reason | text | yes |  |
+| voided_by | text | yes |  |
+| voided_at | timestamp without time zone | yes |  |
+| created_by | text | no |  |
+| created_at | timestamp without time zone | no | now() |
+
+## sulimha_purchase_bills
+
+Sulimha purchase bills, imports (customs notice) and debit notes for its VAT books, with the claim month (only a void may change; 070)  **Only the void flag may change** (trigger function hotel_settlement_void_only). Truncate refused; history kept.
+
+Primary key: (id)
+Unique: btree (kind, COALESCE(supplier_pan, lower(btrim(supplier_name))), bill_no_key) WHERE (status = 'active'::text)
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| id | integer | no | nextval('sulimha_purchase_bills_id_seq'::regclass) |
+| kind | text | no | 'bill'::text |
+| against_id | integer | yes |  |
+| origin | text | no | 'local'::text |
+| supplier_name | text | no |  |
+| supplier_pan | text | yes |  |
+| bill_no | text | no |  |
+| bill_no_key | text | no |  |
+| customs_notice_no | text | yes |  |
+| bill_date | date | no |  |
+| claim_year | integer | no |  |
+| claim_month | integer | no |  |
+| claim_late | boolean | no | false |
+| note | text | yes |  |
+| status | text | no | 'active'::text |
+| void_reason | text | yes |  |
+| voided_by | text | yes |  |
+| voided_at | timestamp without time zone | yes |  |
+| created_by | text | no |  |
+| created_at | timestamp without time zone | no | now() |
+
+## sulimha_purchase_lines
+
+Lines of each Sulimha purchase bill: description, quantity and unit, goods / services / capital / exempt / not claimable, value and VAT (insert-only; 070)  **Insert-only** (trigger function ird_insert_only). Truncate refused; history kept.
+
+Primary key: (id)
+Unique: btree (bill_id, line_no)
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| id | integer | no | nextval('sulimha_purchase_lines_id_seq'::regclass) |
+| bill_id | integer | no |  |
+| line_no | integer | no |  |
+| description | text | no |  |
+| quantity | numeric | yes |  |
+| unit | text | yes |  |
+| kind | text | no |  |
+| amount | numeric | no |  |
+| vat | numeric | no | '0'::numeric |
+| created_at | timestamp without time zone | no | now() |
+
+## sulimha_vat_checklist
+
+IRD circular checklist per month: sales book and purchase book uploaded, with the day (insert-only; 070)  **Insert-only** (trigger function ird_insert_only). Truncate refused; history kept.
+
+Primary key: (id)
+Unique: btree (bs_year, bs_month, item)
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| id | integer | no | nextval('sulimha_vat_checklist_id_seq'::regclass) |
+| bs_year | integer | no |  |
+| bs_month | integer | no |  |
+| item | text | no |  |
+| done_on | date | no |  |
+| ticked_by | text | no |  |
+| created_at | timestamp without time zone | no | now() |
+
+## sulimha_vat_filings
+
+Sulimha VAT returns filed on IRD's portal: day, acknowledgement, amount paid, the frozen figures (insert-only; 070)  **Insert-only** (trigger function ird_insert_only). Truncate refused; history kept.
+
+Primary key: (id)
+Unique: btree (bs_year, bs_month)
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| id | integer | no | nextval('sulimha_vat_filings_id_seq'::regclass) |
+| bs_year | integer | no |  |
+| bs_month | integer | no |  |
+| filed_on | date | no |  |
+| ack_no | text | no |  |
+| amount_paid | numeric | no |  |
+| output_vat | numeric | no |  |
+| input_vat | numeric | no |  |
+| credit_in | numeric | no |  |
+| payable | numeric | no |  |
+| carry_out | numeric | no |  |
+| filed_by | text | no |  |
+| created_at | timestamp without time zone | no | now() |
 
 ## supplier_payment_allocations
 

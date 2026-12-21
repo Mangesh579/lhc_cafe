@@ -23,11 +23,28 @@ export const CV_REASONS: Record<string, string> = {
   other: "Other",
 };
 export const CV_DEFAULTS = { warnAmount: 5000, costLimit: 25000 };
+// Build 17 part 8 (owner's brief 2026-12-21): who paid. Petty cash is the drawer (as before, the default); the source is kept in
+// the voucher's paid_via (drawer = petty cash, online = an LHC bank, sulimha, owner; migration 069 widens its check). Only petty
+// cash is a drawer payout. Sulimha's and the owner's are owed back to them (2390, 2380); repaying them is a later build.
+export const CV_PAID_FROM: Record<string, string> = {
+  petty_cash: "Petty cash (the cash drawer)",
+  bank: "LHC bank account",
+  sulimha: "Sulimha's account (Sulimha paid for LHC)",
+  owner: "Owner's account (the owner paid from his own pocket)",
+};
+export type CvPaidFrom = "petty_cash" | "bank" | "sulimha" | "owner";
+const PAID_VIA_OF: Record<CvPaidFrom, string> = { petty_cash: "drawer", bank: "online", sulimha: "sulimha", owner: "owner" };
+// the source of a saved voucher, from its paid_via
+export const cvPaidFromOf = (paidVia: string | null | undefined): CvPaidFrom => paidVia === "online" || paidVia === "cheque" ? "bank" : paidVia === "sulimha" ? "sulimha" : paidVia === "owner" ? "owner" : "petty_cash";
+const BANK_WORDS: Record<string, string> = { nabil: "Nabil Bank", hbl: "HBL" };
+// "from petty cash", "from LHC's Nabil Bank account", "paid by Sulimha Durbar", "paid by the owner"
+export const cvPaidWords = (paidFrom: CvPaidFrom, bank?: string | null) => paidFrom === "petty_cash" ? "from petty cash"
+  : paidFrom === "bank" ? `from LHC's ${BANK_WORDS[bank ?? ""] ?? "bank"} account` : paidFrom === "sulimha" ? "paid by Sulimha Durbar" : "paid by the owner";
 export const COST_LIMIT_WORDS = "A single cash payment above this amount may not be accepted as a business cost; ask your accountant.";
 
 export type CvLine = { inventoryItemId: number; quantity: number; rate: number; amount: number; vatAmount: number; lineTotal: number };
 export type CvInput = { billDate: string; supplierId: number | null; from: string | null; boughtBy: string | null; reason: string; reasonNote: string | null;
-  bigReason: string | null; notes: string | null; lines: CvLine[]; total: number };
+  bigReason: string | null; notes: string | null; lines: CvLine[]; total: number; paidFrom: CvPaidFrom; bankAccount: string | null; reference: string | null };
 
 export async function cvSettings(ex: Db) {
   const [s] = await ex.select().from(payablesSettingsTable).where(eq(payablesSettingsTable.id, 1));
@@ -49,6 +66,12 @@ export function validateCashVoucher(body: any, ctx: { today: string; fiscalYearO
   if (!CV_REASONS[reason]) return { error: "Choose why there is no bill." };
   const reasonNote = clean(body?.reasonNote, 200);
   if (reason === "other" && !reasonNote) return { error: "Say in a few words why there is no bill." };
+  // Build 17: who paid; an older screen (or a request sent before Build 17) sends none: petty cash, as before
+  const paidFrom = (body?.paidFrom == null || body.paidFrom === "" ? "petty_cash" : String(body.paidFrom)) as CvPaidFrom;
+  if (!CV_PAID_FROM[paidFrom]) return { error: "Choose who paid: petty cash, an LHC bank account, Sulimha's account or the owner's account." };
+  const bankAccount = paidFrom === "bank" ? String(body?.bankAccount ?? "") : null;
+  if (paidFrom === "bank" && !BANK_WORDS[bankAccount!]) return { error: "Choose which LHC bank account paid: Nabil Bank or HBL." };
+  const reference = paidFrom === "bank" ? clean(body?.reference, 60) : null;
 
   if (!Array.isArray(body?.lines) || body.lines.length === 0) return { error: "Add at least one ingredient." };
   if (body.lines.length > 100) return { error: "Too many lines on one voucher." };
@@ -68,7 +91,7 @@ export function validateCashVoucher(body: any, ctx: { today: string; fiscalYearO
   const total = round2(lines.reduce((s, l) => s + l.amount, 0));
   const bigReason = clean(body?.bigReason, 300);
   if (total > ctx.warnAmount + 0.004 && !bigReason) return { error: `Above Rs ${ctx.warnAmount.toLocaleString("en-IN")} a voucher needs a reason: say why so much was paid in cash without a bill.` };
-  return { billDate, supplierId: sid, from, boughtBy: clean(body?.boughtBy, 60), reason, reasonNote, bigReason, notes: clean(body?.notes, 300), lines, total };
+  return { billDate, supplierId: sid, from, boughtBy: clean(body?.boughtBy, 60), reason, reasonNote, bigReason, notes: clean(body?.notes, 300), lines, total, paidFrom, bankAccount, reference };
 }
 
 // Build 13b H2: one seller is the supplier when one is chosen, otherwise the place typed in, compared in lower case without
@@ -137,18 +160,21 @@ export async function createCashVoucher(dbx: Db, input: CvInput, opts: { user: s
       if (!s.active) throw new PurchaseError(400, `${s.name} is marked inactive.`);
       seller = { id: s.id, name: input.from ?? s.name };
     }
-    const [day] = await tx.select({ s: cashDaysTable.status }).from(cashDaysTable).where(eq(cashDaysTable.day, input.billDate));
-    if (day?.s === "closed") throw new PurchaseError(400, `The cash drawer for ${input.billDate} is closed. Ask the admin to reopen it.`);
+    const paidFrom: CvPaidFrom = input.paidFrom ?? "petty_cash", paidVia = PAID_VIA_OF[paidFrom], bank = paidFrom === "bank" ? input.bankAccount : null;
+    if (paidFrom === "petty_cash") { // Build 17: only petty cash is a drawer payout, so only it waits for an open drawer day
+      const [day] = await tx.select({ s: cashDaysTable.status }).from(cashDaysTable).where(eq(cashDaysTable.day, input.billDate));
+      if (day?.s === "closed") throw new PurchaseError(400, `The cash drawer for ${input.billDate} is closed. Ask the admin to reopen it.`);
+    }
     const voucherNo = await nextVoucherNumber(tx, "CV", "CV", new Date(`${input.billDate}T06:00:00Z`));
     const [bill] = await tx.insert(purchaseBillsTable).values({
       pjNumber: voucherNo, kind: "cash_voucher", supplierId: seller.id, supplierName: seller.name, supplierPan: "",
-      billNumber: voucherNo, billNumberKey: voucherNo.toLowerCase(), billDate: input.billDate, terms: "cash", paidVia: "drawer",
+      billNumber: voucherNo, billNumberKey: voucherNo.toLowerCase(), billDate: input.billDate, terms: "cash", paidVia, paidFromAccount: bank, paymentReference: paidFrom === "bank" ? (input.reference ?? null) : null,
       creditDays: 0, dueDate: input.billDate, costMethod: "average", subtotal: String(input.total), vatAmount: "0", total: String(input.total),
       billType: "pan", inputVatClaimed: false, notes: input.notes, createdBy: opts.user,
       cvFrom: seller.name, cvBoughtBy: opts.boughtBy, cvReason: input.reason, cvReasonNote: input.reasonNote, cvBigReason: input.bigReason,
     }).returning();
     await addBillLines(tx, { billId: bill.id, pjNumber: voucherNo, billNumber: voucherNo, billDate: input.billDate, costMethod: "average", lines: input.lines, claimed: false,
-      seller, terms: "cash", paidVia: "drawer", paidFromAccount: null, paymentReference: null, cashVoucher: true }, opts.user);
+      seller, terms: "cash", paidVia, paidFromAccount: bank, paymentReference: paidFrom === "bank" ? (input.reference ?? null) : null, cashVoucher: true }, opts.user);
     return { billId: bill.id, voucherNo, sellerName: seller.name, duplicateOf };
   });
 }

@@ -125,6 +125,9 @@ export async function toPdf(doc: ReportDoc, by: { user: string; at: Date }, opts
     for (const n of [...(s.notes ?? []), ...(s.ruleText ? [s.ruleText] : [])]) content.push({ text: pdfText(n), style: "note" });
   }
   if (doc.signature) content.push({ columns: [{ text: "Prepared by ____________________" }, { text: "Checked by ____________________" }], margin: [0, 28, 0, 0], fontSize: 9 });
+  // Build 17 (IRD circular ref 12, 2078/05/05): the printed, certified book is the legal copy; the taxpayer signs it
+  if (doc.certify) content.push({ text: pdfText(doc.certify), margin: [0, 18, 0, 0], fontSize: 9 },
+    { columns: [{ text: "Taxpayer's signature ____________________" }, { text: "Name ____________________" }, { text: "Date ____________________" }], margin: [0, 18, 0, 0], fontSize: 9 });
   const def: any = {
     pageSize: "A4", pageOrientation: doc.orientation, pageMargins: [28, 28, 28, 36], compress: opts.compress ?? true,
     info: { title: `${(doc.business ?? BUSINESS)[0]}: ${doc.title}`, author: SOFTWARE_NAME },
