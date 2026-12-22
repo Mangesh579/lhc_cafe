@@ -84,7 +84,7 @@ export function AskHost() {
           </form>
         )}
         <DialogFooter className="items-center">
-          {needsText && <p className="text-xs text-muted-foreground sm:mr-auto">Type the {req.kind === "text" ? req.opts.label.toLowerCase() : "answer"} first.</p>}
+          {needsText && <p className="text-sm text-muted-foreground sm:mr-auto">{req.kind === "text" && !req.opts.label.endsWith("?") ? `Type the ${req.opts.label.toLowerCase()} first.` : "Type your answer first."}</p>}
           <Button variant="outline" onClick={() => finish(false)}>{o.cancel ?? "Cancel"}</Button>
           <Button variant={o.danger ? "destructive" : "default"} disabled={needsText} onClick={() => finish(true)}>{o.confirm}</Button>
         </DialogFooter>

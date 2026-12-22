@@ -12,6 +12,8 @@ import { apiJson } from "@/lib/expenseApi";
 import { useAccess } from "@/lib/access";
 import { rs } from "@/lib/payments";
 import { printReceiptHtml } from "@/lib/kot";
+import { askConfirm, askText } from "@/components/ui/ask";
+import { Why } from "@/components/ui/why";
 
 const SEL = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
 const today = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
@@ -106,8 +108,8 @@ export function Corrections({ d, role, onChanged }: { d: any; role: string; onCh
     } catch (e: any) { toast({ title: e?.error ?? "That did not work", variant: "destructive" }); }
     finally { setBusy(false); }
   };
-  const voidNote = async (n: any) => { const reason = prompt(`Void ${n.noteNo}? Give the reason:`); if (reason) await run(`/school/credit-notes/${n.id}/void`, { reason }, `${n.noteNo} voided`); };
-  const voidRefund = async (r: any) => { const reason = prompt(`Void ${r.voucherNo}? Give the reason:`); if (reason) await run(`/school/refunds/${r.id}/void`, { reason }, `${r.voucherNo} voided`); };
+  const voidNote = async (n: any) => { const reason = await askText({ title: `Void ${n.noteNo}?`, body: "The credit note stays in the list as voided and the fee is owed again.", label: "Reason", confirm: "Void credit note", cancel: "Keep credit note", danger: true, undoable: false }); if (reason) await run(`/school/credit-notes/${n.id}/void`, { reason }, `${n.noteNo} voided`); };
+  const voidRefund = async (r: any) => { const reason = await askText({ title: `Void ${r.voucherNo}?`, body: "The refund stays in the list as voided.", label: "Reason", confirm: "Void refund", cancel: "Keep refund", danger: true, undoable: false }); if (reason) await run(`/school/refunds/${r.id}/void`, { reason }, `${r.voucherNo} voided`); };
   const feeChanged = mode === "withdraw" && dflt && !dflt.error && f.fee !== undefined && f.fee !== "" && Math.abs(Number(f.fee) - dflt.fee) >= 0.005;
 
   const actions: [Mode, string, boolean][] = [
@@ -124,34 +126,38 @@ export function Corrections({ d, role, onChanged }: { d: any; role: string; onCh
         <Button size="sm" variant="outline" onClick={() => printAdmissionSlip(d)}>Print the admission slip</Button>
         {actions.filter(a => a[2]).map(([m, label]) => <Button key={m} size="sm" variant={mode === m ? "default" : "outline"} onClick={() => setMode(mode === m ? null : m)}>{label}</Button>)}
       </div>
-      {d.status !== "admitted" && <p className="text-xs text-muted-foreground">Status: {d.status}{d.withdrawnOn ? ` · last day taught ${d.withdrawnOn}` : ""}{d.withdrawReason ? ` · ${d.withdrawReason}` : ""}{d.certificateNo ? ` · certificate ${d.certificateNo} (${d.certificateDate})` : ""}</p>}
+      {d.status !== "admitted" && <p className="text-sm text-muted-foreground">Status: {d.status}{d.withdrawnOn ? ` · last day taught ${d.withdrawnOn}` : ""}{d.withdrawReason ? ` · ${d.withdrawReason}` : ""}{d.certificateNo ? ` · certificate ${d.certificateNo} (${d.certificateDate})` : ""}</p>}
 
       {mode === "withdraw" && <div className="grid sm:grid-cols-4 gap-2 items-end rounded border p-2">
         <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">Last day taught</span><Input type="date" className="h-9" value={f.lastDay ?? today()} max={today()} min={String(d.startDate)} onChange={set("lastDay")} /></label>
         <label className="text-xs space-y-0.5 sm:col-span-3"><span className="block text-muted-foreground">Reason for the withdrawal</span><Input className="h-9" value={f.reason ?? ""} onChange={set("reason")} /></label>
-        <p className="text-xs sm:col-span-4">{!dflt ? "Working out the credit…" : dflt.error ? <span className="text-red-700">{dflt.error}</span> : <>Fee not yet credited {rs(dflt.remaining)} · days given {rs(dflt.earned)} · <strong>credit {rs(dflt.fee)}</strong> before VAT (its VAT share is added).</>}</p>
+        <p className="text-sm sm:col-span-4">{!dflt ? "Working out the credit…" : dflt.error ? <span className="text-red-700">{dflt.error}</span> : <>Fee not yet credited {rs(dflt.remaining)} · days given {rs(dflt.earned)} · <strong>credit {rs(dflt.fee)}</strong> before VAT (its VAT share is added).</>}</p>
         <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">Credit before VAT (to change it)</span><Input type="number" className="h-9" placeholder={dflt?.fee?.toFixed?.(2) ?? ""} value={f.fee ?? ""} onChange={set("fee")} /></label>
         {feeChanged && <label className="text-xs space-y-0.5 sm:col-span-2"><span className="block text-muted-foreground">Why the credit differs ({Number(f.fee) > dflt.fee ? "more takes earned days" : "less keeps part, earned at the next earning day"})</span><Input className="h-9" value={f.feeReason ?? ""} onChange={set("feeReason")} /></label>}
         <Button size="sm" disabled={busy || !f.reason?.trim() || !dflt || dflt.error} onClick={async () => {
           const r = await run(`/school/enrolments/${d.id}/withdraw`, { lastDay: f.lastDay || today(), reason: f.reason, ...(f.fee ? { fee: Number(f.fee), feeReason: f.feeReason } : {}) }, "Withdrawn");
           if (r?.released > 0) toast({ title: `${rs(r.released)} released to the receipt: refund it from Refund` });
         }}>Withdraw and credit</Button>
+        <Why text={!busy && !!dflt && !dflt.error && !f.reason?.trim() && "Type the reason first."} />
       </div>}
 
       {mode === "cancel" && <div className="flex flex-wrap gap-2 items-end rounded border p-2">
         <label className="text-xs space-y-0.5 grow"><span className="block text-muted-foreground">Reason (the whole fee is credited)</span><Input className="h-9" value={f.reason ?? ""} onChange={set("reason")} /></label>
         <Button size="sm" disabled={busy || !f.reason?.trim()} onClick={() => run(`/school/enrolments/${d.id}/cancel`, { reason: f.reason }, "Admission cancelled")}>Cancel the admission</Button>
+        <Why text={!busy && !f.reason?.trim() && "Type the reason first."} />
       </div>}
 
       {mode === "adjust" && <div className="flex flex-wrap gap-2 items-end rounded border p-2">
         <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">Discount before VAT</span><Input type="number" className="h-9 w-36" value={f.fee ?? ""} onChange={set("fee")} /></label>
         <label className="text-xs space-y-0.5 grow"><span className="block text-muted-foreground">Reason</span><Input className="h-9" value={f.reason ?? ""} onChange={set("reason")} /></label>
         <Button size="sm" disabled={busy || !(Number(f.fee) > 0) || !f.reason?.trim()} onClick={() => run(`/school/enrolments/${d.id}/adjust`, { fee: Number(f.fee), reason: f.reason }, "Discount credited")}>Credit the discount</Button>
+        <Why text={!busy && (!(Number(f.fee) > 0) ? "Type the discount first." : !f.reason?.trim() && "Type the reason first.")} />
       </div>}
 
       {mode === "void" && <div className="flex flex-wrap gap-2 items-end rounded border p-2">
         <label className="text-xs space-y-0.5 grow"><span className="block text-muted-foreground">Reason (only when nothing is paid or earned; the numbers stay, listed as cancelled)</span><Input className="h-9" value={f.reason ?? ""} onChange={set("reason")} /></label>
-        <Button size="sm" variant="destructive" disabled={busy || !f.reason?.trim()} onClick={() => run(`/school/fee-invoices/${d.invoice.id}/void`, { reason: f.reason }, "Fee invoice voided")}>Void</Button>
+        <Button size="sm" variant="destructive" disabled={busy || !f.reason?.trim()} onClick={() => run(`/school/fee-invoices/${d.invoice.id}/void`, { reason: f.reason }, "Fee invoice voided")}>Void fee invoice</Button>
+        <Why text={!busy && !f.reason?.trim() && "Type the reason first."} />
       </div>}
 
       {mode === "complete" && <div className="flex flex-wrap gap-2 items-end rounded border p-2">
@@ -171,11 +177,12 @@ export function Corrections({ d, role, onChanged }: { d: any; role: string; onCh
           <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">Bank</span><select className={SEL} value={f.bankAccount ?? ""} onChange={set("bankAccount")}><option value="">Choose…</option><option value="nabil">Nabil</option><option value="hbl">HBL</option></select></label>
           <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">Cheque or transfer reference</span><Input className="h-9" value={f.reference ?? ""} onChange={set("reference")} /></label></>}
         <label className="text-xs space-y-0.5 sm:col-span-2"><span className="block text-muted-foreground">Reason</span><Input className="h-9" value={f.reason ?? ""} onChange={set("reason")} /></label>
-        {receipts.length === 0 && <p className="text-xs text-muted-foreground sm:col-span-4">No receipt of this customer has money left unallocated.</p>}
+        {receipts.length === 0 && <p className="text-sm text-muted-foreground sm:col-span-4">No receipt of this customer has money left unallocated.</p>}
         <Button size="sm" disabled={busy || !f.receiptId || !(Number(f.amount) > 0) || !f.reason?.trim()} onClick={async () => {
           const r = await run("/school/refunds", { receiptId: Number(f.receiptId), amount: Number(f.amount), paidVia: f.paidVia ?? "drawer", bankAccount: f.bankAccount, reference: f.reference, reason: f.reason }, "Refund recorded");
-          if (r && confirm("Print the refund voucher?")) printRefundVoucher(r, d.billTo?.name ?? "");
+          if (r && await askConfirm({ title: "Print the refund voucher?", confirm: "Print refund voucher", cancel: "Not now" })) printRefundVoucher(r, d.billTo?.name ?? "");
         }}>Record the refund</Button>
+        <Why text={!busy && receipts.length > 0 && (!f.receiptId ? "Choose the receipt to refund from first." : !(Number(f.amount) > 0) ? "Type the amount first." : !f.reason?.trim() && "Type the reason first.")} />
       </div>}
 
       {(d.creditNotes ?? []).length > 0 && <div><p className="text-xs font-semibold uppercase text-muted-foreground">Credit notes</p>

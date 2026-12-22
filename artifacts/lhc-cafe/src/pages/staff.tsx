@@ -16,6 +16,7 @@ import NepaliDate from "nepali-date-converter";
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { Why } from "@/components/ui/why";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const APIJSON = (path: string, method = "GET", body?: object) =>
@@ -135,10 +136,10 @@ function PunchWidget({ punches, onPunched }: { punches: Punch[]; onPunched: () =
       <CardContent className="p-5 flex flex-col items-center text-center space-y-3">
         <Clock className="w-7 h-7 text-muted-foreground" />
         <p className="text-sm text-muted-foreground">
-          {isPunchedIn ? "Currently punched in" : "Currently punched out"}
+          {isPunchedIn ? "Currently punched in: Punch Out when you leave." : "Currently punched out: Punch In when you start."}
         </p>
         {lastPunch && (
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             Last: {lastPunch.punchType === "in" ? "In" : "Out"} at {format(nepalWall(lastPunch.punchedAt), "h:mm a, MMM d")}
           </p>
         )}
@@ -256,6 +257,7 @@ function AttendanceCalendar({
         <div className="flex items-center gap-2 text-sm">
           <span className={`text-xs ${!useBS ? "text-foreground font-medium" : "text-muted-foreground"}`}>AD</span>
           <button
+            type="button" role="switch" aria-checked={useBS} aria-label="Show dates in BS (Nepali calendar)" title="Show dates in AD or BS"
             onClick={() => setUseBS(b => !b)}
             className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${useBS ? "bg-primary" : "bg-muted"}`}
           >
@@ -412,18 +414,19 @@ function AttendanceCalendar({
               className="resize-none h-16 text-sm"
             />
             {!readOnly && (
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button size="sm" onClick={handleSaveComment} disabled={savingComment || !commentText.trim()} className="gap-1.5">
                   <Save className="w-3.5 h-3.5" /> {savingComment ? "Saving..." : "Save comment"}
                 </Button>
+                <Why text={!savingComment && !commentText.trim() && "Type a comment first."} />
                 {existingComment && (
                   <Button size="sm" variant="ghost" onClick={handleDeleteComment} disabled={deletingComment} className="gap-1.5 text-destructive hover:text-destructive">
-                    <Trash2 className="w-3.5 h-3.5" /> Delete
+                    <Trash2 className="w-3.5 h-3.5" /> Delete comment
                   </Button>
                 )}
               </div>
             )}
-          {readOnly && <p className="text-xs text-muted-foreground italic">View only</p>}
+          {readOnly && <p className="text-sm text-muted-foreground italic">View only</p>}
           </div>
         </CardContent>
       </Card>

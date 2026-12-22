@@ -14,6 +14,9 @@ import { printReceiptHtml } from "@/lib/kot";
 import { amt, select, DownloadButtons } from "@/components/reports/common";
 import { bsAd } from "@/lib/bsDate";
 import { WorkStatus } from "@/components/hotel/Status";
+import { askConfirm, askText } from "@/components/ui/ask";
+import { Why } from "@/components/ui/why";
+import { PageHelp } from "@/components/ui/page-help";
 
 const SEL = `${select} w-full`;
 const today = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
@@ -93,7 +96,7 @@ function PayrollTab({ role }: { role: string }) {
         <p>No payroll for {r.label} yet.</p>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={festival} onChange={e => setFestival(e.target.checked)} /> Add the festival (Dashain) allowance this month</label>
         <div className="flex flex-wrap gap-2"><Button size="sm" onClick={async () => { await run(() => apiJson("/payroll/runs", "POST", { month, festival }), "Draft made"); load(); }}>Make the draft</Button>
-          {approver && <Button size="sm" variant="outline" onClick={async () => { const why = prompt("Why is there no payroll this month?"); if (why) { await run(() => apiJson("/payroll/no-payroll", "POST", { month, reason: why }), "Marked no payroll"); load(); } }}>No payroll this month</Button>}</div>
+          {approver && <Button size="sm" variant="outline" onClick={async () => { const why = await askText({ title: "No payroll this month?", body: "The month is marked as having no payroll, so it can be posted without one.", label: "Reason", confirm: "Mark no payroll" }); if (why) { await run(() => apiJson("/payroll/no-payroll", "POST", { month, reason: why }), "Marked no payroll"); load(); } }}>No payroll this month</Button>}</div>
       </CardContent></Card>}
       {r?.run && <>
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -102,9 +105,9 @@ function PayrollTab({ role }: { role: string }) {
           {r.posted && <span className="text-xs text-muted-foreground">posted as {r.posted.entryNo}</span>}
           {draft && <Button size="sm" variant="outline" onClick={async () => { await run(() => apiJson(`/payroll/runs/${r.run.id}/refresh`, "POST")); load(); }}>Recalculate</Button>}
           {draft && approver && <Button size="sm" onClick={async () => { await run(() => apiJson(`/payroll/runs/${r.run.id}/approve`, "POST"), "Payroll approved"); load(); }}>Approve</Button>}
-          {!draft && approver && <Button size="sm" variant="outline" onClick={async () => { const why = prompt("Why reopen this payroll?"); if (why) { await run(() => apiJson(`/payroll/runs/${r.run.id}/reopen`, "POST", { reason: why }), "Reopened"); load(); } }}>Reopen</Button>}
+          {!draft && approver && <Button size="sm" variant="outline" onClick={async () => { const why = await askText({ title: "Reopen this payroll?", body: "It goes back to a draft that can be changed and approved again.", label: "Reason", confirm: "Reopen payroll" }); if (why) { await run(() => apiJson(`/payroll/runs/${r.run.id}/reopen`, "POST", { reason: why }), "Reopened"); load(); } }}>Reopen</Button>}
         </div>
-        {r.run.note && <p className="text-xs text-muted-foreground">{r.run.note}</p>}
+        {r.run.note && <p className="text-sm text-muted-foreground">{r.run.note}</p>}
         {r.list.length > 0 && <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-xs min-w-[1500px]">
           <thead className="text-muted-foreground bg-muted/40"><tr><th className={`${th} min-w-[150px]`}>Employee</th><th className={thr}>Days</th><th className={thr}>Unpaid</th><th className={thr}>Basic + allow.</th><th className={thr}>OT hours</th><th className={thr}>OT rate</th>
             <th className={thr}>Festival</th><th className={thr}>Bonus</th><th className={thr}>Arrears (+/-)</th><th className={thr}>Gross</th><th className={thr}>TDS</th><th className={thr}>Advance</th><th className={thr}>Fine</th><th className={thr}>Other</th>
@@ -132,7 +135,7 @@ function PayrollTab({ role }: { role: string }) {
             <tr className="font-semibold border-t-2"><td className={td}>Total</td><td colSpan={8}></td><td className={tdr}>{amt(r.totals.gross)}</td><td className={tdr}>{amt(r.totals.tds)}</td><td className={tdr}>{amt(r.totals.advanceRecovery)}</td>
               <td className={tdr}>{amt(r.totals.fine)}</td><td className={tdr}>{amt(r.totals.otherDeduction)}</td><td className={tdr}>{amt(r.totals.net)}</td><td className={tdr}>{amt(r.totals.gratuity)}</td><td className={`${td} sticky right-0 bg-card`}>paid {amt(r.totals.paid)}</td></tr>
           </tbody></table></CardContent></Card>}
-        <p className="text-xs text-muted-foreground">Staff cost this month (gross + employer SSF + gratuity): {amt(r.cost)}. Overtime is hours x the rate entered (LHC sets the rate). Fines are set by the admin only.</p>
+        <p className="text-sm text-muted-foreground">Staff cost this month (gross + employer SSF + gratuity): {amt(r.cost)}. Overtime is hours x the rate entered (LHC sets the rate). Fines are set by the admin only.</p>
       </>}
     </div>
   );
@@ -169,6 +172,7 @@ function CorrectSalary({ row, onClose, onDone }: { row: any; onClose: () => void
       <label className="block space-y-0.5"><span className="text-muted-foreground">Reason (required)</span><Input className="h-8 max-w-md" placeholder="e.g. typed 2,500 for 25,000" value={reason} onChange={e => setReason(e.target.value)} /></label>
       {err && <p role="alert" className="text-red-700">{err}</p>}
       <div className="flex gap-2"><Button size="sm" disabled={busy || !reason.trim() || basic === "" || !(Number(basic) >= 0)} onClick={save}>{busy ? "Saving…" : "Save the correction"}</Button>
+        <Why text={!busy && (basic === "" || !(Number(basic) >= 0) ? "Type the corrected basic salary first." : !reason.trim() && "Type the reason first.")} />
         <Button size="sm" variant="outline" onClick={onClose}>Cancel</Button></div>
     </div>
   );
@@ -190,7 +194,7 @@ function EmployeesTab({ role }: { role: string }) {
   return (
     <div className="space-y-3 mt-3">
       <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[760px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr><th className={th}>Employee</th><th className={th}>Department</th><th className={th}>Joined</th><th className={thr}>Basic</th><th className={thr}>Allowances</th><th className={thr}>OT rate</th><th className={thr}>Advance owed</th><th className={th}>Status</th></tr></thead>
-        <tbody className="divide-y">{list.length === 0 && <tr><td colSpan={8} className="px-3 py-3 text-xs text-muted-foreground">No employee yet.</td></tr>}
+        <tbody className="divide-y">{list.length === 0 && <tr><td colSpan={8} className="px-3 py-3 text-sm text-muted-foreground">No employee yet. Everyone paid a salary is listed here: Add the employee (below) adds the first one.</td></tr>}
           {list.map(e => <tr key={e.id} className="cursor-pointer hover:bg-muted/30" onClick={() => show(e.id)}><td className={td}>{e.name}<span className="block text-xs text-muted-foreground">{e.code}{e.pan ? ` · PAN ${e.pan}` : " · no PAN"}{e.ssfRegistered ? " · SSF" : ""}</span></td>
             <td className={td}>{e.department}</td><td className={td}>{bsAd(e.joinDate)}</td>{e.salary ? <><td className={tdr}>{amt(e.salary.basic ?? 0)}</td><td className={tdr}>{amt((e.salary.allowances ?? []).reduce((t: number, a: any) => t + a.amount, 0))}</td></>
               : <td colSpan={2} className={tdr}><button type="button" className="text-xs font-medium text-amber-800 underline" onClick={ev => { ev.stopPropagation(); show(e.id); }}>No salary yet: set it</button></td>}
@@ -198,9 +202,9 @@ function EmployeesTab({ role }: { role: string }) {
 
       {open && <Card><CardContent className="p-3 space-y-2 text-sm">
         <div className="flex justify-between"><p className="font-semibold">{open.code} {open.name}</p><Button size="sm" variant="ghost" onClick={() => setOpen(null)}>Close</Button></div>
-        <p className="text-xs text-muted-foreground">{open.department}{open.designation ? ` · ${open.designation}` : ""} · joined {bsAd(open.joinDate)} · tax {open.taxStatus} · paid by {open.payVia}{open.bankAccountNo ? ` (${open.bankName ?? ""} ${open.bankAccountNo})` : ""} · SSF {open.ssfRegistered ? `yes (${open.ssfNo ?? "no number"})` : "no (gratuity provided)"}</p>
+        <p className="text-sm text-muted-foreground">{open.department}{open.designation ? ` · ${open.designation}` : ""} · joined {bsAd(open.joinDate)} · tax {open.taxStatus} · paid by {open.payVia}{open.bankAccountNo ? ` (${open.bankName ?? ""} ${open.bankAccountNo})` : ""} · SSF {open.ssfRegistered ? `yes (${open.ssfNo ?? "no number"})` : "no (gratuity provided)"}</p>
         <p className="text-xs font-semibold uppercase text-muted-foreground">Salary history</p>
-        {open.structures.map((x: any) => <div key={x.id}><p className="text-xs">From {bsAd(x.effectiveFrom)}: basic {amt(x.basic)}{(x.allowances ?? []).map((a: any) => ` · ${a.name} ${amt(a.amount)}${a.taxable ? "" : " (not taxable)"}`).join("")}{x.note ? ` · ${x.note}` : ""}
+        {open.structures.map((x: any) => <div key={x.id}><p className="text-sm">From {bsAd(x.effectiveFrom)}: basic {amt(x.basic)}{(x.allowances ?? []).map((a: any) => ` · ${a.name} ${amt(a.amount)}${a.taxable ? "" : " (not taxable)"}`).join("")}{x.note ? ` · ${x.note}` : ""}
             {staffEdit && fix?.id !== x.id && <button type="button" className="ml-2 text-primary underline" onClick={() => setFix(x)}>Correct</button>}</p>
           {staffEdit && fix?.id === x.id && <CorrectSalary row={x} onClose={() => setFix(null)} onDone={() => { setFix(null); show(open.id); load(); }} />}</div>)}
         {staffEdit && <div className="flex flex-wrap gap-2 items-end rounded border p-2">
@@ -212,12 +216,13 @@ function EmployeesTab({ role }: { role: string }) {
           <Button size="sm" disabled={!(Number(s.basic) >= 0) || s.basic === undefined || s.basic === ""} onClick={async () => {
             const allowances = s.aName ? [{ name: s.aName, amount: Number(s.aAmount || 0), taxable: s.aTaxable !== false }] : [];
             if (await run(() => apiJson(`/payroll/employees/${open.id}/structures`, "POST", { effectiveFrom: s.effectiveFrom, basic: Number(s.basic), allowances }), "Salary set")) { setS({ effectiveFrom: today() }); show(open.id); load(); } }}>Set the salary</Button>
+          <Why text={(s.basic === undefined || s.basic === "" || !(Number(s.basic) >= 0)) && "Type the basic salary first."} />
         </div>}
         {staffEdit && <div className="flex flex-wrap gap-2 items-end">
           <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">OT rate (per hour)</span><Input type="number" className="h-8 w-24" defaultValue={open.otRate ?? ""} onBlur={async e => { await run(() => apiJson(`/payroll/employees/${open.id}`, "PATCH", { otRate: e.target.value })); load(); }} /></label>
           <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">PAN</span><Input className="h-8 w-28" defaultValue={open.pan ?? ""} onBlur={async e => { await run(() => apiJson(`/payroll/employees/${open.id}`, "PATCH", { pan: e.target.value })); load(); }} /></label>
           <label className="text-xs flex items-center gap-1"><input type="checkbox" defaultChecked={open.ssfRegistered} onChange={async e => { await run(() => apiJson(`/payroll/employees/${open.id}`, "PATCH", { ssfRegistered: e.target.checked })); show(open.id); }} /> in SSF</label>
-          {open.status === "active" && <Button size="sm" variant="outline" onClick={async () => { const d = prompt("Last day of work (YYYY-MM-DD)?", today()); const why = d && prompt("Why did they leave?");
+          {open.status === "active" && <Button size="sm" variant="outline" onClick={async () => { const d = await askText({ title: `Mark ${open.name ?? "this employee"} as left?`, label: "Last day of work", hint: "As YYYY-MM-DD, e.g. 2026-12-31.", initial: today(), confirm: "Next" }); const why = d && await askText({ title: "Why did they leave?", label: "Reason", confirm: "Mark as left" });
             if (d && why) { await run(() => apiJson(`/payroll/employees/${open.id}`, "PATCH", { leaveDate: d, leaveReason: why }), "Marked as left"); show(open.id); load(); } }}>Mark as left</Button>}
         </div>}
         <p className="text-xs font-semibold uppercase text-muted-foreground pt-1">Payslips</p>
@@ -240,7 +245,8 @@ function EmployeesTab({ role }: { role: string }) {
           <label className="text-xs flex items-center gap-2 pt-5"><input type="checkbox" checked={!!f.ssfRegistered} onChange={set("ssfRegistered")} /> Registered with SSF</label>
         </div>
         <Button size="sm" disabled={!f.name?.trim()} onClick={async () => { if (await run(() => apiJson("/payroll/employees", "POST", { ...f, otRate: f.otRate === "" ? null : f.otRate }), "Employee added")) { setF({ department: "kitchen", joinDate: today() }); load(); } }}>Add the employee</Button>
-        <p className="text-xs text-muted-foreground">Then open the employee and set their salary (basic and allowances from a date).</p>
+        <Why text={!f.name?.trim() && "Type the employee's name first."} />
+        <p className="text-sm text-muted-foreground">Then open the employee and set their salary (basic and allowances from a date).</p>
       </CardContent></Card>}
     </div>
   );
@@ -268,13 +274,14 @@ function AdvancesTab({ role }: { role: string }) {
           {f.kind === "advance" && f.paidVia !== "drawer" && <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">Bank</span><select className={SEL} value={f.bankAccount ?? ""} onChange={set("bankAccount")}><option value="">Choose…</option><option value="nabil">Nabil</option><option value="hbl">HBL</option></select></label>}
           <label className="text-xs space-y-0.5 sm:col-span-2"><span className="block text-muted-foreground">Reason</span><Input className="h-9" value={f.reason ?? ""} onChange={set("reason")} /></label>
         </div>
-        <Button size="sm" disabled={!f.employeeId || !(Number(f.amount) > 0) || !f.reason?.trim()} onClick={async () => { if (await run(() => apiJson("/payroll/advances", "POST", { ...f, employeeId: Number(f.employeeId), amount: Number(f.amount), instalment: Number(f.instalment || 0) }), "Advance recorded")) { setF({ kind: "advance", paidVia: "drawer", date: today() }); load(); } }}>Record</Button>
+        <Button size="sm" disabled={!f.employeeId || !(Number(f.amount) > 0) || !f.reason?.trim()} onClick={async () => { if (await run(() => apiJson("/payroll/advances", "POST", { ...f, employeeId: Number(f.employeeId), amount: Number(f.amount), instalment: Number(f.instalment || 0) }), "Advance recorded")) { setF({ kind: "advance", paidVia: "drawer", date: today() }); load(); } }}>Record advance</Button>
+        <Why text={!f.employeeId ? "Choose the employee first." : !(Number(f.amount) > 0) ? "Type the amount first." : !f.reason?.trim() && "Type the reason first."} />
       </CardContent></Card>
       <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[700px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr><th className={th}>Date</th><th className={th}>Voucher</th><th className={th}>Employee</th><th className={thr}>Amount</th><th className={thr}>Instalment</th><th className={th}>Reason</th><th className={th}></th></tr></thead>
-        <tbody className="divide-y">{list.length === 0 && <tr><td colSpan={7} className="px-3 py-3 text-xs text-muted-foreground">No advance yet.</td></tr>}
+        <tbody className="divide-y">{list.length === 0 && <tr><td colSpan={7} className="px-3 py-3 text-sm text-muted-foreground">No advance yet. Salary advances and staff loans are recorded with Give an advance or loan (above) and taken back from the payroll.</td></tr>}
           {list.map(a => <tr key={a.id} className={a.status !== "active" ? "line-through opacity-60" : ""}><td className={td}>{bsAd(a.advanceDate)}</td><td className={`${td} text-xs`}>{a.voucherNo ?? "opening"}</td><td className={td}>{a.employee}</td>
             <td className={tdr}>{amt(a.amount)}</td><td className={tdr}>{amt(a.instalment)}</td><td className={`${td} text-xs`}>{a.reason}</td>
-            <td className={td}>{role === "admin" && a.status === "active" && <Button size="sm" variant="ghost" onClick={async () => { const why = prompt("Why void this advance?"); if (why) { await run(() => apiJson(`/payroll/advances/${a.id}/void`, "POST", { reason: why }), "Voided"); load(); } }}>Void</Button>}</td></tr>)}</tbody></table></CardContent></Card>
+            <td className={td}>{role === "admin" && a.status === "active" && <Button size="sm" variant="ghost" onClick={async () => { const why = await askText({ title: "Void this advance?", body: "The advance stays in the list as voided.", label: "Reason", confirm: "Void advance", cancel: "Keep advance", danger: true, undoable: false }); if (why) { await run(() => apiJson(`/payroll/advances/${a.id}/void`, "POST", { reason: why }), "Voided"); load(); } }}>Void</Button>}</td></tr>)}</tbody></table></CardContent></Card>
     </div>
   );
 }
@@ -294,14 +301,14 @@ function ReportsTab() {
           <tbody className="divide-y">{t.list.length === 0 && <tr><td colSpan={6} className="px-2 py-2 text-xs text-muted-foreground">No approved payroll this month.</td></tr>}
             {t.list.map((l: any) => <tr key={l.employeeId}><td className={td}>{l.name}</td><td className={`${td} ${l.noPan ? "text-amber-700" : ""}`}>{l.pan ?? "no PAN"}</td><td className={tdr}>{amt(l.taxable)}</td><td className={tdr}>{amt(l.tds)}</td><td className={tdr}>{amt(l.ytdTaxable)}</td><td className={tdr}>{amt(l.ytdTds)}</td></tr>)}
             <tr className="font-semibold border-t-2"><td className={td} colSpan={2}>Total</td><td className={tdr}>{amt(t.totals.taxable)}</td><td className={tdr}>{amt(t.totals.tds)}</td><td colSpan={2}></td></tr></tbody></table>
-        <p className="text-xs text-muted-foreground">{t.deposit.note} All TDS of the month: withheld {amt(t.deposit.withheld)}, deposited {amt(t.deposit.deposited)}, still to deposit {amt(t.deposit.toDeposit)}. {t.due.text}</p>
+        <p className="text-sm text-muted-foreground">{t.deposit.note} All TDS of the month: withheld {amt(t.deposit.withheld)}, deposited {amt(t.deposit.deposited)}, still to deposit {amt(t.deposit.toDeposit)}. {t.due.text}</p>
       </CardContent></Card>}
       {s && <Card><CardContent className="p-3 space-y-2">
         <div className="flex flex-wrap justify-between gap-2"><p className="text-sm font-semibold">SSF · {s.label}</p>{month && <DownloadButtons path={`/reports/export/ssf?month=${month}`} />}</div>
         {s.note && <p className="text-sm bg-sky-50 text-sky-900 border border-sky-200 rounded-md px-3 py-2">{s.note}</p>}
         {s.list.length > 0 && <table className="w-full text-sm"><thead className="text-xs text-muted-foreground"><tr><th className={th}>Employee</th><th className={th}>SSF number</th><th className={thr}>Base</th><th className={thr}>Employee</th><th className={thr}>Employer</th><th className={thr}>Total</th></tr></thead>
           <tbody className="divide-y">{s.list.map((l: any) => <tr key={l.employeeId}><td className={td}>{l.name}</td><td className={td}>{l.ssfNo}</td><td className={tdr}>{amt(l.base)}</td><td className={tdr}>{amt(l.employee)}</td><td className={tdr}>{amt(l.employer)}</td><td className={tdr}>{amt(l.total)}</td></tr>)}</tbody></table>}
-        <p className="text-xs text-muted-foreground">Owed {amt(s.owed)} · deposited {amt(s.deposited)} · still to deposit {amt(s.toDeposit)}. {s.due.text} The SSF deposit is a tax payment voucher (kind SSF deposit).</p>
+        <p className="text-sm text-muted-foreground">Owed {amt(s.owed)} · deposited {amt(s.deposited)} · still to deposit {amt(s.toDeposit)}. {s.due.text} The SSF deposit is a tax payment voucher (kind SSF deposit).</p>
       </CardContent></Card>}
     </div>
   );
@@ -347,7 +354,8 @@ export default function Payroll() {
   return (
     <div className="p-4 md:p-6 space-y-4">
       <div><h1 className="text-3xl font-serif font-bold">Payroll</h1>
-        <p className="text-sm text-muted-foreground">One payroll per BS month, posted on its last day once approved by the admin. LHC is not in SSF: gratuity is provided for everyone.</p></div>
+        <p className="text-sm text-muted-foreground">One payroll per BS month, posted on its last day once approved by the admin. LHC is not in SSF: gratuity is provided for everyone.</p>
+        <PageHelp><p>Each Nepali month the accountant prepares a draft payroll from the employees and their salaries (Employees tab), with days worked, overtime, advances taken back and TDS. The admin approves it; it posts to the books on the month's last day, and salaries are then recorded as paid. A month with no salaries is marked No payroll this month.</p></PageHelp></div>
       <Tabs defaultValue="payroll">
         <TabsList className="flex-wrap h-auto">
           <TabsTrigger value="payroll">Payroll</TabsTrigger><TabsTrigger value="employees">Employees</TabsTrigger><TabsTrigger value="advances">Advances</TabsTrigger>

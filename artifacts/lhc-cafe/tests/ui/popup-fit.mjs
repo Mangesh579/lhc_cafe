@@ -118,7 +118,7 @@ const slug = s => s.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCa
   }
   await browser.close();
   const bad = results.filter(r => !r.fits || !r.saveVisible);
-  if (SHOTS) fs.writeFileSync(`${SHOTS}/popup-fit.json`, JSON.stringify(results, null, 1));
+  if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(`${SHOTS}/popup-fit.json`, JSON.stringify(results, null, 1)); }
   console.log(`popups checked: ${results.length} (${new Set(results.map(r => r.title + r.route)).size} different), failing: ${bad.length}`);
   for (const r of bad) console.log(`FAIL ${r.size} ${r.route}${r.tab ? " > " + r.tab : ""} > "${r.button}" -> "${r.title}": ${!r.fits ? `panel ${r.width}x${r.height} at ${r.top}..${r.bottom} on ${r.vw}x${r.vh}` : ""}${!r.saveVisible ? ` "${r.saveName}" not on screen` : ""}`);
   process.exit(bad.length ? 1 : 0);

@@ -1,4 +1,4 @@
-# UI audit: popups, wording and screen sizes (branches ui-pass-1, ui-pass-2 and ui-pass-3)
+# UI audit: popups, wording and screen sizes (branches ui-pass-1 to ui-pass-4)
 
 Started 2026-12-22 from the owner's brief: popups such as "Edit ingredient" opened taller than the screen, so the Save
 button was out of reach; many screens make staff guess what a button, icon or field does. Staff are not technical:
@@ -391,8 +391,53 @@ What changed (layout and wording only; no permission, number, route or printed d
 - **Help:** "What is this page for?" on Accounting, Reports > VAT return and Users > Roles.
 
 Not checked: tabs other than each page's first view (the audit opens each page as it loads; the edits there were
-made by reading the code and are covered by the typecheck and build only). Payroll and School are the next area
-(People and school), with their 12 browser boxes; pages/public-order.tsx's one alert is the QR page's.
+made by reading the code and are covered by the typecheck and build only). Payroll and School followed in pass 4 (3f);
+pages/public-order.tsx's one alert is the QR page's.
+
+## 3f. Pass 4: People and school (branch ui-pass-4)
+
+Run on 2026-12-22 against the local demo copy (fictional data), every write blocked, on ui-pass-4 made from main
+c4c49f9 (ui-pass-3 merged): before = main, after = this branch. 3 pages (Payroll, Staff, School) x the same 6 sign-ins
+x 4 sizes (1366x768, 1920x1080, 768x1024, 390x844) = 72 page views each.
+
+| Problem | Before: page views | Before: places | After: page views | After: places |
+|---|---|---|---|---|
+| Sideways scrolling, tables wider than the screen, touch targets under 40 px | 0 | 0 | 0 | 0 |
+| Buttons with no name | 16 | 16 | 0 | 0 |
+| Body text under 14 px | 12 | 12 | 0 | 0 |
+| Disabled buttons (after, each has its reason next to it) | 16 | 24 | 16 | 24 |
+| Browser confirm and prompt boxes (in the code) | | 12 | | 0 |
+
+These three pages have no popups of their own (their forms are on the page), so before the change the popup check
+found none on them; it then failed writing its results file into a folder it had not made (fixed:
+tests/ui/popup-fit.mjs makes the folder first). After: the check reaches "No payroll this month?" (4 at the four sizes,
+0 failing). The shared popup's reason line changed (below), so the check was run again on every page at 911x512 and
+390x844: 170 popups (72 different), 0 failing.
+
+What changed (layout and wording only; no permission, number, route or printed document changed):
+
+- **Browser boxes:** all 12 use the shared popup: Mark no payroll, Reopen payroll, Mark as left (the last day of work,
+  then the reason), Void advance (Payroll); the batch dates (start, end, then the reason once the batch has started;
+  Save dates) and Print fee invoice / Not now (School); Void credit note, Void refund and Print refund voucher / Not
+  now (School corrections). Voids are red and say they cannot be undone. Same answers to the code as before; the
+  dates are still typed as YYYY-MM-DD.
+- **Disabled buttons:** a reason under Save the correction (salary), Set the salary, Add the employee, Record advance
+  (was Record), Admit and make the fee invoice (the batch, the student, instalments that add up to the fee, the
+  discount's reason), Withdraw and credit, Cancel the admission, Credit the discount, Void fee invoice (was Void),
+  Record the refund and Save comment (Staff). Staff's Punch In / Punch Out: the line above them says "Currently
+  punched out: Punch In when you start." (or in: Punch Out when you leave).
+- **Names:** Staff's AD/BS switch has a name and is a switch for a screen reader (as the Order log's); Delete comment
+  (was Delete).
+- **The shared popup (components/ui/ask.tsx):** its reason line under a greyed confirm button is 14 px and reads
+  "Type the reason first." or, for a question label ("Why?", "What did you find?"), "Type your answer first." (it read
+  "Type the why? first."). This touches every reason popup in the app (Hotel, Café and stock, Accounts).
+- **Text and empty lists:** hint paragraphs and empty-list cells are 14 px; the lists of employees, advances, courses
+  and batches say what they are for and which button adds the first one.
+- **Help:** "What is this page for?" on Payroll and School.
+
+Not checked: tabs other than each page's first view (Employees, Advances, Rules, Courses, Batches, a student's
+corrections were changed by reading the code; the typecheck and build cover them). With this area every browser
+confirm and prompt box in the staff app is gone; the one left is pages/public-order.tsx's alert on the guests' QR page.
 
 ## 4. Still to do (pass 2, same branch)
 
@@ -427,7 +472,7 @@ made by reading the code and are covered by the typecheck and build only). Payro
   | components/hotel/SulimhaPaperInvoices.tsx | 2 | 1 confirm, 1 prompt: done (Hotel) |
   | components/hotel/SulimhaPurchases.tsx | 1 | 1 prompt: done (Hotel) |
   | components/hotel/SulimhaVatReturn.tsx | 1 | 1 confirm: done (Hotel) |
-  | components/school/Corrections.tsx | 3 | 1 confirm, 2 prompt |
+  | components/school/Corrections.tsx | 3 | 1 confirm, 2 prompt: done (People and school) |
   | pages/cash-drawer.tsx | 2 | 2 prompt: done (Café and stock) |
   | pages/chart-of-accounts.tsx | 3 | 1 confirm, 2 prompt: done (Accounts, VAT and Admin) |
   | pages/events.tsx | 1 | 1 prompt: done (Café and stock) |
@@ -437,12 +482,12 @@ made by reading the code and are covered by the typecheck and build only). Payro
   | pages/menu.tsx | 2 | 2 confirm: done (Café and stock) |
   | pages/order-log.tsx | 1 | 1 confirm: done (Café and stock) |
   | pages/orders.tsx | 4 | 3 confirm, 1 prompt: done (Café and stock) |
-  | pages/payroll.tsx | 5 | 5 prompt |
+  | pages/payroll.tsx | 5 | 5 prompt: done (People and school) |
   | pages/pos.tsx | 1 | 1 confirm: done (Café and stock) |
   | pages/public-order.tsx | 1 | 1 alert |
   | pages/purchase-bill.tsx | 3 | 2 confirm, 1 prompt: done (Café and stock) |
   | pages/receivables.tsx | 7 | 3 confirm, 4 prompt: done (Accounts, VAT and Admin) |
-  | pages/school.tsx | 4 | 1 confirm, 3 prompt |
+  | pages/school.tsx | 4 | 1 confirm, 3 prompt: done (People and school) |
   | pages/settlements.tsx | 2 | 1 confirm, 1 prompt: done (Accounts, VAT and Admin) |
   | pages/stays.tsx | 7 | 3 confirm, 4 prompt: done (Hotel) |
   | pages/suppliers.tsx | 4 | 3 confirm, 1 prompt: done (Café and stock) |

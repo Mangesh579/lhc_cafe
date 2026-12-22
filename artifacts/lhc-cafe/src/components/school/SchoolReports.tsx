@@ -37,7 +37,7 @@ export function FeesDueTab({ downloads = true }: { downloads?: boolean }) {
         <div className="flex flex-wrap gap-2 text-sm">{Object.entries(AGING).map(([k, l]) => <span key={k} className={`rounded border px-2 py-1 ${k !== "notDue" && r.buckets[k] > 0 ? "border-red-300 text-red-700" : ""}`}>{l}: <strong>{amt(r.buckets[k])}</strong></span>)}
           <span className="rounded border px-2 py-1">Owed: <strong>{amt(r.total)}</strong> · overdue <strong>{amt(r.overdue)}</strong></span></div>
         <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[820px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr><th className={th}>Due</th><th className={th}>Invoice</th><th className={th}>Billed to</th><th className={th}>Course and batch</th><th className={thr}>Owed</th><th className={th}>Aging</th></tr></thead>
-          <tbody className="divide-y">{r.list.length === 0 && <tr><td colSpan={6} className="px-3 py-3 text-xs text-muted-foreground">No instalment owed.</td></tr>}
+          <tbody className="divide-y">{r.list.length === 0 && <tr><td colSpan={6} className="px-3 py-3 text-sm text-muted-foreground">No instalment owed.</td></tr>}
             {r.list.map((l: any) => <tr key={`${l.feeInvoiceId}-${l.instalmentNo}`}><td className={td}>{l.dueDate}<span className="block text-xs text-muted-foreground">instalment {l.instalmentNo}</span></td><td className={`${td} text-xs`}>{l.invoice}</td>
               <td className={td}>{l.billedTo}{l.student && l.student !== l.billedTo && <span className="block text-xs text-muted-foreground">student {l.student}</span>}</td><td className={`${td} text-xs`}>{l.batch}</td>
               <td className={tdr}>{amt(l.owed)}</td><td className={`${td} ${l.bucket !== "notDue" ? "text-red-700" : ""}`}>{AGING[l.bucket]}{l.daysOverdue > 0 && <span className="block text-xs">{dayCount(l.daysOverdue)}</span>}</td></tr>)}</tbody></table></CardContent></Card>
@@ -58,11 +58,11 @@ export function FeesCollectedTab({ downloads = true }: { downloads?: boolean }) 
       {r && <>
         <p className="text-sm">Fees received <strong>{amt(r.totals.fees)}</strong>{r.modes.map((m: any) => <span key={m.mode} className="text-muted-foreground"> · {m.mode} {amt(m.fees)}</span>)} · released by credit notes {amt(r.totals.released)} · refunded {amt(r.totals.refunds)}</p>
         <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[760px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr><th className={th}>Date</th><th className={th}>Receipt</th><th className={th}>Customer</th><th className={th}>Mode</th><th className={th}>Invoices</th><th className={thr}>Fees</th><th className={thr}>Released</th></tr></thead>
-          <tbody className="divide-y">{r.list.length === 0 && <tr><td colSpan={7} className="px-3 py-3 text-xs text-muted-foreground">No fee received in this period.</td></tr>}
+          <tbody className="divide-y">{r.list.length === 0 && <tr><td colSpan={7} className="px-3 py-3 text-sm text-muted-foreground">No fee received in this period.</td></tr>}
             {r.list.map((l: any) => <tr key={l.receiptId}><td className={td}>{l.day}</td><td className={`${td} text-xs`}>{l.voucherNo}</td><td className={td}>{l.customer}</td><td className={td}>{l.mode}{l.bankAccount ? ` (${l.bankAccount})` : ""}</td><td className={`${td} text-xs`}>{l.invoices}</td><td className={tdr}>{amt(l.fees)}</td><td className={tdr}>{l.released ? amt(l.released) : ""}</td></tr>)}</tbody></table></CardContent></Card>
         <p className="text-xs font-semibold uppercase text-muted-foreground">Refunds</p>
         <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[640px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr><th className={th}>Date</th><th className={th}>Voucher</th><th className={th}>Paid to</th><th className={th}>Paid</th><th className={th}>From receipt</th><th className={thr}>Amount</th></tr></thead>
-          <tbody className="divide-y">{r.refunds.length === 0 && <tr><td colSpan={6} className="px-3 py-3 text-xs text-muted-foreground">No refund in this period.</td></tr>}
+          <tbody className="divide-y">{r.refunds.length === 0 && <tr><td colSpan={6} className="px-3 py-3 text-sm text-muted-foreground">No refund in this period.</td></tr>}
             {r.refunds.map((f: any) => <tr key={f.id}><td className={td}>{f.day}</td><td className={`${td} text-xs`}>{f.voucherNo}</td><td className={td}>{f.customer}<span className="block text-xs text-muted-foreground">{f.reason}</span></td><td className={td}>{f.paidVia === "drawer" ? `cash ${f.cvNo ?? ""}` : `${f.paidVia} ${f.bankAccount ?? ""}`}</td><td className={`${td} text-xs`}>{f.receiptNo}</td><td className={tdr}>{amt(f.amount)}</td></tr>)}</tbody></table></CardContent></Card>
       </>}
     </div>
@@ -85,9 +85,9 @@ export function BatchFeesTab({ downloads = true }: { downloads?: boolean }) {
       </div>
       <Status err={err} loading={loading} />
       {r && <>
-        <p className="text-xs text-muted-foreground">{r.batch.startDate} to {r.batch.endDate} · {r.batch.status} · earned up to {r.lastEarningDay ?? "no earning day yet"}</p>
+        <p className="text-sm text-muted-foreground">{r.batch.startDate} to {r.batch.endDate} · {r.batch.status} · earned up to {r.lastEarningDay ?? "no earning day yet"}</p>
         <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[780px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr><th className={th}>Student</th><th className={th}>Invoice</th>{cols.map(c => <th key={c} className={`${thr} capitalize`}>{c}</th>)}</tr></thead>
-          <tbody className="divide-y">{r.list.length === 0 && <tr><td colSpan={8} className="px-3 py-3 text-xs text-muted-foreground">No admission on this batch.</td></tr>}
+          <tbody className="divide-y">{r.list.length === 0 && <tr><td colSpan={8} className="px-3 py-3 text-sm text-muted-foreground">No admission on this batch.</td></tr>}
             {r.list.map((l: any) => <tr key={l.enrolmentId}><td className={td}>{l.student}<span className="block text-xs text-muted-foreground">{l.status}</span></td><td className={`${td} text-xs`}>{l.invoice ?? "void"}</td>{cols.map(c => <td key={c} className={tdr}>{amt(l[c])}</td>)}</tr>)}
             <tr className="font-semibold border-t-2"><td className={td} colSpan={2}>Total</td>{cols.map(c => <td key={c} className={tdr}>{amt(r.totals[c])}</td>)}</tr></tbody></table></CardContent></Card>
       </>}

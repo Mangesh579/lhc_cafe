@@ -4585,3 +4585,11 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - Files: pages/expenses.tsx, ledgers.tsx, receivables.tsx, chart-of-accounts.tsx, reports.tsx, settlements.tsx, data-export.tsx, account-conversion.tsx, users.tsx; components/BackupsCard.tsx, MonthClose.tsx, PageAccess.tsx, CustomRoles.tsx, TaxPayments.tsx, TaxesTab.tsx, PostDay.tsx, reports/*.tsx.
 - No API, table or migration change. Web typecheck clean, web build passed; API tests not run (no API change).
 - Open: People and school (Payroll, School: 12 browser boxes) next.
+
+## 2026-12-22 (l): ui-pass-3 merged; UI pass 4, the last area: People and school (branch ui-pass-4)
+- ui-pass-3 merged to main as c4c49f9 (--no-ff); after the merge the web typecheck clean and the web build passed; pushed (the first push timed out and was repeated). HANDOFF: marked merged.
+- ui-pass-4 made from main c4c49f9. docs/ui-audit.md 3f: Payroll, Staff, School x 6 sign-ins x 4 sizes on the demo copy, every write blocked: 12 browser confirm and prompt boxes to 0; buttons with no name 16 to 0 (Staff's AD/BS switch); body text under 14 px 12 to 0; every greyed-out button with its reason; the popup check on every page at 911x512 and 390x844: 170 popups (72 different), 0 failing.
+- Shared: components/ui/ask.tsx's reason line is 14 px and reads "Type your answer first." for a question label; tests/ui/popup-fit.mjs makes its results folder (it failed on pages with no popup).
+- Files: pages/payroll.tsx, staff.tsx, school.tsx; components/school/Corrections.tsx, SchoolReports.tsx; components/ui/ask.tsx; tests/ui/popup-fit.mjs.
+- No API, table or migration change. Web typecheck clean, web build passed; API tests not run (no API change).
+- Open: the guests' QR page (pages/public-order.tsx) still has one browser alert; outside the four staff areas.
