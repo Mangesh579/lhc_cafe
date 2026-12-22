@@ -4623,3 +4623,11 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - Files: index.css, 24 files for text-primary-text, 9 for amber-700, staff.tsx, contrast.mjs; docs.
 - No API change, no table, no migration. Web typecheck clean, web build passed, the contrast check once in each theme. API tests not run.
 - Open: the dark red toast's text (4.03:1).
+
+## 2026-12-23 (q): ui-light-contrast merged; dark fixes (branch ui-dark-fixes)
+- Checks on ui-light-contrast before the merge: popups light 448 and dark 446 (Close day absent on the new day, in both themes on a rerun), 0 failing fit, 0 low contrast; contrast light 12 places (pulsing icon, decoration), dark 4 (decoration).
+- ui-light-contrast merged to main as 904810f (--no-ff); web typecheck clean, web build passed; pushed.
+- Dark only (docs/ui-audit.md 6, "Dark fixes"): the red pop-up's message at full strength (4.03 to 4.61:1); its close icon light red, white on hover (it was a dark red); the POS empty-cart drawing at 60% (1.45 to 3.34:1).
+- Light pixel-identical (CSS diff: only .dark rules added; screenshots against main). Dark contrast failures 4 to 0; light unchanged at 12.
+- Files: components/ui/toast.tsx, pages/pos.tsx; docs; CLAUDE.md (dark on-colour rule).
+- No API change, no table, no migration. Web typecheck clean, web build passed. API tests not run.
