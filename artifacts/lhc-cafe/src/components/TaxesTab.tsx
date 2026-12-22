@@ -55,7 +55,7 @@ export function TaxesTab() {
   };
   const confirmCell = (r: any, kind: "tax-rates" | "tds-types") => r.confirmedAt
     ? <span className="text-xs text-emerald-700">confirmed by {r.confirmedBy}<span className="block text-muted-foreground">{String(r.confirmedAt).slice(0, 10)}</span></span>
-    : <span className="text-xs text-amber-700">not confirmed <Button size="sm" variant="outline" className="h-6 ml-1 px-2" onClick={() => confirm(kind, r.id)}>Confirm</Button></span>;
+    : <span className="text-xs text-amber-700">not confirmed <Button size="sm" variant="outline" className="ml-1 px-2" onClick={() => confirm(kind, r.id)}>Confirm rate</Button></span>;
   const field = (o: any, set: (x: any) => void, k: string, label: string, props: any = {}) => (
     <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">{label}</span><Input className="h-8" value={o[k] ?? ""} onChange={e => set({ ...o, [k]: e.target.value })} {...props} /></label>
   );
@@ -117,7 +117,7 @@ export function TaxesTab() {
           {recv.at ? <span className="text-xs text-emerald-700">confirmed by {recv.by} ({String(recv.at).slice(0, 10)})</span>
             : <span className="text-xs text-amber-700">UNVERIFIED <Button size="sm" variant="outline" className="h-6 ml-1 px-2" onClick={confirmRecv}>Confirm</Button></span>}
         </div>
-        <p className="text-xs text-muted-foreground">Only a pre-fill on Record receipt: the amount typed there (from the customer's certificate) is what is saved.</p>
+        <p className="text-sm text-muted-foreground">Only a pre-fill on Record receipt: the amount typed there (from the customer's certificate) is what is saved.</p>
       </CardContent></Card>
     </div>
   );

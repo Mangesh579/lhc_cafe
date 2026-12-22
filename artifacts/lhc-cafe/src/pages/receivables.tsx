@@ -19,6 +19,8 @@ import { InvoiceActionDialog } from "@/components/InvoiceActions";
 import { CreditNoteDialog, printNote } from "@/components/CreditNoteDialog";
 import { bsDay, dayCount } from "@/lib/bsDate";
 import { splitSettled } from "@/lib/receivablesSettled";
+import { askConfirm, askText } from "@/components/ui/ask";
+import { Why } from "@/components/ui/why";
 
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
 const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
@@ -214,11 +216,11 @@ export default function Receivables() {
           ...(tdsNum > 0 ? { tdsAmount: tdsNum, tdsReference: rvTdsRef } : {}), ...(rvSulimha ? { sulimhaAccount: rvSulimha } : {}) };
         // step 8: TDS above the default rate is a warning: confirm to save it as typed
         try { r = await apiJson("/receipts", "POST", body); }
-        catch (e: any) { if (e?.status === 409 && confirm(e.error)) r = await apiJson("/receipts", "POST", { ...body, confirmTdsAbove: true }); else throw e; }
+        catch (e: any) { if (e?.status === 409 && await askConfirm({ title: "Save the TDS as typed?", body: e.error, confirm: "Save receipt", cancel: "Change the TDS" })) r = await apiJson("/receipts", "POST", { ...body, confirmTdsAbove: true }); else throw e; }
       }
       toast({ title: rvTarget ? "Allocated" : `Receipt ${r.voucherNo} recorded`, description: r.unallocated > 0 ? `${rs(r.unallocated)} is not yet allocated to an invoice.` : undefined });
       setRvOpen(false);
-      if (!rvTarget && confirm("Print the receipt voucher?")) printVoucher(r);
+      if (!rvTarget && await askConfirm({ title: "Print the receipt voucher?", confirm: "Print voucher", cancel: "Not now" })) printVoucher(r);
       await load();
       if (detail?.customer?.id === rvCustomer.id) openDetail(rvCustomer.id);
     } catch (e: any) { fail(e, "Couldn't save the receipt"); }
@@ -227,7 +229,7 @@ export default function Receivables() {
 
   // 5c: the customer's TDS certificate, entered when it arrives (no posting changes)
   const setCertificate = async (r: any) => {
-    const v = window.prompt(`TDS certificate or e-TDS reference for ${r.voucherNo} (Rs. ${Number(r.tdsAmount).toFixed(2)} withheld):`, r.tdsReference ?? "");
+    const v = await askText({ title: `TDS certificate for ${r.voucherNo}`, body: `Rs. ${Number(r.tdsAmount).toFixed(2)} withheld. No posting changes.`, label: "Certificate or e-TDS reference", hint: "Leave it empty to remove it.", initial: r.tdsReference ?? "", optional: true, confirm: "Save certificate" });
     if (v === null) return;
     try {
       await apiJson(`/receivables/receipts/${r.id}/tds-reference`, "PATCH", { tdsReference: v });
@@ -238,7 +240,7 @@ export default function Receivables() {
   };
 
   const voidReceipt = async (r: any) => {
-    const reason = window.prompt(`Void receipt ${r.voucherNo} (${rs(r.amount)})? The invoices it paid will be owed again.\n\nReason:`);
+    const reason = await askText({ title: `Void receipt ${r.voucherNo} (${rs(r.amount)})?`, body: "The invoices it paid will be owed again.", label: "Reason", confirm: "Void receipt", cancel: "Keep receipt", danger: true, undoable: false });
     if (!reason) return;
     try { await apiJson(`/receipts/${r.id}/void`, "POST", { reason }); toast({ title: "Receipt voided" }); await load(); if (detail) openDetail(detail.customer.id); }
     catch (e: any) { fail(e, "Couldn't void"); }
@@ -267,7 +269,7 @@ export default function Receivables() {
   const openNote = (orderId: number) => setNoteOrderId(orderId);
 
   const voidNote = async (n: any) => {
-    const reason = window.prompt(`Void ${n.noteNo} (${rs(n.total)})? The amount will be owed again.\n\nReason:`);
+    const reason = await askText({ title: `Void ${n.noteNo} (${rs(n.total)})?`, body: "The amount will be owed again.", label: "Reason", confirm: "Void credit note", cancel: "Keep credit note", danger: true, undoable: false });
     if (!reason) return;
     try { await apiJson(`/credit-notes/${n.id}/void`, "POST", { reason }); toast({ title: "Credit note voided" }); await load(); if (detail) openDetail(detail.customer.id); }
     catch (e: any) { fail(e, "Couldn't void"); }
@@ -322,13 +324,13 @@ export default function Receivables() {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Owed by customers</p><p className="text-lg font-bold">{rs(totals.balance)}</p></CardContent></Card>
-        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Overdue</p><p className={`text-lg font-bold ${totals.overdue > 0 ? "text-red-600" : ""}`}>{rs(totals.overdue)}</p></CardContent></Card>
-        <Card className="col-span-2 md:col-span-1"><CardContent className="p-4"><p className="text-xs text-muted-foreground">Credit customers</p><p className="text-lg font-bold">{customers.filter(c => c.balance > 0).length}</p></CardContent></Card>
+        <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Owed by customers</p><p className="text-lg font-bold">{rs(totals.balance)}</p></CardContent></Card>
+        <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Overdue</p><p className={`text-lg font-bold ${totals.overdue > 0 ? "text-red-600" : ""}`}>{rs(totals.overdue)}</p></CardContent></Card>
+        <Card className="col-span-2 md:col-span-1"><CardContent className="p-4"><p className="text-sm text-muted-foreground">Credit customers</p><p className="text-lg font-bold">{customers.filter(c => c.balance > 0).length}</p></CardContent></Card>
       </div>
       <Card><CardContent className="p-3 flex flex-wrap items-center justify-between gap-2 text-sm">
         <span>Default credit terms for everyone: <strong>{dayCount(defaults.defaultCreditDays)}</strong> · limit <strong>{defaults.defaultCreditLimit != null ? rs(defaults.defaultCreditLimit) : "not set"}</strong>
-          <span className="text-xs text-muted-foreground"> (a customer's own terms override these; the limit only warns)</span></span>
+          <span className="text-sm text-muted-foreground"> (a customer's own terms override these; the limit only warns)</span></span>
         {canCredit && <Button size="sm" variant="outline" onClick={() => setDefaultsEdit({ days: String(defaults.defaultCreditDays), limit: defaults.defaultCreditLimit != null ? String(defaults.defaultCreditLimit) : "" })}>Change defaults</Button>}
       </CardContent></Card>
 
@@ -342,21 +344,21 @@ export default function Receivables() {
             </div>
           </div>
           <Card><CardContent className="p-4 flex flex-wrap gap-x-8 gap-y-2 text-sm">
-            <div><p className="text-xs text-muted-foreground">Customer</p><p className="font-semibold">{detail.customer.name} {(detail.customer.kind) === "hotel_guest" && <span className="ml-1 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-800">hotel guest</span>} <span className="text-muted-foreground font-normal">{detail.customer.phone}</span></p></div>
+            <div><p className="text-sm text-muted-foreground">Customer</p><p className="font-semibold">{detail.customer.name} {(detail.customer.kind) === "hotel_guest" && <span className="ml-1 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-800">hotel guest</span>} <span className="text-muted-foreground font-normal">{detail.customer.phone}</span></p></div>
             {/* 5a: a business customer's PAN (e.g. Sulimha Durbar), printed on its tax invoices once VAT is on */}
-            <div><p className="text-xs text-muted-foreground">PAN</p><p className="font-semibold">{detail.customer.pan ?? "—"}
+            <div><p className="text-sm text-muted-foreground">PAN</p><p className="font-semibold">{detail.customer.pan ?? "—"}
               {canCredit && <button type="button" className="ml-2 text-xs font-normal underline text-primary" onClick={async () => {
-                const v = window.prompt(`PAN of ${detail.customer.name} (9 digits; empty to remove):`, detail.customer.pan ?? "");
+                const v = await askText({ title: `PAN of ${detail.customer.name}`, label: "PAN (9 digits)", hint: "Leave it empty to remove it.", initial: detail.customer.pan ?? "", optional: true, confirm: "Save PAN" });
                 if (v === null) return;
                 try { await apiJson(`/receivables/customers/${detail.customer.id}/pan`, "PATCH", { pan: v }); toast({ title: "PAN saved" }); setDetail(await apiJson(`/receivables/customers/${detail.customer.id}`)); }
                 catch (e: any) { fail(e, "PAN not saved"); }
               }}>Change</button>}</p></div>
-            <div><p className="text-xs text-muted-foreground">Balance</p><p className="font-semibold">{rs(detail.balance?.balance ?? 0)}</p></div>
-            <div><p className="text-xs text-muted-foreground">Credit limit</p><p className="font-semibold">{detail.customer.creditLimit != null ? rs(detail.customer.creditLimit) : detail.defaultCreditLimit != null ? `${rs(detail.defaultCreditLimit)} (default)` : "None"}</p></div>
-            <div><p className="text-xs text-muted-foreground">Credit days</p><p className="font-semibold">{detail.customer.creditDays ?? `${detail.defaultCreditDays} (default)`}</p></div>
-            <div><p className="text-xs text-muted-foreground">Overdue</p><p className={`font-semibold ${(detail.balance?.overdue ?? 0) > 0 ? "text-red-600" : ""}`}>{rs(detail.balance?.overdue ?? 0)}</p></div>
-            {(detail.balance?.unallocated ?? 0) > 0 && <div><p className="text-xs text-muted-foreground">Paid in advance (not allocated)</p><p className="font-semibold">{rs(detail.balance.unallocated)}</p></div>}
-            {(detail.tds?.receipts ?? 0) > 0 && <div><p className="text-xs text-muted-foreground">TDS withheld this fiscal year</p><p className="font-semibold">{rs(detail.tds.withheld)}
+            <div><p className="text-sm text-muted-foreground">Balance</p><p className="font-semibold">{rs(detail.balance?.balance ?? 0)}</p></div>
+            <div><p className="text-sm text-muted-foreground">Credit limit</p><p className="font-semibold">{detail.customer.creditLimit != null ? rs(detail.customer.creditLimit) : detail.defaultCreditLimit != null ? `${rs(detail.defaultCreditLimit)} (default)` : "None"}</p></div>
+            <div><p className="text-sm text-muted-foreground">Credit days</p><p className="font-semibold">{detail.customer.creditDays ?? `${detail.defaultCreditDays} (default)`}</p></div>
+            <div><p className="text-sm text-muted-foreground">Overdue</p><p className={`font-semibold ${(detail.balance?.overdue ?? 0) > 0 ? "text-red-600" : ""}`}>{rs(detail.balance?.overdue ?? 0)}</p></div>
+            {(detail.balance?.unallocated ?? 0) > 0 && <div><p className="text-sm text-muted-foreground">Paid in advance (not allocated)</p><p className="font-semibold">{rs(detail.balance.unallocated)}</p></div>}
+            {(detail.tds?.receipts ?? 0) > 0 && <div><p className="text-sm text-muted-foreground">TDS withheld this fiscal year</p><p className="font-semibold">{rs(detail.tds.withheld)}
               {detail.tds.waitingForCertificate > 0 ? <span className="ml-1 text-xs font-normal text-amber-700">{detail.tds.waitingForCertificate} certificate(s) missing</span> : <span className="ml-1 text-xs font-normal text-muted-foreground">all certificates in</span>}</p></div>}
           </CardContent></Card>
 
@@ -502,7 +504,7 @@ export default function Receivables() {
                 </tbody>
               </table>
             </div></CardContent></Card>
-            <p className="text-xs text-muted-foreground">Loyalty points on credit sales are earned when the customer pays, in proportion to each receipt. Balance = credit sales minus credit notes and receipts. Due dates use each customer's credit days, or {dayCount(defaultDays)} when none are set.</p>
+            <p className="text-sm text-muted-foreground">Loyalty points on credit sales are earned when the customer pays, in proportion to each receipt. Balance = credit sales minus credit notes and receipts. Due dates use each customer's credit days, or {dayCount(defaultDays)} when none are set.</p>
           </TabsContent>
 
           <TabsContent value="overdue" className="mt-4">
@@ -584,14 +586,14 @@ export default function Receivables() {
                 {tdsOk && <label className="col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={rvTdsOn} onChange={e => setRvTdsOn(e.target.checked)} /> TDS withheld by the customer</label>}
                 {tdsOk && rvTdsOn && <>
                   <div className="space-y-1"><Label>Tax withheld by the customer (TDS)</Label><Input type="number" min="0" step="0.01" placeholder="0" value={rvTds.value} onChange={e => setRvTdsField(typeTds(e.target.value))} />
-                    {tdsRate && <p className="text-xs text-muted-foreground">Default {tdsRate.rate}% - change in Settings{tdsRate.confirmed ? "" : " (UNVERIFIED)"}{taxable > 0 ? ` · ${tdsRate.rate}% of ${rs(taxable)} = ${rs(prefill)}` : " · set the invoices below first"}</p>}</div>
+                    {tdsRate && <p className="text-sm text-muted-foreground">Default {tdsRate.rate}% - change in Settings{tdsRate.confirmed ? "" : " (UNVERIFIED)"}{taxable > 0 ? ` · ${tdsRate.rate}% of ${rs(taxable)} = ${rs(prefill)}` : " · set the invoices below first"}</p>}</div>
                   <div className="space-y-1"><Label>Certificate / e-TDS ref.</Label><Input placeholder="Can be added later" value={rvTdsRef} onChange={e => setRvTdsRef(e.target.value)} /></div>
                   {tdsWarn && <p role="status" className="col-span-2 text-xs text-amber-700">{tdsWarn}</p>}
-                  {tdsNum > 0 && <p className="col-span-2 text-xs">Money {rs(amountNum)} + TDS {rs(tdsNum)} = settles {rs(settledNum)}. The TDS can only be on invoices this receipt settles.</p>}
+                  {tdsNum > 0 && <p className="col-span-2 text-sm">Money {rs(amountNum)} + TDS {rs(tdsNum)} = settles {rs(settledNum)}. The TDS can only be on invoices this receipt settles.</p>}
                 </>}
               </div>
             )}
-            {rvMode === "cash" && !rvTarget && <p className="text-xs text-muted-foreground">Cash receipts go into that day's cash drawer.</p>}
+            {rvMode === "cash" && !rvTarget && <p className="text-sm text-muted-foreground">Cash receipts go into that day's cash drawer.</p>}
 
             {rvCustomer && (
               <div className="space-y-1">
@@ -623,6 +625,7 @@ export default function Receivables() {
             <Button disabled={busy || !rvCustomer || !(amountNum > 0) || (!!rvFocus && amountNum > rvFocus.outstanding + 0.004) || allocTotal > settledNum + 0.004 || tdsNum > allocTotal + 0.004 || (!!rvTarget && allocTotal <= 0)} onClick={saveReceipt}>
               {busy ? "Saving…" : rvTarget ? "Allocate" : "Record receipt"}
             </Button>
+            <Why text={!busy && (!rvCustomer ? "Choose the customer first." : !(amountNum > 0) ? "Type the amount received first." : !!rvFocus && amountNum > rvFocus.outstanding + 0.004 ? "The amount is more than this invoice still owes." : allocTotal > settledNum + 0.004 ? "The allocations add up to more than the receipt and its TDS." : tdsNum > allocTotal + 0.004 ? "The TDS is more than the invoices it settles." : !!rvTarget && allocTotal <= 0 && "Allocate an amount to an invoice first.")} />
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -633,17 +636,18 @@ export default function Receivables() {
           <div className="space-y-3 py-2">
             <div className="space-y-1"><Label>Credit days</Label><Input type="number" min="0" max="365" value={defaultsEdit?.days ?? ""} onChange={e => defaultsEdit && setDefaultsEdit({ ...defaultsEdit, days: e.target.value })} /></div>
             <div className="space-y-1"><Label>Credit limit (Rs.)</Label><Input type="number" min="0" placeholder="Empty = no default limit" value={defaultsEdit?.limit ?? ""} onChange={e => defaultsEdit && setDefaultsEdit({ ...defaultsEdit, limit: e.target.value })} />
-              <p className="text-xs text-muted-foreground">Applies to every customer without their own limit. Going over it shows a warning at the till; it never blocks the sale.</p></div>
+              <p className="text-sm text-muted-foreground">Applies to every customer without their own limit. Going over it shows a warning at the till; it never blocks the sale.</p></div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDefaultsEdit(null)}>Cancel</Button>
-            <Button disabled={busy || defaultsEdit?.days === ""} onClick={saveDefaults}>Save</Button>
+            <Button disabled={busy || defaultsEdit?.days === ""} onClick={saveDefaults}>{busy ? "Saving…" : "Save credit terms"}</Button>
+            <Why text={!busy && defaultsEdit?.days === "" && "Type the credit days first."} />
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <InvoiceActionDialog action={invAction?.action ?? null} invoice={invAction?.invoice ?? null} onClose={() => setInvAction(null)}
-        onDone={async n => { await load(); if (detail) await openDetail(detail.customer.id); if (confirm(`Print credit note ${n.noteNo}?`)) printNote(n); }} />
+        onDone={async n => { await load(); if (detail) await openDetail(detail.customer.id); if (await askConfirm({ title: `Print credit note ${n.noteNo}?`, confirm: "Print credit note", cancel: "Not now" })) printNote(n); }} />
 
       <CreditNoteDialog orderId={noteOrderId} onClose={() => setNoteOrderId(null)} onDone={async () => { await load(); if (detail) await openDetail(detail.customer.id); }} />
 
@@ -652,7 +656,7 @@ export default function Receivables() {
           <DialogHeader><DialogTitle>Credit terms: {terms?.name}</DialogTitle></DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1"><Label>Credit limit (Rs.)</Label><Input type="number" min="0" placeholder={defaults.defaultCreditLimit != null ? `Empty = default (${rs(defaults.defaultCreditLimit)})` : "Empty = default (none set)"} value={terms?.limit ?? ""} onChange={e => terms && setTerms({ ...terms, limit: e.target.value })} />
-              <p className="text-xs text-muted-foreground">Going over the limit shows a warning at the till; it does not block the sale.</p></div>
+              <p className="text-sm text-muted-foreground">Going over the limit shows a warning at the till; it does not block the sale.</p></div>
             <div className="space-y-1"><Label>Credit days</Label><Input type="number" min="0" max="365" placeholder={`Empty = default (${dayCount(defaultDays)})`} value={terms?.days ?? ""} onChange={e => terms && setTerms({ ...terms, days: e.target.value })} /></div>
           </div>
           <DialogFooter>

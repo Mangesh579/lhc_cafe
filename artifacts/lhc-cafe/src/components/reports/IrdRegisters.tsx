@@ -61,7 +61,7 @@ function Register({ kind }: { kind: "sales" | "purchase" }) {
               <tr className="font-semibold border-t-2"><td className={td} colSpan={4}>Total</td><td className={tdr}>{amt(r.totals.total)}</td><td className={tdr}>{amt(r.totals.nonTaxable)}</td><td className={tdr}>{amt(r.totals.taxable)}</td><td className={tdr}>{amt(r.totals.vat)}</td><td /></tr>
             </tbody></table>
         </CardContent></Card>
-        <p className="text-xs text-muted-foreground">{kind === "sales"
+        <p className="text-sm text-muted-foreground">{kind === "sales"
           ? "Every invoice, tax invoice, abbreviated tax invoice, course fee invoice and credit note. A credit note is a negative line on its own date; a cancelled document stays with no amount. Sales without VAT are non-taxable."
           : "Purchase bills, debit notes (negative) and expenses with a supplier's bill. A PAN bill's amount is non-taxable; a VAT bill shows its taxable amount and VAT."}</p>
       </>}
@@ -99,7 +99,7 @@ export function AuditTrailTab() {
                 <td className={`${td} text-xs text-muted-foreground max-w-[360px] break-words`}>{l.detail ?? ""}</td></tr>)}
             </tbody></table>
         </CardContent></Card>
-        <p className="text-xs text-muted-foreground">Logins, user changes, every bill issued, reprinted, corrected or cancelled, credit and debit notes, receipts, purchases, voids, reopened days and closed months. The logs are insert-only: no one can change or delete a line.</p>
+        <p className="text-sm text-muted-foreground">Logins, user changes, every bill issued, reprinted, corrected or cancelled, credit and debit notes, receipts, purchases, voids, reopened days and closed months. The logs are insert-only: no one can change or delete a line.</p>
       </>}
     </div>
   );

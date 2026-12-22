@@ -80,7 +80,7 @@ function UserDialog({ user, open, onClose, onSaved, customRoles }: { user?: any;
           {role === "ird" && <div className="space-y-1">
             <Label htmlFor="ird-last-day">Last day (optional)</Label>
             <Input id="ird-last-day" type="date" value={expiresOn} onChange={e => setExpiresOn(e.target.value)} />
-            <p className="text-xs text-muted-foreground text-pretty">After this day (Nepal time) the sign-in is refused. Leave it empty for no end.</p>
+            <p className="text-sm text-muted-foreground text-pretty">After this day (Nepal time) the sign-in is refused. Leave it empty for no end.</p>
           </div>}
         </div>
         <DialogFooter>
@@ -200,10 +200,10 @@ export default function Users() {
                   <td className="px-5 py-3 text-right">
                     <div className="flex justify-end gap-1">
                       <Button variant="outline" size="sm" className="gap-1" onClick={() => setResetDialog({ open: true, user })}>
-                        <KeyRound className="w-3 h-3" /> Reset PW
+                        <KeyRound className="w-3 h-3" /> Reset password
                       </Button>
-                      <Button aria-label="Edit" variant="ghost" size="icon" onClick={() => setUserDialog({ open: true, user })}><Edit2 className="w-4 h-4 text-muted-foreground" /></Button>
-                      <Button aria-label="Delete" variant="ghost" size="icon" onClick={() => setDeleteUser(user)} disabled={user.id === currentUser?.id}><Trash2 className="w-4 h-4 text-destructive" /></Button>
+                      <Button aria-label={`Edit ${user.username}`} title={`Edit ${user.username}`} variant="ghost" size="icon" onClick={() => setUserDialog({ open: true, user })}><Edit2 className="w-4 h-4 text-muted-foreground" /></Button>
+                      {user.id !== currentUser?.id && <Button aria-label={`Delete ${user.username}`} title={`Delete ${user.username}`} variant="ghost" size="icon" onClick={() => setDeleteUser(user)}><Trash2 className="w-4 h-4 text-destructive" /></Button>}
                     </div>
                   </td>
                 </tr>
@@ -222,11 +222,11 @@ export default function Users() {
 
       <Dialog open={!!deleteUser} onOpenChange={(o) => !o && setDeleteUser(null)}>
         <DialogContent className="sm:max-w-sm">
-          <DialogHeader><DialogTitle>Delete User</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>Delete this user?</DialogTitle></DialogHeader>
           <p className="text-sm text-muted-foreground">Permanently delete <strong>{deleteUser?.username}</strong>? This cannot be undone.</p>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteUser(null)}>Cancel</Button>
-            <Button variant="destructive" onClick={handleDelete}>Delete</Button>
+            <Button variant="outline" onClick={() => setDeleteUser(null)}>Keep user</Button>
+            <Button variant="destructive" onClick={handleDelete}>Delete user</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -20,6 +20,8 @@ import { printPettyCashVoucher } from "@/lib/pettyCash";
 import OperatingCosts from "@/components/OperatingCosts";
 import ProfitLoss from "@/components/ProfitLoss";
 import { bsDay, nepalWall } from "@/lib/bsDate";
+import { askConfirm, askText } from "@/components/ui/ask";
+import { Why } from "@/components/ui/why";
 
 const money = rs; // QA part 3: one money format (paisa always two digits)
 
@@ -130,14 +132,14 @@ export default function Expenses() {
   };
 
   const removeAttachment = async (a: any) => {
-    if (!confirm(`Remove receipt "${a.originalName}"?`)) return;
+    if (!(await askConfirm({ title: `Remove receipt "${a.originalName}"?`, body: "The file is taken off this expense.", confirm: "Remove receipt", cancel: "Keep receipt", danger: true, undoable: false }))) return;
     try { await apiJson(`/expenses/attachments/${a.id}`, "DELETE"); setAttachments(prev => prev.filter(x => x.id !== a.id)); load(); }
     catch (e: any) { toast({ title: "Couldn't remove", description: e?.error, variant: "destructive" }); }
   };
 
   const copyRecurring = async () => {
     const prev = format(new Date(month.getFullYear(), month.getMonth() - 1, 1), "yyyy-MM");
-    if (!confirm(`Copy recurring expenses from ${prev} into ${ym}? Ones already copied are skipped.`)) return;
+    if (!(await askConfirm({ title: `Copy recurring expenses from ${prev} into ${ym}?`, body: "Ones already copied are skipped.", confirm: "Copy expenses" }))) return;
     try {
       const d = await apiJson("/expenses/copy-recurring", "POST", { fromMonth: prev, toMonth: ym });
       toast({ title: `Copied ${d.copied} recurring expense${d.copied === 1 ? "" : "s"}` });
@@ -199,10 +201,10 @@ export default function Expenses() {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Card className="bg-primary text-primary-foreground border-none"><CardContent className="p-4"><p className="text-xs opacity-80">This month</p><p className="text-xl font-bold mt-1">{money(summary?.month?.total ?? 0)}</p></CardContent></Card>
-        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Direct (purchases)</p><p className="text-xl font-bold mt-1">{money(summary?.month?.direct ?? 0)}</p></CardContent></Card>
-        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Indirect (running costs)</p><p className="text-xl font-bold mt-1">{money(summary?.month?.indirect ?? 0)}</p></CardContent></Card>
-        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">{month.getFullYear()} so far</p><p className="text-xl font-bold mt-1">{money(summary?.yearTotals?.total ?? 0)}</p></CardContent></Card>
+        <Card className="bg-primary text-primary-foreground border-none"><CardContent className="p-4"><p className="text-sm opacity-80">This month</p><p className="text-xl font-bold mt-1">{money(summary?.month?.total ?? 0)}</p></CardContent></Card>
+        <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Direct (purchases)</p><p className="text-xl font-bold mt-1">{money(summary?.month?.direct ?? 0)}</p></CardContent></Card>
+        <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Indirect (running costs)</p><p className="text-xl font-bold mt-1">{money(summary?.month?.indirect ?? 0)}</p></CardContent></Card>
+        <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">{month.getFullYear()} so far</p><p className="text-xl font-bold mt-1">{money(summary?.yearTotals?.total ?? 0)}</p></CardContent></Card>
       </div>
 
       <Tabs defaultValue="records">
@@ -260,7 +262,7 @@ export default function Expenses() {
                     {loading ? (
                       <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">Loading…</td></tr>
                     ) : visible.length === 0 ? (
-                      <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">No expenses for this period.</td></tr>
+                      <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">No expenses for this period. Bills for rent, electricity, gas and other running costs go here: Add expense records the first one.</td></tr>
                     ) : visible.map(r => (
                       <tr key={r.id} className={`hover:bg-muted/20 ${r.status === "void" ? "opacity-50" : ""}`}>
                         <td className="px-4 py-3 whitespace-nowrap">{bsDay(r.expenseDate)} <span className="text-xs text-muted-foreground">{r.expenseDate}</span></td>
@@ -284,7 +286,7 @@ export default function Expenses() {
                         <td className="px-4 py-3 text-right font-semibold whitespace-nowrap">{money(parseFloat(r.amount))}{r.tdsType && parseFloat(r.tdsAmount) > 0 && <div className="text-xs font-normal text-muted-foreground">TDS {money(parseFloat(r.tdsAmount))} · net {money(parseFloat(r.amount) - parseFloat(r.tdsAmount))}</div>}
                           {parseFloat(r.vatAmount ?? 0) > 0 && <div className={`text-xs font-normal ${r.inputVatClaimed ? "text-emerald-700" : "text-muted-foreground"}`}>{r.inputVatClaimed ? `Input VAT ${money(parseFloat(r.vatAmount))} (claimable)` : "VAT stays in cost"}</div>}</td>
                         <td className="px-4 py-3 text-right whitespace-nowrap">
-                          {r.status === "active" && r.purchaseBillId && <span className="text-xs text-muted-foreground">From a purchase bill (Suppliers)</span>}
+                          {r.status === "active" && r.purchaseBillId && <span className="text-sm text-muted-foreground">From a purchase bill (Suppliers)</span>}
                           {r.status === "active" && !r.purchaseBillId && (
                             <>
                               <Button size="sm" variant="ghost" onClick={() => openEdit(r)}>Edit</Button>
@@ -362,7 +364,7 @@ export default function Expenses() {
         <DialogContent className="sm:max-w-lg">
           <DialogHeader><DialogTitle>{editing ? `Edit expense #${editing.id}` : "Add expense"}</DialogTitle></DialogHeader>
           <div className="space-y-4 py-2">
-            {linked && <p className="text-xs bg-amber-50 text-amber-800 border border-amber-200 rounded-md px-3 py-2">This expense came from a stock purchase. Its amount and category are fixed. To correct them, void it and record the purchase again from Inventory.</p>}
+            {linked && <p className="text-sm bg-amber-50 text-amber-800 border border-amber-200 rounded-md px-3 py-2">This expense came from a stock purchase. Its amount and category are fixed. To correct them, void it and record the purchase again from Inventory.</p>}
             <div className="grid grid-cols-2 gap-2">
               <Button type="button" variant={form.type === "direct" ? "default" : "outline"} disabled={linked} onClick={() => setForm({ ...form, type: "direct", category: DIRECT_CATEGORIES[0] })}>Direct expense</Button>
               <Button type="button" variant={form.type === "indirect" ? "default" : "outline"} disabled={linked} onClick={() => setForm({ ...form, type: "indirect", category: INDIRECT_CATEGORIES[0] })}>Indirect expense</Button>
@@ -396,7 +398,7 @@ export default function Expenses() {
               <div className="space-y-1"><Label>Bill type</Label>
                 <select className="h-9 rounded-md border border-input bg-background px-2 text-sm w-full" value={(form as any).billType ?? ""} onChange={e => setForm({ ...form, billType: e.target.value, ...(e.target.value !== "vat" ? { vatAmount: "" } : {}) } as any)}>
                   <option value="">No bill / not known</option><option value="pan">PAN bill</option><option value="vat">VAT bill</option></select></div>
-              {(form as any).billType === "vat" && <div className="space-y-1"><Label>VAT on the bill (Rs.) *</Label><Input type="number" min="0" step="0.01" value={(form as any).vatAmount ?? ""} onChange={e => setForm({ ...form, vatAmount: e.target.value } as any)} /><p className="text-xs text-muted-foreground">Part of the amount above. Counted as cost until LHC is VAT registered.</p></div>}
+              {(form as any).billType === "vat" && <div className="space-y-1"><Label>VAT on the bill (Rs.) *</Label><Input type="number" min="0" step="0.01" value={(form as any).vatAmount ?? ""} onChange={e => setForm({ ...form, vatAmount: e.target.value } as any)} /><p className="text-sm text-muted-foreground">Part of the amount above. Counted as cost until LHC is VAT registered.</p></div>}
               {(form as any).billType && <div className="space-y-1"><Label>Supplier PAN/VAT no.{(form as any).billType === "vat" ? " *" : ""}</Label><Input value={(form as any).supplierPan ?? ""} placeholder="9 digits" onChange={e => setForm({ ...form, supplierPan: e.target.value } as any)} /></div>}
               {/* 5b: TDS withheld (needs the PAN; never from the drawer) */}
               {!(form.paymentMethod === "cash" && form.paidFromDrawer) && (() => {
@@ -406,7 +408,7 @@ export default function Expenses() {
                 return <div className="space-y-1 col-span-2 rounded-md border p-2"><Label>TDS withheld</Label>
                   <select className="h-9 rounded-md border border-input bg-background px-2 text-sm w-full" value={(form as any).tdsType ?? ""} onChange={e => setForm({ ...form, tdsType: e.target.value } as any)}>
                     <option value="">No TDS</option>{tdsTypes.filter(x => x.active || x.code === (form as any).tdsType).map(x => <option key={x.code} value={x.code}>{x.label} ({Number(x.rate)}%){x.confirmedAt ? "" : " · not confirmed"}</option>)}</select>
-                  {t && <p className="text-xs">Gross {money(gross)} · TDS about {money(tds)} · net paid about {money(gross - tds)}<span className="block text-muted-foreground">Needs the supplier's PAN. Worked out exactly on saving{t.threshold != null ? `; only above Rs ${Number(t.threshold).toLocaleString("en-IN")} paid to this PAN in 10 days` : ""}.</span>{!t.confirmedAt && <span className="block text-amber-700">This rate has not been confirmed by the accountant yet.</span>}</p>}</div>;
+                  {t && <p className="text-sm">Gross {money(gross)} · TDS about {money(tds)} · net paid about {money(gross - tds)}<span className="block text-muted-foreground">Needs the supplier's PAN. Worked out exactly on saving{t.threshold != null ? `; only above Rs ${Number(t.threshold).toLocaleString("en-IN")} paid to this PAN in 10 days` : ""}.</span>{!t.confirmedAt && <span className="block text-amber-700">This rate has not been confirmed by the accountant yet.</span>}</p>}</div>;
               })()}
               {form.paymentMethod === "cash" && !editing && (
                 <label className="col-span-2 flex items-center gap-2 text-sm cursor-pointer">
@@ -442,7 +444,7 @@ export default function Expenses() {
                 </div>
               ))}
               <input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e => setFiles(Array.from(e.target.files ?? []))} className="text-sm" />
-              {files.length > 0 && <p className="text-xs text-muted-foreground">{files.length} file{files.length === 1 ? "" : "s"} will be attached when you save. JPG, PNG, WEBP or PDF, up to 10 MB each.</p>}
+              {files.length > 0 && <p className="text-sm text-muted-foreground">{files.length} file{files.length === 1 ? "" : "s"} will be attached when you save. JPG, PNG, WEBP or PDF, up to 10 MB each.</p>}
             </div>
 
             {editing && history.length > 0 && (
@@ -471,6 +473,7 @@ export default function Expenses() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setVoidTarget(null)}>Cancel</Button>
             <Button variant="destructive" disabled={!voidReason.trim()} onClick={doVoid}>Void expense</Button>
+            <Why text={!voidReason.trim() && "Type the reason first."} />
           </DialogFooter>
         </DialogContent>
       </Dialog>

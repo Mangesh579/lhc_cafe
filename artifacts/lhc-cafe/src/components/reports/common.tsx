@@ -52,7 +52,7 @@ export function PeriodLine({ r }: { r: any }) {
   return (
     <div className="space-y-1">
       <p className="text-sm">{p ? <><strong>{p.label}</strong> <span className="text-muted-foreground">({p.fromBs} to {p.toBs}; {p.from} to {p.to})</span></> : r.toBs ? <><strong>As at {r.toBs}</strong> <span className="text-muted-foreground">({r.to})</span></> : null}</p>
-      {posted && <p className="text-xs text-muted-foreground">Posted up to {posted.postedUpTo ? `${posted.postedUpToBs} (${posted.postedUpTo})` : "no day yet"}.</p>}
+      {posted && <p className="text-sm text-muted-foreground">Posted up to {posted.postedUpTo ? `${posted.postedUpToBs} (${posted.postedUpTo})` : "no day yet"}.</p>}
       {posted?.warning && <p role="status" className="text-sm bg-amber-50 text-amber-900 border border-amber-200 rounded-md px-3 py-2">{posted.warning}</p>}
     </div>
   );
@@ -114,7 +114,7 @@ export function EntryDialog({ id, onClose, onOpen, onConsumption }: { id: number
         {e && (
           <div className="space-y-3 text-sm">
             <p>{e.narration}</p>
-            <p className="text-xs text-muted-foreground">{e.voucherType} · {e.kind}{e.revision > 1 ? ` · revision ${e.revision}` : ""} · {e.date} · by {e.createdBy}</p>
+            <p className="text-sm text-muted-foreground">{e.voucherType} · {e.kind}{e.revision > 1 ? ` · revision ${e.revision}` : ""} · {e.date} · by {e.createdBy}</p>
             <table className="w-full text-sm"><thead className="text-xs text-muted-foreground"><tr><th className="text-left py-1">Account</th><th className="text-right">Debit</th><th className="text-right">Credit</th></tr></thead>
               <tbody className="divide-y">{e.lines.map((l: any, i: number) => (
                 <tr key={i}><td className="py-1">{l.accountCode} {l.accountName}{(l.customerName || l.supplierName) && <span className="text-muted-foreground"> · {l.customerName ?? l.supplierName}</span>}{l.memo && <span className="block text-xs text-muted-foreground">{l.memo}</span>}</td>
@@ -129,7 +129,7 @@ export function EntryDialog({ id, onClose, onOpen, onConsumption }: { id: number
             {d.source && (
               <div className="border rounded-md p-3 space-y-2 bg-muted/30">
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Source: {d.source.label}{e.sourceRef ? ` · ${e.sourceRef}` : ""}</p>
-                {doc?.error && <p className="text-xs text-red-700">{doc.error}</p>}
+                {doc?.error && <p className="text-sm text-red-700">{doc.error}</p>}
                 {doc?.title && <>
                   <p className="font-medium">{doc.title}</p>
                   <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">{doc.fields.filter(([, v]: any) => v != null && v !== "").map(([k, v]: any) => <Fragment key={k}><dt className="text-muted-foreground">{k}</dt><dd>{typeof v === "number" ? amt(v) : String(v)}</dd></Fragment>)}</dl>

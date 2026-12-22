@@ -11,6 +11,8 @@ import { useAuth } from "@/contexts/auth";
 import { apiJson } from "@/lib/expenseApi";
 import { rs } from "@/lib/payments";
 import * as XLSX from "xlsx";
+import { askConfirm, askText } from "@/components/ui/ask";
+import { Why } from "@/components/ui/why";
 
 const STATUS: Record<string, string> = { open: "Open", closed: "Closed", reopened: "Reopened" };
 
@@ -69,7 +71,7 @@ export function MonthCloseTab() {
     <div className="grid md:grid-cols-[240px_1fr] gap-3 mt-3">
       <Card><CardContent className="p-0 max-h-[70vh] overflow-y-auto">
         <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-3 py-2 bg-muted/40">Nepali months</p>
-        {months.length === 0 && <p className="px-3 py-3 text-xs text-muted-foreground">No month yet: the ledger has not started.</p>}
+        {months.length === 0 && <p className="px-3 py-3 text-sm text-muted-foreground">No month yet: the ledger has not started.</p>}
         {months.map((m: any) => (
           <button key={`${m.year}-${m.month}`} type="button" onClick={() => setSel({ year: m.year, month: m.month })} className={`w-full text-left px-3 py-1.5 text-sm border-b hover:bg-muted ${sel?.year === m.year && sel?.month === m.month ? "bg-muted font-medium" : ""}`}>
             {m.label}
@@ -90,8 +92,8 @@ export function MonthCloseTab() {
           {r.blockers.map((b: string) => <p key={b} className="text-sm bg-muted rounded-md px-3 py-2">{b}</p>)}
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {[["Income", r.summary.income], ["Expenses", r.summary.expense], ["Profit", r.summary.profit]].map(([k, v]) => <Card key={k as string}><CardContent className="p-3"><p className="text-xs text-muted-foreground">{k}</p><p className="font-semibold tabular-nums">{rs(v as number)}</p></CardContent></Card>)}
-            <Card><CardContent className="p-3"><p className="text-xs text-muted-foreground">Journal entries</p><p className="font-semibold tabular-nums">{r.summary.entries}</p></CardContent></Card>
+            {[["Income", r.summary.income], ["Expenses", r.summary.expense], ["Profit", r.summary.profit]].map(([k, v]) => <Card key={k as string}><CardContent className="p-3"><p className="text-sm text-muted-foreground">{k}</p><p className="font-semibold tabular-nums">{rs(v as number)}</p></CardContent></Card>)}
+            <Card><CardContent className="p-3"><p className="text-sm text-muted-foreground">Journal entries</p><p className="font-semibold tabular-nums">{r.summary.entries}</p></CardContent></Card>
           </div>
 
           {r.checks.length > 0 && (
@@ -107,13 +109,15 @@ export function MonthCloseTab() {
             <div className="space-y-2">
               {r.failing > 0 && <p className="text-sm text-amber-800">{r.failing} check(s) do not agree. Close only with a note saying why it is all right.</p>}
               <div className="flex gap-2 flex-wrap"><Input className="h-9 flex-1 min-w-[220px]" placeholder={r.failing ? "Note (required)" : "Note (optional)"} value={text} onChange={e => setText(e.target.value)} />
-                <Button disabled={busy || (r.failing > 0 && !text.trim())} onClick={() => confirm(`Close ${r.label}? Every day in it is locked until the admin reopens the month.`) && act("close")}>Close the month</Button></div>
+                <Button disabled={busy || (r.failing > 0 && !text.trim())} onClick={async () => { if (await askConfirm({ title: `Close ${r.label}?`, body: "Every day in it is locked until the admin reopens the month.", confirm: "Close the month", danger: true, undoable: true })) act("close"); }}>Close the month</Button>
+                <Why text={!busy && r.failing > 0 && !text.trim() && "Write the note first: some checks do not agree."} /></div>
             </div>
           )}
           {closed && (isAdmin ? (
             <div className="flex gap-2 flex-wrap"><Input className="h-9 flex-1 min-w-[220px]" placeholder="Why reopen this month? (required, logged)" value={text} onChange={e => setText(e.target.value)} />
-              <Button variant="outline" disabled={busy || !text.trim()} onClick={() => act("reopen")}>Reopen the month</Button></div>
-          ) : <p className="text-xs text-muted-foreground">Only the admin can reopen a closed month.</p>)}
+              <Button variant="outline" disabled={busy || !text.trim()} onClick={() => act("reopen")}>Reopen the month</Button>
+              <Why text={!busy && !text.trim() && "Type why the month is reopened first."} /></div>
+          ) : <p className="text-sm text-muted-foreground">Only the admin can reopen a closed month.</p>)}
 
           <Card><CardContent className="p-0">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-3 py-2 bg-muted/40">Trial balance at {r.toDay} {r.trialBalance.balanced ? <span className="text-green-700 normal-case">balanced</span> : <span className="text-red-600 normal-case">NOT balanced</span>}</p>

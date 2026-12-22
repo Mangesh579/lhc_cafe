@@ -20,6 +20,9 @@ import { PostDayTab, MenuCategoriesTab } from "@/components/PostDay";
 import { MonthCloseTab } from "@/components/MonthClose";
 import { TaxesTab } from "@/components/TaxesTab";
 import { TaxPaymentsTab } from "@/components/TaxPayments";
+import { askConfirm, askText } from "@/components/ui/ask";
+import { Why } from "@/components/ui/why";
+import { PageHelp } from "@/components/ui/page-help";
 
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
 const TYPE_LABEL: Record<string, string> = { asset: "Asset", liability: "Liability", equity: "Equity", income: "Income", expense: "Expense" };
@@ -58,6 +61,7 @@ export default function ChartOfAccounts() {
         <div>
           <h1 className="text-2xl md:text-3xl font-serif font-bold">Accounting</h1>
           <p className="text-sm text-muted-foreground">The accounts, the daily posting of every bill, receipt and payment, the month close and the taxes.</p>
+          <PageHelp><p>The café's books. Each day, Post a day turns that day's bills, receipts, purchases and payments into journal entries; a posted day locks a few days later. At the end of each Nepali month the accountant closes it on Month close. Accounts and Expense categories say where each amount goes; Journals are entries typed by hand; Trial balance checks that debits equal credits; Taxes holds the VAT and TDS rates.</p></PageHelp>
         </div>
         <SettingsCard settings={settings} isAdmin={isAdmin} onSaved={load} />
       </div>
@@ -114,12 +118,12 @@ function SettingsCard({ settings, isAdmin, onSaved }: { settings: any; isAdmin: 
     <Card className="border-primary/40"><CardContent className="p-3 text-sm space-y-1">
       <p className="text-xs uppercase tracking-wider text-muted-foreground">Ledger start date</p>
       <p className="text-lg font-bold">{settings.startDateBs} <span className="text-sm font-normal text-muted-foreground">({settings.startDate})</span></p>
-      <p className="text-xs text-muted-foreground">Nothing before it is posted. A posted day locks after {dayCount(settings.lockAfterDays)}. Today: {settings.todayBs}.</p>
-      <p className="text-xs">VAT: {settings.vatEnabled ? <strong className="text-green-700">on</strong> : <strong>off</strong>} · its switch, dates and rates are in the Taxes tab</p>
+      <p className="text-sm text-muted-foreground">Nothing before it is posted. A posted day locks after {dayCount(settings.lockAfterDays)}. Today: {settings.todayBs}.</p>
+      <p className="text-sm">VAT: {settings.vatEnabled ? <strong className="text-green-700">on</strong> : <strong>off</strong>} · its switch, dates and rates are in the Taxes tab</p>
       {!edit ? <button type="button" className="text-xs underline text-primary" onClick={() => setEdit(true)}>Change</button> : (
         <div className="space-y-2 pt-1">
           {isAdmin && <div className="space-y-1"><Label className="text-xs">Start date (AD)</Label><Input type="date" value={start} disabled={settings.entries > 0} onChange={e => setStart(e.target.value)} className="h-8" />
-            {settings.entries > 0 && <p className="text-xs text-muted-foreground">Fixed: entries are already posted.</p>}</div>}
+            {settings.entries > 0 && <p className="text-sm text-muted-foreground">Fixed: entries are already posted.</p>}</div>}
           <div className="space-y-1"><Label className="text-xs">Lock a posted day after</Label>
             <select className={SELECT} value={lock} onChange={e => setLock(e.target.value)}><option value="3">3 days</option><option value="2">2 days</option></select></div>
           <div className="flex gap-2"><Button size="sm" onClick={save}>Save</Button><Button size="sm" variant="outline" onClick={() => setEdit(false)}>Cancel</Button></div>
@@ -155,13 +159,13 @@ function VatSwitch({ settings, isAdmin, onSaved }: { settings: any; isAdmin: boo
   return (
     <Card className="mt-3"><CardContent className="p-3 text-sm space-y-1">
       <p className="text-xs uppercase tracking-wider text-muted-foreground">VAT</p>
-      <p className="text-xs">VAT: {settings.vatEnabled ? <strong className="text-green-700">on</strong> : <strong>off (VAT bills are refused until LHC is VAT registered)</strong>}
+      <p className="text-sm">VAT: {settings.vatEnabled ? <strong className="text-green-700">on</strong> : <strong>off (VAT bills are refused until LHC is VAT registered)</strong>}
         {settings.vatStartDate && <span className="text-muted-foreground"> · registered from {bsAd(settings.vatStartDate)}</span>}{settings.vatNumber && <span className="text-muted-foreground"> · VAT no. {settings.vatNumber}</span>}
         <span className="block text-muted-foreground">Abbreviated tax invoice (no buyer named) up to Rs {Number(settings.abbreviatedInvoiceLimit ?? 10000).toLocaleString("en-IN")}; above it, or with a buyer named, a full tax invoice.</span></p>
       {isAdmin && (!edit ? <button type="button" className="text-xs underline text-primary" onClick={() => setEdit(true)}>Change the VAT date, number or invoice limit</button> : (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-md border p-2">
           <div className="space-y-1"><Label htmlFor="vat-from" className="text-xs">VAT registered from</Label><Input id="vat-from" type="date" className="h-8" value={vatDate} min={settings.today} disabled={settings.vatEnabled} onChange={e => setVatDate(e.target.value)} />
-            {settings.vatEnabled && <p className="text-xs text-muted-foreground">Fixed while VAT is on.</p>}</div>
+            {settings.vatEnabled && <p className="text-sm text-muted-foreground">Fixed while VAT is on.</p>}</div>
           <div className="space-y-1"><Label htmlFor="vat-no" className="text-xs">VAT number (the PAN)</Label><Input id="vat-no" className="h-8" value={vatNo} placeholder="194139113" onChange={e => setVatNo(e.target.value)} /></div>
           <div className="space-y-1"><Label htmlFor="abbr-limit" className="text-xs">Abbreviated tax invoice up to (Rs, VAT included)</Label><Input id="abbr-limit" className="h-8" inputMode="decimal" value={abbr} onChange={e => setAbbr(e.target.value)} /></div>
           <div className="flex gap-2 sm:col-span-3"><Button size="sm" onClick={save}>Save</Button><Button size="sm" variant="outline" onClick={() => setEdit(false)}>Cancel</Button></div>
@@ -174,6 +178,7 @@ function VatSwitch({ settings, isAdmin, onSaved }: { settings: any; isAdmin: boo
           <div className="flex flex-wrap items-center gap-2"><Input className="h-8 w-48" placeholder={settings.vatOnWords} value={vatWords} onChange={e => setVatWords(e.target.value)} />
             <Button size="sm" className="h-8" disabled={!(settings.vatChecklist ?? []).every((c: any) => c.ok) || vatWords.trim() !== settings.vatOnWords} onClick={() => switchVat(true)}>Switch VAT on</Button></div>
           <p className="text-muted-foreground">Type {settings.vatOnWords} to confirm.</p>
+          <Why text={!(settings.vatChecklist ?? []).every((c: any) => c.ok) && "Every item in the list above needs a ✓ before VAT can be switched on."} />
         </> : <>
           <p className="font-semibold">Switch VAT off</p>
           <p className="text-muted-foreground">Only bills paid after it carry no VAT; every bill already paid keeps its VAT and tax invoice number.</p>
@@ -222,7 +227,7 @@ function AccountsTab({ accounts, onChanged }: { accounts: any[]; onChanged: () =
               <div className="space-y-1 col-span-2"><Label>Type</Label><select className={SELECT} value={form.type} onChange={e => setForm({ ...form, type: e.target.value })}>{groups.map(g => <option key={g} value={g}>{TYPE_LABEL[g]}</option>)}</select></div>
             </div>
             <div className="space-y-1"><Label>Name</Label><Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></div>
-            <p className="text-xs text-muted-foreground">Accounts are never deleted; an unused one can be made inactive. The type cannot change later.</p>
+            <p className="text-sm text-muted-foreground">Accounts are never deleted; an unused one can be made inactive. The type cannot change later.</p>
           </div>}
           <DialogFooter><Button variant="outline" onClick={() => setForm(null)}>Close</Button><Button onClick={() => form && act(() => apiJson("/gl/accounts", "POST", form), "Account added")}>Add</Button></DialogFooter>
         </DialogContent>
@@ -231,7 +236,7 @@ function AccountsTab({ accounts, onChanged }: { accounts: any[]; onChanged: () =
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader><DialogTitle>{ledger?.account.code} {ledger?.account.name}</DialogTitle></DialogHeader>
           {ledger && <div className="max-h-[60vh] overflow-y-auto text-sm">
-            <p className="text-xs text-muted-foreground mb-2">{ledger.from} to {ledger.to} · opening {rs(ledger.opening)} · closing {rs(ledger.closing)}</p>
+            <p className="text-sm text-muted-foreground mb-2">{ledger.from} to {ledger.to} · opening {rs(ledger.opening)} · closing {rs(ledger.closing)}</p>
             <table className="w-full"><thead className="text-xs text-muted-foreground"><tr><th className="text-left py-1">Date</th><th className="text-left">Entry</th><th className="text-left">Narration</th><th className="text-right">Debit</th><th className="text-right">Credit</th><th className="text-right">Balance</th></tr></thead>
               <tbody className="divide-y">{ledger.lines.map((l: any, i: number) => <tr key={i}><td className="py-1 whitespace-nowrap">{l.date}</td><td className="whitespace-nowrap">{l.entryNo}</td><td>{l.narration}{l.memo ? ` · ${l.memo}` : ""}</td><td className="text-right">{amt(l.debit)}</td><td className="text-right">{amt(l.credit)}</td><td className="text-right">{rs(l.balance)}</td></tr>)}
                 {!ledger.lines.length && <tr><td colSpan={6} className="py-3 text-muted-foreground">No entries in this period.</td></tr>}</tbody></table>
@@ -252,7 +257,7 @@ function MapTab({ map, postable, onChanged }: { map: any; postable: any[]; onCha
   const rows = [...map.map, ...map.unmapped.map((c: string) => ({ category: c, accountCode: "", confirmedBy: null }))];
   return (
     <Card className="mt-3"><CardContent className="p-0">
-      <p className="text-xs text-muted-foreground px-4 py-2 bg-muted/40">Each Expenses-page category posts to one account. The defaults come from the accountant's answers; confirm or change each. Purchase-bill, debit-note and Record-purchase expense rows are never posted from here (they go to inventory).</p>
+      <p className="text-sm text-muted-foreground px-4 py-2 bg-muted/40">Each Expenses-page category posts to one account. The defaults come from the accountant's answers; confirm or change each. Purchase-bill, debit-note and Record-purchase expense rows are never posted from here (they go to inventory).</p>
       <table className="w-full text-sm"><tbody className="divide-y">
         {rows.map((m: any) => (
           <tr key={m.category}>
@@ -288,7 +293,7 @@ function LineEditor({ line, postable, suppliers, onChange, onRemove }: { line: L
         <Input className="col-span-2 h-9" type="number" placeholder="Credit" value={line.credit} onChange={e => onChange({ ...line, credit: e.target.value, debit: e.target.value ? "" : line.debit })} />
         <div className="col-span-2 text-right">{onRemove && <Button size="sm" variant="ghost" className="h-9 text-destructive" onClick={onRemove}>×</Button>}</div>
       </div>
-      {line.accountCode === "1300" && (line.customerId ? <p className="text-xs">Customer: <strong>{line.customerName ?? `#${line.customerId}`}</strong> <button type="button" className="underline text-primary" onClick={() => onChange({ ...line, customerId: null })}>change</button></p> : <>
+      {line.accountCode === "1300" && (line.customerId ? <p className="text-sm">Customer: <strong>{line.customerName ?? `#${line.customerId}`}</strong> <button type="button" className="underline text-primary" onClick={() => onChange({ ...line, customerId: null })}>change</button></p> : <>
         <Input className="h-8 text-sm" placeholder="Customer (search name or phone)" value={q} onChange={e => setQ(e.target.value)} />
         {hits.length > 0 && <div className="border rounded-md max-h-28 overflow-y-auto divide-y">{hits.map(c => <button key={c.id} type="button" className="w-full text-left px-2 py-1 text-xs hover:bg-muted" onClick={() => { onChange({ ...line, customerId: c.id, customerName: c.name }); setQ(""); }}>{c.name} <span className="text-muted-foreground">{c.phone}</span></button>)}</div>}
       </>)}
@@ -322,14 +327,14 @@ function JournalsTab({ postable, settings }: { postable: any[]; settings: any })
     catch (e: any) { toast({ title: "Not posted", description: e?.error, variant: "destructive" }); }
   };
   const reverse = async (e: any) => {
-    const reason = window.prompt(`Reverse ${e.entryNo}? A reversing entry is posted today; the original stays. Reason:`);
+    const reason = await askText({ title: `Reverse ${e.entryNo}?`, body: "A reversing entry is posted today; the original stays.", label: "Reason", confirm: "Reverse entry", danger: true, undoable: false });
     if (!reason?.trim()) return;
     try { const r = await apiJson(`/gl/journals/${e.id}/reverse`, "POST", { reason }); toast({ title: `Reversed by ${r.entryNo}` }); setView(null); load(); }
     catch (er: any) { toast({ title: "Not reversed", description: er?.error, variant: "destructive" }); }
   };
   return (
     <div className="space-y-3 mt-3">
-      <div className="flex justify-between items-center"><p className="text-xs text-muted-foreground">Entries are never edited or deleted. A mistake is corrected by a reversing entry.</p>
+      <div className="flex justify-between items-center"><p className="text-sm text-muted-foreground">Entries are never edited or deleted. A mistake is corrected by a reversing entry.</p>
         <Button size="sm" onClick={() => setForm({ entryDate: settings.today < settings.startDate ? settings.startDate : settings.today, narration: "", lines: [emptyLine(), emptyLine()] })}>New journal voucher</Button></div>
       <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm">
         <thead className="text-xs text-muted-foreground"><tr><th className="px-3 py-2 text-left">Date</th><th className="px-3 py-2 text-left">Entry</th><th className="px-3 py-2 text-left">Narration</th><th className="px-3 py-2 text-right">Amount</th><th /></tr></thead>
@@ -338,7 +343,7 @@ function JournalsTab({ postable, settings }: { postable: any[]; settings: any })
             <td className="px-3 py-1.5 whitespace-nowrap">{e.entryDate}</td><td className="px-3 py-1.5 whitespace-nowrap">{e.entryNo}{e.kind === "reverse" && <Badge variant="secondary" className="ml-1 text-[10px]">reversal</Badge>}{e.reversedBy && <span className="text-xs"> · reversed by {e.reversedBy}</span>}</td>
             <td className="px-3 py-1.5">{e.narration}</td><td className="px-3 py-1.5 text-right">{rs(e.total)}</td>
             <td className="px-3 py-1.5 text-right"><Button size="sm" variant="ghost" className="h-7 text-xs" onClick={async () => setView(await apiJson(`/gl/journals/${e.id}`))}>Open</Button></td></tr>)}
-          {!list.length && <tr><td colSpan={5} className="px-3 py-4 text-muted-foreground">No entries yet.</td></tr>}
+          {!list.length && <tr><td colSpan={5} className="px-3 py-4 text-muted-foreground">No journal typed by hand yet. A correction or an entry no bill makes is a journal voucher: New journal voucher adds the first one.</td></tr>}
         </tbody></table></CardContent></Card>
 
       <Dialog open={!!view} onOpenChange={o => !o && setView(null)}>
@@ -347,7 +352,7 @@ function JournalsTab({ postable, settings }: { postable: any[]; settings: any })
           {view && <div className="text-sm space-y-2">
             <p>{view.narration}</p>
             <table className="w-full"><tbody className="divide-y">{view.lines.map((l: any) => <tr key={l.id}><td className="py-1">{l.accountCode} {l.accountName}{l.customerName ? ` · ${l.customerName}` : ""}{l.supplierName ? ` · ${l.supplierName}` : ""}{l.memo ? <span className="text-xs text-muted-foreground"> · {l.memo}</span> : null}</td><td className="text-right">{amt(l.debit)}</td><td className="text-right">{amt(l.credit)}</td></tr>)}</tbody></table>
-            <p className="text-xs text-muted-foreground">By {view.createdBy}{view.sourceRef ? ` · from ${view.sourceRef}` : ""}</p>
+            <p className="text-sm text-muted-foreground">By {view.createdBy}{view.sourceRef ? ` · from ${view.sourceRef}` : ""}</p>
           </div>}
           <DialogFooter>{view && view.kind !== "reverse" && canReverse && <Button variant="outline" className="text-destructive" onClick={() => reverse(view)}>Reverse</Button>}<Button variant="outline" onClick={() => setView(null)}>Close</Button></DialogFooter>
         </DialogContent>
@@ -365,7 +370,8 @@ function JournalsTab({ postable, settings }: { postable: any[]; settings: any })
             <div className="flex justify-between text-sm"><button type="button" className="underline text-primary" onClick={() => setForm({ ...form, lines: [...form.lines, emptyLine()] })}>+ Add a line</button>
               <span className={Math.abs(d - c) < 0.005 && d > 0 ? "text-green-700" : "text-red-600"}>Debit {rs(d)} · Credit {rs(c)}{Math.abs(d - c) >= 0.005 ? ` · off by ${rs(Math.abs(d - c))}` : ""}</span></div>
           </div>}
-          <DialogFooter><Button variant="outline" onClick={() => setForm(null)}>Close</Button><Button disabled={!form || !form.narration.trim() || Math.abs(d - c) >= 0.005 || d <= 0} onClick={post}>Post</Button></DialogFooter>
+          <DialogFooter><Button variant="outline" onClick={() => setForm(null)}>Cancel</Button><Button disabled={!form || !form.narration.trim() || Math.abs(d - c) >= 0.005 || d <= 0} onClick={post}>Post journal</Button>
+            <Why text={!!form && (!form.narration.trim() ? "Type the narration first." : d <= 0 ? "Type the debit and credit amounts first." : Math.abs(d - c) >= 0.005 && "The debits and the credits must be equal.")} /></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
@@ -384,7 +390,7 @@ function TrialBalanceTab() {
   };
   return (
     <Card className="mt-3"><CardContent className="p-0">
-      <p className="px-4 pt-3 text-xs text-muted-foreground">The Trial Balance for a period (opening, movement and closing), the Day Book, the General Ledger and the Cash and Bank Books are on the <Link href="/reports" className="underline">Reports</Link> page.</p>
+      <p className="px-4 pt-3 text-sm text-muted-foreground">The Trial Balance for a period (opening, movement and closing), the Day Book, the General Ledger and the Cash and Bank Books are on the <Link href="/reports" className="underline">Reports</Link> page.</p>
       <div className="flex items-center justify-between gap-2 px-4 py-2 bg-muted/40"><div className="flex items-center gap-2 text-sm"><span>Up to</span><Input type="date" className="h-8 w-40" value={to} onChange={e => e.target.value && setTo(e.target.value)} /></div>
         <Button size="sm" variant="outline" onClick={exportXlsx} disabled={!tb}>Excel</Button></div>
       {tb && <table className="w-full text-sm"><thead className="text-xs text-muted-foreground"><tr><th className="px-4 py-2 text-left">Account</th><th className="px-3 py-2 text-right">Debit</th><th className="px-3 py-2 text-right">Credit</th><th className="px-4 py-2 text-right">Balance</th></tr></thead>
@@ -412,15 +418,13 @@ function OpeningTab({ postable, isAdmin, onChanged }: { postable: any[]; isAdmin
         {draft && <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={() => act(() => apiJson("/gl/opening/fill", "POST"), "Filled from the app")}>Fill from the app</Button>
           <Button size="sm" variant="outline" onClick={() => setEdit({ id: null, line: emptyLine() })}>Add a line</Button>
-          {isAdmin && <Button size="sm" onClick={() => { if (confirm(`${d.lateFill ? `WARNING: ${d.lateFill}
-
-` : ""}Confirm the opening balances? One opening entry is posted on the start date and the lines become read-only.`)) act(() => apiJson("/gl/opening/confirm", "POST"), "Opening balances confirmed"); }}>Confirm (owner)</Button>}
+          {isAdmin && <Button size="sm" onClick={async () => { if (await askConfirm({ title: "Confirm the opening balances?", body: <>{d.lateFill && <p className="mb-2 font-medium text-amber-700">Warning: {d.lateFill}</p>}One opening entry is posted on the start date and the lines become read-only.</>, confirm: "Confirm opening balances" })) act(() => apiJson("/gl/opening/confirm", "POST"), "Opening balances confirmed"); }}>Confirm (owner)</Button>}
         </div>}
         {/* owner, 2026-12-13: after confirmation the admin corrects by reverse-and-repost (refused once the start day is locked) */}
-        {!draft && isAdmin && <Button size="sm" variant="outline" onClick={() => { const reason = window.prompt("Reopen the confirmed opening balances to correct them? The opening entry is reversed now; confirm again to post the corrected figures. Reason:"); if (reason?.trim()) act(() => apiJson("/gl/opening/reopen", "POST", { reason }), "Opening balances reopened (draft)"); }}>Reopen to correct (admin)</Button>}
+        {!draft && isAdmin && <Button size="sm" variant="outline" onClick={async () => { const reason = await askText({ title: "Reopen the opening balances to correct them?", body: "The opening entry is reversed now; confirm again to post the corrected figures.", label: "Reason", confirm: "Reopen opening balances" }); if (reason?.trim()) act(() => apiJson("/gl/opening/reopen", "POST", { reason }), "Opening balances reopened (draft)"); }}>Reopen to correct (admin)</Button>}
       </div>
       {draft && d.lateFill && <p role="alert" className="text-sm rounded-md border border-red-300 bg-red-50 px-3 py-2 text-red-800">{d.lateFill}</p>}
-      {draft && <p className="text-xs text-muted-foreground">Fill from the app takes cash (the last drawer count), each customer's and supplier's balance, and stock x cost per unit, as they are now; fill again on the start date. Type the bank balances, equipment and anything else. 3050 Opening balance equity balances the entry.</p>}
+      {draft && <p className="text-sm text-muted-foreground">Fill from the app takes cash (the last drawer count), each customer's and supplier's balance, and stock x cost per unit, as they are now; fill again on the start date. Type the bank balances, equipment and anything else. 3050 Opening balance equity balances the entry.</p>}
       <Card><CardContent className="p-0"><table className="w-full text-sm">
         <thead className="text-xs text-muted-foreground"><tr><th className="px-3 py-2 text-left">Account</th><th className="px-3 py-2 text-left">For</th><th className="px-3 py-2 text-right">Debit</th><th className="px-3 py-2 text-right">Credit</th><th /></tr></thead>
         <tbody className="divide-y">

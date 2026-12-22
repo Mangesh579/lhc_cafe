@@ -15,6 +15,8 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { apiJson } from "@/lib/expenseApi";
+import { askConfirm, askText } from "@/components/ui/ask";
+import { Why } from "@/components/ui/why";
 
 type Area = { key: string; label: string; group: string; levels: ("view" | "edit")[]; hint?: string; actions: string[] };
 type Acc = { view: boolean; edit: boolean; acts: string[] };
@@ -100,7 +102,7 @@ export function PageAccess() {
     if (b && !b.builtIn) apiJson(`/auth/bundles/${b.id}/versions`).then(setVersions).catch(() => setVersions([]));
   };
   const copyBundle = async (b: Bundle) => {
-    const name = window.prompt(`Name of the copy of "${b.name}":`, `${b.name.replace(/ \(standard\)$/, "")} (our copy)`);
+    const name = await askText({ title: `Copy "${b.name}"`, body: "The copy is yours to change; the original stays as it is.", label: "Name of the copy", initial: `${b.name.replace(/ \(standard\)$/, "")} (our copy)`, confirm: "Make the copy" });
     if (!name?.trim()) return;
     try { const c = await apiJson("/auth/bundles", "POST", { name: name.trim(), copyFrom: b.id }); await load(); toast({ title: "Copy made", description: "Change it, then give it to the roles that need it." }); const nb = (await apiJson("/auth/access")).bundles.find((x: Bundle) => x.id === c.id); if (nb) openBundle(nb); }
     catch (e) { fail(e); }
@@ -144,7 +146,7 @@ export function PageAccess() {
           Everything on this page
         </label>}
       </div>
-      {choice === "read" && <p className="text-xs text-muted-foreground">Can open and read this page, cannot change anything.</p>}
+      {choice === "read" && <p className="text-sm text-muted-foreground">Can open and read this page, cannot change anything.</p>}
       {choice === "choose" && <div className="grid gap-1.5 sm:grid-cols-2">
         <label className="flex items-start gap-2 text-sm text-muted-foreground"><input type="checkbox" className="mt-0.5 size-4" checked disabled />
           <span>View<span className="block text-xs">Needed for every other box.</span></span></label>
@@ -153,8 +155,8 @@ export function PageAccess() {
           <span>{label(x)}{SENSITIVE.has(x) && <Badge variant="outline" className="ml-1.5 text-[10px]">sensitive</Badge>}
             <span className="block text-xs text-muted-foreground">{data.actions[x]?.description}</span></span></label>)}
       </div>}
-      {fresh.length > 0 && <p className="text-xs text-amber-700">New actions since you saved: {fresh.map(label).join(", ")}. Tick them if this bundle should have them.</p>}
-      {locked.length > 0 && <p className="text-xs text-muted-foreground">Always the admin's here: {locked.map(l => l.what.split(",")[0]).join("; ")}.</p>}
+      {fresh.length > 0 && <p className="text-sm text-amber-700">New actions since you saved: {fresh.map(label).join(", ")}. Tick them if this bundle should have them.</p>}
+      {locked.length > 0 && <p className="text-sm text-muted-foreground">Always the admin's here: {locked.map(l => l.what.split(",")[0]).join("; ")}.</p>}
     </li>;
   };
 
@@ -175,8 +177,8 @@ export function PageAccess() {
 
         <Card><CardContent className="p-4 space-y-3">
           <p className="font-semibold">{r.label}: bundles</p>
-          {r.custom && <p className="text-xs text-muted-foreground text-pretty">A role of your own (Users &gt; Roles): it has exactly what these bundles give, and never the admin's locked list.{r.active === false ? " It is switched off, so its logins cannot sign in." : ""}</p>}
-          {r.confined && <p className="text-xs text-muted-foreground">{r.label} works only on its hotel screens (a fixed rule): other pages would not open for it even if a bundle gives them.</p>}
+          {r.custom && <p className="text-sm text-muted-foreground text-pretty">A role of your own (Users &gt; Roles): it has exactly what these bundles give, and never the admin's locked list.{r.active === false ? " It is switched off, so its logins cannot sign in." : ""}</p>}
+          {r.confined && <p className="text-sm text-muted-foreground">{r.label} works only on its hotel screens (a fixed rule): other pages would not open for it even if a bundle gives them.</p>}
           <div className="flex flex-wrap gap-2">{ids.map(id => <span key={id} className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm">{bundle(id)?.name}{bundle(id)?.builtIn && <Badge variant="secondary" className="ml-1">built-in</Badge>}
             <button aria-label={`Take ${bundle(id)?.name} off ${r.label}`} className="ml-1 text-muted-foreground hover:text-foreground" onClick={() => setDraftIds(ids.filter(x => x !== id))}>✕</button></span>)}
             {!ids.length && <span className="text-sm text-amber-700">No bundle: {r.label} can open nothing but Settings.</span>}</div>
@@ -184,7 +186,8 @@ export function PageAccess() {
             <select aria-label="Bundle to add" className={SELECT} value={addId} onChange={e => setAddId(e.target.value)}>
               <option value="">Add a bundle…</option>{data.bundles.filter(b => !ids.includes(b.id)).map(b => <option key={b.id} value={b.id}>{b.name}{b.builtIn ? " (built-in)" : ""}</option>)}
             </select>
-            <Button variant="outline" disabled={!addId || ids.length >= data.perRole} onClick={() => { setDraftIds([...ids, Number(addId)]); setAddId(""); }}>Add</Button>
+            <Button variant="outline" disabled={!addId || ids.length >= data.perRole} onClick={() => { setDraftIds([...ids, Number(addId)]); setAddId(""); }}>Add bundle</Button>
+            <Why text={ids.length >= data.perRole ? `A role has at most ${data.perRole} bundles.` : !addId && "Choose a bundle first."} />
           </div>
           {draftIds && <div className="flex gap-2">
             <Button onClick={() => withPreview(`${r.label}'s bundles`, `/auth/roles/${role}/bundles`, "PUT", { bundleIds: draftIds })}>Review and save</Button>
@@ -193,7 +196,7 @@ export function PageAccess() {
 
         {r.recommendations.length > 0 && <Card className="border-amber-300"><CardContent className="p-4 space-y-2">
           <p className="font-semibold">Suggested for {r.label}</p>
-          <p className="text-xs text-muted-foreground">Screens {r.label} already has offer more with these (e.g. taking a payment, credit terms). Each screen works without them: the extra buttons stay hidden. Add one only if {r.label} should do that job.</p>
+          <p className="text-sm text-muted-foreground">Screens {r.label} already has offer more with these (e.g. taking a payment, credit terms). Each screen works without them: the extra buttons stay hidden. Add one only if {r.label} should do that job.</p>
           <ul className="divide-y">{r.recommendations.map(x => <li key={`${x.area}-${x.level}-${x.forArea}`} className="py-2 flex flex-wrap items-center gap-2 text-sm">
             <span className="flex-1 min-w-[12rem]"><strong>{x.label}</strong> ({x.level === "edit" ? "everyday work" : "read only"}) <span className="text-muted-foreground">— unlocks more on {x.forLabel} ({x.page})</span></span>
             <Button size="sm" variant="outline" onClick={() => addRecommended(x.area, x.level, x.label)}>Add</Button></li>)}</ul>
@@ -217,9 +220,9 @@ export function PageAccess() {
         <Card><CardContent className="p-0"><ul className="divide-y">{data.bundles.map(b => <li key={b.id} className="px-4 py-2.5 flex flex-wrap items-center gap-2">
           <div className="flex-1 min-w-[12rem]">
             <p className="font-medium">{b.name} {b.builtIn && <Badge variant="secondary">built-in</Badge>}</p>
-            <p className="text-xs text-muted-foreground">{Object.keys(b.areas).length} page{Object.keys(b.areas).length === 1 ? "" : "s"} · {b.roles.length ? `given to ${b.roles.map(x => data.roles[x]?.label).join(", ")}` : "not given to any role"}{b.builtIn ? "" : ` · version ${b.version}`}</p>
-            {b.basedOnChanged && <p className="text-xs text-amber-700">The built-in bundle it was copied from has changed since. Compare and update the copy if needed.</p>}
-            {Object.keys(b.newSince ?? {}).length > 0 && <p className="text-xs text-amber-700">New actions since it was saved on {Object.keys(b.newSince).length} page{Object.keys(b.newSince).length === 1 ? "" : "s"}: open it to choose.</p>}
+            <p className="text-sm text-muted-foreground">{Object.keys(b.areas).length} page{Object.keys(b.areas).length === 1 ? "" : "s"} · {b.roles.length ? `given to ${b.roles.map(x => data.roles[x]?.label).join(", ")}` : "not given to any role"}{b.builtIn ? "" : ` · version ${b.version}`}</p>
+            {b.basedOnChanged && <p className="text-sm text-amber-700">The built-in bundle it was copied from has changed since. Compare and update the copy if needed.</p>}
+            {Object.keys(b.newSince ?? {}).length > 0 && <p className="text-sm text-amber-700">New actions since it was saved on {Object.keys(b.newSince).length} page{Object.keys(b.newSince).length === 1 ? "" : "s"}: open it to choose.</p>}
           </div>
           <Button size="sm" variant="outline" onClick={() => openBundle(b)}>{b.builtIn ? "View" : "Edit"}</Button>
           <Button size="sm" variant="outline" onClick={() => copyBundle(b)}>Make a copy</Button>
@@ -246,13 +249,13 @@ export function PageAccess() {
               ...rows.map(a => <li key={a.key} className="px-4 py-1.5 flex flex-wrap gap-x-3"><span className="flex-1 min-w-[12rem]">{a.label}</span><span className="font-medium">{words(a, pvAccess[a.key].acts)}</span></li>)] : [];
           })}
             {!data.areas.some(a => (pvAccess[a.key]?.acts ?? []).length) && <li className="px-4 py-3 text-muted-foreground">No access to any page.</li>}</ul></CardContent></Card>
-          {pv.kind === "role" && (pv.info as RoleInfo).confined && <p className="text-xs text-muted-foreground">Works only on its hotel screens (a fixed rule): any other page above would not open.</p>}
+          {pv.kind === "role" && (pv.info as RoleInfo).confined && <p className="text-sm text-muted-foreground">Works only on its hotel screens (a fixed rule): any other page above would not open.</p>}
         </>}
       </div>}
 
       <Card><CardContent className="p-4 space-y-2">
         <p className="font-semibold text-sm">Always the admin's</p>
-        <p className="text-xs text-muted-foreground">These are never in a bundle, whatever is ticked. A few are the accountant's too, as each reason says; no bundle changes that.</p>
+        <p className="text-sm text-muted-foreground">These are never in a bundle, whatever is ticked. A few are the accountant's too, as each reason says; no bundle changes that.</p>
         <ul className="space-y-1.5 text-sm">{data.locked.map(l => <li key={l.what}><span className="font-medium">{l.what}.</span> <span className="text-muted-foreground">{l.why}</span></li>)}</ul>
         <p className="font-semibold text-sm pt-2">Also fixed in the app</p>
         <ul className="list-disc pl-5 text-sm text-muted-foreground space-y-0.5">{data.fixed.map(f => <li key={f}>{f}</li>)}</ul>
@@ -274,7 +277,7 @@ export function PageAccess() {
                 {editing.id != null && v.version !== versions[0].version && <button className="underline text-xs" onClick={() => withPreview(`Restore version ${v.version}`, `/auth/bundles/${editing.id}/restore`, "POST", { version: v.version })}>Restore</button>}</li>)}</ul></details>}
           </div>}
           <DialogFooter className="flex-wrap gap-2 sm:justify-between">
-            {editing && !editing.builtIn && editing.id != null ? <Button variant="ghost" className="text-destructive" onClick={async () => { if (!confirm(`Delete "${editing.name}"?`)) return; try { await apiJson(`/auth/bundles/${editing.id}`, "DELETE"); setEditing(null); await load(); } catch (e) { fail(e); } }}>Delete</Button> : <span />}
+            {editing && !editing.builtIn && editing.id != null ? <Button variant="ghost" className="text-destructive" onClick={async () => { if (!(await askConfirm({ title: `Delete "${editing.name}"?`, body: "The bundle is removed from every role that has it.", confirm: "Delete bundle", cancel: "Keep bundle", danger: true, undoable: false }))) return; try { await apiJson(`/auth/bundles/${editing.id}`, "DELETE"); setEditing(null); await load(); } catch (e) { fail(e); } }}>Delete</Button> : <span />}
             <div className="flex gap-2">
               {editing?.builtIn && <Button variant="outline" onClick={() => { const b = bundle(editing.id!); setEditing(null); if (b) copyBundle(b); }}>Make a copy</Button>}
               <Button variant="outline" onClick={() => setEditing(null)}>Close</Button>
@@ -298,7 +301,8 @@ export function PageAccess() {
               <p className="font-semibold">Separation of duties</p><ul className="list-disc pl-5">{preview.warnings.map(w => <li key={w}>{w}</li>)}</ul>
               <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={confirmSod} onChange={e => setConfirmSod(e.target.checked)} /> I understand; save anyway (written to the audit log).</label></div>}
           </div>}
-          <DialogFooter><Button variant="outline" onClick={() => setPreview(null)}>Cancel</Button><Button disabled={busy || (!!preview?.warnings.length && !confirmSod)} onClick={runPreview}>{busy ? "Saving…" : "Save"}</Button></DialogFooter>
+          <DialogFooter><Button variant="outline" onClick={() => setPreview(null)}>Cancel</Button><Button disabled={busy || (!!preview?.warnings.length && !confirmSod)} onClick={runPreview}>{busy ? "Saving…" : "Save access"}</Button>
+            <Why text={!busy && !!preview?.warnings.length && !confirmSod && "Tick \"I understand\" first."} /></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiJson } from "@/lib/expenseApi";
 import { rs } from "@/lib/payments";
 import { useAuth } from "@/contexts/auth";
+import { Why } from "@/components/ui/why";
 
 const amt = (n: number) => (n ? rs(n) : "");
 const ACTION: Record<string, string> = { reverse: "Reverse", repost: "Reverse and re-post (next revision)", add: "Post late" };
@@ -67,11 +68,12 @@ export function PostDayTab() {
       <Card><CardContent className="p-0 max-h-[70vh] overflow-y-auto">
         <div className="px-3 py-2 border-b space-y-1">
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Preview a day</p>
-          <div className="flex gap-1"><Input type="date" className="h-8 text-xs" max={days.today} value={previewDay} onChange={e => setPreviewDay(e.target.value)} /><Button size="sm" variant="outline" className="h-8 text-xs" disabled={!previewDay} onClick={preview}>Show</Button></div>
-          <p className="text-[11px] text-muted-foreground">Any past day, even before the start: see what would post. Nothing is posted.</p>
+          <div className="flex flex-wrap gap-1"><Input type="date" aria-label="Day to preview" className="h-8 text-sm" max={days.today} value={previewDay} onChange={e => setPreviewDay(e.target.value)} /><Button size="sm" variant="outline" className="h-8" disabled={!previewDay} onClick={preview}>Show the day</Button></div>
+          <Why text={!previewDay && "Choose a day first."} />
+          <p className="text-sm text-muted-foreground">Any past day, even before the start: see what would post. Nothing is posted.</p>
         </div>
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-3 py-2 bg-muted/40">Days from {days.startDateBs}</p>
-        {days.days.length === 0 && <p className="px-3 py-3 text-xs text-muted-foreground">No day to post yet: the ledger starts on {days.startDate} ({days.startDateBs}).</p>}
+        <p className="text-sm font-semibold uppercase tracking-wider text-muted-foreground px-3 py-2 bg-muted/40">Days from {days.startDateBs}</p>
+        {days.days.length === 0 && <p className="px-3 py-3 text-sm text-muted-foreground">No day to post yet: the ledger starts on {days.startDate} ({days.startDateBs}).</p>}
         {days.days.map((d: any) => (
           <button key={d.day} type="button" onClick={() => setDay(d.day)} className={`w-full text-left px-3 py-1.5 text-sm border-b hover:bg-muted ${day === d.day ? "bg-muted font-medium" : ""}`}>
             {d.day} <span className="text-xs text-muted-foreground">{d.dayBs}</span>
@@ -100,7 +102,7 @@ export function PostDayTab() {
               </div>
             );
           })()}
-          {r.status === "posted" && r.note && <p className="text-xs text-muted-foreground">Note when posting: {r.note}</p>}
+          {r.status === "posted" && r.note && <p className="text-sm text-muted-foreground">Note when posting: {r.note}</p>}
 
           {(fixes.length > 0 || acks.length > 0) && (
             <Card><CardContent className="p-3 space-y-1 text-sm">
@@ -113,19 +115,19 @@ export function PostDayTab() {
           {r.reconciliation?.length > 0 && (
             <Card><CardContent className="p-0"><table className="w-full text-sm">
               <thead className="text-xs text-muted-foreground bg-muted/40"><tr><th className="px-3 py-2 text-left">Reconciliation</th><th className="px-3 py-2 text-right">Ledger</th><th className="px-3 py-2 text-right">Screens</th><th className="px-3 py-2 text-right">Difference</th></tr></thead>
-              <tbody className="divide-y">{r.reconciliation.map((x: any) => <tr key={x.check}><td className="px-3 py-1.5">{x.info ? "ℹ" : x.ok ? "✔" : "✖"} {x.check}<span className="block text-xs text-muted-foreground">{x.note}</span></td><td className="px-3 py-1.5 text-right">{rs(x.ledger)}</td><td className="px-3 py-1.5 text-right">{rs(x.operational)}</td><td className={`px-3 py-1.5 text-right ${x.ok || x.info ? "text-muted-foreground" : "text-red-600 font-medium"}`}>{x.ok ? "" : rs(x.difference)}</td></tr>)}</tbody>
+              <tbody className="divide-y">{r.reconciliation.map((x: any) => <tr key={x.check}><td className="px-3 py-1.5">{x.info ? "ℹ" : x.ok ? "✔" : "✖"} {x.check}<span className="block text-sm text-muted-foreground">{x.note}</span></td><td className="px-3 py-1.5 text-right">{rs(x.ledger)}</td><td className="px-3 py-1.5 text-right">{rs(x.operational)}</td><td className={`px-3 py-1.5 text-right ${x.ok || x.info ? "text-muted-foreground" : "text-red-600 font-medium"}`}>{x.ok ? "" : rs(x.difference)}</td></tr>)}</tbody>
             </table></CardContent></Card>
           )}
 
           {r.late?.length > 0 && (
             <Card><CardContent className="p-3 text-sm space-y-1">
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Late changes (posted on this day)</p>
-              {r.late.map((l: any, i: number) => <p key={i}>{ACTION[l.action]}: {l.entryNo ?? ""} {l.sourceRef ?? `${l.sourceType} #${l.sourceId}`} <span className="text-xs text-muted-foreground">({l.reason})</span></p>)}
+              {r.late.map((l: any, i: number) => <p key={i}>{ACTION[l.action]}: {l.entryNo ?? ""} {l.sourceRef ?? `${l.sourceType} #${l.sourceId}`} <span className="text-sm text-muted-foreground">({l.reason})</span></p>)}
             </CardContent></Card>
           )}
 
           <Card><CardContent className="p-0">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-3 py-2 bg-muted/40">{r.status === "posted" ? "Entries posted" : "What will post"} ({r.entries.length})</p>
+            <p className="text-sm font-semibold uppercase tracking-wider text-muted-foreground px-3 py-2 bg-muted/40">{r.status === "posted" ? "Entries posted" : "What will post"} ({r.entries.length})</p>
             <div className="divide-y text-sm max-h-80 overflow-y-auto">
               {r.entries.map((e: any, i: number) => (
                 <div key={i} className="px-3 py-1.5">
@@ -151,7 +153,8 @@ export function PostDayTab() {
             <Card><CardContent className="p-3 space-y-2">
               {acks.length > 0 && <Input placeholder="Note acknowledging the problems above (required)" value={note} onChange={e => setNote(e.target.value)} />}
               <Button disabled={busy || !r.canPost || (acks.length > 0 && !note.trim())} onClick={post}>{busy ? "Posting…" : `Post ${r.day}`}</Button>
-              <p className="text-xs text-muted-foreground">Posting writes every entry above in one go. Entries are never edited; a later change is reversed and re-posted on the day it is found.</p>
+              <Why text={!busy && (!r.canPost ? "This day cannot be posted yet: the reason is at the top." : acks.length > 0 && !note.trim() && "Write the note about the problems above first.")} />
+              <p className="text-sm text-muted-foreground">Posting writes every entry above in one go. Entries are never edited; a later change is reversed and re-posted on the day it is found.</p>
             </CardContent></Card>
           )}
         </div>
@@ -172,7 +175,7 @@ export function MenuCategoriesTab() {
   };
   return (
     <Card className="mt-3"><CardContent className="p-0">
-      <p className="text-xs text-muted-foreground px-4 py-2 bg-muted/40">Each menu category is Food (sales 4000) or Beverage (sales 4010). A sale in a category not set cannot be posted. Hotel breakfasts post to 4020 whatever their category.</p>
+      <p className="text-sm text-muted-foreground px-4 py-2 bg-muted/40">Each menu category is Food (sales 4000) or Beverage (sales 4010). A sale in a category not set cannot be posted. Hotel breakfasts post to 4020 whatever their category.</p>
       <table className="w-full text-sm"><tbody className="divide-y">
         {rows.map(c => (
           <tr key={c.id}><td className="px-4 py-1.5">{c.name}{!c.revenueKind && <Badge variant="destructive" className="ml-2 text-[10px]">not set</Badge>}</td>

@@ -11,6 +11,8 @@ import { useAuth } from "@/contexts/auth";
 import { apiJson } from "@/lib/expenseApi";
 import { round2, rs } from "@/lib/payments";
 import { bsDay } from "@/lib/bsDate";
+import { askConfirm, askText } from "@/components/ui/ask";
+import { Why } from "@/components/ui/why";
 
 const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
 const BANK: Record<string, string> = { nabil: "Nabil Bank", hbl: "HBL" };
@@ -86,7 +88,7 @@ export default function Settlements() {
 
   const saveSettle = async () => {
     if (!settle || !preview || "error" in preview) return;
-    if (preview.warning && !confirm(`${preview.warning}\n\nRecord this settlement anyway?`)) return;
+    if (preview.warning && !(await askConfirm({ title: "Record this settlement anyway?", body: preview.warning, confirm: "Record settlement", cancel: "Check it again" }))) return;
     setBusy(true);
     try {
       const r = await apiJson("/settlements", "POST", { machine: settle.machine, day: settle.day, received: parseFloat(received), settledOn, reference, note, expectedGross: settle.gross, bankAccount: settle.collectedBy === "sulimha" ? account : undefined, ...(settle.collectedBy === "sulimha" && sulBank ? { sulimhaAccount: sulBank } : {}) });
@@ -98,7 +100,7 @@ export default function Settlements() {
   };
 
   const voidSettlement = async (row: any) => {
-    const reason = window.prompt(`Void the ${row.label} settlement of ${row.day}? Its bank charge expense is voided too, and the day becomes unsettled again.\n\nReason:`);
+    const reason = await askText({ title: `Void the ${row.label} settlement of ${row.day}?`, body: "Its bank charge expense is voided too, and the day becomes unsettled again.", label: "Reason", confirm: "Void settlement", cancel: "Keep settlement", danger: true, undoable: false });
     if (!reason) return;
     try { await apiJson(`/settlements/${row.settlement.id}/void`, "POST", { reason }); toast({ title: "Settlement voided" }); await load(); }
     catch (e: any) { fail(e, "Couldn't void"); }
@@ -132,9 +134,9 @@ export default function Settlements() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {data.unsettled.map((u: any) => (
           <Card key={u.machine} className={u.total > 0 ? "border-amber-300" : ""}><CardContent className="p-4">
-            <p className="text-xs text-muted-foreground">{u.label} → {u.collectedBy === "sulimha" ? "via Sulimha Durbar" : BANK[u.bankAccount] ?? u.bankAccount}</p>
+            <p className="text-sm text-muted-foreground">{u.label} → {u.collectedBy === "sulimha" ? "via Sulimha Durbar" : BANK[u.bankAccount] ?? u.bankAccount}</p>
             <p className="text-lg font-bold">{rs(u.total)}</p>
-            <p className="text-xs text-muted-foreground">{u.days > 0 ? `unsettled, ${u.days} day${u.days > 1 ? "s" : ""} (oldest ${u.oldest})` : "all settled"} · fee {feeText(machineOf(u.machine))}</p>
+            <p className="text-sm text-muted-foreground">{u.days > 0 ? `unsettled, ${u.days} day${u.days > 1 ? "s" : ""} (oldest ${u.oldest})` : "all settled"} · fee {feeText(machineOf(u.machine))}</p>
           </CardContent></Card>
         ))}
       </div>
@@ -152,7 +154,7 @@ export default function Settlements() {
           <option value="all">All machines</option>
           {data.machines.map((m: any) => <option key={m.machine} value={m.machine}>{m.label}</option>)}
         </select>
-        <span className="text-xs text-muted-foreground">Sales days from {data.startDate} to {data.to}. Today is settled tomorrow.</span>
+        <span className="text-sm text-muted-foreground">Sales days from {data.startDate} to {data.to}. Today is settled tomorrow.</span>
       </div>
 
       <Card><CardContent className="p-0"><div className="overflow-x-auto">
@@ -195,7 +197,7 @@ export default function Settlements() {
           </tbody>
         </table>
       </div></CardContent></Card>
-      <p className="text-xs text-muted-foreground">Sales come from each bill's payment parts (a split bill counts each part on its own machine) plus QR receipt vouchers. The difference between sales and what reached the bank is booked as a "Bank and card charges" expense (no VAT). Settled days are read-only; the admin can void a wrong one.</p>
+      <p className="text-sm text-muted-foreground">Sales come from each bill's payment parts (a split bill counts each part on its own machine) plus QR receipt vouchers. The difference between sales and what reached the bank is booked as a "Bank and card charges" expense (no VAT). Settled days are read-only; the admin can void a wrong one.</p>
 
       <Dialog open={!!settle} onOpenChange={o => !o && setSettle(null)}>
         <DialogContent className="sm:max-w-md">
@@ -218,8 +220,8 @@ export default function Settlements() {
               {preview && !("error" in preview) && (
                 <div className={`rounded-md border p-2 text-sm ${preview.warning ? "border-amber-300 bg-amber-50" : "border-green-200 bg-green-50"}`}>
                   <p>Bank charge: <strong>{rs(preview.charge)}</strong> ({preview.pct.toFixed(2)}%){machineOf(settle.machine).feeMinPct != null && <span className="text-muted-foreground"> · expected about {rs(preview.expected)}</span>}</p>
-                  {preview.warning ? <p className="text-amber-800 font-medium mt-1">{preview.warning}</p> : <p className="text-green-800 text-xs mt-1">Within the expected fee.</p>}
-                  {preview.charge > 0 && <p className="text-xs text-muted-foreground mt-1">Booked as a "Bank and card charges" expense on {settledOn}, no VAT.</p>}
+                  {preview.warning ? <p className="text-amber-800 font-medium mt-1">{preview.warning}</p> : <p className="text-green-800 text-sm mt-1">Within the expected fee.</p>}
+                  {preview.charge > 0 && <p className="text-sm text-muted-foreground mt-1">Booked as a "Bank and card charges" expense on {settledOn}, no VAT.</p>}
                 </div>
               )}
             </div>
@@ -227,6 +229,7 @@ export default function Settlements() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setSettle(null)}>Cancel</Button>
             <Button disabled={busy || !preview || "error" in preview || !reference.trim() || (settle?.collectedBy === "sulimha" && !account)} onClick={saveSettle}>{busy ? "Saving…" : "Record settlement"}</Button>
+            <Why text={!busy && !!preview && !("error" in preview) && (!reference.trim() ? "Type the bank statement or settlement reference first." : settle?.collectedBy === "sulimha" && !account && "Choose the LHC account Sulimha transferred into first.")} />
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -240,7 +243,7 @@ export default function Settlements() {
                 <div className="space-y-1"><Label>Track sales days from</Label><Input type="date" value={settings.startDate} onChange={e => setSettings({ ...settings, startDate: e.target.value })} /></div>
                 <div className="space-y-1"><Label>Rounding allowance (Rs.)</Label><Input type="number" min="0" step="0.01" value={settings.tolerance} onChange={e => setSettings({ ...settings, tolerance: e.target.value })} /></div>
               </div>
-              <p className="text-xs text-muted-foreground">Expected fee per machine, in percent. Leave both empty for no fee (QR). A charge outside the range warns but never blocks.</p>
+              <p className="text-sm text-muted-foreground">Expected fee per machine, in percent. Leave both empty for no fee (QR). A charge outside the range warns but never blocks.</p>
               {settings.machines.map((m: any, i: number) => (
                 <div key={m.machine} className="flex items-center gap-2">
                   <span className="flex-1">{m.label}</span>

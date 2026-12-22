@@ -124,7 +124,7 @@ export default function Ledgers() {
               </tbody>
             </table>
           </div></CardContent></Card>
-          <p className="text-xs text-muted-foreground">Bills are counted on the Nepal day they were paid; a split bill counts each part in its own mode. Credit is billed but not received, so it is not in Money received; customer receipts against credit are. Not Chargeable bills are not collections. Credit notes are counted on their own date and come off Net sales (a Wrong-customer move is a single sale and is not counted twice); VAT is after credit notes. Money taken on Sulimha Durbar's machines is in Sulimha POS, and reaches Money received only on the day its settlement (Sulimha's transfer) is recorded.</p>
+          <p className="text-sm text-muted-foreground">Bills are counted on the Nepal day they were paid; a split bill counts each part in its own mode. Credit is billed but not received, so it is not in Money received; customer receipts against credit are. Not Chargeable bills are not collections. Credit notes are counted on their own date and come off Net sales (a Wrong-customer move is a single sale and is not counted twice); VAT is after credit notes. Money taken on Sulimha Durbar's machines is in Sulimha POS, and reaches Money received only on the day its settlement (Sulimha's transfer) is recorded.</p>
         </TabsContent>
 
         <TabsContent value="ledger" className="mt-4 space-y-3">
@@ -160,9 +160,9 @@ export default function Ledgers() {
               </tbody>
             </table>
           </div></CardContent></Card>
-          {mode === "credit" && <p className="text-xs text-muted-foreground">The receivable control: credit sales in, customer receipts (any mode) out. The balance is what customers owe. See Receivables for each customer.</p>}
-          {(mode === "card" || mode === "qr") && <p className="text-xs text-muted-foreground">Sales come in; settlements go out (what reached the bank, and the bank charge). The balance is what the machine still owes you: see Settlements.</p>}
-          {mode === "bank" && <p className="text-xs text-muted-foreground">Customer receipts by bank, and card/QR settlements that reached the bank.</p>}
+          {mode === "credit" && <p className="text-sm text-muted-foreground">The receivable control: credit sales in, customer receipts (any mode) out. The balance is what customers owe. See Receivables for each customer.</p>}
+          {(mode === "card" || mode === "qr") && <p className="text-sm text-muted-foreground">Sales come in; settlements go out (what reached the bank, and the bank charge). The balance is what the machine still owes you: see Settlements.</p>}
+          {mode === "bank" && <p className="text-sm text-muted-foreground">Customer receipts by bank, and card/QR settlements that reached the bank.</p>}
         </TabsContent>
       </Tabs>
     </div>
