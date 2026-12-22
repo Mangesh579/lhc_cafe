@@ -9,6 +9,7 @@
 //   node tests/ui/page-audit.mjs        -> UI_SHOTS/page-audit.json and one PNG per page, size and sign-in
 import { createRequire } from "node:module";
 import fs from "node:fs";
+import { contrast } from "./contrast.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || "playwright-core");
@@ -70,6 +71,7 @@ const audit = (touch) => {
         const id = `${slug(route)}_${who}_${w}x${h}`;
         const landed = new URL(page.url()).pathname + new URL(page.url()).search;
         const m = await page.evaluate(audit, touch);
+        m.lowContrast = await page.evaluate(contrast, "body"); // text under 4.5:1 (3:1 large) and icons under 3:1 (contrast.mjs)
         await page.screenshot({ path: `${SHOTS}/${id}.png`, fullPage: true });
         results.push({ id, who, route, landed, size: `${w}x${h}`, ...m });
       }
@@ -79,5 +81,5 @@ const audit = (touch) => {
   await browser.close();
   fs.writeFileSync(`${SHOTS}/page-audit.json`, JSON.stringify(results, null, 1));
   const sum = k => results.filter(r => Array.isArray(r[k]) ? r[k].length : r[k]).length;
-  console.log(`pages: ${results.length}; sideways scroll: ${sum("sideways")}; small body text: ${sum("smallText")}; touch targets under 40 px: ${sum("tinyTargets")}; buttons without a name: ${sum("noName")}; tables wider than the screen: ${sum("wideTables")}; with disabled buttons: ${sum("disabled")}`);
+  console.log(`pages: ${results.length}; sideways scroll: ${sum("sideways")}; small body text: ${sum("smallText")}; touch targets under 40 px: ${sum("tinyTargets")}; buttons without a name: ${sum("noName")}; tables wider than the screen: ${sum("wideTables")}; with disabled buttons: ${sum("disabled")}; with low contrast: ${sum("lowContrast")} (${results.reduce((n, r) => n + r.lowContrast.length, 0)} places)`);
 })().catch(e => { console.error(e); process.exit(2); });

@@ -4605,3 +4605,12 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - Files: index.css, App.tsx, index.html, ThemeMenu.tsx (new), hotel/Status.tsx, DemoBanner, UpdateNotice, MonthClose, PostDay, chart-of-accounts, hotel.tsx, MenuGapsBanner, loyalty, orders, pos, and 20 files that lost old `dark:` classes; tests/ui/page-audit.mjs and popup-fit.mjs (UI_THEME; the popup check skips the Theme menu). docs/ui-audit.md section 6.
 - No API change, no table, no migration. Web and API typecheck clean, web build passed; light screenshots compared with main (only the new control differs); the top screens and their popups checked in dark. API tests not run (no API change).
 - Open: the remaining pages in dark, the contrast script, inline colours outside prints (phase 2, same branch).
+
+## 2026-12-22 (o): Dark mode, phase 2 (branch ui-dark-mode, not merged)
+- Every page and popup checked in both themes for the 6 sign-ins at 1366x768 and 390x844 (504 screenshots per theme; 448 popups in each theme, 0 failing the fit check). Dark contrast failures 68 places on 20 screens, now 4 (one decorative drawing); light failures are listed and left (light stays as today; docs/ui-audit.md 6).
+- Fixes: the sidebar's and Tables' small labels in dark; red text lighter in dark (.dark .text-destructive); the Tables QR box keeps paper colours; the login and dashboard logos get a quiet ring in dark; `paper` keeps the light muted text. All dark-only.
+- New tests/ui/contrast.mjs, run by page-audit.mjs and popup-fit.mjs (lowContrast in their JSON, a count on the last line).
+- Light against main, pixel by pixel, all 504 screenshots: only the Theme control, the build id, QR addresses, live figures and anti-aliasing noise differ. No flash, measured on a throttled load; the guests' QR page always light.
+- Files: index.css, Sidebar.tsx, tables.tsx, dashboard.tsx, login.tsx, tests/ui/contrast.mjs (new), page-audit.mjs, popup-fit.mjs; docs/ui-audit.md 6, CLAUDE.md, HANDOFF.
+- No API change, no table, no migration. Web and API typecheck clean, web build passed. API tests not run (no API change).
+- Open: the light contrast failures need the owner's decision (a darker amber button and a darker grey would change light).

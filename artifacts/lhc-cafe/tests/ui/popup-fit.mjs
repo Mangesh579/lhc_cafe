@@ -11,6 +11,7 @@
 //   node tests/ui/popup-fit.mjs
 import { createRequire } from "node:module";
 import fs from "node:fs";
+import { contrast } from "./contrast.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || "playwright-core");
@@ -104,6 +105,7 @@ const slug = s => s.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCa
           if (m) {
             const id = `${slug(route)}${tab ? "_" + slug(tab) : ""}_${slug(name)}_${w}x${h}`;
             if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: `${SHOTS}/${id}.png` }); }
+            m.lowContrast = await page.evaluate(contrast, '[role="dialog"],[role="alertdialog"]'); // reported, not a failure (contrast.mjs)
             results.push({ id, route, tab, button: name, size: `${w}x${h}`, ...m });
             await page.keyboard.press("Escape"); await page.waitForTimeout(300);
             if (await page.evaluate(measure)) { await page.keyboard.press("Escape"); await page.waitForTimeout(300); }
@@ -120,7 +122,7 @@ const slug = s => s.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCa
   await browser.close();
   const bad = results.filter(r => !r.fits || !r.saveVisible);
   if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(`${SHOTS}/popup-fit.json`, JSON.stringify(results, null, 1)); }
-  console.log(`popups checked: ${results.length} (${new Set(results.map(r => r.title + r.route)).size} different), failing: ${bad.length}`);
+  console.log(`popups checked: ${results.length} (${new Set(results.map(r => r.title + r.route)).size} different), failing: ${bad.length}; with low contrast: ${results.filter(r => r.lowContrast.length).length}`);
   for (const r of bad) console.log(`FAIL ${r.size} ${r.route}${r.tab ? " > " + r.tab : ""} > "${r.button}" -> "${r.title}": ${!r.fits ? `panel ${r.width}x${r.height} at ${r.top}..${r.bottom} on ${r.vw}x${r.vh}` : ""}${!r.saveVisible ? ` "${r.saveName}" not on screen` : ""}`);
   process.exit(bad.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });

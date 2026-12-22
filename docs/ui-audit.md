@@ -583,11 +583,81 @@ window) with no dark class, and all dark rules are inside `@media screen`, so pr
 (checked: with dark on, print media gives the light page colours). Excel and PDF are built on the server. No printed
 wording or layout changed.
 
-### Checks so far (demo copy)
-- Light unchanged: 10 pages (login, dashboard, orders, hotel today and calendar, inventory, POS, owner, reports,
-  receivables) at 1366x768 and 390x844, this branch against main, pixel by pixel: the only difference is the new
-  Theme control in the top bar, apart from live figures (the clock, the connection speeds, the refresh countdown) and
-  sub-pixel smoothing on one badge.
-- Dark: the same top pages and 14 popups (7 different: inventory, hotel today) looked at, 0 failing the popup check.
-- Still to do in this branch: every other page and popup in both themes for the 6 sign-ins, the contrast script and its
-  failure list, the remaining fixed colours (inline hex outside prints, logos on white).
+### Fixed colours changed (phase 2)
+- Every remaining hex value is inside a print or export (bills, KOT, receipts, credit and debit notes, payslips, school
+  receipts, petty cash vouchers: lib/kot.ts, cafeReprint.ts, taxInvoice.ts, pettyCash.ts and the print builders in
+  orders, receivables, SupplierPayables, DebitNotes, school, payroll, CreditNoteDialog, Corrections) and stays as it is,
+  or on the guests' QR page (always light). No arbitrary colour class, fixed SVG fill or inline screen colour is left.
+- The sidebar's group labels and the Tables page's "Table 103" line: 4.38:1 in dark, now 60% instead of 50% of the
+  sidebar text in dark only (`dark:` class; light unchanged).
+- Red used as text (Cancel, Archive, Deactivate, Void, form errors): `.dark .text-destructive` is a lighter red,
+  6.4:1 on a card and 4.6:1 on the hover colour; the red button keeps its colour and white text (4.6:1).
+- The Tables page's QR box is white in both themes (a QR code must be dark on white); it has the `paper` class, so the
+  lock shown on a closed table's code keeps its light colour (it was 2.4:1 on the white box in dark).
+- Logos on a white disc (login, dashboard): in dark a quiet ring (`dark:ring-1 dark:ring-border`) and 90% brightness,
+  so the bright disc sits in the dark page. Photos (menu items, the QR page) are photos and are left as they are.
+- `paper` (index.css) now keeps the light greys, border and muted text inside a white box shown on screen: the bill
+  previews (orders, POS) and the table QR codes.
+
+### The contrast check
+`artifacts/lhc-cafe/tests/ui/contrast.mjs`, run inside the page by the page audit (every page) and the popup check
+(every open popup). For each visible element with its own text it takes the text colour and the colour behind it (its
+own and its parents' backgrounds, see-through ones blended, read through a canvas so oklch and hsl come out as the
+screen's sRGB) and needs 4.5:1, or 3:1 for large text (24 px, or 18.66 px bold); icons (lucide, drawn in the text
+colour) need 3:1. Disabled controls are left out (WCAG exempts them); text over an image or gradient is skipped.
+Results: `lowContrast` in page-audit.json and popup-fit.json, and a count on the last line of each. The popup check
+reports contrast but fails only on fit.
+
+### Results (demo copy, 2026-12-22)
+All 42 pages, the 6 sign-ins (admin, reception, accountant, cashier, head chef, supervisor), 1366x768 and 390x844:
+504 screenshots per theme. Popups: the popup check for each sign-in, both themes, both sizes (the dark run of 4 admin pages and 3 accountant
+hotel tabs was taken again on its own: under the load of the page runs some popups had not opened in time; now both
+themes cover the same 448 popups).
+
+| | Light, main | Light, this branch | Dark, first run | Dark, after the fixes |
+| --- | --- | --- | --- | --- |
+| Screens with a contrast failure | 504 | 498 | 20 | 4 |
+| Places | 3,230 | 3,204 | 68 | 4 |
+| Colour pairs | 25 | 27 (same pairs, plus live ones) | 4 | 1 |
+| Popups checked / failing fit / with low contrast | | 448 / 0 / 442 | | 448 / 0 / 0 |
+
+Small text, touch targets, disabled buttons, sideways scroll and wide tables are the same in dark as on main (98, 24,
+86, 0, 0 places): dark mode adds no layout problem. The light counts differ from main only by pages caught at a
+different moment of loading and live items (the clock, the refresh icon spinning).
+
+Dark, still failing (left on purpose): the POS's empty-cart drawing (1.45:1). It is a decoration beside its own text
+"Cart is empty" (1.28:1 in light too), so WCAG does not ask for 3:1.
+
+Light, failing on main and left as it is (the brief: light stays exactly as today; the owner decides):
+
+| Pair | Contrast | Where |
+| --- | --- | --- |
+| White text and icons on the amber button (`bg-primary`) | 2.21 | every page: Sign In, Add ..., the active filter chip, tabs, totals |
+| The quiet grey text (`text-muted-foreground`) on the page, a card, a table head or a muted box | 4.21-4.48 | 41 pages: dates, hints, table headings, tab names |
+| Cream text on the amber cards (dashboard Today's Sales, expected cash, Paid Sales) | 1.75-2.05 | dashboard, cash drawer, expenses, order log |
+| Amber as text ("Change", "next to post", the POS total) | 2.0-2.21 | cash drawer, chart of accounts, POS |
+| White on the Overstay red (`bg-solid-red-500`) | 3.81 | hotel calendar |
+| Red text links and the red count badge | 3.86 | hotel guests, rooms, settings; suppliers |
+| Red "Absent" badge, orange % on the dashboard | 4.23, 3.20 | staff, dashboard |
+| The refresh icon on Orders, the empty-cart drawing | 1.45, 1.28 | orders, POS |
+
+The fix for most of them is one change each (a darker amber for the button and its text, a darker muted grey), but
+both change how light looks, so they wait for the owner.
+
+Light unchanged: the 504 light screenshots of this branch against main, pixel by pixel below the top bar: 413
+identical. The other 91 were all explained:
+- the commit id in the footer (login, settings);
+- the QR codes on Tables, which hold the page's address (the two builds ran on different ports);
+- the clock and live figures (owner, orders, dashboard, accounts conversion);
+- the new Theme control's edge at the top of the phone screen;
+- the rest were taken again one sign-in at a time, main then branch, and differ only in anti-aliasing at letter edges
+  (no surface, border or text colour changed), the same noise main shows against itself between its two runs.
+
+No flash of the wrong theme, measured on a throttled load (a new tab, 400 ms latency, about 50 KB/s, CPU 6x slower,
+cache off; every painted frame recorded with its brightness): with Dark chosen the dark class is set at the first frame
+and the first frame the app paints (6.7 s on this link) is dark (brightness 0.09; Light 0.98). The only white frame is
+the empty tab before the server answers, which the browser draws: with the device on dark that frame is dark too.
+Automatic follows the device both ways. The guests' QR page (both looks, device light or dark, staff's choice Dark)
+always shows Light and leaves the staff's choice untouched.
+
+The theme in the checks: `UI_THEME=dark` (page audit and popup check, section 2 above).

@@ -67,7 +67,7 @@ export default function Dashboard() {
       {/* audit 2026-11-29: on a phone the 160 px logo pushed the title over the date */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex items-center gap-3">
-          <img src="/LHC_logo.png" alt="LHC Cafe" className="w-16 h-16 sm:w-40 sm:h-40 rounded-full object-cover shrink-0" />
+          <img src="/LHC_logo.png" alt="LHC Cafe" className="w-16 h-16 sm:w-40 sm:h-40 rounded-full object-cover shrink-0 dark:ring-1 dark:ring-border dark:brightness-90" />
           <h1 className="text-3xl font-serif font-bold text-foreground">Dashboard</h1>
         </div>
         <div className="text-muted-foreground text-sm">
