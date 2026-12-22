@@ -32,7 +32,7 @@ export function GuestIdFields({ value, onChange, idPrefix, required = false }: {
           <select id={`${idPrefix}-idt`} className={SELECT} value={value.idType} onChange={e => onChange({ ...value, idType: e.target.value })}>{ID_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
         <div className="space-y-1"><Label htmlFor={`${idPrefix}-idn`}>ID number{star}</Label><Input id={`${idPrefix}-idn`} value={value.idNo} onChange={e => onChange({ ...value, idNo: e.target.value })} /></div>
       </div>
-      {!required && !value.idNo.trim() && <p className="text-xs text-muted-foreground">The main guest's ID is asked for at check-in.</p>}
+      {!required && !value.idNo.trim() && <p className="text-sm text-muted-foreground">The main guest's ID is asked for at check-in.</p>}
     </div>
   );
 }

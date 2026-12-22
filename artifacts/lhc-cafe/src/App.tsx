@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { DemoBanner } from "@/components/DemoBanner";
 import { UpdateNotice } from "@/components/UpdateNotice";
 import { Toaster } from "@/components/ui/toaster";
+import { AskHost } from "@/components/ui/ask";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/contexts/auth";
 import { NotificationProvider } from "@/contexts/notifications";
@@ -185,6 +186,7 @@ function App() {
         </WouterRouter>
         <Toaster />
         <UpdateNotice />
+        <AskHost />
         <DemoBanner />
       </TooltipProvider>
     </QueryClientProvider>

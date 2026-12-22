@@ -4,6 +4,8 @@
 //   PlatformPanel    the booking dialog: complete an imported booking; Keep or Cancel after a platform alert
 //   CalendarSyncSettings  Settings: per room and platform, the export link (shown once) and the import link, and alert emails
 // The server enforces every rule (lib/access.ts); the buttons only follow the access grid.
+import { Why } from "@/components/ui/why";
+import { askConfirm, askText } from "@/components/ui/ask";
 import { useState, useEffect, useCallback, type ReactNode } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -32,9 +34,9 @@ export function SyncToday({ sync, canAct, onOpen, onChanged }: { sync: any; canA
     try { const out = await call(path, "POST", body); toast({ title: ok }); onChanged(); open?.(out); }
     catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); }
   };
-  const resolve = (c: any) => {
-    const note = window.prompt(`Double booking: room ${c.room}, night of ${shortDay(c.night)}.\nWhat was done? (moved, cancelled on ${c.platform}, called the guest…)`);
-    if (note?.trim()) run(`/hotel/ical/conflicts/${c.id}/resolve`, { note: note.trim() }, "Marked as resolved");
+  const resolve = async (c: any) => {
+    const note = await askText({ title: `Double booking: room ${c.room}`, body: `Night of ${shortDay(c.night)}.`, label: "What was done?", placeholder: `moved, cancelled on ${c.platform}, called the guest…`, confirm: "Mark as resolved" });
+    if (note) run(`/hotel/ical/conflicts/${c.id}/resolve`, { note }, "Marked as resolved");
   };
   const Line = ({ children, action }: { children: ReactNode; action?: ReactNode }) => (
     <div className="flex items-center justify-between gap-2 py-2 border-b last:border-0 text-sm">{children}{action && <div className="flex gap-1.5 shrink-0">{action}</div>}</div>
@@ -43,7 +45,7 @@ export function SyncToday({ sync, canAct, onOpen, onChanged }: { sync: any; canA
     <Line action={action}>
       <button className="text-left min-w-0" onClick={() => onOpen(r.id)}>
         <p className="font-medium truncate">{r.room} · {r.platform}{r.bookingRef ? ` ${r.bookingRef}` : ""}</p>
-        <p className="text-xs text-muted-foreground">{shortDay(r.arrival)} → {shortDay(r.departure)}{r.platformAlert ? ` · ${r.platformAlert}` : ""}</p>
+        <p className="text-sm text-muted-foreground">{shortDay(r.arrival)} → {shortDay(r.departure)}{r.platformAlert ? ` · ${r.platformAlert}` : ""}</p>
       </button>
     </Line>
   );
@@ -67,13 +69,13 @@ export function SyncToday({ sync, canAct, onOpen, onChanged }: { sync: any; canA
       {sync.failingFeeds.length > 0 && (
         <Card className={sync.failingFeeds.some((f: any) => f.dead) ? "border-red-400" : "border-amber-300"}><CardContent className="p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1">Calendar sync problem</p>
-          {sync.failingFeeds.map((f: any) => <Line key={f.id}><div><p className="font-medium">{f.platform} · room {f.room}{f.dead ? " · not read for 3 hours or more" : ""}</p><p className="text-xs text-muted-foreground">{f.lastError} · last read OK {when(f.lastOkAt)}. Until it works, {f.platform}'s bookings are not seen here.</p></div></Line>)}
+          {sync.failingFeeds.map((f: any) => <Line key={f.id}><div><p className="font-medium">{f.platform} · room {f.room}{f.dead ? " · not read for 3 hours or more" : ""}</p><p className="text-sm text-muted-foreground">{f.lastError} · last read OK {when(f.lastOkAt)}. Until it works, {f.platform}'s bookings are not seen here.</p></div></Line>)}
         </CardContent></Card>)}
       <div className="grid gap-3 md:grid-cols-2">
         {sync.arrivalsToComplete.length > 0 && <Card className="border-red-300"><CardContent className="p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1">Arrivals today still to complete <span className="text-foreground">{sync.arrivalsToComplete.length}</span></p>
           {sync.arrivalsToComplete.map((r: any) => <ResLine key={r.id} r={r} action={canAct && <Button size="sm" onClick={() => onOpen(r.id)}>Complete</Button>} />)}
-          <p className="text-xs text-muted-foreground mt-1">Check-in waits until the guest's name (and the ID for a foreigner) is entered.</p>
+          <p className="text-sm text-muted-foreground mt-1">Check-in waits until the guest's name (and the ID for a foreigner) is entered.</p>
         </CardContent></Card>}
         {later.length > 0 && <Card><CardContent className="p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1">Bookings to complete <span className="text-foreground">{later.length}</span></p>
@@ -84,14 +86,14 @@ export function SyncToday({ sync, canAct, onOpen, onChanged }: { sync: any; canA
           {sync.holds.map((h: any) => <Line key={h.eventId} action={canAct && <>
             <Button size="sm" variant="outline" onClick={() => run(`/hotel/ical/events/${h.eventId}/ignore`, {}, "Ignored: the nights are free again")}>Not a booking</Button>
             <Button size="sm" onClick={() => run(`/hotel/ical/events/${h.eventId}/booking`, {}, "Made a booking to complete", out => onOpen(out.id))}>It is a booking</Button></>}>
-            <div className="min-w-0"><p className="font-medium truncate">{h.room} · {h.platform}</p><p className="text-xs text-muted-foreground">{shortDay(h.start)} → {shortDay(h.end)} · "{h.summary || "no text"}"{h.missing ? " · no longer in the platform's calendar" : ""}</p></div>
+            <div className="min-w-0"><p className="font-medium truncate">{h.room} · {h.platform}</p><p className="text-sm text-muted-foreground">{shortDay(h.start)} → {shortDay(h.end)} · "{h.summary || "no text"}"{h.missing ? " · no longer in the platform's calendar" : ""}</p></div>
           </Line>)}
-          <p className="text-xs text-muted-foreground mt-1">The platform's calendar shows these nights busy without saying why. Booking.com, Agoda and Vrbo send their bookings this way.</p>
+          <p className="text-sm text-muted-foreground mt-1">The platform's calendar shows these nights busy without saying why. Booking.com, Agoda and Vrbo send their bookings this way.</p>
         </CardContent></Card>}
         {sync.manualClose?.bookings.length > 0 && <Card className="border-amber-300"><CardContent className="p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1">Close by hand on {sync.manualClose.platforms.join(" / ")} <span className="text-foreground">{sync.manualClose.bookings.length}</span></p>
           {sync.manualClose.bookings.map((r: any) => <ResLine key={r.id} r={r} action={canAct && <Button size="sm" variant="outline" onClick={() => run(`/hotel/reservations/${r.id}/manual-close`, {}, "Marked as closed there")}>Mark as closed there</Button>} />)}
-          <p className="text-xs text-muted-foreground mt-1">{sync.manualClose.platforms.join(" and ")} have no calendar link: close this room for these dates in their extranet, then tick Done. New dates or a new room ask again.</p>
+          <p className="text-sm text-muted-foreground mt-1">{sync.manualClose.platforms.join(" and ")} have no calendar link: close this room for these dates in their extranet, then tick Done. New dates or a new room ask again.</p>
         </CardContent></Card>}
         {sync.platformAlerts.length > 0 && <Card className="border-amber-300"><CardContent className="p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1">Cancelled or changed on the platform? <span className="text-foreground">{sync.platformAlerts.length}</span></p>
@@ -107,14 +109,16 @@ export function PlatformPanel({ r, canAct, onChanged }: { r: any; canAct: boolea
   const { toast } = useToast();
   const [f, setF] = useState<any>({ guestName: "", phone: "", email: "", bookingRef: r.bookingRef ?? "", adults: r.adults, children: r.children });
   const [gid, setGid] = useState<GuestId>(emptyGuestId());
-  if (!r.toComplete && !r.platformAlert) return r.source === "ical" ? <p className="text-xs text-muted-foreground">Imported from {r.channelName}'s calendar.</p> : null;
+  if (!r.toComplete && !r.platformAlert) return r.source === "ical" ? <p className="text-sm text-muted-foreground">Imported from {r.channelName}'s calendar.</p> : null;
   const post = async (path: string, body: any, ok: string) => {
     try { await call(`/hotel/reservations/${r.id}${path}`, "POST", body); toast({ title: ok }); onChanged(); }
     catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); }
   };
-  const answer = (action: "keep" | "cancel") => {
-    const reason = window.prompt(action === "keep" ? "Keep this booking. Why? (what the platform or the guest said)" : "Cancel this booking. Why?");
-    if (reason?.trim()) post("/platform-alert", { action, reason: reason.trim() }, action === "keep" ? "Kept" : "Cancelled");
+  const answer = async (action: "keep" | "cancel") => {
+    const reason = await askText(action === "keep"
+      ? { title: "Keep this booking?", label: "Why?", placeholder: "what the platform or the guest said", confirm: "Keep booking" }
+      : { title: "Cancel this booking?", body: "Its nights are released.", label: "Why?", confirm: "Cancel booking", cancel: "Keep booking", danger: true });
+    if (reason) post("/platform-alert", { action, reason }, action === "keep" ? "Kept" : "Cancelled");
   };
   return (
     <div className="space-y-3">
@@ -124,7 +128,7 @@ export function PlatformPanel({ r, canAct, onChanged }: { r: any; canAct: boolea
       </div>}
       {r.toComplete && <div className="rounded-md border border-sky-300 bg-sky-50 dark:bg-sky-950/40 p-3 space-y-2">
         <p className="font-medium">From {r.channelName} (calendar sync), to complete</p>
-        <p className="text-xs text-muted-foreground">The platform's calendar gives only the dates{r.notes ? `: ${r.notes}` : ""}. Enter the guest from the platform's extranet. Check-in waits until this is done.</p>
+        <p className="text-sm text-muted-foreground">The platform's calendar gives only the dates{r.notes ? `: ${r.notes}` : ""}. Enter the guest from the platform's extranet. Check-in waits until this is done.</p>
         {canAct && <>
           <div className="grid gap-2 sm:grid-cols-2">
             <div className="space-y-1 sm:col-span-2"><Label htmlFor="pc-name">Guest's name</Label><Input id="pc-name" value={f.guestName} onChange={e => setF({ ...f, guestName: e.target.value })} /></div>
@@ -138,6 +142,7 @@ export function PlatformPanel({ r, canAct, onChanged }: { r: any; canAct: boolea
           </div>
           <GuestIdFields idPrefix="pc" value={gid} onChange={setGid} />
           <Button size="sm" disabled={!f.guestName.trim()} onClick={() => post("/complete", { ...f, adults: Number(f.adults), children: Number(f.children), ...guestIdBody(gid) }, "Booking completed")}>Save the guest</Button>
+              <Why text={!f.guestName.trim() && "Type the guest's name first."} />
         </>}
       </div>}
     </div>
@@ -183,13 +188,13 @@ export function CalendarSyncSettings() {
               {link && <p className="text-xs text-amber-700">Copy it now: it is shown only once.</p>}
               {e ? <div className="flex flex-wrap items-center gap-2 text-xs">
                   <Badge variant="secondary">link …{e.tokenHint}</Badge><span className="text-muted-foreground">read {e.readCount}× · last {when(e.lastReadAt)}</span>
-                  <Button size="sm" variant="outline" onClick={async () => { if (confirm(`Rotate: the old link stops working. Paste the new one into ${c.name}.`)) keepLink(c, await act(`/hotel/ical/exports/${e.id}/rotate`, "POST", {}, "New link made")); }}>Rotate</Button>
-                  <Button size="sm" variant="outline" onClick={() => confirm(`Revoke: ${c.name} can no longer read this room's busy dates.`) && act(`/hotel/ical/exports/${e.id}/revoke`, "POST", {}, "Link revoked")}>Revoke</Button>
+                  <Button size="sm" variant="outline" onClick={async () => { if (await askConfirm({ title: "Make a new link?", body: `The old link stops working at once. Paste the new one into ${c.name}.`, confirm: "Make a new link" })) keepLink(c, await act(`/hotel/ical/exports/${e.id}/rotate`, "POST", {}, "New link made")); }}>Rotate</Button>
+                  <Button size="sm" variant="outline" onClick={async () => (await askConfirm({ title: "Revoke this link?", body: `${c.name} can no longer read this room's busy dates.`, confirm: "Revoke link", danger: true })) && act(`/hotel/ical/exports/${e.id}/revoke`, "POST", {}, "Link revoked")}>Revoke</Button>
                 </div>
                 : <Button size="sm" variant="outline" onClick={async () => keepLink(c, await act("/hotel/ical/exports", "POST", { tableId: roomId, channelId: c.id }, "Link made"))}>Make the export link</Button>}
             </div>
             <div className="space-y-1">
-              <p className="text-xs font-semibold text-muted-foreground">Import ({c.name}'s "export calendar" link, https)</p>
+              <p className="text-xs font-semibold text-muted-foreground">Import ({c.name}'s "export calendar" link, https): paste it in the box, then {f ? "Replace link" : "Add link"}</p>
               {f && <div className="flex flex-wrap items-center gap-2 text-xs">
                 {f.lastError ? <Badge variant="destructive">{f.lastError}</Badge> : <Badge variant="secondary">OK {when(f.lastOkAt)} · {f.eventCount ?? 0} events</Badge>}
                 <span className="text-muted-foreground">{f.urlHost}{f.failingSince ? ` · failing since ${when(f.failingSince)}` : ""}{f.active ? "" : " · paused"}</span>
@@ -205,7 +210,7 @@ export function CalendarSyncSettings() {
                   const url = links[key(c)].trim();
                   const ok = f ? await act(`/hotel/ical/feeds/${f.id}`, "PATCH", { url }, "Link replaced and read") : await act("/hotel/ical/feeds", "POST", { tableId: roomId, channelId: c.id, url }, "Link saved and read");
                   if (ok) setLinks(l => ({ ...l, [key(c)]: "" }));
-                }}>{f ? "Replace" : "Add"}</Button>
+                }}>{f ? "Replace link" : "Add link"}</Button>
               </div>
             </div>
           </div>);
@@ -213,9 +218,9 @@ export function CalendarSyncSettings() {
       <div className="space-y-1">
         <Label htmlFor="cs-emails">Who is emailed about double bookings and dead feeds</Label>
         <div className="flex gap-2"><Input id="cs-emails" value={emails} placeholder="supervisor@example.com" onChange={e => setEmails(e.target.value)} /><Button size="sm" variant="outline" onClick={() => act("/hotel/ical/settings", "PATCH", { alertEmails: emails }, "Saved")}>Save</Button></div>
-        <p className="text-xs text-muted-foreground">Also the owner's alert address. Now: {d.alertTo.length ? d.alertTo.join(", ") : "nobody (no email set)"}.</p>
+        <p className="text-sm text-muted-foreground">Also the owner's alert address. Now: {d.alertTo.length ? d.alertTo.join(", ") : "nobody (no email set)"}.</p>
       </div>
-      <p className="text-xs text-muted-foreground">Platforms re-read calendars slowly (Airbnb every 3 hours, Vrbo every 30 minutes; we read theirs every 15 minutes), so a night can still be sold twice in between: the Today page shows it in red. Booking.com and Agoda offer calendar sync only for a room type with one room. Expedia (hotels) and Trip.com have none: enter their bookings with New booking.</p>
+      <p className="text-sm text-muted-foreground">Platforms re-read calendars slowly (Airbnb every 3 hours, Vrbo every 30 minutes; we read theirs every 15 minutes), so a night can still be sold twice in between: the Today page shows it in red. Booking.com and Agoda offer calendar sync only for a room type with one room. Expedia (hotels) and Trip.com have none: enter their bookings with New booking.</p>
     </div>
   );
 }

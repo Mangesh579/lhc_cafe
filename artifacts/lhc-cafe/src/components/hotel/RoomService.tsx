@@ -2,6 +2,7 @@
 // Room service from the café menu stays an LHC order charged to the room (made in POS as today); a Sulimha charge item posts
 // to the folio when delivered; an amenity makes the room Dirty and shows on the housekeeping list. A room note is shown on
 // Today and Housekeeping.
+import { askText } from "@/components/ui/ask";
 import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -31,16 +32,16 @@ function useRequestActions(onChanged: () => void) {
   const deliver = async (s: any) => {
     let body: any = {};
     if (s.kind === "room_service") {
-      const o = window.prompt(`Delivered: ${s.item}.\nThe café order number charged to the room (optional, from the bill's "Order #"):`, "");
+      const o = await askText({ title: `Delivered: ${s.item}`, label: "Café order number charged to the room", hint: "From the bill's \"Order #\". Leave it empty if there is none.", placeholder: "e.g. 1234", optional: true, confirm: "Mark as delivered" });
       if (o === null) return;
-      if (o.trim()) body = { orderId: Number(o.trim().replace(/^#/, "")) };
+      if (o) body = { orderId: Number(o.replace(/^#/, "")) };
     }
     try { await call(`/hotel/requests/${s.id}/deliver`, "POST", body); toast({ title: s.kind === "charge" ? "Delivered and added to the guest's charges" : "Delivered" }); onChanged(); }
     catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); }
   };
   const cancel = async (s: any) => {
-    const reason = window.prompt(`Cancel "${s.item}"? Reason:`);
-    if (!reason?.trim()) return;
+    const reason = await askText({ title: `Cancel "${s.item}"?`, label: "Reason", confirm: "Cancel request", cancel: "Keep request", danger: true });
+    if (!reason) return;
     try { await call(`/hotel/requests/${s.id}/cancel`, "POST", { reason }); toast({ title: "Request cancelled" }); onChanged(); }
     catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); }
   };
@@ -53,7 +54,7 @@ function RequestLine({ s, canAct, onChanged, showRoom }: { s: any; canAct: boole
     <div className="flex flex-wrap items-center justify-between gap-2 py-2 border-b last:border-0">
       <div className="min-w-0">
         <div className="font-medium">{showRoom ? `${s.room} · ` : ""}{isCleaning(s) ? "Room cleaning" : `${qty(s.quantity)}${s.item}`} <Badge variant="secondary" className="ml-1">{kindLabel(s)}</Badge>{s.status !== "requested" && <Badge variant="outline" className="ml-1">{s.status}</Badge>}</div>
-        <p className="text-xs text-muted-foreground">Asked by {s.requestedBy} · {when(s.createdAt)}{s.note ? ` · ${s.note}` : ""}{s.cancelReason ? ` · cancelled: ${s.cancelReason}` : ""}{s.orderId ? ` · café order #${s.orderId}` : ""}</p>
+        <p className="text-sm text-muted-foreground">Asked by {s.requestedBy} · {when(s.createdAt)}{s.note ? ` · ${s.note}` : ""}{s.cancelReason ? ` · cancelled: ${s.cancelReason}` : ""}{s.orderId ? ` · café order #${s.orderId}` : ""}</p>
       </div>
       {canAct && s.status === "requested" && <div className="flex gap-1.5">
         <Button size="sm" onClick={() => deliver(s)}>Delivered</Button>
@@ -75,7 +76,7 @@ export function ServiceToday({ service, canAct, onOpen, onChanged }: { service: 
       {service.roomNotes.length > 0 && <Card><CardContent className="p-4">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1">Room notes <span className="text-foreground">{service.roomNotes.length}</span></p>
         {service.roomNotes.map((n: any) => <button key={n.reservationId} className="block text-left w-full py-2 border-b last:border-0" onClick={() => onOpen(n.reservationId)}>
-          <p className="font-medium">{n.room} · {n.guest}</p><p className="text-sm">{n.note}</p><p className="text-xs text-muted-foreground">{n.by} · {when(n.at)}</p>
+          <p className="font-medium">{n.room} · {n.guest}</p><p className="text-sm">{n.note}</p><p className="text-sm text-muted-foreground">{n.by} · {when(n.at)}</p>
         </button>)}
       </CardContent></Card>}
     </div>
@@ -138,12 +139,12 @@ export function RequestsPanel({ r, canAct, onChanged, compact = false, user }: {
         {canAct && inHouse && <Button size="sm" variant="outline" className="h-8" disabled={busy} onClick={() => add({ kind: "cleaning", requestedBy: user ?? "reception" })}>Request cleaning</Button>}
       </div>
       <div className="space-y-1">
-        <Label htmlFor={`rn-${r.id}${compact ? "-c" : ""}`} className="text-xs">Room note (shown on Today and Housekeeping)</Label>
+        <Label htmlFor={`rn-${r.id}${compact ? "-c" : ""}`} className="text-sm">Room note (shown on Today and Housekeeping)</Label>
         <div className="flex gap-2"><Input id={`rn-${r.id}${compact ? "-c" : ""}`} className="h-9" disabled={!canAct} value={note ?? d.roomNote ?? ""} onChange={e => setNote(e.target.value)} placeholder="e.g. allergic to feather pillows" />
-          {canAct && note !== null && <Button size="sm" onClick={saveNote}>Save</Button>}</div>
+          {canAct && note !== null && <Button size="sm" onClick={saveNote}>Save note</Button>}</div>
       </div>
       {open.map((s: any) => <RequestLine key={s.id} s={s} canAct={canAct} onChanged={changed} />)}
-      {!open.length && <p className="text-xs text-muted-foreground">No open requests.</p>}
+      {!open.length && <p className="text-sm text-muted-foreground">No open requests. A guest's request (towels, cleaning, a repair) is added with Add request while they are in house.</p>}
       {done.length > 0 && (compact
         ? <details><summary className="cursor-pointer text-xs text-muted-foreground">Earlier requests ({done.length})</summary>{done.slice().reverse().map((s: any) => <RequestLine key={s.id} s={s} canAct={false} onChanged={changed} />)}</details>
         : done.slice().reverse().map((s: any) => <RequestLine key={s.id} s={s} canAct={false} onChanged={changed} />))}
@@ -164,7 +165,7 @@ export function RequestsPanel({ r, canAct, onChanged, compact = false, user }: {
           <Input aria-label="Asked by" value={form.requestedBy} onChange={e => setForm({ ...form, requestedBy: e.target.value })} placeholder="Asked by" />
         </div>
         <Input aria-label="Note" value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} placeholder={form.kind === "cleaning" ? "Note for housekeeping (e.g. after breakfast)" : "Note (optional)"} />
-        {form.kind === "room_service" && <p className="text-xs text-muted-foreground">The café takes the order in POS and charges it to the room. It is LHC's sale: it shows as a Café bill in the guest's Bills, and Sulimha settles it with LHC.</p>}
+        {form.kind === "room_service" && <p className="text-sm text-muted-foreground">The café takes the order in POS and charges it to the room. It is LHC's sale: it shows as a Café bill in the guest's Bills, and Sulimha settles it with LHC.</p>}
         <div className="flex gap-2"><Button size="sm" disabled={busy} onClick={() => add(form)}>Save request</Button><Button size="sm" variant="ghost" onClick={() => setForm(null)}>Cancel</Button></div>
       </div>}
     </div>

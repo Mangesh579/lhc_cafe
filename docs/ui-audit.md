@@ -1,4 +1,4 @@
-# UI audit: popups, wording and screen sizes (branch ui-pass-1)
+# UI audit: popups, wording and screen sizes (branches ui-pass-1 and ui-pass-2)
 
 Started 2026-12-22 from the owner's brief: popups such as "Edit ingredient" opened taller than the screen, so the Save
 button was out of reach; many screens make staff guess what a button, icon or field does. Staff are not technical:
@@ -156,6 +156,22 @@ node tests/ui/popup-fit.mjs                 # exit 0: every popup fits; 1: the F
 
 `UI_ROUTES=inventory,hotel?tab=today` checks only some pages. `UI_TOKEN` can replace the user and password.
 
+### The page audit (pass 2)
+
+`artifacts/lhc-cafe/tests/ui/page-audit.mjs`, also Playwright and also outside every normal run. For each sign-in, screen
+size and page it saves a full-page screenshot (`<page>_<sign-in>_<size>.png`) and measures: sideways scrolling, body
+text under 14 px (an element whose own text is a sentence of 5 words or more; badges, names, dates and figures are
+labels and not counted), buttons and fields under 40 px high on a touch screen (below 1024 px wide, with a coarse
+pointer as a tablet or phone reports), buttons with no name, tables wider than the screen with no scroll box, disabled
+buttons, and pages with almost no words. Writes are blocked as in the popup check.
+
+```powershell
+$env:UI_TOKENS = "$env:TEMP\ui-tokens.json"   # {"admin": "<token>", "reception": "<token>", ...}: demo logins only, never committed
+$env:UI_WEB = 'http://localhost:5173'; $env:UI_SHOTS = "$env:TEMP\page-shots"
+$env:UI_ROUTES = 'hotel?tab=today,hotel?tab=settings,stays'   # the pages to check
+node tests/ui/page-audit.mjs                # prints the counts; page-audit.json in UI_SHOTS lists every problem per screenshot
+```
+
 ## 3. Results
 
 Run on 2026-12-22 against the local demo copy (fictional data), signed in as the admin, on built copies of main
@@ -193,6 +209,57 @@ credit, a booking to check out, a request to approve) that the demo copy does no
 button the check does not press (print, export, download). Those share the same component, so they follow the same
 rules; pass 2 adds the rows they need to the demo copy where it can.
 
+## 3b. Pass 2, area 1: Hotel (branch ui-pass-2)
+
+Run on 2026-12-22 against the local demo copy (fictional data), on built copies of main (3f7d6b2, before) and this
+branch (after), every write blocked. 14 pages (Hotel's 12 tabs, Room Stays and a stay's page) x 6 sign-ins (admin,
+front desk = reception, accountant, the custom role "cashier", and two logins made on the demo copy only for this, a
+head chef and a supervisor) x 4 sizes (1366x768, 1920x1080, 768x1024, 390x844) = 336 screenshots each.
+
+| Problem | Before: pages | Before: places | After: pages | After: places |
+|---|---|---|---|---|
+| Sideways scrolling | 0 | 0 | 0 | 0 |
+| Tables wider than the screen | 0 | 0 | 0 | 0 |
+| Buttons with no name | 0 | 0 | 0 | 0 |
+| Buttons and fields under 40 px on a touch screen | 120 | 611 | 0 | 0 |
+| Body text under 14 px | 179 | 1,423 | 44 | 100 |
+| Disabled buttons with no reason next to them | 28 | 64 | 0 | 0 |
+| Browser confirm and prompt boxes (in the code) | | 55 | | 0 |
+
+What changed (layout and wording only):
+
+- **Browser boxes:** all 55 in Hotel and Room Stays (pages/hotel.tsx, pages/stays.tsx, CalendarSync, CounterSales,
+  Folio, InvoiceFix, PlatformMoney, RoomService, SheetImport, SulimhaAccounts, SulimhaPaperInvoices,
+  SulimhaPurchases, SulimhaVatReturn) now use the shared popup (`components/ui/ask.tsx`: `askConfirm`, `askText`).
+  Each popup says what will happen and has a button named for the action ("Cancel booking" / "Keep booking", "Mark as
+  no-show", "Void payment", "File VAT return", "Revoke link"); dangerous ones are red and say it cannot be undone; a
+  reason box keeps its button greyed until something is typed, with the reason under it. Cancel has the focus first.
+  Same answers to the code as before (yes / no, the typed text or nothing).
+- **Touch:** one rule in index.css and the Button sizes: on a touch screen (coarse pointer) every button, field and
+  select is at least 40 px high; a mouse keeps the compact sizes. The Help "?" link is 40 px.
+- **Text:** Hotel's hint paragraphs and the booking, guest and request lines are 14 px (were 12 px).
+- **Disabled buttons:** each greyed-out action button in Hotel says why in one line under it (`components/ui/why.tsx`):
+  "Choose a room type first.", "Type the reason first.", "The payments must add up to the total." ...
+- **Empty lists:** say what they are for and how to add the first one (room types, seasons, open requests, charges,
+  paper invoices, purchases, deposits, commission lines, Sulimha's statements).
+- **Help:** "What is this page for?" (collapsed, `components/ui/page-help.tsx`) on Hotel > Accounts, Purchases and
+  VAT return.
+- **Room setup (Hotel > Settings):** sub-headings (Room types, Rooms and their type, Add a rate, Seasons, Add a channel,
+  Platform room names, Times, Sulimha Durbar, Commissions and reminders) and a label above every field, with the
+  currency in the rate labels, instead of placeholders.
+- **Button names:** Save charge, Save note, Save stay, Save go-live date, Add link / Replace link (were Add, Save,
+  Replace).
+
+Not fixed in Hotel:
+
+- Text: 100 places on 44 pages are still 12 px. They are small headings ("In force today", the calendar-sync Import
+  and Export headings, a column heading) and one table cell. Table cells and status badges across Hotel stay 12 px on
+  purpose, so the wide tables fit; they are labels and figures, not sentences.
+- The popup check reached 6 different Hotel popups (24 at the four sizes), all fitting: most Hotel popups open only
+  from a booking in a particular state.
+- The audit opens each page as it loads; tabs inside a page (Accounts' Days, Chart, Purchases ...) are covered by their
+  first view only.
+
 ## 4. Still to do (pass 2, same branch)
 
 - Screenshots of every page (not only popups) at 1366x768, 1920x1080, 768x1024 and 390x844, signed in as the admin,
@@ -206,7 +273,7 @@ rules; pass 2 adds the rows they need to the demo copy where it can.
   | components/CashVouchersTab.tsx | 2 | 2 prompt |
   | components/CreditNoteDialog.tsx | 1 | 1 confirm |
   | components/DebitNotes.tsx | 1 | 1 prompt |
-  | components/InvoiceFix.tsx | 1 | 1 confirm |
+  | components/InvoiceFix.tsx | 1 | 1 confirm: done (Hotel) |
   | components/MonthClose.tsx | 1 | 1 confirm |
   | components/OperatingCosts.tsx | 3 | 3 confirm |
   | components/PageAccess.tsx | 2 | 1 confirm, 1 prompt |
@@ -216,22 +283,22 @@ rules; pass 2 adds the rows they need to the demo copy where it can.
   | components/SupplierPayables.tsx | 2 | 1 confirm, 1 prompt |
   | components/TaxPayments.tsx | 1 | 1 prompt |
   | components/TaxesTab.tsx | 1 | 1 confirm |
-  | components/hotel/CalendarSync.tsx | 4 | 2 confirm, 2 prompt |
-  | components/hotel/CounterSales.tsx | 1 | 1 prompt |
-  | components/hotel/Folio.tsx | 7 | 1 confirm, 6 prompt |
-  | components/hotel/PlatformMoney.tsx | 3 | 3 prompt |
-  | components/hotel/RoomService.tsx | 2 | 2 prompt |
-  | components/hotel/SheetImport.tsx | 3 | 1 confirm, 2 prompt |
-  | components/hotel/SulimhaAccounts.tsx | 11 | 3 confirm, 8 prompt |
-  | components/hotel/SulimhaPaperInvoices.tsx | 2 | 1 confirm, 1 prompt |
-  | components/hotel/SulimhaPurchases.tsx | 1 | 1 prompt |
-  | components/hotel/SulimhaVatReturn.tsx | 1 | 1 confirm |
+  | components/hotel/CalendarSync.tsx | 4 | 2 confirm, 2 prompt: done (Hotel) |
+  | components/hotel/CounterSales.tsx | 1 | 1 prompt: done (Hotel) |
+  | components/hotel/Folio.tsx | 7 | 1 confirm, 6 prompt: done (Hotel) |
+  | components/hotel/PlatformMoney.tsx | 3 | 3 prompt: done (Hotel) |
+  | components/hotel/RoomService.tsx | 2 | 2 prompt: done (Hotel) |
+  | components/hotel/SheetImport.tsx | 3 | 1 confirm, 2 prompt: done (Hotel) |
+  | components/hotel/SulimhaAccounts.tsx | 11 | 3 confirm, 8 prompt: done (Hotel) |
+  | components/hotel/SulimhaPaperInvoices.tsx | 2 | 1 confirm, 1 prompt: done (Hotel) |
+  | components/hotel/SulimhaPurchases.tsx | 1 | 1 prompt: done (Hotel) |
+  | components/hotel/SulimhaVatReturn.tsx | 1 | 1 confirm: done (Hotel) |
   | components/school/Corrections.tsx | 3 | 1 confirm, 2 prompt |
   | pages/cash-drawer.tsx | 2 | 2 prompt |
   | pages/chart-of-accounts.tsx | 3 | 1 confirm, 2 prompt |
   | pages/events.tsx | 1 | 1 prompt |
   | pages/expenses.tsx | 2 | 2 confirm |
-  | pages/hotel.tsx | 12 | 7 confirm, 5 prompt |
+  | pages/hotel.tsx | 12 | 7 confirm, 5 prompt: done (Hotel) |
   | pages/inventory.tsx | 5 | 5 confirm |
   | pages/menu.tsx | 2 | 2 confirm |
   | pages/order-log.tsx | 1 | 1 confirm |
@@ -243,7 +310,7 @@ rules; pass 2 adds the rows they need to the demo copy where it can.
   | pages/receivables.tsx | 7 | 3 confirm, 4 prompt |
   | pages/school.tsx | 4 | 1 confirm, 3 prompt |
   | pages/settlements.tsx | 2 | 1 confirm, 1 prompt |
-  | pages/stays.tsx | 7 | 3 confirm, 4 prompt |
+  | pages/stays.tsx | 7 | 3 confirm, 4 prompt: done (Hotel) |
   | pages/suppliers.tsx | 4 | 3 confirm, 1 prompt |
   | pages/tables.tsx | 2 | 2 confirm |
 

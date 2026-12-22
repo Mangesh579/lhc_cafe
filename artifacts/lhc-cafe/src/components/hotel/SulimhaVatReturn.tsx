@@ -2,6 +2,9 @@
 // the sales book (paper invoices, and the app's from the go-live date), the purchase book (what the month claims), the summary
 // with the credit carried, a check against the registers, and the IRD circular's checklist. Filing and ticking are the
 // admin's and the accountant's (locked); filing posts nothing and makes the month read-only.
+import { Why } from "@/components/ui/why";
+import { askConfirm } from "@/components/ui/ask";
+import { PageHelp } from "@/components/ui/page-help";
 import { useCallback, useEffect, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -35,7 +38,7 @@ export function SulimhaVatReturn() {
   useEffect(() => { load(); }, [load]);
 
   const file = async () => {
-    if (!confirm(`File Sulimha's VAT return for ${d.label}? After this the month is read-only.`)) return;
+    if (!(await askConfirm({ title: `File Sulimha's VAT return for ${d.label}?`, body: "After this the month is read-only.", confirm: "File VAT return", danger: true, undoable: false }))) return;
     try { await call("/hotel/books/vat-return/file", "POST", { year: y, month: m, filedOn: fl.filedOn, ackNo: fl.ackNo, amountPaid: parseFloat(fl.amountPaid) || 0 }); toast({ title: `${d.label} filed` }); load(); }
     catch (e: any) { toast({ title: "Not filed", description: e.error, variant: "destructive" }); }
   };
@@ -47,6 +50,7 @@ export function SulimhaVatReturn() {
 
   return (
     <div className="space-y-3">
+      <PageHelp><p>Sulimha Durbar&apos;s VAT return for one Nepali month: the VAT on its sales, less the VAT on its purchases, is what it pays IRD (or carries forward). Check the figures against the registers, tick the uploads, then file the month. A filed month cannot be changed.</p></PageHelp>
       <div className="flex flex-wrap items-end gap-2">
         <div className="space-y-1"><Label htmlFor="vr-m">Month</Label>
           <select id="vr-m" className={SELECT} value={m} onChange={e => setM(Number(e.target.value))}>{BS_MONTHS.map((x, i) => <option key={x} value={i + 1}>{x}</option>)}</select></div>
@@ -57,14 +61,14 @@ export function SulimhaVatReturn() {
       {d && <>
         {d.draft && <p role="status" className="rounded-md border border-amber-400 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-100">{d.draft}</p>}
         {d.nil && <p role="status" className="rounded-md border px-3 py-2 text-sm">{d.nil}</p>}
-        <p className="text-xs text-muted-foreground">{d.label}: {bsDay(d.from)} to {bsDay(d.to)}{d.from === d.registeredOn ? " (from Sulimha's VAT registration)" : ""}. {d.ledger}</p>
+        <p className="text-sm text-muted-foreground">{d.label}: {bsDay(d.from)} to {bsDay(d.to)}{d.from === d.registeredOn ? " (from Sulimha's VAT registration)" : ""}. {d.ledger}</p>
 
         <Card><CardContent className="p-4 grid grid-cols-2 md:grid-cols-5 gap-3 text-sm tabular-nums">
-          <div><p className="text-xs text-muted-foreground">Output VAT (sales)</p><p className="font-semibold">{rs(S.output)}</p></div>
-          <div><p className="text-xs text-muted-foreground">Input VAT (purchases)</p><p className="font-semibold">{rs(S.input)}</p></div>
-          <div><p className="text-xs text-muted-foreground">Credit brought forward</p><p className="font-semibold">{rs(S.creditIn)}</p></div>
-          <div><p className="text-xs text-muted-foreground">VAT payable</p><p className="font-semibold">{rs(S.payable)}</p></div>
-          <div><p className="text-xs text-muted-foreground">Credit carried forward</p><p className="font-semibold">{rs(S.carryOut)}</p></div>
+          <div><p className="text-sm text-muted-foreground">Output VAT (sales)</p><p className="font-semibold">{rs(S.output)}</p></div>
+          <div><p className="text-sm text-muted-foreground">Input VAT (purchases)</p><p className="font-semibold">{rs(S.input)}</p></div>
+          <div><p className="text-sm text-muted-foreground">Credit brought forward</p><p className="font-semibold">{rs(S.creditIn)}</p></div>
+          <div><p className="text-sm text-muted-foreground">VAT payable</p><p className="font-semibold">{rs(S.payable)}</p></div>
+          <div><p className="text-sm text-muted-foreground">Credit carried forward</p><p className="font-semibold">{rs(S.carryOut)}</p></div>
         </CardContent></Card>
         {d.unfiledBefore?.length > 0 && <p className="text-sm text-amber-700">Not filed yet: {d.unfiledBefore.join(", ")}. The credit brought forward counts filed months only.</p>}
         <div className="text-sm space-y-0.5">
@@ -74,14 +78,14 @@ export function SulimhaVatReturn() {
 
         <Card><CardContent className="p-4 space-y-2 text-sm">
           <p className="font-medium">IRD checklist</p>
-          {d.nil && <p className="text-xs text-muted-foreground">A nil month still needs both books uploaded (the files with no rows) and the return filed.</p>}
+          {d.nil && <p className="text-sm text-muted-foreground">A nil month still needs both books uploaded (the files with no rows) and the return filed.</p>}
           {ITEMS.map(([k, label]) => { const c = d.checklist[k];
             return <div key={k} className="flex flex-wrap items-center gap-2"><span aria-hidden>{c ? "✓" : "○"}</span><span>{label}</span>
               {c ? <span className="text-muted-foreground">{c.dayBs}, {c.by}</span> : d.canFile && d.ended && <Button size="sm" variant="outline" onClick={() => tick(k, label)}>Tick, done on {bsDay(tickDay)}</Button>}</div>; })}
           <div className="flex flex-wrap items-center gap-2"><span aria-hidden>{d.checklist.filed ? "✓" : "○"}</span><span>Return filed</span>
             {d.checklist.filed && <span className="text-muted-foreground">{d.checklist.filed.dayBs}, {d.checklist.filed.by}, acknowledgement {d.filed.ackNo}</span>}</div>
           {d.canFile && d.ended && (!d.checklist.sales_uploaded || !d.checklist.purchase_uploaded) && <div className="space-y-1 max-w-xs"><Label htmlFor="vr-tick">Day the upload was done</Label><Input id="vr-tick" type="date" max={nepalToday()} value={tickDay} onChange={e => setTickDay(e.target.value)} /></div>}
-          {!d.ended && <p className="text-xs text-muted-foreground">The month has not ended: its books are uploaded and its return filed after {bsDay(d.to)}.</p>}
+          {!d.ended && <p className="text-sm text-muted-foreground">The month has not ended: its books are uploaded and its return filed after {bsDay(d.to)}.</p>}
         </CardContent></Card>
 
         {d.canFile && !d.filed && d.ended && <Card><CardContent className="p-4 grid grid-cols-1 md:grid-cols-4 gap-3 items-end text-sm">
@@ -89,7 +93,8 @@ export function SulimhaVatReturn() {
           <div className="space-y-1"><Label htmlFor="vr-ack">Acknowledgement number</Label><Input id="vr-ack" value={fl.ackNo} onChange={e => setFl({ ...fl, ackNo: e.target.value })} /></div>
           <div className="space-y-1"><Label htmlFor="vr-paid">Amount paid</Label><Input id="vr-paid" inputMode="decimal" value={fl.amountPaid} onChange={e => setFl({ ...fl, amountPaid: e.target.value })} /></div>
           <Button disabled={!fl.ackNo.trim()} onClick={file}>File {d.label}</Button>
-          <p className="text-xs text-muted-foreground md:col-span-4">Recording the filing posts nothing. After it the month is read-only: a bill dated in it is claimed in the next open month.</p>
+              <Why text={!fl.ackNo.trim() && "Type IRD's acknowledgement number first."} />
+          <p className="text-sm text-muted-foreground md:col-span-4">Recording the filing posts nothing. After it the month is read-only: a bill dated in it is claimed in the next open month.</p>
         </CardContent></Card>}
         {d.filed && <p className="text-sm">Filed on {bsDay(d.filed.day)}, acknowledgement {d.filed.ackNo}, paid {rs(d.filed.paid)}. {d.changedAfterFiling ? "The figures have changed since filing; the return shows them as filed." : ""}</p>}
 

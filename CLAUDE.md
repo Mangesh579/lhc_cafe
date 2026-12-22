@@ -40,7 +40,8 @@ Staff are not technical: every screen must be usable without being told how.
 - Fields: a label above in plain words, a short hint where a wrong value is likely, the unit next to the number. Errors appear next to the field and say how to fix it. Every empty list says what it is for and shows the button to add the first one.
 - One name per thing on every page (the word list in docs/ui-audit.md). Never rename what prints on bills, invoices, IRD documents or the pack.
 - Touch: buttons at least 40 px high on a touch screen; body text at least 14 px.
-- After a popup change, run the popup check (artifacts/lhc-cafe/tests/ui/popup-fit.mjs, docs/ui-audit.md) on the demo copy.
+- Never the browser's confirm(), prompt() or alert(): ask with components/ui/ask.tsx (askConfirm, askText), naming the confirm button for the action. A greyed-out button's reason uses components/ui/why.tsx; a page's "What is this page for?" uses components/ui/page-help.tsx. On a touch screen buttons and fields are 40 px by the shared Button and index.css; do not override it with a fixed small height (owner, 2026-12-22, UI pass 2).
+- After a popup change, run the popup check (artifacts/lhc-cafe/tests/ui/popup-fit.mjs, docs/ui-audit.md) on the demo copy. After a page change, the page audit (tests/ui/page-audit.mjs) on its pages.
 
 ## Payments and cash rules
 - Payment modes: Cash, QR Payment, Card - LHC Nabil POS (`card_nabil`), Card - LHC HBL POS (`card_hbl`), Card - Sulimha Nabil POS (`card_sulimha_nabil`), Card - Sulimha HBL POS (`card_sulimha_hbl`), Credit. The stored value for QR Payment stays `nabil_qr`; only the label changed. Legacy values `card` and `esewa` count as card.

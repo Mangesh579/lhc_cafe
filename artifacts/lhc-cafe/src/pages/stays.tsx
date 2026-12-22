@@ -1,5 +1,7 @@
 // Hotel room stays (docs/specs/room-stays.md). Sulimha Durbar's reception opens and closes stays here and sees only whether
 // the guest's extras are paid. LHC's cashiers take the check-out payment from the folio; costs show to the admin and accountant only.
+import { Why } from "@/components/ui/why";
+import { askConfirm, askText } from "@/components/ui/ask";
 import { useState, useEffect, useCallback } from "react";
 import { GuestIdFields, emptyGuestId, guestIdBody } from "@/components/hotel/GuestIdFields";
 import { askGuestId, GuestIdAskHost } from "@/components/hotel/GuestIdAsk";
@@ -77,7 +79,7 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
       for (let i = 0; ; i++) {
         try { await apiJson("/stays", "POST", { ...body, ...extra }); break; }
         catch (e: any) {
-          if (i < 3 && e?.status === 409 && /Same guest in two rooms/.test(e.error ?? "") && confirm(e.error)) { extra = { ...extra, confirmShared: true }; continue; }
+          if (i < 3 && e?.status === 409 && /Same guest in two rooms/.test(e.error ?? "") && await askConfirm({ title: "Same guest in two rooms?", body: e.error, confirm: "Check in anyway" })) { extra = { ...extra, confirmShared: true }; continue; }
           // owner, 2026-12-07: the main guest's ID is asked for in a dialog, then the check-in is sent again with it
           if (i < 3 && e?.needsId) {
             const gid = await askGuestId(`Check in ${body.guestName}`, { nationality: (extra as any).nationality ?? body.nationality, idType: (extra as any).idType ?? body.idType, idNo: (extra as any).idNo ?? body.idNo });
@@ -85,8 +87,8 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
             extra = { ...extra, ...gid }; setForm((f: any) => f ? { ...f, gid: { nationality: gid.nationality ?? "", idType: gid.idType ?? "citizenship", idNo: gid.idNo ?? "" } } : f); continue;
           }
           if (i < 3 && e?.status === 400 && /not Ready/.test(e.error ?? "") && ["admin", "supervisor"].includes(role)) {
-            const why = window.prompt(`${e.error}\n\nReason:`);
-            if (why?.trim()) { extra = { ...extra, overrideReason: why.trim() }; continue; }
+            const why = await askText({ title: "Check in with a reason", body: e.error, label: "Reason", confirm: "Check in" });
+            if (why) { extra = { ...extra, overrideReason: why }; continue; }
           }
           throw e;
         }
@@ -99,25 +101,25 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
     if (s.extrasOwed > 0 && !isAdmin) { toast({ title: `The guest owes ${rs(s.extrasOwed)}`, description: "They must pay at LHC before the stay is closed.", variant: "destructive" }); return; }
     let reason: string | null = null;
     if (s.extrasOwed > 0) {
-      reason = window.prompt(`The guest owes ${rs(s.extrasOwed)} for extras. Closing moves it to Sulimha Durbar's account.\n\nReason (e.g. guest left early):`);
-      if (!reason?.trim()) return;
-    } else if (!confirm(`Close the stay of ${s.guestName} in room ${s.room}?`)) return;
+      reason = await askText({ title: `Close the stay of ${s.guestName}?`, body: `The guest owes ${rs(s.extrasOwed)} for extras. Closing moves it to Sulimha Durbar's account.`, label: "Reason", placeholder: "e.g. guest left early", confirm: "Close stay and move to Sulimha", danger: true });
+      if (!reason) return;
+    } else if (!(await askConfirm({ title: `Close the stay of ${s.guestName}?`, body: `Room ${s.room}.`, confirm: "Close stay" }))) return;
     const r = await act(async () => {
       try { return await apiJson(`/stays/${s.id}/close`, "POST", { reason }); }
       catch (e: any) {
         // owner, 2026-12-08: the guest owes on Sulimha's invoice: take the payment, or the admin records who owes it
         if (BALANCE_DUE.test(e?.error ?? "")) { setLeave({ s, message: e.error, reason }); return NOT_DONE; }
         if (EXTRAS_FIRST.test(e?.error ?? "")) { setExtrasFor({ s, reason }); return NOT_DONE; }
-        if (isAdmin && !reason && /Give a reason/.test(e?.error ?? "")) { const why = window.prompt(`${e.error}\n\nReason:`); if (why?.trim()) return apiJson(`/stays/${s.id}/close`, "POST", { reason: why.trim() }); return NOT_DONE; }
+        if (isAdmin && !reason && /Give a reason/.test(e?.error ?? "")) { const why = await askText({ title: "A reason is needed", body: e.error, label: "Reason", confirm: "Close stay" }); if (why) return apiJson(`/stays/${s.id}/close`, "POST", { reason: why }); return NOT_DONE; }
         throw e;
       }
     }, "Stay closed");
     if (r?.movedToSulimha?.length) toast({ title: "Moved to Sulimha Durbar", description: `Invoices ${r.movedToSulimha.join(", ")}` });
   };
 
-  const cancel = (s: any) => {
-    const reason = window.prompt(`Cancel the stay of ${s.guestName} (only if it was opened by mistake)? Reason:`);
-    if (reason?.trim()) act(() => apiJson(`/stays/${s.id}/cancel`, "POST", { reason }), "Stay cancelled");
+  const cancel = async (s: any) => {
+    const reason = await askText({ title: `Cancel the stay of ${s.guestName}?`, body: "Only if it was opened by mistake.", label: "Reason", confirm: "Cancel stay", cancel: "Keep stay", danger: true });
+    if (reason) act(() => apiJson(`/stays/${s.id}/cancel`, "POST", { reason }), "Stay cancelled");
   };
 
   // the folio page knows which Hotel tab it came from, for its "← Hotel" link (the browser's Back already returns there)
@@ -177,7 +179,7 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
                         <p className="font-medium">{s.guestName} <span className="text-muted-foreground font-normal">{s.guestPhone}</span></p>
                         <p className="text-muted-foreground">{s.adults} adult{s.adults === 1 ? "" : "s"}{s.children ? `, ${s.children} child${s.children === 1 ? "" : "ren"}` : ""} · {s.checkIn} to {s.checkOut}</p>
                         <p className="text-muted-foreground">{s.breakfastIncluded ? `Breakfast included · today ${s.breakfastsToday} of ${s.adults}` : "Breakfast not included"}</p>
-                        {s.notes && <p className="text-xs text-muted-foreground">Note: {s.notes}</p>}
+                        {s.notes && <p className="text-sm text-muted-foreground">Note: {s.notes}</p>}
                       </div>
                       <p className={`text-sm font-medium ${s.extrasOwed > 0 ? "text-red-600" : "text-green-700"}`}>{s.extrasOwed > 0 ? `${rs(s.extrasOwed)} to pay at LHC` : s.extrasBills ? "Extras paid" : "No extras"}</p>
                       <div className="flex flex-wrap gap-1.5">
@@ -223,14 +225,14 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
           {form && (
             <div className="space-y-3 py-1">
               {form.id && <div className="space-y-1"><Label>Guest name *</Label><Input value={form.guestName} disabled={form.guestKind !== "hotel_guest"} onChange={e => setForm({ ...form, guestName: e.target.value })} />
-                <p className="text-xs text-muted-foreground">{form.guestKind === "hotel_guest" ? "Correct a name typed wrong at check-in. The change is kept in the stay's history." : "This stay is on a loyalty member: change the name on the Loyalty page."}</p></div>}
+                <p className="text-sm text-muted-foreground">{form.guestKind === "hotel_guest" ? "Correct a name typed wrong at check-in. The change is kept in the stay's history." : "This stay is on a loyalty member: change the name on the Loyalty page."}</p></div>}
               {!form.id && <>
                 <div className="space-y-1"><Label>Guest name *</Label><Input value={form.guestName} onChange={e => setForm({ ...form, guestName: e.target.value })} autoFocus /></div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1"><Label>Phone (optional)</Label><Input value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} /></div>
                   <div className="space-y-1"><Label>Email (optional)</Label><Input value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div>
                 </div>
-                <p className="text-xs text-muted-foreground">Only the name is needed. A phone that belongs to a loyalty member puts the stay on their record; with no phone the guest is added as a new hotel guest.</p>
+                <p className="text-sm text-muted-foreground">Only the name is needed. A phone that belongs to a loyalty member puts the stay on their record; with no phone the guest is added as a new hotel guest.</p>
                 <GuestIdFields idPrefix="wi" value={form.gid ?? emptyGuestId()} onChange={gid => setForm({ ...form, gid })} />
               </>}
               <div className="grid grid-cols-2 gap-2">
@@ -247,7 +249,8 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setForm(null)}>Close</Button>
-            <Button disabled={busy || !form || !form.guestName.trim() || !(Number(form?.adults) >= 1)} onClick={saveForm}>{form?.id ? "Save" : "Check in"}</Button>
+            <Button disabled={busy || !form || !form.guestName.trim() || !(Number(form?.adults) >= 1)} onClick={saveForm}>{form?.id ? "Save stay" : "Check in"}</Button>
+              <Why text={!!form && !busy && (!form.guestName.trim() ? "Type the guest's name first." : !(Number(form.adults) >= 1) && "At least one adult is needed.")} />
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -297,7 +300,7 @@ export function FolioDialog({ folio, onClose, onPaid }: { folio: any; onClose: (
             {extras.map(b => (
               <div key={b.orderId} className="border-b py-1.5">
                 <div className="flex justify-between font-medium"><span>{b.day} · {b.invoiceNumber}</span><span>{rs(b.total)}{b.outstanding > 0 ? <span className="text-red-600 text-xs"> · {rs(b.outstanding)} due</span> : <span className="text-green-700 text-xs"> · paid</span>}</span></div>
-                <p className="text-xs text-muted-foreground">{b.items.map((i: any) => `${i.quantity} x ${i.name}`).join(", ")}</p>
+                <p className="text-sm text-muted-foreground">{b.items.map((i: any) => `${i.quantity} x ${i.name}`).join(", ")}</p>
                 {b.receivable > 0 && <div className="mt-1"><InvoiceFixButtons compact invoice={{ orderId: b.orderId, invoiceNumber: b.invoiceNumber, day: b.day, outstanding: b.outstanding, roomStayId: folio.id }} onDone={onPaid} /></div>}
               </div>
             ))}
@@ -309,12 +312,12 @@ export function FolioDialog({ folio, onClose, onPaid }: { folio: any; onClose: (
                 <div key={b.orderId} className="border-b py-1.5">
                   <div className="flex justify-between"><span>{b.day} · {b.breakfastCount} breakfast{b.breakfastCount === 1 ? "" : "s"} · {b.invoiceNumber}</span><span>{rs(b.total)}</span></div>
                   {b.receivable > 0 && <div className="mt-1"><InvoiceFixButtons compact invoice={{ orderId: b.orderId, invoiceNumber: b.invoiceNumber, day: b.day, outstanding: b.outstanding, roomStayId: folio.id }} onDone={onPaid} /></div>}
-                  {b.lhcCost && <p className="text-xs text-muted-foreground">LHC cost {rs(b.lhcCost.cost)} (margin {rs(b.total - b.lhcCost.cost)}){b.lhcCost.noRecipeCost.length ? ` · menu price used for: ${b.lhcCost.noRecipeCost.join(", ")} (no recipe cost yet)` : ""}</p>}
+                  {b.lhcCost && <p className="text-sm text-muted-foreground">LHC cost {rs(b.lhcCost.cost)} (margin {rs(b.total - b.lhcCost.cost)}){b.lhcCost.noRecipeCost.length ? ` · menu price used for: ${b.lhcCost.noRecipeCost.join(", ")} (no recipe cost yet)` : ""}</p>}
                 </div>
               ))}
             </div>
           )}
-          {bills.some(b => b.stayCharge === "extra" && !b.onGuest) && <p className="text-xs text-muted-foreground">Some extras were moved to Sulimha Durbar's account when the stay was closed.</p>}
+          {bills.some(b => b.stayCharge === "extra" && !b.onGuest) && <p className="text-sm text-muted-foreground">Some extras were moved to Sulimha Durbar's account when the stay was closed.</p>}
           {owed > 0 && folio.status === "open" && (
             <div className="rounded-md border p-3 space-y-2">
               <p className="font-medium">Take payment: {rs(owed)} still to pay</p>
@@ -323,8 +326,9 @@ export function FolioDialog({ folio, onClose, onPaid }: { folio: any; onClose: (
                 <Input type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} />
               </div>
               {mode !== "cash" && <Input placeholder="Reference (optional): slip or transaction no." value={reference} onChange={e => setReference(e.target.value)} />}
-              <p className="text-xs text-muted-foreground">Paying part by card and part in cash? Record the card part first, then the rest.</p>
+              <p className="text-sm text-muted-foreground">Paying part by card and part in cash? Record the card part first, then the rest.</p>
               <Button size="sm" disabled={busy || !(parseFloat(amount) > 0) || parseFloat(amount) - owed >= 0.005} onClick={pay}>{busy ? "Saving…" : "Record payment"}</Button>
+              <Why text={!busy && (!(parseFloat(amount) > 0) ? "Type the amount first." : parseFloat(amount) - owed >= 0.005 && "That is more than is owed.")} />
             </div>
           )}
         </div>
@@ -358,12 +362,12 @@ function SettingsDialog({ settings, onClose, onSaved }: { settings: any; onClose
       <DialogContent className="sm:max-w-sm">
         <DialogHeader><DialogTitle>Hotel settings</DialogTitle></DialogHeader>
         <div className="space-y-3 py-1">
-          <div className="space-y-1"><Label>Included breakfast price per person (Rs.)</Label><Input type="number" min="0" value={price} onChange={e => setPrice(e.target.value)} /><p className="text-xs text-muted-foreground">VAT will be added on top once LHC is VAT registered. Old bills keep their price.</p></div>
+          <div className="space-y-1"><Label>Included breakfast price per person (Rs.)</Label><Input type="number" min="0" value={price} onChange={e => setPrice(e.target.value)} /><p className="text-sm text-muted-foreground">VAT will be added on top once LHC is VAT registered. Old bills keep their price.</p></div>
           <div className="space-y-1"><Label>Sulimha Durbar's customer account</Label>
             {sulimha ? <div className="flex items-center justify-between rounded-md border px-2 py-1.5 text-sm"><span>{sulimha.name}</span><button type="button" className="text-xs underline text-primary" onClick={() => setSulimha(null)}>Change</button></div> : <>
               <Input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search the customer list" />
               {results.length > 0 && <div className="border rounded-md divide-y max-h-40 overflow-y-auto">{results.map(c => <button key={c.id} type="button" className="w-full text-left px-2 py-1.5 text-sm hover:bg-muted" onClick={() => setSulimha({ id: c.id, name: c.name })}>{c.name} <span className="text-xs text-muted-foreground">{c.phone}</span></button>)}</div>}
-              <p className="text-xs text-muted-foreground">Add "Sulimha Durbar" on the Loyalty page first if it is not there.</p>
+              <p className="text-sm text-muted-foreground">Add "Sulimha Durbar" on the Loyalty page first if it is not there.</p>
             </>}
           </div>
         </div>
@@ -389,7 +393,7 @@ function GuestsTab({ role, onOpen }: { role: string; onOpen: (stayId: number) =>
   }, [q, showArchived]);
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
   const archive = async (r: any, on: boolean) => {
-    if (on && !confirm(`Archive ${r.name}? They are hidden from the lists; nothing is deleted.`)) return;
+    if (on && !(await askConfirm({ title: `Archive ${r.name}?`, body: "They are hidden from the lists; nothing is deleted. They can be brought back.", confirm: "Archive guest" }))) return;
     try { await apiJson(`/loyalty/customers/${r.customerId}/${on ? "archive" : "unarchive"}`, "POST"); toast({ title: on ? "Guest archived" : "Guest brought back" }); load(); }
     catch (e: any) { toast({ title: "Not archived", description: e?.error, variant: "destructive" }); }
   };
@@ -409,7 +413,7 @@ function GuestsTab({ role, onOpen }: { role: string; onOpen: (stayId: number) =>
             {rows?.map(r => (
               <tr key={r.stayId} className={r.archived ? "opacity-60" : ""}>
                 <td className="px-3 py-1.5"><button className="font-medium hover:underline text-left" onClick={() => onOpen(r.stayId)}>{r.name}</button>
-                  <span className="block text-xs text-muted-foreground">{r.phone ?? "no phone"} · {r.kind === "hotel_guest" ? "hotel guest" : "loyalty member"}{r.archived ? " · archived" : ""}</span></td>
+                  <span className="block text-sm text-muted-foreground">{r.phone ?? "no phone"} · {r.kind === "hotel_guest" ? "hotel guest" : "loyalty member"}{r.archived ? " · archived" : ""}</span></td>
                 <td className="px-3 py-1.5">{r.room}</td>
                 <td className="px-3 py-1.5">{r.checkIn} to {r.checkOut}</td>
                 <td className="px-3 py-1.5">{r.adults} adult{r.adults === 1 ? "" : "s"}{r.children ? `, ${r.children} child${r.children === 1 ? "" : "ren"}` : ""}</td>
@@ -431,7 +435,7 @@ function GuestsTab({ role, onOpen }: { role: string; onOpen: (stayId: number) =>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader><DialogTitle>Make {promote?.name} a loyalty member</DialogTitle></DialogHeader>
           {promote && <div className="space-y-3 py-1">
-            <p className="text-xs text-muted-foreground">A member needs a phone and an email. The guest keeps their stays, invoices and points.</p>
+            <p className="text-sm text-muted-foreground">A member needs a phone and an email. The guest keeps their stays, invoices and points.</p>
             <div className="space-y-1"><Label>Phone *</Label><Input value={promote.phoneIn} onChange={e => setPromote({ ...promote, phoneIn: e.target.value })} /></div>
             <div className="space-y-1"><Label>Email *</Label><Input value={promote.emailIn} onChange={e => setPromote({ ...promote, emailIn: e.target.value })} /></div>
           </div>}
@@ -441,6 +445,7 @@ function GuestsTab({ role, onOpen }: { role: string; onOpen: (stayId: number) =>
               try { await apiJson(`/stays/guests/${promote.customerId}/promote`, "POST", { phone: promote.phoneIn.trim(), email: promote.emailIn.trim() }); toast({ title: `${promote.name} is now a loyalty member` }); setPromote(null); load(); }
               catch (e: any) { toast({ title: "Not changed", description: e?.error, variant: "destructive" }); }
             }}>Make member</Button>
+              <Why text={(!promote?.phoneIn?.trim() || !promote?.emailIn?.trim()) && "Type the phone and the email first."} />
           </DialogFooter>
         </DialogContent>
       </Dialog>

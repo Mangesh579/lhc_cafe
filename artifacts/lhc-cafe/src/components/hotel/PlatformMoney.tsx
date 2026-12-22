@@ -2,6 +2,8 @@
 // each platform or payer still owes, one line per booking, Record settlement), Hotel > Commissions (by month and platform,
 // due on the 15th of the next month, Mark paid), the payment state badge, and the dialog for a balance due at check-out.
 // The server enforces every rule; buttons only follow the grid (area hotel_platform) and the fixed void rule.
+import { Why } from "@/components/ui/why";
+import { askReprint, askText } from "@/components/ui/ask";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -47,7 +49,7 @@ const USD0 = { currency: "NPR", usdAmount: "", usdRate: "", usdRateReason: "" };
 async function printVoucher(path: string, role: string, toast: any) {
   try { await openPdf(path, { reason: null }); }
   catch (e: any) {
-    if (role === "admin" && /reprint|Give the reason/.test(e.error ?? "")) { const why = window.prompt("Reprint as a Copy of Original. Reason:"); if (why?.trim()) { try { await openPdf(path, { reason: why.trim() }); } catch (x: any) { toast({ title: "Not printed", description: x.error, variant: "destructive" }); } } return; }
+    if (role === "admin" && /reprint|Give the reason/.test(e.error ?? "")) { const why = await askReprint("this voucher"); if (why) { try { await openPdf(path, { reason: why }); } catch (x: any) { toast({ title: "Not printed", description: x.error, variant: "destructive" }); } } return; }
     toast({ title: "Not printed", description: e.error, variant: "destructive" });
   }
 }
@@ -97,14 +99,14 @@ export function BalanceDueDialog({ reservationId, message, isAdmin, onPay, onCan
           <div className="space-y-3 border-t pt-3">
             <p className="font-medium">Record as owed by</p>
             {isAdmin ? <>
-              <p className="text-xs text-muted-foreground">The balance becomes an open receivable on Hotel &gt; Receivables until the payer's settlement is recorded. Then the guest can check out.</p>
+              <p className="text-sm text-muted-foreground">The balance becomes an open receivable on Hotel &gt; Receivables until the payer's settlement is recorded. Then the guest can check out.</p>
               <div className="space-y-1"><Label htmlFor="ob-kind">Payer kind</Label>
                 <select id="ob-kind" className={SELECT} value={f.payerKind} onChange={e => setF({ ...f, payerKind: e.target.value })}>{["company", "agency", "other"].map(k => <option key={k} value={k}>{PAYER_KIND[k]}</option>)}</select></div>
               <div className="space-y-1"><Label htmlFor="ob-name">Payer name *</Label><Input id="ob-name" value={f.payerName} onChange={e => setF({ ...f, payerName: e.target.value })} /></div>
-              <div className="space-y-1"><Label htmlFor="ob-due">Due on *</Label><Input id="ob-due" type="date" min={nepalToday()} value={f.dueDay} onChange={e => setF({ ...f, dueDay: e.target.value })} /><p className="text-xs text-muted-foreground">{f.dueDay ? bsDay(f.dueDay) : ""}</p></div>
+              <div className="space-y-1"><Label htmlFor="ob-due">Due on *</Label><Input id="ob-due" type="date" min={nepalToday()} value={f.dueDay} onChange={e => setF({ ...f, dueDay: e.target.value })} /><p className="text-sm text-muted-foreground">{f.dueDay ? bsDay(f.dueDay) : ""}</p></div>
               <div className="space-y-1"><Label htmlFor="ob-why">Reason *</Label><Input id="ob-why" value={f.reason} onChange={e => setF({ ...f, reason: e.target.value })} placeholder="e.g. the company pays the balance by transfer" /></div>
               <Button variant="outline" className="w-full" disabled={!ok || busy} onClick={record}>Record and check out</Button>
-            </> : <p className="text-xs text-muted-foreground">Only the admin can record who owes the balance.</p>}
+            </> : <p className="text-sm text-muted-foreground">Only the admin can record who owes the balance.</p>}
           </div>
         </div>
         <DialogFooter><Button variant="ghost" onClick={onCancel}>Cancel</Button></DialogFooter>
@@ -146,9 +148,9 @@ export function ExtrasInvoiceDialog({ reservationId, onDone, onCancel }: { reser
             <legend className="font-medium">VAT on these amounts</legend>
             <label className="flex items-center gap-2"><input type="radio" name="xv" checked={addVat} onChange={() => setAddVat(true)} />Add 13% VAT on top of these amounts</label>
             <label className="flex items-center gap-2"><input type="radio" name="xv" checked={!addVat} onChange={() => setAddVat(false)} />These amounts already include 13% VAT</label>
-          </fieldset> : <p className="text-xs text-muted-foreground">Sulimha is not charging VAT yet: nothing is added.</p>}
+          </fieldset> : <p className="text-sm text-muted-foreground">Sulimha is not charging VAT yet: nothing is added.</p>}
           {lines.length > 0 && <p className="tabular-nums">Total {rs(sum + vat)}{vat ? ` (${rs(sum)} + VAT ${rs(vat)})` : f.vatOn ? " (VAT inside)" : ""}</p>}
-          <p className="text-xs text-muted-foreground">A separate invoice in the same series, dated today, to the same buyer as the room invoice. The room nights are not on it.</p>
+          <p className="text-sm text-muted-foreground">A separate invoice in the same series, dated today, to the same buyer as the room invoice. The room nights are not on it.</p>
         </div>}
         <DialogFooter className="gap-2 sm:gap-0"><Button variant="ghost" onClick={onCancel}>Back</Button><Button disabled={busy || !lines.length} onClick={issue}>Issue and print</Button></DialogFooter>
       </DialogContent>
@@ -190,9 +192,9 @@ export function HotelReceivables({ role }: { role: string }) {
     } finally { setBusy(false); }
   };
   const voidIt = async (s: any) => {
-    const why = window.prompt(`Void settlement ${s.settlementNo ?? `#${s.id}`} from ${s.payer} (${rs(s.amountReceived)})? Its deducted commission is voided with it. Reason:`);
-    if (!why?.trim()) return;
-    try { await call(`/hotel/platform-settlements/${s.id}/void`, "POST", { reason: why.trim() }); toast({ title: "Settlement voided" }); load(); }
+    const why = await askText({ title: `Void settlement ${s.settlementNo ?? `#${s.id}`}?`, body: `From ${s.payer}, ${rs(s.amountReceived)}. Its deducted commission is voided with it. Both stay in the list, marked void.`, label: "Reason", confirm: "Void settlement", danger: true, undoable: false });
+    if (!why) return;
+    try { await call(`/hotel/platform-settlements/${s.id}/void`, "POST", { reason: why }); toast({ title: "Settlement voided" }); load(); }
     catch (e: any) { toast({ title: "Not voided", description: e.error, variant: "destructive" }); }
   };
 
@@ -200,15 +202,15 @@ export function HotelReceivables({ role }: { role: string }) {
   return (
     <div className="space-y-3 mt-3">
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-        <Card><CardContent className="p-3"><p className="text-xs text-muted-foreground">Owed to Sulimha</p><p className="text-lg font-semibold tabular-nums">{rs(d.total)}</p></CardContent></Card>
-        <Card className={d.overdue > 0 ? "border-red-300" : ""}><CardContent className="p-3"><p className="text-xs text-muted-foreground">Overdue</p><p className={`text-lg font-semibold tabular-nums ${d.overdue > 0 ? "text-red-700 dark:text-red-400" : ""}`}>{rs(d.overdue)}</p></CardContent></Card>
+        <Card><CardContent className="p-3"><p className="text-sm text-muted-foreground">Owed to Sulimha</p><p className="text-lg font-semibold tabular-nums">{rs(d.total)}</p></CardContent></Card>
+        <Card className={d.overdue > 0 ? "border-red-300" : ""}><CardContent className="p-3"><p className="text-sm text-muted-foreground">Overdue</p><p className={`text-lg font-semibold tabular-nums ${d.overdue > 0 ? "text-red-700 dark:text-red-400" : ""}`}>{rs(d.overdue)}</p></CardContent></Card>
       </div>
       {d.groups.length === 0 && <p className="text-sm text-muted-foreground">Nothing is owed by a platform or a payer.</p>}
       {d.groups.map((g: any) => (
         <Card key={g.key}><CardContent className="p-0">
           <div className="flex items-center justify-between gap-2 flex-wrap px-3 py-2 border-b">
             <div><p className="font-semibold">{g.payerName} <span className="text-xs font-normal text-muted-foreground">{PAYER_KIND[g.payerKind] ?? g.payerKind}</span></p>
-              <p className="text-xs text-muted-foreground">Owes {rs(g.owed)}{g.overdue > 0 ? <span className="text-red-700 dark:text-red-400"> · overdue {rs(g.overdue)}</span> : ""}</p></div>
+              <p className="text-sm text-muted-foreground">Owes {rs(g.owed)}{g.overdue > 0 ? <span className="text-red-700 dark:text-red-400"> · overdue {rs(g.overdue)}</span> : ""}</p></div>
             {edit && <Button size="sm" onClick={() => open(g)}>Record settlement</Button>}
           </div>
           <div className="overflow-x-auto"><table className="w-full text-sm">
@@ -258,15 +260,16 @@ export function HotelReceivables({ role }: { role: string }) {
                   <td className="text-right"><Input aria-label={`Amount for booking ${l.reservationId}`} className="h-8 w-28 ml-auto text-right" type="number" min="0" step="0.01" disabled={!x.on} value={x.amount} onChange={e => setX("amount", e.target.value)} /></td>
                   {platform && <td className="text-right"><Input aria-label={`Commission for booking ${l.reservationId}`} className="h-8 w-28 ml-auto text-right" type="number" min="0" step="0.01" disabled={!x.on} value={x.commission} placeholder="platform %" onChange={e => setX("commission", e.target.value)} /></td>}
                 </tr>); })}</tbody></table>
-            {platform && <p className="text-xs text-muted-foreground">Leave the commission empty to use the platform's %. {settle.receivedAs === "full" ? "In full: the commission becomes an open line on Commissions, due on the 15th of the month after check-out." : "Net: the bank received the booking amounts less the commission; the commission is recorded as settled."} A booking whose commission is already recorded takes none again.</p>}
+            {platform && <p className="text-sm text-muted-foreground">Leave the commission empty to use the platform's %. {settle.receivedAs === "full" ? "In full: the commission becomes an open line on Commissions, due on the 15th of the month after check-out." : "Net: the bank received the booking amounts less the commission; the commission is recorded as settled."} A booking whose commission is already recorded takes none again.</p>}
             <div className="grid grid-cols-2 gap-2 items-end">
               <UsdFields v={settle} set={setSettle} id="se" />
               {settle.currency !== "USD" && <div className="space-y-1"><Label htmlFor="se-amt">Amount received (Rs.) *</Label><Input id="se-amt" type="number" min="0" step="0.01" value={settle.amountReceived} placeholder={settle.receivedAs === "full" ? String(bookingSum) : ""} onChange={e => setSettle({ ...settle, amountReceived: e.target.value })} /></div>}
-              <p className="text-xs text-muted-foreground">Ticked: {ticked.length} booking{ticked.length === 1 ? "" : "s"}, {rs(bookingSum)}{settle.receivedAs === "net" ? " before commission" : ""}.</p>
+              <p className="text-sm text-muted-foreground">Ticked: {ticked.length} booking{ticked.length === 1 ? "" : "s"}, {rs(bookingSum)}{settle.receivedAs === "net" ? " before commission" : ""}.</p>
               {platform && <div className="space-y-1 col-span-2"><Label htmlFor="se-why">Reason, if a commission differs from the %</Label><Input id="se-why" value={settle.overrideReason} onChange={e => setSettle({ ...settle, overrideReason: e.target.value })} /></div>}
             </div>
           </div>
-          <DialogFooter><Button variant="outline" onClick={() => setSettle(null)}>Cancel</Button><Button disabled={busy || !ticked.length || (settle.currency === "USD" ? !(Number(settle.usdAmount) > 0) || (settle.usdRate !== "" && !settle.usdRateReason.trim()) : !(Number(settle.amountReceived) > 0))} onClick={save}>Record settlement</Button></DialogFooter>
+          <DialogFooter><Button variant="outline" onClick={() => setSettle(null)}>Cancel</Button><Button disabled={busy || !ticked.length || (settle.currency === "USD" ? !(Number(settle.usdAmount) > 0) || (settle.usdRate !== "" && !settle.usdRateReason.trim()) : !(Number(settle.amountReceived) > 0))} onClick={save}>Record settlement</Button>
+              <Why text={!busy && (!ticked.length ? "Tick at least one booking first." : "Type the amount received (and a reason for a rate other than NRB's) first.")} /></DialogFooter>
         </DialogContent>
       </Dialog>}
     </div>
@@ -302,14 +305,14 @@ export function HotelCommissions({ role }: { role: string }) {
     <div className="space-y-3 mt-3">
       <div className="flex flex-wrap items-end gap-2">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 flex-1 min-w-[16rem]">
-          <Card><CardContent className="p-3"><p className="text-xs text-muted-foreground">Open</p><p className="font-semibold tabular-nums">{rs(d.totals.open)}</p></CardContent></Card>
-          <Card className={d.totals.overdue > 0 ? "border-red-300" : ""}><CardContent className="p-3"><p className="text-xs text-muted-foreground">Overdue</p><p className={`font-semibold tabular-nums ${d.totals.overdue > 0 ? "text-red-700 dark:text-red-400" : ""}`}>{rs(d.totals.overdue)}</p></CardContent></Card>
-          <Card><CardContent className="p-3"><p className="text-xs text-muted-foreground">Paid or deducted</p><p className="font-semibold tabular-nums">{rs(d.totals.paid)}</p></CardContent></Card>
+          <Card><CardContent className="p-3"><p className="text-sm text-muted-foreground">Open</p><p className="font-semibold tabular-nums">{rs(d.totals.open)}</p></CardContent></Card>
+          <Card className={d.totals.overdue > 0 ? "border-red-300" : ""}><CardContent className="p-3"><p className="text-sm text-muted-foreground">Overdue</p><p className={`font-semibold tabular-nums ${d.totals.overdue > 0 ? "text-red-700 dark:text-red-400" : ""}`}>{rs(d.totals.overdue)}</p></CardContent></Card>
+          <Card><CardContent className="p-3"><p className="text-sm text-muted-foreground">Paid or deducted</p><p className="font-semibold tabular-nums">{rs(d.totals.paid)}</p></CardContent></Card>
         </div>
         <div className="space-y-1"><Label htmlFor="co-st">Show</Label><select id="co-st" className={SELECT} value={status} onChange={e => setStatus(e.target.value)}><option value="open">Open</option><option value="paid">Paid</option><option value="void">Void</option><option value="">All</option></select></div>
         {addsCommission && <Button variant="outline" onClick={() => setAdd({ reservationId: "", amount: "", overrideReason: "" })}>Add commission</Button>}
       </div>
-      <p className="text-xs text-muted-foreground">One line per booking, by check-out month ({d.basis === "bs" ? "BS" : "AD calendar"} month). A month's commission is due on the {d.dueDom}th of the next month.</p>
+      <p className="text-sm text-muted-foreground">One line per booking, by check-out month ({d.basis === "bs" ? "BS" : "AD calendar"} month). A month's commission is due on the {d.dueDom}th of the next month.</p>
       {groups.length === 0 && <p className="text-sm text-muted-foreground">No commission lines{status ? ` (${status})` : ""}. A line appears when an OTA or agency booking is invoiced; try another filter above.</p>}
       {groups.map(g => (
         <Card key={g.key} className={g.overdue ? "border-red-300" : ""}><CardContent className="p-0">
@@ -326,7 +329,7 @@ export function HotelCommissions({ role }: { role: string }) {
               <td className="px-3 py-1.5 text-right whitespace-nowrap space-x-2 text-xs">
                 {edit && l.status === "open" && <Button size="sm" className="h-7" onClick={() => setPay({ id: l.id, what: `#${l.reservationId} ${l.channel} ${rs(l.amount)}`, bank: "nabil", day: nepalToday(), reference: "", ...USD0 })}>Mark paid</Button>}
                 {edit && l.paymentNo && <button className="underline" onClick={() => printVoucher(`/hotel/commissions/${l.id}/print`, role, toast)}>Print</button>}
-                {voider && l.status !== "void" && !(l.mode === "deducted" && l.settlementId) && <button className="underline text-destructive" onClick={() => { const why = window.prompt(`Void the commission of booking #${l.reservationId}? Reason:`); if (why?.trim()) run(() => call(`/hotel/commissions/${l.id}/void`, "POST", { reason: why.trim() }), "Commission voided"); }}>Void</button>}</td></tr>))}
+                {voider && l.status !== "void" && !(l.mode === "deducted" && l.settlementId) && <button className="underline text-destructive" onClick={async () => { const why = await askText({ title: `Void the commission of booking #${l.reservationId}?`, body: "It stays in the list, marked void.", label: "Reason", confirm: "Void commission", danger: true, undoable: false }); if (why) run(() => call(`/hotel/commissions/${l.id}/void`, "POST", { reason: why }), "Commission voided"); }}>Void</button>}</td></tr>))}
           </tbody></table></div>
         </CardContent></Card>))}
 
@@ -338,18 +341,20 @@ export function HotelCommissions({ role }: { role: string }) {
           <UsdFields v={pay} set={setPay} id="cp" />
           <div className="space-y-1"><Label htmlFor="cp-ref">Reference{pay.bank === "third_party" ? " * (who paid, and the commission invoice no.)" : ""}</Label><Input id="cp-ref" value={pay.reference} onChange={e => setPay({ ...pay, reference: e.target.value })} /></div>
         </div>
-        <DialogFooter><Button variant="outline" onClick={() => setPay(null)}>Cancel</Button><Button disabled={(pay.bank === "third_party" && !pay.reference.trim()) || (pay.currency === "USD" && (!(Number(pay.usdAmount) > 0) || (pay.usdRate !== "" && !pay.usdRateReason.trim())))} onClick={() => run(() => call(`/hotel/commissions/${pay.id}/pay`, "POST", { bank: pay.bank, day: pay.day, reference: pay.reference, ...usdBody(pay) }), "Commission marked paid")}>Mark paid</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" onClick={() => setPay(null)}>Cancel</Button><Button disabled={(pay.bank === "third_party" && !pay.reference.trim()) || (pay.currency === "USD" && (!(Number(pay.usdAmount) > 0) || (pay.usdRate !== "" && !pay.usdRateReason.trim())))} onClick={() => run(() => call(`/hotel/commissions/${pay.id}/pay`, "POST", { bank: pay.bank, day: pay.day, reference: pay.reference, ...usdBody(pay) }), "Commission marked paid")}>Mark paid</Button>
+              <Why text={pay.bank === "third_party" && !pay.reference.trim() ? "Type the card or payment reference first." : pay.currency === "USD" && (!(Number(pay.usdAmount) > 0) ? "Type the USD amount first." : pay.usdRate !== "" && !pay.usdRateReason.trim() && "Type the reason for a rate other than NRB's first.")} /></DialogFooter>
       </DialogContent></Dialog>}
 
       {add && <Dialog open onOpenChange={o => !o && setAdd(null)}><DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>Add commission by hand</DialogTitle></DialogHeader>
         <div className="space-y-3 text-sm">
-          <p className="text-xs text-muted-foreground">For a platform with no % set, or after voiding a line. One line per booking.</p>
+          <p className="text-sm text-muted-foreground">For a platform with no % set, or after voiding a line. One line per booking.</p>
           <div className="space-y-1"><Label htmlFor="ca-res">Booking number</Label><Input id="ca-res" type="number" min="1" value={add.reservationId} onChange={e => setAdd({ ...add, reservationId: e.target.value })} /></div>
           <div className="space-y-1"><Label htmlFor="ca-amt">Commission (Rs.)</Label><Input id="ca-amt" type="number" min="0" step="0.01" value={add.amount} onChange={e => setAdd({ ...add, amount: e.target.value })} /></div>
           <div className="space-y-1"><Label htmlFor="ca-why">Reason *</Label><Input id="ca-why" value={add.overrideReason} onChange={e => setAdd({ ...add, overrideReason: e.target.value })} placeholder="e.g. the platform's commission invoice no." /></div>
         </div>
-        <DialogFooter><Button variant="outline" onClick={() => setAdd(null)}>Cancel</Button><Button disabled={!(Number(add.reservationId) > 0) || !(Number(add.amount) > 0) || !add.overrideReason.trim()} onClick={() => run(() => call("/hotel/commissions", "POST", { reservationId: Number(add.reservationId), amount: Number(add.amount), overrideReason: add.overrideReason }), "Commission added")}>Add</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" onClick={() => setAdd(null)}>Cancel</Button><Button disabled={!(Number(add.reservationId) > 0) || !(Number(add.amount) > 0) || !add.overrideReason.trim()} onClick={() => run(() => call("/hotel/commissions", "POST", { reservationId: Number(add.reservationId), amount: Number(add.amount), overrideReason: add.overrideReason }), "Commission added")}>Add</Button>
+              <Why text={!(Number(add.reservationId) > 0) ? "Type the booking number first." : !(Number(add.amount) > 0) ? "Type the amount first." : !add.overrideReason.trim() && "Type the reason first."} /></DialogFooter>
       </DialogContent></Dialog>}
     </div>
   );

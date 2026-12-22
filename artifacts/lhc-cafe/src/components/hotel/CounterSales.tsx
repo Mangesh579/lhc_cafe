@@ -2,6 +2,8 @@
 // Hotel > Counter sales & cash. Reception (and the admin) records a sale: lines, an optional buyer and PAN, the VAT choice
 // of the extras invoice, payment in full on Sulimha's modes; the invoice PDF is the receipt. The accountant and the admin
 // view, print and issue credit notes (the refund goes back at once). The server enforces every rule.
+import { Why } from "@/components/ui/why";
+import { askReprint } from "@/components/ui/ask";
 import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -82,8 +84,8 @@ function NewSaleDialog({ vatOn, onDone, onCancel }: { vatOn: boolean; onDone: ()
             <legend className="font-medium">VAT on these prices</legend>
             <label className="flex items-center gap-2"><input type="radio" name="csv" checked={addVat} onChange={() => chooseVat(true)} />Add 13% VAT on top of these prices</label>
             <label className="flex items-center gap-2"><input type="radio" name="csv" checked={!addVat} onChange={() => chooseVat(false)} />These prices already include 13% VAT</label>
-            <p className="text-xs text-muted-foreground">Sets every line; a quick item keeps its own mark, which you can change on its line.</p>
-          </fieldset> : <p className="text-xs text-muted-foreground">Sulimha is not charging VAT yet: nothing is added.</p>}
+            <p className="text-sm text-muted-foreground">Sets every line; a quick item keeps its own mark, which you can change on its line.</p>
+          </fieldset> : <p className="text-sm text-muted-foreground">Sulimha is not charging VAT yet: nothing is added.</p>}
           <div className="grid gap-2 sm:grid-cols-3">
             <div className="space-y-0.5"><Label htmlFor="cs-bn" className="text-xs">Buyer (optional)</Label><Input id="cs-bn" placeholder="Walk-in customer" value={buyer.name} maxLength={120} onChange={e => setBuyer({ ...buyer, name: e.target.value })} /></div>
             <div className="space-y-0.5"><Label htmlFor="cs-bp" className="text-xs">Buyer's PAN (optional)</Label><Input id="cs-bp" inputMode="numeric" maxLength={9} value={buyer.pan} onChange={e => setBuyer({ ...buyer, pan: e.target.value.replace(/\D/g, "") })} /></div>
@@ -104,7 +106,8 @@ function NewSaleDialog({ vatOn, onDone, onCancel }: { vatOn: boolean; onDone: ()
             {Math.abs(paid - total) > 0.005 && <p className="text-xs text-amber-700" role="status">Paid {rs(paid)}: {paid < total ? `${rs(total - paid)} still to take` : `${rs(paid - total)} too much`}.</p>}
           </div>
         </div>
-        <DialogFooter className="gap-2 sm:gap-0"><Button variant="ghost" onClick={onCancel}>Back</Button><Button disabled={busy || !(total > 0) || Math.abs(paid - total) > 0.005} onClick={save}>Save and print</Button></DialogFooter>
+        <DialogFooter className="gap-2 sm:gap-0"><Button variant="ghost" onClick={onCancel}>Back</Button><Button disabled={busy || !(total > 0) || Math.abs(paid - total) > 0.005} onClick={save}>Save and print</Button>
+              <Why text={!busy && (!(total > 0) ? "Add an item with its price first." : Math.abs(paid - total) > 0.005 && "The payments must add up to the total.")} /></DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -158,7 +161,8 @@ function CreditDialog({ id, onDone, onCancel }: { id: number; onDone: () => void
             </>}
           </fieldset>
         </div>}
-        <DialogFooter className="gap-2 sm:gap-0"><Button variant="ghost" onClick={onCancel}>Back</Button><Button disabled={busy || !(total > 0) || !reason.trim()} onClick={save}>Issue and refund</Button></DialogFooter>
+        <DialogFooter className="gap-2 sm:gap-0"><Button variant="ghost" onClick={onCancel}>Back</Button><Button disabled={busy || !(total > 0) || !reason.trim()} onClick={save}>Issue and refund</Button>
+              <Why text={!busy && (!(total > 0) ? "Choose what to credit first." : !reason.trim() && "Type the reason first.")} /></DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -176,8 +180,8 @@ export function CounterSales({ role }: { role: string }) {
     let reason: string | null = null;
     if (s.prints > 0) {
       if (role !== "admin") { toast({ title: "Already printed", description: `Only the admin can reprint ${s.invoiceNo} (as a Copy of Original).`, variant: "destructive" }); return; }
-      reason = window.prompt(`Reprint ${s.invoiceNo} as Copy of Original (${s.prints}). Reason:`);
-      if (!reason?.trim()) return;
+      reason = await askReprint(s.invoiceNo);
+      if (!reason) return;
     }
     try { await openPdf(`/hotel/invoices/${s.id}/print`, { reason }); load(); } catch (e: any) { toast({ title: "Not printed", description: e.error, variant: "destructive" }); }
   };
@@ -185,7 +189,7 @@ export function CounterSales({ role }: { role: string }) {
   return (
     <Card className="mt-3"><CardContent className="p-3 space-y-2 text-sm">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <div><p className="text-xs font-semibold uppercase text-muted-foreground">Counter sales</p><p className="text-xs text-muted-foreground">Souvenirs and other items sold to people who are not guests: Sulimha's invoice, paid at the sale.</p></div>
+        <div><p className="text-xs font-semibold uppercase text-muted-foreground">Counter sales</p><p className="text-sm text-muted-foreground">Souvenirs and other items sold to people who are not guests: Sulimha's invoice, paid at the sale.</p></div>
         <div className="flex items-end gap-2">
           <div className="space-y-0.5"><Label htmlFor="cs-days" className="text-xs">Show</Label><select id="cs-days" className={SELECT} value={days} onChange={e => setDays(e.target.value)}><option value="1">Today</option><option value="7">Last 7 days</option><option value="31">Last 31 days</option><option value="92">Last 92 days</option></select></div>
           {seller && <Button disabled={!data} onClick={() => setOpen("new")}>New counter sale</Button>}

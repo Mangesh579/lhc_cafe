@@ -2,6 +2,8 @@
 // software; each paper tax invoice (or credit note) is typed in here as printed. They go into Sulimha's sales register with
 // source "paper", never into the SD- series. Adding: Add on Sulimha's accounts. Voiding: the admin and the accountant (locked).
 // The go-live date (the admin's): from it the app's invoices count and no paper invoice can be entered.
+import { Why } from "@/components/ui/why";
+import { askConfirm, askText } from "@/components/ui/ask";
 import { useCallback, useEffect, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -60,13 +62,13 @@ export function SulimhaPaperInvoices({ role }: { role: string }) {
     finally { setBusy(false); }
   };
   const voidIt = async (l: any) => {
-    const reason = prompt(`Void paper ${l.kind === "credit_note" ? "credit note" : "invoice"} ${l.paperNo}? Say why:`);
-    if (!reason?.trim()) return;
+    const reason = await askText({ title: `Void paper ${l.kind === "credit_note" ? "credit note" : "invoice"} ${l.paperNo}?`, body: "It stays in the Sales Book at zero, marked void.", label: "Reason", confirm: `Void ${l.kind === "credit_note" ? "credit note" : "invoice"}`, danger: true, undoable: false });
+    if (!reason) return;
     try { await call(`/hotel/books/paper-invoices/${l.id}/void`, "POST", { reason }); toast({ title: `Voided ${l.paperNo}` }); load(); }
     catch (e: any) { toast({ title: "Not voided", description: e.error, variant: "destructive" }); }
   };
   const saveGoLive = async () => {
-    if (!confirm(goLive ? `From ${bsDay(goLive)} Sulimha's invoices made in the app count, and no paper invoice dated on or after it can be entered. Set it?` : "Clear the go-live date? Every app invoice is then a test again.")) return;
+    if (!(await askConfirm(goLive ? { title: "Set the go-live date?", body: `From ${bsDay(goLive)} Sulimha's invoices made in the app count, and no paper invoice dated on or after it can be entered.`, confirm: "Set go-live date" } : { title: "Clear the go-live date?", body: "Every app invoice is then a test again.", confirm: "Clear go-live date", danger: true }))) return;
     try { await call("/hotel/settings", "PATCH", { sulimhaGoLiveDate: goLive || null }); toast({ title: "Go-live date saved" }); load(); }
     catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); }
   };
@@ -77,18 +79,18 @@ export function SulimhaPaperInvoices({ role }: { role: string }) {
       <Card><CardContent className="p-3 text-sm flex flex-wrap items-end gap-3">
         <div>
           <p className="font-medium">Go-live date</p>
-          <p className="text-xs text-muted-foreground">{d?.goLiveDate ? `App invoices count from ${bsDay(d.goLiveDate)}; before it they are tests.` : "Not set: every invoice made in the app is a test."}</p>
+          <p className="text-sm text-muted-foreground">{d?.goLiveDate ? `App invoices count from ${bsDay(d.goLiveDate)}; before it they are tests.` : "Not set: every invoice made in the app is a test."}</p>
         </div>
         {role === "admin" && <>
           <div className="space-y-1"><Label htmlFor="pi-golive">Set it (the admin only)</Label><Input id="pi-golive" type="date" value={goLive} onChange={e => setGoLive(e.target.value)} /></div>
-          <Button size="sm" variant="outline" disabled={(goLive || null) === (d?.goLiveDate ?? null)} onClick={saveGoLive}>Save</Button>
+          <Button size="sm" variant="outline" disabled={(goLive || null) === (d?.goLiveDate ?? null)} onClick={saveGoLive}>Save go-live date</Button>
         </>}
       </CardContent></Card>
 
       <Card><CardContent className="p-3 text-sm flex flex-wrap items-end gap-3">
         <div className="space-y-1 max-w-md">
           <p className="font-medium">IRD upload file: sales book (DRAFT)</p>
-          <p className="text-xs text-muted-foreground">One month as an Excel file, BS dates as yyyy.mm.dd, paper invoices included. Not IRD's template yet, so do not upload it. A month with no sales gives a file with no rows: IRD still needs it.</p>
+          <p className="text-sm text-muted-foreground">One month as an Excel file, BS dates as yyyy.mm.dd, paper invoices included. Not IRD's template yet, so do not upload it. A month with no sales gives a file with no rows: IRD still needs it.</p>
         </div>
         <div className="space-y-1"><Label htmlFor="up-m">Month</Label>
           <select id="up-m" className={SELECT} value={upM} onChange={e => setUpM(Number(e.target.value))}>{BS_MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></div>
@@ -100,7 +102,7 @@ export function SulimhaPaperInvoices({ role }: { role: string }) {
           <select id="pi-kind" className={SELECT} value={f.kind} onChange={e => set({ kind: e.target.value })}><option value="invoice">Paper tax invoice</option><option value="credit_note">Paper credit note</option></select></div>
         <div className="space-y-1"><Label htmlFor="pi-no">Number on the paper *</Label><Input id="pi-no" value={f.paperNo} onChange={e => set({ paperNo: e.target.value })} /></div>
         <div className="space-y-1"><Label htmlFor="pi-date">Date on the paper *</Label><Input id="pi-date" type="date" max={nepalToday()} value={f.invoiceDate} onChange={e => set({ invoiceDate: e.target.value })} />
-          <p className="text-xs text-muted-foreground">{f.invoiceDate ? bsDay(f.invoiceDate) : ""}</p></div>
+          <p className="text-sm text-muted-foreground">{f.invoiceDate ? bsDay(f.invoiceDate) : ""}</p></div>
         {credit ? <div className="space-y-1"><Label htmlFor="pi-against">Corrects invoice *</Label><Input id="pi-against" value={f.againstNo} onChange={e => set({ againstNo: e.target.value })} /></div> : <div />}
         <div className="space-y-1 md:col-span-2"><Label htmlFor="pi-buyer">Buyer&apos;s name *</Label><Input id="pi-buyer" value={f.buyerName} onChange={e => set({ buyerName: e.target.value })} /></div>
         <div className="space-y-1"><Label htmlFor="pi-pan">Buyer&apos;s PAN (optional)</Label><Input id="pi-pan" inputMode="numeric" value={f.buyerPan} onChange={e => set({ buyerPan: e.target.value })} /></div>
@@ -110,7 +112,8 @@ export function SulimhaPaperInvoices({ role }: { role: string }) {
         <div className="space-y-1"><Label htmlFor="pi-vat">VAT</Label><Input id="pi-vat" inputMode="decimal" value={f.vat} onChange={e => set({ vat: e.target.value })} /></div>
         <div className="space-y-1"><Label>Total</Label><p className="h-9 flex items-center font-semibold tabular-nums">{rs(total)}</p></div>
         <div className="space-y-1 md:col-span-3"><Label htmlFor="pi-note">Note (optional)</Label><Input id="pi-note" value={f.note} onChange={e => set({ note: e.target.value })} /></div>
-        <div className="flex items-end justify-end"><Button disabled={busy || !f.paperNo.trim() || !f.buyerName.trim() || !(total > 0) || (credit && !f.againstNo.trim())} onClick={save}>Enter it</Button></div>
+        <div className="flex items-end justify-end"><Button disabled={busy || !f.paperNo.trim() || !f.buyerName.trim() || !(total > 0) || (credit && !f.againstNo.trim())} onClick={save}>Enter it</Button>
+              <Why text={!busy && (!f.paperNo.trim() ? "Type the paper invoice number first." : !f.buyerName.trim() ? "Type the buyer's name first." : !(total > 0) ? "Type the amounts first." : credit && !f.againstNo.trim() && "Type the invoice this credit note is against first.")} /></div>
       </CardContent></Card>}
 
       <div className="flex flex-wrap items-end gap-2">
@@ -122,7 +125,7 @@ export function SulimhaPaperInvoices({ role }: { role: string }) {
         <thead className="bg-muted/40 text-xs text-muted-foreground text-left"><tr><th className="px-3 py-2">Number</th><th className="px-2 py-2">Date</th><th className="px-2 py-2">Buyer</th><th className="px-2 py-2">PAN</th>
           <th className="px-2 py-2 text-right">Taxable</th><th className="px-2 py-2 text-right">Non-taxable</th><th className="px-2 py-2 text-right">VAT</th><th className="px-2 py-2 text-right">Total</th><th className="px-2 py-2">Entered by</th><th className="px-3 py-2" /></tr></thead>
         <tbody>
-          {d && !d.lines.length && <tr><td colSpan={10} className="px-3 py-4 text-muted-foreground">No paper invoices in these days.</td></tr>}
+          {d && !d.lines.length && <tr><td colSpan={10} className="px-3 py-4 text-muted-foreground">No paper invoices in these days. Type each paper tax invoice or credit note in with the form on this page, or choose other days.</td></tr>}
           {d?.lines.map((l: any) => { const sg = l.kind === "credit_note" ? -1 : 1, off = l.status === "void";
             return <tr key={l.id} className={`border-t ${off ? "text-muted-foreground" : ""}`}>
               <td className="px-3 py-2 whitespace-nowrap"><span className="font-medium">{l.paperNo}</span>{l.kind === "credit_note" && <div className="text-xs">credit note on {l.againstNo}</div>}{off && <div className="text-xs">Void: {l.voidReason}</div>}</td>
