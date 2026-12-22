@@ -40,7 +40,7 @@ export const contrast = (rootSel) => {
   const hex = c => "#" + c.slice(0, 3).map(v => Math.round(v).toString(16).padStart(2, "0")).join("");
   const out = [], seen = new Set();
   const check = (el, text, need, kind) => {
-    const bg = behind(el); if (!bg) return;
+    const bg = behind(el); if (!bg || opacity(el) < 0.05) return; // fully faded (e.g. a close button shown on hover) is not on screen
     const cs = getComputedStyle(el);
     let fg = rgba(cs.color); fg = [fg[0], fg[1], fg[2], fg[3] * opacity(el)];
     const r = ratio(over(fg, bg), bg);

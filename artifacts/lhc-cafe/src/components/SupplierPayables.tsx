@@ -137,14 +137,14 @@ export function PaymentDialog({ open, onClose, suppliers, supplierId: initialSup
           )}
           {supplierId && (
             <div className="space-y-1">
-              <div className="flex items-center justify-between"><Label>Set against bills</Label>{openBills.length > 0 && amt > 0 && <button type="button" className="text-xs text-primary underline" onClick={oldestFirst}>Oldest first</button>}</div>
+              <div className="flex items-center justify-between"><Label>Set against bills</Label>{openBills.length > 0 && amt > 0 && <button type="button" className="text-xs text-primary-text underline" onClick={oldestFirst}>Oldest first</button>}</div>
               <div className="border rounded-md divide-y max-h-56 overflow-y-auto">
                 {openBills.length === 0 && <p className="p-2 text-muted-foreground">No open bills. The payment will be kept as an advance to {supplier?.name ?? "the supplier"}.</p>}
                 {openBills.map(b => (
                   <div key={b.id} className="flex items-center gap-2 px-2 py-1.5">
                     <div className="flex-1 min-w-0"><p className="truncate">{b.kind === "opening" ? "Opening " : ""}{b.billNumber} <span className="text-xs text-muted-foreground">{b.billDate}</span></p>
                       <p className={`text-xs ${b.overdue ? "text-red-600" : "text-muted-foreground"}`}>Owes {rs(b.balance)} · due {b.dueDate}{b.overdue ? ` (${dayCount(b.daysOverdue)} late)` : ""}</p></div>
-                    <button type="button" className="text-xs underline text-primary" onClick={() => setAlloc(a => ({ ...a, [b.id]: String(b.balance) }))}>Full</button>
+                    <button type="button" className="text-xs underline text-primary-text" onClick={() => setAlloc(a => ({ ...a, [b.id]: String(b.balance) }))}>Full</button>
                     <Input type="number" min="0" step="0.01" className="h-8 w-24" value={alloc[b.id] ?? ""} onChange={e => setAlloc(a => ({ ...a, [b.id]: e.target.value }))} />
                   </div>
                 ))}

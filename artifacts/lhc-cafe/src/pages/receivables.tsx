@@ -297,8 +297,8 @@ export default function Receivables() {
             <td className="px-3 py-2 text-right">{rs(r.amount)}
               {r.tdsAmount > 0 && <div className="text-xs text-muted-foreground no-underline">+ TDS {rs(r.tdsAmount)} = {rs(r.settled)}</div>}
               {r.tdsAmount > 0 && r.status === "active" && (r.tdsReference
-                ? <div className="text-xs text-muted-foreground">Cert. {r.tdsReference}{canCredit && <button type="button" className="ml-1 underline text-primary" onClick={() => setCertificate(r)}>change</button>}</div>
-                : <div className="text-xs text-amber-700">Waiting for certificate{canCredit && <button type="button" className="ml-1 underline text-primary" onClick={() => setCertificate(r)}>add</button>}</div>)}
+                ? <div className="text-xs text-muted-foreground">Cert. {r.tdsReference}{canCredit && <button type="button" className="ml-1 underline text-primary-text" onClick={() => setCertificate(r)}>change</button>}</div>
+                : <div className="text-xs text-amber-700">Waiting for certificate{canCredit && <button type="button" className="ml-1 underline text-primary-text" onClick={() => setCertificate(r)}>add</button>}</div>)}
             </td>
             <td className="px-3 py-2 text-xs">
               {r.allocations.map((a: any) => <div key={a.id}>{a.invoiceNumber ?? `#${a.orderId}`}: {rs(a.amount)}</div>)}
@@ -347,7 +347,7 @@ export default function Receivables() {
             <div><p className="text-sm text-muted-foreground">Customer</p><p className="font-semibold">{detail.customer.name} {(detail.customer.kind) === "hotel_guest" && <span className="ml-1 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-800">hotel guest</span>} <span className="text-muted-foreground font-normal">{detail.customer.phone}</span></p></div>
             {/* 5a: a business customer's PAN (e.g. Sulimha Durbar), printed on its tax invoices once VAT is on */}
             <div><p className="text-sm text-muted-foreground">PAN</p><p className="font-semibold">{detail.customer.pan ?? "—"}
-              {canCredit && <button type="button" className="ml-2 text-xs font-normal underline text-primary" onClick={async () => {
+              {canCredit && <button type="button" className="ml-2 text-xs font-normal underline text-primary-text" onClick={async () => {
                 const v = await askText({ title: `PAN of ${detail.customer.name}`, label: "PAN (9 digits)", hint: "Leave it empty to remove it.", initial: detail.customer.pan ?? "", optional: true, confirm: "Save PAN" });
                 if (v === null) return;
                 try { await apiJson(`/receivables/customers/${detail.customer.id}/pan`, "PATCH", { pan: v }); toast({ title: "PAN saved" }); setDetail(await apiJson(`/receivables/customers/${detail.customer.id}`)); }
@@ -565,7 +565,7 @@ export default function Receivables() {
             ) : (
               <div className="flex items-center justify-between text-sm">
                 <span>Customer: <strong>{rvCustomer.name}</strong></span>
-                {!rvTarget && <button type="button" className="text-xs text-primary underline" onClick={() => { setRvCustomer(null); setRvInvoices([]); searchCustomers(""); }}>Change</button>}
+                {!rvTarget && <button type="button" className="text-xs text-primary-text underline" onClick={() => { setRvCustomer(null); setRvInvoices([]); searchCustomers(""); }}>Change</button>}
               </div>
             )}
 
@@ -599,7 +599,7 @@ export default function Receivables() {
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
                   <Label>Set against invoices</Label>
-                  {rvInvoices.length > 0 && settledNum > 0 && <button type="button" className="text-xs text-primary underline" onClick={autoFill}>Oldest first</button>}
+                  {rvInvoices.length > 0 && settledNum > 0 && <button type="button" className="text-xs text-primary-text underline" onClick={autoFill}>Oldest first</button>}
                 </div>
                 <div className="border rounded-md divide-y max-h-56 overflow-y-auto">
                   {rvInvoices.length === 0 && <p className="p-2 text-sm text-muted-foreground">No open credit invoices. The receipt will be kept as an advance.</p>}
@@ -609,7 +609,7 @@ export default function Receivables() {
                         <p className="truncate">{inv.invoiceNumber ?? `Order #${inv.orderId}`} <span className="text-xs text-muted-foreground">{bsDay(inv.day)}</span>{inv.kind === "fee" && <span className="ml-1 text-xs text-sky-800">{inv.stayText}</span>}</p>
                         <p className={`text-xs ${inv.daysOverdue > 0 ? "text-red-600" : "text-muted-foreground"}`}>Owes {rs(inv.outstanding)}{inv.daysOverdue > 0 ? ` · ${dayCount(inv.daysOverdue)} late` : ` · due ${bsDay(inv.dueDate)}`}</p>
                       </div>
-                      <button type="button" className="text-xs text-primary underline" onClick={() => setRvAlloc(a => ({ ...a, [keyOf(inv)]: String(inv.outstanding) }))}>Full</button>
+                      <button type="button" className="text-xs text-primary-text underline" onClick={() => setRvAlloc(a => ({ ...a, [keyOf(inv)]: String(inv.outstanding) }))}>Full</button>
                       <Input type="number" min="0" step="0.01" className="h-8 w-24 text-sm" value={rvAlloc[keyOf(inv)] ?? ""} onChange={e => setRvAlloc(a => ({ ...a, [keyOf(inv)]: e.target.value }))} />
                     </div>
                   ))}

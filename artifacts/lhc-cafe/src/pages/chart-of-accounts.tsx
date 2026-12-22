@@ -120,7 +120,7 @@ function SettingsCard({ settings, isAdmin, onSaved }: { settings: any; isAdmin: 
       <p className="text-lg font-bold">{settings.startDateBs} <span className="text-sm font-normal text-muted-foreground">({settings.startDate})</span></p>
       <p className="text-sm text-muted-foreground">Nothing before it is posted. A posted day locks after {dayCount(settings.lockAfterDays)}. Today: {settings.todayBs}.</p>
       <p className="text-sm">VAT: {settings.vatEnabled ? <strong className="text-green-700">on</strong> : <strong>off</strong>} · its switch, dates and rates are in the Taxes tab</p>
-      {!edit ? <button type="button" className="text-xs underline text-primary" onClick={() => setEdit(true)}>Change</button> : (
+      {!edit ? <button type="button" className="text-xs underline text-primary-text" onClick={() => setEdit(true)}>Change</button> : (
         <div className="space-y-2 pt-1">
           {isAdmin && <div className="space-y-1"><Label className="text-xs">Start date (AD)</Label><Input type="date" value={start} disabled={settings.entries > 0} onChange={e => setStart(e.target.value)} className="h-8" />
             {settings.entries > 0 && <p className="text-sm text-muted-foreground">Fixed: entries are already posted.</p>}</div>}
@@ -162,7 +162,7 @@ function VatSwitch({ settings, isAdmin, onSaved }: { settings: any; isAdmin: boo
       <p className="text-sm">VAT: {settings.vatEnabled ? <strong className="text-green-700">on</strong> : <strong>off (VAT bills are refused until LHC is VAT registered)</strong>}
         {settings.vatStartDate && <span className="text-muted-foreground"> · registered from {bsAd(settings.vatStartDate)}</span>}{settings.vatNumber && <span className="text-muted-foreground"> · VAT no. {settings.vatNumber}</span>}
         <span className="block text-muted-foreground">Abbreviated tax invoice (no buyer named) up to Rs {Number(settings.abbreviatedInvoiceLimit ?? 10000).toLocaleString("en-IN")}; above it, or with a buyer named, a full tax invoice.</span></p>
-      {isAdmin && (!edit ? <button type="button" className="text-xs underline text-primary" onClick={() => setEdit(true)}>Change the VAT date, number or invoice limit</button> : (
+      {isAdmin && (!edit ? <button type="button" className="text-xs underline text-primary-text" onClick={() => setEdit(true)}>Change the VAT date, number or invoice limit</button> : (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-md border p-2">
           <div className="space-y-1"><Label htmlFor="vat-from" className="text-xs">VAT registered from</Label><Input id="vat-from" type="date" className="h-8" value={vatDate} min={settings.today} disabled={settings.vatEnabled} onChange={e => setVatDate(e.target.value)} />
             {settings.vatEnabled && <p className="text-sm text-muted-foreground">Fixed while VAT is on.</p>}</div>
@@ -293,7 +293,7 @@ function LineEditor({ line, postable, suppliers, onChange, onRemove }: { line: L
         <Input className="col-span-2 h-9" type="number" placeholder="Credit" value={line.credit} onChange={e => onChange({ ...line, credit: e.target.value, debit: e.target.value ? "" : line.debit })} />
         <div className="col-span-2 text-right">{onRemove && <Button size="sm" variant="ghost" className="h-9 text-destructive" onClick={onRemove}>×</Button>}</div>
       </div>
-      {line.accountCode === "1300" && (line.customerId ? <p className="text-sm">Customer: <strong>{line.customerName ?? `#${line.customerId}`}</strong> <button type="button" className="underline text-primary" onClick={() => onChange({ ...line, customerId: null })}>change</button></p> : <>
+      {line.accountCode === "1300" && (line.customerId ? <p className="text-sm">Customer: <strong>{line.customerName ?? `#${line.customerId}`}</strong> <button type="button" className="underline text-primary-text" onClick={() => onChange({ ...line, customerId: null })}>change</button></p> : <>
         <Input className="h-8 text-sm" placeholder="Customer (search name or phone)" value={q} onChange={e => setQ(e.target.value)} />
         {hits.length > 0 && <div className="border rounded-md max-h-28 overflow-y-auto divide-y">{hits.map(c => <button key={c.id} type="button" className="w-full text-left px-2 py-1 text-xs hover:bg-muted" onClick={() => { onChange({ ...line, customerId: c.id, customerName: c.name }); setQ(""); }}>{c.name} <span className="text-muted-foreground">{c.phone}</span></button>)}</div>}
       </>)}
@@ -367,7 +367,7 @@ function JournalsTab({ postable, settings }: { postable: any[]; settings: any })
               <div className="space-y-1 col-span-2"><Label>Narration / reason *</Label><Input value={form.narration} onChange={e => setForm({ ...form, narration: e.target.value })} placeholder="e.g. Stock count difference, Poush" /></div>
             </div>
             {form.lines.map((l, i) => <LineEditor key={i} line={l} postable={postable} suppliers={suppliers} onChange={nl => setForm({ ...form, lines: form.lines.map((x, j) => j === i ? nl : x) })} onRemove={form.lines.length > 2 ? () => setForm({ ...form, lines: form.lines.filter((_, j) => j !== i) }) : undefined} />)}
-            <div className="flex justify-between text-sm"><button type="button" className="underline text-primary" onClick={() => setForm({ ...form, lines: [...form.lines, emptyLine()] })}>+ Add a line</button>
+            <div className="flex justify-between text-sm"><button type="button" className="underline text-primary-text" onClick={() => setForm({ ...form, lines: [...form.lines, emptyLine()] })}>+ Add a line</button>
               <span className={Math.abs(d - c) < 0.005 && d > 0 ? "text-green-700" : "text-red-600"}>Debit {rs(d)} · Credit {rs(c)}{Math.abs(d - c) >= 0.005 ? ` · off by ${rs(Math.abs(d - c))}` : ""}</span></div>
           </div>}
           <DialogFooter><Button variant="outline" onClick={() => setForm(null)}>Cancel</Button><Button disabled={!form || !form.narration.trim() || Math.abs(d - c) >= 0.005 || d <= 0} onClick={post}>Post journal</Button>

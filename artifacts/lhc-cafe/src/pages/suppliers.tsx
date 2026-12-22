@@ -466,7 +466,7 @@ export default function Suppliers() {
                   {billDetail.debitNoteList.map((n: any) => (
                     <div key={n.id} className={`flex items-center gap-2 ${n.status === "void" ? "opacity-50" : ""}`}>
                       <span className="flex-1">{n.noteNo} · {n.noteDate} · {n.items.map((i: any) => `${i.quantity} ${i.unit} ${i.itemName}`).join(", ")} · {rs(n.total)}{n.status === "void" ? " (void)" : ""}</span>
-                      <button type="button" className="underline text-primary" onClick={() => printDebitNote(n)}>Print</button>
+                      <button type="button" className="underline text-primary-text" onClick={() => printDebitNote(n)}>Print</button>
                     </div>
                   ))}</div>
               )}

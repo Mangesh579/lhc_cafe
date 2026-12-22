@@ -77,7 +77,7 @@ export function PostDayTab() {
         {days.days.map((d: any) => (
           <button key={d.day} type="button" onClick={() => setDay(d.day)} className={`w-full text-left px-3 py-1.5 text-sm border-b hover:bg-muted ${day === d.day ? "bg-muted font-medium" : ""}`}>
             {d.day} <span className="text-xs text-muted-foreground">{d.dayBs}</span>
-            <span className="block text-xs">{d.status === "not posted" ? (d.next ? <span className="text-primary">next to post</span> : <span className="text-muted-foreground">not posted</span>) : <span className="text-green-700">{d.status} · {d.entries} entries</span>}</span>
+            <span className="block text-xs">{d.status === "not posted" ? (d.next ? <span className="text-primary-text">next to post</span> : <span className="text-muted-foreground">not posted</span>) : <span className="text-green-700">{d.status} · {d.entries} entries</span>}</span>
             {d.status !== "not posted" && <span className="block text-[11px]">{d.monthClosed ? <span className="text-slate-700">locked · month closed</span> : d.locked ? <span className="text-slate-700">locked</span> : <span className="text-amber-700">open for edits until {d.lockOn}{d.reopenedOn ? ` (reopened ${d.reopenedOn})` : ""}</span>}</span>}
           </button>
         ))}

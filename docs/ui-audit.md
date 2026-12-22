@@ -642,7 +642,73 @@ Light, failing on main and left as it is (the brief: light stays exactly as toda
 | The refresh icon on Orders, the empty-cart drawing | 1.45, 1.28 | orders, POS |
 
 The fix for most of them is one change each (a darker amber for the button and its text, a darker muted grey), but
-both change how light looks, so they wait for the owner.
+both change how light looks, so they wait for the owner. (Done on branch ui-light-contrast, below.)
+
+### Light contrast fixed (branch ui-light-contrast)
+The owner asked to fix the light failures above with the smallest change that passes, in the same hue family, leaving
+dark mode, prints and the guests' page alone. The choices (worked out before the change):
+
+| What | Before | After | Contrast now |
+| --- | --- | --- | --- |
+| Text and icons on the amber (`--primary-foreground`, and the sidebar's) | white | espresso `25 35% 15%` (the page text) | 6.7 (at 80%: 4.5) |
+| Amber used as text (`text-primary`, 58 places, now `text-primary-text`) | `35 85% 55%` | `--primary-text: 35 85% 30%` (dark: the dark primary, unchanged) | 5.4 on white, 4.9 on grey |
+| Grey hints and headings (`--muted-foreground`) | `25 20% 45%` | `25 20% 38%` | 5.9 on the page, 5.5 on grey, 5.0 on hover |
+| Red (`--destructive`: buttons, red text, the red count) | `15 80% 50%` | `15 80% 42%` | white on it 5.2; as text 5.0 |
+| Overstay nights (`bg-solid-red-500`) | Tailwind red-500 | red-600 | white on it 4.8 |
+| Orange % on the dashboard and costs (`text-amber-600`, 15 places) | amber-600 | `text-amber-700 dark:text-amber-600` | 5.0 on white |
+| The staff calendar's day label ("Absent") | 70% strength | 90% (`dark:opacity-70` keeps dark) | 6+ |
+
+The amber itself is unchanged: a darker amber with white text needed 33-35% lightness (a brown), and the cream text on
+the amber cards would still have failed. Dark text on the existing amber passes on its own, so that was the smaller
+change.
+
+Not changed: dark mode (its tokens are separate; this branch's dark screenshots against main's, back to back: no
+colour changed, only letter-edge anti-aliasing, clocks and live figures), printed documents (their own documents with
+inline colours), the guests' QR page (it uses its own colours: both looks pixel-identical to main).
+
+Contrast check after the change, every page, 6 sign-ins, both sizes:
+
+| | Light, main | Light, this branch | Dark, this branch |
+| --- | --- | --- | --- |
+| Screens with a failure | 498 | 13 | 5 |
+| Places | 3,204 | 13 | 6 |
+
+Left: in light, Orders' refresh icon, which pulses (caught at its faintest; the countdown beside it says the same), and
+the POS's empty-cart drawing (decoration). One icon "on its own colour" in both themes was the hidden close button of a
+toast: contrast.mjs now skips fully faded elements. In dark, the red toast's text (4.03:1, "Too many requests", shown
+because two checks ran at once against the demo API): a dark item for later, as this branch leaves dark alone.
+
+The five screens with the most failures before (light, 1366x768, the admin):
+
+**Inventory**
+
+| Before | After |
+| --- | --- |
+| ![Inventory, before](ui-shots/light-contrast/inventory-before.png) | ![Inventory, after](ui-shots/light-contrast/inventory-after.png) |
+
+**Order log**
+
+| Before | After |
+| --- | --- |
+| ![Order log, before](ui-shots/light-contrast/order-log-before.png) | ![Order log, after](ui-shots/light-contrast/order-log-after.png) |
+
+**Hotel > Bookings (calendar)**
+
+| Before | After |
+| --- | --- |
+| ![Hotel > Bookings (calendar), before](ui-shots/light-contrast/hotel-tab-bookings-before.png) | ![Hotel > Bookings (calendar), after](ui-shots/light-contrast/hotel-tab-bookings-after.png) |
+
+**Ledgers**
+
+| Before | After |
+| --- | --- |
+| ![Ledgers, before](ui-shots/light-contrast/ledgers-before.png) | ![Ledgers, after](ui-shots/light-contrast/ledgers-after.png) |
+
+**Hotel > Guests**
+
+| Before | After |
+| --- | --- |
+| ![Hotel > Guests, before](ui-shots/light-contrast/hotel-tab-guests-before.png) | ![Hotel > Guests, after](ui-shots/light-contrast/hotel-tab-guests-after.png) |
 
 Light unchanged: the 504 light screenshots of this branch against main, pixel by pixel below the top bar: 413
 identical. The other 91 were all explained:

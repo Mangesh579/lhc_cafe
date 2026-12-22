@@ -28,7 +28,7 @@ function Bar({ pct, label, detail }: { pct: number; label: string; detail: strin
     <div className="space-y-1.5">
       <div className="flex justify-between text-xs">
         <span className="text-muted-foreground">{label}</span>
-        <span className={`font-medium ${p >= 90 ? "text-destructive" : p >= 70 ? "text-amber-600" : ""}`}>{p}%</span>
+        <span className={`font-medium ${p >= 90 ? "text-destructive" : p >= 70 ? "text-amber-700 dark:text-amber-600" : ""}`}>{p}%</span>
       </div>
       <div className="h-2 bg-muted rounded-full overflow-hidden">
         <div className={`h-full rounded-full transition-all ${color}`} style={{ width: `${p}%` }} />

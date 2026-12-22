@@ -259,9 +259,9 @@ export default function OperatingCosts({ ym }: { ym: string }) {
                   <tr key={r.id} className="border-t">
                     <td className="px-3 py-1.5"><div className="font-medium">{r.name}</div><div className="text-xs text-muted-foreground">{r.category ?? ""}</div></td>
                     <td className="px-2 py-1.5 text-right">{money(r.price)}</td>
-                    <td className="px-2 py-1.5 text-right">{money(r.ingredientCost)}{!r.ingredientComplete && <span className="text-amber-600"> *</span>}</td>
-                    <td className="px-2 py-1.5 text-right">{money(r.variable)}{!r.variableComplete && <span className="text-amber-600"> *</span>}</td>
-                    <td className="px-2 py-1.5 text-right">{money(r.fixed)}{!r.fixedComplete && <span className="text-amber-600"> *</span>}</td>
+                    <td className="px-2 py-1.5 text-right">{money(r.ingredientCost)}{!r.ingredientComplete && <span className="text-amber-700 dark:text-amber-600"> *</span>}</td>
+                    <td className="px-2 py-1.5 text-right">{money(r.variable)}{!r.variableComplete && <span className="text-amber-700 dark:text-amber-600"> *</span>}</td>
+                    <td className="px-2 py-1.5 text-right">{money(r.fixed)}{!r.fixedComplete && <span className="text-amber-700 dark:text-amber-600"> *</span>}</td>
                     <td className="px-2 py-1.5 text-right font-medium">{money(r.actualCost)}</td>
                     <td className={`px-2 py-1.5 text-right font-medium ${complete ? (r.netProfit >= 0 ? "text-green-700" : "text-red-600") : "text-muted-foreground"}`}>{money(r.netProfit)}{r.marginPct != null && complete ? ` (${r.marginPct.toFixed(0)}%)` : ""}</td>
                     <td className="px-3 py-1.5"><select className={SELECT} value={r.profileId ?? ""} onChange={e => assign([r.id], e.target.value)}><option value="">none</option>{config.profiles.map((p: any) => <option key={p.id} value={String(p.id)}>{p.name}</option>)}</select></td>

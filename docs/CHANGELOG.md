@@ -4614,3 +4614,12 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - Files: index.css, Sidebar.tsx, tables.tsx, dashboard.tsx, login.tsx, tests/ui/contrast.mjs (new), page-audit.mjs, popup-fit.mjs; docs/ui-audit.md 6, CLAUDE.md, HANDOFF.
 - No API change, no table, no migration. Web and API typecheck clean, web build passed. API tests not run (no API change).
 - Open: the light contrast failures need the owner's decision (a darker amber button and a darker grey would change light).
+
+## 2026-12-22 (p): ui-dark-mode merged; light contrast (branch ui-light-contrast, not merged)
+- ui-dark-mode merged to main as 55b3f87 (--no-ff); after the merge the web typecheck clean and the web build passed; pushed.
+- Light contrast (docs/ui-audit.md 6, "Light contrast fixed"): espresso text on the unchanged amber (white was 2.2:1); amber used as text is the new --primary-text (35 85% 30%, 58 places now text-primary-text); grey text 45% to 38%; red 50% to 42%; Overstay red-600; amber-600 text to amber-700 in light (15 places); the staff calendar label at 90%.
+- Light failures 3,204 places on 498 screens to 13 on 13 (none of them text). Dark unchanged (compared back to back with main), prints unchanged, the guests' QR page pixel-identical. Before and after screenshots of the five worst screens in docs/ui-shots/light-contrast.
+- tests/ui/contrast.mjs skips fully faded elements (a hidden toast close button was counted).
+- Files: index.css, 24 files for text-primary-text, 9 for amber-700, staff.tsx, contrast.mjs; docs.
+- No API change, no table, no migration. Web typecheck clean, web build passed, the contrast check once in each theme. API tests not run.
+- Open: the dark red toast's text (4.03:1).

@@ -57,7 +57,7 @@ export function InvoiceActionDialog({ action, invoice, onClose, onDone }: {
             </p>
             {action === "move" && (
               <div className="space-y-1"><Label>Right customer *</Label>
-                {to ? <div className="flex items-center justify-between rounded-md border px-2 py-1.5"><span>{to.name}</span><button type="button" className="text-xs underline text-primary" onClick={() => setTo(null)}>Change</button></div> : <>
+                {to ? <div className="flex items-center justify-between rounded-md border px-2 py-1.5"><span>{to.name}</span><button type="button" className="text-xs underline text-primary-text" onClick={() => setTo(null)}>Change</button></div> : <>
                   <Input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search by name or phone" autoFocus />
                   {results.length > 0 && <div className="border rounded-md divide-y max-h-40 overflow-y-auto">
                     {results.map(c => <button key={c.id} type="button" className="w-full text-left px-2 py-1.5 hover:bg-muted" onClick={() => setTo({ id: c.id, name: c.name })}>{c.name} <span className="text-xs text-muted-foreground">{c.phone}</span></button>)}

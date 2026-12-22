@@ -649,7 +649,7 @@ export default function Orders() {
         <div className="flex items-center gap-2 flex-wrap">
           <Badge variant="outline" className="text-sm px-3 py-1">{activeOrders.length} Active</Badge>
           <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <RefreshCw className="w-3.5 h-3.5 animate-pulse text-primary" />
+            <RefreshCw className="w-3.5 h-3.5 animate-pulse text-primary-text" />
             <span className="hidden sm:inline">Refresh it </span>
             <span className="font-semibold text-foreground tabular-nums">{secondsToRefresh}s</span>
           </div>
@@ -717,7 +717,7 @@ export default function Orders() {
                       {(order as any).isNc ? (
                         <Badge variant="outline" className="text-xs text-purple-700 border-purple-300 bg-purple-50">NC — {(order as any).ncPersonName}</Badge>
                       ) : (
-                        <Badge variant="outline" className={`text-xs ${isPaymentPending ? "text-amber-600 border-amber-300" : "text-green-600 border-green-300"}`}>
+                        <Badge variant="outline" className={`text-xs ${isPaymentPending ? "text-amber-700 dark:text-amber-600 border-amber-300" : "text-green-600 border-green-300"}`}>
                           {isPaymentPending ? "UNPAID" : "PAID"}
                         </Badge>
                       )}
@@ -739,7 +739,7 @@ export default function Orders() {
                       )}
                     </div>
                     {order.loyaltyCustomerName && (
-                      <p className="text-xs text-primary mt-0.5">{order.loyaltyCustomerName}</p>
+                      <p className="text-xs text-primary-text mt-0.5">{order.loyaltyCustomerName}</p>
                     )}
                   </div>
                   <div className="shrink-0 pt-1">
@@ -809,7 +809,7 @@ export default function Orders() {
                       {order.items?.map((item: any) => (
                         <div key={item.id} className="flex justify-between items-center text-sm">
                           <div className="flex items-center gap-2">
-                            <span className="font-bold text-primary text-xs">{item.quantity}×</span>
+                            <span className="font-bold text-primary-text text-xs">{item.quantity}×</span>
                             <span>{item.menuItemName}</span>
                             {item.notes && <span className="text-xs text-muted-foreground italic">({item.notes})</span>}
                           </div>
@@ -969,7 +969,7 @@ export default function Orders() {
                     {(additionalDiscAmt > 0 || rewardAmt > 0) && (
                       <p className="text-sm line-through text-muted-foreground">Rs. {alreadyDiscounted.toFixed(0)}</p>
                     )}
-                    <p className="text-4xl font-bold text-primary">Rs. {Number.isInteger(round2(final)) ? final.toFixed(0) : final.toFixed(2)}</p>
+                    <p className="text-4xl font-bold text-primary-text">Rs. {Number.isInteger(round2(final)) ? final.toFixed(0) : final.toFixed(2)}</p>
                     {rewardAmt > 0 && (
                       <p className="text-sm text-green-600 font-medium">Loyalty reward: −Rs. {rewardAmt.toFixed(0)}</p>
                     )}
@@ -1061,8 +1061,8 @@ export default function Orders() {
               <div className="flex items-center justify-between">
                 <Label className="text-xs font-semibold text-muted-foreground uppercase">Payment</Label>
                 {computeBill().total >= 0.005 && (!splitOn
-                  ? <button type="button" className="text-xs text-primary underline" onClick={startSplit}>Split payment</button>
-                  : <button type="button" className="text-xs text-primary underline" onClick={() => { setSplitOn(false); setSplitRows([]); }}>One payment</button>)}
+                  ? <button type="button" className="text-xs text-primary-text underline" onClick={startSplit}>Split payment</button>
+                  : <button type="button" className="text-xs text-primary-text underline" onClick={() => { setSplitOn(false); setSplitRows([]); }}>One payment</button>)}
               </div>
               {computeBill().total < 0.005 && (
                 <p className="text-sm rounded-md border border-green-200 bg-green-50 text-green-800 px-3 py-2">Nothing to pay: this bill is Rs 0. No payment method is needed, and no card fee applies.</p>
@@ -1109,7 +1109,7 @@ export default function Orders() {
                     ))}
                     <div className="flex items-center justify-between text-xs">
                       {splitRows.length < 5
-                        ? <button type="button" className="text-primary underline" onClick={() => setSplitRows(rows => [...rows, { mode: "cash", amount: left > 0 ? String(left) : "", reference: "" }])}>+ Add a part</button>
+                        ? <button type="button" className="text-primary-text underline" onClick={() => setSplitRows(rows => [...rows, { mode: "cash", amount: left > 0 ? String(left) : "", reference: "" }])}>+ Add a part</button>
                         : <span />}
                       <span className={Math.abs(left) < 0.005 ? "text-green-700 font-medium" : "text-red-600 font-medium"}>
                         {Math.abs(left) < 0.005 ? `Adds up to ${rs(total)}` : left > 0 ? `${rs(left)} still to enter` : `${rs(-left)} too much`}
@@ -1124,7 +1124,7 @@ export default function Orders() {
                   {creditCustomer ? (
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium">{creditCustomer.name}</span>
-                      <button type="button" className="text-xs text-primary underline" onClick={() => { setCreditCustomer(null); searchCreditCustomers(""); }}>Change</button>
+                      <button type="button" className="text-xs text-primary-text underline" onClick={() => { setCreditCustomer(null); searchCreditCustomers(""); }}>Change</button>
                     </div>
                   ) : (
                     <div className="space-y-1">

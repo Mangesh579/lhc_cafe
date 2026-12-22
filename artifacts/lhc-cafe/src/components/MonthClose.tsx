@@ -75,7 +75,7 @@ export function MonthCloseTab() {
         {months.map((m: any) => (
           <button key={`${m.year}-${m.month}`} type="button" onClick={() => setSel({ year: m.year, month: m.month })} className={`w-full text-left px-3 py-1.5 text-sm border-b hover:bg-muted ${sel?.year === m.year && sel?.month === m.month ? "bg-muted font-medium" : ""}`}>
             {m.label}
-            <span className="block text-xs">{m.status === "closed" ? <span className="text-green-700">closed by {m.closedBy}</span> : !m.ended ? <span className="text-muted-foreground">in progress</span> : <span className={m.status === "reopened" ? "text-amber-700" : "text-primary"}>{STATUS[m.status]} · {m.postedDays}/{m.days} posted · {m.lockedDays} locked</span>}</span>
+            <span className="block text-xs">{m.status === "closed" ? <span className="text-green-700">closed by {m.closedBy}</span> : !m.ended ? <span className="text-muted-foreground">in progress</span> : <span className={m.status === "reopened" ? "text-amber-700" : "text-primary-text"}>{STATUS[m.status]} · {m.postedDays}/{m.days} posted · {m.lockedDays} locked</span>}</span>
           </button>
         ))}
       </CardContent></Card>
