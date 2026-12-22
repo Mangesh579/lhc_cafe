@@ -65,7 +65,7 @@ export default function PurchaseRequestsCard() {
             <p className="font-semibold">Total {rs(open.total)}</p>
             {b.notes && <p className="text-muted-foreground">Note: {b.notes}</p>}
             {(open.lines ?? []).some((l: any) => l.priceConfirmed) && <p className="text-sm">The sender ticked "Yes, this price is correct" on {open.lines.filter((l: any) => l.priceConfirmed).map((l: any) => l.name).join(", ")}.</p>}
-            {stop && <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200 px-3 py-2 space-y-1">
+            {stop && <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 text-amber-900 px-3 py-2 space-y-1">
               {stop.map((m, i) => <p key={i}>{m}</p>)}
               <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={priceOk} onChange={e => setPriceOk(e.target.checked)} />Yes, this price is correct</label>
             </div>}

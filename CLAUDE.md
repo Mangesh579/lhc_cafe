@@ -45,6 +45,7 @@ Staff are not technical: every screen must be usable without being told how.
 - One name per thing on every page (the word list in docs/ui-audit.md). Never rename what prints on bills, invoices, IRD documents or the pack.
 - Touch: buttons at least 40 px high on a touch screen; body text at least 14 px.
 - Never the browser's confirm(), prompt() or alert(): ask with components/ui/ask.tsx (askConfirm, askText), naming the confirm button for the action. A greyed-out button's reason uses components/ui/why.tsx; a page's "What is this page for?" uses components/ui/page-help.tsx. On a touch screen buttons and fields are 40 px by the shared Button and index.css; do not override it with a fixed small height (owner, 2026-12-22, UI pass 2).
+- Colours (owner, 2026-12-22, dark mode; docs/ui-audit.md 6): use theme tokens (bg-background, bg-card, bg-popover, bg-muted, text-foreground, text-muted-foreground, border, primary, destructive) or the status scales, never bg-white, text-black, a hex or an inline colour on screen; a solid status colour behind white text is bg-solid-<colour>. Check every new screen in both themes (UI_THEME=dark on the page audit and popup check). Print and exports stay light (their own documents; a bill preview on screen gets the paper class). The guests' QR page defaults to Light and staff's theme never reaches it.
 - After a popup change, run the popup check (artifacts/lhc-cafe/tests/ui/popup-fit.mjs, docs/ui-audit.md) on the demo copy. After a page change, the page audit (tests/ui/page-audit.mjs) on its pages.
 
 ## Payments and cash rules

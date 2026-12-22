@@ -112,11 +112,11 @@ export function StockByDate() {
           <tbody className="divide-y">{d.byIngredient.map((r: any) => <tr key={r.inventoryItemId} className="text-right tabular-nums"><td className="px-3 py-1.5 text-left">{r.ingredientName}</td><td className="px-2 py-1.5">{fmt(r.out, r.unit)}</td><td className="px-2 py-1.5">{r.back ? fmt(r.back, r.unit) : "—"}</td><td className="px-2 py-1.5 font-medium">{fmt(r.net, r.unit)}</td><td className="px-3 py-1.5">{r.orders}</td></tr>)}
             {!d.byIngredient.length && <tr><td colSpan={5} className="px-3 py-3 text-left text-muted-foreground">No sale of this item in this view.</td></tr>}</tbody></table>
       </CardContent></Card>}
-      {d?.truncated && <p className="text-sm text-amber-800 dark:text-amber-300">Only the first {d.rows.length.toLocaleString("en-IN")} rows are shown. Choose fewer days or a filter to see the rest.</p>}
+      {d?.truncated && <p className="text-sm text-amber-800">Only the first {d.rows.length.toLocaleString("en-IN")} rows are shown. Choose fewer days or a filter to see the rest.</p>}
       {d && d.chainBreaks > 0 && <p className="text-sm text-red-700">{d.chainBreaks} row{d.chainBreaks === 1 ? "" : "s"} where the stock before is not the previous row's stock after (a chain break).</p>}
       {d && <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[720px]">
         <thead className="bg-muted/40 text-xs text-muted-foreground text-left"><tr><th className="px-3 py-2">Day, time</th><th className="px-2 py-2">Ingredient</th><th className="px-2 py-2">Type</th><th className="px-2 py-2 text-right">Change</th><th className="px-2 py-2 text-right">Before → after</th><th className="px-3 py-2">Reason</th></tr></thead>
-        <tbody className="divide-y">{d.rows.map((r: any) => <tr key={r.id} className={r.chainBreak ? "bg-red-50 dark:bg-red-950/30" : ""}>
+        <tbody className="divide-y">{d.rows.map((r: any) => <tr key={r.id} className={r.chainBreak ? "bg-red-50" : ""}>
           <td className="px-3 py-1.5 whitespace-nowrap">{r.day} {new Date(r.createdAt).toLocaleTimeString("en-GB", { timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit" })}</td>
           <td className="px-2 py-1.5">{r.ingredientName}</td><td className="px-2 py-1.5">{r.typeLabel}{r.orderId ? <span className="text-xs text-muted-foreground"> · order #{r.orderId}</span> : null}</td>
           <td className={`px-2 py-1.5 text-right tabular-nums ${r.changeAmount < 0 ? "text-red-700" : "text-green-700"}`}>{signed(r.changeAmount)}</td>
@@ -146,7 +146,7 @@ export function StockSummary() {
       <p className="text-sm text-muted-foreground">Opening + purchases − sales − waste ± adjustments and counts = closing. "Unexplained" is what the Stock Log rows do not account for: 0 wherever the chain is whole.</p>
       {d && <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[820px]">
         <thead className="bg-muted/40 text-xs text-muted-foreground text-right"><tr><th className="px-3 py-2 text-left">Ingredient</th><th className="px-2 py-2">Opening</th><th className="px-2 py-2">Purchases</th><th className="px-2 py-2">Sales</th><th className="px-2 py-2">Waste</th><th className="px-2 py-2">Adjust. + counts</th><th className="px-2 py-2">Other</th><th className="px-2 py-2">Closing</th><th className="px-3 py-2">Unexplained</th></tr></thead>
-        <tbody className="divide-y tabular-nums text-right">{d.rows.map((r: any) => <tr key={r.inventoryItemId} className={Math.abs(r.unexplained) > 0.0005 ? "bg-red-50 dark:bg-red-950/30" : ""}>
+        <tbody className="divide-y tabular-nums text-right">{d.rows.map((r: any) => <tr key={r.inventoryItemId} className={Math.abs(r.unexplained) > 0.0005 ? "bg-red-50" : ""}>
           <td className="px-3 py-1.5 text-left">{r.name} <span className="text-xs text-muted-foreground">{r.unit}</span>{r.chainBreaks.length > 0 && <span className="block text-xs text-red-700">{r.chainBreaks.length} chain break{r.chainBreaks.length === 1 ? "" : "s"}</span>}</td>
           <td className="px-2 py-1.5">{fmt(r.opening)}</td><td className="px-2 py-1.5">{signed(r.purchases)}</td><td className="px-2 py-1.5">{signed(r.sales)}</td><td className="px-2 py-1.5">{signed(r.waste)}</td>
           <td className="px-2 py-1.5">{signed(r.adjustments)}</td><td className="px-2 py-1.5">{signed(r.other)}</td><td className="px-2 py-1.5 font-medium">{fmt(r.closing)}</td><td className="px-3 py-1.5">{Math.abs(r.unexplained) > 0.0005 ? signed(r.unexplained) : "0"}</td>
@@ -236,7 +236,7 @@ export function StockCounts() {
             <p className="text-muted-foreground">Count what is on the shelf and type it. The system amount is shown after you save.</p>
             <div className="space-y-1"><Label htmlFor="ct-amount">Counted ({counting.item.unit})</Label><Input id="ct-amount" inputMode="decimal" autoFocus value={counting.counted} onChange={e => setCounting({ ...counting, counted: e.target.value })} /></div>
             <div className="space-y-1"><Label htmlFor="ct-note">Note (optional)</Label><Input id="ct-note" value={counting.note} onChange={e => setCounting({ ...counting, note: e.target.value })} /></div>
-            {counting.again && <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-2">
+            {counting.again && <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-2">
               <p className="text-sm">Already counted{counting.last ? ` by ${counting.last.countedBy}` : ""}{counting.nextFrom ? `; the next count is from ${counting.nextFrom}` : ""}. A count again goes through the same checks and approval.</p>
               <Label htmlFor="ct-again">Why count it again? *</Label><Input id="ct-again" value={counting.reason} onChange={e => setCounting({ ...counting, reason: e.target.value })} placeholder="e.g. the first count was wrong" /></div>}
           </div>}

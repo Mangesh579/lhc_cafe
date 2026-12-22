@@ -54,7 +54,7 @@ export function CountCycle({ data, dept, onCount, onCountAgain, extra, approves,
           <div className="h-full bg-emerald-600 transition-[width] duration-300" style={{ width: `${pct}%` }} />
         </div>
         <div className="flex gap-1.5 overflow-x-auto pb-0.5" aria-label="Jump to a category">
-          {cats.map(c => <a key={c.category} href={`#${slug(c.category)}`} className={`shrink-0 rounded-full border px-2.5 py-1 text-xs tabular-nums ${c.done === c.total ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30" : ""}`}>
+          {cats.map(c => <a key={c.category} href={`#${slug(c.category)}`} className={`shrink-0 rounded-full border px-2.5 py-1 text-xs tabular-nums ${c.done === c.total ? "border-emerald-300 bg-emerald-50 text-emerald-800" : ""}`}>
             {c.done === c.total && <Check className="inline h-3 w-3 mr-0.5" aria-hidden />}{c.category} {c.done}/{c.total}</a>)}
         </div>
         <div className="inline-flex rounded-md border p-0.5 bg-muted/30" role="tablist" aria-label="Which items">

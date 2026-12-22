@@ -12,6 +12,8 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="LHC Cafe" />
     <meta name="twitter:description" content="LHC Cafe" />
+    <!-- dark mode: set the saved theme before the first paint, so there is no flash (the guests' QR page is always light) -->
+    <script>(function(){try{if(location.pathname.indexOf('/order/')>=0)return;var t=localStorage.getItem('sulimhadesk-theme')||'light';if(t==='system')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';if(t==='dark'){document.documentElement.classList.add('dark');}}catch(e){}})();</script>
     <link rel="icon" type="image/png" sizes="64x64" href="/sulimha-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

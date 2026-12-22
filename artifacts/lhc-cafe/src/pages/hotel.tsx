@@ -142,7 +142,7 @@ export default function Hotel() {
 }
 
 // owner, 2026-12-07: an OTA or agency booking may have no reference; it is flagged, never refused
-const NoRef = ({ r }: { r: any }) => (r.channelKind === "ota" || r.channelKind === "agency") && !r.bookingRef ? <span className="ml-1 inline-block rounded-full border border-amber-300 px-1.5 text-[10px] font-medium text-amber-800 dark:text-amber-300">no booking reference</span> : null; // a span: it sits inside text lines
+const NoRef = ({ r }: { r: any }) => (r.channelKind === "ota" || r.channelKind === "agency") && !r.bookingRef ? <span className="ml-1 inline-block rounded-full border border-amber-300 px-1.5 text-[10px] font-medium text-amber-800">no booking reference</span> : null; // a span: it sits inside text lines
 
 // Check in a reservation: asks for a reason when the room is not Ready (admin, supervisor), once for a shared phone, and
 // (owner, 2026-12-07) for the main guest's ID in a dialog when it is missing; the ID goes with the check-in (one step).
@@ -183,7 +183,7 @@ function TodayTab({ role, onOpen, onBills, onChanged, onGo }: { role: string; on
     <div className="flex items-center justify-between gap-2 py-2 border-b last:border-0">
       <button className="text-left min-w-0 min-h-10" onClick={() => (bills ? onBills : onOpen)(r.id)}>
         <p className="font-medium truncate">{r.room} · {r.guestName} <StatusPill s={stayStatus(r, d.today)} /> <PayBadge s={pay[r.id]} /></p>
-        <p className="text-sm text-muted-foreground">{r.adults + r.children} guest{r.adults + r.children === 1 ? "" : "s"} · {shortDay(r.arrival)} → {shortDay(r.departure)} · {r.channelName}{r.bookingRef ? ` ${r.bookingRef}` : ""}{r.breakfastIncluded ? " · breakfast" : ""}<NoRef r={r} />{r.late ? <span className="block text-amber-800 dark:text-amber-300">Late arrival: booked from {shortDay(r.arrival)}{r.dueUntil ? `, due until ${r.dueUntil.slice(11)} on ${shortDay(r.dueUntil.slice(0, 10))}` : ""}</span> : null}</p>
+        <p className="text-sm text-muted-foreground">{r.adults + r.children} guest{r.adults + r.children === 1 ? "" : "s"} · {shortDay(r.arrival)} → {shortDay(r.departure)} · {r.channelName}{r.bookingRef ? ` ${r.bookingRef}` : ""}{r.breakfastIncluded ? " · breakfast" : ""}<NoRef r={r} />{r.late ? <span className="block text-amber-800">Late arrival: booked from {shortDay(r.arrival)}{r.dueUntil ? `, due until ${r.dueUntil.slice(11)} on ${shortDay(r.dueUntil.slice(0, 10))}` : ""}</span> : null}</p>
       </button>
       {action}
     </div>
@@ -252,8 +252,8 @@ function CalendarTab({ canBook, onOpen, onNew }: { canBook: boolean; onOpen: (id
         <Button variant="outline" className="min-h-10" onClick={() => setFrom(addDays(from, 7))}>Next week →</Button>
         <div className="flex flex-wrap gap-2 text-xs ml-auto">
           {(["booked", "in_house", "departing", "checked_out"] as const).map(k => <span key={k} className="flex items-center gap-1"><i className={`w-3 h-3 rounded ${STATUS_LOOK[k].bar}`} />{STATUS_LOOK[k].label}</span>)}
-          <span className="flex items-center gap-1"><i className="w-3 h-3 rounded bg-zinc-700" />Blocked</span>
-          <span className="flex items-center gap-1"><i className="w-3 h-3 rounded bg-red-500" />Overstay</span>
+          <span className="flex items-center gap-1"><i className="w-3 h-3 rounded bg-solid-zinc-700" />Blocked</span>
+          <span className="flex items-center gap-1"><i className="w-3 h-3 rounded bg-solid-red-500" />Overstay</span>
         </div>
       </div>
       <Card><CardContent className="p-0 overflow-x-auto">
@@ -274,8 +274,8 @@ function CalendarTab({ canBook, onOpen, onNew }: { canBook: boolean; onOpen: (id
                     const first = i === 0 || cell.get(`${rm.id}:${days[i - 1]}`)?.reservationId !== c.reservationId;
                     return <td key={n} className="border-b p-0.5"><button title={`${r?.guestName} · ${RES_STATUS[r?.status] ?? ""}`} onClick={() => onOpen(c.reservationId)} className={`w-full h-8 rounded px-1 text-left truncate ${colour(r ?? {})}`}>{first ? r?.guestName : ""}</button></td>;
                   }
-                  if (c?.blockId) return <td key={n} className="border-b p-0.5"><div title={blockById.get(c.blockId)?.reason} className="w-full h-8 rounded bg-zinc-700 text-white px-1 truncate leading-8">{i === 0 || !cell.get(`${rm.id}:${days[i - 1]}`)?.blockId ? "Blocked" : ""}</div></td>;
-                  if (over) return <td key={n} className="border-b p-0.5"><div title={`Overstay since ${over.since}`} className="w-full h-8 rounded bg-red-500 text-white px-1 truncate leading-8">{over.guest}</div></td>;
+                  if (c?.blockId) return <td key={n} className="border-b p-0.5"><div title={blockById.get(c.blockId)?.reason} className="w-full h-8 rounded bg-solid-zinc-700 text-white px-1 truncate leading-8">{i === 0 || !cell.get(`${rm.id}:${days[i - 1]}`)?.blockId ? "Blocked" : ""}</div></td>;
+                  if (over) return <td key={n} className="border-b p-0.5"><div title={`Overstay since ${over.since}`} className="w-full h-8 rounded bg-solid-red-500 text-white px-1 truncate leading-8">{over.guest}</div></td>;
                   return <td key={n} className="border-b p-0.5">{canBook && n >= d.today ? <button aria-label={`Book room ${rm.name} from ${n}`} onClick={() => onNew(rm.id, n)} className="w-full h-8 rounded hover:bg-muted" /> : <div className="h-8" />}</td>;
                 })}
               </tr>

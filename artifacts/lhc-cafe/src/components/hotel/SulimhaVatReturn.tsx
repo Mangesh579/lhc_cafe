@@ -59,7 +59,7 @@ export function SulimhaVatReturn() {
       </div>
       {err && <p className="text-sm text-destructive">{err}</p>}
       {d && <>
-        {d.draft && <p role="status" className="rounded-md border border-amber-400 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-100">{d.draft}</p>}
+        {d.draft && <p role="status" className="rounded-md border border-amber-400 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">{d.draft}</p>}
         {d.nil && <p role="status" className="rounded-md border px-3 py-2 text-sm">{d.nil}</p>}
         <p className="text-sm text-muted-foreground">{d.label}: {bsDay(d.from)} to {bsDay(d.to)}{d.from === d.registeredOn ? " (from Sulimha's VAT registration)" : ""}. {d.ledger}</p>
 

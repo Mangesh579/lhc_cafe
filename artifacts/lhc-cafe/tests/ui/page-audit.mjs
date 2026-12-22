@@ -14,6 +14,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || "playwright-core");
 const WEB = process.env.UI_WEB || "http://localhost:5173";
 const SHOTS = process.env.UI_SHOTS || "page-audit";
+const THEME = process.env.UI_THEME || "light"; // UI_THEME=dark checks the dark theme (the switch's saved choice)
 const SIZES = (process.env.UI_SIZES || "1366x768,1920x1080,768x1024,390x844").split(",").map(s => s.split("x").map(Number));
 const TOKENS = JSON.parse(fs.readFileSync(process.env.UI_TOKENS, "utf8"));
 const ROUTES = (process.env.UI_ROUTES || "owner").split(",").map(r => "/" + r.replace(/^\/+/, ""));
@@ -61,7 +62,7 @@ const audit = (touch) => {
       page.on("dialog", d => d.dismiss());
       await page.route("**/*", r => ["GET", "HEAD", "OPTIONS"].includes(r.request().method()) ? r.continue() : r.abort());
       await page.goto(`${WEB}/login`);
-      await page.evaluate(t => { localStorage.setItem("lhc_token", t); localStorage.setItem("lhc_update_dismissed", "1"); }, tok);
+      await page.evaluate(t => { localStorage.setItem("lhc_token", t.tok); localStorage.setItem("lhc_update_dismissed", "1"); localStorage.setItem("sulimhadesk-theme", t.theme); }, { tok, theme: THEME });
       for (const route of ROUTES) {
         await page.goto(WEB + route);
         await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});

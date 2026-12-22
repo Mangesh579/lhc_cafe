@@ -451,6 +451,7 @@
 - **API docs:** the OpenAPI spec and generated client still list only cash and nabil_qr as payment methods.
 
 # Next work
+- Dark mode (branch ui-dark-mode, not merged; docs/ui-audit.md 6): a Theme switch (Light, Dark, Automatic; Light by default, per browser) and a palette designed for dark; light unchanged, prints and the guests' QR page always light. Phase 1 (switch, palette, top screens) pushed; the remaining pages and the contrast check follow on the same branch.
 - UI pass 5 (branch ui-pass-5, merged to main; docs/ui-audit.md 3g): the guests' QR page's old look shows its messages on the page (large text, one Close button) instead of the browser's alert; no screen uses alert, confirm or prompt now.
 - UI pass 4 (merged to main as 4ad11f7, 2026-12-22; docs/ui-audit.md 3f): the last area, People and school (Payroll, Staff, School): 12 browser boxes on the shared popup, a reason under every greyed-out button, the Staff AD/BS switch named, 14 px hints, empty lists, page help on Payroll and School; the shared popup's reason line reads well for question labels and is 14 px; the popup check makes its results folder. No API, table or migration change.
 - UI pass 3 (merged to main as c4c49f9, 2026-12-22; docs/ui-audit.md 3e): area 3 Accounts, VAT and Admin done (19 browser boxes on the shared popup, a reason under every greyed-out button, clearer button names, 14 px hints 412 places to 0, empty lists, page help on Accounting, the VAT return and Roles). No API, table or migration change.

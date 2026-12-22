@@ -17,6 +17,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_CORE || "playwright-core");
 const WEB = process.env.UI_WEB || "http://localhost:5173";
 const API = process.env.UI_API || "http://localhost:3100/api";
 const SHOTS = process.env.UI_SHOTS || "";
+const THEME = process.env.UI_THEME || "light"; // UI_THEME=dark checks the dark theme (the switch's saved choice)
 const SIZES = (process.env.UI_SIZES || "1366x768,390x844").split(",").map(s => s.split("x").map(Number));
 const ROUTES = process.env.UI_ROUTES ? process.env.UI_ROUTES.split(",").map(r => "/" + r.replace(/^\/+/, "")) : [
   "/owner", "/dashboard", "/pos", "/tables", "/orders", "/order-log", "/menu", "/inventory", "/suppliers", "/purchases/new",
@@ -28,7 +29,7 @@ const ROUTES = process.env.UI_ROUTES ? process.env.UI_ROUTES.split(",").map(r =>
 ];
 // Writes are blocked (below), so the check may press almost any button; never these, which leave the page or the
 // sign-in, or open the print window or a download
-const SKIP = /\b(log ?out|sign ?out|open menu|close menu|print|reprint|download|export|excel|pdf|csv|refresh|help)\b/i;
+const SKIP = /\b(log ?out|sign ?out|open menu|close menu|print|reprint|download|export|excel|pdf|csv|refresh|help|theme)\b/i; // theme: the top bar's Theme menu is not a popup, and while it is open nothing else can be pressed
 
 async function token() {
   if (process.env.UI_TOKEN) return process.env.UI_TOKEN;
@@ -72,12 +73,12 @@ const slug = s => s.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCa
     let blocked = 0, relogins = 0; // nothing the check clicks may change data: only reads reach the API
     await page.route("**/*", r => { const m = r.request().method(); if (m === "GET" || m === "HEAD" || m === "OPTIONS") return r.continue(); blocked++; return r.abort(); });
     await page.goto(`${WEB}/login`);
-    await page.evaluate(t => { localStorage.setItem("lhc_token", t); localStorage.setItem("lhc_update_dismissed", "1"); }, tok);
+    await page.evaluate(t => { localStorage.setItem("lhc_token", t.tok); localStorage.setItem("lhc_update_dismissed", "1"); localStorage.setItem("sulimhadesk-theme", t.theme); }, { tok, theme: THEME });
     for (const route of ROUTES) {
       await page.goto(WEB + route); await settle(page);
       if (page.url().includes("/login")) { // a blocked request can sign the page out: sign in again
         relogins++;
-        await page.evaluate(t => { localStorage.setItem("lhc_token", t); localStorage.setItem("lhc_update_dismissed", "1"); }, tok);
+        await page.evaluate(t => { localStorage.setItem("lhc_token", t.tok); localStorage.setItem("lhc_update_dismissed", "1"); localStorage.setItem("sulimhadesk-theme", t.theme); }, { tok, theme: THEME });
         await page.goto(WEB + route); await settle(page);
       }
       const before = results.length;

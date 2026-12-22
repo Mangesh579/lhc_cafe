@@ -589,7 +589,7 @@ export default function POS() {
             </div>
           )}
           {lastOrderDetails && (
-            <div className="my-2 border rounded bg-white text-black p-3 max-h-[60vh] overflow-y-auto" id="receipt-preview"
+            <div className="paper my-2 border rounded bg-white text-black p-3 max-h-[60vh] overflow-y-auto" id="receipt-preview"
               dangerouslySetInnerHTML={{ __html: buildKotHtml(lastOrderDetails, { kotNumber: lastOrderDetails.kotNumber }) }} />
           )}
           <DialogFooter className="gap-2">

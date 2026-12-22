@@ -155,6 +155,8 @@ node tests/ui/popup-fit.mjs                 # exit 0: every popup fits; 1: the F
 ```
 
 `UI_ROUTES=inventory,hotel?tab=today` checks only some pages. `UI_TOKEN` can replace the user and password.
+`UI_THEME=dark` checks the dark theme (default `light`): it saves the Theme switch's choice in the browser before
+the pages load. The check never presses the top bar's Theme menu (it is not a popup).
 
 ### The page audit (pass 2)
 
@@ -171,6 +173,8 @@ $env:UI_WEB = 'http://localhost:5173'; $env:UI_SHOTS = "$env:TEMP\page-shots"
 $env:UI_ROUTES = 'hotel?tab=today,hotel?tab=settings,stays'   # the pages to check
 node tests/ui/page-audit.mjs                # prints the counts; page-audit.json in UI_SHOTS lists every problem per screenshot
 ```
+
+`UI_THEME=dark` takes the screenshots in the dark theme (default `light`), as in the popup check.
 
 ## 3. Results
 
@@ -526,3 +530,64 @@ panel, Close below it. With this, no screen in the app uses the browser's alert,
 | Customer / Guest / Member | client | a café customer, a hotel guest, a loyalty member |
 | Cancel | Close, Back (on a popup with something to save) | leave the popup without saving |
 | Close | Cancel, OK, Done (on a popup with nothing to save) | leave a popup that only shows something |
+
+## 6. Dark mode (branch ui-dark-mode)
+
+### The switch
+The top bar has "Theme: Light / Dark / Automatic" (components/ThemeMenu.tsx, next-themes): a menu of three named
+choices with a tick on the current one, 40 px items. Light is the default; Automatic follows the device. The choice is
+kept in this browser only (localStorage `sulimhadesk-theme`), never on the server. A small script in index.html puts
+the dark class on before the page draws, so there is no flash of light. The guests' QR page (`/order/...`, both looks)
+is always Light: the script skips it and the provider forces light there, so staff's choice never reaches a guest. It
+has no switch (the page's design has no place for one).
+
+### The palette (src/index.css, `@media screen { .dark { ... } }`)
+Designed for dark, not inverted: a warm espresso page (not black), steps page < card < popup < hover, cream text (not
+white), quiet borders and a stronger field border, the brand amber lifted to 60% lightness with espresso text on it.
+
+| Pair (dark) | Contrast |
+| --- | --- |
+| text on page / card / popup / muted | 13.9 / 12.8 / 11.7 / 10.9 |
+| quiet text on page / card / popup / muted / hover | 7.4 / 6.8 / 6.2 / 5.8 / 4.9 |
+| primary text on primary / primary on page / on card | 8.6 / 8.9 / 8.2 |
+| white on the red (destructive) button | 4.6 |
+| border on card (non-text) | 1.5 (quiet on purpose; fields use the stronger input border) |
+
+Tailwind's colour scales (red ... rose, and the neutrals slate, gray, zinc, neutral, stone on a warm hue) are re-made
+for dark in the same block, so every status class (badges, alerts, toasts, reason lines, form errors) follows: 50-300
+become tinted dark surfaces and borders, 400-500 stay mid (dots, bars), 600-950 become light tinted text. Measured:
+a 700 text on its 50 background about 8.1-8.7, a 600 text on a card 7.0-7.8, a 300 border on a card about 2.0.
+
+Solid status colours behind white text use `bg-solid-<colour>` (`@theme`): exactly Tailwind's light value, deeper in
+dark so white text stays readable. Used by: the hotel status bars (components/hotel/Status.tsx), the "Posted" badges
+(MonthClose, PostDay, chart-of-accounts), the calendar's Blocked and Overstay nights and their legend (pages/hotel.tsx),
+the demo banner and the update notice.
+
+Light values were not changed: every dark rule is under `.dark`, the `dark:` variant applies on screens only, and the
+new names equal today's light colours.
+
+### Fixed colours changed (phase 1)
+- 96 old `dark:` colour classes in 20 files removed: they only ever applied in dark and would have fought the re-made
+  scales. The shared components keep theirs (`dark:bg-input/30`, `dark:border-destructive` ...).
+- `bg-white` to `bg-card` (white in light, the card colour in dark): MenuGapsBanner's chips, UpdateNotice, the
+  loyalty page's chips, the Orders page's credit customer search and its list.
+- Kept white on purpose: QR codes (orders, POS, tables), the switch knobs (order log, POS, staff), and the bill
+  previews on screen (orders, POS), which are paper: their box has the `paper` class, which keeps the light greys
+  and border inside it in dark.
+- Charts: the dashboard's bar uses the primary colour; recharts' own axis text and tooltip follow the theme in dark
+  (index.css), unchanged in light.
+
+### Print and exports stay light
+Every print (bills, KOT, receipts, invoices, statements, registers, reports) is its own document (an iframe or a new
+window) with no dark class, and all dark rules are inside `@media screen`, so printing the page itself is light too
+(checked: with dark on, print media gives the light page colours). Excel and PDF are built on the server. No printed
+wording or layout changed.
+
+### Checks so far (demo copy)
+- Light unchanged: 10 pages (login, dashboard, orders, hotel today and calendar, inventory, POS, owner, reports,
+  receivables) at 1366x768 and 390x844, this branch against main, pixel by pixel: the only difference is the new
+  Theme control in the top bar, apart from live figures (the clock, the connection speeds, the refresh countdown) and
+  sub-pixel smoothing on one badge.
+- Dark: the same top pages and 14 popups (7 different: inventory, hotel today) looked at, 0 failing the popup check.
+- Still to do in this branch: every other page and popup in both themes for the 6 sign-ins, the contrast script and its
+  failure list, the remaining fixed colours (inline hex outside prints, logos on white).

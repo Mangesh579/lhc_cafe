@@ -18,7 +18,7 @@ function inline(text: string, key = 0): ReactNode[] {
     const t = m[0];
     if (t.startsWith("**")) out.push(<strong key={i++}>{t.slice(2, -2)}</strong>);
     else if (t.startsWith("`")) out.push(<code key={i++} className="rounded bg-muted px-1 py-0.5 text-[0.85em]">{t.slice(1, -1)}</code>);
-    else if (t.startsWith("[")) out.push(<mark key={i++} className="rounded bg-amber-100 px-1 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100" title="To be filled in by the owner">{t}</mark>);
+    else if (t.startsWith("[")) out.push(<mark key={i++} className="rounded bg-amber-100 px-1 text-amber-900" title="To be filled in by the owner">{t}</mark>);
     else out.push(<em key={i++}>{t.slice(1, -1)}</em>);
     last = m.index + t.length;
   }

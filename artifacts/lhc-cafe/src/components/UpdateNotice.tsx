@@ -26,9 +26,9 @@ export function UpdateNotice() {
   }, []);
   if (!ready) return null;
   return (
-    <div role="status" className="fixed bottom-4 left-1/2 z-[100] flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center gap-3 rounded-lg border bg-white px-4 py-3 text-sm text-neutral-900 shadow-lg">
+    <div role="status" className="fixed bottom-4 left-1/2 z-[100] flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center gap-3 rounded-lg border bg-card px-4 py-3 text-sm text-neutral-900 shadow-lg">
       <span className="flex-1">A new version of the app is ready. Refresh when you have finished what you are doing.</span>
-      <button className="rounded-md bg-neutral-900 px-3 py-1.5 font-medium text-white" onClick={() => window.location.reload()}>Refresh</button>
+      <button className="rounded-md bg-solid-neutral-900 px-3 py-1.5 font-medium text-white" onClick={() => window.location.reload()}>Refresh</button>
       <button className="text-neutral-500 underline" onClick={() => setReady(false)}>Later</button>
     </div>
   );
