@@ -727,3 +727,25 @@ Automatic follows the device both ways. The guests' QR page (both looks, device 
 always shows Light and leaves the staff's choice untouched.
 
 The theme in the checks: `UI_THEME=dark` (page audit and popup check, section 2 above).
+
+### Dark fixes (branch ui-dark-fixes)
+After ui-light-contrast was merged, the checks again on its build (every page, 6 sign-ins, both sizes):
+popups light 448 and dark 446 checked, 0 failing fit, 0 with low contrast in either theme (the 2 missing in dark are
+Cash drawer's "Close day" popup for the supervisor: on the new day the drawer had no open session, and light then
+found 446 too). Contrast: light 12 screens, 12 places; dark 4 screens, 4 places.
+
+Fixed, dark only (light pixel-identical: the built CSS gains only `.dark` rules and the red-950 token they use, and the
+POS, orders and dashboard light screenshots against main differ only in the pulsing icon and live server timings):
+
+| What | Before (dark) | After (dark) |
+| --- | --- | --- |
+| Red pop-up's message (`ToastDescription`, 90% strength) | 4.03:1 | `dark:opacity-100`: 4.61:1 |
+| Red pop-up's close icon on hover or focus (`text-red-300`, `hover:text-red-50`: dark reds in dark) | dark red on red | `dark:...text-red-950`, hover white |
+| POS empty-cart drawing (`opacity-20`) | 1.45:1 | `dark:opacity-60`: 3.34:1 |
+
+The red pop-up is measured on its own (it shows only when the API answers 429): a test browser answers the Suppliers >
+Without a bill load with 429, and contrast.mjs runs on the pop-up, at rest and with the close icon hovered. Main: 4.03;
+this branch: nothing under the limit.
+
+Contrast check after the fixes: dark 0 screens, 0 places; light 12 screens, 12 places, unchanged (Orders' pulsing
+refresh icon caught at its faintest, and the empty-cart drawing, a decoration, left as it is in light).
