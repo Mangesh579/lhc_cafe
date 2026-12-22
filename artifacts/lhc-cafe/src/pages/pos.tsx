@@ -325,7 +325,7 @@ export default function POS() {
       <ScrollArea className="flex-1 min-h-0 px-4">
         {cart.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-muted-foreground pt-12 space-y-4">
-            <ShoppingBag className="w-12 h-12 opacity-20" />
+            <ShoppingBag className="w-12 h-12 opacity-20 dark:opacity-60" />
             <p>Cart is empty</p>
           </div>
         ) : (
