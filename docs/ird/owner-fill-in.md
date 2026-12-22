@@ -100,7 +100,7 @@ rebuild (`python scripts/ird/build_pack.py <old pack.docx> <new pack.docx>`) and
 | Switch | The check |
 |---|---|
 | `wal_archive_on` | Started 18 Dec 2026; after a full day of archiving: `sudo -u postgres psql -XAtc 'show archive_mode'` gives `on` and `pg_stat_archiver` shows no failures (docs/ird/backup-now.md part 5) |
-| `app_role_on_production` | The user in `DATABASE_URL` is `sulimhadesk_app` (docs/ird/db-role.md); never copy the password. And `SELECT sulimhadesk_app_grants();` prints **25 protected tables** once 074 has run (24 before): a lower number means the database holds an older copy of the function, so re-run db/roles/app_role.sql (without `-v app_password`), then the function |
+| `app_role_on_production` | The user in `DATABASE_URL` is `sulimhadesk_app` (docs/ird/db-role.md); never copy the password. And `SELECT sulimhadesk_app_grants();` prints **25 protected tables** (since 074): a lower number means the database holds an older copy of the function, so re-run db/roles/app_role.sql (without `-v app_password`), then the function |
 | `drive_copies_encrypted` | `CRYPT_REMOTE` is set in `/home/lhc_cafe/backups.env` |
 | `cbms_connected` | IRD's test server report is in hand and the link is live |
 | `server_schedule_confirmed` | Both the 23:00 shutdown (Task Scheduler) and the 07:00 start (BIOS power-on) are scheduled |
@@ -109,8 +109,8 @@ rebuild (`python scripts/ird/build_pack.py <old pack.docx> <new pack.docx>`) and
 
 ## 8. Before printing: checks on the server (read only)
 
-Run on production and on the demo (the owner's word, 2026-12-22): every migration to 072 (069, 070, 071 and 072); Builds 17, 18
-and 19 tested by the owner. 073 and 074 are not run yet. 074 gives accounting_choices row history and the TRUNCATE guard, but it is one of the
+Run on production and on the demo (the owner's word, 2026-12-22): every migration to 074 (073 and 074 on 2026-12-22: 25 protected tables, 27|30, health ok); Builds 17, 18
+and 19 tested by the owner. 074 gives accounting_choices row history and the TRUNCATE guard, but it is one of the
 tables left out below (settings, not a tax record), so the expected numbers stay.
 
 ```sql
