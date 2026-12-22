@@ -1,3 +1,4 @@
+import { askConfirm } from "@/components/ui/ask";
 import { nepalWall } from "@/lib/bsDate";
 import { useAccess } from "@/lib/access";
 import { useState, useEffect } from "react";
@@ -525,7 +526,7 @@ export default function Menu() {
   };
 
   const handleDelete = async (id: number, name: string) => {
-    if (!confirm(`Delete "${name}"? This will also remove its recipes.`)) return;
+    if (!(await askConfirm({ title: `Delete "${name}"?`, body: "Its recipes are removed too.", confirm: "Delete item", danger: true, undoable: false }))) return;
     try {
       const r = await fetch(`${API_BASE}/api/menu-items/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}` } });
       if (r.status === 409) {
@@ -553,7 +554,7 @@ export default function Menu() {
   };
 
   const bringBack = async (item: any) => {
-    if (!confirm(`Bring "${item.name}" back onto the menu?`)) return;
+    if (!(await askConfirm({ title: `Bring "${item.name}" back onto the menu?`, confirm: "Bring it back" }))) return;
     try {
       const d = await APIJSON(`/menu-items/${item.id}/restore`, "POST", {});
       if (d?.error) { toast({ title: "Couldn't bring it back", description: d.error, variant: "destructive" }); return; }
@@ -733,7 +734,7 @@ export default function Menu() {
                       </td>
                     </tr>
                   ))}
-                  {categories.length === 0 && <tr><td colSpan={4} className="px-5 py-8 text-center text-muted-foreground">No categories.</td></tr>}
+                  {categories.length === 0 && <tr><td colSpan={4} className="px-5 py-8 text-center text-muted-foreground">No categories yet. Menu items are grouped by category on the till and the QR menu: add the first with &quot;Add Category&quot;.</td></tr>}
                 </tbody>
               </table>
             </CardContent>

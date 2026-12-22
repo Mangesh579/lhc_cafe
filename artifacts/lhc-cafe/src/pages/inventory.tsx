@@ -1,3 +1,5 @@
+import { Why } from "@/components/ui/why";
+import { askConfirm } from "@/components/ui/ask";
 import { nepalWall, bsDay, nepalToday } from "@/lib/bsDate";
 import { useState, useEffect } from "react";
 import {
@@ -128,7 +130,7 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
     if (!!packName.trim() !== !!packSize.trim()) { toast({ title: "Buying pack", description: "Give both the pack's name and how many are in one, or leave both empty.", variant: "destructive" }); return; }
     // app scan 2026-12-06: Milk was saved at Rs. 120 per ml (a litre price), and costs and NC bills came out 1,000 times too high
     const cpu = parseFloat(costPerUnit);
-    if (mayCost && smallUnit(unit) && cpu > COST_CHECK && !confirm(`Rs. ${cpu} per ${unit} is Rs. ${(cpu * 1000).toLocaleString("en-IN")} per ${smallUnit(unit) === "ml" ? "litre" : "kg"}. Save it?`)) return;
+    if (mayCost && smallUnit(unit) && cpu > COST_CHECK && !(await askConfirm({ title: "Check the cost per unit", body: `Rs. ${cpu} per ${unit} is Rs. ${(cpu * 1000).toLocaleString("en-IN")} per ${smallUnit(unit) === "ml" ? "litre" : "kg"}.`, confirm: "Save ingredient", cancel: "Change the cost" }))) return;
     setLoading(true);
     const data: any = {
       name, unit, currentStock: parseFloat(currentStock) || 0,
@@ -139,7 +141,7 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
       department: item ? dept : department,
       packName: packName.trim() || null, packSize: packSize.trim() ? parseFloat(packSize) : null,
     };
-    if (item && dept !== item.department && !confirm(`Move ${name} to ${dept === "kitchen" ? "Kitchen" : "Drink / Coffee"}? Its stock and history move with it; it will be saved as "${dept === "kitchen" ? "K" : "D"} ${name.replace(/^[KD]\s+/, "")}".`)) { setLoading(false); return; }
+    if (item && dept !== item.department && !(await askConfirm({ title: `Move ${name} to ${dept === "kitchen" ? "Kitchen" : "Drink / Coffee"}?`, body: `Its stock and history move with it; it will be saved as "${dept === "kitchen" ? "K" : "D"} ${name.replace(/^[KD]\s+/, "")}".`, confirm: "Move ingredient", cancel: "Keep it where it is" }))) { setLoading(false); return; }
     try {
       const saved = item ? await APIJSON(`/inventory/${item.id}`, "PATCH", data) : await APIJSON(`/inventory`, "POST", data);
       if (madeInHouse !== !!item?.madeInHouse) await APIJSON(`/inventory/${item?.id ?? saved?.id}/made-in-house`, "PATCH", { value: madeInHouse });
@@ -846,7 +848,7 @@ export default function Inventory() {
   };
 
   const handleDeleteIngredient = async (id: number, name: string) => {
-    if (!confirm(`Delete "${name}"?`)) return;
+    if (!(await askConfirm({ title: `Delete "${name}"?`, confirm: "Delete ingredient", danger: true, undoable: false }))) return;
     try {
       await deleteMut.mutateAsync({ id });
       qc.invalidateQueries({ queryKey: getListInventoryQueryKey() });
@@ -872,7 +874,7 @@ export default function Inventory() {
   useEffect(() => { if (["equipment", "waste", "inv-log", "eq-log"].includes(invTab)) loadTab(invTab); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cancelMyRequest = async (id: number) => {
-    if (!confirm("Cancel this request?")) return;
+    if (!(await askConfirm({ title: "Cancel this request?", confirm: "Cancel request", cancel: "Keep request" }))) return;
     try {
       await APIJSON(`/inventory/requests/${id}/cancel`, "POST", {});
       toast({ title: "Request cancelled" });
@@ -884,7 +886,7 @@ export default function Inventory() {
   };
 
   const handleDeleteEquipment = async (id: number) => {
-    if (!confirm("Delete this equipment?")) return;
+    if (!(await askConfirm({ title: "Delete this equipment?", confirm: "Delete equipment", danger: true, undoable: false }))) return;
     try {
       const r = await fetch(`${API_BASE}/api/equipment/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}` } });
       if (!r.ok) { const d = await r.json().catch(() => ({})); toast({ title: "Failed to delete", description: d?.error, variant: "destructive" }); return; }
@@ -1024,10 +1026,11 @@ export default function Inventory() {
                 </button>
               )}
             </div>
-            <Button onClick={() => setIngDialog({ open: true })} disabled={!canWriteIngredient} title={!canWriteIngredient ? noWritePermissionMsg(ingredientDept) : undefined} className="gap-2">
+            <Button onClick={() => setIngDialog({ open: true })} disabled={!canWriteIngredient} className="gap-2">
               <Plus className="w-4 h-4" /> Add Ingredient
             </Button>
           </div>
+          <Why className="text-right" text={!canWriteIngredient && `Your role cannot add or edit ingredients here. ${noWritePermissionMsg(ingredientDept)}.`} />
           <Card>
             <CardContent className="p-0">
               <div className="overflow-x-auto">
@@ -1111,8 +1114,8 @@ export default function Inventory() {
                               <Button aria-label="Buy more" variant="ghost" size="icon" onClick={() => setLocation(`/purchases/new?item=${item.id}`)} title="Enter a purchase bill"><ShoppingCart className="w-4 h-4 text-muted-foreground" /></Button>
                             )}
                             <Button aria-label="Ingredient components" variant="ghost" size="icon" onClick={() => setCompDialog({ open: true, item })} title="Components (what this ingredient is made of)"><Layers className="w-4 h-4 text-muted-foreground" /></Button>
-                            <Button aria-label="Edit" variant="ghost" size="icon" onClick={() => setIngDialog({ open: true, item })} disabled={!canWriteIngredient} title={!canWriteIngredient ? noWritePermissionMsg(ingredientDept) : undefined}><Edit2 className="w-4 h-4 text-muted-foreground" /></Button>
-                            <Button aria-label="Delete" variant="ghost" size="icon" onClick={() => handleDeleteIngredient(item.id, item.name)} disabled={!canDelete(item.department)} title={!canDelete(item.department) ? "Your role cannot delete ingredients here. Ask the admin." : undefined}><Trash2 className="w-4 h-4 text-destructive" /></Button>
+                            {canWriteIngredient && <Button aria-label="Edit" title="Edit" variant="ghost" size="icon" onClick={() => setIngDialog({ open: true, item })}><Edit2 className="w-4 h-4 text-muted-foreground" /></Button>}
+                            {canDelete(item.department) && <Button aria-label="Delete" title="Delete" variant="ghost" size="icon" onClick={() => handleDeleteIngredient(item.id, item.name)}><Trash2 className="w-4 h-4 text-destructive" /></Button>}
                           </div>
                         </td>
                       </tr>
@@ -1139,8 +1142,9 @@ export default function Inventory() {
               <Input placeholder="Search equipment…" value={equipmentSearch} onChange={e => setEquipmentSearch(e.target.value)} className="pl-9 h-9" />
               {equipmentSearch && <button onClick={() => setEquipmentSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"><X className="w-4 h-4" /></button>}
             </div>
-            <Button onClick={() => setEqDialog({ open: true })} disabled={!canWriteEquipment} title={!canWriteEquipment ? noWritePermissionMsg(equipmentDept) : undefined} className="gap-2"><Plus className="w-4 h-4" /> Add Equipment</Button>
+            <Button onClick={() => setEqDialog({ open: true })} disabled={!canWriteEquipment} className="gap-2"><Plus className="w-4 h-4" /> Add Equipment</Button>
           </div>
+          <Why className="text-right" text={!canWriteEquipment && `Your role cannot add or edit equipment here. ${noWritePermissionMsg(equipmentDept)}.`} />
           <Card>
             <CardContent className="p-0">
               <div className="overflow-x-auto">
@@ -1174,8 +1178,8 @@ export default function Inventory() {
                       <td className="px-5 py-3 text-muted-foreground">{eq.purchaseDate || "—"}</td>
                       <td className="px-5 py-3 text-right">
                         <div className="flex justify-end gap-1">
-                          <Button aria-label="Edit" variant="ghost" size="icon" onClick={() => setEqDialog({ open: true, eq })} disabled={!canWriteEquipment} title={!canWriteEquipment ? noWritePermissionMsg(equipmentDept) : undefined}><Edit2 className="w-4 h-4 text-muted-foreground" /></Button>
-                          <Button aria-label="Delete" variant="ghost" size="icon" onClick={() => handleDeleteEquipment(eq.id)} disabled={!canDelete(eq.department)} title={!canDelete(eq.department) ? "Your role cannot delete equipment here. Ask the admin." : undefined}><Trash2 className="w-4 h-4 text-destructive" /></Button>
+                          {canWriteEquipment && <Button aria-label="Edit" title="Edit" variant="ghost" size="icon" onClick={() => setEqDialog({ open: true, eq })}><Edit2 className="w-4 h-4 text-muted-foreground" /></Button>}
+                          {canDelete(eq.department) && <Button aria-label="Delete" title="Delete" variant="ghost" size="icon" onClick={() => handleDeleteEquipment(eq.id)}><Trash2 className="w-4 h-4 text-destructive" /></Button>}
                         </div>
                       </td>
                     </tr>
@@ -1193,8 +1197,9 @@ export default function Inventory() {
           <div className="flex justify-end gap-2">
             <Button variant="outline" size="sm" onClick={() => loadTab("waste", true)} className="gap-2"><RefreshCw className="w-4 h-4" /> Refresh</Button>
             <Button variant="outline" size="sm" onClick={() => setWasteExportDialog(true)}>Export</Button>
-            <Button onClick={() => setWasteDialog(true)} disabled={!canWriteWaste} title={!canWriteWaste ? noWritePermissionMsg(wasteDept) : undefined} className="gap-2"><PackageX className="w-4 h-4" /> Log Waste</Button>
+            <Button onClick={() => setWasteDialog(true)} disabled={!canWriteWaste} className="gap-2"><PackageX className="w-4 h-4" /> Log Waste</Button>
           </div>
+          <Why className="text-right" text={!canWriteWaste && `Your role cannot log waste here. ${noWritePermissionMsg(wasteDept)}.`} />
 
           {wasteReport.length > 0 && (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">

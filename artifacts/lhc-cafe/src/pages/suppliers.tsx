@@ -1,5 +1,6 @@
 // Suppliers, their ledgers, purchase bills, ingredient links and price history.
 // Amounts are shown to the admin and the accountant only; supervisors and the kitchen/drink heads see suppliers and links.
+import { askConfirm, askText } from "@/components/ui/ask";
 import { useAccess } from "@/lib/access";
 import { dayCount } from "@/lib/bsDate";
 import { useState, useEffect, useCallback } from "react";
@@ -94,7 +95,7 @@ export default function Suppliers() {
   };
 
   const voidBill = async (b: any) => {
-    const reason = window.prompt(`Void purchase bill ${b.pjNumber} (supplier bill ${b.billNumber}, ${rs(b.total)})?\n\n${b.addsToStock === false ? "It was only recorded, so no stock moves" : "Its stock comes back out"}, its expenses are voided and nothing is owed on it any more. Cost per unit goes back only where no later purchase changed it.\n\nReason:`);
+    const reason = await askText({ title: `Void purchase bill ${b.pjNumber}?`, body: `Supplier bill ${b.billNumber}, ${rs(b.total)}.\n\n${b.addsToStock === false ? "It was only recorded, so no stock moves" : "Its stock comes back out"}, its expenses are voided and nothing is owed on it any more. Cost per unit goes back only where no later purchase changed it.`, label: "Reason", confirm: "Void this bill", danger: true, undoable: false });
     if (!reason) return;
     try {
       const r = await apiJson(`/purchase-bills/${b.id}/void`, "POST", { reason });
@@ -117,7 +118,7 @@ export default function Suppliers() {
     catch (e: any) { fail(e, "Couldn't link"); }
   };
   const makePreferred = async (l: any) => { try { await apiJson("/ingredient-suppliers", "POST", { inventoryItemId: l.inventoryItemId, supplierId: l.supplierId, preferred: true }); await load(); } catch (e: any) { fail(e, "Couldn't change"); } };
-  const unlink = async (l: any) => { if (!confirm(`Unlink ${l.supplierName} from ${l.itemName}?`)) return; try { await apiJson(`/ingredient-suppliers/${l.id}`, "DELETE"); await load(); } catch (e: any) { fail(e, "Couldn't unlink"); } };
+  const unlink = async (l: any) => { if (!(await askConfirm({ title: `Unlink ${l.supplierName} from ${l.itemName}?`, confirm: "Unlink supplier" }))) return; try { await apiJson(`/ingredient-suppliers/${l.id}`, "DELETE"); await load(); } catch (e: any) { fail(e, "Couldn't unlink"); } };
 
   useEffect(() => {
     if (!historyItem) { setHistory([]); return; }
@@ -144,7 +145,7 @@ export default function Suppliers() {
         <th className="px-3 py-2 text-left">Items</th><th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2 text-right">Paid</th><th className="px-3 py-2 text-right">Balance</th><th className="px-3 py-2 text-left">Due</th>
       </tr></thead>
       <tbody className="divide-y">
-        {list.length === 0 && <tr><td colSpan={8} className="px-3 py-6 text-center text-muted-foreground">No purchase bills.</td></tr>}
+        {list.length === 0 && <tr><td colSpan={8} className="px-3 py-6 text-center text-muted-foreground">No purchase bills here yet. Every bill from a supplier is entered with &quot;New purchase bill&quot;.</td></tr>}
         {list.map(b => (
           <tr key={b.id} className={`cursor-pointer hover:bg-muted/20 align-top ${b.status === "void" ? "opacity-50" : ""}`} onClick={() => openBill(b.id)}>
             <td className="px-3 py-2 whitespace-nowrap"><span className="font-medium">{b.billNumber}</span><span className="block text-[11px] text-muted-foreground">{b.pjNumber}</span></td>
@@ -282,7 +283,7 @@ export default function Suppliers() {
                   {fin && <><th className="px-3 py-2 text-right">Billed</th><th className="px-3 py-2 text-right">Net payable</th><th className="px-3 py-2 text-right">Overdue</th></>}<th className="px-3 py-2" />
                 </tr></thead>
                 <tbody className="divide-y">
-                  {shown.length === 0 && <tr><td colSpan={8} className="px-3 py-6 text-center text-muted-foreground">No suppliers yet.</td></tr>}
+                  {shown.length === 0 && <tr><td colSpan={8} className="px-3 py-6 text-center text-muted-foreground">No suppliers yet. Add each supplier once (one per PAN) with &quot;Add supplier&quot;; their bills, payments and ledger then show here.</td></tr>}
                   {shown.map(s => (
                     <tr key={s.id} className={`${fin ? "cursor-pointer hover:bg-muted/20" : ""} ${s.active ? "" : "opacity-50"}`} onClick={() => fin && openLedger(s.id)}>
                       <td className="px-3 py-2">{s.name}{s.supplierType === "service" && <Badge variant="secondary" className="ml-2">Service</Badge>}{!s.active && <Badge variant="secondary" className="ml-2">Inactive</Badge>}</td>
@@ -360,7 +361,7 @@ export default function Suppliers() {
                   ))}</td>
                 </tr>
               ))}
-              {links.length === 0 && <tr><td className="px-3 py-6 text-center text-muted-foreground">No links yet.</td></tr>}
+              {links.length === 0 && <tr><td className="px-3 py-6 text-center text-muted-foreground">No links yet. Link an ingredient to the supplier it is bought from (above, then &quot;Link&quot;), so the bill form can suggest it.</td></tr>}
             </tbody></table></CardContent></Card>
           </TabsContent>
 
@@ -391,10 +392,10 @@ export default function Suppliers() {
       )}
 
       <PaymentDialog open={payFor != null} onClose={() => setPayFor(null)} suppliers={suppliers} supplierId={payFor}
-        onSaved={async p => { await load(); if (ledger) openLedger(ledger.supplier.id); if (confirm("Print the voucher?")) printSupplierVoucher(await apiJson(`/supplier-payments/${p.id}`)); }} />
+        onSaved={async p => { await load(); if (ledger) openLedger(ledger.supplier.id); if (await askConfirm({ title: "Print the voucher?", confirm: "Print voucher", cancel: "Not now" })) printSupplierVoucher(await apiJson(`/supplier-payments/${p.id}`)); }} />
 
       <DebitNoteDialog bill={returnFrom} onClose={() => setReturnFrom(null)}
-        onSaved={async n => { await load(); if (ledger) openLedger(ledger.supplier.id); openBill(n.billId); if (confirm("Print the debit note?")) printDebitNote(n); }} />
+        onSaved={async n => { await load(); if (ledger) openLedger(ledger.supplier.id); openBill(n.billId); if (await askConfirm({ title: "Print the debit note?", confirm: "Print debit note", cancel: "Not now" })) printDebitNote(n); }} />
 
       <Dialog open={!!edit} onOpenChange={o => !o && setEdit(null)}>
         <DialogContent className="sm:max-w-md">

@@ -1,3 +1,4 @@
+import { askConfirm } from "@/components/ui/ask";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { rs } from "@/lib/payments";
 import { Card, CardContent } from "@/components/ui/card";
@@ -55,10 +56,10 @@ export default function OperatingCosts({ ym }: { ym: string }) {
   const seed = async () => { try { await apiJson("/costing/seed-defaults", "POST", {}); toast({ title: "Starting set created", description: "Now enter the price of each resource and review the consumption numbers." }); load(); } catch (e: any) { fail(e, "Couldn't create"); } };
   const saveResource = async (id: number) => { const d = resDraft[id]; try { await apiJson(`/costing/resources/${id}`, "PATCH", { unitCost: d.unitCost === "" ? null : parseFloat(d.unitCost), expenseCategory: d.expenseCategory || null }); toast({ title: "Saved" }); load(); } catch (e: any) { fail(e, "Couldn't save"); } };
   const addResource = async () => { try { await apiJson("/costing/resources", "POST", { ...newRes, unitCost: newRes.unitCost === "" ? null : parseFloat(newRes.unitCost), expenseCategory: newRes.expenseCategory || null }); setNewRes({ name: "", unit: "", unitCost: "", expenseCategory: "" }); load(); } catch (e: any) { fail(e, "Couldn't add"); } };
-  const removeResource = async (r: any) => { if (!confirm(`Delete "${r.name}"? It is removed from every profile.`)) return; try { await apiJson(`/costing/resources/${r.id}`, "DELETE"); load(); } catch (e: any) { fail(e, "Couldn't delete"); } };
+  const removeResource = async (r: any) => { if (!(await askConfirm({ title: `Delete "${r.name}"?`, body: "It is removed from every profile.", confirm: "Delete resource", danger: true, undoable: false }))) return; try { await apiJson(`/costing/resources/${r.id}`, "DELETE"); load(); } catch (e: any) { fail(e, "Couldn't delete"); } };
   const saveProfile = async (id: number) => { const d = profDraft[id]; try { await apiJson(`/costing/profiles/${id}`, "PATCH", { name: d.name, usage: Object.entries(d.usage).map(([rid, q]) => ({ resourceId: Number(rid), quantity: parseFloat(q) || 0 })) }); toast({ title: "Profile saved" }); load(); } catch (e: any) { fail(e, "Couldn't save"); } };
   const addProfile = async () => { if (!newProf.trim()) return; try { await apiJson("/costing/profiles", "POST", { name: newProf.trim(), usage: [] }); setNewProf(""); load(); } catch (e: any) { fail(e, "Couldn't add"); } };
-  const removeProfile = async (p: any) => { if (!confirm(`Delete "${p.name}"? Dishes using it become unassigned.`)) return; try { await apiJson(`/costing/profiles/${p.id}`, "DELETE"); load(); } catch (e: any) { fail(e, "Couldn't delete"); } };
+  const removeProfile = async (p: any) => { if (!(await askConfirm({ title: `Delete "${p.name}"?`, body: "Dishes using it become unassigned.", confirm: "Delete profile", danger: true, undoable: false }))) return; try { await apiJson(`/costing/profiles/${p.id}`, "DELETE"); load(); } catch (e: any) { fail(e, "Couldn't delete"); } };
   const saveSettings = async () => { try { await apiJson("/costing/settings", "PUT", { allocationMethod: settingsDraft.allocationMethod, expectedMonthlyDishes: settingsDraft.expectedMonthlyDishes === "" ? null : parseFloat(settingsDraft.expectedMonthlyDishes), includeOneTime: settingsDraft.includeOneTime, volumeBasis: settingsDraft.volumeBasis, volumeMonth: settingsDraft.volumeMonth || null }); toast({ title: "Settings saved" }); load(); } catch (e: any) { fail(e, "Couldn't save"); } };
   const assign = async (ids: number[], profileId: string) => { try { await apiJson("/costing/assign-profile", "PUT", { menuItemIds: ids, profileId: profileId === "" ? null : parseInt(profileId) }); load(); } catch (e: any) { fail(e, "Couldn't assign"); } };
 
@@ -242,7 +243,7 @@ export default function OperatingCosts({ ym }: { ym: string }) {
             <option value="">No profile</option>
             {config.profiles.map((p: any) => <option key={p.id} value={String(p.id)}>{p.name}</option>)}
           </select>
-          <Button variant="outline" onClick={() => { if (confirm(`Set this profile on the ${shown.length} dishes shown?`)) assign(shown.map(r => r.id), bulkProfile); }}>Apply to the {shown.length} shown</Button>
+          <Button variant="outline" onClick={async () => { if (await askConfirm({ title: `Set this profile on the ${shown.length} dishes shown?`, confirm: "Apply profile" })) assign(shown.map(r => r.id), bulkProfile); }}>Apply to the {shown.length} shown</Button>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

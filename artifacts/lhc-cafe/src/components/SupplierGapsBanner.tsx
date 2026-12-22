@@ -10,7 +10,7 @@ export default function SupplierGapsBanner() {
   return (
     <div className="border border-amber-200 bg-amber-50 text-amber-900 rounded-md px-3 py-2 text-sm">
       {rows.length} ingredient{rows.length === 1 ? " has" : "s have"} no supplier linked: {rows.slice(0, 6).map(r => r.name).join(", ")}{rows.length > 6 ? "…" : ""}.{" "}
-      <Link href="/suppliers" className="underline">Link suppliers</Link>
+      <Link href="/suppliers" className="inline-flex min-h-10 items-center underline">Link suppliers</Link>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { askConfirm } from "@/components/ui/ask";
 import { useState } from "react";
 import { useListTables, useCreateTable, useDeleteTable, getListTablesQueryKey } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -52,7 +53,7 @@ export default function Tables() {
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm("Delete this table?")) return;
+    if (!(await askConfirm({ title: "Delete this table?", confirm: "Delete table", danger: true, undoable: false }))) return;
     try {
       await deleteTable.mutateAsync({ id });
       queryClient.invalidateQueries({ queryKey: getListTablesQueryKey() });
@@ -66,7 +67,7 @@ export default function Tables() {
 
   const handleBulkToggle = async (openAll: boolean) => {
     if (!tables) return;
-    if (!confirm(openAll ? "Open all tables?" : "Close all tables?")) return;
+    if (!(await askConfirm({ title: openAll ? "Open all tables?" : "Close all tables?", confirm: openAll ? "Open all tables" : "Close all tables" }))) return;
     setBulkLoading(true);
     try {
       await Promise.all(

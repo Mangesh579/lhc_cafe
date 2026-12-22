@@ -1,3 +1,5 @@
+import { Why } from "@/components/ui/why";
+import { askText } from "@/components/ui/ask";
 import { useState, useEffect, useCallback } from "react";
 import { rs } from "@/lib/payments";
 import { useAccess } from "@/lib/access";
@@ -146,7 +148,7 @@ export default function CashDrawer() {
             <div className="grid md:grid-cols-2 gap-4">
               <Card><CardContent className="p-4 space-y-2">
                 <p className="text-sm font-semibold">Petty cash payout</p>
-                <p className="text-xs text-muted-foreground">Gets its own CV number (print it and have it signed). Also recorded as an expense.</p>
+                <p className="text-sm text-muted-foreground">Gets its own CV number (print it and have it signed). Also recorded as an expense.</p>
                 <div className="grid grid-cols-2 gap-2">
                   <select className={SELECT} value={payout.type} onChange={e => setPayout({ ...payout, type: e.target.value, category: (e.target.value === "direct" ? DIRECT_CATEGORIES : INDIRECT_CATEGORIES)[0] })}>
                     <option value="direct">Direct</option><option value="indirect">Indirect</option>
@@ -166,7 +168,8 @@ export default function CashDrawer() {
                   setPayout({ ...payout, amount: "", vendor: "", billNumber: "", description: "" });
                   printPettyCashVoucher({ voucherNo: r.voucherNo, date: r.expenseDate, category: r.category, vendor: r.vendor, description: r.description, billNumber: r.billNumber, amount: parseFloat(r.amount), createdBy: r.createdBy });
                 }, "Payout recorded")}>Record payout and print CV</Button>
-                {noBillNoWhat && parseFloat(payout.amount) > 0 && <p className="text-xs text-red-600">No bill: enter who was paid or what it was for.</p>}
+                {noBillNoWhat && parseFloat(payout.amount) > 0 && <p className="text-sm text-red-600">No bill: enter who was paid or what it was for.</p>}
+                <Why text={!busy && !(parseFloat(payout.amount) > 0) && "Type the amount first."} />
               </CardContent></Card>
 
               <Card><CardContent className="p-4 space-y-2">
@@ -181,6 +184,7 @@ export default function CashDrawer() {
                 <Input placeholder="Description" value={move.description} onChange={e => setMove({ ...move, description: e.target.value })} />
                 <Input placeholder="Reference (deposit slip no.)" value={move.reference} onChange={e => setMove({ ...move, reference: e.target.value })} />
                 <Button size="sm" disabled={busy || !(parseFloat(move.amount) > 0) || (move.kind === "deposit" && !move.bankAccount) || ((move.kind === "other_in" || move.kind === "other_out") && !move.accountCode)} onClick={() => act(async () => { await apiJson("/cash/movements", "POST", { date, ...move, amount: parseFloat(move.amount) }); setMove({ ...move, amount: "", description: "", reference: "" }); }, "Movement recorded")}>Record movement</Button>
+                <Why text={!busy && (!(parseFloat(move.amount) > 0) ? "Type the amount first." : move.kind === "deposit" && !move.bankAccount ? "Choose the bank first." : (move.kind === "other_in" || move.kind === "other_out") && !move.accountCode ? "Choose the account first." : null)} />
               </CardContent></Card>
             </div>
           )}
@@ -205,7 +209,7 @@ export default function CashDrawer() {
                     <td className="px-4 py-2">{m.description ?? ""}{m.reference ? ` · ${m.reference}` : ""}</td>
                     {REFUND[m.kind] ? <td className={`px-4 py-2 text-right ${REFUND[m.kind].effect > 0 ? "text-green-700" : REFUND[m.kind].effect < 0 ? "text-red-600" : "text-muted-foreground"}`}>{REFUND[m.kind].effect > 0 ? "+ " : REFUND[m.kind].effect < 0 ? "- " : ""}{money(parseFloat(m.amount))}{REFUND[m.kind].effect === 0 ? " (no effect)" : ""}</td>
                       : <td className={`px-4 py-2 text-right ${m.kind === "other_in" ? "text-green-700" : "text-red-600"}`}>{m.kind === "other_in" ? "+" : "-"} {money(parseFloat(m.amount))}</td>}
-                    <td className="px-4 py-2 text-right">{isOpen && !REFUND[m.kind] && <Button size="sm" variant="ghost" className="text-destructive h-7" onClick={() => { const reason = window.prompt("Why void this entry?"); if (reason) act(() => apiJson(`/cash/movements/${m.id}/void`, "POST", { reason }), "Entry voided"); }}>Void</Button>}</td>
+                    <td className="px-4 py-2 text-right">{isOpen && !REFUND[m.kind] && <Button size="sm" variant="ghost" className="text-destructive h-7" onClick={async () => { const reason = await askText({ title: "Void this entry?", body: "The drawer total changes back.", label: "Why void it", confirm: "Void entry", danger: true, undoable: false }); if (reason) act(() => apiJson(`/cash/movements/${m.id}/void`, "POST", { reason }), "Entry voided"); }}>Void</Button>}</td>
                   </tr>
                 ))}
                 {d.payouts.length === 0 && d.movements.length === 0 && !(d.cashReceipts ?? []).length && <tr><td className="px-4 py-4 text-muted-foreground" colSpan={4}>No receipts, payouts or movements yet.</td></tr>}
@@ -230,7 +234,7 @@ export default function CashDrawer() {
           <div className="flex gap-2">
             {isOpen && closes && <Button onClick={() => { setCounted(""); setCloseNote(""); setCloseOpen(true); }}>Close day (count the cash)</Button>}
             {isOpen && !closes && <p className="text-sm text-muted-foreground self-center">Closing the day is done by someone with "Close the drawer at the end of the day".</p>}
-            {isClosed && role === "admin" && <Button variant="link" size="sm" className="self-center text-muted-foreground underline" onClick={() => { const reason = window.prompt("Why reopen this day?"); if (reason) act(() => apiJson("/cash/reopen", "POST", { date, reason }), "Day reopened"); }}>Reopen day</Button>}
+            {isClosed && role === "admin" && <Button variant="link" size="sm" className="self-center text-muted-foreground underline" onClick={async () => { const reason = await askText({ title: "Reopen this day?", body: "The day can be changed and closed again.", label: "Why reopen it", confirm: "Reopen day" }); if (reason) act(() => apiJson("/cash/reopen", "POST", { date, reason }), "Day reopened"); }}>Reopen day</Button>}
           </div>
         </>
       )}

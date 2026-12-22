@@ -200,7 +200,7 @@ function NoAccess() {
     <div className="p-6 max-w-lg mx-auto mt-10 text-center space-y-3">
       <h1 className="text-2xl font-serif font-bold">No access to this page</h1>
       <p className="text-sm text-muted-foreground">Your role cannot open this page. If you need it, ask the admin (Users &gt; Page access).</p>
-      <a href="/dashboard" className="inline-block text-sm underline">Go to the start page</a>
+      <a href="/dashboard" className="inline-flex min-h-10 items-center text-sm underline">Go to the start page</a>
     </div>
   );
 }

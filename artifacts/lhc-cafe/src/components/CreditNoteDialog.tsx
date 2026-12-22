@@ -1,5 +1,6 @@
 // The item-wise customer credit note (moved here from Receivables on 2026-11-27 so Order Log, the Orders page and the
 // Stays folio use the same dialog). Calls the existing GET /receivables/invoices/:orderId and POST /credit-notes.
+import { askConfirm } from "@/components/ui/ask";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -72,7 +73,7 @@ export function CreditNoteDialog({ orderId, onClose, onDone }: { orderId: number
       const n = await apiJson("/credit-notes", "POST", { orderId: noteInv.orderId, reason: noteReason, lines: noteLines() });
       toast({ title: `Credit note ${n.noteNo} issued`, description: `${rs(n.total)} taken off what ${n.customerName} owes.` });
       onClose();
-      if (confirm("Print the credit note?")) printNote(n);
+      if (await askConfirm({ title: "Print the credit note?", confirm: "Print credit note", cancel: "Not now" })) printNote(n);
       onDone(n);
     } catch (e: any) { toast({ title: "Couldn't issue the credit note", description: e?.error, variant: "destructive" }); }
     finally { setBusy(false); }

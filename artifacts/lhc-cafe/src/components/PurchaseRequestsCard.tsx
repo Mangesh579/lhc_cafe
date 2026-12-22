@@ -1,6 +1,7 @@
 // Dashboard: purchase bills the head chef or head barista entered, waiting for the admin, the accountant or a supervisor
 // (migration 043). Review shows the bill as typed; Approve posts it (stock, supplier, expenses) exactly like an ordinary bill;
 // Reject needs a reason. Nothing changes before approval.
+import { askText } from "@/components/ui/ask";
 import { useState, useEffect, useCallback } from "react";
 import { dayCount } from "@/lib/bsDate";
 import { Card, CardContent } from "@/components/ui/card";
@@ -38,7 +39,7 @@ export default function PurchaseRequestsCard() {
     finally { setBusy(false); }
   };
   const reject = async (r: any) => {
-    const reason = window.prompt(`Reject bill ${r.billNumber} from ${r.supplierName}? Reason (the person who entered it sees it):`);
+    const reason = await askText({ title: `Reject bill ${r.billNumber} from ${r.supplierName}?`, label: "Reason", hint: "The person who entered it sees it.", confirm: "Reject bill", danger: true });
     if (!reason?.trim()) return;
     try { await apiJson(`/purchase-bills/requests/${r.id}/reject`, "POST", { reason }); toast({ title: "Rejected" }); close(); load(); }
     catch (e: any) { toast({ title: "Not rejected", description: e?.error, variant: "destructive" }); }

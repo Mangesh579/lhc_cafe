@@ -1,6 +1,7 @@
 // Build 13 A2 (owner, 2026-12-21, addendum 1): Purchases > "Without a bill": the month's cash vouchers (voucher, date, who, from
 // whom, why, amount), the totals per month and per person, the accountant's "Reviewed" tick and date, the Excel download, and the
 // admin's two warning amounts. A voucher is the café's own record, never a tax invoice.
+import { askText } from "@/components/ui/ask";
 import { useCallback, useEffect, useState } from "react";
 import { StockLabel } from "@/components/StockChoice";
 import { Card, CardContent } from "@/components/ui/card";
@@ -31,13 +32,13 @@ export function CashVouchersTab() {
   }, [ym]);
   useEffect(() => { load(); }, [load]);
   const act = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); toast({ title: ok }); load(); } catch (e: any) { toast({ title: "Not saved", description: e?.error, variant: "destructive" }); } };
-  const review = (v: any, reviewed: boolean) => {
+  const review = async (v: any, reviewed: boolean) => {
     if (reviewed) { act(() => apiJson(`/cash-vouchers/${v.id}/review`, "POST", { reviewed: true }), `${v.voucherNo} reviewed`); return; }
-    const reason = window.prompt(`Take the review off ${v.voucherNo}? Reason:`);
+    const reason = await askText({ title: `Take the review off ${v.voucherNo}?`, label: "Reason", confirm: "Take review off" });
     if (reason?.trim()) act(() => apiJson(`/cash-vouchers/${v.id}/review`, "POST", { reviewed: false, reason }), "Review taken off");
   };
-  const voidIt = (v: any) => {
-    const reason = window.prompt(`Void cash voucher ${v.voucherNo} (${rs(v.amount)})? The stock comes back out and the drawer gets the money back. Reason:`);
+  const voidIt = async (v: any) => {
+    const reason = await askText({ title: `Void cash voucher ${v.voucherNo}?`, body: `${rs(v.amount)}. ${v.addsToStock === false ? "It was only recorded, so no stock moves" : "The stock comes back out"} and the drawer gets the money back.`, label: "Reason", confirm: "Void voucher", danger: true, undoable: false });
     if (reason?.trim()) act(() => apiJson(`/purchase-bills/${v.id}/void`, "POST", { reason }), `${v.voucherNo} voided`);
   };
   const years = [now.year - 1, now.year];

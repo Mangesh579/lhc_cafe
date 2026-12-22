@@ -1,5 +1,7 @@
 // New purchase bill (GRN). Admin and accountant only. Saving adds stock, updates costing, books the expense and
 // the supplier payable, all at once on the server. Bills cannot be edited afterwards; void them instead.
+import { Why } from "@/components/ui/why";
+import { askConfirm, askText } from "@/components/ui/ask";
 import { useAccess } from "@/lib/access";
 import { useState, useEffect, useMemo } from "react";
 import { useLocation, useSearch } from "wouter";
@@ -126,9 +128,7 @@ export default function PurchaseBill() {
   // the server's price check (it knows the cost when this screen does not): mark the lines it stopped
   const serverStopped = (e: any) => { const marked = applyServerFlags(lines, e); if (marked) setLines(marked); return !!marked; };
   const sendForApproval = async () => {
-    if (!confirm(`Send bill ${billNumber} from ${supplier?.name ?? "?"} for ${rs(total)} for approval?
-
-Nothing changes (stock, supplier, expenses) until the admin, the accountant or a supervisor approves it.${recordOnly ? "\nWhen approved it is only recorded: the stock is not changed." : ""}`)) return;
+    if (!(await askConfirm({ title: `Send bill ${billNumber} for approval?`, body: `From ${supplier?.name ?? "?"} for ${rs(total)}.\n\nNothing changes (stock, supplier, expenses) until the admin, the accountant or a supervisor approves it.${recordOnly ? "\nWhen approved it is only recorded: the stock is not changed." : ""}`, confirm: "Send for approval" }))) return;
     setSaving(true);
     try {
       await apiJson("/purchase-bills/requests", "POST", body());
@@ -138,17 +138,18 @@ Nothing changes (stock, supplier, expenses) until the admin, the accountant or a
     finally { setSaving(false); }
   };
   const cancelMine = async (r: any) => {
-    const reason = window.prompt(`Cancel bill ${r.billNumber}? Reason:`);
+    const reason = await askText({ title: `Cancel bill ${r.billNumber}?`, body: "The request leaves the approval list.", label: "Reason", confirm: "Cancel request", cancel: "Keep request", danger: true });
     if (!reason?.trim()) return;
     try { await apiJson(`/purchase-bills/requests/${r.id}/cancel`, "POST", { reason }); loadMine(); } catch (e: any) { toast({ title: "Not cancelled", description: e?.error, variant: "destructive" }); }
   };
   const save = async () => {
     if (requestMode) return sendForApproval();
-    if (!confirm(waits
-      ? `Send purchase bill ${billNumber} from ${supplier?.name ?? "?"} for ${rs(total)} for approval?\n\nIt adds to stock, so it waits: nothing changes (stock, supplier, expenses) until the admin, the accountant or a supervisor approves it.`
+    const from = `From ${supplier?.name ?? "?"} for ${rs(total)}.\n\n`;
+    if (!(await askConfirm(waits
+      ? { title: `Send purchase bill ${billNumber} for approval?`, body: from + "It adds to stock, so it waits: nothing changes (stock, supplier, expenses) until the admin, the accountant or a supervisor approves it.", confirm: "Send for approval" }
       : recordOnly
-      ? `Record old bill ${billNumber} from ${supplier?.name ?? "?"} for ${rs(total)}?\n\nWhat is owed or paid, the expense and VAT are recorded. The stock, the cost per unit and the Stock Log do not change (the stock was already counted). The bill cannot be edited afterwards; only voided.`
-      : `Save purchase bill ${billNumber} from ${supplier?.name ?? "?"} for ${rs(total)}?\n\nStock and costs are updated now. The bill cannot be edited afterwards; only voided.`)) return;
+      ? { title: `Record old bill ${billNumber}?`, body: from + "What is owed or paid, the expense and VAT are recorded. The stock, the cost per unit and the Stock Log do not change (the stock was already counted). The bill cannot be edited afterwards; only voided.", confirm: "Record old bill" }
+      : { title: `Save purchase bill ${billNumber}?`, body: from + "Stock and costs are updated now. The bill cannot be edited afterwards; only voided.", confirm: "Save bill" }))) return;
     setSaving(true);
     try {
       // 5a: a bill with VAT is a VAT bill (its VAT goes to Input VAT from the VAT switch-on date; until then it is part of the cost)
@@ -183,7 +184,7 @@ Nothing changes (stock, supplier, expenses) until the admin, the accountant or a
       <Card><CardContent className="p-4 grid grid-cols-1 md:grid-cols-3 gap-3">
         <div className="space-y-1 md:col-span-2"><Label>Supplier *</Label>
           <SearchableSelect options={suppliers.map(s => ({ value: String(s.id), label: `${s.name} · PAN ${s.pan}` }))} value={supplierId} onChange={pickSupplier} placeholder="Type to find a supplier…" />
-          {suppliers.length === 0 && <p className="text-xs text-muted-foreground">No suppliers yet. Add one on the Suppliers page first.</p>}
+          {suppliers.length === 0 && <p className="text-sm text-muted-foreground">No suppliers yet. Add one on the Suppliers page first.</p>}
         </div>
         <div className="space-y-1"><Label>PAN/VAT no. *</Label><Input value={pan} onChange={e => setPan(e.target.value)} placeholder="9 digits" />
           {panDiffers && <p className="text-xs text-amber-700">Differs from {supplier.name}&apos;s PAN ({supplier.pan}). This bill will keep the number you entered.</p>}</div>
@@ -257,12 +258,13 @@ Nothing changes (stock, supplier, expenses) until the admin, the accountant or a
           <select className={SELECT} value={costMethod} onChange={e => setCostMethod(e.target.value)}>
             <option value="average">Weighted average of stock and this bill (recommended)</option><option value="last">This bill&apos;s price</option>
           </select>
-          <p className="text-xs text-muted-foreground">{recordOnly ? "Not used: an old bill only recorded leaves the cost per unit as it is." : "VAT is part of the cost (the cafe is not VAT registered). An older bill never replaces a newer price."}</p></div>
+          <p className="text-sm text-muted-foreground">{recordOnly ? "Not used: an old bill only recorded leaves the cost per unit as it is." : "VAT is part of the cost (the cafe is not VAT registered). An older bill never replaces a newer price."}</p></div>
         <div className="space-y-1"><Label>Note</Label><Input value={notes} onChange={e => setNotes(e.target.value)} /></div>
       </CardContent></Card>
 
       <div className="flex justify-end items-center gap-2 flex-wrap">
         {backdated && !stockChoice && <p className="text-sm text-muted-foreground basis-full text-right">Choose whether this old bill adds to the stock (above).</p>}
+        <Why className="text-right" text={!saving && (!supplierId ? "Choose the supplier first." : !pan.trim() ? "Type the supplier's PAN first." : !billNumber.trim() ? "Type the bill number first." : duplicate ? "This bill number is already entered for this supplier (see above)." : lines.some(l => l.inventoryItemId && !(parseFloat(l.quantity) > 0)) ? "Each item needs a quantity above 0." : !(total > 0) ? "Add an item and its amount first." : (terms === "cash" && paidVia !== "drawer" && (!reference.trim() || !bankAccount)) ? "Choose the bank account and type the reference first." : stopped ? "Fix or confirm the marked line first (above)." : null)} />
         <Button variant="outline" onClick={() => setLocation(backTo)}>Cancel</Button>
         <Button disabled={saving || !supplierId || !pan.trim() || !billNumber.trim() || !!duplicate || !(total > 0) || (terms === "cash" && paidVia !== "drawer" && (!reference.trim() || !bankAccount)) || lines.some(l => l.inventoryItemId && !(parseFloat(l.quantity) > 0)) || stopped || (backdated && !stockChoice)} onClick={save}>
           {saving ? "Saving…" : waits ? `Send for approval (${rs(total)})` : recordOnly ? `Record old bill (${rs(total)})` : `Save bill (${rs(total)})`}

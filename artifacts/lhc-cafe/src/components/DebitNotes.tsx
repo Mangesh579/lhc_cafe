@@ -1,5 +1,6 @@
 // Part C screens: purchase returns with item-wise debit notes (DN): new note from a bill, list, allocate, print, void, Excel.
 // Admin and accountant only (the page shows these to them only; the API refuses everyone else).
+import { askText } from "@/components/ui/ask";
 import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -171,7 +172,7 @@ export function DebitNotesTab({ reloadAll }: { reloadAll: () => void }) {
   const load = useCallback(async () => { try { setList(await apiJson("/debit-notes")); } catch { setList([]); } }, []);
   useEffect(() => { load(); }, [load]);
   const voidIt = async (n: any) => {
-    const reason = window.prompt(`Void debit note ${n.noteNo} (${rs(n.total)}, ${n.supplierName})?\n\nThe returned stock comes back, the bill is owed again and the negative expense is voided.\n\nReason:`);
+    const reason = await askText({ title: `Void debit note ${n.noteNo}?`, body: `${rs(n.total)}, ${n.supplierName}.\n\nThe returned stock comes back (none for a bill only recorded), the bill is owed again and the negative expense is voided.`, label: "Reason", confirm: "Void debit note", danger: true, undoable: false });
     if (!reason) return;
     try { await apiJson(`/debit-notes/${n.id}/void`, "POST", { reason }); toast({ title: `${n.noteNo} voided` }); load(); reloadAll(); }
     catch (e: any) { toast({ title: "Couldn't void", description: e?.error, variant: "destructive" }); }
@@ -193,7 +194,7 @@ export function DebitNotesTab({ reloadAll }: { reloadAll: () => void }) {
           <th className="px-3 py-2 text-right">Total</th><th className="px-3 py-2 text-left">Applied</th><th className="px-3 py-2" />
         </tr></thead>
         <tbody className="divide-y">
-          {list.length === 0 && <tr><td colSpan={7} className="px-3 py-6 text-center text-muted-foreground">No purchase returns yet.</td></tr>}
+          {list.length === 0 && <tr><td colSpan={7} className="px-3 py-6 text-center text-muted-foreground">No purchase returns yet. Goods sent back to a supplier are recorded from their bill: open the bill, then &quot;Return items&quot;.</td></tr>}
           {list.map(n => (
             <tr key={n.id} className={`align-top ${n.status === "void" ? "opacity-50" : ""}`}>
               <td className="px-3 py-2 whitespace-nowrap font-medium">{n.noteNo}<div className="text-xs font-normal text-muted-foreground">bill {n.billNumber}</div></td>

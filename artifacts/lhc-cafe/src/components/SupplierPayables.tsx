@@ -1,5 +1,6 @@
 // Part B screens: supplier payments (CV/PV) with allocation, voucher print, aging and opening balances.
 // Admin and accountant only (the page shows these tabs only to them; the API refuses everyone else).
+import { askConfirm, askText } from "@/components/ui/ask";
 import { useState, useEffect, useCallback } from "react";
 import { dayCount } from "@/lib/bsDate";
 import { Card, CardContent } from "@/components/ui/card";
@@ -172,7 +173,7 @@ export function PaymentsTab({ suppliers, reloadAll }: { suppliers: any[]; reload
   useEffect(() => { load(); }, [load]);
   const print = async (p: any) => { try { printSupplierVoucher(await apiJson(`/supplier-payments/${p.id}`)); } catch (e: any) { toast({ title: "Couldn't print", description: e?.error, variant: "destructive" }); } };
   const voidIt = async (p: any) => {
-    const reason = window.prompt(`Void ${p.voucherNo} (${rs(p.amount)} to ${p.supplierName})? The bills it paid will be owed again.\n\nReason:`);
+    const reason = await askText({ title: `Void ${p.voucherNo}?`, body: `${rs(p.amount)} to ${p.supplierName}. The bills it paid will be owed again.`, label: "Reason", confirm: "Void payment", danger: true, undoable: false });
     if (!reason) return;
     try { await apiJson(`/supplier-payments/${p.id}/void`, "POST", { reason }); toast({ title: `${p.voucherNo} voided` }); load(); reloadAll(); }
     catch (e: any) { toast({ title: "Couldn't void", description: e?.error, variant: "destructive" }); }
@@ -186,7 +187,7 @@ export function PaymentsTab({ suppliers, reloadAll }: { suppliers: any[]; reload
           <th className="px-3 py-2 text-right">Amount</th><th className="px-3 py-2 text-left">Against bills</th><th className="px-3 py-2" />
         </tr></thead>
         <tbody className="divide-y">
-          {list.length === 0 && <tr><td colSpan={7} className="px-3 py-6 text-center text-muted-foreground">No supplier payments yet.</td></tr>}
+          {list.length === 0 && <tr><td colSpan={7} className="px-3 py-6 text-center text-muted-foreground">No supplier payments yet. Money paid to a supplier for their bills is recorded with &quot;Pay a supplier&quot;.</td></tr>}
           {list.map(p => (
             <tr key={p.id} className={`align-top ${p.status === "void" ? "opacity-50" : ""}`}>
               <td className="px-3 py-2 whitespace-nowrap font-medium">{p.voucherNo}</td><td className="px-3 py-2 whitespace-nowrap">{p.paymentDate}</td><td className="px-3 py-2">{p.supplierName}</td>
@@ -204,7 +205,7 @@ export function PaymentsTab({ suppliers, reloadAll }: { suppliers: any[]; reload
         </tbody>
       </table></div></CardContent></Card>
       <p className="text-xs text-muted-foreground">Cash payments from the drawer get a CV number and reduce that day&apos;s expected cash; cheque and online payments get a PV number. Payments are not expenses: the purchase bill already booked the cost.</p>
-      <PaymentDialog open={payOpen} onClose={() => setPayOpen(false)} suppliers={suppliers} allocateFrom={allocateFrom} onSaved={p => { load(); reloadAll(); if (!allocateFrom && confirm("Print the voucher?")) apiJson(`/supplier-payments/${p.id}`).then(printSupplierVoucher); }} />
+      <PaymentDialog open={payOpen} onClose={() => setPayOpen(false)} suppliers={suppliers} allocateFrom={allocateFrom} onSaved={async p => { load(); reloadAll(); if (!allocateFrom && await askConfirm({ title: "Print the voucher?", confirm: "Print voucher", cancel: "Not now" })) apiJson(`/supplier-payments/${p.id}`).then(printSupplierVoucher); }} />
     </div>
   );
 }
@@ -297,7 +298,7 @@ export function OpeningTab({ suppliers, reloadAll }: { suppliers: any[]; reloadA
       <Card><CardContent className="p-0"><table className="w-full text-sm">
         <thead className="bg-muted/50 text-xs text-muted-foreground uppercase tracking-wider"><tr><th className="px-3 py-2 text-left">Supplier</th><th className="px-3 py-2 text-left">Bill</th><th className="px-3 py-2 text-left">Date</th><th className="px-3 py-2 text-left">Due</th><th className="px-3 py-2 text-right">Amount</th><th className="px-3 py-2 text-right">Still owed</th></tr></thead>
         <tbody className="divide-y">
-          {list.length === 0 && <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">No opening bills.</td></tr>}
+          {list.length === 0 && <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">No opening bills. Bills still owed from before the app started are entered with &quot;Add opening bill&quot;.</td></tr>}
           {list.map(b => <tr key={b.id} className={b.status === "void" ? "opacity-50" : ""}><td className="px-3 py-2">{b.supplierName}</td><td className="px-3 py-2">{b.billNumber} <span className="text-xs text-muted-foreground">{b.pjNumber}</span></td><td className="px-3 py-2">{b.billDate}</td>
             <td className={`px-3 py-2 ${b.overdue ? "text-red-600" : ""}`}>{b.dueDate}</td><td className="px-3 py-2 text-right">{rs(b.total)}</td><td className="px-3 py-2 text-right">{b.status === "void" ? <Badge variant="secondary">Void</Badge> : rs(b.balance)}</td></tr>)}
         </tbody>

@@ -1,3 +1,5 @@
+import { Why } from "@/components/ui/why";
+import { askConfirm } from "@/components/ui/ask";
 import { printMark } from "@/lib/demoMode";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { newRequestId } from "@/lib/requestId";
@@ -219,9 +221,7 @@ export default function POS() {
       catch (e: any) {
         // Owner, 2026-12-10: the same items for this table (or customer) in the last 10 minutes: ask before placing it twice
         if (e?.status !== 409 || !e?.data?.possibleDuplicate) throw e;
-        if (!window.confirm(`${e.data.error}
-
-Place it again?`)) return;
+        if (!(await askConfirm({ title: "Possible duplicate order", body: e.data.error, confirm: "Place it again", cancel: "Don't place it" }))) return;
         result = await createOrder.mutateAsync({ data: { ...orderData, confirmDuplicate: true } });
       }
       setLastOrderDetails({ ...result, cartItems: [...cart], subtotal, customer: currentCustomer });
@@ -449,7 +449,7 @@ Place it again?`)) return;
                 </div>
               </TabsContent>
             </Tabs>
-            <p className="text-[11px] text-muted-foreground mt-1">Split payments and credit are chosen when the bill is paid in Active Orders.</p>
+            <p className="text-sm text-muted-foreground mt-1">Split payments and credit are chosen when the bill is paid in Active Orders.</p>
           </div>
         )}
 
@@ -464,6 +464,7 @@ Place it again?`)) return;
           <Button className="w-full h-12 text-base font-bold" disabled={cart.length === 0 || createOrder.isPending || placing || (isNc && !ncPersonName.trim())} onClick={handlePlaceOrder}>
             {(createOrder.isPending || placing) ? "Placing order…" : isNc ? "Place NC Order" : "Place Order"}
           </Button>
+          <Why className="mt-1 text-center" text={!(createOrder.isPending || placing) && (cart.length === 0 ? "Add an item to the order first." : isNc && !ncPersonName.trim() ? "Type who the NC order is for first." : null)} />
       </div>
     </div>
   );

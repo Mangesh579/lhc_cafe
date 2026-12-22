@@ -1,3 +1,4 @@
+import { askConfirm, askText } from "@/components/ui/ask";
 import { printMark } from "@/lib/demoMode";
 import { useAccess } from "@/lib/access";
 import { nepalDay, nepalWall } from "@/lib/bsDate";
@@ -321,7 +322,7 @@ export default function Orders() {
     }
     if (parts.some(p => p.mode === "credit")) {
       if (!creditCustomer) { toast({ title: "Choose the customer", description: "Credit needs a customer from the loyalty list.", variant: "destructive" }); return; }
-      if (creditLimitNote && !confirm(`${creditLimitNote}\n\nRecord this credit sale anyway?`)) return;
+      if (creditLimitNote && !(await askConfirm({ title: "Over the credit limit", body: creditLimitNote, confirm: "Record credit sale", cancel: "Go back" }))) return;
     }
     setPaying(true);
     try {
@@ -355,7 +356,7 @@ export default function Orders() {
       queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
       const credit = (d.creditAmount ?? 0) > 0;
       // 5e: a bill paid while VAT is in force is a tax invoice: print it with the frozen figures
-      if (d.taxInvoiceNo && confirm(`Tax invoice ${d.taxInvoiceNo}: print it now?`)) printReceiptHtml(buildTaxInvoiceHtml(d, { payLabel: parts.map(p => `${modeLabel(p.mode)} Rs. ${p.amount.toFixed(2)}`).join(" + ") || "No payment (Rs 0)" }));
+      if (d.taxInvoiceNo && await askConfirm({ title: `Print tax invoice ${d.taxInvoiceNo}?`, confirm: "Print tax invoice", cancel: "Not now" })) printReceiptHtml(buildTaxInvoiceHtml(d, { payLabel: parts.map(p => `${modeLabel(p.mode)} Rs. ${p.amount.toFixed(2)}`).join(" + ") || "No payment (Rs 0)" }));
       toast({
         title: credit ? `Credit invoice ${d.taxInvoiceNo ?? d.invoiceNumber ?? ""} recorded` : d.taxInvoiceNo ? `Paid · tax invoice ${d.taxInvoiceNo}` : "Payment recorded",
         description: [credit ? `${rs(d.creditAmount)} added to ${creditCustomer?.name ?? "the customer"}'s balance.` : null, d.creditWarning].filter(Boolean).join(" ") || undefined,
@@ -399,7 +400,7 @@ export default function Orders() {
   };
 
   const cancelKot = async (orderId: number, kot: number) => {
-    const reason = window.prompt(`Cancel KOT #${kot}? Its items leave the bill and the stock is restored.\n\nReason (optional):`);
+    const reason = await askText({ title: `Cancel KOT #${kot}?`, body: "Its items leave the bill and the stock is restored.", label: "Reason", optional: true, confirm: "Cancel KOT", cancel: "Keep KOT", danger: true, undoable: false });
     if (reason === null) return;
     try {
       const r = await fetch(`${API_BASE}/api/orders/${orderId}/kots/${kot}/cancel`, {
@@ -607,7 +608,7 @@ export default function Orders() {
   // where the refund came from, then sends the cancel again with the answer
   // G1: and how the card or QR part went back (the server says which it needs; both are asked in one dialog)
   const handleCancelOrder = async (id: number) => { // an open (unpaid) order; a paid bill goes through PaidBillCancel
-    if (!confirm("Cancel this order?")) return;
+    if (!(await askConfirm({ title: "Cancel this order?", confirm: "Cancel order", cancel: "Keep order", danger: true, undoable: false }))) return;
     try {
       const r = await fetch(`${API_BASE}/api/orders/${id}/cancel`, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` }, body: JSON.stringify({}) });
       const data = await r.json().catch(() => null);

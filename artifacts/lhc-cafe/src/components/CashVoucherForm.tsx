@@ -1,6 +1,7 @@
 // Build 13 A2 (owner, 2026-12-21): "No bill: paid from petty cash". A purchase where the seller gave no bill, recorded on the
 // café's own cash voucher (CV). It adds stock like a bill and is paid from the cash drawer, but it is not a tax document: no PAN,
 // no VAT. A kitchen or drinks role sends it for approval, as a bill. The accountant reviews the monthly list.
+import { askConfirm } from "@/components/ui/ask";
 import { useEffect, useMemo, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -75,7 +76,7 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
     const body = { ...(confirmDuplicate ? { confirmDuplicate: true } : {}), kind: "cash_voucher", billDate, boughtBy, supplierId: supplierId ? Number(supplierId) : null, from: from.trim() || null, reason, reasonNote, bigReason: overWarn ? bigReason : undefined,
       paidFrom, ...(paidFrom === "bank" ? { bankAccount: bank, reference: reference.trim() || undefined } : {}),
       lines: lines.filter(l => l.inventoryItemId).map(l => ({ inventoryItemId: Number(l.inventoryItemId), ...sendOf(l) })), ...stockChoiceBody(backdated, stockChoice) };
-    if (!confirmDuplicate && !confirm(`${waits ? "Send for approval" : "Save"}: ${rs(total)} ${paid}, to ${where}, no bill?\n\nThis is the café's own cash voucher, not a tax invoice: no PAN, no VAT.${waits ? "\nNothing changes until it is approved." : recordOnly ? "\nOnly recorded: the stock, the cost per unit and the Stock Log do not change." : "\nStock is added now; a mistake is corrected by voiding it."}`)) return;
+    if (!confirmDuplicate && !(await askConfirm({ title: waits ? "Send for approval?" : recordOnly ? "Record old purchase?" : "Save cash voucher?", confirm: waits ? "Send for approval" : recordOnly ? "Record old purchase" : "Save cash voucher", body: `${rs(total)} ${paid}, to ${where}, no bill.\n\nThis is the café's own cash voucher, not a tax invoice: no PAN, no VAT.${waits ? "\nNothing changes until it is approved." : recordOnly ? "\nOnly recorded: the stock, the cost per unit and the Stock Log do not change." : "\nStock is added now; a mistake is corrected by voiding it."}` }))) return;
     setSaving(true); setDup(null);
     try {
       if (requestMode) {
@@ -89,7 +90,7 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
           return;
         }
         toast({ title: `Cash voucher (no bill) ${r.voucherNo} saved`, description: [`${rs(r.total)} ${paid} · ${recordOnly ? "recorded only, stock not changed" : "stock added"}.`, ...(r.warnings ?? [])].join(" ") });
-        if (confirm(`Print cash voucher (no bill) ${r.voucherNo} to sign?`)) printCashVoucherNoBill({ voucherNo: r.voucherNo, date: billDate, from: where, boughtBy, reason: REASONS.find(x => x[0] === reason)?.[1] + (reasonNote ? `: ${reasonNote}` : ""),
+        if (await askConfirm({ title: `Print cash voucher (no bill) ${r.voucherNo}?`, body: "Print it to sign.", confirm: "Print voucher", cancel: "Not now" })) printCashVoucherNoBill({ voucherNo: r.voucherNo, date: billDate, from: where, boughtBy, reason: REASONS.find(x => x[0] === reason)?.[1] + (reasonNote ? `: ${reasonNote}` : ""),
           items: body.lines.map(l => ({ name: itemById.get(String(l.inventoryItemId))?.name ?? "", quantity: l.quantity, unit: itemById.get(String(l.inventoryItemId))?.unit ?? "", amount: l.amount, pack: packText(l) })), amount: r.total, paidWords: paid });
       }
       setLines([emptyLine()]); setFrom(""); setSupplierId(""); setReasonNote(""); setBigReason(""); setReference(""); setStockChoice(""); onSent?.();

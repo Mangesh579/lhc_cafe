@@ -1,6 +1,7 @@
 // Inventory (migration 042; owner's approval, 2026-12-04): Stock by date (opening, movements, closing, chain breaks, filters,
 // Excel), the per-ingredient Summary, Counts (blind entry, the admin's decisions, tolerances and the weekly list) and the
 // dashboard card. Rs values come from the server for the admin and the accountant only.
+import { askText } from "@/components/ui/ask";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -179,7 +180,7 @@ export function StockCounts() {
     catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); }
   };
   const decide = async (id: number, action: "approve" | "reject" | "review") => {
-    const reason = window.prompt(action === "review" ? "Reviewed: what did you find?" : action === "approve" ? "Approve: why is this count right?" : "Reject: why?");
+    const reason = await askText(action === "review" ? { title: "Mark this count reviewed", label: "What did you find?", confirm: "Mark reviewed" } : action === "approve" ? { title: "Approve this count", label: "Why is this count right?", confirm: "Approve count" } : { title: "Reject this count", label: "Why?", confirm: "Reject count", danger: true });
     if (!reason?.trim()) return;
     try { await call(`/inventory/counts/${id}/${action}`, "POST", { reason }); toast({ title: "Saved", description: "Written to the audit log." }); load(); }
     catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); }

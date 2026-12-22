@@ -2,6 +2,7 @@
 // earns a free combo. Verify a claim (the guest by phone, the post on each platform, the three checks, a screenshot), then give
 // the reward on a bill (the free item, and the drink up to its max price, come off like the loyalty reward item). Claims list
 // (the admin voids with a reason). Rewards and rules: everyone with Events sees them; only the admin edits.
+import { askText } from "@/components/ui/ask";
 import { useState, useEffect, useMemo } from "react";
 import { rs as money } from "@/lib/payments";
 import { Card, CardContent } from "@/components/ui/card";
@@ -207,7 +208,7 @@ function Claims({ isAdmin }: { isAdmin: boolean }) {
     window.open(URL.createObjectURL(await r.blob()), "_blank");
   };
   const voidIt = async (c: any) => {
-    const reason = window.prompt(`Void claim #${c.id} (${c.guest}, ${c.rewardName})? The reward and the link become free again${c.orderId ? "; an unpaid bill gets the reward's price back" : ""}. Reason:`);
+    const reason = await askText({ title: `Void claim #${c.id}?`, body: `${c.guest}, ${c.rewardName}. The reward and the link become free again${c.orderId ? "; an unpaid bill gets the reward's price back" : ""}.`, label: "Reason", confirm: "Void claim", danger: true, undoable: false });
     if (!reason?.trim()) return;
     try { await apiJson(`/events/claims/${c.id}/void`, "POST", { reason: reason.trim() }); toast({ title: "Claim voided" }); load(); }
     catch (x: any) { toast({ title: "Not voided", description: x?.error, variant: "destructive" }); }

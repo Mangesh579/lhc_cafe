@@ -260,6 +260,57 @@ Not fixed in Hotel:
 - The audit opens each page as it loads; tabs inside a page (Accounts' Days, Chart, Purchases ...) are covered by their
   first view only.
 
+## 3c. Pass 2, area 2: Café and stock (branch ui-pass-2)
+
+Run on 2026-12-22 against the local demo copy (fictional data), every write blocked, on built copies of this branch
+after it was rebased on main 575181a (Build 19 merged): before = the rebased branch (76ca6ad), after = area 2. 11
+pages (POS, Orders, Order log, Tables, Menu, Inventory, New purchase bill, Suppliers, Cash drawer, Events, Loyalty) x
+the same 6 sign-ins x 4 sizes = 264 screenshots each.
+
+| Problem | Before: pages | Before: places | After: pages | After: places |
+|---|---|---|---|---|
+| Sideways scrolling | 0 | 0 | 0 | 0 |
+| Tables wider than the screen | 0 | 0 | 0 | 0 |
+| Buttons with no name | 20 | 20 | 0 | 0 |
+| Buttons and links under 40 px on a touch screen | 38 | 38 | 0 | 0 |
+| Body text under 14 px | 96 | 152 | 20 | 44 |
+| Disabled buttons (all; after, each has its reason next to it) | 48 | 292 | 40 | 52 |
+| Browser confirm and prompt boxes (in the code) | | 39 | | 0 |
+
+After the rebase, before any area 2 change: the popup check on every page at 1366x768, 1093x614, 911x512 and 390x844
+found 240 popups (60 different), 0 failing; the page audit's Hotel numbers were the same as in 3b (touch targets 0,
+small text 100 places on 44 pages, buttons with no name 0). After area 2, the popup check on its 11 pages: 80 popups
+(20 different), 0 failing.
+
+What changed (layout and wording only; Build 19's stock choice, its labels and the reason line "Choose whether this
+old bill adds to the stock (above)." are unchanged):
+
+- **Browser boxes:** all 39 in the area use the shared popup, with buttons named for the action: Place it again /
+  Don't place it (a possible duplicate order), Record credit sale (over the credit limit), Cancel KOT / Keep KOT (the
+  reason stays optional), Cancel order, Recalculate costs, Delete table, Delete item, Bring it back, Save ingredient /
+  Change the cost (the cost-per-unit check), Move ingredient, Delete ingredient, Cancel request, Delete equipment, Send
+  for approval, Record old bill, Save bill, Void this bill, Unlink supplier, Void entry, Reopen day, Void claim, Save
+  cash voucher / Record old purchase, Take review off, Void voucher, Void debit note, Reject bill, Mark reviewed /
+  Approve count / Reject count, Reject request, Void payment, Delete resource, Delete profile, Apply profile; the print
+  questions after a save say Print voucher / Print debit note / Print credit note / Print tax invoice / Not now. Same
+  answers to the code as before.
+- **Wording:** voiding a cash voucher says "It was only recorded, so no stock moves" for a voucher only recorded
+  (Build 19; it always said the stock comes back out), as the purchase bill's void already did; voiding a debit note
+  says none comes back for a bill only recorded.
+- **Disabled buttons:** Inventory's Add ingredient, Add equipment and Log waste say under them why the role cannot use
+  them (who to ask); a row's Edit and Delete are shown only to a role that can use them (they were greyed on every
+  row, 240 places); Place order, Save bill, Record payout and print CV and Record movement say what is missing.
+- **Names and touch:** the Order log's AD/BS switch has a name and is a switch for a screen reader; "Go to the start
+  page" (no access) and "Link suppliers" are 40 px high.
+- **Text and empty lists:** the hints on POS, the purchase bill, the cash drawer and the Order log are 14 px; the
+  empty lists of suppliers, purchase bills, links, categories, supplier payments, opening bills and purchase returns
+  say what they are for and which button adds the first one.
+
+Not fixed in Café and stock: 44 places on 20 pages are still 12 px; they are small headings ("In force today", "Cash
+sales", "Expected cash in the drawer") and a figure's label on the Order log. The audit opens each page as it loads,
+so tabs inside a page are covered by their first view only; most popups open from an order or a bill in a particular
+state, so the popup check reaches 20 of them.
+
 ## 4. Still to do (pass 2, same branch)
 
 - Screenshots of every page (not only popups) at 1366x768, 1920x1080, 768x1024 and 390x844, signed in as the admin,
@@ -269,18 +320,18 @@ Not fixed in Hotel:
   | File | Times | Which |
   |---|---|---|
   | components/BackupsCard.tsx | 1 | 1 confirm |
-  | components/CashVoucherForm.tsx | 2 | 2 confirm |
-  | components/CashVouchersTab.tsx | 2 | 2 prompt |
-  | components/CreditNoteDialog.tsx | 1 | 1 confirm |
-  | components/DebitNotes.tsx | 1 | 1 prompt |
+  | components/CashVoucherForm.tsx | 2 | 2 confirm: done (Café and stock) |
+  | components/CashVouchersTab.tsx | 2 | 2 prompt: done (Café and stock) |
+  | components/CreditNoteDialog.tsx | 1 | 1 confirm: done (Café and stock) |
+  | components/DebitNotes.tsx | 1 | 1 prompt: done (Café and stock) |
   | components/InvoiceFix.tsx | 1 | 1 confirm: done (Hotel) |
   | components/MonthClose.tsx | 1 | 1 confirm |
-  | components/OperatingCosts.tsx | 3 | 3 confirm |
+  | components/OperatingCosts.tsx | 3 | 3 confirm: done (Café and stock) |
   | components/PageAccess.tsx | 2 | 1 confirm, 1 prompt |
-  | components/PurchaseRequestsCard.tsx | 1 | 1 prompt |
-  | components/StockLedger.tsx | 1 | 1 prompt |
-  | components/StockRequestsCard.tsx | 1 | 1 prompt |
-  | components/SupplierPayables.tsx | 2 | 1 confirm, 1 prompt |
+  | components/PurchaseRequestsCard.tsx | 1 | 1 prompt: done (Café and stock) |
+  | components/StockLedger.tsx | 1 | 1 prompt: done (Café and stock) |
+  | components/StockRequestsCard.tsx | 1 | 1 prompt: done (Café and stock) |
+  | components/SupplierPayables.tsx | 2 | 1 confirm, 1 prompt: done (Café and stock) |
   | components/TaxPayments.tsx | 1 | 1 prompt |
   | components/TaxesTab.tsx | 1 | 1 confirm |
   | components/hotel/CalendarSync.tsx | 4 | 2 confirm, 2 prompt: done (Hotel) |
@@ -294,25 +345,25 @@ Not fixed in Hotel:
   | components/hotel/SulimhaPurchases.tsx | 1 | 1 prompt: done (Hotel) |
   | components/hotel/SulimhaVatReturn.tsx | 1 | 1 confirm: done (Hotel) |
   | components/school/Corrections.tsx | 3 | 1 confirm, 2 prompt |
-  | pages/cash-drawer.tsx | 2 | 2 prompt |
+  | pages/cash-drawer.tsx | 2 | 2 prompt: done (Café and stock) |
   | pages/chart-of-accounts.tsx | 3 | 1 confirm, 2 prompt |
-  | pages/events.tsx | 1 | 1 prompt |
+  | pages/events.tsx | 1 | 1 prompt: done (Café and stock) |
   | pages/expenses.tsx | 2 | 2 confirm |
   | pages/hotel.tsx | 12 | 7 confirm, 5 prompt: done (Hotel) |
-  | pages/inventory.tsx | 5 | 5 confirm |
-  | pages/menu.tsx | 2 | 2 confirm |
-  | pages/order-log.tsx | 1 | 1 confirm |
-  | pages/orders.tsx | 4 | 3 confirm, 1 prompt |
+  | pages/inventory.tsx | 5 | 5 confirm: done (Café and stock) |
+  | pages/menu.tsx | 2 | 2 confirm: done (Café and stock) |
+  | pages/order-log.tsx | 1 | 1 confirm: done (Café and stock) |
+  | pages/orders.tsx | 4 | 3 confirm, 1 prompt: done (Café and stock) |
   | pages/payroll.tsx | 5 | 5 prompt |
-  | pages/pos.tsx | 1 | 1 confirm |
+  | pages/pos.tsx | 1 | 1 confirm: done (Café and stock) |
   | pages/public-order.tsx | 1 | 1 alert |
-  | pages/purchase-bill.tsx | 3 | 2 confirm, 1 prompt |
+  | pages/purchase-bill.tsx | 3 | 2 confirm, 1 prompt: done (Café and stock) |
   | pages/receivables.tsx | 7 | 3 confirm, 4 prompt |
   | pages/school.tsx | 4 | 1 confirm, 3 prompt |
   | pages/settlements.tsx | 2 | 1 confirm, 1 prompt |
   | pages/stays.tsx | 7 | 3 confirm, 4 prompt: done (Hotel) |
-  | pages/suppliers.tsx | 4 | 3 confirm, 1 prompt |
-  | pages/tables.tsx | 2 | 2 confirm |
+  | pages/suppliers.tsx | 4 | 3 confirm, 1 prompt: done (Café and stock) |
+  | pages/tables.tsx | 2 | 2 confirm: done (Café and stock) |
 
 - Buttons and fields across all pages: names that say what they do, labels above fields, hints and units, a reason
   next to every disabled button, errors next to the field, empty lists that say what they are for, "What is this page
