@@ -12,7 +12,7 @@ Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the 
 | [account_change_requests](#account_change_requests) | Requests to move a ledger account, decided once by the admin or accountant | status only; TRUNCATE refused; history kept |
 | [account_conversion_invoices](#account_conversion_invoices) | The invoices made by each conversion |  |
 | [account_conversions](#account_conversions) | Monthly-bill customers converted to invoices (step 5) |  |
-| [accounting_choices](#accounting_choices) | The accountant's choices (074): retention years, cash voucher limit, VAT due day; a history, a change applies from its day |  |
+| [accounting_choices](#accounting_choices) | The accountant's choices (074): retention years, cash voucher limit, VAT due day, the account for old bills recorded only; a history, a change applies from its day (insert-only for the app role) | TRUNCATE refused; history kept |
 | [accounts](#accounts) | Chart of accounts: code, name, type and normal side | TRUNCATE refused; history kept |
 | [activity_log](#activity_log) | How people used the app, one plain line per change (insert-only; 063; not a tax record) | yes; TRUNCATE refused |
 | [attendance_comments](#attendance_comments) | Comments on attendance |  |
@@ -297,7 +297,7 @@ Unique: btree (old_order_id)
 
 ## accounting_choices
 
-The accountant's choices (074): retention years, cash voucher limit, VAT due day; a history, a change applies from its day
+The accountant's choices (074): retention years, cash voucher limit, VAT due day, the account for old bills recorded only; a history, a change applies from its day (insert-only for the app role) Truncate refused; history kept.
 
 Primary key: (id)
 

@@ -29,6 +29,7 @@ import { bsLabel } from "./fiscal";
 
 import { lockOnDay } from "./periodLock";
 import { LHC } from "./books"; // H2b slice 1: this file posts LHC's documents only
+import { choiceHistory, choicesFrom } from "./accountingChoices";
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
 type SourceType = "order" | "credit_note" | "receipt" | "settlement" | "purchase_bill" | "supplier_payment" | "debit_note" | "expense" | "cash_movement" | "cash_close" | "consumption" | "stock_adjustment" | "tax_payment" | "fee_invoice" | "fee_recognition" | "fee_credit_note" | "fee_refund" | "payroll_run" | "salary_payment" | "staff_advance" | "card_refund";
 const keyDay = (k: number) => `${String(k).slice(0, 4)}-${String(k).slice(4, 6)}-${String(k).slice(6, 8)}`;
@@ -82,6 +83,11 @@ async function settlementSources(where: any) {
 
 // ── Part 3c sources ──
 
+// Answer 8: a recorded-only bill's account is the choice in force on the day the bill was ENTERED (Nepal day), not its date:
+// such a bill is always backdated, and a posted, locked day posts the same way when it is looked at again later.
+function recordedOnlyAccountOf(b: { addsToStock: boolean | null; createdAt: Date | string }, history: Awaited<ReturnType<typeof choiceHistory>>) {
+  return b.addsToStock === false ? choicesFrom(history, nepalDay(new Date(b.createdAt))).recordedOnlyAccount : undefined;
+}
 async function billSources(where: any) {
   // opening bills are in the opening balances; Build 13: a cash voucher (no bill) posts like a bill paid from the drawer
   const bills = await db.select().from(purchaseBillsTable).where(and(inArray(purchaseBillsTable.kind, ["purchase", "cash_voucher"]), where));
@@ -89,10 +95,12 @@ async function billSources(where: any) {
   const items = ids.length ? await db.select().from(purchaseBillItemsTable).where(inArray(purchaseBillItemsTable.billId, ids)) : [];
   const claimedSup = [...new Set(bills.filter(b => (b as any).inputVatClaimed && b.supplierId != null).map(b => b.supplierId!))];
   const vatReg = new Map(claimedSup.length ? (await db.select({ id: suppliersTable.id, r: suppliersTable.vatRegistered }).from(suppliersTable).where(inArray(suppliersTable.id, claimedSup))).map(s => [s.id, !!s.r]) : []);
+  const choices = bills.some(b => b.addsToStock === false) ? await choiceHistory(db) : [];
   return bills.map(b => {
     const claimed = !!(b as any).inputVatClaimed; // 5d: frozen on the bill when it was made
     return { id: b.id, day: b.billDate, postable: b.status === "active", built: purchaseBillEntry({ billId: b.id, pjNumber: b.pjNumber, billNumber: b.billNumber, day: b.billDate, supplierId: b.supplierId, supplierName: b.supplierName, kind: b.kind,
       terms: b.terms, paidVia: b.paidVia, paidFromAccount: b.paidFromAccount, total: round2(num(b.total)),
+      recordedOnlyAccount: recordedOnlyAccountOf(b, choices),
       lines: items.filter(i => i.billId === b.id).map(i => ({ department: i.department, lineTotal: round2(num(claimed ? i.amount : i.lineTotal)) })),
       inputVat: claimed ? { claimed, billType: b.billType, vat: round2(num(b.vatAmount)), supplierVatRegistered: vatReg.get(b.supplierId ?? 0) ?? false } : undefined }) };
   });
@@ -107,10 +115,14 @@ async function debitNoteSources(where: any) {
   const ids = notes.map(n => n.id);
   const items = ids.length ? await db.select().from(debitNoteItemsTable).where(inArray(debitNoteItemsTable.debitNoteId, ids)) : [];
   const billIds = [...new Set(notes.map(n => n.billId).filter((x): x is number => x != null))];
-  const claimedBill = new Set(billIds.length ? (await db.select({ id: purchaseBillsTable.id, c: purchaseBillsTable.inputVatClaimed }).from(purchaseBillsTable).where(inArray(purchaseBillsTable.id, billIds))).filter(r => r.c).map(r => r.id) : []);
+  const billRows = billIds.length ? await db.select({ id: purchaseBillsTable.id, c: purchaseBillsTable.inputVatClaimed, addsToStock: purchaseBillsTable.addsToStock, createdAt: purchaseBillsTable.createdAt }).from(purchaseBillsTable).where(inArray(purchaseBillsTable.id, billIds)) : [];
+  const claimedBill = new Set(billRows.filter(r => r.c).map(r => r.id));
+  const choices = billRows.some(r => r.addsToStock === false) ? await choiceHistory(db) : [];
+  const recordedOnlyBill = new Map(billRows.map(r => [r.id, recordedOnlyAccountOf(r, choices)]));
   return notes.map(n => {
     const claimed = n.billId != null && claimedBill.has(n.billId); // 5d: a return follows its bill
     return { id: n.id, day: n.noteDate, postable: n.status === "active", built: debitNoteEntry({ noteId: n.id, noteNo: n.noteNo, day: n.noteDate, supplierId: n.supplierId, total: round2(num(n.total)),
+      recordedOnlyAccount: n.billId != null ? recordedOnlyBill.get(n.billId) : undefined,
       lines: items.filter(i => i.debitNoteId === n.id).map(i => ({ department: i.department, lineTotal: round2(num(claimed ? i.amount : i.lineTotal)) })),
       inputVat: claimed ? { claimed, vat: round2(num(n.vatAmount)) } : undefined }) };
   });

@@ -102,6 +102,6 @@ CREATE TRIGGER hotel_reservations_no_delete BEFORE DELETE ON hotel_reservations 
 COMMIT;
 
 -- Checks (read-only):
---   SELECT count(*) FROM pg_trigger WHERE tgname LIKE '%\_row\_history' AND NOT tgisinternal AND tgrelid::regclass::text NOT IN ('access_bundle_actions', 'activity_log', 'roles');   -- 19 (the tables of docs/ird/non-tax-tables.json are left out)
+--   SELECT count(*) FROM pg_trigger WHERE tgname LIKE '%\_row\_history' AND NOT tgisinternal AND tgrelid::regclass::text NOT IN ('access_bundle_actions', 'activity_log', 'roles', 'accounting_choices');   -- 19 (the tables of docs/ird/non-tax-tables.json are left out)
 --   SELECT count(*) FROM row_history;                                                                          -- 0 right after; grows with each change
 --   SELECT count(*) FILTER (WHERE active) , count(*) FROM hotel_rates;                                          -- all active

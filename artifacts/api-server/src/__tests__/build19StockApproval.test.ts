@@ -242,3 +242,32 @@ describe("rule 6: the admin's list of old bills recorded without stock", () => {
     for (const who of ["acct", "clerk", "chef"]) expect((await api(who, "GET", "/purchase-bills/recorded-only")).status).toBe(403);
   });
 });
+
+// Answer 8 (owner, 2026-12-22; migration 074's recorded_only_account): the ledger debits 5150 for an old bill recorded only, by
+// the choice in force on the day the bill was ENTERED; a bill that adds to stock still debits 1400/1410.
+describe("answer 8: where a recorded-only bill posts", () => {
+  const DAY = "2026-12-18"; // after the ledger start, before today
+  const pjLines = async (pj: string) => {
+    const r = await api("admin", "GET", `/gl/days/${DAY}`);
+    expect(r.status, JSON.stringify(r.body).slice(0, 300)).toBe(200);
+    const e = r.body.entries.find((x: any) => x.sourceType === "purchase_bill" && x.sourceRef === pj);
+    return e.lines.map((l: any) => [l.accountCode, l.debit, l.credit]);
+  };
+  it("5150 by default; the stock bill of the same day 1400; a change applies to bills entered from its day only", async () => {
+    const old = await api("acct", "POST", "/purchase-bills", bill({ billDate: DAY, addsToStock: false, billNumber: "A8-1" }));
+    expect(old.status, JSON.stringify(old.body)).toBe(201);
+    const stock = await api("acct", "POST", "/purchase-bills", bill({ billDate: DAY, addsToStock: true, billNumber: "A8-2" }));
+    expect(stock.status, JSON.stringify(stock.body)).toBe(201);
+    expect(await pjLines(old.body.pjNumber)).toEqual([["5150", 1200, 0], ["2100", 0, 1200]]);
+    expect(await pjLines(stock.body.pjNumber)).toEqual([["1400", 1200, 0], ["2100", 0, 1200]]);
+    // entered yesterday: keeps the choice of yesterday when the admin changes it today
+    await q(`UPDATE purchase_bills SET created_at = '2026-12-19T06:00:00Z' WHERE id = ${old.body.id}`);
+    const ch = await api("admin", "PUT", "/accounting-choices", { recordedOnlyAccount: "inventory", note: "test" });
+    expect(ch.status, JSON.stringify(ch.body)).toBe(200);
+    expect(ch.body.history[0].value).toBe("Inventory (1400 kitchen / 1410 drinks), as before");
+    const later = await api("acct", "POST", "/purchase-bills", bill({ billDate: DAY, addsToStock: false, billNumber: "A8-3" }));
+    expect(await pjLines(later.body.pjNumber)).toEqual([["1400", 1200, 0], ["2100", 0, 1200]]);
+    expect(await pjLines(old.body.pjNumber)).toEqual([["5150", 1200, 0], ["2100", 0, 1200]]);
+    expect((await api("admin", "PUT", "/accounting-choices", { recordedOnlyAccount: "5150" })).status).toBe(200);
+  });
+});

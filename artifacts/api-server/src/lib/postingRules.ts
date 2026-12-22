@@ -183,7 +183,13 @@ function inventoryLines(lines: { department: string; lineTotal: number }[], side
   return out;
 }
 
+// Answer 8 (owner, 2026-12-22; accounting choice recorded_only_account): an old bill recorded only (stock already counted, Build 19)
+// debits 5150 Stock adjustment instead of 1400/1410, cancelling the count's gain for the same goods; its debit notes credit 5150.
+// "inventory" keeps the old posting. Given only for a recorded-only bill (and its debit notes).
+const recordedOnly = (lines: Line[], account: string | undefined) => !account || account === "inventory" ? lines
+  : lines.map(l => (l.accountCode === INVENTORY.kitchen || l.accountCode === INVENTORY.drink) ? { ...l, accountCode: account } : l);
 export type BillSource = { billId: number; pjNumber: string; billNumber: string; day: string; supplierId: number | null; supplierName: string; kind?: string; terms: string; paidVia: string | null; paidFromAccount: string | null; total: number; lines: { department: string; lineTotal: number }[];
+  recordedOnlyAccount?: string;
   inputVat?: { claimed: boolean; billType: string; vat: number; supplierVatRegistered: boolean } }; // 5d: lines then carry the amount before VAT
 export const INPUT_VAT = "1450";
 
@@ -194,7 +200,7 @@ export function purchaseBillEntry(b: BillSource): Built {
   const iv = b.inputVat?.claimed ? b.inputVat : null;
   if (iv && (iv.billType !== "vat" || !(iv.vat > 0))) problems.push({ level: "fix", code: "input_vat", message: `${b.pjNumber}: marked as claiming input VAT but it is not a VAT bill with VAT. Void it and enter it again.`, ref: b.pjNumber });
   if (iv && !iv.supplierVatRegistered) problems.push({ level: "fix", code: "input_vat_supplier", message: `${b.pjNumber}: claims input VAT but ${b.supplierName} is not ticked VAT registered. Tick it on the supplier, or void and re-enter the bill.`, ref: b.pjNumber });
-  const stock = [...inventoryLines(b.lines, "debit", b.pjNumber, problems), ...(iv && iv.vat > 0 ? [{ accountCode: INPUT_VAT, debit: round2(iv.vat), credit: 0 }] : [])];
+  const stock = [...recordedOnly(inventoryLines(b.lines, "debit", b.pjNumber, problems), b.recordedOnlyAccount), ...(iv && iv.vat > 0 ? [{ accountCode: INPUT_VAT, debit: round2(iv.vat), credit: 0 }] : [])];
   const linesTotal = round2(stock.reduce((s, l) => s + l.debit, 0));
   if (stock.length && Math.abs(linesTotal - b.total) >= 0.005) {
     const big = stock.reduce((a, c) => (c.debit > a.debit ? c : a));
@@ -210,7 +216,7 @@ export function purchaseBillEntry(b: BillSource): Built {
   if (problems.some(p => p.level === "fix") || !credit) return { entry: null, problems };
   // Build 13: a cash voucher (no bill) never goes on a supplier's balance (Build 17: it is paid from the drawer, a bank, Sulimha or the owner)
   if (b.kind === "cash_voucher" && credit.accountCode === PAYABLE) return { entry: null, problems: [...problems, { level: "fix", code: "cash_voucher", message: `${b.pjNumber}: a cash voucher is paid when bought, never on credit.`, ref: b.pjNumber }] };
-  return { entry: { voucherType: "PB", narration: b.kind === "cash_voucher" ? `${b.pjNumber}: cash voucher (no bill), bought from ${b.supplierName}${b.paidVia === "sulimha" ? ", paid by Sulimha Durbar" : b.paidVia === "owner" ? ", paid by the owner" : ""}` : `${b.pjNumber}: bill ${b.billNumber} from ${b.supplierName}`, sourceType: "purchase_bill", sourceId: b.billId, sourceRef: b.pjNumber, date: b.day, lines: tidy([...stock, credit]) }, problems };
+  return { entry: { voucherType: "PB", narration: b.kind === "cash_voucher" ? `${b.pjNumber}: cash voucher (no bill), bought from ${b.supplierName}${b.paidVia === "sulimha" ? ", paid by Sulimha Durbar" : b.paidVia === "owner" ? ", paid by the owner" : ""}` : `${b.pjNumber}: bill ${b.billNumber} from ${b.supplierName}${b.recordedOnlyAccount && b.recordedOnlyAccount !== "inventory" ? `, old bill recorded only (stock already counted): ${b.recordedOnlyAccount}` : ""}`, sourceType: "purchase_bill", sourceId: b.billId, sourceRef: b.pjNumber, date: b.day, lines: tidy([...stock, credit]) }, problems };
 }
 
 export type PaymentSource = { paymentId: number; voucherNo: string; day: string; supplierId: number; paidVia: string; paidFromAccount: string | null; amount: number; tdsAmount?: number; tdsType?: string | null };
@@ -229,12 +235,13 @@ export function supplierPaymentEntry(p: PaymentSource): Built {
 }
 
 export type DebitNoteSource = { noteId: number; noteNo: string; day: string; supplierId: number; total: number; lines: { department: string; lineTotal: number }[];
+  recordedOnlyAccount?: string; // its bill was recorded only: credit where that bill was debited
   inputVat?: { claimed: boolean; vat: number } }; // 5d: a return on a claimed bill: lines carry the amount before VAT, the VAT back out of 1450
 
 // A purchase return lowers what is owed and the stock
 export function debitNoteEntry(n: DebitNoteSource): Built {
   const problems: Problem[] = [];
-  const stock = [...inventoryLines(n.lines, "credit", n.noteNo, problems), ...(n.inputVat?.claimed && n.inputVat.vat > 0 ? [{ accountCode: INPUT_VAT, debit: 0, credit: round2(n.inputVat.vat) }] : [])];
+  const stock = [...recordedOnly(inventoryLines(n.lines, "credit", n.noteNo, problems), n.recordedOnlyAccount), ...(n.inputVat?.claimed && n.inputVat.vat > 0 ? [{ accountCode: INPUT_VAT, debit: 0, credit: round2(n.inputVat.vat) }] : [])];
   if (problems.length) return { entry: null, problems };
   const lines = tidy([{ accountCode: PAYABLE, debit: round2(n.total), credit: 0, supplierId: n.supplierId }, ...stock]);
   if (!balanced(lines)) return { entry: null, problems: [{ level: "fix", code: "unbalanced", message: `${n.noteNo}: lines do not add up to the note.`, ref: n.noteNo }] };

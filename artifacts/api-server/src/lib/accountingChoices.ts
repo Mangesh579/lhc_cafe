@@ -7,17 +7,22 @@ import { asc } from "drizzle-orm";
 import { nepalDay } from "./ledgerData";
 
 type Ex = any;
-export type ChoiceKey = "vat_retention_years" | "income_tax_retention_years" | "cv_cost_limit" | "vat_due_day" | "vat_due_months_after" | "nonclaimable_vat";
-export type Choices = { vatRetentionYears: number; incomeTaxRetentionYears: number; cvCostLimit: number; vatDueDay: number; vatDueMonthsAfter: number; nonclaimableVat: "cost" };
+export type ChoiceKey = "vat_retention_years" | "income_tax_retention_years" | "cv_cost_limit" | "vat_due_day" | "vat_due_months_after" | "nonclaimable_vat" | "recorded_only_account";
+export type Choices = { vatRetentionYears: number; incomeTaxRetentionYears: number; cvCostLimit: number; vatDueDay: number; vatDueMonthsAfter: number; nonclaimableVat: "cost"; recordedOnlyAccount: RecordedOnlyAccount };
+// Answer 8 (owner, 2026-12-22): where an old bill recorded only (stock already counted) is debited
+export type RecordedOnlyAccount = "5150" | "inventory";
 
 // label, the answer it follows, and the allowed values (a number range, or a list)
-export const CHOICES: Record<ChoiceKey, { field: keyof Choices; label: string; answer: string; min?: number; max?: number; values?: string[]; def: string }> = {
+export const CHOICES: Record<ChoiceKey, { field: keyof Choices; label: string; answer: string; min?: number; max?: number; values?: string[]; options?: { value: string; label: string }[]; def: string }> = {
   vat_retention_years: { field: "vatRetentionYears", label: "Keep VAT records for (years)", answer: "Answer 7: VAT records are kept 6 years.", min: 1, max: 50, def: "6" },
   income_tax_retention_years: { field: "incomeTaxRetentionYears", label: "Keep income-tax records for (years)", answer: "Answer 7: income-tax records 5 years; the longer of the two applies.", min: 1, max: 50, def: "5" },
   cv_cost_limit: { field: "cvCostLimit", label: "Single cash payment limit on a cash voucher (Rs)", answer: "Answer 9: the Rs 25,000 limit stays (a warning, never a block).", min: 1, max: 10000000, def: "25000" },
   vat_due_day: { field: "vatDueDay", label: "VAT return due on day (of the BS month)", answer: "Answer 5: due the 25th of the next Nepali month.", min: 1, max: 32, def: "25" },
   vat_due_months_after: { field: "vatDueMonthsAfter", label: "VAT return due how many BS months after the month", answer: "Answer 5: the next month.", min: 1, max: 3, def: "1" },
   nonclaimable_vat: { field: "nonclaimableVat", label: "VAT that cannot be claimed goes to", answer: "Answer 3: added to the cost of the purchase.", values: ["cost"], def: "cost" },
+  recorded_only_account: { field: "recordedOnlyAccount", label: "An old bill recorded only (stock already counted) is debited to",
+    answer: "Answer 8: 5150 Stock adjustment, so the stock count's gain for the same goods is cancelled and nothing is counted twice. Applies to bills entered from the day it changes.",
+    values: ["5150", "inventory"], options: [{ value: "5150", label: "5150 Stock adjustment" }, { value: "inventory", label: "Inventory (1400 kitchen / 1410 drinks), as before" }], def: "5150" },
 };
 export const KEYS = Object.keys(CHOICES) as ChoiceKey[];
 // shown next to the greyed other choice on the screen and in the refusal

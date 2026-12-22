@@ -14,7 +14,7 @@ IRD when the first return or audit tests it. Where the app decides a point, the 
 | 5 | When is the VAT return due? | The 25th of the next Nepali month. | Shown on Accounts > VAT return (LHC) and now on Hotel > Accounts > VAT return (Sulimha): Mangsir 2083 is due by 25 Poush 2083 = 9 January 2027. The day and how many months after are settings; a filed month keeps the rule in force on the day it was filed. A reminder only: the app files nothing with IRD. |
 | 6 | Are Sulimha's paper invoices acceptable? | Yes, when they are numbered and in the monthly sales book. | Already so: each paper invoice and credit note is typed with its number (unique per kind) in Hotel > Accounts > Paper invoices and is in Sulimha's Sales Book and the sales upload file of its month (Build 17 part 3). |
 | 7 | How long are records kept? | VAT records 6 years; income-tax records 5 years; keep the longer of the two (6 years). | The software deletes no business record (no DELETE of invoices, bills, journals; insert-only history and logs). The nightly backups copy to Google Drive and never delete there; the server keeps its last 28 dumps. So 6 years is met by keeping everything. The two numbers are settings, shown on the Settings card; nothing deletes by them. |
-| 8 | Old bills recorded only (Build 19) | **Do not change the ledger.** Report how stock counts post and whether goods can be counted twice; propose a fix. | Not changed. See "Answer 8" below. |
+| 8 | Old bills recorded only (Build 19) | First: do not change the ledger, report and propose. Then (owner, 2026-12-22): **build the proposed fix** as a setting. | A bill recorded only debits 5150 Stock adjustment instead of 1400/1410 (the setting "recorded_only_account", default 5150); its debit notes credit 5150. See "Answer 8" below. |
 | 9 | Cash voucher single cash payment limit | Rs 25,000 stays. | A warning, never a block (Build 13 A2). Now a setting read on the voucher's own day (it was payables_settings.cv_cost_limit; 074 copies the value in force). Cash vouchers > limits still changes it. |
 
 ## Answer 8: stock counts and an old bill recorded only
@@ -36,7 +36,7 @@ gain that is not real, so the profit is too high by the count's value. Consumpti
 extra never washes out by itself. (When the count happened before the goods came, or the bill adds to stock, nothing is
 counted twice.)
 
-**Proposed fix, for the owner and the accountant to review (not built):** a bill recorded only debits **5150 Stock
+**The fix (proposed, then approved by the owner 2026-12-22 and built on this branch):** a bill recorded only debits **5150 Stock
 adjustment** instead of 1400/1410 (Cr 2100, cash or bank as now; input VAT unchanged). The count already put the goods
 into 1400 against a 5150 gain; the bill then takes that gain back out against what is owed. 1400 holds the goods once,
 5150 is left with only the real difference between the count's cost and the bill's price, and the payable, VAT and
@@ -45,8 +45,12 @@ registers are unchanged. No new account; the entry's narration would say "old bi
 The alternative is a clearing account (for example 1490 "Goods counted, bill to come") that a count's gain posts to when
 the counter says a bill is still to come, cleared by the bill. It is more exact but needs the counter to know at count
 time and a new account; the 5150 route needs neither. Either way it changes the purchase posting of recorded-only bills,
-so it waits for the accountant's yes; days already posted would keep their entries (a change posts only on days not yet
-posted, or as a JV for the ones before).
+so it waited for a yes. **Built:** lib/postingRules.ts (purchaseBillEntry, debitNoteEntry) with lib/glPosting.ts choosing the
+account by the setting recorded_only_account, **as in force on the day the bill was entered** (not its date: such a bill
+is always backdated, and a day posted and locked posts the same way when looked at again). "inventory" keeps the old
+posting. Days already posted keep their entries. A debit note on such a bill credits the same account, so a return takes
+out only what the bill put in. Tests: accountingChoices.test.ts (a count gain then the bill: 1400 holds the goods once,
+5150 nets to nothing) and build19StockApproval.test.ts (the real routes, the choice by entry day).
 
 ## Settings (Settings > Accountant's choices; migration 074)
 
@@ -62,3 +66,4 @@ and the history is on the card. Changes are written to the audit log and the act
 | VAT return due on day | 25 | LHC's and Sulimha's VAT return (the due line); a day past the month's end is its last day |
 | VAT return due how many BS months after | 1 | the same |
 | VAT that cannot be claimed goes to | the cost of the purchase (only value) | shown; the posting already does this |
+| An old bill recorded only (stock already counted) is debited to | 5150 Stock adjustment (or "Inventory 1400 / 1410, as before") | the ledger posting of recorded-only bills and their debit notes, by the day the bill was entered |

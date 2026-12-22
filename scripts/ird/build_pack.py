@@ -514,7 +514,7 @@ bullets([
     C(f"TRUNCATE (emptying a table at once) is refused by a trigger, for every user, on {len(TRUNC)} tables: the documents, the payments, "
       "the journal, the audit and print logs, the number series, row_history and the ledger masters.", "mig:057_truncate_guard.sql", "mig:059_ledger_history.sql",
       "test:rowHistory.test.ts > is refused on every protected table", "test:ledgerHistory.test.ts > TRUNCATE is refused on each"),
-    C(f"{len(NON_TAX)} more tables carry the same guards but are not tax records (who may do what in the app, and how it was used), so "
+    C(f"{len(NON_TAX)} more tables carry the same guards but are not tax records (who may do what in the app, how it was used, and the accountant's dated choices), so "
       f"these counts leave them out; Appendix A shows their guards: {', '.join(sorted(NON_TAX))}.",
       "doc:docs/ird/non-tax-tables.json > not tax records", "test:ledgerHistory.test.ts > 27 tables with history, 30 guards"),
     C("A booking with a folio line, an invoice or a payment is never deleted (a database trigger). Rates and channel room codes are "

@@ -23,7 +23,7 @@
 --   SELECT sulimha_vat_registered_on FROM hotel_settings;                                   -- 2026-12-09
 --   SELECT relname FROM pg_class WHERE relkind = 'r' AND (relname LIKE 'sulimha_purchase%' OR relname LIKE 'sulimha_vat_%') ORDER BY 1;   -- 4 tables
 --   SELECT count(*) FILTER (WHERE tgfoid = 'row_history_write'::regproc) AS history, count(*) FILTER (WHERE tgfoid = 'no_truncate'::regproc) AS truncate_guards
---     FROM pg_trigger WHERE NOT tgisinternal AND tgrelid::regclass::text NOT IN ('access_bundle_actions', 'activity_log', 'roles');   -- 27|30
+--     FROM pg_trigger WHERE NOT tgisinternal AND tgrelid::regclass::text NOT IN ('access_bundle_actions', 'activity_log', 'roles', 'accounting_choices');   -- 27|30
 -- Undo (only with the previous API deployed again and before any Sulimha purchase or filing is entered):
 --   BEGIN; DROP TABLE sulimha_vat_checklist, sulimha_vat_filings, sulimha_purchase_lines, sulimha_purchase_bills;
 --   ALTER TABLE hotel_settings DROP COLUMN sulimha_vat_registered_on; COMMIT;

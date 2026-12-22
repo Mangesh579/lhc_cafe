@@ -14,13 +14,13 @@ import { CHOICES, KEYS, NONCLAIMABLE_ONLY_COST, choiceHistory, choicesFrom, setC
 const router = Router();
 const roleOf = (req: AuthRequest) => req.user?.role as string | undefined;
 const userOf = (req: AuthRequest) => req.user?.username ?? "user";
-const shown = (k: ChoiceKey, v: string) => k === "nonclaimable_vat" ? "the cost of the purchase" : k === "cv_cost_limit" ? `Rs ${Number(v).toLocaleString("en-IN")}` : String(Number(v));
+const shown = (k: ChoiceKey, v: string) => k === "nonclaimable_vat" ? "the cost of the purchase" : CHOICES[k].options ? (CHOICES[k].options!.find(o => o.value === v)?.label ?? v) : k === "cv_cost_limit" ? `Rs ${Number(v).toLocaleString("en-IN")}` : String(Number(v));
 
 async function view(req: AuthRequest) {
   const today = nepalDay(new Date()), rows = await choiceHistory(db);
   return {
     today, todayBs: bsLabel(today), values: choicesFrom(rows, today), canChange: roleOf(req) === "admin",
-    choices: KEYS.map(k => ({ key: k, field: CHOICES[k].field, label: CHOICES[k].label, answer: CHOICES[k].answer, min: CHOICES[k].min ?? null, max: CHOICES[k].max ?? null, values: CHOICES[k].values ?? null })),
+    choices: KEYS.map(k => ({ key: k, field: CHOICES[k].field, label: CHOICES[k].label, answer: CHOICES[k].answer, min: CHOICES[k].min ?? null, max: CHOICES[k].max ?? null, values: CHOICES[k].values ?? null, options: CHOICES[k].options ?? null })),
     nonclaimableNote: NONCLAIMABLE_ONLY_COST,
     history: rows.slice().reverse().map(r => ({ id: r.id, label: CHOICES[r.key as ChoiceKey]?.label ?? r.key, value: shown(r.key as ChoiceKey, r.value),
       fromDay: r.fromDay, fromBs: r.fromDay <= "2000-01-01" ? "the start" : bsLabel(r.fromDay), setBy: r.setBy, note: r.note })),

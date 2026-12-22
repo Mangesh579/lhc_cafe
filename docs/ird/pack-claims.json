@@ -476,7 +476,7 @@
   },
   {
    "part": "Part 2",
-   "text": "3 more tables carry the same guards but are not tax records (who may do what in the app, and how it was used), so these counts leave them out; Appendix A shows their guards: access_bundle_actions, activity_log, roles.",
+   "text": "4 more tables carry the same guards but are not tax records (who may do what in the app, how it was used, and the accountant's dated choices), so these counts leave them out; Appendix A shows their guards: access_bundle_actions, accounting_choices, activity_log, roles.",
    "sources": [
     "doc:docs/ird/non-tax-tables.json > not tax records",
     "test:ledgerHistory.test.ts > 27 tables with history, 30 guards"

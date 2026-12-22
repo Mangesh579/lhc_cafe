@@ -24,7 +24,9 @@ export function AccountingChoices() {
   const save = async () => {
     setSaving(true);
     try {
-      const r = await apiJson("/accounting-choices", "PUT", { ...Object.fromEntries(d.choices.filter((c: any) => !c.values).map((c: any) => [c.field, Number(form[c.field])])), note });
+      // numbers as numbers; a list choice (answer 8's account) as its value; "non-claimable VAT" has one value only and is not sent
+      const sent = d.choices.filter((c: any) => !c.values || c.options).map((c: any) => [c.field, c.values ? form[c.field] : Number(form[c.field])]);
+      const r = await apiJson("/accounting-choices", "PUT", { ...Object.fromEntries(sent), note });
       fill(r); setNote("");
       toast({ title: r.changed ? "Accountant's choices saved" : "Nothing changed", description: r.changed ? `They apply from today (${r.todayBs}).` : undefined });
     } catch (e: any) { toast({ title: "Not saved", description: e?.error, variant: "destructive" }); }
@@ -44,7 +46,12 @@ export function AccountingChoices() {
           {d.choices.map((c: any) => (
             <div key={c.key} className="space-y-1">
               <Label htmlFor={`ac-${c.key}`}>{c.label}</Label>
-              {c.values ? (
+              {c.options ? (
+                <select id={`ac-${c.key}`} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form[c.field]} disabled={!d.canChange}
+                  onChange={e => setForm({ ...form, [c.field]: e.target.value })}>
+                  {c.options.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              ) : c.values ? (
                 <>
                   <select id={`ac-${c.key}`} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form[c.field]} disabled>
                     <option value="cost">The cost of the purchase</option>

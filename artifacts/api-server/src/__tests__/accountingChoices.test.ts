@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
 import { choicesFrom, validateChoices, dueMonthOf, ordinal, NONCLAIMABLE_ONLY_COST } from "../lib/accountingChoices";
 import { returnSummary } from "../lib/reports/vatReturn";
+import { stockAdjustmentEntry, purchaseBillEntry, debitNoteEntry } from "../lib/postingRules";
 
 const holder = vi.hoisted(() => ({ db: null as any }));
 vi.mock("@workspace/db", async (importOriginal) => {
@@ -33,7 +34,7 @@ beforeAll(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-20T06:00:00Z")); // Nepal day 2026-12-20
   ctx = await freshDb();
-  for (const f of ["007_supplier_payments.sql", "013_ledger_accounts_journal.sql", "014_ledger_posting.sql", "043_purchase_bill_requests.sql", "064_count_cycle_cash_voucher.sql", "065_purchase_supplier_guard.sql"]) await ctx.client.exec(mig(f));
+  for (const f of ["007_supplier_payments.sql", "013_ledger_accounts_journal.sql", "014_ledger_posting.sql", "043_purchase_bill_requests.sql", "056_row_history.sql", "057_truncate_guard.sql", "064_count_cycle_cash_voucher.sql", "065_purchase_supplier_guard.sql"]) await ctx.client.exec(mig(f));
   // the schema push made the table; the migration seeds it (from the admin's limit as set before 074) and runs twice
   await ctx.client.exec("INSERT INTO payables_settings (id, cv_warn_amount, cv_cost_limit, updated_by) VALUES (1, 5000, 20000, 'admin') ON CONFLICT (id) DO UPDATE SET cv_cost_limit = 20000");
   await ctx.client.exec(mig("074_accounting_choices.sql"));
@@ -50,6 +51,39 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
 }, 180000);
 afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); vi.useRealTimers(); });
+
+// Answer 8 (owner, 2026-12-22): a stock count found goods the system did not know (Dr 1400, Cr 5150); their old bill is then
+// recorded only (stock already counted). With the choice 5150 the bill cancels the count's gain: the goods are in 1400 once
+// and 5150 nets to nothing. With "inventory" (the old posting) they were in 1400 twice and 5150 kept a gain.
+describe("answer 8: an old bill recorded only after a count gain", () => {
+  const net = (...entries: any[]) => {
+    const m = new Map<string, number>();
+    for (const e of entries) for (const l of e.entry.lines) m.set(l.accountCode, Math.round(((m.get(l.accountCode) ?? 0) + l.debit - l.credit) * 100) / 100);
+    return Object.fromEntries([...m].filter(([, v]) => v !== 0));
+  };
+  const count = stockAdjustmentEntry({ logId: 1, day: "2026-12-18", itemName: "Rice", department: "kitchen", unit: "kg", change: 10, unitCost: 120, reason: "count" });
+  const bill = (recordedOnlyAccount?: string) => purchaseBillEntry({ billId: 1, pjNumber: "PJ-1", billNumber: "OLD-1", day: "2026-12-12", supplierId: 7, supplierName: "Valley Traders",
+    terms: "credit", paidVia: null, paidFromAccount: null, total: 1200, lines: [{ department: "kitchen", lineTotal: 1200 }], recordedOnlyAccount });
+  it("with 5150 (the default): the goods are in inventory once, no gain is left, the supplier is owed", () => {
+    expect(bill("5150").entry!.lines.map(l => [l.accountCode, l.debit, l.credit])).toEqual([["5150", 1200, 0], ["2100", 0, 1200]]);
+    expect(net(count, bill("5150"))).toEqual({ "1400": 1200, "2100": -1200 }); // 1400 = the 10 kg counted, once; 5150 = 0
+    expect(bill("5150").entry!.narration).toMatch(/old bill recorded only \(stock already counted\): 5150/);
+  });
+  it("with \"inventory\" (as before) the same goods were counted twice and the gain stayed; a bill that adds to stock is unchanged", () => {
+    expect(net(count, bill("inventory"))).toEqual({ "1400": 2400, "5150": -1200, "2100": -1200 });
+    expect(bill(undefined).entry!.lines.map(l => l.accountCode)).toEqual(["1400", "2100"]);
+  });
+  it("a debit note on such a bill credits 5150 too, so the return undoes only what the bill posted", () => {
+    const dn = debitNoteEntry({ noteId: 1, noteNo: "DN-1", day: "2026-12-19", supplierId: 7, total: 240, lines: [{ department: "kitchen", lineTotal: 240 }], recordedOnlyAccount: "5150" });
+    expect(dn.entry!.lines.map(l => [l.accountCode, l.debit, l.credit])).toEqual([["2100", 240, 0], ["5150", 0, 240]]);
+    expect(net(count, bill("5150"), dn)).toEqual({ "1400": 1200, "5150": -240, "2100": -960 });
+  });
+  it("the choice takes 5150 or inventory only", () => {
+    expect(validateChoices({ recordedOnlyAccount: "inventory" })).toEqual({ changes: [{ key: "recorded_only_account", value: "inventory" }] });
+    expect(validateChoices({ recordedOnlyAccount: "1490" })).toMatchObject({ error: expect.stringMatching(/choose one of the options/) });
+    expect(choicesFrom([], "2026-12-20").recordedOnlyAccount).toBe("5150");
+  });
+});
 
 describe("the rules (no database)", () => {
   it("the value in force on a day is the newest row from on or before it; the defaults when there is none", () => {
@@ -90,6 +124,7 @@ describe("Settings > Accountant's choices", () => {
       { key: "cv_cost_limit", value: "20000.00", d: "2000-01-01", set_by: "migration 074" },
       { key: "income_tax_retention_years", value: "5", d: "2000-01-01", set_by: "migration 074" },
       { key: "nonclaimable_vat", value: "cost", d: "2000-01-01", set_by: "migration 074" },
+      { key: "recorded_only_account", value: "5150", d: "2000-01-01", set_by: "migration 074" },
       { key: "vat_due_day", value: "25", d: "2000-01-01", set_by: "migration 074" },
       { key: "vat_due_months_after", value: "1", d: "2000-01-01", set_by: "migration 074" },
       { key: "vat_retention_years", value: "6", d: "2000-01-01", set_by: "migration 074" },
@@ -99,7 +134,7 @@ describe("Settings > Accountant's choices", () => {
     const a = await api("acct", "GET", "/accounting-choices");
     expect(a.status).toBe(200);
     expect(a.body).toMatchObject({ canChange: false, values: { cvCostLimit: 20000, vatRetentionYears: 6, nonclaimableVat: "cost" } });
-    expect(a.body.choices).toHaveLength(6);
+    expect(a.body.choices).toHaveLength(7);
     expect((await api("sup", "GET", "/accounting-choices")).status).toBe(403);
     expect((await api("acct", "PUT", "/accounting-choices", { vatRetentionYears: 7 })).status).toBe(403);
     expect((await api("admin", "GET", "/accounting-choices")).body.canChange).toBe(true);
@@ -110,7 +145,7 @@ describe("Settings > Accountant's choices", () => {
     const r = await api("admin", "PUT", "/accounting-choices", { vatRetentionYears: 6, cvCostLimit: 25000, note: "the accountant's answer 9" });
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ changed: 1, values: { cvCostLimit: 25000, vatRetentionYears: 6 } });
-    expect(await q("SELECT key, value, from_day::text AS d, set_by, note FROM accounting_choices WHERE id > 6")).toEqual([{ key: "cv_cost_limit", value: "25000.00", d: "2026-12-20", set_by: "admin", note: "the accountant's answer 9" }]);
+    expect(await q("SELECT key, value, from_day::text AS d, set_by, note FROM accounting_choices WHERE id > 7")).toEqual([{ key: "cv_cost_limit", value: "25000.00", d: "2026-12-20", set_by: "admin", note: "the accountant's answer 9" }]);
     expect(r.body.history[0]).toMatchObject({ value: "Rs 25,000", fromDay: "2026-12-20", setBy: "admin" });
     expect((await q("SELECT count(*)::int AS n FROM accounting_choices WHERE key = 'cv_cost_limit'"))[0].n).toBe(2);
     expect((await q("SELECT action FROM audit_log WHERE action = 'accountant''s choices'")).length).toBe(1);
