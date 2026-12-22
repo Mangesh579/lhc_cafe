@@ -1,3 +1,4 @@
+import { askConfirm, askText } from "@/components/ui/ask";
 import { printMark } from "@/lib/demoMode";
 import { useAccess } from "@/lib/access";
 import { nepalDay, nepalWall } from "@/lib/bsDate";
@@ -321,7 +322,7 @@ export default function Orders() {
     }
     if (parts.some(p => p.mode === "credit")) {
       if (!creditCustomer) { toast({ title: "Choose the customer", description: "Credit needs a customer from the loyalty list.", variant: "destructive" }); return; }
-      if (creditLimitNote && !confirm(`${creditLimitNote}\n\nRecord this credit sale anyway?`)) return;
+      if (creditLimitNote && !(await askConfirm({ title: "Over the credit limit", body: creditLimitNote, confirm: "Record credit sale", cancel: "Go back" }))) return;
     }
     setPaying(true);
     try {
@@ -355,7 +356,7 @@ export default function Orders() {
       queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
       const credit = (d.creditAmount ?? 0) > 0;
       // 5e: a bill paid while VAT is in force is a tax invoice: print it with the frozen figures
-      if (d.taxInvoiceNo && confirm(`Tax invoice ${d.taxInvoiceNo}: print it now?`)) printReceiptHtml(buildTaxInvoiceHtml(d, { payLabel: parts.map(p => `${modeLabel(p.mode)} Rs. ${p.amount.toFixed(2)}`).join(" + ") || "No payment (Rs 0)" }));
+      if (d.taxInvoiceNo && await askConfirm({ title: `Print tax invoice ${d.taxInvoiceNo}?`, confirm: "Print tax invoice", cancel: "Not now" })) printReceiptHtml(buildTaxInvoiceHtml(d, { payLabel: parts.map(p => `${modeLabel(p.mode)} Rs. ${p.amount.toFixed(2)}`).join(" + ") || "No payment (Rs 0)" }));
       toast({
         title: credit ? `Credit invoice ${d.taxInvoiceNo ?? d.invoiceNumber ?? ""} recorded` : d.taxInvoiceNo ? `Paid · tax invoice ${d.taxInvoiceNo}` : "Payment recorded",
         description: [credit ? `${rs(d.creditAmount)} added to ${creditCustomer?.name ?? "the customer"}'s balance.` : null, d.creditWarning].filter(Boolean).join(" ") || undefined,
@@ -399,7 +400,7 @@ export default function Orders() {
   };
 
   const cancelKot = async (orderId: number, kot: number) => {
-    const reason = window.prompt(`Cancel KOT #${kot}? Its items leave the bill and the stock is restored.\n\nReason (optional):`);
+    const reason = await askText({ title: `Cancel KOT #${kot}?`, body: "Its items leave the bill and the stock is restored.", label: "Reason", optional: true, confirm: "Cancel KOT", cancel: "Keep KOT", danger: true, undoable: false });
     if (reason === null) return;
     try {
       const r = await fetch(`${API_BASE}/api/orders/${orderId}/kots/${kot}/cancel`, {
@@ -607,7 +608,7 @@ export default function Orders() {
   // where the refund came from, then sends the cancel again with the answer
   // G1: and how the card or QR part went back (the server says which it needs; both are asked in one dialog)
   const handleCancelOrder = async (id: number) => { // an open (unpaid) order; a paid bill goes through PaidBillCancel
-    if (!confirm("Cancel this order?")) return;
+    if (!(await askConfirm({ title: "Cancel this order?", confirm: "Cancel order", cancel: "Keep order", danger: true, undoable: false }))) return;
     try {
       const r = await fetch(`${API_BASE}/api/orders/${id}/cancel`, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` }, body: JSON.stringify({}) });
       const data = await r.json().catch(() => null);
@@ -1002,15 +1003,15 @@ export default function Orders() {
                       <label className="flex items-center gap-2 cursor-pointer"><input type="radio" checked={roomKind === "extra"} onChange={() => { setRoomKind("extra"); setNcOn(false); }} /> Charge to room: the guest pays at check-out</label>
                       {st.breakfastIncluded
                         ? <label className="flex items-center gap-2 cursor-pointer"><input type="radio" checked={roomKind === "breakfast"} onChange={() => { setRoomKind("breakfast"); setNcOn(false); }} /> Included breakfast: billed to Sulimha Durbar ({rs(breakfastPrice)} per person)</label>
-                        : <p className="text-xs text-muted-foreground">Breakfast is not included in this stay: charge it to the room.</p>}
+                        : <p className="text-sm text-muted-foreground">Breakfast is not included in this stay: charge it to the room.</p>}
                       {roomKind === "breakfast" && (
                         <div className="flex items-center gap-2 pl-6">
                           <Input type="number" min="1" value={breakfasts} onChange={e => setBreakfasts(e.target.value)} className="h-8 w-20" />
                           <span>breakfasts = {rs((parseInt(breakfasts) || 0) * breakfastPrice)} · today so far {st.breakfastsToday} of {st.adults + st.children} guests</span>
                         </div>
                       )}
-                      {over && <p className="text-xs font-medium text-amber-700 pl-6">{st.breakfastsToday + (parseInt(breakfasts) || 0)} breakfasts today for {st.adults + st.children} guests ({st.breakfastsToday} already billed). Check before saving; it is not blocked.</p>}
-                      {roomKind === "breakfast" && <p className="text-xs text-muted-foreground pl-6">Only breakfast items can be on this bill. Anything else goes on a separate bill, charged to the room.</p>}
+                      {over && <p className="text-sm font-medium text-amber-700 pl-6">{st.breakfastsToday + (parseInt(breakfasts) || 0)} breakfasts today for {st.adults + st.children} guests ({st.breakfastsToday} already billed). Check before saving; it is not blocked.</p>}
+                      {roomKind === "breakfast" && <p className="text-sm text-muted-foreground pl-6">Only breakfast items can be on this bill. Anything else goes on a separate bill, charged to the room.</p>}
                     </div>
                   )}
                 </div>
@@ -1041,7 +1042,7 @@ export default function Orders() {
                   <option value="">No reward</option>
                   {paymentModalOrder!.items!.map((it: any) => <option key={it.id} value={it.id}>1 x {it.menuItemName}: free (Rs. {parseFloat(String(it.unitPrice)).toFixed(0)})</option>)}
                 </select>
-                {rewardItemId && <p className="text-xs text-muted-foreground">One unit comes off the bill as the customer's loyalty reward. Add the level in the reason below.</p>}
+                {rewardItemId && <p className="text-sm text-muted-foreground">One unit comes off the bill as the customer's loyalty reward. Add the level in the reason below.</p>}
               </div>
             )}
 
@@ -1119,7 +1120,7 @@ export default function Orders() {
               })()}
               {usesCredit && (
                 <div className="rounded-md border border-amber-300 bg-amber-50 p-2.5 space-y-2 text-sm">
-                  <p className="text-xs text-amber-900">Credit: the bill gets its invoice now, leaves Active Orders and goes on the customer's balance.</p>
+                  <p className="text-sm text-amber-900">Credit: the bill gets its invoice now, leaves Active Orders and goes on the customer's balance.</p>
                   {creditCustomer ? (
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium">{creditCustomer.name}</span>
@@ -1130,7 +1131,7 @@ export default function Orders() {
                       <Input autoFocus placeholder="Search a loyalty customer by name or phone…" value={creditQuery} className="h-8 text-sm bg-white"
                         onChange={e => { const v = e.target.value; setCreditQuery(v); clearTimeout((window as any).__credT); (window as any).__credT = setTimeout(() => searchCreditCustomers(v), 250); }} />
                       <div className="max-h-32 overflow-y-auto bg-white border rounded-md divide-y">
-                        {creditResults.length === 0 && <p className="p-2 text-xs text-muted-foreground">Type to search the loyalty list.</p>}
+                        {creditResults.length === 0 && <p className="p-2 text-sm text-muted-foreground">Type to search the loyalty list.</p>}
                         {creditResults.map((c: any) => (
                           <button key={c.id} type="button" className="w-full text-left px-2 py-1.5 text-sm hover:bg-muted" onClick={() => setCreditCustomer({ id: c.id, name: c.name })}>
                             {c.name} <span className="text-xs text-muted-foreground">{c.phone}</span>
@@ -1305,7 +1306,7 @@ export default function Orders() {
                 </button>
               ))}
             </div>
-            <p className="text-xs text-muted-foreground">To let the customer pay later, choose Credit when paying the bill.</p>
+            <p className="text-sm text-muted-foreground">To let the customer pay later, choose Credit when paying the bill.</p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCustDialog(null)}>Cancel</Button>
@@ -1374,7 +1375,7 @@ export default function Orders() {
                 </p>
               ) : null;
             })()}
-            <p className="text-xs text-muted-foreground">The bill, KOTs, Order Log and the customer's QR page all follow the new table. Paper KOTs already printed keep the old table, so reprint if needed.</p>
+            <p className="text-sm text-muted-foreground">The bill, KOTs, Order Log and the customer's QR page all follow the new table. Paper KOTs already printed keep the old table, so reprint if needed.</p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setTableDialog(null)}>Cancel</Button>
@@ -1387,7 +1388,7 @@ export default function Orders() {
         <DialogContent className="sm:max-w-sm">
           <DialogHeader><DialogTitle>Add Correction — Order #{correctionOrder?.id}</DialogTitle></DialogHeader>
           <div className="space-y-4 py-4">
-            <p className="text-xs text-muted-foreground">This order is paid and cannot be edited directly. A correction is recorded as a separate linked record referencing this order — the original is never modified.</p>
+            <p className="text-sm text-muted-foreground">This order is paid and cannot be edited directly. A correction is recorded as a separate linked record referencing this order — the original is never modified.</p>
             <Tabs value={correctionType} onValueChange={(v) => setCorrectionType(v as "credit" | "debit")}>
               <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="credit">Credit (refund)</TabsTrigger>

@@ -28,11 +28,11 @@ const buttonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
-        // @replit changed sizes
-        default: "min-h-9 px-4 py-2",
-        sm: "min-h-8 rounded-md px-3 text-xs",
+        // @replit changed sizes; on a touch screen every size is at least 40 px high (owner's UI rules)
+        default: "min-h-9 [@media(pointer:coarse)]:min-h-10 px-4 py-2",
+        sm: "min-h-8 [@media(pointer:coarse)]:min-h-10 rounded-md px-3 text-xs",
         lg: "min-h-10 rounded-md px-8",
-        icon: "h-9 w-9",
+        icon: "h-9 w-9 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10",
       },
     },
     defaultVariants: {

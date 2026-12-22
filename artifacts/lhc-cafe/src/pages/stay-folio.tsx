@@ -71,7 +71,7 @@ export default function StayFolio() {
   const sum = (xs: any[], k: string) => xs.reduce((t, b) => t + (b[k] ?? 0), 0);
   return (
     <div className="p-4 md:p-6 max-w-5xl mx-auto space-y-4">
-      <Link href={back} className="text-sm underline text-muted-foreground">← Hotel</Link>
+      <Link href={back} className="inline-flex min-h-10 items-center text-sm underline text-muted-foreground">← Hotel</Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-1"><h1 className="text-2xl font-serif font-bold">Room {f.room}: {f.guestName}</h1><HelpLink page="stay" /></div>
@@ -115,7 +115,7 @@ export default function StayFolio() {
       ) : (
         <Card><CardContent className="p-4 text-sm">
           <p className={f.extrasOwed > 0 ? "text-red-600 font-medium" : "text-green-700 font-medium"}>{f.extrasOwed > 0 ? `${rs(f.extrasOwed)} to pay at LHC` : f.extrasBills ? "Extras paid" : "No extras"}</p>
-          <p className="text-xs text-muted-foreground">Bills (Hotel) lists and prints the room, extras and café bills.</p>
+          <p className="text-sm text-muted-foreground">Bills (Hotel) lists and prints the room, extras and café bills.</p>
         </CardContent></Card>
       )}
 

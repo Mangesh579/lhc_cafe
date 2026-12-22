@@ -91,7 +91,7 @@ export function HotelRegisters({ ird = false }: { ird?: boolean }) {
         <table className="w-full text-sm min-w-[640px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr>
           <th className={th}>Booking</th><th className={th}>Guest</th><th className={th}>Room</th><th className={th}>Arrival</th><th className={th}>State</th><th className={thr}>Received</th><th className={thr}>Platform owes</th><th className={thr}>Invoiced</th><th className={thr}>Held</th></tr></thead>
           <tbody className="divide-y">
-            {r.lines.length === 0 && <tr><td colSpan={9} className="px-3 py-3 text-xs text-muted-foreground">No deposit held.</td></tr>}
+            {r.lines.length === 0 && <tr><td colSpan={9} className="px-3 py-3 text-xs text-muted-foreground">No deposit held. A deposit taken on a booking shows here until it is used or refunded.</td></tr>}
             {r.lines.map((l: any) => <tr key={l.reservationId}><td className={td}>#{l.reservationId}</td><td className={td}>{l.guest}</td><td className={td}>{l.room}</td><td className={td}>{l.arrival}</td><td className={`${td} text-xs`}>{l.status.replace(/_/g, " ")}</td>
               <td className={tdr}>{amt(l.paid)}</td><td className={tdr}>{amt(l.platform)}</td><td className={tdr}>{amt(l.invoiced)}</td><td className={tdr}>{amt(l.held)}</td></tr>)}
             <tr className="font-semibold border-t-2"><td className={td} colSpan={8}>Total held</td><td className={tdr}>{amt(r.total)}</td></tr>
@@ -110,7 +110,7 @@ export function HotelRegisters({ ird = false }: { ird?: boolean }) {
         <table className="w-full text-sm min-w-[820px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr>
           <th className={th}>Month</th><th className={th}>Platform</th><th className={th}>Booking</th><th className={th}>Guest</th><th className={th}>How</th><th className={th}>Due</th><th className={thr}>Commission</th><th className={th}>State</th></tr></thead>
           <tbody className="divide-y">
-            {r.lines.length === 0 && <tr><td colSpan={8} className="px-3 py-3 text-xs text-muted-foreground">No commission lines.</td></tr>}
+            {r.lines.length === 0 && <tr><td colSpan={8} className="px-3 py-3 text-xs text-muted-foreground">No commission lines. A line appears when an OTA or agency booking is invoiced.</td></tr>}
             {r.lines.map((l: any) => <tr key={l.id} className={l.status === "void" ? "opacity-60" : l.overdue ? "text-red-700 dark:text-red-400" : ""}><td className={td}>{l.month}</td><td className={td}>{l.channel}</td><td className={td}>#{l.reservationId}{l.bookingRef ? ` ${l.bookingRef}` : ""}</td><td className={td}>{l.guest}</td>
               <td className={`${td} text-xs`}>{l.mode === "deducted" ? "deducted from payout" : "billed separately"}</td><td className={td}>{l.dueBs}<span className="block text-xs text-muted-foreground">{l.dueDay}</span></td><td className={tdr}>{amt(l.amount)}</td>
               <td className={`${td} text-xs`}>{l.status === "paid" ? `paid ${l.paidBs ?? ""}` : l.status === "void" ? `void: ${l.voidReason ?? ""}` : l.overdue ? `${dayCount(l.daysOverdue)} overdue` : "open"}</td></tr>)}
@@ -118,7 +118,7 @@ export function HotelRegisters({ ird = false }: { ird?: boolean }) {
             <tr className="font-semibold"><td className={td} colSpan={6}>Paid or deducted</td><td className={tdr}>{amt(r.totals.paid)}</td><td /></tr>
           </tbody></table></CardContent></Card>}
       </>}
-      <p className="text-xs text-muted-foreground">Sulimha Durbar's own documents and money (its PAN), kept apart from LHC's registers. Nothing here is posted to a ledger yet: Sulimha's books start with H2b.</p>
+      <p className="text-sm text-muted-foreground">Sulimha Durbar's own documents and money (its PAN), kept apart from LHC's registers. Nothing here is posted to a ledger yet: Sulimha's books start with H2b.</p>
     </div>
   );
 }

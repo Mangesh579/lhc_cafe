@@ -85,14 +85,14 @@ export function PackInputs({ item, s, quantity, amount, onChange, idPrefix, show
   const reset = (p: Partial<PackState>) => onChange({ pack: { ...s, ...p, serverFlag: null, priceOk: false }, quantity: "", amount: "" });
   return <>
     <div className="space-y-1">
-      {showLabels && <Label htmlFor={`${idPrefix}-q`} className="text-xs">Quantity{item ? ` (${inPacks ? plural(pk!.name, 2) : item.unit})` : ""}</Label>}
+      {showLabels && <Label htmlFor={`${idPrefix}-q`}>Quantity{item ? ` (${inPacks ? plural(pk!.name, 2) : item.unit})` : ""}</Label>}
       <Input id={`${idPrefix}-q`} inputMode="decimal" aria-label={`Quantity${item ? ` in ${inPacks ? plural(pk!.name, 2) : item.unit}` : ""}`} value={quantity}
         onChange={e => onChange({ quantity: e.target.value, pack: { ...s, serverFlag: null, priceOk: false } })} />
       {pk && <button type="button" className="text-[11px] underline text-muted-foreground" onClick={() => reset({ inPcs: !s.inPcs })}>
         {inPacks ? `Enter in ${item.unit} instead` : `Enter in ${plural(pk.name, 2)}`}</button>}
     </div>
     <div className="space-y-1">
-      {showLabels && <Label htmlFor={`${idPrefix}-a`} className="text-xs">{inPacks ? `Rate per ${pk!.name} (Rs.)` : "Amount (Rs.)"}</Label>}
+      {showLabels && <Label htmlFor={`${idPrefix}-a`}>{inPacks ? `Rate per ${pk!.name} (Rs.)` : "Amount (Rs.)"}</Label>}
       <Input id={`${idPrefix}-a`} inputMode="decimal" aria-label={inPacks ? `Rate per ${pk!.name}` : "Amount"} value={inPacks ? s.packRate : amount}
         onChange={e => inPacks ? onChange({ pack: { ...s, packRate: e.target.value, serverFlag: null, priceOk: false } }) : onChange({ amount: e.target.value, pack: { ...s, serverFlag: null, priceOk: false } })} />
     </div>
@@ -106,11 +106,11 @@ export function PackLineNote({ item, s, quantity, amount, extraCost = 0, onChang
   if (!item) return null;
   const v = lineToSend(item, s, quantity, amount), pk = packOf(item), inPacks = usesPacks(item, s);
   const pieces = !recordOnly && perPiece(item) && <div className="flex flex-wrap items-center gap-2">
-    <Label htmlFor={`${idPrefix}-pieces`} className="text-xs">Pieces counted</Label>
+    <Label htmlFor={`${idPrefix}-pieces`}>Pieces counted</Label>
     <Input id={`${idPrefix}-pieces`} inputMode="numeric" className="h-10 w-24" value={s.pieces ?? ""} onChange={e => onChange({ ...s, pieces: e.target.value.replace(/[^0-9]/g, ""), serverFlag: null, priceOk: false })} />
     <span className="text-muted-foreground">{item.name} loses {Number(item.wastePerPiece)} {item.unit} a piece when trimmed</span>
   </div>;
-  if (!(v.quantity > 0) || !(v.amount > 0)) return pieces ? <div className="col-span-full space-y-1 text-xs">{pieces}</div> : null;
+  if (!(v.quantity > 0) || !(v.amount > 0)) return pieces ? <div className="col-span-full space-y-1 text-sm">{pieces}</div> : null;
   const w = recordOnly ? null : wasteOf(item, v.quantity, s.pieces);
   const waste = w && !("error" in w) ? w : null;
   const usable = waste ? waste.usable : v.quantity;
@@ -118,7 +118,7 @@ export function PackLineNote({ item, s, quantity, amount, extraCost = 0, onChang
   const msg = s.serverFlag ?? priceMessage(item, unitCost);
   const q = parseFloat(quantity) || 0;
   const bought = inPacks && pk ? `${q} ${plural(pk.name, q)} x ${pk.size} ${item.unit} = ${v.quantity} ${item.unit}` : `${v.quantity} ${item.unit}`;
-  return <div className="col-span-full space-y-1 text-xs">
+  return <div className="col-span-full space-y-1 text-sm">
     {pieces}
     {w && "error" in w && <p className="text-amber-800 dark:text-amber-300">{w.error}</p>}
     <p className="text-muted-foreground tabular-nums">

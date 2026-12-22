@@ -1,5 +1,8 @@
 // New purchase bill (GRN). Admin and accountant only. Saving adds stock, updates costing, books the expense and
 // the supplier payable, all at once on the server. Bills cannot be edited afterwards; void them instead.
+import { Why } from "@/components/ui/why";
+import { PageHelp } from "@/components/ui/page-help";
+import { askConfirm, askText } from "@/components/ui/ask";
 import { useAccess } from "@/lib/access";
 import { useState, useEffect, useMemo } from "react";
 import { useLocation, useSearch } from "wouter";
@@ -128,9 +131,7 @@ export default function PurchaseBill() {
   // the server's price check (it knows the cost when this screen does not): mark the lines it stopped
   const serverStopped = (e: any) => { const marked = applyServerFlags(lines, e); if (marked) setLines(marked); return !!marked; };
   const sendForApproval = async () => {
-    if (!confirm(`Send bill ${billNumber} from ${supplier?.name ?? "?"} for ${rs(total)} for approval?
-
-Nothing changes (stock, supplier, expenses) until the admin, the accountant or a supervisor approves it.${recordOnly ? "\nWhen approved it is only recorded: the stock is not changed." : ""}`)) return;
+    if (!(await askConfirm({ title: `Send bill ${billNumber} for approval?`, body: `From ${supplier?.name ?? "?"} for ${rs(total)}.\n\nNothing changes (stock, supplier, expenses) until the admin, the accountant or a supervisor approves it.${recordOnly ? "\nWhen approved it is only recorded: the stock is not changed." : ""}`, confirm: "Send for approval" }))) return;
     setSaving(true);
     try {
       await apiJson("/purchase-bills/requests", "POST", body());
@@ -140,17 +141,18 @@ Nothing changes (stock, supplier, expenses) until the admin, the accountant or a
     finally { setSaving(false); }
   };
   const cancelMine = async (r: any) => {
-    const reason = window.prompt(`Cancel bill ${r.billNumber}? Reason:`);
+    const reason = await askText({ title: `Cancel bill ${r.billNumber}?`, body: "The request leaves the approval list.", label: "Reason", confirm: "Cancel request", cancel: "Keep request", danger: true });
     if (!reason?.trim()) return;
     try { await apiJson(`/purchase-bills/requests/${r.id}/cancel`, "POST", { reason }); loadMine(); } catch (e: any) { toast({ title: "Not cancelled", description: e?.error, variant: "destructive" }); }
   };
   const save = async () => {
     if (requestMode) return sendForApproval();
-    if (!confirm(waits
-      ? `Send purchase bill ${billNumber} from ${supplier?.name ?? "?"} for ${rs(total)} for approval?\n\nIt adds to stock, so it waits: nothing changes (stock, supplier, expenses) until the admin, the accountant or a supervisor approves it.`
+    const from = `From ${supplier?.name ?? "?"} for ${rs(total)}.\n\n`;
+    if (!(await askConfirm(waits
+      ? { title: `Send purchase bill ${billNumber} for approval?`, body: from + "It adds to stock, so it waits: nothing changes (stock, supplier, expenses) until the admin, the accountant or a supervisor approves it.", confirm: "Send for approval" }
       : recordOnly
-      ? `Record old bill ${billNumber} from ${supplier?.name ?? "?"} for ${rs(total)}?\n\nWhat is owed or paid, the expense and VAT are recorded. The stock, the cost per unit and the Stock Log do not change (the stock was already counted). The bill cannot be edited afterwards; only voided.`
-      : `Save purchase bill ${billNumber} from ${supplier?.name ?? "?"} for ${rs(total)}?\n\nStock and costs are updated now. The bill cannot be edited afterwards; only voided.`)) return;
+      ? { title: `Record old bill ${billNumber}?`, body: from + "What is owed or paid, the expense and VAT are recorded. The stock, the cost per unit and the Stock Log do not change (the stock was already counted). The bill cannot be edited afterwards; only voided.", confirm: "Record old bill" }
+      : { title: `Save purchase bill ${billNumber}?`, body: from + "Stock and costs are updated now. The bill cannot be edited afterwards; only voided.", confirm: "Save bill" }))) return;
     setSaving(true);
     try {
       // 5a: a bill with VAT is a VAT bill (its VAT goes to Input VAT from the VAT switch-on date; until then it is part of the cost)
@@ -175,6 +177,10 @@ Nothing changes (stock, supplier, expenses) until the admin, the accountant or a
         <h1 className="text-2xl md:text-3xl font-serif font-bold">{title}</h1>
         <Button variant="outline" size="sm" onClick={() => setLocation(backTo)}>{requestMode ? "Back to Inventory" : "Back to Suppliers"}</Button>
       </div>
+      <PageHelp>
+        <p>Type a purchase of stock here, line by line, as it is on the seller's bill: the supplier, their PAN, the bill number and date. The bill goes to the supplier's account and the purchase register, and the stock goes up by what was bought (for a role that cannot approve purchases, after the bill is approved). An old bill whose goods were already counted can be only recorded.</p>
+        <p>No bill (a market seller, a small shop): choose &quot;No bill: cash voucher&quot;. Bills cannot be edited later; a wrong one is voided and entered again.</p>
+      </PageHelp>
       {canCv && (canPost || requestMode) && <div className="inline-flex rounded-md border p-0.5 bg-muted/30" role="tablist" aria-label="Is there a bill?">
         {([["bill", "I have the seller's bill"], ["cv", "No bill: cash voucher"]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={kind === k} onClick={() => setKind(k)}
           className={`px-3 py-1.5 text-sm rounded transition-colors ${kind === k ? "bg-background shadow-sm font-medium" : "text-muted-foreground"}`}>{l}</button>)}
@@ -185,10 +191,10 @@ Nothing changes (stock, supplier, expenses) until the admin, the accountant or a
       <Card><CardContent className="p-4 grid grid-cols-1 md:grid-cols-3 gap-3">
         <div className="space-y-1 md:col-span-2"><Label>Supplier *</Label>
           <SearchableSelect options={suppliers.map(s => ({ value: String(s.id), label: `${s.name} · PAN ${s.pan}` }))} value={supplierId} onChange={pickSupplier} placeholder="Type to find a supplier…" />
-          {suppliers.length === 0 && <p className="text-xs text-muted-foreground">No suppliers yet. Add one on the Suppliers page first.</p>}
+          {suppliers.length === 0 && <p className="text-sm text-muted-foreground">No suppliers yet. Add one on the Suppliers page first.</p>}
         </div>
         <div className="space-y-1"><Label>PAN/VAT no. *</Label><Input value={pan} onChange={e => setPan(e.target.value)} placeholder="9 digits" />
-          {panDiffers && <p className="text-xs text-amber-700">Differs from {supplier.name}&apos;s PAN ({supplier.pan}). This bill will keep the number you entered.</p>}</div>
+          {panDiffers && <p className="text-sm text-amber-700">Differs from {supplier.name}&apos;s PAN ({supplier.pan}). This bill will keep the number you entered.</p>}</div>
         <div className="space-y-1"><Label>Supplier&apos;s bill no. *</Label><Input value={billNumber} onChange={e => setBillNumber(e.target.value)} />
           {duplicate && <p className="text-xs text-red-600">Already entered as {duplicate.pjNumber} ({duplicate.billDate}).</p>}</div>
         <div className="space-y-1"><Label htmlFor="pb-date">Bill date (on the bill) *</Label><Input id="pb-date" type="date" value={billDate} max={nepalToday()} onChange={e => { setBillDate(e.target.value); setStockChoice(""); }} /></div>
@@ -203,7 +209,7 @@ Nothing changes (stock, supplier, expenses) until the admin, the accountant or a
               <select className={SELECT} value={paidVia} onChange={e => setPaidVia(e.target.value)}>
                 <option value="drawer">Cash drawer</option><option value="cheque">Cheque</option><option value="online">Online transfer</option>
               </select>
-              {paidVia === "drawer" && <p className="text-xs text-muted-foreground">Shows as a payout in that day&apos;s cash drawer.</p>}</div>
+              {paidVia === "drawer" && <p className="text-sm text-muted-foreground">Shows as a payout in that day&apos;s cash drawer.</p>}</div>
             {paidVia !== "drawer" && <div className="space-y-1"><Label>{paidVia === "cheque" ? "Cheque no. *" : "Transaction ref. *"}</Label><Input value={reference} onChange={e => setReference(e.target.value)} /></div>}
             {paidVia !== "drawer" && <div className="space-y-1"><Label>Paid from account *</Label>
               <select className={SELECT} value={bankAccount} onChange={e => setBankAccount(e.target.value)}>
@@ -230,12 +236,12 @@ Nothing changes (stock, supplier, expenses) until the admin, the accountant or a
             const it = itemById.get(l.inventoryItemId);
             return (
               <div key={i} className="p-3 grid grid-cols-12 gap-2 items-end">
-                <div className="col-span-12 md:col-span-5 space-y-1"><Label className="text-xs">Ingredient</Label>
+                <div className="col-span-12 md:col-span-5 space-y-1"><Label>Ingredient</Label>
                   <SearchableSelect options={itemOptions} value={l.inventoryItemId} onChange={v => setLine(i, { inventoryItemId: v, quantity: "", amount: "", pack: packDefaults })} placeholder="Type to find…" /></div>
                 <div className="col-span-8 md:col-span-4 grid grid-cols-2 gap-2 items-start">
                   <PackInputs item={it} s={l.pack} quantity={l.quantity} amount={l.amount} idPrefix={`pb-${i}`} onChange={p => setLine(i, p)} /></div>
                 {vatMode === "line"
-                  ? <div className="col-span-3 md:col-span-2 space-y-1"><Label className="text-xs">VAT (Rs.)</Label><Input type="number" min="0" step="0.01" value={l.vatAmount} onChange={e => setLine(i, { vatAmount: e.target.value })} /></div>
+                  ? <div className="col-span-3 md:col-span-2 space-y-1"><Label>VAT (Rs.)</Label><Input type="number" min="0" step="0.01" value={l.vatAmount} onChange={e => setLine(i, { vatAmount: e.target.value })} /></div>
                   : <div className="col-span-3 md:col-span-2" />}
                 <div className="col-span-1 text-right">{lines.length > 1 && <Button aria-label="Remove this line" size="icon" variant="ghost" className="h-9 w-9" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}><X className="w-4 h-4" /></Button>}</div>
                 <PackLineNote item={it} s={l.pack} quantity={l.quantity} amount={l.amount} extraCost={vatMode === "line" ? (parseFloat(l.vatAmount) || 0) : 0} onChange={p => setLine(i, { pack: p })} recordOnly={recordOnly} idPrefix={`pb-${i}`} />
@@ -259,13 +265,13 @@ Nothing changes (stock, supplier, expenses) until the admin, the accountant or a
           <select className={SELECT} value={costMethod} onChange={e => setCostMethod(e.target.value)}>
             <option value="average">Weighted average of stock and this bill (recommended)</option><option value="last">This bill&apos;s price</option>
           </select>
-          <p className="text-xs text-muted-foreground">{recordOnly ? "Not used: an old bill only recorded leaves the cost per unit as it is." : "VAT is part of the cost (the cafe is not VAT registered). An older bill never replaces a newer price."}</p></div>
+          <p className="text-sm text-muted-foreground">{recordOnly ? "Not used: an old bill only recorded leaves the cost per unit as it is." : "VAT is part of the cost (the cafe is not VAT registered). An older bill never replaces a newer price."}</p></div>
         <div className="space-y-1"><Label>Note</Label><Input value={notes} onChange={e => setNotes(e.target.value)} /></div>
       </CardContent></Card>
 
       <div className="flex justify-end items-center gap-2 flex-wrap">
         {backdated && !stockChoice && <p className="text-sm text-muted-foreground basis-full text-right">Choose whether this old bill adds to the stock (above).</p>}
-        {missingPieces && <p className="text-sm text-muted-foreground basis-full text-right">{missingPieces}</p>}
+        <Why className="text-right" text={!saving && (!supplierId ? "Choose the supplier first." : !pan.trim() ? "Type the supplier's PAN first." : !billNumber.trim() ? "Type the bill number first." : duplicate ? "This bill number is already entered for this supplier (see above)." : lines.some(l => l.inventoryItemId && !(parseFloat(l.quantity) > 0)) ? "Each item needs a quantity above 0." : !(total > 0) ? "Add an item and its amount first." : (terms === "cash" && paidVia !== "drawer" && (!reference.trim() || !bankAccount)) ? "Choose the bank account and type the reference first." : stopped ? "Fix or confirm the marked line first (above)." : missingPieces || null)} />
         <Button variant="outline" onClick={() => setLocation(backTo)}>Cancel</Button>
         <Button disabled={saving || !supplierId || !pan.trim() || !billNumber.trim() || !!duplicate || !(total > 0) || (terms === "cash" && paidVia !== "drawer" && (!reference.trim() || !bankAccount)) || lines.some(l => l.inventoryItemId && !(parseFloat(l.quantity) > 0)) || stopped || (backdated && !stockChoice) || !!missingPieces} onClick={save}>
           {saving ? "Saving…" : waits ? `Send for approval (${rs(total)})` : recordOnly ? `Record old bill (${rs(total)})` : `Save bill (${rs(total)})`}

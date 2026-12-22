@@ -2,6 +2,7 @@
 // Admin and accountant: Cancel invoice (existing cancel route, "Food was not served" puts the stock back), Credit note
 // (the item-wise dialog), and for a room-charged bill "Move to another room" (the existing re-issue, onto that stay).
 // Everyone else sees who to ask. No new money logic: the server's own checks and messages apply.
+import { askConfirm } from "@/components/ui/ask";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,7 +25,7 @@ export function InvoiceFixButtons({ invoice, onDone, compact }: { invoice: FixIn
   const [moving, setMoving] = useState(false);
   if (!canFix) return <p className="text-xs text-muted-foreground">To fix a mistake on this bill ask the admin or accountant (Cancel invoice).</p>;
   const size = compact ? "h-7 px-2 text-xs" : "h-8 text-xs";
-  const done = (n?: any) => { if (n && confirm(`Print credit note ${n.noteNo}?`)) printNote(n); onDone(); };
+  const done = async (n?: any) => { if (n && await askConfirm({ title: `Print credit note ${n.noteNo}?`, confirm: "Print credit note", cancel: "Not now" })) printNote(n); onDone(); };
   return (
     <span className="inline-flex flex-wrap gap-1">
       <Button size="sm" variant="outline" className={`${size} text-destructive`} onClick={() => setAction("cancel")}>Cancel invoice</Button>

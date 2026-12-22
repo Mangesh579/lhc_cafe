@@ -179,6 +179,11 @@
   body {
     @apply font-sans antialiased bg-background text-foreground;
   }
+  /* touch screens: every button and field at least 40 px high (owner's UI rules, docs/ui-audit.md); a mouse keeps the compact sizes */
+  @media (pointer: coarse) {
+    button:not([role="checkbox"]):not([role="switch"]):not([role="radio"]), [role="button"], select,
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]) { min-height: 2.5rem; }
+  }
 }
 
 /* @media print {

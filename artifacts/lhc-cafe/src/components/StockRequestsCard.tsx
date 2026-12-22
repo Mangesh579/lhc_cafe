@@ -1,3 +1,4 @@
+import { askText } from "@/components/ui/ask";
 import { nepalWall } from "@/lib/bsDate";
 import { useEffect, useState, useCallback } from "react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -40,7 +41,7 @@ export default function StockRequestsCard() {
   const resolve = async (id: number, action: "approve" | "reject") => {
     let note: string | undefined;
     if (action === "reject") {
-      const answer = window.prompt("Reason for rejecting (optional):");
+      const answer = await askText({ title: "Reject this request?", label: "Reason for rejecting", optional: true, confirm: "Reject request", danger: true });
       if (answer === null) return;
       note = answer;
     }

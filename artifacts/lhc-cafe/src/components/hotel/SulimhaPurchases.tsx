@@ -2,6 +2,9 @@
 // (local or import), PAN bills and debit notes, typed in as printed, line by line in IRD's purchase book kinds; the Purchase
 // Register (Excel and PDF) and the purchase book upload file (DRAFT). VAT books only: nothing posts to Sulimha's ledger.
 // Adding: Add on Sulimha's accounts. Voiding: the admin and the accountant (locked).
+import { Why } from "@/components/ui/why";
+import { askText } from "@/components/ui/ask";
+import { PageHelp } from "@/components/ui/page-help";
 import { useCallback, useEffect, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -68,8 +71,8 @@ export function SulimhaPurchases() {
     finally { setBusy(false); }
   };
   const voidIt = async (x: any) => {
-    const reason = prompt(`Void ${x.kind === "debit_note" ? "debit note" : "bill"} ${x.billNo} of ${x.supplierName}? Say why:`);
-    if (!reason?.trim()) return;
+    const reason = await askText({ title: `Void ${x.kind === "debit_note" ? "debit note" : "bill"} ${x.billNo}?`, body: `From ${x.supplierName}. It stays in the list; the void is a negative line in this month's purchase book.`, label: "Reason", confirm: `Void ${x.kind === "debit_note" ? "debit note" : "bill"}`, danger: true, undoable: false });
+    if (!reason) return;
     try { await call(`/hotel/books/purchases/${x.id}/void`, "POST", { reason }); toast({ title: `Voided ${x.billNo}` }); load(); }
     catch (e: any) { toast({ title: "Not voided", description: e.error, variant: "destructive" }); }
   };
@@ -78,12 +81,13 @@ export function SulimhaPurchases() {
 
   return (
     <div className="space-y-3">
+      <PageHelp><p>Sulimha Durbar&apos;s purchase book for VAT: every bill and debit note from a supplier, typed in as printed. Each month&apos;s VAT return claims the VAT on these bills, and the Purchase Register and the IRD upload file are made from them.</p></PageHelp>
       <p className="text-sm rounded-md border bg-muted/30 px-3 py-2">{d?.notPosted ?? "Not posted to Sulimha's ledger."} Enter each purchase bill as printed, from Sulimha&apos;s VAT registration{d?.registeredOn ? ` (${bsDay(d.registeredOn)})` : ""}. A bill dated before {d ? bsDay(d.ledgerStart) : "the ledger start"} is kept in the VAT books only. The VAT is claimed in the bill&apos;s month, or in the next open month when that one is filed.</p>
 
       <Card><CardContent className="p-3 text-sm flex flex-wrap items-end gap-3">
         <div className="space-y-1 max-w-md">
           <p className="font-medium">IRD upload file: purchase book (DRAFT)</p>
-          <p className="text-xs text-muted-foreground">The purchases claimed in one BS month, in IRD&apos;s purchase book sheet. The template is a public copy not yet checked against the Taxpayer Portal, so do not upload it. A month with no purchases gives the headings only: IRD still needs it.</p>
+          <p className="text-sm text-muted-foreground">The purchases claimed in one BS month, in IRD&apos;s purchase book sheet. The template is a public copy not yet checked against the Taxpayer Portal, so do not upload it. A month with no purchases gives the headings only: IRD still needs it.</p>
         </div>
         <div className="space-y-1"><Label htmlFor="pu-m">Month</Label>
           <select id="pu-m" className={SELECT} value={upM} onChange={e => setUpM(Number(e.target.value))}>{BS_MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></div>
@@ -110,7 +114,7 @@ export function SulimhaPurchases() {
             <div className="space-y-1"><Label htmlFor="sp-pan">Supplier&apos;s PAN {f.origin === "local" ? "(9 digits; needed on a VAT bill)" : "(optional)"}</Label><Input id="sp-pan" inputMode="numeric" maxLength={9} value={f.supplierPan} onChange={e => set({ supplierPan: e.target.value })} /></div>
           </>}
           <div className="space-y-1"><Label htmlFor="sp-date">Date on the {note ? "note" : "bill"} *</Label><Input id="sp-date" type="date" max={nepalToday()} min={d?.registeredOn} value={f.billDate} onChange={e => set({ billDate: e.target.value })} />
-            <p className="text-xs text-muted-foreground">{f.billDate ? bsDay(f.billDate) : ""}{d && f.billDate && f.billDate < d.ledgerStart ? " · VAT books only, before ledger start" : ""}</p></div>
+            <p className="text-sm text-muted-foreground">{f.billDate ? bsDay(f.billDate) : ""}{d && f.billDate && f.billDate < d.ledgerStart ? " · VAT books only, before ledger start" : ""}</p></div>
         </div>
 
         <div className="overflow-x-auto rounded-md border"><table className="w-full text-sm">
@@ -126,25 +130,26 @@ export function SulimhaPurchases() {
             <td className="px-2 py-1 text-right">{lines.length > 1 && <Button size="sm" variant="ghost" aria-label={`Remove line ${i + 1}`} onClick={() => setLines(lines.filter((_, j) => j !== i))}>Remove</Button>}</td>
           </tr>)}</tbody>
         </table></div>
-        <p className="text-xs text-muted-foreground">Give a quantity and its unit together, or neither. A PAN bill (no VAT) is &quot;Exempt&quot; or &quot;VAT not claimable&quot;; VAT that cannot be claimed (e.g. not for the business) is &quot;VAT not claimable&quot; and is only in the bill&apos;s total.</p>
+        <p className="text-sm text-muted-foreground">Give a quantity and its unit together, or neither. A PAN bill (no VAT) is &quot;Exempt&quot; or &quot;VAT not claimable&quot;; VAT that cannot be claimed (e.g. not for the business) is &quot;VAT not claimable&quot; and is only in the bill&apos;s total.</p>
         <div className="flex flex-wrap items-center gap-3">
           {lines.length < 50 && <Button size="sm" variant="outline" onClick={() => setLines([...lines, { ...blankLine }])}>Add a line</Button>}
           <div className="space-y-1 grow min-w-48"><Label htmlFor="sp-note" className="sr-only">Note</Label><Input id="sp-note" placeholder="Note (optional)" value={f.note} onChange={e => set({ note: e.target.value })} /></div>
           <p className="font-semibold tabular-nums">Total {rs(total)}</p>
           <Button disabled={busy || !ready} onClick={save}>Enter it</Button>
+              <Why text={!busy && !ready && "Fill in the supplier, the bill number and every line first (an import also needs its customs notice number)."} />
         </div>
       </CardContent></Card>}
 
       <div className="flex flex-wrap items-end gap-2">
         <div className="space-y-1"><Label htmlFor="sp-from">From</Label><Input id="sp-from" type="date" value={from} onChange={e => setFrom(e.target.value)} /></div>
         <div className="space-y-1"><Label htmlFor="sp-to">To</Label><Input id="sp-to" type="date" value={to} onChange={e => setTo(e.target.value)} /></div>
-        <div className="ml-auto space-y-1"><p className="text-xs text-muted-foreground">Purchase Register of these days</p><DownloadButtons path={`/reports/export/sulimha-purchase-register?from=${from}&to=${to}`} /></div>
+        <div className="ml-auto space-y-1"><p className="text-sm text-muted-foreground">Purchase Register of these days</p><DownloadButtons path={`/reports/export/sulimha-purchase-register?from=${from}&to=${to}`} /></div>
       </div>
       <div className="overflow-x-auto rounded-md border"><table className="w-full text-sm">
         <thead className="bg-muted/40 text-xs text-muted-foreground text-left"><tr><th className="px-3 py-2">Bill</th><th className="px-2 py-2">Date</th><th className="px-2 py-2">Supplier</th><th className="px-2 py-2">Lines</th>
           <th className="px-2 py-2 text-right">Total</th><th className="px-2 py-2 text-right">VAT claimed</th><th className="px-2 py-2">Claimed in</th><th className="px-3 py-2" /></tr></thead>
         <tbody>
-          {d && !d.docs.length && <tr><td colSpan={8} className="px-3 py-4 text-muted-foreground">No purchases in these days.</td></tr>}
+          {d && !d.docs.length && <tr><td colSpan={8} className="px-3 py-4 text-muted-foreground">No purchases in these days. Enter each purchase bill as printed with the form on this page, or choose other days.</td></tr>}
           {d?.docs.map((x: any) => { const off = x.status === "void";
             return <tr key={x.id} className={`border-t align-top ${off ? "text-muted-foreground" : ""}`}>
               <td className="px-3 py-2 whitespace-nowrap"><span className="font-medium">{x.billNo}</span>

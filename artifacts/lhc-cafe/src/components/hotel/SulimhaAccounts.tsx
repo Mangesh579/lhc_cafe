@@ -2,6 +2,9 @@
 // Days (post, with the checks) · Trial Balance · P&L · Balance Sheet · Chart (edit, requests, the accountant's approval) ·
 // Opening. Everything here is the sulimha book only: the API routes are fixed to it, and nothing here is added to LHC's.
 // Also Hotel > Cash & devices (the front desk): cash box counts and device settlements.
+import { Why } from "@/components/ui/why";
+import { askConfirm, askReprint, askText } from "@/components/ui/ask";
+import { PageHelp } from "@/components/ui/page-help";
 import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -34,7 +37,8 @@ export function SulimhaAccounts({ role }: { role: string }) {
   const tabs: [typeof view, string][] = [["days", "Days"], ["tb", "Trial Balance"], ["pl", "P&L"], ["bs", "Balance Sheet"], ["chart", "Chart"], ["opening", "Opening"], ["audit", "Audit trail"], ["paper", "Paper invoices"], ["purchases", "Purchases"], ["vat", "VAT return"]];
   return (
     <div className="space-y-3 mt-3">
-      <p className="text-xs text-muted-foreground">Sulimha Durbar's own books (PAN 108826304), kept apart from LHC's. Nothing here is added to LHC's figures.</p>
+      <p className="text-sm text-muted-foreground">Sulimha Durbar's own books (PAN 108826304), kept apart from LHC's. Nothing here is added to LHC's figures.</p>
+      <PageHelp><p>Sulimha Durbar&apos;s accounts: post each day, read the Trial Balance, P&amp;L and Balance Sheet, keep the chart of accounts and the opening balances, and keep the VAT books (paper invoices, purchases, the VAT return). Pick a tab below.</p></PageHelp>
       <div className="flex flex-wrap gap-1.5" role="tablist">{tabs.map(([v, l]) => <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}
         className={`rounded-md border px-3 py-1.5 text-sm ${view === v ? "bg-primary text-primary-foreground border-primary" : "bg-background"}`}>{l}</button>)}</div>
       {view === "days" && <Days />}
@@ -76,6 +80,7 @@ function LhcWarnings({ list, edit, onDone }: { list: any[]; edit: boolean; onDon
             <Input aria-label="Amount" type="number" min="0" step="0.01" placeholder="Amount" value={f(w.lhcEntryId).amount} onChange={e => set(w.lhcEntryId, { amount: e.target.value })} />
             <Input aria-label="Date" type="date" value={f(w.lhcEntryId).date} onChange={e => set(w.lhcEntryId, { date: e.target.value })} />
             <Button size="sm" disabled={!(parseFloat(f(w.lhcEntryId).amount) > 0) || !f(w.lhcEntryId).dr.trim() || !f(w.lhcEntryId).cr.trim()} onClick={() => save(w)}>Post the matching journal</Button>
+              <Why text={(!(parseFloat(f(w.lhcEntryId).amount) > 0) || !f(w.lhcEntryId).dr.trim() || !f(w.lhcEntryId).cr.trim()) && "Type the amount and both accounts first."} />
             <Input aria-label="Narration" className="col-span-2 sm:col-span-5" placeholder="Narration" value={f(w.lhcEntryId).narration} onChange={e => set(w.lhcEntryId, { narration: e.target.value })} />
           </div>}
         </div>))}
@@ -143,7 +148,7 @@ export function AuditTrail() {
         <div className="ml-auto"><DownloadButtons path={`/reports/export/sulimha-audit-trail?${q}`} /></div>
       </div>
       {d?.truncated && <p className="text-xs text-amber-700">Only the newest {d.limit} lines: narrow the dates.</p>}
-      {!d ? <p className="text-sm text-muted-foreground">Loading…</p> : d.lines.length === 0 ? <p className="text-sm text-muted-foreground">Nothing in this period.</p> : <Card><CardContent className="p-0 overflow-x-auto">
+      {!d ? <p className="text-sm text-muted-foreground">Loading…</p> : d.lines.length === 0 ? <p className="text-sm text-muted-foreground">Nothing posted in this period. Post days on the Days tab, or choose other dates.</p> : <Card><CardContent className="p-0 overflow-x-auto">
         <table className="w-full text-sm min-w-[640px]"><thead className="text-xs text-muted-foreground"><tr><th className={th}>When</th><th className={th}>Who</th><th className={th}>What</th><th className={th}>Document</th><th className={th}>Detail</th></tr></thead>
           <tbody className="divide-y">{d.lines.map((l: any, i: number) => <tr key={i}><td className={`${td} whitespace-nowrap`}><When day={l.day} /> <span className="text-xs text-muted-foreground">{l.time}</span></td>
             <td className={td}>{l.user ?? "—"}</td><td className={td}>{l.action}</td><td className={td}>{l.document ?? ""}</td><td className={`${td} text-xs break-all max-w-[22rem]`}>{l.detail ?? ""}</td></tr>)}</tbody></table>
@@ -214,7 +219,7 @@ function Chart({ role }: { role: string }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm">{d.approvedBy ? <>Approved by <strong>{d.approvedBy}</strong>{d.approvedAt ? ` on ${String(d.approvedAt).slice(0, 10)}` : ""}. A rename shows at once everywhere the account appears; an account a posting rule uses is not moved or deactivated.</> : <span className="text-amber-800 dark:text-amber-300">Not approved yet: nothing posts until the chart is approved (the accountant, or the admin while the accountant is away).</span>}</p>
         <div className="flex gap-2">
-          {!d.approvedBy && ["admin", "accountant"].includes(role) && <Button size="sm" onClick={() => confirm("Approve Sulimha's chart of accounts? Posting can start once the opening balances are confirmed.") && act(() => call("/hotel/books/chart/approve", "POST", {}), "Chart approved")}>Approve the chart</Button>}
+          {!d.approvedBy && ["admin", "accountant"].includes(role) && <Button size="sm" onClick={async () => (await askConfirm({ title: "Approve Sulimha's chart of accounts?", body: "Posting can start once the opening balances are confirmed.", confirm: "Approve the chart" })) && act(() => call("/hotel/books/chart/approve", "POST", {}), "Chart approved")}>Approve the chart</Button>}
           {edit && <Button size="sm" variant="outline" onClick={() => setForm({ mode: "add", code: "S", name: "", type: "expense", parentCode: "S5999", isHeader: false })}>Add account</Button>}
         </div>
       </div>
@@ -224,7 +229,7 @@ function Chart({ role }: { role: string }) {
           <span>{r.accountCode}: {r.kind === "move" ? `move from ${r.oldParent} to ${r.newParent}` : "deactivate"} · {r.reason} <span className="text-xs text-muted-foreground">asked by {r.requestedBy}</span></span>
           <span className="space-x-2 text-xs">
             <button className="underline" onClick={() => act(() => call(`/hotel/books/requests/${r.id}/decide`, "POST", { approve: true }), "Approved")}>Approve</button>
-            <button className="underline text-destructive" onClick={() => { const note = window.prompt("Refuse: the reason"); if (note?.trim()) act(() => call(`/hotel/books/requests/${r.id}/decide`, "POST", { approve: false, note }), "Refused"); }}>Refuse</button>
+            <button className="underline text-destructive" onClick={async () => { const note = await askText({ title: "Refuse this request?", label: "Reason", confirm: "Refuse request", danger: true }); if (note) act(() => call(`/hotel/books/requests/${r.id}/decide`, "POST", { approve: false, note }), "Refused"); }}>Refuse</button>
             <button className="underline" onClick={() => act(() => call(`/hotel/books/requests/${r.id}/decide`, "POST", { cancel: true }), "Cancelled")}>Cancel (if yours)</button>
           </span></div>)}
       </CardContent></Card>}
@@ -247,12 +252,12 @@ function Chart({ role }: { role: string }) {
             <td className={tdr}>{a.isHeader ? "" : rs(a.balance)}</td>
             <td className={`${td} text-xs space-x-2 whitespace-nowrap`}>{edit && a.active && <>
               <button className="underline" onClick={() => setForm({ mode: "rename", code: a.code, name: a.name })}>Rename</button>
-              <button className="underline" onClick={() => { const g = window.prompt(`Move ${a.code} to which group? (code, e.g. ${groups.find((x: any) => x.type === a.type && x.code !== a.parentCode)?.code ?? "S5999"})`); const why = g && window.prompt("Reason:");
+              <button className="underline" onClick={async () => { const g = await askText({ title: `Move ${a.code} to another group`, label: "Group code", placeholder: `e.g. ${groups.find((x: any) => x.type === a.type && x.code !== a.parentCode)?.code ?? "S5999"}`, hint: "The accountant approves the move.", confirm: "Next" }); const why = g && await askText({ title: `Move ${a.code} to ${g.toUpperCase()}`, label: "Reason", confirm: "Ask for the move" });
                 if (g && why) act(() => call(`/hotel/books/accounts/${a.code}/requests`, "POST", { kind: "move", newParent: g.trim().toUpperCase(), reason: why }), "Move asked: waits for the accountant"); }}>Move…</button>
-              <button className="underline" onClick={() => { const why = window.prompt(`Deactivate ${a.code}? (only at a zero balance) Reason:`); if (why?.trim()) act(() => call(`/hotel/books/accounts/${a.code}/requests`, "POST", { kind: "deactivate", reason: why }), "Deactivation asked: waits for the accountant"); }}>Deactivate…</button>
-              {a.lines === 0 && !d.accounts.some((k: any) => k.parentCode === a.code) && <button className="underline text-destructive" onClick={() => confirm(`Delete ${a.code} (never used)?`) && act(() => call(`/hotel/books/accounts/${a.code}`, "DELETE"), "Deleted")}>Delete</button>}
+              <button className="underline" onClick={async () => { const why = await askText({ title: `Deactivate ${a.code}?`, body: "Only at a zero balance. The accountant approves it.", label: "Reason", confirm: "Ask to deactivate" }); if (why) act(() => call(`/hotel/books/accounts/${a.code}/requests`, "POST", { kind: "deactivate", reason: why }), "Deactivation asked: waits for the accountant"); }}>Deactivate…</button>
+              {a.lines === 0 && !d.accounts.some((k: any) => k.parentCode === a.code) && <button className="underline text-destructive" onClick={async () => (await askConfirm({ title: `Delete account ${a.code}?`, body: "It was never used.", confirm: "Delete account", danger: true, undoable: false })) && act(() => call(`/hotel/books/accounts/${a.code}`, "DELETE"), "Deleted")}>Delete</button>}
             </>}</td></tr>))}</tbody></table></CardContent></Card>
-      <p className="text-xs text-muted-foreground">Adding and renaming apply at once. Moving to another group or deactivating waits for the accountant's approval (never by the person who asked). A code and type are fixed once posted to; a used account is never deleted. Every change is in the audit log.</p>
+      <p className="text-sm text-muted-foreground">Adding and renaming apply at once. Moving to another group or deactivating waits for the accountant's approval (never by the person who asked). A code and type are fixed once posted to; a used account is never deleted. Every change is in the audit log.</p>
     </div>
   );
 }
@@ -270,10 +275,10 @@ function Opening({ role }: { role: string }) {
   return (
     <div className="space-y-3">
       <p className="text-sm">Opening balances as at <When day={d.asAt} /> ({draft ? "draft" : "confirmed"}). The difference goes to S3050 Opening balance equity.</p>
-      {!draft && role === "admin" && <Button size="sm" variant="outline" onClick={() => { const reason = window.prompt("Reopen Sulimha's confirmed opening balances to correct them? The opening entry is reversed now; confirm again to post the corrected figures. Reason:"); if (reason?.trim()) act(() => call("/hotel/books/opening/reopen", "POST", { reason }), "Opening balances reopened (draft)"); }}>Reopen to correct (admin)</Button>}
+      {!draft && role === "admin" && <Button size="sm" variant="outline" onClick={async () => { const reason = await askText({ title: "Reopen the opening balances?", body: "Only to correct them. The opening entry is reversed now; confirm again to post the corrected figures.", label: "Reason", confirm: "Reopen to correct", danger: true }); if (reason) act(() => call("/hotel/books/opening/reopen", "POST", { reason }), "Opening balances reopened (draft)"); }}>Reopen to correct (admin)</Button>}
       {draft && edit && <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" onClick={() => act(() => call("/hotel/books/opening/fill", "POST", {}), "Filled from the hotel's records")}>Fill from the hotel's records</Button>
-        {["admin", "accountant"].includes(role) && <Button size="sm" onClick={() => confirm("Confirm Sulimha's opening balances? They post as the first entry and can no longer change.") && act(() => call("/hotel/books/opening/confirm", "POST", {}), "Opening confirmed")}>Confirm</Button>}
+        {["admin", "accountant"].includes(role) && <Button size="sm" onClick={async () => (await askConfirm({ title: "Confirm Sulimha's opening balances?", body: "They post as the first entry and can no longer change.", confirm: "Confirm opening balances", undoable: false, danger: true })) && act(() => call("/hotel/books/opening/confirm", "POST", {}), "Opening confirmed")}>Confirm</Button>}
       </div>}
       <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm">
         <thead className="text-xs text-muted-foreground"><tr><th className={th}>Account</th><th className={th}>Party</th><th className={thr}>Debit</th><th className={thr}>Credit</th><th className={th}>Note</th><th /></tr></thead>
@@ -310,8 +315,8 @@ export function DeskMoney({ role }: { role: string }) {
     let reason: string | null = null;
     if (s.prints > 0) {
       if (role !== "admin") { toast({ title: "Already printed", description: `Only the admin can reprint ${s.settlementNo} (as a Copy of Original).`, variant: "destructive" }); return; }
-      reason = window.prompt(`Reprint ${s.settlementNo} as Copy of Original (${s.prints}). Reason:`);
-      if (!reason?.trim()) return;
+      reason = await askReprint(s.settlementNo);
+      if (!reason) return;
     }
     try { await openPdf(`/hotel/device-settlements/${s.id}/print`, { reason }); load(); }
     catch (e: any) { toast({ title: "Not printed", description: e.error, variant: "destructive" }); }
@@ -326,14 +331,15 @@ export function DeskMoney({ role }: { role: string }) {
           <div className="space-y-1"><Label htmlFor="cc-n">Counted (Rs.)</Label><Input id="cc-n" className="sm:w-36" type="number" min="0" step="0.01" value={count.counted} onChange={e => setCount({ ...count, counted: e.target.value })} /></div>
           <div className="space-y-1 flex-1"><Label htmlFor="cc-note">Note (needed when short or over)</Label><Input id="cc-note" value={count.note} onChange={e => setCount({ ...count, note: e.target.value })} /></div>
           <Button className="min-h-10" disabled={count.counted === ""} onClick={() => act(() => call("/hotel/cash-counts", "POST", { counted: Number(count.counted), note: count.note }), "Count saved")}>Save the count</Button>
+              <Why text={count.counted === "" && "Type the cash counted first."} />
         </div>}
         <table className="w-full text-xs"><tbody className="divide-y">{(cash?.counts ?? []).map((c: any) => <tr key={c.id} className={c.status === "void" ? "text-muted-foreground line-through" : ""}>
           <td className="py-1">{bsDay(c.day)}</td><td className="text-right tabular-nums">{rs(c.counted)}</td><td className={`text-right tabular-nums ${c.difference < 0 ? "text-red-700" : ""}`}>{c.difference ? rs(c.difference) : "agrees"}</td>
-          <td className="pl-2">{c.note}</td><td className="text-right">{voider && c.status === "active" && <button className="underline text-destructive" onClick={() => { const why = window.prompt("Void this count. Reason:"); if (why?.trim()) act(() => call(`/hotel/cash-counts/${c.id}/void`, "POST", { reason: why }), "Count voided"); }}>Void</button>}</td></tr>)}</tbody></table>
+          <td className="pl-2">{c.note}</td><td className="text-right">{voider && c.status === "active" && <button className="underline text-destructive" onClick={async () => { const why = await askText({ title: "Void this cash count?", body: "It stays in the list, marked void.", label: "Reason", confirm: "Void count", danger: true, undoable: false }); if (why) act(() => call(`/hotel/cash-counts/${c.id}/void`, "POST", { reason: why }), "Count voided"); }}>Void</button>}</td></tr>)}</tbody></table>
       </CardContent></Card>
       <Card><CardContent className="p-3 space-y-2 text-sm">
         <p className="text-xs font-semibold uppercase text-muted-foreground">Device takings to settle</p>
-        {(dev?.toSettle ?? []).length === 0 && <p className="text-xs text-muted-foreground">Nothing waiting. A day's card and QR takings show here until the bank's payment is recorded.</p>}
+        {(dev?.toSettle ?? []).length === 0 && <p className="text-sm text-muted-foreground">Nothing waiting. A day's card and QR takings show here until the bank's payment is recorded.</p>}
         {(dev?.toSettle ?? []).map((t: any) => <div key={`${t.device}-${t.salesDay}`} className="flex flex-wrap items-center justify-between gap-2 border-t pt-1">
           <span>{DEV[t.device]} · {bsDay(t.salesDay)} · {rs(t.gross)}</span>
           {edit && (settle?.key === `${t.device}-${t.salesDay}`
@@ -347,7 +353,7 @@ export function DeskMoney({ role }: { role: string }) {
         <p className="text-xs font-semibold uppercase text-muted-foreground pt-2">Settled</p>
         <table className="w-full text-xs"><tbody className="divide-y">{(dev?.settled ?? []).map((s: any) => <tr key={s.id} className={s.status === "void" ? "text-muted-foreground line-through" : ""}>
           <td className="py-1 pr-2 whitespace-nowrap">{s.settlementNo ?? "—"}</td><td>{DEV[s.device]}</td><td>{bsDay(s.salesDay)}</td><td className="text-right tabular-nums">{rs(s.netReceived)}</td><td className="text-right tabular-nums">fee {rs(s.fee)}</td><td className="pl-2">{s.bank === "nabil" ? "Nabil" : "HBL"}</td>
-          <td className="text-right space-x-2 whitespace-nowrap">{s.settlementNo && <button className="underline" onClick={() => printSettlement(s)}>{s.prints ? "Reprint" : "Print"}</button>}{voider && s.status === "active" && <button className="underline text-destructive" onClick={() => { const why = window.prompt("Void this settlement. Reason:"); if (why?.trim()) act(() => call(`/hotel/device-settlements/${s.id}/void`, "POST", { reason: why }), "Settlement voided"); }}>Void</button>}</td></tr>)}</tbody></table>
+          <td className="text-right space-x-2 whitespace-nowrap">{s.settlementNo && <button className="underline" onClick={() => printSettlement(s)}>{s.prints ? "Reprint" : "Print"}</button>}{voider && s.status === "active" && <button className="underline text-destructive" onClick={async () => { const why = await askText({ title: "Void this settlement?", body: "It stays in the list, marked void.", label: "Reason", confirm: "Void settlement", danger: true, undoable: false }); if (why) act(() => call(`/hotel/device-settlements/${s.id}/void`, "POST", { reason: why }), "Settlement voided"); }}>Void</button>}</td></tr>)}</tbody></table>
       </CardContent></Card>
     </div>
   );

@@ -2,6 +2,7 @@
 // and it is missing, this dialog opens right there (nationality, ID type, ID number; known values filled in; the first
 // empty field focused). Saving resends the check-in with the ID, which the server saves in the same transaction.
 // One host per page (<GuestIdAskHost />); any check-in path calls askGuestId() and waits for the answer (null = cancelled).
+import { Why } from "@/components/ui/why";
 import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,7 @@ export function GuestIdAskHost() {
           <DialogFooter className="gap-2 sm:gap-0">
             <Button type="button" variant="outline" onClick={() => done(null)}>Back</Button>
             <Button type="submit" disabled={!ok}>Save and check in</Button>
+              <Why text={!ok && "Choose the ID type and type its number first."} />
           </DialogFooter>
         </form>
       </DialogContent>

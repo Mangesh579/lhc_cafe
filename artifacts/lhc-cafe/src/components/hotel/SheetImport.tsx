@@ -1,6 +1,8 @@
 // Import reservations from the owner's sheet (migration 040; owner's approval, 2026-12-03). Admin only.
 // Dry run first (nothing is written), then fix the review items (a room type or channel for unknown text is remembered), then
 // confirm. Never a payment, deposit or invoice.
+import { Why } from "@/components/ui/why";
+import { askConfirm, askText } from "@/components/ui/ask";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,7 +52,7 @@ export function SheetImport() {
   };
   const confirmImport = async () => {
     const c = rep.counts;
-    if (!confirm(`Import ${c.reservations} booking${c.reservations === 1 ? "" : "s"} from ${c.ready} row${c.ready === 1 ? "" : "s"} and ${c.cancelled} cancelled row${c.cancelled === 1 ? "" : "s"} as history?\n${c.review} row${c.review === 1 ? "" : "s"} still to review will be left out. No payment, deposit or invoice is made.`)) return;
+    if (!(await askConfirm({ title: `Import ${c.reservations} booking${c.reservations === 1 ? "" : "s"} as history?`, body: `From ${c.ready} row${c.ready === 1 ? "" : "s"} and ${c.cancelled} cancelled row${c.cancelled === 1 ? "" : "s"}.\n${c.review} row${c.review === 1 ? "" : "s"} still to review will be left out. No payment, deposit or invoice is made.`, confirm: `Import ${c.reservations} booking${c.reservations === 1 ? "" : "s"}` }))) return;
     setBusy(true);
     try { const r = await call(`/hotel/import/${rep.batchId}/confirm`, "POST", {}); toast({ title: `${r.created} bookings imported`, description: r.failed.length ? `${r.failed.length} row(s) failed: ${r.failed.map((f: any) => `row ${f.row}: ${f.error}`).join("; ")}` : `${r.cancelledHistory} cancelled kept as history.` }); await refresh(); }
     catch (e) { fail(e); } finally { setBusy(false); }
@@ -62,9 +64,10 @@ export function SheetImport() {
         <div className="space-y-1"><Label htmlFor="imp-file">The sheet (.xlsx, Confirmed tab, header on row 3)</Label><Input id="imp-file" type="file" accept=".xlsx" onChange={e => { setFile(e.target.files?.[0] ?? null); setRep(null); }} /></div>
         <div className="space-y-1"><Label htmlFor="imp-start">Data from row</Label><Input id="imp-start" inputMode="numeric" value={startRow} onChange={e => setStartRow(e.target.value)} /></div>
         <Button disabled={!file || busy} onClick={dryRun}>{busy && !rep ? "Reading…" : "Dry run"}</Button>
+        <Why text={!file && !busy && "Choose the sheet file first."} />
       </div>
       {rep && <div className="space-y-3">
-        <p className="text-xs text-muted-foreground">Columns used: {Object.entries(rep.columns).map(([k, v]: any) => `${k} = "${v.header}"`).join(" · ")}</p>
+        <p className="text-sm text-muted-foreground">Columns used: {Object.entries(rep.columns).map(([k, v]: any) => `${k} = "${v.header}"`).join(" · ")}</p>
         <div className="flex flex-wrap gap-1.5">{([["ready", `${rep.counts.ready} ready (${rep.counts.reservations} bookings)`], ["review", `${rep.counts.review} to review`], ["cancelled", `${rep.counts.cancelled} cancelled`],
           ["duplicate", `${rep.counts.duplicates} duplicates`], ["past", `${rep.counts.past} past (check-out before today, skipped)`], ["skipped", `${rep.counts.skipped} skipped by you`]] as const).map(([k, l]) =>
           <span key={k} className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS[k][1]}`}>{l}</span>)}</div>
@@ -97,8 +100,8 @@ export function SheetImport() {
             <td className="px-2 py-1.5 min-w-[14rem]">
               {r.reasons.length > 0 && <ul className="list-disc pl-4">{r.reasons.map((x: string) => <li key={x}>{x}</li>)}</ul>}
               {rep.status === "draft" && r.status === "review" && <div className="flex flex-wrap gap-1 mt-1">
-                {r.reasons.some((x: string) => /two people|No guest/.test(x)) && <Button size="sm" variant="outline" className="h-7" onClick={() => { const n = window.prompt("The guest's name as it should be:", r.guest); if (n?.trim()) fixRow(r.row, { guestName: n }); }}>Name</Button>}
-                {r.reasons.some((x: string) => /amount/.test(x)) && <Button size="sm" variant="outline" className="h-7" onClick={() => { const n = window.prompt("The total in USD:", ""); if (n?.trim()) fixRow(r.row, { amountUsd: n }); }}>Amount</Button>}
+                {r.reasons.some((x: string) => /two people|No guest/.test(x)) && <Button size="sm" variant="outline" className="h-7" onClick={async () => { const n = await askText({ title: "Correct the guest's name", label: "Guest name", initial: r.guest, confirm: "Save name" }); if (n) fixRow(r.row, { guestName: n }); }}>Name</Button>}
+                {r.reasons.some((x: string) => /amount/.test(x)) && <Button size="sm" variant="outline" className="h-7" onClick={async () => { const n = await askText({ title: "Correct the amount", label: "Total (USD)", placeholder: "e.g. 120.00", confirm: "Save amount" }); if (n) fixRow(r.row, { amountUsd: n }); }}>Amount</Button>}
                 <Button size="sm" variant="ghost" className="h-7" onClick={() => fixRow(r.row, { skip: true })}>Skip</Button>
               </div>}
               {rep.status === "draft" && r.status === "skipped" && <Button size="sm" variant="ghost" className="h-7" onClick={() => fixRow(r.row, {})}>Undo skip</Button>}

@@ -2,6 +2,7 @@
 // earns a free combo. Verify a claim (the guest by phone, the post on each platform, the three checks, a screenshot), then give
 // the reward on a bill (the free item, and the drink up to its max price, come off like the loyalty reward item). Claims list
 // (the admin voids with a reason). Rewards and rules: everyone with Events sees them; only the admin edits.
+import { askText } from "@/components/ui/ask";
 import { useState, useEffect, useMemo } from "react";
 import { rs as money } from "@/lib/payments";
 import { Card, CardContent } from "@/components/ui/card";
@@ -115,7 +116,7 @@ function Verify({ rewards, onDone }: { rewards: Reward[]; onDone: () => void }) 
           <div className="space-y-1"><Label htmlFor="ev-kind">Type</Label><select id="ev-kind" className={SELECT} value={kind} onChange={e => setKind(e.target.value)}><option value="reel">Reel (video): views</option><option value="post">Post (image or carousel): likes</option></select></div>
           <div className="space-y-1"><Label htmlFor="ev-date">Posted on</Label><Input id="ev-date" className="h-10" type="date" max={nepalToday()} value={postDate} onChange={e => setPostDate(e.target.value)} /></div>
         </div>
-        <p className="text-xs text-muted-foreground">The same post on several platforms: one line each; the {unit(kind)} add up.</p>
+        <p className="text-sm text-muted-foreground">The same post on several platforms: one line each; the {unit(kind)} add up.</p>
         {entries.map((e, i) => <div key={i} className="grid gap-2 sm:grid-cols-[9rem_1fr_8rem_auto] items-end border-t pt-2">
           <div className="space-y-1"><Label htmlFor={`ev-p${i}`}>Platform</Label><select id={`ev-p${i}`} className={SELECT} value={e.platform} onChange={x => setEntry(i, "platform", x.target.value)}>{Object.entries(PLATFORM).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
           <div className="space-y-1"><Label htmlFor={`ev-l${i}`}>Link to the post</Label><Input id={`ev-l${i}`} className="h-10" placeholder="https://…" value={e.link} onChange={x => setEntry(i, "link", x.target.value)} /></div>
@@ -135,7 +136,7 @@ function Verify({ rewards, onDone }: { rewards: Reward[]; onDone: () => void }) 
           {check.problems.length > 0 && <ul className="mt-1 list-disc pl-5 text-xs">{check.problems.map((p: string) => <li key={p}>{p}</li>)}</ul>}
         </div>}
         <Button className="min-h-10" disabled={busy || !check?.ok || !file} onClick={verify}>{busy ? "Saving…" : "Verify the claim"}</Button>
-        {check?.ok && !file && <p className="text-xs text-muted-foreground">Add the screenshot to verify.</p>}
+        {check?.ok && !file && <p className="text-sm text-muted-foreground">Add the screenshot to verify.</p>}
       </CardContent></Card>}
     </div>
   );
@@ -207,7 +208,7 @@ function Claims({ isAdmin }: { isAdmin: boolean }) {
     window.open(URL.createObjectURL(await r.blob()), "_blank");
   };
   const voidIt = async (c: any) => {
-    const reason = window.prompt(`Void claim #${c.id} (${c.guest}, ${c.rewardName})? The reward and the link become free again${c.orderId ? "; an unpaid bill gets the reward's price back" : ""}. Reason:`);
+    const reason = await askText({ title: `Void claim #${c.id}?`, body: `${c.guest}, ${c.rewardName}. The reward and the link become free again${c.orderId ? "; an unpaid bill gets the reward's price back" : ""}.`, label: "Reason", confirm: "Void claim", danger: true, undoable: false });
     if (!reason?.trim()) return;
     try { await apiJson(`/events/claims/${c.id}/void`, "POST", { reason: reason.trim() }); toast({ title: "Claim voided" }); load(); }
     catch (x: any) { toast({ title: "Not voided", description: x?.error, variant: "destructive" }); }
@@ -313,7 +314,7 @@ function StepsCard({ saved, isAdmin, onSaved }: { saved: string[]; isAdmin: bool
   return (
     <Card><CardContent className="p-4 space-y-2">
       <p className="font-semibold text-sm">How it works (the steps on the QR page)</p>
-      {!saved.length && <p className="text-xs text-muted-foreground">Not saved yet: the QR page shows these built-in steps.</p>}
+      {!saved.length && <p className="text-sm text-muted-foreground">Not saved yet: the QR page shows these built-in steps.</p>}
       {isAdmin ? <>
         <ol className="space-y-2">{steps.map((x, k) => <li key={k} className="flex items-center gap-1.5">
           <span className="w-5 text-right text-sm tabular-nums text-muted-foreground">{k + 1}.</span>

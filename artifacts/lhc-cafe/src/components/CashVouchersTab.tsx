@@ -1,6 +1,7 @@
 // Build 13 A2 (owner, 2026-12-21, addendum 1): Purchases > "Without a bill": the month's cash vouchers (voucher, date, who, from
 // whom, why, amount), the totals per month and per person, the accountant's "Reviewed" tick and date, the Excel download, and the
 // admin's two warning amounts. A voucher is the café's own record, never a tax invoice.
+import { askText } from "@/components/ui/ask";
 import { useCallback, useEffect, useState } from "react";
 import { StockLabel } from "@/components/StockChoice";
 import { Card, CardContent } from "@/components/ui/card";
@@ -31,13 +32,13 @@ export function CashVouchersTab() {
   }, [ym]);
   useEffect(() => { load(); }, [load]);
   const act = async (fn: () => Promise<unknown>, ok: string) => { try { await fn(); toast({ title: ok }); load(); } catch (e: any) { toast({ title: "Not saved", description: e?.error, variant: "destructive" }); } };
-  const review = (v: any, reviewed: boolean) => {
+  const review = async (v: any, reviewed: boolean) => {
     if (reviewed) { act(() => apiJson(`/cash-vouchers/${v.id}/review`, "POST", { reviewed: true }), `${v.voucherNo} reviewed`); return; }
-    const reason = window.prompt(`Take the review off ${v.voucherNo}? Reason:`);
+    const reason = await askText({ title: `Take the review off ${v.voucherNo}?`, label: "Reason", confirm: "Take review off" });
     if (reason?.trim()) act(() => apiJson(`/cash-vouchers/${v.id}/review`, "POST", { reviewed: false, reason }), "Review taken off");
   };
-  const voidIt = (v: any) => {
-    const reason = window.prompt(`Void cash voucher ${v.voucherNo} (${rs(v.amount)})? The stock comes back out and the drawer gets the money back. Reason:`);
+  const voidIt = async (v: any) => {
+    const reason = await askText({ title: `Void cash voucher ${v.voucherNo}?`, body: `${rs(v.amount)}. ${v.addsToStock === false ? "It was only recorded, so no stock moves" : "The stock comes back out"} and the drawer gets the money back.`, label: "Reason", confirm: "Void voucher", danger: true, undoable: false });
     if (reason?.trim()) act(() => apiJson(`/purchase-bills/${v.id}/void`, "POST", { reason }), `${v.voucherNo} voided`);
   };
   const years = [now.year - 1, now.year];
@@ -59,7 +60,7 @@ export function CashVouchersTab() {
           {(d.totals.owedSulimha > 0 || d.totals.owedOwner > 0) && <Card><CardContent className="p-3 text-sm space-y-0.5">
             <p className="tabular-nums">Owed to Sulimha: <span className="font-semibold">{rs(d.totals.owedSulimha)}</span></p>
             <p className="tabular-nums">Owed to the owner: <span className="font-semibold">{rs(d.totals.owedOwner)}</span></p>
-            <p className="text-xs text-muted-foreground">This month&apos;s vouchers they paid. Repaying them is not in the app yet.</p></CardContent></Card>}
+            <p className="text-sm text-muted-foreground">This month&apos;s vouchers they paid. Repaying them is not in the app yet.</p></CardContent></Card>}
           {d.totals.byPerson.map((p: any) => <Card key={p.person}><CardContent className="p-3"><p className="text-xs text-muted-foreground">{p.person}</p><p className="font-semibold tabular-nums">{rs(p.total)}</p><p className="text-xs text-muted-foreground">{p.count} vouchers</p></CardContent></Card>)}
         </div>
         <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm">
@@ -89,7 +90,7 @@ export function CashVouchersTab() {
           <div className="space-y-1"><Label htmlFor="cv-warn">Warn and ask for a reason above (Rs)</Label><Input id="cv-warn" className="w-32" inputMode="decimal" value={limits.warnAmount} onChange={e => setLimits({ ...limits, warnAmount: e.target.value })} /></div>
           <div className="space-y-1"><Label htmlFor="cv-limit">Cash payment limit warning above (Rs)</Label><Input id="cv-limit" className="w-32" inputMode="decimal" value={limits.costLimit} onChange={e => setLimits({ ...limits, costLimit: e.target.value })} /></div>
           <Button variant="outline" onClick={() => act(() => apiJson("/cash-vouchers/settings", "PATCH", { warnAmount: Number(limits.warnAmount), costLimit: Number(limits.costLimit) }), "Limits saved")}>Save limits</Button>
-          <p className="text-xs text-muted-foreground basis-full">Warnings only; nothing is blocked. The cash payment limit for income tax is for the accountant to confirm.</p>
+          <p className="text-sm text-muted-foreground basis-full">Warnings only; nothing is blocked. The cash payment limit for income tax is for the accountant to confirm.</p>
         </CardContent></Card>}
       </>}
     </div>

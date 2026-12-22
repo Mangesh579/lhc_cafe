@@ -1,3 +1,5 @@
+import { Why } from "@/components/ui/why";
+import { askConfirm } from "@/components/ui/ask";
 import { nepalWall, bsDay, nepalToday } from "@/lib/bsDate";
 import { useState, useEffect } from "react";
 import {
@@ -78,7 +80,7 @@ function PackSetupCard({ onSetUp, canWrite, refreshKey }: { onSetUp: (id: number
         <Button size="sm" variant="ghost" onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? "Hide" : "Show"}</Button>
       </div>
       {open && <>
-        <p className="text-xs text-muted-foreground">Bought often and without a pack. Give each the pack it comes in (a packet of 4, a box of 12) so a bill is typed in packs and the stock is counted right.</p>
+        <p className="text-sm text-muted-foreground">Bought often and without a pack. Give each the pack it comes in (a packet of 4, a box of 12) so a bill is typed in packs and the stock is counted right.</p>
         <ul className="divide-y text-sm">{rows.map(r => <li key={r.id} className="py-1.5 flex flex-wrap items-center justify-between gap-2">
           <span>{r.name} <span className="text-muted-foreground">({r.unit}) · bought {r.bought} times{r.stopped ? ` · price far from the one before ${r.stopped} time${r.stopped > 1 ? "s" : ""}` : ""}</span></span>
           {canWrite(r.department) && <Button size="sm" variant="outline" onClick={() => onSetUp(r.id)}>Set the pack</Button>}
@@ -139,7 +141,7 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
     if (wasteError) { toast({ title: "Waste when received", description: wasteError, variant: "destructive" }); return; }
     // app scan 2026-12-06: Milk was saved at Rs. 120 per ml (a litre price), and costs and NC bills came out 1,000 times too high
     const cpu = parseFloat(costPerUnit);
-    if (mayCost && smallUnit(unit) && cpu > COST_CHECK && !confirm(`Rs. ${cpu} per ${unit} is Rs. ${(cpu * 1000).toLocaleString("en-IN")} per ${smallUnit(unit) === "ml" ? "litre" : "kg"}. Save it?`)) return;
+    if (mayCost && smallUnit(unit) && cpu > COST_CHECK && !(await askConfirm({ title: "Check the cost per unit", body: `Rs. ${cpu} per ${unit} is Rs. ${(cpu * 1000).toLocaleString("en-IN")} per ${smallUnit(unit) === "ml" ? "litre" : "kg"}.`, confirm: "Save ingredient", cancel: "Change the cost" }))) return;
     setLoading(true);
     const data: any = {
       name, unit, currentStock: parseFloat(currentStock) || 0,
@@ -151,7 +153,7 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
       packName: packName.trim() || null, packSize: packSize.trim() ? parseFloat(packSize) : null,
       source, wasteMode, wastePercent: wasteMode === "percent" ? parseFloat(wastePercent) : null, wastePerPiece: wasteMode === "per_piece" ? parseFloat(wastePerPiece) : null,
     };
-    if (item && dept !== item.department && !confirm(`Move ${name} to ${dept === "kitchen" ? "Kitchen" : "Drink / Coffee"}? Its stock and history move with it; it will be saved as "${dept === "kitchen" ? "K" : "D"} ${name.replace(/^[KD]\s+/, "")}".`)) { setLoading(false); return; }
+    if (item && dept !== item.department && !(await askConfirm({ title: `Move ${name} to ${dept === "kitchen" ? "Kitchen" : "Drink / Coffee"}?`, body: `Its stock and history move with it; it will be saved as "${dept === "kitchen" ? "K" : "D"} ${name.replace(/^[KD]\s+/, "")}".`, confirm: "Move ingredient", cancel: "Keep it where it is" }))) { setLoading(false); return; }
     try {
       const saved = item ? await APIJSON(`/inventory/${item.id}`, "PATCH", data) : await APIJSON(`/inventory`, "POST", data);
       void saved;
@@ -208,19 +210,19 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
               <SelectTrigger id="ing-unit"><SelectValue /></SelectTrigger>
               <SelectContent>{UNITS.map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}</SelectContent>
             </Select>
-            <p className="text-xs text-muted-foreground">The unit stock and recipes are counted in.</p>
+            <p className="text-sm text-muted-foreground">The unit stock and recipes are counted in.</p>
           </div>
           <div className="space-y-1">
             <Label htmlFor="ing-category">Category</Label>
             <Input id="ing-category" list={`ing-cats-${department}`} value={category} onChange={e => setCategory(e.target.value)} placeholder={department === "kitchen" ? "e.g. Vegetables, Dairy, Spices…" : "e.g. Coffee Beans, Milk, Syrups…"} />
             <datalist id={`ing-cats-${department}`}>{categories.map(c => <option key={c} value={c} />)}</datalist>
           </div>
-          <p className="col-span-2 -mt-2 text-xs text-muted-foreground">Category: pick an existing one or type a new one. Kitchen and Drink / Coffee keep separate categories.</p>
+          <p className="col-span-2 -mt-2 text-sm text-muted-foreground">Category: pick an existing one or type a new one. Kitchen and Drink / Coffee keep separate categories.</p>
           {item && canMove && <div className="col-span-2 space-y-1">
             <Label htmlFor="ing-dept">Department</Label>
             <select id="ing-dept" className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={dept} onChange={e => setDept(e.target.value as Dept)}>
               <option value="kitchen">Kitchen</option><option value="drink">Drink / Coffee</option></select>
-            <p className="text-xs text-muted-foreground">Only to correct an ingredient filed under the wrong department.</p>
+            <p className="text-sm text-muted-foreground">Only to correct an ingredient filed under the wrong department.</p>
           </div>}
           <fieldset className="col-span-2 space-y-1">
             <legend className="text-sm font-medium">Where it comes from</legend>
@@ -232,8 +234,8 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
           </fieldset>
 
           <DialogSection>Stock</DialogSection>
-          <div className="space-y-1"><Label htmlFor="ing-stock">Current stock ({unit})</Label><Input id="ing-stock" type="number" value={currentStock} onChange={e => setCurrentStock(e.target.value)} disabled={!!item && user?.role !== "admin"} />{!!item && user?.role !== "admin" && <p className="text-xs text-muted-foreground">Only the admin changes it here. Use "Adjust" on the list to change stock.</p>}</div>
-          <div className="space-y-1"><Label htmlFor="ing-min">Warn below ({unit})</Label><Input id="ing-min" type="number" value={minStock} onChange={e => setMinStock(e.target.value)} placeholder="e.g. 2" /><p className="text-xs text-muted-foreground">Shown as low stock under this amount.</p></div>
+          <div className="space-y-1"><Label htmlFor="ing-stock">Current stock ({unit})</Label><Input id="ing-stock" type="number" value={currentStock} onChange={e => setCurrentStock(e.target.value)} disabled={!!item && user?.role !== "admin"} />{!!item && user?.role !== "admin" && <p className="text-sm text-muted-foreground">Only the admin changes it here. Use "Adjust" on the list to change stock.</p>}</div>
+          <div className="space-y-1"><Label htmlFor="ing-min">Warn below ({unit})</Label><Input id="ing-min" type="number" value={minStock} onChange={e => setMinStock(e.target.value)} placeholder="e.g. 2" /><p className="text-sm text-muted-foreground">Shown as low stock under this amount.</p></div>
           <div className="space-y-1"><Label htmlFor="ing-cal">Calories per {unit}</Label><Input id="ing-cal" type="number" value={calories} onChange={e => setCalories(e.target.value)} placeholder="kcal" /></div>
 
           <DialogSection>Buying</DialogSection>
@@ -246,13 +248,13 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
               <Input aria-label={`${unit} in one pack`} type="number" min="0" step="any" className="h-9 w-20" value={packSize} onChange={e => setPackSize(e.target.value)} placeholder="4" />
               <span>{unit}</span>
             </div>
-            <p className="text-xs text-muted-foreground">Purchases are then entered in {packName.trim() ? `${packName.trim()}s` : "packs"}; stock, recipes and costs stay in {unit}.</p>
+            <p className="text-sm text-muted-foreground">Purchases are then entered in {packName.trim() ? `${packName.trim()}s` : "packs"}; stock, recipes and costs stay in {unit}.</p>
           </div>
 
           <DialogSection>Waste when received</DialogSection>
           <fieldset className="col-span-2 space-y-1">
             <legend className="sr-only">Waste when received</legend>
-            <p className="text-xs text-muted-foreground">Some of what is bought is trimmed away before it can be used (stalks, peel, outer leaves). The bill keeps what was bought; stock gets what is left, and the cost per {unit} is worked out on what is left. Applies to new bills only.</p>
+            <p className="text-sm text-muted-foreground">Some of what is bought is trimmed away before it can be used (stalks, peel, outer leaves). The bill keeps what was bought; stock gets what is left, and the cost per {unit} is worked out on what is left. Applies to new bills only.</p>
             {([["none", "No waste"], ["percent", "A percent of what is bought"], ["per_piece", "A fixed amount per piece"]] as const).map(([v, label]) =>
               <label key={v} className="flex min-h-10 items-center gap-2 text-sm">
                 <input type="radio" name="ing-waste" className="h-4 w-4" value={v} checked={wasteMode === v} onChange={() => setWasteMode(v)} />{label}
@@ -260,12 +262,12 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
             {wasteMode === "percent" && <div className="flex flex-wrap items-center gap-2 text-sm">
               <Label htmlFor="ing-waste-pct">Lost</Label>
               <Input id="ing-waste-pct" type="number" min="0" max="99.99" step="any" className="h-10 w-24" value={wastePercent} onChange={e => setWastePercent(e.target.value)} placeholder="2" /><span>%</span>
-              <p className="basis-full text-xs text-muted-foreground">Example: 2% of 5000 {unit} bought = 100 {unit} of waste, 4900 {unit} added to stock.</p>
+              <p className="basis-full text-sm text-muted-foreground">Example: 2% of 5000 {unit} bought = 100 {unit} of waste, 4900 {unit} added to stock.</p>
             </div>}
             {wasteMode === "per_piece" && <div className="flex flex-wrap items-center gap-2 text-sm">
               <Label htmlFor="ing-waste-piece">Each piece loses</Label>
               <Input id="ing-waste-piece" type="number" min="0" step="any" className="h-10 w-24" value={wastePerPiece} onChange={e => setWastePerPiece(e.target.value)} placeholder="10" /><span>{unit}</span>
-              <p className="basis-full text-xs text-muted-foreground">Purchases then ask for the pieces counted. Example: 8 pieces x 10 {unit} = 80 {unit} of waste on 5000 {unit} bought, 4920 {unit} added to stock.</p>
+              <p className="basis-full text-sm text-muted-foreground">Purchases then ask for the pieces counted. Example: 8 pieces x 10 {unit} = 80 {unit} of waste on 5000 {unit} bought, 4920 {unit} added to stock.</p>
             </div>}
             {wasteError && <p className="text-xs text-red-700">{wasteError}</p>}
           </fieldset>
@@ -286,7 +288,7 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
               <Input type="number" aria-label={`Quantity bought (${unit})`} className="h-8 w-24" placeholder="qty" value={buyQty} onChange={e => { setBuyQty(e.target.value); const p = parseFloat(buyPrice), q = parseFloat(e.target.value); if (p > 0 && q > 0) setCostPerUnit(String(Math.round((p / q) * 10000) / 10000)); }} />
               <span>{unit}</span>
             </div>
-            <p className="text-xs text-muted-foreground">Example: Rs. 500 for 500 grams fills in Rs. 1 per gram. Sauces made from other ingredients are costed from their components, so leave their cost empty.</p>
+            <p className="text-sm text-muted-foreground">Example: Rs. 500 for 500 grams fills in Rs. 1 per gram. Sauces made from other ingredients are costed from their components, so leave their cost empty.</p>
           </div>
         </div>
         <DialogFooter>
@@ -557,7 +559,7 @@ function ComponentsDialog({ item, inventory, open, onClose, onSaved, canEdit }: 
       <DialogContent className="sm:max-w-lg">
         <DialogHeader><DialogTitle>Components — {item?.name}</DialogTitle></DialogHeader>
         <div className="space-y-4 py-2">
-          <p className="text-xs text-muted-foreground">List what goes into making this ingredient (for example a sauce). When a menu item uses it, these components are deducted from stock instead, and each one appears in the Stock Log under that order.</p>
+          <p className="text-sm text-muted-foreground">List what goes into making this ingredient (for example a sauce). When a menu item uses it, these components are deducted from stock instead, and each one appears in the Stock Log under that order.</p>
           <div className="flex items-center gap-2">
             <Label className="text-sm shrink-0">This recipe makes</Label>
             <Input type="number" value={batchYield} onChange={e => setBatchYield(e.target.value)} className="w-24 h-8" disabled={!canEdit} />
@@ -888,7 +890,7 @@ export default function Inventory() {
   };
 
   const handleDeleteIngredient = async (id: number, name: string) => {
-    if (!confirm(`Delete "${name}" for good? This cannot be undone. An ingredient with purchases, counts or recipes is not deleted: you are offered Hide instead.`)) return;
+    if (!(await askConfirm({ title: `Delete "${name}"?`, body: "This cannot be undone. An ingredient with purchases, counts or recipes is not deleted: you are offered Hide instead.", confirm: "Delete ingredient", danger: true, undoable: false }))) return;
     try {
       await deleteMut.mutateAsync({ id });
       qc.invalidateQueries({ queryKey: getListInventoryQueryKey() });
@@ -933,7 +935,7 @@ export default function Inventory() {
   useEffect(() => { if (["equipment", "waste", "inv-log", "eq-log"].includes(invTab)) loadTab(invTab); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cancelMyRequest = async (id: number) => {
-    if (!confirm("Cancel this request?")) return;
+    if (!(await askConfirm({ title: "Cancel this request?", confirm: "Cancel request", cancel: "Keep request" }))) return;
     try {
       await APIJSON(`/inventory/requests/${id}/cancel`, "POST", {});
       toast({ title: "Request cancelled" });
@@ -945,7 +947,7 @@ export default function Inventory() {
   };
 
   const handleDeleteEquipment = async (id: number) => {
-    if (!confirm("Delete this equipment?")) return;
+    if (!(await askConfirm({ title: "Delete this equipment?", confirm: "Delete equipment", danger: true, undoable: false }))) return;
     try {
       const r = await fetch(`${API_BASE}/api/equipment/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}` } });
       if (!r.ok) { const d = await r.json().catch(() => ({})); toast({ title: "Failed to delete", description: d?.error, variant: "destructive" }); return; }
@@ -1086,10 +1088,11 @@ export default function Inventory() {
               )}
             </div>
             {canDelete(ingredientDept) && <Button variant="outline" onClick={openHidden}>Hidden ingredients</Button>}
-            <Button onClick={() => setIngDialog({ open: true })} disabled={!canWriteIngredient} title={!canWriteIngredient ? noWritePermissionMsg(ingredientDept) : undefined} className="gap-2">
+            <Button onClick={() => setIngDialog({ open: true })} disabled={!canWriteIngredient} className="gap-2">
               <Plus className="w-4 h-4" /> Add Ingredient
             </Button>
           </div>
+          <Why className="text-right" text={!canWriteIngredient && `Your role cannot add or edit ingredients here. ${noWritePermissionMsg(ingredientDept)}.`} />
           <Card>
             <CardContent className="p-0">
               <div className="overflow-x-auto">
@@ -1173,8 +1176,8 @@ export default function Inventory() {
                               <Button aria-label="Buy more" variant="ghost" size="icon" onClick={() => setLocation(`/purchases/new?item=${item.id}`)} title="Enter a purchase bill"><ShoppingCart className="w-4 h-4 text-muted-foreground" /></Button>
                             )}
                             <Button aria-label="Ingredient components" variant="ghost" size="icon" onClick={() => setCompDialog({ open: true, item })} title="Components (what this ingredient is made of)"><Layers className="w-4 h-4 text-muted-foreground" /></Button>
-                            <Button aria-label="Edit" variant="ghost" size="icon" onClick={() => setIngDialog({ open: true, item })} disabled={!canWriteIngredient} title={!canWriteIngredient ? noWritePermissionMsg(ingredientDept) : undefined}><Edit2 className="w-4 h-4 text-muted-foreground" /></Button>
-                            <Button aria-label="Delete" variant="ghost" size="icon" onClick={() => handleDeleteIngredient(item.id, item.name)} disabled={!canDelete(item.department)} title={!canDelete(item.department) ? "Your role cannot delete ingredients here. Ask the admin." : undefined}><Trash2 className="w-4 h-4 text-destructive" /></Button>
+                            {canWriteIngredient && <Button aria-label="Edit" title="Edit" variant="ghost" size="icon" onClick={() => setIngDialog({ open: true, item })}><Edit2 className="w-4 h-4 text-muted-foreground" /></Button>}
+                            {canDelete(item.department) && <Button aria-label="Delete" title="Delete" variant="ghost" size="icon" onClick={() => handleDeleteIngredient(item.id, item.name)}><Trash2 className="w-4 h-4 text-destructive" /></Button>}
                           </div>
                         </td>
                       </tr>
@@ -1201,8 +1204,9 @@ export default function Inventory() {
               <Input placeholder="Search equipment…" value={equipmentSearch} onChange={e => setEquipmentSearch(e.target.value)} className="pl-9 h-9" />
               {equipmentSearch && <button onClick={() => setEquipmentSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"><X className="w-4 h-4" /></button>}
             </div>
-            <Button onClick={() => setEqDialog({ open: true })} disabled={!canWriteEquipment} title={!canWriteEquipment ? noWritePermissionMsg(equipmentDept) : undefined} className="gap-2"><Plus className="w-4 h-4" /> Add Equipment</Button>
+            <Button onClick={() => setEqDialog({ open: true })} disabled={!canWriteEquipment} className="gap-2"><Plus className="w-4 h-4" /> Add Equipment</Button>
           </div>
+          <Why className="text-right" text={!canWriteEquipment && `Your role cannot add or edit equipment here. ${noWritePermissionMsg(equipmentDept)}.`} />
           <Card>
             <CardContent className="p-0">
               <div className="overflow-x-auto">
@@ -1236,8 +1240,8 @@ export default function Inventory() {
                       <td className="px-5 py-3 text-muted-foreground">{eq.purchaseDate || "—"}</td>
                       <td className="px-5 py-3 text-right">
                         <div className="flex justify-end gap-1">
-                          <Button aria-label="Edit" variant="ghost" size="icon" onClick={() => setEqDialog({ open: true, eq })} disabled={!canWriteEquipment} title={!canWriteEquipment ? noWritePermissionMsg(equipmentDept) : undefined}><Edit2 className="w-4 h-4 text-muted-foreground" /></Button>
-                          <Button aria-label="Delete" variant="ghost" size="icon" onClick={() => handleDeleteEquipment(eq.id)} disabled={!canDelete(eq.department)} title={!canDelete(eq.department) ? "Your role cannot delete equipment here. Ask the admin." : undefined}><Trash2 className="w-4 h-4 text-destructive" /></Button>
+                          {canWriteEquipment && <Button aria-label="Edit" title="Edit" variant="ghost" size="icon" onClick={() => setEqDialog({ open: true, eq })}><Edit2 className="w-4 h-4 text-muted-foreground" /></Button>}
+                          {canDelete(eq.department) && <Button aria-label="Delete" title="Delete" variant="ghost" size="icon" onClick={() => handleDeleteEquipment(eq.id)}><Trash2 className="w-4 h-4 text-destructive" /></Button>}
                         </div>
                       </td>
                     </tr>
@@ -1255,8 +1259,9 @@ export default function Inventory() {
           <div className="flex justify-end gap-2">
             <Button variant="outline" size="sm" onClick={() => loadTab("waste", true)} className="gap-2"><RefreshCw className="w-4 h-4" /> Refresh</Button>
             <Button variant="outline" size="sm" onClick={() => setWasteExportDialog(true)}>Export</Button>
-            <Button onClick={() => setWasteDialog(true)} disabled={!canWriteWaste} title={!canWriteWaste ? noWritePermissionMsg(wasteDept) : undefined} className="gap-2"><PackageX className="w-4 h-4" /> Log Waste</Button>
+            <Button onClick={() => setWasteDialog(true)} disabled={!canWriteWaste} className="gap-2"><PackageX className="w-4 h-4" /> Log Waste</Button>
           </div>
+          <Why className="text-right" text={!canWriteWaste && `Your role cannot log waste here. ${noWritePermissionMsg(wasteDept)}.`} />
 
           {wasteReport.length > 0 && (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -1270,7 +1275,7 @@ export default function Inventory() {
                       <p className="text-lg font-bold mt-1 text-red-600">Rs. {m.totalValue.toFixed(0)}</p>
                       <p className="text-xs text-muted-foreground">{m.count} incidents (all departments)</p>
                       {topReason && <p className="text-xs text-muted-foreground mt-1 truncate">Top: {topReason[0]}</p>}
-                      {m.receivedCount > 0 && <p className="text-xs text-muted-foreground mt-1">Not counted above: Rs. {Number(m.receivedValue).toFixed(0)} trimmed when received ({m.receivedCount}), already in the purchase cost</p>}
+                      {m.receivedCount > 0 && <p className="text-sm text-muted-foreground mt-1">Not counted above: Rs. {Number(m.receivedValue).toFixed(0)} trimmed when received ({m.receivedCount}), already in the purchase cost</p>}
                     </CardContent>
                   </Card>
                 );
@@ -1475,7 +1480,7 @@ export default function Inventory() {
               <p className="text-sm text-muted-foreground">Current Stock</p>
               <p className="text-2xl font-bold">{parseFloat(String(adjustItem?.currentStock ?? 0)).toFixed(1)} <span className="text-sm font-normal text-muted-foreground">{adjustItem?.unit}</span></p>
             </div>
-            {role !== "admin" && <p className="text-xs bg-amber-50 text-amber-800 border border-amber-200 rounded-md px-3 py-2">This sends a request to the admin. Stock only changes after the admin approves it.</p>}
+            {role !== "admin" && <p className="text-sm bg-amber-50 text-amber-800 border border-amber-200 rounded-md px-3 py-2">This sends a request to the admin. Stock only changes after the admin approves it.</p>}
             <div className="space-y-1"><Label>Quantity Change (+ to add, - to deduct)</Label><Input type="number" value={adjustQty} onChange={e => setAdjustQty(e.target.value)} placeholder="e.g. 500 or -100" /></div>
             <div className="space-y-1"><Label>Reason *</Label><Input value={adjustReason} onChange={e => setAdjustReason(e.target.value)} placeholder="Restock, Spoilage, Correction..." /></div>
             {adjustQty && adjustItem && (
@@ -1494,14 +1499,14 @@ export default function Inventory() {
         <DialogContent className="sm:max-w-sm">
           <DialogHeader><DialogTitle>Ingredient Usage Report</DialogTitle></DialogHeader>
           <div className="space-y-4 py-4">
-            <div className="space-y-1"><Label className="text-xs">Date</Label><Input type="date" value={usageDate} onChange={e => setUsageDate(e.target.value)} /></div>
+            <div className="space-y-1"><Label>Date</Label><Input type="date" value={usageDate} onChange={e => setUsageDate(e.target.value)} /></div>
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1"><Label className="text-xs">From</Label><Input type="time" value={usageFrom} onChange={e => setUsageFrom(e.target.value)} /></div>
-              <div className="space-y-1"><Label className="text-xs">To</Label><Input type="time" value={usageTo} onChange={e => setUsageTo(e.target.value)} /></div>
+              <div className="space-y-1"><Label>From</Label><Input type="time" value={usageFrom} onChange={e => setUsageFrom(e.target.value)} /></div>
+              <div className="space-y-1"><Label>To</Label><Input type="time" value={usageTo} onChange={e => setUsageTo(e.target.value)} /></div>
             </div>
             <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setUsageTo(format(nepalWall(), "HH:mm"))}>Set "To" to right now</Button>
             <div className="space-y-1">
-              <Label className="text-xs">Departments</Label>
+              <Label>Departments</Label>
               <Select value={usageDept} onValueChange={setUsageDept}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -1511,7 +1516,7 @@ export default function Inventory() {
                 </SelectContent>
               </Select>
             </div>
-            <p className="text-xs text-muted-foreground">Lists only ingredients used by orders in this window, with the stock at the start and end, plus the order number and menu item behind every deduction.</p>
+            <p className="text-sm text-muted-foreground">Lists only ingredients used by orders in this window, with the stock at the start and end, plus the order number and menu item behind every deduction.</p>
           </div>
           <DialogFooter className="flex-wrap gap-2">
             <Button variant="outline" onClick={() => setUsageDialog(false)}>Cancel</Button>
@@ -1555,9 +1560,9 @@ export default function Inventory() {
         <DialogContent className="sm:max-w-sm">
           <DialogHeader><DialogTitle>Export Stock Log ({logDept === "kitchen" ? "Kitchen" : "Drink/Coffee"})</DialogTitle></DialogHeader>
           <div className="space-y-4 py-4">
-            <div className="space-y-1"><Label className="text-xs">From</Label><Input type="date" value={stockExportFrom} onChange={e => setStockExportFrom(e.target.value)} /></div>
-            <div className="space-y-1"><Label className="text-xs">To</Label><Input type="date" value={stockExportTo} onChange={e => setStockExportTo(e.target.value)} /></div>
-            <p className="text-xs text-muted-foreground">Leave blank for all records. Quick tip: for "this week", pick Monday as From and today as To.</p>
+            <div className="space-y-1"><Label>From</Label><Input type="date" value={stockExportFrom} onChange={e => setStockExportFrom(e.target.value)} /></div>
+            <div className="space-y-1"><Label>To</Label><Input type="date" value={stockExportTo} onChange={e => setStockExportTo(e.target.value)} /></div>
+            <p className="text-sm text-muted-foreground">Leave blank for all records. Quick tip: for "this week", pick Monday as From and today as To.</p>
           </div>
           <DialogFooter className="flex-wrap gap-2">
             <Button variant="outline" onClick={() => setStockExportDialog(false)}>Cancel</Button>
@@ -1572,8 +1577,8 @@ export default function Inventory() {
         <DialogContent className="sm:max-w-sm">
           <DialogHeader><DialogTitle>Export Waste Log ({wasteDept === "kitchen" ? "Kitchen" : "Drink/Coffee"})</DialogTitle></DialogHeader>
           <div className="space-y-4 py-4">
-            <div className="space-y-1"><Label className="text-xs">From</Label><Input type="date" value={wasteExportFrom} onChange={e => setWasteExportFrom(e.target.value)} /></div>
-            <div className="space-y-1"><Label className="text-xs">To</Label><Input type="date" value={wasteExportTo} onChange={e => setWasteExportTo(e.target.value)} /></div>
+            <div className="space-y-1"><Label>From</Label><Input type="date" value={wasteExportFrom} onChange={e => setWasteExportFrom(e.target.value)} /></div>
+            <div className="space-y-1"><Label>To</Label><Input type="date" value={wasteExportTo} onChange={e => setWasteExportTo(e.target.value)} /></div>
           </div>
           <DialogFooter className="flex-wrap gap-2">
             <Button variant="outline" onClick={() => setWasteExportDialog(false)}>Cancel</Button>

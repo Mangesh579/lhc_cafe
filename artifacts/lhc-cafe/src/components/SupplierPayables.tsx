@@ -1,5 +1,6 @@
 // Part B screens: supplier payments (CV/PV) with allocation, voucher print, aging and opening balances.
 // Admin and accountant only (the page shows these tabs only to them; the API refuses everyone else).
+import { askConfirm, askText } from "@/components/ui/ask";
 import { useState, useEffect, useCallback } from "react";
 import { dayCount } from "@/lib/bsDate";
 import { Card, CardContent } from "@/components/ui/card";
@@ -122,7 +123,7 @@ export function PaymentDialog({ open, onClose, suppliers, supplierId: initialSup
                   <select className="h-9 rounded-md border border-input bg-background px-2 text-sm w-full" value={tdsType} onChange={e => setTdsType(e.target.value)}>
                     <option value="">No TDS</option>{tdsTypes.filter(t => t.active || t.code === tdsType).map(t => <option key={t.code} value={t.code}>{t.label} ({Number(t.rate)}%){t.confirmedAt ? "" : " · not confirmed"}</option>)}
                   </select>
-                  {tdsRow && <p className="text-xs">Gross {rs(amt)} · TDS about {rs(tdsPreview)} · net paid about {rs(round2(amt - tdsPreview))}<span className="block text-muted-foreground">The exact TDS is worked out on saving (the VAT of the bills paid is left out{tdsRow.threshold != null ? `; only above Rs ${Number(tdsRow.threshold).toLocaleString("en-IN")} over 10 days` : ""}).</span>{!tdsRow.confirmedAt && <span className="block text-amber-700">This rate has not been confirmed by the accountant yet.</span>}</p>}
+                  {tdsRow && <p className="text-sm">Gross {rs(amt)} · TDS about {rs(tdsPreview)} · net paid about {rs(round2(amt - tdsPreview))}<span className="block text-muted-foreground">The exact TDS is worked out on saving (the VAT of the bills paid is left out{tdsRow.threshold != null ? `; only above Rs ${Number(tdsRow.threshold).toLocaleString("en-IN")} over 10 days` : ""}).</span>{!tdsRow.confirmedAt && <span className="block text-amber-700">This rate has not been confirmed by the accountant yet.</span>}</p>}
                 </div>
               )}
               <div className="space-y-1"><Label>Paid by</Label>
@@ -130,7 +131,7 @@ export function PaymentDialog({ open, onClose, suppliers, supplierId: initialSup
               {via !== "drawer" ? <>
                 <div className="space-y-1"><Label>{via === "cheque" ? "Cheque no. *" : "Transaction ref. *"}</Label><Input value={reference} onChange={e => setReference(e.target.value)} /></div>
                 <div className="space-y-1"><Label>From account *</Label><select className={SELECT} value={account} onChange={e => setAccount(e.target.value)}><option value="">Choose…</option><option value="nabil">Nabil Bank</option><option value="hbl">HBL</option></select></div>
-              </> : <p className="text-xs text-muted-foreground self-end">Comes out of that day&apos;s cash drawer.</p>}
+              </> : <p className="text-sm text-muted-foreground self-end">Comes out of that day&apos;s cash drawer.</p>}
               <div className="space-y-1 col-span-2"><Label>Note</Label><Input value={notes} onChange={e => setNotes(e.target.value)} /></div>
             </div>
           )}
@@ -172,7 +173,7 @@ export function PaymentsTab({ suppliers, reloadAll }: { suppliers: any[]; reload
   useEffect(() => { load(); }, [load]);
   const print = async (p: any) => { try { printSupplierVoucher(await apiJson(`/supplier-payments/${p.id}`)); } catch (e: any) { toast({ title: "Couldn't print", description: e?.error, variant: "destructive" }); } };
   const voidIt = async (p: any) => {
-    const reason = window.prompt(`Void ${p.voucherNo} (${rs(p.amount)} to ${p.supplierName})? The bills it paid will be owed again.\n\nReason:`);
+    const reason = await askText({ title: `Void ${p.voucherNo}?`, body: `${rs(p.amount)} to ${p.supplierName}. The bills it paid will be owed again.`, label: "Reason", confirm: "Void payment", danger: true, undoable: false });
     if (!reason) return;
     try { await apiJson(`/supplier-payments/${p.id}/void`, "POST", { reason }); toast({ title: `${p.voucherNo} voided` }); load(); reloadAll(); }
     catch (e: any) { toast({ title: "Couldn't void", description: e?.error, variant: "destructive" }); }
@@ -186,7 +187,7 @@ export function PaymentsTab({ suppliers, reloadAll }: { suppliers: any[]; reload
           <th className="px-3 py-2 text-right">Amount</th><th className="px-3 py-2 text-left">Against bills</th><th className="px-3 py-2" />
         </tr></thead>
         <tbody className="divide-y">
-          {list.length === 0 && <tr><td colSpan={7} className="px-3 py-6 text-center text-muted-foreground">No supplier payments yet.</td></tr>}
+          {list.length === 0 && <tr><td colSpan={7} className="px-3 py-6 text-center text-muted-foreground">No supplier payments yet. Money paid to a supplier for their bills is recorded with &quot;Pay a supplier&quot;.</td></tr>}
           {list.map(p => (
             <tr key={p.id} className={`align-top ${p.status === "void" ? "opacity-50" : ""}`}>
               <td className="px-3 py-2 whitespace-nowrap font-medium">{p.voucherNo}</td><td className="px-3 py-2 whitespace-nowrap">{p.paymentDate}</td><td className="px-3 py-2">{p.supplierName}</td>
@@ -203,8 +204,8 @@ export function PaymentsTab({ suppliers, reloadAll }: { suppliers: any[]; reload
           ))}
         </tbody>
       </table></div></CardContent></Card>
-      <p className="text-xs text-muted-foreground">Cash payments from the drawer get a CV number and reduce that day&apos;s expected cash; cheque and online payments get a PV number. Payments are not expenses: the purchase bill already booked the cost.</p>
-      <PaymentDialog open={payOpen} onClose={() => setPayOpen(false)} suppliers={suppliers} allocateFrom={allocateFrom} onSaved={p => { load(); reloadAll(); if (!allocateFrom && confirm("Print the voucher?")) apiJson(`/supplier-payments/${p.id}`).then(printSupplierVoucher); }} />
+      <p className="text-sm text-muted-foreground">Cash payments from the drawer get a CV number and reduce that day&apos;s expected cash; cheque and online payments get a PV number. Payments are not expenses: the purchase bill already booked the cost.</p>
+      <PaymentDialog open={payOpen} onClose={() => setPayOpen(false)} suppliers={suppliers} allocateFrom={allocateFrom} onSaved={async p => { load(); reloadAll(); if (!allocateFrom && await askConfirm({ title: "Print the voucher?", confirm: "Print voucher", cancel: "Not now" })) apiJson(`/supplier-payments/${p.id}`).then(printSupplierVoucher); }} />
     </div>
   );
 }
@@ -282,7 +283,7 @@ export function OpeningTab({ suppliers, reloadAll }: { suppliers: any[]; reloadA
       <Card><CardContent className="p-3 flex flex-wrap items-end gap-3">
         <div className="space-y-1"><Label>Opening-balance date</Label><Input type="date" value={newDate} max={nepalToday()} onChange={e => setNewDate(e.target.value)} className="w-44" /></div>
         <Button variant="outline" disabled={!newDate || newDate === date} onClick={saveDate}>Save date</Button>
-        <p className="text-xs text-muted-foreground flex-1">The day supplier ledgers start. Enter each supplier&apos;s bills still unpaid on that day. No stock, expense or cash drawer change: those goods were already received and booked.</p>
+        <p className="text-sm text-muted-foreground flex-1">The day supplier ledgers start. Enter each supplier&apos;s bills still unpaid on that day. No stock, expense or cash drawer change: those goods were already received and booked.</p>
       </CardContent></Card>
       {date && (
         <Card><CardContent className="p-3 grid grid-cols-2 md:grid-cols-6 gap-2 items-end">
@@ -297,7 +298,7 @@ export function OpeningTab({ suppliers, reloadAll }: { suppliers: any[]; reloadA
       <Card><CardContent className="p-0"><table className="w-full text-sm">
         <thead className="bg-muted/50 text-xs text-muted-foreground uppercase tracking-wider"><tr><th className="px-3 py-2 text-left">Supplier</th><th className="px-3 py-2 text-left">Bill</th><th className="px-3 py-2 text-left">Date</th><th className="px-3 py-2 text-left">Due</th><th className="px-3 py-2 text-right">Amount</th><th className="px-3 py-2 text-right">Still owed</th></tr></thead>
         <tbody className="divide-y">
-          {list.length === 0 && <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">No opening bills.</td></tr>}
+          {list.length === 0 && <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">No opening bills. Bills still owed from before the app started are entered with &quot;Add opening bill&quot;.</td></tr>}
           {list.map(b => <tr key={b.id} className={b.status === "void" ? "opacity-50" : ""}><td className="px-3 py-2">{b.supplierName}</td><td className="px-3 py-2">{b.billNumber} <span className="text-xs text-muted-foreground">{b.pjNumber}</span></td><td className="px-3 py-2">{b.billDate}</td>
             <td className={`px-3 py-2 ${b.overdue ? "text-red-600" : ""}`}>{b.dueDate}</td><td className="px-3 py-2 text-right">{rs(b.total)}</td><td className="px-3 py-2 text-right">{b.status === "void" ? <Badge variant="secondary">Void</Badge> : rs(b.balance)}</td></tr>)}
         </tbody>

@@ -1,3 +1,5 @@
+import { Why } from "@/components/ui/why";
+import { askText } from "@/components/ui/ask";
 import { useState, useEffect, useCallback } from "react";
 import { rs } from "@/lib/payments";
 import { useAccess } from "@/lib/access";
@@ -113,7 +115,7 @@ export default function CashDrawer() {
             <div className="space-y-1">
               <Label>Opening cash in the drawer (Rs.)</Label>
               <Input type="number" className="w-48" value={openAmt} onChange={e => setOpenAmt(e.target.value)} />
-              {d.suggestedFrom && <p className="text-xs text-muted-foreground">Carried from the count on {bsDay(d.suggestedFrom)} ({d.suggestedFrom}).</p>}
+              {d.suggestedFrom && <p className="text-sm text-muted-foreground">Carried from the count on {bsDay(d.suggestedFrom)} ({d.suggestedFrom}).</p>}
             </div>
             <Button disabled={busy} onClick={() => act(() => apiJson("/cash/open", "POST", { date, openingBalance: parseFloat(openAmt) || 0 }), "Day opened")}>Open day</Button>
           </div>
@@ -123,20 +125,20 @@ export default function CashDrawer() {
       {d.status !== "not_opened" && (
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Opening cash</p><p className="text-lg font-bold">{money(d.opening)}</p>
+            <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Opening cash</p><p className="text-lg font-bold">{money(d.opening)}</p>
               {role === "admin" && !d.openingLocked && <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setOpenEdit({ amount: String(d.opening), note: "" })}>Change</Button>}
               {(d.openingChanges ?? []).length > 0 && <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground" aria-label="Opening cash changes">
                 {d.openingChanges.map((c: any, i: number) => <li key={i}>{money(c.from)} → {money(c.to)} by {c.by} on {format(new Date(c.at), "d MMM, h:mm a")}: {c.note}</li>)}
               </ul>}
             </CardContent></Card>
-            <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Cash sales</p><p className="text-lg font-bold">{money(d.salesTotal)}</p><p className="text-xs text-muted-foreground">{d.cashSales.length} {d.cashSales.length === 1 ? "bill" : "bills"}{(d.receiptsTotal ?? 0) > 0 ? ` · + ${money(d.receiptsTotal)} from credit customers` : ""}</p></CardContent></Card>
-            <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Paid out of the drawer</p><p className="text-lg font-bold">{money(d.payoutsTotal + (d.supplierPaymentsTotal ?? 0) + (d.feeRefundsTotal ?? 0) + (d.staffCashTotal ?? 0) + d.otherOut)}</p>{(d.staffCashTotal ?? 0) > 0 && <p className="text-xs text-muted-foreground">incl. Salaries and staff advances {money(d.staffCashTotal)}{(d.staffCash ?? []).length > 0 ? ` (${d.staffCash.map((r: any) => r.voucherNo).join(", ")})` : ""}</p>}{(d.supplierPaymentsTotal ?? 0) > 0 && <p className="text-xs text-muted-foreground">incl. {money(d.supplierPaymentsTotal)} to suppliers</p>}{(d.feeRefundsTotal ?? 0) > 0 && <p className="text-xs text-muted-foreground">incl. {money(d.feeRefundsTotal)} course fee refunds ({(d.feeRefunds ?? []).map((r: any) => r.cvNo).join(", ")})</p>}</CardContent></Card>
-            <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Bank deposits and owner</p><p className="text-lg font-bold">{money(d.deposits + d.ownerDraws)}</p></CardContent></Card>
+            <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Cash sales</p><p className="text-lg font-bold">{money(d.salesTotal)}</p><p className="text-xs text-muted-foreground">{d.cashSales.length} {d.cashSales.length === 1 ? "bill" : "bills"}{(d.receiptsTotal ?? 0) > 0 ? ` · + ${money(d.receiptsTotal)} from credit customers` : ""}</p></CardContent></Card>
+            <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Paid out of the drawer</p><p className="text-lg font-bold">{money(d.payoutsTotal + (d.supplierPaymentsTotal ?? 0) + (d.feeRefundsTotal ?? 0) + (d.staffCashTotal ?? 0) + d.otherOut)}</p>{(d.staffCashTotal ?? 0) > 0 && <p className="text-xs text-muted-foreground">incl. Salaries and staff advances {money(d.staffCashTotal)}{(d.staffCash ?? []).length > 0 ? ` (${d.staffCash.map((r: any) => r.voucherNo).join(", ")})` : ""}</p>}{(d.supplierPaymentsTotal ?? 0) > 0 && <p className="text-xs text-muted-foreground">incl. {money(d.supplierPaymentsTotal)} to suppliers</p>}{(d.feeRefundsTotal ?? 0) > 0 && <p className="text-xs text-muted-foreground">incl. {money(d.feeRefundsTotal)} course fee refunds ({(d.feeRefunds ?? []).map((r: any) => r.cvNo).join(", ")})</p>}</CardContent></Card>
+            <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Bank deposits and owner</p><p className="text-lg font-bold">{money(d.deposits + d.ownerDraws)}</p></CardContent></Card>
           </div>
           <Card className="bg-primary text-primary-foreground border-none"><CardContent className="p-4 flex flex-wrap items-end justify-between gap-3">
-            <div><p className="text-xs opacity-80">Expected cash in the drawer</p><p className="text-2xl font-bold">{money(d.expected)}</p></div>
+            <div><p className="text-sm opacity-80">Expected cash in the drawer</p><p className="text-2xl font-bold">{money(d.expected)}</p></div>
             {isClosed && (
-              <div className="text-right"><p className="text-xs opacity-80">Counted at close</p><p className="text-xl font-bold">{money(parseFloat(d.record.countedClosing))}</p>
+              <div className="text-right"><p className="text-sm opacity-80">Counted at close</p><p className="text-xl font-bold">{money(parseFloat(d.record.countedClosing))}</p>
                 <p className="text-sm">{Math.abs(parseFloat(d.record.difference)) < 0.005 ? "Matched" : `${parseFloat(d.record.difference) < 0 ? "Short" : "Over"} ${money(Math.abs(parseFloat(d.record.difference)))}`}</p></div>
             )}
           </CardContent></Card>
@@ -146,7 +148,7 @@ export default function CashDrawer() {
             <div className="grid md:grid-cols-2 gap-4">
               <Card><CardContent className="p-4 space-y-2">
                 <p className="text-sm font-semibold">Petty cash payout</p>
-                <p className="text-xs text-muted-foreground">Gets its own CV number (print it and have it signed). Also recorded as an expense.</p>
+                <p className="text-sm text-muted-foreground">Gets its own CV number (print it and have it signed). Also recorded as an expense.</p>
                 <div className="grid grid-cols-2 gap-2">
                   <select className={SELECT} value={payout.type} onChange={e => setPayout({ ...payout, type: e.target.value, category: (e.target.value === "direct" ? DIRECT_CATEGORIES : INDIRECT_CATEGORIES)[0] })}>
                     <option value="direct">Direct</option><option value="indirect">Indirect</option>
@@ -166,7 +168,8 @@ export default function CashDrawer() {
                   setPayout({ ...payout, amount: "", vendor: "", billNumber: "", description: "" });
                   printPettyCashVoucher({ voucherNo: r.voucherNo, date: r.expenseDate, category: r.category, vendor: r.vendor, description: r.description, billNumber: r.billNumber, amount: parseFloat(r.amount), createdBy: r.createdBy });
                 }, "Payout recorded")}>Record payout and print CV</Button>
-                {noBillNoWhat && parseFloat(payout.amount) > 0 && <p className="text-xs text-red-600">No bill: enter who was paid or what it was for.</p>}
+                {noBillNoWhat && parseFloat(payout.amount) > 0 && <p className="text-sm text-red-600">No bill: enter who was paid or what it was for.</p>}
+                <Why text={!busy && !(parseFloat(payout.amount) > 0) && "Type the amount first."} />
               </CardContent></Card>
 
               <Card><CardContent className="p-4 space-y-2">
@@ -181,12 +184,13 @@ export default function CashDrawer() {
                 <Input placeholder="Description" value={move.description} onChange={e => setMove({ ...move, description: e.target.value })} />
                 <Input placeholder="Reference (deposit slip no.)" value={move.reference} onChange={e => setMove({ ...move, reference: e.target.value })} />
                 <Button size="sm" disabled={busy || !(parseFloat(move.amount) > 0) || (move.kind === "deposit" && !move.bankAccount) || ((move.kind === "other_in" || move.kind === "other_out") && !move.accountCode)} onClick={() => act(async () => { await apiJson("/cash/movements", "POST", { date, ...move, amount: parseFloat(move.amount) }); setMove({ ...move, amount: "", description: "", reference: "" }); }, "Movement recorded")}>Record movement</Button>
+                <Why text={!busy && (!(parseFloat(move.amount) > 0) ? "Type the amount first." : move.kind === "deposit" && !move.bankAccount ? "Choose the bank first." : (move.kind === "other_in" || move.kind === "other_out") && !move.accountCode ? "Choose the account first." : null)} />
               </CardContent></Card>
             </div>
           )}
 
           <Card><CardContent className="p-0">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-4 py-3 bg-muted/40">Today's drawer entries</p>
+            <p className="text-sm font-semibold uppercase tracking-wider text-muted-foreground px-4 py-3 bg-muted/40">Today's drawer entries</p>
             <table className="w-full text-sm">
               <tbody className="divide-y">
                 {(d.cashReceipts ?? []).map((r: any) => (
@@ -205,7 +209,7 @@ export default function CashDrawer() {
                     <td className="px-4 py-2">{m.description ?? ""}{m.reference ? ` · ${m.reference}` : ""}</td>
                     {REFUND[m.kind] ? <td className={`px-4 py-2 text-right ${REFUND[m.kind].effect > 0 ? "text-green-700" : REFUND[m.kind].effect < 0 ? "text-red-600" : "text-muted-foreground"}`}>{REFUND[m.kind].effect > 0 ? "+ " : REFUND[m.kind].effect < 0 ? "- " : ""}{money(parseFloat(m.amount))}{REFUND[m.kind].effect === 0 ? " (no effect)" : ""}</td>
                       : <td className={`px-4 py-2 text-right ${m.kind === "other_in" ? "text-green-700" : "text-red-600"}`}>{m.kind === "other_in" ? "+" : "-"} {money(parseFloat(m.amount))}</td>}
-                    <td className="px-4 py-2 text-right">{isOpen && !REFUND[m.kind] && <Button size="sm" variant="ghost" className="text-destructive h-7" onClick={() => { const reason = window.prompt("Why void this entry?"); if (reason) act(() => apiJson(`/cash/movements/${m.id}/void`, "POST", { reason }), "Entry voided"); }}>Void</Button>}</td>
+                    <td className="px-4 py-2 text-right">{isOpen && !REFUND[m.kind] && <Button size="sm" variant="ghost" className="text-destructive h-7" onClick={async () => { const reason = await askText({ title: "Void this entry?", body: "The drawer total changes back.", label: "Why void it", confirm: "Void entry", danger: true, undoable: false }); if (reason) act(() => apiJson(`/cash/movements/${m.id}/void`, "POST", { reason }), "Entry voided"); }}>Void</Button>}</td>
                   </tr>
                 ))}
                 {d.payouts.length === 0 && d.movements.length === 0 && !(d.cashReceipts ?? []).length && <tr><td className="px-4 py-4 text-muted-foreground" colSpan={4}>No receipts, payouts or movements yet.</td></tr>}
@@ -214,7 +218,7 @@ export default function CashDrawer() {
           </CardContent></Card>
 
           <Card><CardContent className="p-0">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-4 py-3 bg-muted/40">Cash sales ({d.cashSales.length})</p>
+            <p className="text-sm font-semibold uppercase tracking-wider text-muted-foreground px-4 py-3 bg-muted/40">Cash sales ({d.cashSales.length})</p>
             <div className="max-h-64 overflow-y-auto">
               <table className="w-full text-sm">
                 <tbody className="divide-y">
@@ -230,13 +234,13 @@ export default function CashDrawer() {
           <div className="flex gap-2">
             {isOpen && closes && <Button onClick={() => { setCounted(""); setCloseNote(""); setCloseOpen(true); }}>Close day (count the cash)</Button>}
             {isOpen && !closes && <p className="text-sm text-muted-foreground self-center">Closing the day is done by someone with "Close the drawer at the end of the day".</p>}
-            {isClosed && role === "admin" && <Button variant="link" size="sm" className="self-center text-muted-foreground underline" onClick={() => { const reason = window.prompt("Why reopen this day?"); if (reason) act(() => apiJson("/cash/reopen", "POST", { date, reason }), "Day reopened"); }}>Reopen day</Button>}
+            {isClosed && role === "admin" && <Button variant="link" size="sm" className="self-center text-muted-foreground underline" onClick={async () => { const reason = await askText({ title: "Reopen this day?", body: "The day can be changed and closed again.", label: "Why reopen it", confirm: "Reopen day" }); if (reason) act(() => apiJson("/cash/reopen", "POST", { date, reason }), "Day reopened"); }}>Reopen day</Button>}
           </div>
         </>
       )}
 
       <Card><CardContent className="p-0">
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground px-4 py-3 bg-muted/40">Recent days</p>
+        <p className="text-sm font-semibold uppercase tracking-wider text-muted-foreground px-4 py-3 bg-muted/40">Recent days</p>
         <div className="overflow-x-auto"><table className="w-full text-sm">
           <thead className="text-xs text-muted-foreground"><tr><th className="px-4 py-2 text-left">Day</th><th className="px-4 py-2 text-right">Opening</th><th className="px-4 py-2 text-right">Expected</th><th className="px-4 py-2 text-right">Counted</th><th className="px-4 py-2 text-right">Difference</th><th className="px-4 py-2 text-left">Status</th></tr></thead>
           <tbody className="divide-y">
@@ -283,7 +287,7 @@ export default function CashDrawer() {
             {diffLive != null && Math.abs(diffLive) >= 0.005 && (
               <div className="space-y-1"><Label>Explain the difference *</Label><Input value={closeNote} onChange={e => setCloseNote(e.target.value)} /></div>
             )}
-            <p className="text-xs text-muted-foreground">The counted amount becomes tomorrow's suggested opening cash. Closing locks the day.</p>
+            <p className="text-sm text-muted-foreground">The counted amount becomes tomorrow's suggested opening cash. Closing locks the day.</p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCloseOpen(false)}>Cancel</Button>

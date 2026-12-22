@@ -1,3 +1,4 @@
+import { askConfirm } from "@/components/ui/ask";
 import { useState, useEffect, Fragment } from "react";
 import { paymentSummary, orderHasMode, rs } from "@/lib/payments";
 import { useListOrders, useListMenuCategories, useListMenuItems } from "@workspace/api-client-react";
@@ -254,7 +255,7 @@ export default function OrderLog() {
 
   const [recalcBusy, setRecalcBusy] = useState(false);
   const recalcCosts = async () => {
-    if (!confirm("Give orders that have no complete cost a cost using TODAY'S ingredient prices?\n\nThey will be marked as estimates. Orders that already have a cost recorded at the time of sale are not touched.")) return;
+    if (!(await askConfirm({ title: "Recalculate missing costs?", body: "Orders that have no complete cost get a cost from TODAY'S ingredient prices, marked as estimates. Orders that already have a cost recorded at the time of sale are not touched.", confirm: "Recalculate costs" }))) return;
     setRecalcBusy(true);
     try {
       const API_BASE = import.meta.env.VITE_API_BASE ?? "";
@@ -573,6 +574,7 @@ export default function OrderLog() {
           <div className="flex items-center gap-2 text-sm">
           <span className={`text-xs ${!useNepaliDate ? "text-foreground font-medium" : "text-muted-foreground"}`}>AD</span>
           <button
+            type="button" role="switch" aria-checked={useNepaliDate} aria-label="Show dates in BS (Nepali calendar)" title="Show dates in AD or BS"
             onClick={() => setUseNepaliDate(n => !n)}
             className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${useNepaliDate ? "bg-primary" : "bg-muted"}`}
           >
@@ -608,7 +610,7 @@ export default function OrderLog() {
         return (
           <Card className="border-dashed">
             <CardContent className="p-3 flex flex-wrap items-center gap-x-8 gap-y-1 text-sm">
-              <span className="text-xs font-semibold text-muted-foreground uppercase">Net profit (paid, fully costed)</span>
+              <span className="text-sm font-semibold text-muted-foreground uppercase">Net profit (paid, fully costed)</span>
               <span>Sales <strong>Rs. {revenue.toFixed(0)}</strong></span>
               <span>Total cost <strong>Rs. {cost.toFixed(0)}</strong></span>
               <span>Profit <strong className={profit >= 0 ? "text-green-700" : "text-red-600"}>Rs. {profit.toFixed(0)}</strong>{revenue > 0 && <span className="text-xs text-muted-foreground"> ({((profit / revenue) * 100).toFixed(0)}%)</span>}</span>
@@ -702,7 +704,7 @@ export default function OrderLog() {
                 <p className="text-xs text-muted-foreground">BS: {toNepaliDate(dateFilter)}</p>
               )}
               {!dateFilter && (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                   {allHistory ? "Showing all history." : "Showing the last 30 days."}{" "}
                   <button type="button" className="underline" onClick={() => setAllHistory(v => !v)}>{allHistory ? "Last 30 days only" : "Show all history"}</button>
                 </p>
@@ -898,7 +900,7 @@ export default function OrderLog() {
                       {item.notes && <p className="text-xs text-amber-600 italic ml-4 mt-0.5">↳ {item.notes}</p>}
                     </div>
                   ))}
-                {(order as any).accountBill && <p className="text-xs text-green-700 mt-1">Monthly account bill{(order as any).loyaltyCustomerName ? ` for ${(order as any).loyaltyCustomerName}` : ""}: all their orders were added as KOTs.</p>}
+                {(order as any).accountBill && <p className="text-sm text-green-700 mt-1">Monthly account bill{(order as any).loyaltyCustomerName ? ` for ${(order as any).loyaltyCustomerName}` : ""}: all their orders were added as KOTs.</p>}
                 {canSeeProfit && <ProfitBreakdown order={order} />}
                 {(order as any).kotCancellations?.length > 0 && (
                   <div className="space-y-0.5 mt-1">
@@ -1050,7 +1052,7 @@ export default function OrderLog() {
                                 {item.notes && <p className="text-xs text-amber-600 italic ml-4 mt-0.5">↳ {item.notes}</p>}
                               </div>
                             ))}
-                            {(order as any).accountBill && <p className="text-xs text-green-700 mt-1">Monthly account bill{(order as any).loyaltyCustomerName ? ` for ${(order as any).loyaltyCustomerName}` : ""}: all their orders were added as KOTs.</p>}
+                            {(order as any).accountBill && <p className="text-sm text-green-700 mt-1">Monthly account bill{(order as any).loyaltyCustomerName ? ` for ${(order as any).loyaltyCustomerName}` : ""}: all their orders were added as KOTs.</p>}
                             {canSeeProfit && <ProfitBreakdown order={order} />}
                             {(order as any).kotCancellations?.length > 0 && (
                               <div className="space-y-0.5 mt-1">
@@ -1096,7 +1098,7 @@ export default function OrderLog() {
               <Label className="text-xs font-semibold text-muted-foreground uppercase">To Date</Label>
               <Input type="date" value={exportTo} onChange={e => setExportTo(e.target.value)} />
             </div>
-            <p className="text-xs text-muted-foreground">Leave both blank to export everything.</p>
+            <p className="text-sm text-muted-foreground">Leave both blank to export everything.</p>
           </div>
           <DialogFooter className="flex-wrap gap-2">
             <Button variant="outline" onClick={() => setExportDialogOpen(false)}>Cancel</Button>
