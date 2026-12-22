@@ -109,6 +109,10 @@ rebuild (`python scripts/ird/build_pack.py <old pack.docx> <new pack.docx>`) and
 
 ## 8. Before printing: checks on the server (read only)
 
+Run on production and on the demo (the owner's word, 2026-12-22): every migration to 072 (069, 070, 071 and 072); Builds 17, 18
+and 19 tested by the owner. 074 (the accountant's choices) is not run yet; it adds no history or TRUNCATE guard, so the
+expected numbers below stay.
+
 ```sql
 -- 27 tables keep history, 30 refuse TRUNCATE (the pack's numbers; every migration to 070 must have been run).
 -- After 069 only (070 not run yet) the answer is history 23, truncate_guards 26.

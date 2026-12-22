@@ -284,7 +284,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "POST /purchase-bills/:id/void": "fixed",
   // Build 13 A2: purchases without a bill (cash vouchers), the monthly list and its download, the accountant's review, the admin's limits
   "POST /cash-vouchers": act("cash_voucher_add")("purchases"), "GET /cash-vouchers": v("purchases"), "GET /cash-vouchers/export": v("purchases"),
-  "POST /cash-vouchers/:id/review": act("cash_voucher_review")("purchases"), "PATCH /cash-vouchers/settings": "fixed",
+  "POST /cash-vouchers/:id/review": act("cash_voucher_review")("purchases"), "PATCH /cash-vouchers/settings": "fixed", "GET /accounting-choices": "fixed", "PUT /accounting-choices": "fixed",
   // Build 13 A1: the count cycle (what is done and what is due), and its settings (the stock page's Approve, like the count settings)
   "GET /inventory/count-cycle": v(...STOCK_VIEW), "PATCH /inventory/count-cycle": act("approve")(...STOCK_VIEW),
   // migration 043: the head chef / head barista send a bill for approval; the admin, accountant or a supervisor decide (role rules in the routes)

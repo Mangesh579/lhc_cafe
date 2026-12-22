@@ -12,6 +12,8 @@ import { nextVoucherNumber } from "./fiscal";
 import { addBillLines, PurchaseError } from "./purchasePosting";
 import { packFields, stockChoiceOf } from "./purchaseRules";
 import type { PriceFlag } from "./purchasePacks";
+import { choicesOn } from "./accountingChoices";
+import { nepalDay } from "./ledgerData";
 
 type Db = any;
 const round4 = (n: number) => Math.round(n * 10000) / 10000;
@@ -48,9 +50,12 @@ export type CvLine = { inventoryItemId: number; quantity: number; rate: number; 
 export type CvInput = { billDate: string; supplierId: number | null; from: string | null; boughtBy: string | null; reason: string; reasonNote: string | null;
   bigReason: string | null; notes: string | null; lines: CvLine[]; total: number; paidFrom: CvPaidFrom; bankAccount: string | null; reference: string | null; addsToStock: boolean };
 
-export async function cvSettings(ex: Db) {
+// the cash payment limit is the accountant's choice in force on the voucher's day (migration 074, lib/accountingChoices.ts);
+// payables_settings.cv_cost_limit is no longer read (074 copied it)
+export async function cvSettings(ex: Db, day?: unknown) {
   const [s] = await ex.select().from(payablesSettingsTable).where(eq(payablesSettingsTable.id, 1));
-  return { warnAmount: s ? Number(s.cvWarnAmount) : CV_DEFAULTS.warnAmount, costLimit: s ? Number(s.cvCostLimit) : CV_DEFAULTS.costLimit };
+  const c = await choicesOn(isDay(day) ? day : nepalDay(new Date()), ex);
+  return { warnAmount: s ? Number(s.cvWarnAmount) : CV_DEFAULTS.warnAmount, costLimit: c.cvCostLimit };
 }
 
 // Pure checks (no database). ctx.today is the Nepal day; a voucher may be backdated within the current fiscal year, as a bill.

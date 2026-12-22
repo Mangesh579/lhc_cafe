@@ -1,6 +1,6 @@
 # SulimhaDesk database: table list
 
-Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 072), PostgreSQL 18.4. 157 tables.
+Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 074), PostgreSQL 18.4. 158 tables.
 Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. 'history kept': every UPDATE and DELETE writes the old and new row to row_history, with the user and the time; nothing is refused. 'TRUNCATE refused': a trigger refuses TRUNCATE, for every user. A superuser or the table's owner can still switch triggers off; the API is meant to connect as its own role, which owns nothing (docs/ird/db-role.md).
 
 | Table | Purpose | Database protection |
@@ -12,6 +12,7 @@ Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the 
 | [account_change_requests](#account_change_requests) | Requests to move a ledger account, decided once by the admin or accountant | status only; TRUNCATE refused; history kept |
 | [account_conversion_invoices](#account_conversion_invoices) | The invoices made by each conversion |  |
 | [account_conversions](#account_conversions) | Monthly-bill customers converted to invoices (step 5) |  |
+| [accounting_choices](#accounting_choices) | The accountant's choices (074): retention years, cash voucher limit, VAT due day; a history, a change applies from its day |  |
 | [accounts](#accounts) | Chart of accounts: code, name, type and normal side | TRUNCATE refused; history kept |
 | [activity_log](#activity_log) | How people used the app, one plain line per change (insert-only; 063; not a tax record) | yes; TRUNCATE refused |
 | [attendance_comments](#attendance_comments) | Comments on attendance |  |
@@ -293,6 +294,22 @@ Unique: btree (old_order_id)
 | checks | jsonb | yes |  |
 | converted_by | text | no |  |
 | converted_at | timestamp with time zone | no | now() |
+
+## accounting_choices
+
+The accountant's choices (074): retention years, cash voucher limit, VAT due day; a history, a change applies from its day
+
+Primary key: (id)
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| id | integer | no | nextval('accounting_choices_id_seq'::regclass) |
+| key | text | no |  |
+| value | text | no |  |
+| from_day | date | no |  |
+| set_by | text | no |  |
+| set_at | timestamp with time zone | no | now() |
+| note | text | yes |  |
 
 ## accounts
 

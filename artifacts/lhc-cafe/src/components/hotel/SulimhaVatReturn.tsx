@@ -66,6 +66,7 @@ export function SulimhaVatReturn() {
           <div><p className="text-xs text-muted-foreground">VAT payable</p><p className="font-semibold">{rs(S.payable)}</p></div>
           <div><p className="text-xs text-muted-foreground">Credit carried forward</p><p className="font-semibold">{rs(S.carryOut)}</p></div>
         </CardContent></Card>
+        {d.due && <p className="text-sm bg-sky-50 text-sky-900 border border-sky-200 rounded-md px-3 py-2">{d.due.text}</p>}
         {d.unfiledBefore?.length > 0 && <p className="text-sm text-amber-700">Not filed yet: {d.unfiledBefore.join(", ")}. The credit brought forward counts filed months only.</p>}
         <div className="text-sm space-y-0.5">
           <p>Check, sales: Sales Book {rs(d.check.output.register)}, this return {rs(d.check.output.book)}: {d.check.output.agrees ? "agrees" : "differs"}.</p>

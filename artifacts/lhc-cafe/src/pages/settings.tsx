@@ -7,6 +7,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
 import { Info, KeyRound } from "lucide-react";
 import { ABOUT_LINE } from "@/lib/release";
+import { AccountingChoices } from "@/components/AccountingChoices";
 
 export default function Settings() {
   const [currentPassword, setCurrentPassword] = useState("");
@@ -14,7 +15,8 @@ export default function Settings() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
-  const { refreshToken } = useAuth();
+  const { refreshToken, user } = useAuth();
+  const role = user?.role as string | undefined;
   const { toast } = useToast();
 
   const handlePasswordChange = async (e: React.FormEvent) => {
@@ -96,6 +98,8 @@ export default function Settings() {
           </form>
         </CardContent>
       </Card>
+
+      {(role === "admin" || role === "accountant") && <AccountingChoices />}
 
       <Card className="max-w-md">
         <CardHeader>

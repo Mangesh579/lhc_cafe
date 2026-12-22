@@ -193,6 +193,15 @@
   "housekeeping",
   "ird"
  ],
+ "GET /accounting-choices": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "GET /accounts": [
   "reception",
   "housekeeping",
@@ -4489,6 +4498,16 @@
  "POST /waste": [
   "accountant",
   "staff",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "PUT /accounting-choices": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
   "reception",
   "housekeeping",
   "ird"

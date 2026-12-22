@@ -1,0 +1,64 @@
+# The accountant's answers (2026-12-22)
+
+The owner's accountant answered the open accounting questions with "follow the recommendation, aligned with the
+government". These are working decisions, **not legal advice**, and each stays to be confirmed with the accountant or
+IRD when the first return or audit tests it. Where the app decides a point, the decision is a setting the admin can change
+(Settings > Accountant's choices, migration 074) instead of a number in the code; see "Settings" at the end.
+
+| # | Question | Decision | What the app does |
+|---|---|---|---|
+| 1 | What are accounts 2380 and 2390? | Liabilities: 2380 Due to owner, 2390 Due to Sulimha Durbar. | Already liabilities under 2000 (migration 069). Their names keep "(to confirm with the accountant)" until **the owner** confirms; renaming is one Chart of accounts edit, no build. |
+| 2 | Does a PAN-only supplier bill give an input VAT credit? | No. | Already so: only a VAT bill dated on or after the VAT switch-on date claims input VAT (lib/taxes.ts vatActiveOn, frozen per document as input_vat_claimed); a PAN bill never does. Sulimha's PAN bills are exempt or not claimable lines. |
+| 3 | VAT that cannot be claimed? | Added to the cost of the purchase. | Already so for LHC: a bill that does not claim keeps its VAT in the stock cost (cost per unit = the line total with VAT; posting Dr 1400/1410 the line total), an expense keeps it in the expense. **One difference:** Sulimha's purchase book keeps a "VAT not claimable" line in the bill total only (no IRD column) and posts nothing yet; when Sulimha's books post (from 1 Magh 2083), that VAT must go to the cost or expense of the line, not to input VAT. The setting has one working value, "the cost of the purchase"; sending it to an expense account instead would change 10 places (purchase posting, stock cost at entry, debit notes, price history, expenses, the drill-down) and needs its own build. |
+| 4 | IRD sales book columns | Follow IRD's template headings: Total includes VAT, the taxable column excludes it. Unverified. | Already so: the sales upload file (lib/reports/irdUpload.ts) writes Total = taxable + non-taxable + VAT, then the non-taxable, taxable and VAT columns, on the template sheet "Nepali SB". The DRAFT line (row 3 and the file name; irdTemplates.ts UPLOAD_DRAFT) stays **until IRD's portal accepts a first file**. |
+| 5 | When is the VAT return due? | The 25th of the next Nepali month. | Shown on Accounts > VAT return (LHC) and now on Hotel > Accounts > VAT return (Sulimha): Mangsir 2083 is due by 25 Poush 2083 = 9 January 2027. The day and how many months after are settings; a filed month keeps the rule in force on the day it was filed. A reminder only: the app files nothing with IRD. |
+| 6 | Are Sulimha's paper invoices acceptable? | Yes, when they are numbered and in the monthly sales book. | Already so: each paper invoice and credit note is typed with its number (unique per kind) in Hotel > Accounts > Paper invoices and is in Sulimha's Sales Book and the sales upload file of its month (Build 17 part 3). |
+| 7 | How long are records kept? | VAT records 6 years; income-tax records 5 years; keep the longer of the two (6 years). | The software deletes no business record (no DELETE of invoices, bills, journals; insert-only history and logs). The nightly backups copy to Google Drive and never delete there; the server keeps its last 28 dumps. So 6 years is met by keeping everything. The two numbers are settings, shown on the Settings card; nothing deletes by them. |
+| 8 | Old bills recorded only (Build 19) | **Do not change the ledger.** Report how stock counts post and whether goods can be counted twice; propose a fix. | Not changed. See "Answer 8" below. |
+| 9 | Cash voucher single cash payment limit | Rs 25,000 stays. | A warning, never a block (Build 13 A2). Now a setting read on the voucher's own day (it was payables_settings.cv_cost_limit; 074 copies the value in force). Cash vouchers > limits still changes it. |
+
+## Answer 8: stock counts and an old bill recorded only
+
+How a stock count posts today: an approved count sets the ingredient's stock to what was counted and writes one Stock Log
+row of kind "adjustment" for the difference, valued at the cost per unit at that moment (routes/stockCounts.ts). Posting
+the day turns that row into a stock adjustment entry (lib/postingRules.ts stockAdjustmentEntry, voucher SA):
+
+- counted more than the app had: Dr 1400/1410 Inventory (the department), Cr 5150 Stock adjustment;
+- counted less: Dr 5150, Cr 1400/1410.
+
+How an old bill recorded only posts (Build 19, "exactly as now"): Dr 1400/1410 the line totals, Cr 2100 (or cash or bank),
+with no change to the app's stock.
+
+**Yes, goods can be counted twice.** The case Build 19 was made for: goods came in, the bill was not entered, a stock
+count found them (Dr 1400 / Cr 5150 at the old cost), and later the old bill is recorded only (Dr 1400 / Cr 2100 at the
+bill's price). The app's stock quantity is right, but account 1400/1410 now holds the same goods twice, and 5150 shows a
+gain that is not real, so the profit is too high by the count's value. Consumption credits 1400 by what is used, so the
+extra never washes out by itself. (When the count happened before the goods came, or the bill adds to stock, nothing is
+counted twice.)
+
+**Proposed fix, for the owner and the accountant to review (not built):** a bill recorded only debits **5150 Stock
+adjustment** instead of 1400/1410 (Cr 2100, cash or bank as now; input VAT unchanged). The count already put the goods
+into 1400 against a 5150 gain; the bill then takes that gain back out against what is owed. 1400 holds the goods once,
+5150 is left with only the real difference between the count's cost and the bill's price, and the payable, VAT and
+registers are unchanged. No new account; the entry's narration would say "old bill, recorded only (stock was counted)".
+
+The alternative is a clearing account (for example 1490 "Goods counted, bill to come") that a count's gain posts to when
+the counter says a bill is still to come, cleared by the bill. It is more exact but needs the counter to know at count
+time and a new account; the 5150 route needs neither. Either way it changes the purchase posting of recorded-only bills,
+so it waits for the accountant's yes; days already posted would keep their entries (a change posts only on days not yet
+posted, or as a JV for the ones before).
+
+## Settings (Settings > Accountant's choices; migration 074)
+
+The admin changes them; the accountant sees them; others do not. Every change is a new row in accounting_choices from
+today (Nepal day): no row is ever changed, so a day already locked, or a VAT month already filed, keeps the value it had,
+and the history is on the card. Changes are written to the audit log and the activity log.
+
+| Setting | Default (the answer) | Used by |
+|---|---|---|
+| Keep VAT records for (years) | 6 | shown; nothing deletes |
+| Keep income-tax records for (years) | 5 | shown; nothing deletes |
+| Single cash payment limit on a cash voucher (Rs) | 25,000 (the value in force before 074) | cash voucher warnings, by the voucher's day; the monthly list's "same seller, same day" flag |
+| VAT return due on day | 25 | LHC's and Sulimha's VAT return (the due line); a day past the month's end is its last day |
+| VAT return due how many BS months after | 1 | the same |
+| VAT that cannot be claimed goes to | the cost of the purchase (only value) | shown; the posting already does this |
