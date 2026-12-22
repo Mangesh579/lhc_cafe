@@ -56,13 +56,13 @@ export function BackupsCard({ admin }: { admin: boolean }) {
           {s.stamp.file && <p className="truncate text-sm text-muted-foreground" title={s.stamp.file}>{s.stamp.file}</p>}
         </> : <p className="text-sm text-muted-foreground">No backup stamp yet on this server.</p>}
         <div aria-live="polite" className="text-sm">
-          {s.running ? <p className="text-sky-800 dark:text-sky-300">Running: {kind(s.running)}, asked by {s.running.user} at {when(s.running.requestedAt)}…</p>
-            : s.pending ? <p className="text-sky-800 dark:text-sky-300">Waiting to start: {kind(s.pending)}, asked by {s.pending.user} at {when(s.pending.requestedAt)}. The server checks every minute.</p>
+          {s.running ? <p className="text-sky-800">Running: {kind(s.running)}, asked by {s.running.user} at {when(s.running.requestedAt)}…</p>
+            : s.pending ? <p className="text-sky-800">Waiting to start: {kind(s.pending)}, asked by {s.pending.user} at {when(s.pending.requestedAt)}. The server checks every minute.</p>
             : last ? (last.status === "ok"
-              ? <p className="text-emerald-800 dark:text-emerald-300">Done: {kind(last)} at {when(last.at)}{last.size != null ? `, ${size(last.size)}` : ""}.</p>
-              : <p className="text-red-700 dark:text-red-300">Failed: {kind(last)} at {when(last.at)}. {last.error}</p>) : null}
+              ? <p className="text-emerald-800">Done: {kind(last)} at {when(last.at)}{last.size != null ? `, ${size(last.size)}` : ""}.</p>
+              : <p className="text-red-700">Failed: {kind(last)} at {when(last.at)}. {last.error}</p>) : null}
         </div>
-        {!s.configured && <p className="text-sm text-amber-800 dark:text-amber-300">Backups from the app are not set up on this server yet (see docs/ird/backup-now.md).</p>}
+        {!s.configured && <p className="text-sm text-amber-800">Backups from the app are not set up on this server yet (see docs/ird/backup-now.md).</p>}
         {admin && s.configured && <div className="flex flex-wrap gap-2 pt-1">
           <Button size="sm" disabled={busy || active} onClick={() => ask("regular")}>Back up now</Button>
           <Button size="sm" variant="outline" disabled={busy || active} onClick={() => ask("fiscal_year")}>Fiscal-year archive ({s.fyLabel})</Button>

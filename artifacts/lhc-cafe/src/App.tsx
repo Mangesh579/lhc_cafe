@@ -47,6 +47,8 @@ import Users from "@/pages/users";
 import Login from "@/pages/login";
 import PublicOrder from "@/pages/public-order";
 import { SOFTWARE_NAME } from "@/lib/release";
+import { ThemeProvider } from "next-themes";
+import { ThemeMenu } from "@/components/ThemeMenu";
 
 function AppLayout({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
@@ -67,9 +69,12 @@ function AppLayout({ children }: { children: React.ReactNode }) {
           <span className="text-xs text-muted-foreground hidden sm:inline" aria-hidden="true">/</span>
           <h2 className="font-semibold text-sm">{location === "/help" ? "Help" : location === "/data-export" ? "Data export" : pageTitle(location)}</h2>
           {/* Build 3 Part B (6 ढ): the user manual, for every role */}
-          <Link href="/help" className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <div className="ml-auto flex items-center gap-1">
+          <ThemeMenu />
+          <Link href="/help" className="inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <HelpCircle className="h-4 w-4" aria-hidden="true" /><span>Help</span>
           </Link>
+          </div>
         </div>
         <main className="flex-1 overflow-y-auto print:overflow-visible">
           {children}
@@ -173,8 +178,12 @@ function Router() {
   );
 }
 
+// Dark mode (owner, 2026-12-22): Light by default; the guests' QR page is always Light, whatever a staff login chose in this browser
+const GUEST_PAGE = typeof window !== "undefined" && window.location.pathname.includes("/order/");
+
 function App() {
   return (
+    <ThemeProvider attribute="class" storageKey="sulimhadesk-theme" defaultTheme="light" enableSystem enableColorScheme={false} disableTransitionOnChange forcedTheme={GUEST_PAGE ? "light" : undefined}>
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <WouterRouter base={import.meta.env.BASE_URL?.replace(/\/$/, "") || ""}>
@@ -190,6 +199,7 @@ function App() {
         <DemoBanner />
       </TooltipProvider>
     </QueryClientProvider>
+    </ThemeProvider>
   );
 }
 

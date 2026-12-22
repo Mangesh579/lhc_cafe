@@ -11,12 +11,14 @@
 //   node tests/ui/popup-fit.mjs
 import { createRequire } from "node:module";
 import fs from "node:fs";
+import { contrast } from "./contrast.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || "playwright-core");
 const WEB = process.env.UI_WEB || "http://localhost:5173";
 const API = process.env.UI_API || "http://localhost:3100/api";
 const SHOTS = process.env.UI_SHOTS || "";
+const THEME = process.env.UI_THEME || "light"; // UI_THEME=dark checks the dark theme (the switch's saved choice)
 const SIZES = (process.env.UI_SIZES || "1366x768,390x844").split(",").map(s => s.split("x").map(Number));
 const ROUTES = process.env.UI_ROUTES ? process.env.UI_ROUTES.split(",").map(r => "/" + r.replace(/^\/+/, "")) : [
   "/owner", "/dashboard", "/pos", "/tables", "/orders", "/order-log", "/menu", "/inventory", "/suppliers", "/purchases/new",
@@ -28,7 +30,7 @@ const ROUTES = process.env.UI_ROUTES ? process.env.UI_ROUTES.split(",").map(r =>
 ];
 // Writes are blocked (below), so the check may press almost any button; never these, which leave the page or the
 // sign-in, or open the print window or a download
-const SKIP = /\b(log ?out|sign ?out|open menu|close menu|print|reprint|download|export|excel|pdf|csv|refresh|help)\b/i;
+const SKIP = /\b(log ?out|sign ?out|open menu|close menu|print|reprint|download|export|excel|pdf|csv|refresh|help|theme)\b/i; // theme: the top bar's Theme menu is not a popup, and while it is open nothing else can be pressed
 
 async function token() {
   if (process.env.UI_TOKEN) return process.env.UI_TOKEN;
@@ -72,12 +74,12 @@ const slug = s => s.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCa
     let blocked = 0, relogins = 0; // nothing the check clicks may change data: only reads reach the API
     await page.route("**/*", r => { const m = r.request().method(); if (m === "GET" || m === "HEAD" || m === "OPTIONS") return r.continue(); blocked++; return r.abort(); });
     await page.goto(`${WEB}/login`);
-    await page.evaluate(t => { localStorage.setItem("lhc_token", t); localStorage.setItem("lhc_update_dismissed", "1"); }, tok);
+    await page.evaluate(t => { localStorage.setItem("lhc_token", t.tok); localStorage.setItem("lhc_update_dismissed", "1"); localStorage.setItem("sulimhadesk-theme", t.theme); }, { tok, theme: THEME });
     for (const route of ROUTES) {
       await page.goto(WEB + route); await settle(page);
       if (page.url().includes("/login")) { // a blocked request can sign the page out: sign in again
         relogins++;
-        await page.evaluate(t => { localStorage.setItem("lhc_token", t); localStorage.setItem("lhc_update_dismissed", "1"); }, tok);
+        await page.evaluate(t => { localStorage.setItem("lhc_token", t.tok); localStorage.setItem("lhc_update_dismissed", "1"); localStorage.setItem("sulimhadesk-theme", t.theme); }, { tok, theme: THEME });
         await page.goto(WEB + route); await settle(page);
       }
       const before = results.length;
@@ -103,6 +105,7 @@ const slug = s => s.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCa
           if (m) {
             const id = `${slug(route)}${tab ? "_" + slug(tab) : ""}_${slug(name)}_${w}x${h}`;
             if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: `${SHOTS}/${id}.png` }); }
+            m.lowContrast = await page.evaluate(contrast, '[role="dialog"],[role="alertdialog"]'); // reported, not a failure (contrast.mjs)
             results.push({ id, route, tab, button: name, size: `${w}x${h}`, ...m });
             await page.keyboard.press("Escape"); await page.waitForTimeout(300);
             if (await page.evaluate(measure)) { await page.keyboard.press("Escape"); await page.waitForTimeout(300); }
@@ -119,7 +122,7 @@ const slug = s => s.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCa
   await browser.close();
   const bad = results.filter(r => !r.fits || !r.saveVisible);
   if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(`${SHOTS}/popup-fit.json`, JSON.stringify(results, null, 1)); }
-  console.log(`popups checked: ${results.length} (${new Set(results.map(r => r.title + r.route)).size} different), failing: ${bad.length}`);
+  console.log(`popups checked: ${results.length} (${new Set(results.map(r => r.title + r.route)).size} different), failing: ${bad.length}; with low contrast: ${results.filter(r => r.lowContrast.length).length}`);
   for (const r of bad) console.log(`FAIL ${r.size} ${r.route}${r.tab ? " > " + r.tab : ""} > "${r.button}" -> "${r.title}": ${!r.fits ? `panel ${r.width}x${r.height} at ${r.top}..${r.bottom} on ${r.vw}x${r.vh}` : ""}${!r.saveVisible ? ` "${r.saveName}" not on screen` : ""}`);
   process.exit(bad.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });

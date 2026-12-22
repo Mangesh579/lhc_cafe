@@ -144,7 +144,7 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
         })}
         <Button variant="outline" size="sm" onClick={() => setLines(ls => [...ls, emptyLine()])}><Plus className="h-4 w-4 mr-1" />Add a line</Button>
         <p className="text-right text-lg font-bold tabular-nums">Total {rs(total)}</p>
-        {overWarn && <div className="rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-sm space-y-2">
+        {overWarn && <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm space-y-2">
           <p>This voucher is above {rs(limits.warnAmount)}.{overLimit ? " A single cash payment above this amount may not be accepted as a business cost; ask your accountant." : ""}</p>
           <div className="space-y-1"><Label htmlFor="cv-big">Why so much in cash without a bill? *</Label><Input id="cv-big" value={bigReason} onChange={e => setBigReason(e.target.value)} /></div>
         </div>}

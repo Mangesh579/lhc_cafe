@@ -9,11 +9,13 @@
 //   node tests/ui/page-audit.mjs        -> UI_SHOTS/page-audit.json and one PNG per page, size and sign-in
 import { createRequire } from "node:module";
 import fs from "node:fs";
+import { contrast } from "./contrast.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || "playwright-core");
 const WEB = process.env.UI_WEB || "http://localhost:5173";
 const SHOTS = process.env.UI_SHOTS || "page-audit";
+const THEME = process.env.UI_THEME || "light"; // UI_THEME=dark checks the dark theme (the switch's saved choice)
 const SIZES = (process.env.UI_SIZES || "1366x768,1920x1080,768x1024,390x844").split(",").map(s => s.split("x").map(Number));
 const TOKENS = JSON.parse(fs.readFileSync(process.env.UI_TOKENS, "utf8"));
 const ROUTES = (process.env.UI_ROUTES || "owner").split(",").map(r => "/" + r.replace(/^\/+/, ""));
@@ -61,7 +63,7 @@ const audit = (touch) => {
       page.on("dialog", d => d.dismiss());
       await page.route("**/*", r => ["GET", "HEAD", "OPTIONS"].includes(r.request().method()) ? r.continue() : r.abort());
       await page.goto(`${WEB}/login`);
-      await page.evaluate(t => { localStorage.setItem("lhc_token", t); localStorage.setItem("lhc_update_dismissed", "1"); }, tok);
+      await page.evaluate(t => { localStorage.setItem("lhc_token", t.tok); localStorage.setItem("lhc_update_dismissed", "1"); localStorage.setItem("sulimhadesk-theme", t.theme); }, { tok, theme: THEME });
       for (const route of ROUTES) {
         await page.goto(WEB + route);
         await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
@@ -69,6 +71,7 @@ const audit = (touch) => {
         const id = `${slug(route)}_${who}_${w}x${h}`;
         const landed = new URL(page.url()).pathname + new URL(page.url()).search;
         const m = await page.evaluate(audit, touch);
+        m.lowContrast = await page.evaluate(contrast, "body"); // text under 4.5:1 (3:1 large) and icons under 3:1 (contrast.mjs)
         await page.screenshot({ path: `${SHOTS}/${id}.png`, fullPage: true });
         results.push({ id, who, route, landed, size: `${w}x${h}`, ...m });
       }
@@ -78,5 +81,5 @@ const audit = (touch) => {
   await browser.close();
   fs.writeFileSync(`${SHOTS}/page-audit.json`, JSON.stringify(results, null, 1));
   const sum = k => results.filter(r => Array.isArray(r[k]) ? r[k].length : r[k]).length;
-  console.log(`pages: ${results.length}; sideways scroll: ${sum("sideways")}; small body text: ${sum("smallText")}; touch targets under 40 px: ${sum("tinyTargets")}; buttons without a name: ${sum("noName")}; tables wider than the screen: ${sum("wideTables")}; with disabled buttons: ${sum("disabled")}`);
+  console.log(`pages: ${results.length}; sideways scroll: ${sum("sideways")}; small body text: ${sum("smallText")}; touch targets under 40 px: ${sum("tinyTargets")}; buttons without a name: ${sum("noName")}; tables wider than the screen: ${sum("wideTables")}; with disabled buttons: ${sum("disabled")}; with low contrast: ${sum("lowContrast")} (${results.reduce((n, r) => n + r.lowContrast.length, 0)} places)`);
 })().catch(e => { console.error(e); process.exit(2); });

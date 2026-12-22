@@ -103,7 +103,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
             if (!items.length) return null;
             return (
               <div key={group} className="pb-2">
-                <p className="px-3 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-sidebar-foreground/50">{group}</p>
+                <p className="px-3 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-sidebar-foreground/50 dark:text-sidebar-foreground/60">{group}</p>
                 {items.map((item) => {
                   const isActive = location === item.href;
                   const Icon = item.icon;

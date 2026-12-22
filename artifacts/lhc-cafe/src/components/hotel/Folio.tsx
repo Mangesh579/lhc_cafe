@@ -205,20 +205,20 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {[["Invoiced, open", f.invoiced], ["Not invoiced yet", f.pending], ["Paid", f.paid], ["Balance", f.balance]].map(([l, v], i) => (
-              <div key={String(l)} className={`rounded-md border p-2 ${i === 3 && Number(v) > 0.004 ? "border-amber-400 bg-amber-50 dark:bg-amber-950/30" : ""}`}>
+              <div key={String(l)} className={`rounded-md border p-2 ${i === 3 && Number(v) > 0.004 ? "border-amber-400 bg-amber-50" : ""}`}>
                 <p className="text-sm text-muted-foreground">{l}</p><p className={`tabular-nums ${i === 3 ? "text-base font-semibold" : "font-medium"}`}>{rs(Number(v))}</p></div>))}
           </div>
-          {f.status === "checked_in" && blockers.length > 0 && <div className="rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-2 text-xs" role="status">
+          {f.status === "checked_in" && blockers.length > 0 && <div className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs" role="status">
             <p className="font-medium">Before check-out: {blockers.map(b => b.text).join("; ")}.</p>
             <div className="mt-1 flex flex-wrap gap-1.5">{blockers.filter(b => b.fix).map(b => <Button key={b.fix!.label} size="sm" variant="outline" className="h-10 sm:h-8" onClick={b.fix!.run}>{b.fix!.label}</Button>)}</div>
           </div>}
-          {late && f.due > 0.004 && f.pendingCount === 0 && <p className="text-xs text-amber-800 dark:text-amber-300">The guest has checked out and owes {rs(f.due)}. <button className="underline inline-flex min-h-10 items-center px-1.5" onClick={() => setLeave(`The guest owes Rs. ${f.due.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} on the invoices.`)}>Take the payment or record who owes it</button></p>}
+          {late && f.due > 0.004 && f.pendingCount === 0 && <p className="text-xs text-amber-800">The guest has checked out and owes {rs(f.due)}. <button className="underline inline-flex min-h-10 items-center px-1.5" onClick={() => setLeave(`The guest owes Rs. ${f.due.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} on the invoices.`)}>Take the payment or record who owes it</button></p>}
           {f.vatOn && f.pendingExtras > 0 && <p className="text-sm text-muted-foreground">13% VAT will be added when you invoice the extras (you can choose 'already included' there).</p>}
           {f.usdEstimate && f.pending > 0 && <p className="text-sm text-muted-foreground">USD nights not invoiced yet are shown at Rs. {f.usdEstimate.sell} (NRB selling, {f.usdEstimate.day}): an estimate until invoiced.</p>}
-          {(f.owedBy ?? []).map((o: any) => <p key={o.payerName} className={`text-xs ${o.daysOverdue > 0 ? "text-red-700 dark:text-red-400" : ""}`}>
+          {(f.owedBy ?? []).map((o: any) => <p key={o.payerName} className={`text-xs ${o.daysOverdue > 0 ? "text-red-700" : ""}`}>
             {o.owed > 0.004 ? <>{o.payerName} owes Sulimha {rs(o.owed)}{o.settled > 0 ? ` (of ${rs(o.deferred)}; ${rs(o.settled)} settled)` : ""}, due {bsDay(o.dueDay)}{o.daysOverdue > 0 ? `, ${dayCount(o.daysOverdue)} late` : ""}.</> : <>{o.payerName} has settled its {rs(o.deferred)}.</>}</p>)}
-          {f.held > 0 && ["cancelled", "no_show"].includes(f.status) && <p className="text-xs text-amber-800 dark:text-amber-300">Deposit held: {rs(f.held)}. A supervisor or the admin refunds it or keeps it, with a reason.</p>}
-          {f.unpriced > 0 && <p className="text-xs text-amber-800 dark:text-amber-300">{f.unpriced} night{f.unpriced === 1 ? " has" : "s have"} no rate: set the rate before invoicing.</p>}
+          {f.held > 0 && ["cancelled", "no_show"].includes(f.status) && <p className="text-xs text-amber-800">Deposit held: {rs(f.held)}. A supervisor or the admin refunds it or keeps it, with a reason.</p>}
+          {f.unpriced > 0 && <p className="text-xs text-amber-800">{f.unpriced} night{f.unpriced === 1 ? " has" : "s have"} no rate: set the rate before invoicing.</p>}
 
           <Block title="Bills" right={<div className="flex flex-wrap gap-1.5">
             <Button size="sm" variant="outline" className="h-10 sm:h-8" onClick={printAll}>Print all</Button>

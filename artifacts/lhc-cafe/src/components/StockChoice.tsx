@@ -22,12 +22,12 @@ export function StockChoice({ value, onChange, idPrefix, needsApproval }: { valu
     </label>
   );
   return (
-    <fieldset className="md:col-span-3 rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 px-3 py-2">
+    <fieldset className="md:col-span-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2">
       <legend className="float-left w-full pb-1 text-sm font-semibold">This is dated before today. Does it add to the stock? *</legend>
       <div className="clear-left" />
       {opt("add", ADD_WORDS, needsApproval ? "The stock is added when the admin, the accountant or a supervisor approves it." : "The stock and the cost per unit are updated now.")}
       {opt("record", RECORD_WORDS, "Records what the accounts need (what is owed or paid, the expense, VAT). The stock, the cost per unit and the Stock Log do not change.")}
-      {!value && <p className="text-sm text-amber-900 dark:text-amber-200">Choose one to save.</p>}
+      {!value && <p className="text-sm text-amber-900">Choose one to save.</p>}
     </fieldset>
   );
 }
@@ -35,6 +35,6 @@ export function StockChoice({ value, onChange, idPrefix, needsApproval }: { valu
 // "Adds 3 items to stock" / "Recorded only, stock not changed": the approval list, the bill view and the Purchases list
 export function StockLabel({ addsToStock, items }: { addsToStock: boolean | undefined; items: number }) {
   return addsToStock === false
-    ? <span className="rounded px-2 py-0.5 text-xs font-medium bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100">Recorded only, stock not changed</span>
-    : <span className="rounded px-2 py-0.5 text-xs font-medium bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100">Adds {items} {items === 1 ? "item" : "items"} to stock</span>;
+    ? <span className="rounded px-2 py-0.5 text-xs font-medium bg-slate-200 text-slate-800">Recorded only, stock not changed</span>
+    : <span className="rounded px-2 py-0.5 text-xs font-medium bg-emerald-100 text-emerald-900">Adds {items} {items === 1 ? "item" : "items"} to stock</span>;
 }

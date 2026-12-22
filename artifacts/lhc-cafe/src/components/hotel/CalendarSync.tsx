@@ -53,9 +53,9 @@ export function SyncToday({ sync, canAct, onOpen, onChanged }: { sync: any; canA
   return (
     <div className="space-y-3 mt-3">
       {sync.conflicts.length > 0 && (
-        <div role="alert" className="rounded-lg border-2 border-red-500 bg-red-50 dark:bg-red-950/40 p-4">
-          <p className="font-semibold text-red-800 dark:text-red-200">Double booking: {sync.conflicts.length} night{sync.conflicts.length === 1 ? "" : "s"} sold twice</p>
-          <p className="text-xs text-red-800/80 dark:text-red-200/80 mb-1">A platform sold a night this room already had. Neither booking was dropped: move one, or cancel it on the platform, then mark it resolved.</p>
+        <div role="alert" className="rounded-lg border-2 border-red-500 bg-red-50 p-4">
+          <p className="font-semibold text-red-800">Double booking: {sync.conflicts.length} night{sync.conflicts.length === 1 ? "" : "s"} sold twice</p>
+          <p className="text-xs text-red-800/80 mb-1">A platform sold a night this room already had. Neither booking was dropped: move one, or cancel it on the platform, then mark it resolved.</p>
           {sync.conflicts.map((c: any) => (
             <Line key={c.id} action={canAct && <Button size="sm" variant="outline" onClick={() => resolve(c)}>Resolved…</Button>}>
               <div className="min-w-0">
@@ -122,11 +122,11 @@ export function PlatformPanel({ r, canAct, onChanged }: { r: any; canAct: boolea
   };
   return (
     <div className="space-y-3">
-      {r.platformAlert && <div role="alert" className="rounded-md border border-amber-400 bg-amber-50 dark:bg-amber-950/40 p-3 space-y-2">
+      {r.platformAlert && <div role="alert" className="rounded-md border border-amber-400 bg-amber-50 p-3 space-y-2">
         <p className="font-medium">{r.platformAlert}</p>
         {canAct && <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => answer("keep")}>Keep</Button>{r.status === "confirmed" && <Button size="sm" variant="destructive" onClick={() => answer("cancel")}>Cancel the booking</Button>}</div>}
       </div>}
-      {r.toComplete && <div className="rounded-md border border-sky-300 bg-sky-50 dark:bg-sky-950/40 p-3 space-y-2">
+      {r.toComplete && <div className="rounded-md border border-sky-300 bg-sky-50 p-3 space-y-2">
         <p className="font-medium">From {r.channelName} (calendar sync), to complete</p>
         <p className="text-sm text-muted-foreground">The platform's calendar gives only the dates{r.notes ? `: ${r.notes}` : ""}. Enter the guest from the platform's extranet. Check-in waits until this is done.</p>
         {canAct && <>

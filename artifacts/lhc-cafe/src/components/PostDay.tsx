@@ -88,7 +88,7 @@ export function PostDayTab() {
           {r.preview && <p className="text-sm bg-sky-50 text-sky-900 border border-sky-200 rounded-md px-3 py-2"><strong>Preview:</strong> what would post for this day from today's data. Nothing is posted or saved.</p>}
           <div className="flex items-center justify-between flex-wrap gap-2">
             <p className="text-lg font-semibold">{r.day} <span className="text-sm font-normal text-muted-foreground">{r.dayBs}</span></p>
-            {r.preview ? <Badge variant="secondary">Preview</Badge> : r.status === "posted" ? <Badge className="bg-green-700">Posted by {r.postedBy}</Badge> : r.canPost ? <Badge>Ready to post</Badge> : <Badge variant="secondary">Cannot post yet</Badge>}
+            {r.preview ? <Badge variant="secondary">Preview</Badge> : r.status === "posted" ? <Badge className="bg-solid-green-700">Posted by {r.postedBy}</Badge> : r.canPost ? <Badge>Ready to post</Badge> : <Badge variant="secondary">Cannot post yet</Badge>}
           </div>
           {r.blockers?.map((b: string) => <p key={b} className="text-sm bg-muted rounded-md px-3 py-2">{b}</p>)}
           {(() => {

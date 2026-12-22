@@ -13,7 +13,7 @@ export function DemoBanner() {
   useEffect(() => { document.body.style.paddingTop = demo ? "28px" : ""; }, [demo]);
   if (!demo) return null;
   return (
-    <div role="status" className="fixed inset-x-0 top-0 z-[200] flex h-7 items-center justify-center bg-red-700 text-xs font-bold tracking-wider text-white print:hidden">
+    <div role="status" className="fixed inset-x-0 top-0 z-[200] flex h-7 items-center justify-center bg-solid-red-700 text-xs font-bold tracking-wider text-white print:hidden">
       {BANNER}
     </div>
   );

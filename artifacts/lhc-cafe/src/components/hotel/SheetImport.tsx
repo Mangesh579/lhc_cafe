@@ -20,8 +20,8 @@ async function call(path: string, method = "GET", body?: unknown, raw?: Blob) {
   return data;
 }
 const STATUS: Record<string, [string, string]> = {
-  ready: ["Ready", "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"], review: ["Review", "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200"],
-  cancelled: ["Cancelled (history)", "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200"], duplicate: ["Duplicate", "bg-muted text-muted-foreground"],
+  ready: ["Ready", "bg-emerald-100 text-emerald-900"], review: ["Review", "bg-amber-100 text-amber-900"],
+  cancelled: ["Cancelled (history)", "bg-red-100 text-red-900"], duplicate: ["Duplicate", "bg-muted text-muted-foreground"],
   past: ["Past", "bg-muted text-muted-foreground"], skipped: ["Skipped", "bg-muted text-muted-foreground"],
 };
 

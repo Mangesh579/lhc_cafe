@@ -294,7 +294,7 @@ export function PageAccess() {
             {preview.roleAccess && <div className="rounded-md border">
               <p className="px-3 pt-2 pb-1 font-semibold">{preview.roleAccess.label}: all access, before and after</p>
               <table className="w-full text-sm"><thead><tr className="text-xs text-muted-foreground text-left"><th className="px-3 py-1 font-medium">Page</th><th className="px-2 py-1 font-medium">Before</th><th className="px-3 py-1 font-medium">After</th></tr></thead>
-                <tbody>{preview.roleAccess.areas.map(x => <tr key={x.area} className={`border-t ${x.before !== x.after ? "bg-amber-50 dark:bg-amber-950/30 font-medium" : ""}`}>
+                <tbody>{preview.roleAccess.areas.map(x => <tr key={x.area} className={`border-t ${x.before !== x.after ? "bg-amber-50 font-medium" : ""}`}>
                   <td className="px-3 py-1">{x.label}</td><td className="px-2 py-1">{plainLevel(x.before)}</td><td className="px-3 py-1">{plainLevel(x.after)}{x.before !== x.after && <span className="sr-only"> (changed)</span>}</td></tr>)}
                   {!preview.roleAccess.areas.length && <tr><td colSpan={3} className="px-3 py-2 text-muted-foreground">No access before or after.</td></tr>}</tbody></table></div>}
             {preview.warnings.length > 0 && <div className="rounded-md border border-red-300 p-3 space-y-2">

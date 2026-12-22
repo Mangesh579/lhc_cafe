@@ -34,7 +34,7 @@ export default function MenuGapsBanner() {
             <div key={cat}>
               <p className="text-xs font-semibold uppercase tracking-wider">{cat} ({list.length})</p>
               <div className="flex flex-wrap gap-1.5 mt-1">
-                {list.map(r => <span key={r.id} className="bg-white border border-amber-200 rounded-full px-2 py-0.5 text-xs">{r.name}</span>)}
+                {list.map(r => <span key={r.id} className="bg-card border border-amber-200 rounded-full px-2 py-0.5 text-xs">{r.name}</span>)}
               </div>
             </div>
           ))}

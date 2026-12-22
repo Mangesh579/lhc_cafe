@@ -1128,9 +1128,9 @@ export default function Orders() {
                     </div>
                   ) : (
                     <div className="space-y-1">
-                      <Input autoFocus placeholder="Search a loyalty customer by name or phone…" value={creditQuery} className="h-8 text-sm bg-white"
+                      <Input autoFocus placeholder="Search a loyalty customer by name or phone…" value={creditQuery} className="h-8 text-sm bg-card"
                         onChange={e => { const v = e.target.value; setCreditQuery(v); clearTimeout((window as any).__credT); (window as any).__credT = setTimeout(() => searchCreditCustomers(v), 250); }} />
-                      <div className="max-h-32 overflow-y-auto bg-white border rounded-md divide-y">
+                      <div className="max-h-32 overflow-y-auto bg-card border rounded-md divide-y">
                         {creditResults.length === 0 && <p className="p-2 text-sm text-muted-foreground">Type to search the loyalty list.</p>}
                         {creditResults.map((c: any) => (
                           <button key={c.id} type="button" className="w-full text-left px-2 py-1.5 text-sm hover:bg-muted" onClick={() => setCreditCustomer({ id: c.id, name: c.name })}>
@@ -1219,7 +1219,7 @@ export default function Orders() {
             {/* Hidden receipt */}
       {paymentModalOrder && (
         <div id="order-receipt-preview" className="hidden">
-          <div className="bg-white text-black p-5 font-mono text-sm">
+          <div className="paper bg-white text-black p-5 font-mono text-sm">
             <div className="text-center mb-3 border-b-2 border-gray-800 pb-3">
               {/* <img src="/LHC_logo.png" alt="LHC Cafe" style={{ height: 48, margin: "0 auto 8px", display: "block" }} /> */}
               <h2 className="text-lg font-bold">Legendary House Cafe & Barista Coffee School</h2>

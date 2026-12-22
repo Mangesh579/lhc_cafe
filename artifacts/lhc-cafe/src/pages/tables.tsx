@@ -138,7 +138,7 @@ export default function Tables() {
               <div className="p-4 bg-sidebar text-sidebar-foreground flex justify-between items-center">
                 <div>
                   <span className="font-bold text-lg font-serif">{table.name || `Table ${table.tableNumber}`}</span>
-                  {table.name && <span className="block text-xs text-sidebar-foreground/50">Table {table.tableNumber}</span>}
+                  {table.name && <span className="block text-xs text-sidebar-foreground/50 dark:text-sidebar-foreground/60">Table {table.tableNumber}</span>}
                 </div>
                 <div className="flex items-center gap-1">
                   <Button aria-label="Edit" variant="ghost" size="icon" className="h-8 w-8 text-sidebar-foreground/50 hover:text-foreground" onClick={() => { setRenameTable(table); setRenameValue(table.name || ""); }}>
@@ -156,7 +156,7 @@ export default function Tables() {
 
                 {table.token ? (
                   <>
-                    <div className="p-2 bg-white rounded-lg shadow-sm border relative">
+                    <div className="paper p-2 bg-white rounded-lg shadow-sm border relative">
                       <img src={qrUrl(table.token)} alt={`QR Table ${table.tableNumber}`} className={`w-32 h-32 ${!table.isOccupied ? "opacity-30" : ""}`} />
                       {!table.isOccupied && (
                         <div className="absolute inset-0 flex items-center justify-center">

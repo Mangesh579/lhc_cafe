@@ -498,7 +498,7 @@ export default function Loyalty() {
                     <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Frequently Ordered — good for suggesting reorders</p>
                     <div className="flex flex-wrap gap-2">
                       {historyData.favoriteItems.map(f => (
-                        <span key={f.name} className="text-xs bg-white border rounded-full px-3 py-1">
+                        <span key={f.name} className="text-xs bg-card border rounded-full px-3 py-1">
                           {f.name} <span className="text-muted-foreground">×{f.count}</span>
                         </span>
                       ))}

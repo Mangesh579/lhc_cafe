@@ -203,24 +203,24 @@ export function HotelReceivables({ role }: { role: string }) {
     <div className="space-y-3 mt-3">
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
         <Card><CardContent className="p-3"><p className="text-sm text-muted-foreground">Owed to Sulimha</p><p className="text-lg font-semibold tabular-nums">{rs(d.total)}</p></CardContent></Card>
-        <Card className={d.overdue > 0 ? "border-red-300" : ""}><CardContent className="p-3"><p className="text-sm text-muted-foreground">Overdue</p><p className={`text-lg font-semibold tabular-nums ${d.overdue > 0 ? "text-red-700 dark:text-red-400" : ""}`}>{rs(d.overdue)}</p></CardContent></Card>
+        <Card className={d.overdue > 0 ? "border-red-300" : ""}><CardContent className="p-3"><p className="text-sm text-muted-foreground">Overdue</p><p className={`text-lg font-semibold tabular-nums ${d.overdue > 0 ? "text-red-700" : ""}`}>{rs(d.overdue)}</p></CardContent></Card>
       </div>
       {d.groups.length === 0 && <p className="text-sm text-muted-foreground">Nothing is owed by a platform or a payer.</p>}
       {d.groups.map((g: any) => (
         <Card key={g.key}><CardContent className="p-0">
           <div className="flex items-center justify-between gap-2 flex-wrap px-3 py-2 border-b">
             <div><p className="font-semibold">{g.payerName} <span className="text-xs font-normal text-muted-foreground">{PAYER_KIND[g.payerKind] ?? g.payerKind}</span></p>
-              <p className="text-sm text-muted-foreground">Owes {rs(g.owed)}{g.overdue > 0 ? <span className="text-red-700 dark:text-red-400"> · overdue {rs(g.overdue)}</span> : ""}</p></div>
+              <p className="text-sm text-muted-foreground">Owes {rs(g.owed)}{g.overdue > 0 ? <span className="text-red-700"> · overdue {rs(g.overdue)}</span> : ""}</p></div>
             {edit && <Button size="sm" onClick={() => open(g)}>Record settlement</Button>}
           </div>
           <div className="overflow-x-auto"><table className="w-full text-sm">
             <thead className="text-xs text-muted-foreground"><tr className="text-left"><th className="px-3 py-1.5">Booking</th><th className="px-3 py-1.5">Guest</th><th className="px-3 py-1.5">Check-out</th><th className="px-3 py-1.5">Due</th><th className="px-3 py-1.5 text-right">Owed</th></tr></thead>
             <tbody className="divide-y">{g.lines.map((l: any) => (
-              <tr key={l.reservationId} className={l.daysOverdue > 0 ? "bg-red-50/60 dark:bg-red-950/20" : ""}>
-                <td className="px-3 py-1.5 whitespace-nowrap">#{l.reservationId}{l.bookingRef ? <span className="text-xs text-muted-foreground"> {l.bookingRef}</span> : l.channelId ? <Badge variant="outline" className="ml-1 text-[10px] text-amber-800 border-amber-300 dark:text-amber-300">no booking reference</Badge> : null}{l.onAccount && <span className="block text-xs text-red-700 dark:text-red-400">Unpaid at check-out</span>}</td>
+              <tr key={l.reservationId} className={l.daysOverdue > 0 ? "bg-red-50/60" : ""}>
+                <td className="px-3 py-1.5 whitespace-nowrap">#{l.reservationId}{l.bookingRef ? <span className="text-xs text-muted-foreground"> {l.bookingRef}</span> : l.channelId ? <Badge variant="outline" className="ml-1 text-[10px] text-amber-800 border-amber-300">no booking reference</Badge> : null}{l.onAccount && <span className="block text-xs text-red-700">Unpaid at check-out</span>}</td>
                 <td className="px-3 py-1.5">{l.guest}{l.room ? <span className="text-xs text-muted-foreground"> · {l.room}</span> : null}</td>
                 <td className="px-3 py-1.5 whitespace-nowrap"><When day={l.departure} /></td>
-                <td className={`px-3 py-1.5 whitespace-nowrap ${l.daysOverdue > 0 ? "text-red-700 dark:text-red-400 font-medium" : ""}`}><When day={l.dueDay} />{l.daysOverdue > 0 ? ` (${dayCount(l.daysOverdue)} late)` : ""}</td>
+                <td className={`px-3 py-1.5 whitespace-nowrap ${l.daysOverdue > 0 ? "text-red-700 font-medium" : ""}`}><When day={l.dueDay} />{l.daysOverdue > 0 ? ` (${dayCount(l.daysOverdue)} late)` : ""}</td>
                 <td className="px-3 py-1.5 text-right tabular-nums">{rs(l.owed)}{l.settled > 0 ? <span className="block text-xs text-muted-foreground">of {rs(l.deferred)}</span> : null}</td></tr>))}
             </tbody></table></div>
         </CardContent></Card>))}
@@ -306,7 +306,7 @@ export function HotelCommissions({ role }: { role: string }) {
       <div className="flex flex-wrap items-end gap-2">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 flex-1 min-w-[16rem]">
           <Card><CardContent className="p-3"><p className="text-sm text-muted-foreground">Open</p><p className="font-semibold tabular-nums">{rs(d.totals.open)}</p></CardContent></Card>
-          <Card className={d.totals.overdue > 0 ? "border-red-300" : ""}><CardContent className="p-3"><p className="text-sm text-muted-foreground">Overdue</p><p className={`font-semibold tabular-nums ${d.totals.overdue > 0 ? "text-red-700 dark:text-red-400" : ""}`}>{rs(d.totals.overdue)}</p></CardContent></Card>
+          <Card className={d.totals.overdue > 0 ? "border-red-300" : ""}><CardContent className="p-3"><p className="text-sm text-muted-foreground">Overdue</p><p className={`font-semibold tabular-nums ${d.totals.overdue > 0 ? "text-red-700" : ""}`}>{rs(d.totals.overdue)}</p></CardContent></Card>
           <Card><CardContent className="p-3"><p className="text-sm text-muted-foreground">Paid or deducted</p><p className="font-semibold tabular-nums">{rs(d.totals.paid)}</p></CardContent></Card>
         </div>
         <div className="space-y-1"><Label htmlFor="co-st">Show</Label><select id="co-st" className={SELECT} value={status} onChange={e => setStatus(e.target.value)}><option value="open">Open</option><option value="paid">Paid</option><option value="void">Void</option><option value="">All</option></select></div>
@@ -318,14 +318,14 @@ export function HotelCommissions({ role }: { role: string }) {
         <Card key={g.key} className={g.overdue ? "border-red-300" : ""}><CardContent className="p-0">
           <div className="flex items-center justify-between gap-2 flex-wrap px-3 py-2 border-b">
             <p className="font-semibold">{monthLabel(g.month, d.basis)} · {g.channel}</p>
-            <p className={`text-xs ${g.overdue ? "text-red-700 dark:text-red-400 font-medium" : "text-muted-foreground"}`}>Due <When day={g.dueDay} /> · {rs(g.total)}</p>
+            <p className={`text-xs ${g.overdue ? "text-red-700 font-medium" : "text-muted-foreground"}`}>Due <When day={g.dueDay} /> · {rs(g.total)}</p>
           </div>
           <div className="overflow-x-auto"><table className="w-full text-sm"><tbody className="divide-y">{g.lines.map((l: any) => (
-            <tr key={l.id} className={l.status === "void" ? "text-muted-foreground" : l.overdue ? "bg-red-50/60 dark:bg-red-950/20" : ""}>
+            <tr key={l.id} className={l.status === "void" ? "text-muted-foreground" : l.overdue ? "bg-red-50/60" : ""}>
               <td className="px-3 py-1.5 whitespace-nowrap">#{l.reservationId}{l.bookingRef ? <span className="text-xs text-muted-foreground"> {l.bookingRef}</span> : null}</td>
               <td className="px-3 py-1.5">{l.guest}<span className="block text-xs text-muted-foreground">{l.mode === "deducted" ? "deducted from the payout" : "billed separately"}{l.pct != null ? ` · ${l.pct}%` : ""}{l.overrideReason ? ` · ${l.overrideReason}` : ""}</span></td>
               <td className={`px-3 py-1.5 text-right tabular-nums ${l.status === "void" ? "line-through" : ""}`}>{rs(l.amount)}</td>
-              <td className="px-3 py-1.5 text-xs whitespace-nowrap">{l.status === "paid" ? <><Badge variant="secondary">{l.mode === "deducted" ? "Deducted" : "Paid"} {l.paidDay ? bsDay(l.paidDay) : ""}{l.paidBank ? ` · ${BANK[l.paidBank]}` : ""}</Badge>{l.paymentNo && <span className="block">{l.paymentNo}{l.paidCurrency === "USD" ? ` · US$ ${l.paidUsdAmount} at ${l.paidUsdRate}` : ""}{l.paidFxDifference ? ` · exch. diff. ${rs(l.paidFxDifference)}` : ""}</span>}</> : l.status === "void" ? `void: ${l.voidReason ?? ""}` : l.overdue ? <span className="text-red-700 dark:text-red-400 font-medium">{dayCount(l.daysOverdue)} overdue</span> : "Open"}</td>
+              <td className="px-3 py-1.5 text-xs whitespace-nowrap">{l.status === "paid" ? <><Badge variant="secondary">{l.mode === "deducted" ? "Deducted" : "Paid"} {l.paidDay ? bsDay(l.paidDay) : ""}{l.paidBank ? ` · ${BANK[l.paidBank]}` : ""}</Badge>{l.paymentNo && <span className="block">{l.paymentNo}{l.paidCurrency === "USD" ? ` · US$ ${l.paidUsdAmount} at ${l.paidUsdRate}` : ""}{l.paidFxDifference ? ` · exch. diff. ${rs(l.paidFxDifference)}` : ""}</span>}</> : l.status === "void" ? `void: ${l.voidReason ?? ""}` : l.overdue ? <span className="text-red-700 font-medium">{dayCount(l.daysOverdue)} overdue</span> : "Open"}</td>
               <td className="px-3 py-1.5 text-right whitespace-nowrap space-x-2 text-xs">
                 {edit && l.status === "open" && <Button size="sm" className="h-7" onClick={() => setPay({ id: l.id, what: `#${l.reservationId} ${l.channel} ${rs(l.amount)}`, bank: "nabil", day: nepalToday(), reference: "", ...USD0 })}>Mark paid</Button>}
                 {edit && l.paymentNo && <button className="underline" onClick={() => printVoucher(`/hotel/commissions/${l.id}/print`, role, toast)}>Print</button>}

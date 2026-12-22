@@ -131,7 +131,7 @@ function Verify({ rewards, onDone }: { rewards: Reward[]; onDone: () => void }) 
         {([["tagsUs", "The post tags our account"], ["mentionsUs", 'It clearly mentions "Legendary House Cafe at Pimbahal"'], ["withinWindow", "The goal was reached within 3 weeks of posting"]] as const).map(([k, l]) =>
           <label key={k} className="flex min-h-10 items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5" checked={checks[k]} onChange={e => setChecks({ ...checks, [k]: e.target.checked })} />{l}</label>)}
         <div className="space-y-1"><Label htmlFor="ev-proof">Screenshot of the post (JPG, PNG or WEBP)</Label><Input id="ev-proof" type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setFile(e.target.files?.[0] ?? null)} /></div>
-        {check && <div className={`rounded-md border p-3 text-sm ${check.ok ? "border-emerald-300 bg-emerald-50 dark:bg-emerald-950/30" : "border-amber-300 bg-amber-50 dark:bg-amber-950/30"}`} role="status" aria-live="polite">
+        {check && <div className={`rounded-md border p-3 text-sm ${check.ok ? "border-emerald-300 bg-emerald-50" : "border-amber-300 bg-amber-50"}`} role="status" aria-live="polite">
           <p>Total: <strong className="tabular-nums">{Number(check.total).toLocaleString("en-IN")} {unit(kind)}</strong>{check.reward ? <> · reward: <strong>{check.reward.name}</strong></> : null}</p>
           {check.problems.length > 0 && <ul className="mt-1 list-disc pl-5 text-xs">{check.problems.map((p: string) => <li key={p}>{p}</li>)}</ul>}
         </div>}

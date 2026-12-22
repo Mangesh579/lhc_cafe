@@ -69,7 +69,7 @@ function LhcWarnings({ list, edit, onDone }: { list: any[]; edit: boolean; onDon
     catch (e: any) { toast({ title: "Not posted", description: e.error, variant: "destructive" }); }
   };
   return (
-    <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-sm space-y-2">
+    <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm space-y-2">
       <p className="font-medium">LHC entries on what Sulimha owes LHC that need a matching Sulimha journal</p>
       {list.map(w => (
         <div key={w.lhcEntryId} className="space-y-1">
@@ -107,7 +107,7 @@ function Days() {
   return (
     <div className="space-y-3">
       <p className="text-sm">Books start on <When day={d.startDate} />.</p>
-      {gates.length > 0 && <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-sm">{gates.map((g: any) => <p key={g}>{g}</p>)}</div>}
+      {gates.length > 0 && <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm">{gates.map((g: any) => <p key={g}>{g}</p>)}</div>}
       {(d.lhcUnmirrored ?? []).length > 0 && <LhcWarnings list={d.lhcUnmirrored} edit={edit} onDone={load} />}
       {d.days.length === 0 && <p className="text-sm text-muted-foreground">No day to post yet: the books have not started.</p>}
       <div className="grid gap-3 md:grid-cols-2">
@@ -117,7 +117,7 @@ function Days() {
         </tbody></table></CardContent></Card>}
         {open && <Card><CardContent className="p-3 space-y-2 text-sm">
           <p className="font-semibold"><When day={open.day} /></p>
-          {open.blockers.map((b: string) => <p key={b} className="text-amber-800 dark:text-amber-300 text-xs">{b}</p>)}
+          {open.blockers.map((b: string) => <p key={b} className="text-amber-800 text-xs">{b}</p>)}
           {open.problems.map((p: any, i: number) => <p key={i} className="text-red-700 text-xs">{p.message}</p>)}
           {open.drafts.length > 0 && <div><p className="text-xs font-semibold uppercase text-muted-foreground">Entries to post</p>
             {open.drafts.map((x: any, i: number) => <p key={i} className="text-xs border-t py-1">{x.action === "reverse" ? `Reverse ${x.entryNo}: ${x.reason}` : `${x.narration} · ${x.lines.map((l: any) => `${l.accountCode} ${l.debit ? `Dr ${l.debit}` : `Cr ${l.credit}`}`).join(", ")}`}</p>)}</div>}
@@ -217,7 +217,7 @@ function Chart({ role }: { role: string }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm">{d.approvedBy ? <>Approved by <strong>{d.approvedBy}</strong>{d.approvedAt ? ` on ${String(d.approvedAt).slice(0, 10)}` : ""}. A rename shows at once everywhere the account appears; an account a posting rule uses is not moved or deactivated.</> : <span className="text-amber-800 dark:text-amber-300">Not approved yet: nothing posts until the chart is approved (the accountant, or the admin while the accountant is away).</span>}</p>
+        <p className="text-sm">{d.approvedBy ? <>Approved by <strong>{d.approvedBy}</strong>{d.approvedAt ? ` on ${String(d.approvedAt).slice(0, 10)}` : ""}. A rename shows at once everywhere the account appears; an account a posting rule uses is not moved or deactivated.</> : <span className="text-amber-800">Not approved yet: nothing posts until the chart is approved (the accountant, or the admin while the accountant is away).</span>}</p>
         <div className="flex gap-2">
           {!d.approvedBy && ["admin", "accountant"].includes(role) && <Button size="sm" onClick={async () => (await askConfirm({ title: "Approve Sulimha's chart of accounts?", body: "Posting can start once the opening balances are confirmed.", confirm: "Approve the chart" })) && act(() => call("/hotel/books/chart/approve", "POST", {}), "Chart approved")}>Approve the chart</Button>}
           {edit && <Button size="sm" variant="outline" onClick={() => setForm({ mode: "add", code: "S", name: "", type: "expense", parentCode: "S5999", isHeader: false })}>Add account</Button>}

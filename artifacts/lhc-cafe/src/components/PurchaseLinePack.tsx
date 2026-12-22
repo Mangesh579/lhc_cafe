@@ -120,13 +120,13 @@ export function PackLineNote({ item, s, quantity, amount, extraCost = 0, onChang
   const bought = inPacks && pk ? `${q} ${plural(pk.name, q)} x ${pk.size} ${item.unit} = ${v.quantity} ${item.unit}` : `${v.quantity} ${item.unit}`;
   return <div className="col-span-full space-y-1 text-sm">
     {pieces}
-    {w && "error" in w && <p className="text-amber-800 dark:text-amber-300">{w.error}</p>}
+    {w && "error" in w && <p className="text-amber-800">{w.error}</p>}
     <p className="text-muted-foreground tabular-nums">
       {waste ? `${bought} bought, ${waste.how === `${Number(item.wastePercent)}%` ? `${waste.how} trimming waste = ${waste.wasteQty} ${item.unit}` : `${waste.how} = ${waste.wasteQty} ${item.unit} trimming waste`}, ${usable} ${item.unit} added to stock, ${rsText(v.amount / usable)} per ${item.unit}${inPacks ? ` (${rsText(v.amount)} in all)` : ""}`
         : inPacks && pk ? `${bought} added to stock, ${rsText(v.amount / v.quantity)} per ${item.unit} (${rsText(v.amount)} in all)`
         : `${v.quantity} ${item.unit} ${recordOnly ? "recorded" : "added to stock"}, ${rsText(v.amount / v.quantity)} per ${item.unit}`}
     </p>
-    {msg && <div role="alert" className={`rounded-md border px-2 py-1.5 ${s.priceOk ? "border-muted bg-muted/30" : "border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200"}`}>
+    {msg && <div role="alert" className={`rounded-md border px-2 py-1.5 ${s.priceOk ? "border-muted bg-muted/30" : "border-amber-300 bg-amber-50 text-amber-900"}`}>
       <p>{msg}</p>
       <label className="mt-1 flex items-center gap-2 font-medium"><input type="checkbox" checked={s.priceOk} onChange={e => onChange({ ...s, priceOk: e.target.checked })} />Yes, this price is correct</label>
     </div>}

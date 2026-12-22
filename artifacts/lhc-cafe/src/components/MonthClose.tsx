@@ -85,7 +85,7 @@ export function MonthCloseTab() {
           <div className="flex items-center justify-between flex-wrap gap-2">
             <p className="text-lg font-semibold">{r.label} <span className="text-sm font-normal text-muted-foreground">{r.fromDay} to {r.toDay}</span></p>
             <div className="flex gap-2 items-center">
-              {closed ? <Badge className="bg-green-700">Closed</Badge> : r.canClose ? <Badge>Ready to close</Badge> : <Badge variant="secondary">{STATUS[r.status]}</Badge>}
+              {closed ? <Badge className="bg-solid-green-700">Closed</Badge> : r.canClose ? <Badge>Ready to close</Badge> : <Badge variant="secondary">{STATUS[r.status]}</Badge>}
               <Button size="sm" variant="outline" onClick={exportXlsx}>Excel</Button>
             </div>
           </div>
