@@ -280,6 +280,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "POST /suppliers": a("suppliers"), "PATCH /suppliers/:id": c("suppliers"), "POST /ingredient-suppliers": a("suppliers"), "DELETE /ingredient-suppliers/:id": d("suppliers"),
   "GET /suppliers/:id/ledger": v("purchases"), "GET /price-history": v("purchases"), "GET /payables/aging": v("purchases"), "GET /payables/settings": v("purchases"), "PATCH /payables/settings": c("purchases"),
   "GET /purchase-bills": v("purchases"), "GET /purchase-bills/:id": v("purchases"), "GET /purchase-bills/:id/returnable": v("purchases"), "GET /purchase-bills/check": v("purchases", ...STOCK_VIEW), "POST /purchase-bills": a("purchases"),
+  "GET /purchase-bills/recorded-only": "fixed", // Build 19: the admin's list of old bills recorded without stock
   "POST /purchase-bills/:id/void": "fixed",
   // Build 13 A2: purchases without a bill (cash vouchers), the monthly list and its download, the accountant's review, the admin's limits
   "POST /cash-vouchers": act("cash_voucher_add")("purchases"), "GET /cash-vouchers": v("purchases"), "GET /cash-vouchers/export": v("purchases"),

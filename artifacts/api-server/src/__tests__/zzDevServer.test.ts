@@ -91,7 +91,7 @@ describe.skipIf(!ON)("dev server", () => {
     await api("supervisor", "POST", "/cash/payout", { date: today, category: "Cleaning supplies", amount: 450, description: "Phenyl and mop", vendor: "Bhatbhateni" });
     // suppliers and a bill
     const sup = await api("admin", "POST", "/suppliers", { name: "Himalayan Dairy Pvt Ltd", pan: "601234567", creditDays: 15, phone: "01-4455667", contactPerson: "Suresh" });
-    if (sup?.id) await api("accountant", "POST", "/purchase-bills", { supplierId: sup.id, pan: "601234567", billNumber: "HD-2231", billDate: today, terms: "credit", creditDays: 15, lines: [{ inventoryItemId: inv["Whole Milk"], quantity: 40, amount: 4400 }] });
+    if (sup?.id) await api("accountant", "POST", "/purchase-bills", { supplierId: sup.id, pan: "601234567", billNumber: "HD-2231", billDate: today, addsToStock: true, terms: "credit", creditDays: 15, lines: [{ inventoryItemId: inv["Whole Milk"], quantity: 40, amount: 4400 }] });
     await api("accountant", "POST", "/expenses", { expenseDate: today, type: "indirect", category: "Rent", amount: 85000, paymentMethod: "bank_transfer", bankAccount: "nabil", billNumber: "R-11", supplierPan: "302211445" });
     // rooms
     const rooms = await api("reception", "GET", "/stays/rooms");

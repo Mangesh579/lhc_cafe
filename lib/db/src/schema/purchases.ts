@@ -79,6 +79,9 @@ export const purchaseBillsTable = pgTable("purchase_bills", {
   cvBigReason: text("cv_big_reason"),
   cvReviewedBy: text("cv_reviewed_by"),
   cvReviewedAt: timestamp("cv_reviewed_at", { withTimezone: true }),
+  // Build 19 (migration 072): false = an old bill only recorded (stock was already counted): it posts the payable, expense,
+  // VAT and registers as any bill but changes no stock, no cost per unit and no last-purchase fields, and writes no stock log
+  addsToStock: boolean("adds_to_stock").notNull().default(true),
 }, (t) => ({
   onePj: uniqueIndex("purchase_bills_pj_idx").on(t.pjNumber),
   noDuplicate: uniqueIndex("purchase_bills_no_duplicate_idx").on(t.supplierPan, t.billNumberKey).where(sql`status = 'active'`),

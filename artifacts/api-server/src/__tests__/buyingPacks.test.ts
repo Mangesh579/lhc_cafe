@@ -40,7 +40,7 @@ async function lineOf(refType: string, id: number): Promise<string> {
 }
 const DAY = "2026-12-16";
 let billNo = 0;
-const bill = (lines: any[], o: any = {}) => ({ supplierId: sup, pan: "600000001", billNumber: `PK-${++billNo}`, billDate: DAY, terms: "credit", creditDays: 0, lines, ...o });
+const bill = (lines: any[], o: any = {}) => ({ supplierId: sup, pan: "600000001", billNumber: `PK-${++billNo}`, billDate: DAY, addsToStock: true, terms: "credit", creditDays: 0, lines, ...o });
 
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -173,7 +173,7 @@ describe("purchase bills", () => {
 describe("cash vouchers and bill requests", () => {
   it("a cash voucher in packets: converted the same way; the mismatch check stops it until confirmed", async () => {
     const before = await stock(eggs);
-    const cv = (lines: any[]) => ({ billDate: DAY, from: "egg stall", reason: "market", lines });
+    const cv = (lines: any[]) => ({ billDate: DAY, addsToStock: true, from: "egg stall", reason: "market", lines });
     const r = await api("acct", "POST", "/cash-vouchers", cv([{ inventoryItemId: eggs, quantity: 8, packQty: 2, amount: 300 }]));
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     expect(await stock(eggs)).toBe(before + 8);

@@ -32,7 +32,7 @@ async function api(who: string, method: string, path: string, body?: unknown) {
   return { status: r.status, body: type.includes("json") ? await r.json() : Buffer.from(await r.arrayBuffer()) as any };
 }
 const DAY = "2026-12-16";
-const cv = (o: any = {}) => ({ billDate: DAY, from: "vegetable market", reason: "market", lines: [{ inventoryItemId: tomato, quantity: 4, amount: 400 }, { inventoryItemId: onion, quantity: 3, amount: 240 }], ...o });
+const cv = (o: any = {}) => ({ billDate: DAY, addsToStock: true, from: "vegetable market", reason: "market", lines: [{ inventoryItemId: tomato, quantity: 4, amount: 400 }, { inventoryItemId: onion, quantity: 3, amount: 240 }], ...o });
 const settle = () => new Promise(res => setTimeout(res, 60)); // activity lines are written when the response finishes
 // the newest activity line of a record, waited for (on a busy real PostgreSQL 60 ms was not always enough)
 async function lineOf(id: number): Promise<string> {
@@ -78,7 +78,7 @@ describe("the rules (no database)", () => {
     expect(validateCashVoucher(cv({ reason: "other" }), ctxOf)).toEqual({ error: "Say in a few words why there is no bill." });
     expect(validateCashVoucher(cv({ lines: [{ inventoryItemId: 1, quantity: 1, amount: 100, vatAmount: 13 }] }), ctxOf)).toEqual({ error: "A purchase without a bill has no VAT." });
     expect(validateCashVoucher(cv({ lines: [{ inventoryItemId: 1, quantity: 1, amount: 100 }, { inventoryItemId: 1, quantity: 1, amount: 100 }] }), ctxOf)).toHaveProperty("error");
-    expect(validateCashVoucher(cv({ billDate: "2026-12-21" }), ctxOf)).toEqual({ error: "The day cannot be in the future." });
+    expect(validateCashVoucher(cv({ billDate: "2026-12-21", addsToStock: true }), ctxOf)).toEqual({ error: "The day cannot be in the future." });
     expect(validateCashVoucher(cv(), ctxOf)).toMatchObject({ total: 640, lines: [{ rate: 100, vatAmount: 0, lineTotal: 400 }, { rate: 80 }] });
   });
   it("above the warning amount a reason is required; the warnings never block", () => {
@@ -249,7 +249,7 @@ describe("Build 13b", () => {
 
   it("H2 splitting: the same seller's vouchers of one day are added up; above the cash payment limit a warning with the sum (never a block), and the monthly list and Excel flag the day", async () => {
     expect((await api("acct", "POST", "/cash/open", { date: D2, openingBalance: 200000 })).status).toBe(201);
-    const big = (from: string, amount: number, item = milk) => cv({ billDate: D2, from, bigReason: "rice for the course week", lines: [{ inventoryItemId: item, quantity: 10, amount, priceConfirmed: true }] });
+    const big = (from: string, amount: number, item = milk) => cv({ billDate: D2, addsToStock: true, from, bigReason: "rice for the course week", lines: [{ inventoryItemId: item, quantity: 10, amount, priceConfirmed: true }] });
     const a = await api("acct", "POST", "/cash-vouchers", big("Asan Market.", 30000));
     expect(a.status, JSON.stringify(a.body)).toBe(201);
     expect(a.body.warnings).toEqual(["This voucher is above Rs 3,000."]); // alone it is below the limit of Rs 50,000
@@ -269,7 +269,7 @@ describe("Build 13b", () => {
   });
 
   it("H3 duplicate guard: the same person, seller, lines and total within 3 minutes answers 409 and takes no number; Save anyway; two at once; after 3 minutes it saves", async () => {
-    const one = cv({ billDate: D2, from: "Patan vegetable stall", lines: [{ inventoryItemId: onion, quantity: 2, amount: 120, priceConfirmed: true }] });
+    const one = cv({ billDate: D2, addsToStock: true, from: "Patan vegetable stall", lines: [{ inventoryItemId: onion, quantity: 2, amount: 120, priceConfirmed: true }] });
     const first = await api("acct", "POST", "/cash-vouchers", one);
     expect(first.status).toBe(201);
     const n = async () => (await q("SELECT last_number FROM voucher_sequences WHERE voucher_type = 'CV'"))[0].last_number;
@@ -284,7 +284,7 @@ describe("Build 13b", () => {
     expect(yes.status).toBe(201);
     expect(await lineOf(yes.body.id)).toMatch(new RegExp(`; saved after the warning that ${first.body.voucherNo.replace(/\//g, "\\/")} is like it$`));
     // two at once: one is saved, the other is told about it
-    const two = cv({ billDate: D2, from: "Lagankhel shop", lines: [{ inventoryItemId: tomato, quantity: 1, amount: 77, priceConfirmed: true }] });
+    const two = cv({ billDate: D2, addsToStock: true, from: "Lagankhel shop", lines: [{ inventoryItemId: tomato, quantity: 1, amount: 77, priceConfirmed: true }] });
     const both = await Promise.all([api("acct", "POST", "/cash-vouchers", two), api("acct", "POST", "/cash-vouchers", two)]);
     expect(both.map(r => r.status).sort()).toEqual([201, 409]);
     const saved = both.find(r => r.status === 201)!, told = both.find(r => r.status === 409)!;
@@ -295,7 +295,7 @@ describe("Build 13b", () => {
   });
 
   it("H5 a voided voucher cannot be ticked reviewed", async () => {
-    const r = await api("acct", "POST", "/cash-vouchers", cv({ billDate: D2, from: "Jawalakhel", lines: [{ inventoryItemId: milk, quantity: 1, amount: 33, priceConfirmed: true }] }));
+    const r = await api("acct", "POST", "/cash-vouchers", cv({ billDate: D2, addsToStock: true, from: "Jawalakhel", lines: [{ inventoryItemId: milk, quantity: 1, amount: 33, priceConfirmed: true }] }));
     expect((await api("acct", "POST", `/purchase-bills/${r.body.id}/void`, { reason: "wrong day" })).status).toBe(200);
     expect(await api("acct", "POST", `/cash-vouchers/${r.body.id}/review`, {})).toEqual({ status: 409, body: { error: "This voucher was voided." } });
   });

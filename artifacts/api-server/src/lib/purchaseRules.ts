@@ -61,7 +61,20 @@ export type BillInput = {
   creditDays: number; dueDate: string; costMethod: "average" | "last"; notes: string | null;
   lines: BillLine[]; subtotal: number; vatAmount: number; total: number;
   billType: "pan" | "vat"; // 5a: a VAT bill (from a VAT-registered supplier) or a PAN bill
+  addsToStock: boolean; // Build 19: false = an old bill only recorded (stock was already counted)
 };
+
+// Build 19 (owner, 2026-12-22): a bill dated before today (Nepal day) must say whether it adds to current stock or is only
+// recorded (stock was already counted); one dated today always adds to stock. Shared by purchase bills and cash vouchers.
+export const STOCK_CHOICE_WORDS = "This bill is dated before today. Choose \"Add to current stock\" or \"Only record this old bill (stock was already counted)\".";
+export const RECORD_ONLY_TODAY_WORDS = "Only a bill dated before today can be recorded without adding to stock. A bill dated today always adds to stock.";
+export function stockChoiceOf(body: any, billDate: string, today: string): { addsToStock: boolean } | { error: string } {
+  const v = body?.addsToStock;
+  if (v !== undefined && v !== null && typeof v !== "boolean") return { error: "Choose whether the bill adds to current stock." };
+  if (billDate < today) return typeof v === "boolean" ? { addsToStock: v } : { error: STOCK_CHOICE_WORDS };
+  if (v === false) return { error: RECORD_ONLY_TODAY_WORDS };
+  return { addsToStock: true };
+}
 
 // Checks a purchase bill. ctx.today is the Nepal day; bills may be backdated within the current fiscal year.
 export function validateBill(body: any, ctx: { today: string; fiscalYearOf: (day: string) => string; currentFiscalYear: string }): BillInput | { error: string } {
@@ -130,11 +143,13 @@ export function validateBill(body: any, ctx: { today: string; fiscalYearOf: (day
   if (body?.billType !== undefined && body.billType !== "vat" && body.billType !== "pan") return { error: "The bill type is a VAT bill or a PAN bill." };
   if (body?.billType === "vat" && !(vatAmount > 0)) return { error: "A VAT bill shows its VAT: enter it per line or for the whole bill." };
   if (body?.billType === "pan" && vatAmount > 0) return { error: "A PAN bill has no VAT. Choose VAT bill, or remove the VAT." };
+  const choice = stockChoiceOf(body, billDate, ctx.today);
+  if ("error" in choice) return choice;
   return {
     supplierId, pan, billNumber, billNumberKey: billNumberKey(billNumber), billDate, terms, paidVia, paymentReference, paidFromAccount,
     creditDays, dueDate: dueDateOf(billDate, creditDays), costMethod, notes: clean(body?.notes, 300),
     lines, subtotal, vatAmount, total: round2(subtotal + vatAmount),
-    billType: body?.billType === "vat" || (body?.billType === undefined && vatAmount > 0) ? "vat" : "pan",
+    billType: body?.billType === "vat" || (body?.billType === undefined && vatAmount > 0) ? "vat" : "pan", addsToStock: choice.addsToStock,
   };
 }
 

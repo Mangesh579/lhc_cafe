@@ -121,7 +121,7 @@ describe("the new fields on documents", () => {
   });
   it("purchase bills keep their type: a bill with VAT is a VAT bill; contradictions are refused", async () => {
     const [sup] = await ctx.db.insert(suppliersTable).values({ name: "Valley Traders", pan: "600000001", createdBy: "x" }).returning();
-    const bill = (o: Record<string, unknown>) => api("acct", "POST", "/purchase-bills", { supplierId: sup.id, pan: "600000001", billNumber: `B-${Math.random()}`, billDate: "2026-12-20", terms: "cash", paidVia: "cheque", paymentReference: "CHQ-1", paidFromAccount: "nabil", lines: [{ inventoryItemId: rice, quantity: 1, amount: 100, vatAmount: 13, priceConfirmed: true }], ...o });
+    const bill = (o: Record<string, unknown>) => api("acct", "POST", "/purchase-bills", { supplierId: sup.id, pan: "600000001", billNumber: `B-${Math.random()}`, billDate: "2026-12-20", addsToStock: true, terms: "cash", paidVia: "cheque", paymentReference: "CHQ-1", paidFromAccount: "nabil", lines: [{ inventoryItemId: rice, quantity: 1, amount: 100, vatAmount: 13, priceConfirmed: true }], ...o });
     const v = await bill({});
     expect(v.status, JSON.stringify(v.body)).toBe(201);
     expect((await ctx.db.select().from(purchaseBillsTable).where(eq(purchaseBillsTable.id, v.body.id)))[0].billType).toBe("vat");

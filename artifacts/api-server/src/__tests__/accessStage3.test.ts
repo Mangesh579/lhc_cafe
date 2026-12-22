@@ -211,7 +211,7 @@ describe("Purchase bills", () => {
     const k = await ingredient("K Lentils", "kitchen"), d = await ingredient("D Oat milk", "drink");
     let no = 0;
     const send = async (who: string, item: number) => {
-      const r = await api(who, "POST", "/purchase-bills/requests", { supplierId: sup, pan: "223456789", billNumber: `S3-${++no}`, billDate: "2027-01-10", terms: "credit", creditDays: 15, lines: [{ inventoryItemId: item, quantity: 1, amount: 100 }] });
+      const r = await api(who, "POST", "/purchase-bills/requests", { supplierId: sup, pan: "223456789", billNumber: `S3-${++no}`, billDate: "2027-01-10", addsToStock: true, terms: "credit", creditDays: 15, lines: [{ inventoryItemId: item, quantity: 1, amount: 100 }] });
       expect(r.status, JSON.stringify(r.body)).toBe(201);
       return r.body.id as number;
     };

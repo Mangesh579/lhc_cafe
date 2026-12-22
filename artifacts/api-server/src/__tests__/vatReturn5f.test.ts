@@ -93,7 +93,7 @@ describe("Poush: the books", () => {
   it("sales, a credit note, a cancel in the month, a VAT bill, a debit note and a VAT expense", async () => {
     ids.a = await sale([[breakfast, 1, 800]], { payments: [{ mode: "cash", amount: 904 }] });                                   // TI-1: VAT 104
     ids.b = await sale([[latte, 2, 250]], { loyaltyCustomerId: asha, payments: [{ mode: "credit", amount: 565 }] });           // TI-2: VAT 65
-    const bill = await api("acct", "POST", "/purchase-bills", { supplierId: vatSup, pan: "600000021", billNumber: "BW-1", billDate: "2026-12-17", terms: "credit", creditDays: 15, billType: "vat",
+    const bill = await api("acct", "POST", "/purchase-bills", { supplierId: vatSup, pan: "600000021", billNumber: "BW-1", billDate: "2026-12-17", addsToStock: true, terms: "credit", creditDays: 15, billType: "vat",
       lines: [{ inventoryItemId: rice, quantity: 10, amount: 1000, vatAmount: 130 }] });
     expect(bill.status, JSON.stringify(bill.body)).toBe(201);
     ids.bill = bill.body.id;

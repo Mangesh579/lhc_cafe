@@ -28,7 +28,7 @@ async function api(who: string, method: string, path: string, body?: unknown) {
 const q = async (s: string) => ((await ctx.client.query(s)) as any).rows as any[];
 const n = async (t: string, where = "true") => (await q(`SELECT count(*)::int AS n FROM ${t} WHERE ${where}`))[0].n;
 const stock = async (id: number) => Number((await q(`SELECT current_stock FROM inventory_items WHERE id = ${id}`))[0].current_stock);
-const bill = (o: any = {}) => ({ supplierId: supplier, pan: "123456789", billNumber: "VEG-101", billDate: "2026-12-05", terms: "credit", creditDays: 15,
+const bill = (o: any = {}) => ({ supplierId: supplier, pan: "123456789", billNumber: "VEG-101", billDate: "2026-12-05", addsToStock: true, terms: "credit", creditDays: 15,
   lines: [{ inventoryItemId: rice, quantity: 10, amount: 1200 }], ...o });
 
 beforeAll(async () => {

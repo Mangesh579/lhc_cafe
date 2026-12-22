@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { useToast } from "@/hooks/use-toast";
 import { useAccess } from "@/lib/access";
 import { apiJson } from "@/lib/expenseApi";
+import { StockLabel } from "@/components/StockChoice";
 
 const rs = (n: number) => `Rs ${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const PAID: Record<string, string> = { drawer: "cash from the drawer", cheque: "cheque", online: "online transfer" };
@@ -29,7 +30,7 @@ export default function PurchaseRequestsCard() {
   if (!isApprover || !rows.length) return null;
   const approve = async (r: any) => {
     setBusy(true);
-    try { const a = await apiJson(`/purchase-bills/requests/${r.id}/approve`, "POST", stop && priceOk ? { confirmPrices: true } : {}); toast({ title: `Approved: ${a.bill.pjNumber}`, description: "Stock, supplier and costs are updated." }); close(); load(); }
+    try { const a = await apiJson(`/purchase-bills/requests/${r.id}/approve`, "POST", stop && priceOk ? { confirmPrices: true } : {}); toast({ title: `Approved: ${a.bill.pjNumber}`, description: r.addsToStock === false ? "Recorded only: the supplier and costs are updated, the stock is not changed." : "Stock, supplier and costs are updated." }); close(); load(); }
     catch (e: any) {
       if (Array.isArray(e?.priceCheck)) { setStop(e.priceCheck.map((f: any) => f.message)); setPriceOk(false); }
       else toast({ title: "Not approved", description: e?.error, variant: "destructive" });
@@ -48,13 +49,14 @@ export default function PurchaseRequestsCard() {
     <Card className="border-amber-300"><CardContent className="p-4 text-sm space-y-2">
       <p className="font-semibold">Purchase bills waiting for approval ({rows.length})</p>
       <ul className="divide-y">{rows.map(r => <li key={r.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
-        <span><strong>{r.supplierName}</strong> · bill {r.billNumber} · {r.billDate} · {rs(r.total)} <span className="text-muted-foreground">· entered by {r.submittedBy} ({r.department === "kitchen" ? "kitchen" : "drinks"})</span></span>
+        <span><strong>{r.supplierName}</strong> · bill {r.billNumber} · {r.billDate} · {rs(r.total)} <span className="text-muted-foreground">· entered by {r.submittedBy} ({r.department === "kitchen" ? "kitchen" : "drinks"})</span> <StockLabel addsToStock={r.addsToStock} items={r.lines?.length ?? 0} /></span>
         <Button size="sm" onClick={() => setOpen(r)}>Review</Button>
       </li>)}</ul>
       <Dialog open={!!open} onOpenChange={o => !o && close()}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader><DialogTitle>{open?.supplierName}: bill {open?.billNumber}</DialogTitle></DialogHeader>
           {open && <div className="space-y-2 text-sm">
+            <p><StockLabel addsToStock={open.addsToStock} items={open.lines?.length ?? 0} /></p>
             <p>PAN {open.pan} · dated {open.billDate} · {b.terms === "cash" ? `paid ${PAID[b.paidVia] ?? b.paidVia}${b.paymentReference ? ` (${b.paymentReference})` : ""}` : `on credit, ${dayCount(b.creditDays)}`} · {b.billType === "vat" ? "VAT bill" : "PAN bill"}</p>
             <table className="w-full text-sm"><thead className="text-xs text-muted-foreground text-left"><tr><th className="py-1">Ingredient</th><th className="py-1 text-right">Quantity</th><th className="py-1 text-right">Amount</th></tr></thead>
               <tbody className="divide-y">{open.lines.map((l: any, i: number) => <tr key={i}><td className="py-1">{l.name}</td><td className="py-1 text-right">{l.quantity} {l.unit}{l.packWords ? <div className="text-xs text-muted-foreground">{l.packWords}</div> : null}</td><td className="py-1 text-right">{rs(l.amount)}{l.vatAmount ? ` + VAT ${rs(l.vatAmount)}` : ""}</td></tr>)}</tbody></table>
@@ -66,7 +68,7 @@ export default function PurchaseRequestsCard() {
               {stop.map((m, i) => <p key={i}>{m}</p>)}
               <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={priceOk} onChange={e => setPriceOk(e.target.checked)} />Yes, this price is correct</label>
             </div>}
-            <p className="text-xs text-muted-foreground">Entered by {open.submittedBy} on {new Date(open.submittedAt).toLocaleString("en-GB", { timeZone: "Asia/Kathmandu", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}. Check it against the paper bill. Approving posts it now: stock, the supplier's balance and costs change.</p>
+            <p className="text-xs text-muted-foreground">Entered by {open.submittedBy} on {new Date(open.submittedAt).toLocaleString("en-GB", { timeZone: "Asia/Kathmandu", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}. Check it against the paper bill. {open.addsToStock === false ? "Approving records it now: the supplier's balance and costs change; the stock does not (it was already counted)." : "Approving posts it now: stock, the supplier's balance and costs change."}</p>
           </div>}
           <DialogFooter><Button variant="outline" onClick={() => reject(open)}>Reject</Button><Button disabled={busy || (!!stop && !priceOk)} onClick={() => approve(open)}>{busy ? "Approving…" : "Approve"}</Button></DialogFooter>
         </DialogContent>

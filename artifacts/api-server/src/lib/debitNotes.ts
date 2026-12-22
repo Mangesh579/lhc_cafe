@@ -111,13 +111,17 @@ export async function createDebitNote(dbx: Db, body: any, ctx: DnCtx, opts: { us
     for (const l of r.lines) {
       await tx.execute(sql`SELECT id FROM inventory_items WHERE id = ${l.inventoryItemId} FOR UPDATE`);
       const [item] = await tx.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, l.inventoryItemId));
-      const before = num(item?.currentStock), after = before - l.quantity;
+      // Build 19: a return against a bill only recorded reduces no stock (the bill added none)
+      const toStock = (bill as any).addsToStock !== false;
+      const before = num(item?.currentStock), after = toStock ? before - l.quantity : before;
       // Stock comes out of the ingredient's own inventory. Cost per unit is left as it is (spec §14).
-      await tx.update(inventoryItemsTable).set({ currentStock: String(after) }).where(eq(inventoryItemsTable.id, l.inventoryItemId));
-      await tx.insert(inventoryLogsTable).values({
-        inventoryItemId: l.inventoryItemId, changeAmount: String(-l.quantity), stockBefore: String(before), stockAfter: String(after),
-        reason: `Returned to ${bill.supplierName}: ${noteNo} on bill ${bill.billNumber}${l.reason ? ` (${l.reason})` : ""}`, changedBy: opts.user, movementType: "purchase_return",
-      });
+      if (toStock) {
+        await tx.update(inventoryItemsTable).set({ currentStock: String(after) }).where(eq(inventoryItemsTable.id, l.inventoryItemId));
+        await tx.insert(inventoryLogsTable).values({
+          inventoryItemId: l.inventoryItemId, changeAmount: String(-l.quantity), stockBefore: String(before), stockAfter: String(after),
+          reason: `Returned to ${bill.supplierName}: ${noteNo} on bill ${bill.billNumber}${l.reason ? ` (${l.reason})` : ""}`, changedBy: opts.user, movementType: "purchase_return",
+        });
+      }
       // The cost record: a NEGATIVE direct expense in the purchase's own category; the original expense is not touched
       const [orig] = await tx.select().from(expensesTable).where(and(eq(expensesTable.purchaseBillItemId, l.billItemId), sql`${expensesTable.debitNoteId} IS NULL`)).limit(1);
       const [exp] = await tx.insert(expensesTable).values({
@@ -172,15 +176,20 @@ export async function voidDebitNote(dbx: Db, noteId: number, opts: { reason: str
     if (n.status !== "active") throw new PurchaseError(400, "This debit note is already void.");
     await tx.execute(sql`SELECT id FROM suppliers WHERE id = ${n.supplierId} FOR UPDATE`);
     const items = await tx.select().from(debitNoteItemsTable).where(eq(debitNoteItemsTable.debitNoteId, noteId));
+    // Build 19: the note of a bill only recorded took no stock out, so its void puts none back
+    const [nb] = await tx.select({ addsToStock: purchaseBillsTable.addsToStock }).from(purchaseBillsTable).where(eq(purchaseBillsTable.id, n.billId));
+    const toStock = nb?.addsToStock !== false;
     for (const i of items) {
       await tx.execute(sql`SELECT id FROM inventory_items WHERE id = ${i.inventoryItemId} FOR UPDATE`);
       const [item] = await tx.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, i.inventoryItemId));
-      const qty = num(i.quantity), before = num(item?.currentStock), after = before + qty;
-      await tx.update(inventoryItemsTable).set({ currentStock: String(after) }).where(eq(inventoryItemsTable.id, i.inventoryItemId));
-      await tx.insert(inventoryLogsTable).values({
-        inventoryItemId: i.inventoryItemId, changeAmount: String(qty), stockBefore: String(before), stockAfter: String(after),
-        reason: `Return ${n.noteNo} voided: ${opts.reason}`, changedBy: opts.user, movementType: "purchase_return",
-      });
+      const qty = num(i.quantity), before = num(item?.currentStock), after = toStock ? before + qty : before;
+      if (toStock) {
+        await tx.update(inventoryItemsTable).set({ currentStock: String(after) }).where(eq(inventoryItemsTable.id, i.inventoryItemId));
+        await tx.insert(inventoryLogsTable).values({
+          inventoryItemId: i.inventoryItemId, changeAmount: String(qty), stockBefore: String(before), stockAfter: String(after),
+          reason: `Return ${n.noteNo} voided: ${opts.reason}`, changedBy: opts.user, movementType: "purchase_return",
+        });
+      }
       // Stays void if other active returns still cover the whole line
       await tx.update(ingredientPriceHistoryTable).set({
         returnedQuantity: sql`GREATEST(0, ${ingredientPriceHistoryTable.returnedQuantity} - ${n4(qty)})`,

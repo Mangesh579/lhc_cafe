@@ -181,7 +181,7 @@ describe("a head barista given the kitchen's areas", () => {
     const req = await api("head_barista", "POST", `/inventory/${item.kitchen}/adjust`, { quantity: 2, reason: "found a sack" });
     expect(req.status, JSON.stringify(req.body)).toBe(202);
     supplier = (await api("accountant", "POST", "/suppliers", { name: "Flour Mill", pan: "301234567", creditDays: 15 })).body.id;
-    const bill = (billNumber: string, inventoryItemId: number) => ({ supplierId: supplier, pan: "301234567", billNumber, billDate: "2027-01-11", terms: "credit", creditDays: 15, lines: [{ inventoryItemId, quantity: 1, amount: 100 }] });
+    const bill = (billNumber: string, inventoryItemId: number) => ({ supplierId: supplier, pan: "301234567", billNumber, billDate: "2027-01-11", addsToStock: true, terms: "credit", creditDays: 15, lines: [{ inventoryItemId, quantity: 1, amount: 100 }] });
     const k = await api("head_barista", "POST", "/purchase-bills/requests", bill("FM-1", item.kitchen));
     expect(k.status, JSON.stringify(k.body)).toBe(201);
     expect(k.body.department).toBe("kitchen");
@@ -202,7 +202,7 @@ describe("a head barista given the kitchen's areas", () => {
   it("without the bundle she is back on drinks only (the default)", async () => {
     await giveBundles("head_barista", [await std("head_barista")]);
     expect((await api("head_barista", "PATCH", `/inventory/${item.kitchen}`, { minStockLevel: 4 })).status).toBe(403);
-    expect((await api("head_barista", "POST", "/purchase-bills/requests", { supplierId: supplier, pan: "301234567", billNumber: "FM-9", billDate: "2027-01-11", terms: "credit", creditDays: 15, lines: [{ inventoryItemId: item.kitchen, quantity: 1, amount: 100 }] })).body.error).toMatch(/K Rice is not drinks stock/);
+    expect((await api("head_barista", "POST", "/purchase-bills/requests", { supplierId: supplier, pan: "301234567", billNumber: "FM-9", billDate: "2027-01-11", addsToStock: true, terms: "credit", creditDays: 15, lines: [{ inventoryItemId: item.kitchen, quantity: 1, amount: 100 }] })).body.error).toMatch(/K Rice is not drinks stock/);
   });
 });
 

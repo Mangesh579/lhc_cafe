@@ -9,6 +9,16 @@
   "housekeeping",
   "ird"
  ],
+ "DELETE /auth/roles/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "DELETE /auth/users/:id": [
   "accountant",
   "supervisor",
@@ -304,6 +314,16 @@
   "housekeeping",
   "ird"
  ],
+ "GET /auth/access-list": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "GET /auth/bundles/:id/versions": [
   "accountant",
   "supervisor",
@@ -315,6 +335,16 @@
   "ird"
  ],
  "GET /auth/me": [],
+ "GET /auth/roles": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "GET /auth/users": [
   "accountant",
   "supervisor",
@@ -1432,6 +1462,16 @@
   "housekeeping",
   "ird"
  ],
+ "GET /purchase-bills/recorded-only": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "GET /purchase-bills/requests": [
   "staff",
   "reception",
@@ -2061,6 +2101,16 @@
   "housekeeping",
   "ird"
  ],
+ "PATCH /auth/roles/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "PATCH /auth/users/:id": [
   "accountant",
   "supervisor",
@@ -2610,6 +2660,16 @@
   "ird"
  ],
  "POST /auth/bundles/:id/restore": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /auth/roles": [
   "accountant",
   "supervisor",
   "staff",

@@ -107,7 +107,7 @@ describe("purchase bills", () => {
   });
 
   it("a VAT bill after the switch-on date claims: the stock costs the amount before VAT", async () => {
-    const r = await bill(sup.vat, "600000021", { billDate: "2026-12-19", billType: "vat", lines: [{ inventoryItemId: rice, quantity: 10, amount: 1000, vatAmount: 130 }] });
+    const r = await bill(sup.vat, "600000021", { billDate: "2026-12-19", addsToStock: true, billType: "vat", lines: [{ inventoryItemId: rice, quantity: 10, amount: 1000, vatAmount: 130 }] });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     ids.claimed = r.body.id;
     const [b] = await ctx.db.select().from(purchaseBillsTable).where(eq(purchaseBillsTable.id, ids.claimed));
@@ -121,10 +121,10 @@ describe("purchase bills", () => {
   });
 
   it("the same VAT bill dated before the switch-on date, and a PAN bill after it: everything in stock", async () => {
-    const before = await bill(sup.vat, "600000021", { billDate: "2026-12-18", billType: "vat", lines: [{ inventoryItemId: milk, quantity: 5, amount: 500, vatAmount: 65 }] });
+    const before = await bill(sup.vat, "600000021", { billDate: "2026-12-18", addsToStock: true, billType: "vat", lines: [{ inventoryItemId: milk, quantity: 5, amount: 500, vatAmount: 65 }] });
     expect(before.status, JSON.stringify(before.body)).toBe(201);
     ids.before = before.body.id;
-    const pan = await bill(sup.plain, "600000022", { billDate: "2026-12-19", billType: "pan", lines: [{ inventoryItemId: rice, quantity: 10, amount: 800 }] });
+    const pan = await bill(sup.plain, "600000022", { billDate: "2026-12-19", addsToStock: true, billType: "pan", lines: [{ inventoryItemId: rice, quantity: 10, amount: 800 }] });
     expect(pan.status, JSON.stringify(pan.body)).toBe(201);
     ids.pan = pan.body.id;
     const flags = (await ctx.db.select().from(purchaseBillsTable)).map((b: any) => [b.id, b.inputVatClaimed]);
@@ -134,10 +134,10 @@ describe("purchase bills", () => {
   });
 
   it("refused: a VAT bill that would claim from a supplier not ticked VAT registered (allowed before the switch-on date)", async () => {
-    const r = await bill(sup.plain, "600000022", { billDate: "2026-12-19", billType: "vat", lines: [{ inventoryItemId: rice, quantity: 1, amount: 100, vatAmount: 13 }] });
+    const r = await bill(sup.plain, "600000022", { billDate: "2026-12-19", addsToStock: true, billType: "vat", lines: [{ inventoryItemId: rice, quantity: 1, amount: 100, vatAmount: 13 }] });
     expect(r.status).toBe(400);
     expect(r.body.error).toMatch(/^Tick VAT registered on the supplier first/);
-    const old = await bill(sup.plain, "600000022", { billDate: "2026-12-18", billType: "vat", lines: [{ inventoryItemId: milk, quantity: 1, amount: 100, vatAmount: 13 }] });
+    const old = await bill(sup.plain, "600000022", { billDate: "2026-12-18", addsToStock: true, billType: "vat", lines: [{ inventoryItemId: milk, quantity: 1, amount: 100, vatAmount: 13 }] });
     expect(old.status, JSON.stringify(old.body)).toBe(201);
     ids.oldPlain = old.body.id;
   });
@@ -242,10 +242,10 @@ describe("5d-fix: voiding restores the last purchase", () => {
   it("a claimed bill (last price before VAT) and an unclaimed bill both give back the last price, qty, date and supplier", async () => {
     const [{ id: sugar }] = await ctx.db.insert(inventoryItemsTable).values({ name: "Sugar", unit: "kg", department: "kitchen", currentStock: "0" }).returning();
     const last = async () => { const i = await item(sugar); return [i.lastPurchasePrice == null ? null : Number(i.lastPurchasePrice), i.lastPurchaseQty == null ? null : Number(i.lastPurchaseQty), i.lastPurchaseDate, i.lastSupplier]; };
-    const pan = await bill(sup.plain, "600000022", { billDate: "2026-12-23", billType: "pan", lines: [{ inventoryItemId: sugar, quantity: 5, amount: 500 }] });
+    const pan = await bill(sup.plain, "600000022", { billDate: "2026-12-23", addsToStock: true, billType: "pan", lines: [{ inventoryItemId: sugar, quantity: 5, amount: 500 }] });
     expect(pan.status, JSON.stringify(pan.body)).toBe(201);
     expect(await last()).toEqual([500, 5, "2026-12-23", "Local Traders"]);
-    const vat = await bill(sup.vat, "600000021", { billDate: "2026-12-23", billType: "vat", lines: [{ inventoryItemId: sugar, quantity: 10, amount: 1000, vatAmount: 130 }] });
+    const vat = await bill(sup.vat, "600000021", { billDate: "2026-12-23", addsToStock: true, billType: "vat", lines: [{ inventoryItemId: sugar, quantity: 10, amount: 1000, vatAmount: 130 }] });
     expect(vat.status, JSON.stringify(vat.body)).toBe(201);
     expect(await last()).toEqual([1000, 10, "2026-12-23", "Bhatbhateni Wholesale"]); // before VAT
     const log = (await ctx.client.query<any>(`SELECT reason FROM inventory_logs WHERE inventory_item_id = ${sugar} ORDER BY id`)).rows.map((r: any) => r.reason);

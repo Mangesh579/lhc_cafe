@@ -2,6 +2,7 @@
 // whom, why, amount), the totals per month and per person, the accountant's "Reviewed" tick and date, the Excel download, and the
 // admin's two warning amounts. A voucher is the café's own record, never a tax invoice.
 import { useCallback, useEffect, useState } from "react";
+import { StockLabel } from "@/components/StockChoice";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,7 +67,7 @@ export function CashVouchersTab() {
           <tbody className="divide-y">
             {!d.vouchers.length && <tr><td colSpan={9} className="px-3 py-4 text-muted-foreground">No purchases without a bill in {d.month.label}.</td></tr>}
             {d.vouchers.map((v: any) => <tr key={v.id} className={v.status === "void" ? "opacity-60" : ""}>
-              <td className="px-3 py-2 whitespace-nowrap"><span className="font-medium">{v.voucherNo}</span><div className="text-xs text-muted-foreground">{v.items.map((i: any) => i.name).join(", ")}</div></td>
+              <td className="px-3 py-2 whitespace-nowrap"><span className="font-medium">{v.voucherNo}</span><div className="text-xs text-muted-foreground">{v.items.map((i: any) => i.name).join(", ")}</div><div className="mt-1"><StockLabel addsToStock={v.addsToStock} items={v.items.length} /></div></td>
               <td className="px-2 py-2 whitespace-nowrap">{v.bsDay}</td>
               <td className="px-2 py-2">{v.boughtBy}</td>
               <td className="px-2 py-2">{v.from}</td>
