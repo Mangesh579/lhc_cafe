@@ -40,7 +40,7 @@ The role is shared by every database on the server. Its grants are given per dat
 ```bash
 APP_PW="$(openssl rand -hex 24)"             # 48 hex characters: nothing to escape in a URL
 sudo -u postgres psql sulimhadesk_demo -X -q -v ON_ERROR_STOP=1 -v app_password="$APP_PW" < db/roles/app_role.sql
-#   sulimhadesk_app: grants applied in sulimhadesk_demo, 24 protected tables
+#   sulimhadesk_app: grants applied in sulimhadesk_demo, 25 protected tables
 #   sulimhadesk_app: password set
 sudo -u postgres psql -XAtc "SELECT rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname = 'sulimhadesk_app'"   # f|f|f
 sudo -u postgres psql sulimhadesk_demo -XAtc "SELECT count(*) FROM pg_tables WHERE tableowner = 'sulimhadesk_app'"   # 0
@@ -104,7 +104,7 @@ cd /mnt/e/lhc_cafe
 sudo -u postgres pg_dump -Fc cafenexus > /root/cafenexus_before_app_role_$(date +%Y%m%d_%H%M).dump
 ls -lh /root/cafenexus_before_app_role_*.dump                   # not 0 bytes
 sudo -u postgres psql cafenexus -X -q -v ON_ERROR_STOP=1 < db/roles/app_role.sql
-#   sulimhadesk_app: grants applied in cafenexus, 24 protected tables   (the password from step 1 is kept)
+#   sulimhadesk_app: grants applied in cafenexus, 25 protected tables   (the password from step 1 is kept)
 cp artifacts/api-server/.env /root/cafenexus.env.before_app_role && chmod 600 /root/cafenexus.env.before_app_role
 read -rs -p "sulimhadesk_app password (the one in the demo's .env): " APP_PW; echo
 sed -i "s#^DATABASE_URL=.*#DATABASE_URL=postgres://sulimhadesk_app:${APP_PW}@localhost:5432/cafenexus#" artifacts/api-server/.env
@@ -135,7 +135,7 @@ sudo -u postgres psql cafenexus -XAtc "SELECT sulimhadesk_app_grants()"         
 sudo -u postgres psql sulimhadesk_demo -XAtc "SELECT sulimhadesk_app_grants()"   # the demo (reset.sh does it by itself)
 ```
 
-The count today is **24** (14 insert-only, 9 never deleted, row_history). A lower number means the database holds an older function: re-run the file.
+The count today is **25** (15 insert-only, 9 never deleted, row_history; 074 added accounting_choices). A lower number means the database holds an older function: re-run the file.
 
 Each build's server steps list app_role.sql explicitly when it changed, with the expected count; when they do not list it, it did not change. The test `appRoleList.test.ts` fails when a table the schema overview marks insert-only, void-only, status-only or never deleted is missing from the file's lists (LHC's own protected tables, bill_print_logs, card_refunds, journal_entries, journal_lines and stay_events, keep ordinary rights on purpose: F3 is a later build), so a new protected table cannot be forgotten in the file.
 

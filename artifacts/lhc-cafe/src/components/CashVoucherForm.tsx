@@ -16,7 +16,7 @@ import { round2, rs } from "@/lib/payments";
 import { printCashVoucherNoBill } from "@/lib/pettyCash";
 import { Plus, X } from "lucide-react";
 import { StockChoice, stockChoiceBody, approvesDepts, type StockChoiceValue } from "@/components/StockChoice";
-import { PackInputs, PackLineNote, lineToSend, lineStopped, applyServerFlags, packDefaults, packWords, type PackState } from "@/components/PurchaseLinePack";
+import { PackInputs, PackLineNote, lineToSend, lineStopped, applyServerFlags, packDefaults, packWords, piecesMissing, type PackState } from "@/components/PurchaseLinePack";
 
 const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
@@ -66,7 +66,9 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
   const backdated = billDate < nepalToday();
   const recordOnly = backdated && stockChoice === "record";
   const waits = requestMode || (!recordOnly && !approvesDepts(acc.can, lines.map(l => itemById.get(l.inventoryItemId)?.department).filter(Boolean) as string[]));
-  const canSave = ready && (!backdated || !!stockChoice);
+  // Build 20: a per-piece ingredient needs its pieces counted before the voucher is saved
+  const missingPieces = lines.map(l => piecesMissing(itemById.get(l.inventoryItemId), l.pack, l.quantity, recordOnly)).find(Boolean) ?? null;
+  const canSave = ready && (!backdated || !!stockChoice) && !missingPieces;
 
   // Build 18: "3 packets x 4 pcs" on the printed voucher
   const packText = (l: { inventoryItemId: number; packQty?: number }) => { const it = itemById.get(String(l.inventoryItemId)); return l.packQty && it?.packName ? packWords(l.packQty, parseFloat(String(it.packSize)), it.packName, it.unit) : null; };
@@ -136,7 +138,7 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
             <div className="space-y-1"><Label className="text-xs">Ingredient</Label><SearchableSelect options={itemOptions} value={l.inventoryItemId} onChange={v => setLine(i, { inventoryItemId: v, quantity: "", amount: "", pack: packDefaults })} placeholder="Type to find…" /></div>
             <PackInputs item={it} s={l.pack} quantity={l.quantity} amount={l.amount} idPrefix={`cv-${i}`} onChange={p => setLine(i, p)} />
             <Button variant="ghost" size="icon" aria-label={`Remove line ${i + 1}`} disabled={lines.length === 1} onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}><X className="h-4 w-4" /></Button>
-            <PackLineNote item={it} s={l.pack} quantity={l.quantity} amount={l.amount} onChange={p => setLine(i, { pack: p })} />
+            <PackLineNote item={it} s={l.pack} quantity={l.quantity} amount={l.amount} onChange={p => setLine(i, { pack: p })} recordOnly={recordOnly} idPrefix={`cv-${i}`} />
           </div>;
         })}
         <Button variant="outline" size="sm" onClick={() => setLines(ls => [...ls, emptyLine()])}><Plus className="h-4 w-4 mr-1" />Add a line</Button>
@@ -152,6 +154,7 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
         <Button size="sm" disabled={saving} onClick={() => save(true)}>Save anyway</Button>
       </div>}
       <div className="flex justify-end items-center gap-2 flex-wrap">
+        {missingPieces && <p className="text-sm text-muted-foreground basis-full text-right">{missingPieces}</p>}
         {backdated && !stockChoice && <p className="text-sm text-muted-foreground basis-full text-right">Choose whether this old purchase adds to the stock (above).</p>}
         <Button disabled={!canSave || saving} onClick={() => save()}>{saving ? "Saving…" : waits ? "Send for approval" : recordOnly ? "Record old purchase" : "Save cash voucher"}</Button>
       </div>

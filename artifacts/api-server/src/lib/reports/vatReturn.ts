@@ -10,6 +10,8 @@ import { paisa } from "../reportFormat";
 import { postedInfo } from "./periods";
 import { ledgerSettings } from "../ledger";
 import { LHC } from "../books"; // H2b slice 1: LHC's figures only
+import { choicesOn, dueMonthOf, ordinal } from "../accountingChoices";
+import { nepalDay } from "../ledgerData";
 
 const rows = async (q: SQL): Promise<any[]> => ((await db.execute(q)) as any).rows;
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
@@ -152,9 +154,10 @@ export function carryChain(filed: { output: number; input: number }[]) {
 }
 const nextMonth = (p: { y: number; m: number }) => (p.m === 12 ? { y: p.y + 1, m: 1 } : { y: p.y, m: p.m + 1 });
 // One month's summary against the filed chain: the credit brought in, the payable, the credit carried out, the months before
-// it not filed yet (from the month VAT started), a change after filing, and the due day (the 25th of the next BS month)
+// it not filed yet (from the month VAT started), a change after filing, and the due day (the accountant's choice, answer 5:
+// the 25th of the next BS month; lib/accountingChoices.ts; a day past the month's end is its last day)
 export function returnSummary<F extends { year: number; month: number; output: number; input: number; creditIn: number; carryOut: number }>(
-  year: number, month: number, output: number, input: number, filed: F[], start: { y: number; m: number } | null) {
+  year: number, month: number, output: number, input: number, filed: F[], start: { y: number; m: number } | null, rule: { day: number; monthsAfter: number } = { day: 25, monthsAfter: 1 }) {
   const mine = filed.find(f => f.year === year && f.month === month) ?? null;
   const before = filed.filter(f => key(f.year, f.month) < key(year, month));
   const creditIn = mine ? mine.creditIn : (before.at(-1)?.carryOut ?? 0);
@@ -164,12 +167,13 @@ export function returnSummary<F extends { year: number; month: number; output: n
   if (start) for (let p = { y: start.y, m: start.m }; key(p.y, p.m) < key(year, month); p = nextMonth(p)) {
     if (!filed.some(f => f.year === p.y && f.month === p.m)) unfiled.push(bsMonthRange(p.y, p.m).label);
   }
-  const { y: ny, m: nm } = nextMonth({ y: year, m: month });
-  const due = adOfBs(ny, nm, 25);
+  const { y: ny, m: nm } = dueMonthOf(year, month, rule.monthsAfter);
+  const dueRange = bsMonthRange(ny, nm), lastDate = Math.round((Date.parse(dueRange.toDay) - Date.parse(dueRange.fromDay)) / 86400000) + 1;
+  const due = adOfBs(ny, nm, Math.min(rule.day, lastDate));
   const changed = mine && (Math.abs(mine.output - output) >= 0.005 || Math.abs(mine.input - input) >= 0.005)
     ? { output: paisa(output - mine.output), input: paisa(input - mine.input), text: `Changed after filing: output VAT ${paisa(output - mine.output)}, input VAT ${paisa(input - mine.input)}. The difference goes into the next return.` } : null;
   return { mine, creditIn, payable, carryOut, unfiled, changed,
-    due: { day: due, dayBs: bsLabel(due), text: `Due by the 25th of ${bsMonthRange(ny, nm).label} (${bsLabel(due)}), as a reminder; file it on IRD's portal.` },
+    due: { day: due, dayBs: bsLabel(due), text: `Due by the ${ordinal(Math.min(rule.day, lastDate))} of ${dueRange.label} (${bsLabel(due)}, ${due}), as a reminder; file it on IRD's portal.` },
     vatMonth: !!start && key(year, month) >= key(start.y, start.m) };
 }
 
@@ -200,7 +204,8 @@ export async function vatReturn(year: number, month: number) {
   const filed = await filedReturns();
   // the months VAT was in force before this one that are not filed yet (returns are filed in order)
   const start = await vatStartMonth();
-  const { mine, creditIn, payable, carryOut, unfiled, changed, due, vatMonth } = returnSummary(year, month, output, input, filed, start);
+  const c = await choicesOn(filed.find(f => f.year === year && f.month === month)?.day ?? nepalDay(new Date()));
+  const { mine, creditIn, payable, carryOut, unfiled, changed, due, vatMonth } = returnSummary(year, month, output, input, filed, start, { day: c.vatDueDay, monthsAfter: c.vatDueMonthsAfter });
   // the ledger: 2200 credits less debits, 1450 debits less credits, leaving out the VAT payment vouchers; posted days only
   const posted = await postedInfo(range.fromDay, range.toDay);
   const upTo = posted.postedUpTo && posted.postedUpTo < range.toDay ? posted.postedUpTo : range.toDay;

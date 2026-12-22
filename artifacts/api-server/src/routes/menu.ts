@@ -241,6 +241,13 @@ router.delete("/menu-items/:id", authenticate, async (req: AuthRequest, res: Res
     res.status(409).json({ needsRetire: true, error: (await can(req.user?.role ?? "", "menu", "menu_retire")) ? "This item has been sold, so it is retired instead: choose the item that replaces it." : "This item has been sold, so it is retired instead, and your role cannot retire items. Ask the admin." });
     return;
   }
+  // Build 20: a never-sold item that is an event reward or has waste entries keeps them: refused with what uses it
+  const r = ((await db.execute(sql`SELECT (SELECT count(*) FROM event_rewards WHERE menu_item_id = ${id})::int AS rewards, (SELECT count(*) FROM waste_logs WHERE menu_item_id = ${id})::int AS waste`)) as any).rows[0];
+  if (Number(r?.rewards) > 0 || Number(r?.waste) > 0) {
+    const parts = [Number(r.rewards) > 0 ? `${r.rewards} event reward${Number(r.rewards) === 1 ? "" : "s"}` : null, Number(r.waste) > 0 ? `${r.waste} waste entr${Number(r.waste) === 1 ? "y" : "ies"}` : null].filter(Boolean);
+    res.status(409).json({ error: `${before?.name ?? "This item"} is used in ${parts.join(" and ")}, so it can't be deleted. Mark it unavailable instead${Number(r.rewards) > 0 ? ", or change those rewards first" : ""}.` });
+    return;
+  }
   await db.delete(recipesTable).where(eq(recipesTable.menuItemId, id));
   await db.delete(menuItemsTable).where(eq(menuItemsTable.id, id));
   if (before) await db.insert(menuChangelogsTable).values({ menuItemId: id, action: "item_deleted", oldValue: before.name, changedBy: req.user?.username ?? "admin" });

@@ -46,7 +46,8 @@ DECLARE
   t text; n int := 0;
   insert_only text[] := ARRAY['hotel_invoices','hotel_invoice_lines','hotel_credit_notes','hotel_credit_note_lines','hotel_folio_lines','hotel_print_log',
     'hotel_reservation_events','hotel_room_status_log','hotel_platform_settlement_lines','audit_log','activity_log',
-    'sulimha_purchase_lines','sulimha_vat_filings','sulimha_vat_checklist'];  -- 070
+    'sulimha_purchase_lines','sulimha_vat_filings','sulimha_vat_checklist',  -- 070
+    'accounting_choices'];  -- 074: the accountant's choices are a dated history, never changed
   locked text[] := ARRAY['hotel_credit_notes','hotel_platform_settlement_lines'];  -- SELECT ... FOR UPDATE in the API
   no_delete text[] := ARRAY['hotel_payments','hotel_platform_settlements','hotel_commissions','hotel_device_settlements','hotel_cash_counts',
     'account_change_requests','hotel_reservations','sulimha_paper_invoices',  -- 069: paper invoices are voided, never deleted

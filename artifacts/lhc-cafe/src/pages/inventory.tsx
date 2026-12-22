@@ -12,6 +12,7 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { wasteSettingWords } from "@/lib/purchaseWaste";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -104,7 +105,13 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
   const [costPerUnit, setCostPerUnit] = useState(item?.costPerUnit != null ? String(parseFloat(String(item.costPerUnit))) : "");
   const [buyPrice, setBuyPrice] = useState("");
   const [buyQty, setBuyQty] = useState("");
-  const [madeInHouse, setMadeInHouse] = useState(!!item?.madeInHouse); // Build 16: needs no supplier
+  // Build 16 / 20: where it comes from (made in-house and bought without a bill need no supplier; never both)
+  const sourceOfItem = (i: any) => (i?.madeInHouse ? "made_in_house" : i?.boughtWithoutBill ? "bought_without_bill" : "suppliers");
+  const [source, setSource] = useState<string>(sourceOfItem(item));
+  // Build 20: trimming waste when received (applies to new bills only)
+  const [wasteMode, setWasteMode] = useState<string>(item?.wasteMode ?? "none");
+  const [wastePercent, setWastePercent] = useState(item?.wastePercent != null ? String(parseFloat(String(item.wastePercent))) : "");
+  const [wastePerPiece, setWastePerPiece] = useState(item?.wastePerPiece != null ? String(parseFloat(String(item.wastePerPiece))) : "");
   // Build 18: the pack it is usually bought in (purchase lines are then entered in packs; stock stays in the unit)
   const [packName, setPackName] = useState(item?.packName ?? "");
   const [packSize, setPackSize] = useState(item?.packSize != null ? String(parseFloat(String(item.packSize))) : "");
@@ -120,7 +127,10 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
       setCalories(item?.caloriesPerUnit ? String(parseFloat(String(item.caloriesPerUnit))) : "");
       setCategory(item?.category ?? ""); setDept(item?.department ?? department);
       setCostPerUnit(item?.costPerUnit != null ? String(parseFloat(String(item.costPerUnit))) : "");
-      setBuyPrice(""); setBuyQty(""); setMadeInHouse(!!item?.madeInHouse);
+      setBuyPrice(""); setBuyQty(""); setSource(sourceOfItem(item));
+      setWasteMode(item?.wasteMode ?? "none");
+      setWastePercent(item?.wastePercent != null ? String(parseFloat(String(item.wastePercent))) : "");
+      setWastePerPiece(item?.wastePerPiece != null ? String(parseFloat(String(item.wastePerPiece))) : "");
       setPackName(item?.packName ?? ""); setPackSize(item?.packSize != null ? String(parseFloat(String(item.packSize))) : "");
     }
   }, [open, item]);
@@ -128,6 +138,7 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
   const handleSave = async () => {
     if (!name || !unit) { toast({ title: "Name and unit are required", variant: "destructive" }); return; }
     if (!!packName.trim() !== !!packSize.trim()) { toast({ title: "Buying pack", description: "Give both the pack's name and how many are in one, or leave both empty.", variant: "destructive" }); return; }
+    if (wasteError) { toast({ title: "Waste when received", description: wasteError, variant: "destructive" }); return; }
     // app scan 2026-12-06: Milk was saved at Rs. 120 per ml (a litre price), and costs and NC bills came out 1,000 times too high
     const cpu = parseFloat(costPerUnit);
     if (mayCost && smallUnit(unit) && cpu > COST_CHECK && !(await askConfirm({ title: "Check the cost per unit", body: `Rs. ${cpu} per ${unit} is Rs. ${(cpu * 1000).toLocaleString("en-IN")} per ${smallUnit(unit) === "ml" ? "litre" : "kg"}.`, confirm: "Save ingredient", cancel: "Change the cost" }))) return;
@@ -140,11 +151,12 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
       costPerUnit: mayCost ? (costPerUnit.trim() === "" ? null : parseFloat(costPerUnit)) : undefined,
       department: item ? dept : department,
       packName: packName.trim() || null, packSize: packSize.trim() ? parseFloat(packSize) : null,
+      source, wasteMode, wastePercent: wasteMode === "percent" ? parseFloat(wastePercent) : null, wastePerPiece: wasteMode === "per_piece" ? parseFloat(wastePerPiece) : null,
     };
     if (item && dept !== item.department && !(await askConfirm({ title: `Move ${name} to ${dept === "kitchen" ? "Kitchen" : "Drink / Coffee"}?`, body: `Its stock and history move with it; it will be saved as "${dept === "kitchen" ? "K" : "D"} ${name.replace(/^[KD]\s+/, "")}".`, confirm: "Move ingredient", cancel: "Keep it where it is" }))) { setLoading(false); return; }
     try {
       const saved = item ? await APIJSON(`/inventory/${item.id}`, "PATCH", data) : await APIJSON(`/inventory`, "POST", data);
-      if (madeInHouse !== !!item?.madeInHouse) await APIJSON(`/inventory/${item?.id ?? saved?.id}/made-in-house`, "PATCH", { value: madeInHouse });
+      void saved;
       toast({ title: item ? "Item updated" : "Item added" }); onSaved(); onClose();
     } catch (err: any) { toast({ title: "Error", description: err?.error ?? "Failed to save", variant: "destructive" }); }
     finally { setLoading(false); }
@@ -182,6 +194,9 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
   };
 
   const UNITS = ["grams", "kg", "ml", "liters", "pieces", "cups", "tbsp", "tsp", "boxes", "bags"];
+  const wp = parseFloat(wastePercent), wpp = parseFloat(wastePerPiece);
+  const wasteError = wasteMode === "percent" && !(wp > 0 && wp < 100) ? "Enter the percent lost, above 0 and below 100."
+    : wasteMode === "per_piece" && !(wpp > 0) ? `Enter how much one piece loses, in ${unit}, above 0.` : null;
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-md">
@@ -209,13 +224,14 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
               <option value="kitchen">Kitchen</option><option value="drink">Drink / Coffee</option></select>
             <p className="text-xs text-muted-foreground">Only to correct an ingredient filed under the wrong department.</p>
           </div>}
-          <div className="col-span-2 space-y-1">
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" className="h-4 w-4" checked={madeInHouse} disabled={!!item?.hasRecipe && madeInHouse} onChange={e => setMadeInHouse(e.target.checked)} />
-              Made in-house (made here from other ingredients, needs no supplier)
-            </label>
-            {!!item?.hasRecipe && <p className="text-xs text-muted-foreground">It has a recipe, so it stays made in-house. Remove its recipe first to mark it as bought.</p>}
-          </div>
+          <fieldset className="col-span-2 space-y-1">
+            <legend className="text-sm font-medium">Where it comes from</legend>
+            {([["suppliers", "Bought from suppliers (with a bill)"], ["bought_without_bill", "Bought without a bill (market / petty cash)"], ["made_in_house", "Made in-house (made here from other ingredients)"]] as const).map(([v, label]) =>
+              <label key={v} className="flex min-h-10 items-center gap-2 text-sm">
+                <input type="radio" name="ing-source" className="h-4 w-4" value={v} checked={source === v} disabled={!!item?.hasRecipe && v !== "made_in_house"} onChange={() => setSource(v)} />{label}
+              </label>)}
+            <p className="text-xs text-muted-foreground">{item?.hasRecipe ? "It has a recipe, so it stays made in-house. Remove its recipe first to mark it as bought." : "The last two need no supplier: they are left out of \"No supplier linked\"."}</p>
+          </fieldset>
 
           <DialogSection>Stock</DialogSection>
           <div className="space-y-1"><Label htmlFor="ing-stock">Current stock ({unit})</Label><Input id="ing-stock" type="number" value={currentStock} onChange={e => setCurrentStock(e.target.value)} disabled={!!item && user?.role !== "admin"} />{!!item && user?.role !== "admin" && <p className="text-xs text-muted-foreground">Only the admin changes it here. Use "Adjust" on the list to change stock.</p>}</div>
@@ -234,6 +250,27 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
             </div>
             <p className="text-xs text-muted-foreground">Purchases are then entered in {packName.trim() ? `${packName.trim()}s` : "packs"}; stock, recipes and costs stay in {unit}.</p>
           </div>
+
+          <DialogSection>Waste when received</DialogSection>
+          <fieldset className="col-span-2 space-y-1">
+            <legend className="sr-only">Waste when received</legend>
+            <p className="text-xs text-muted-foreground">Some of what is bought is trimmed away before it can be used (stalks, peel, outer leaves). The bill keeps what was bought; stock gets what is left, and the cost per {unit} is worked out on what is left. Applies to new bills only.</p>
+            {([["none", "No waste"], ["percent", "A percent of what is bought"], ["per_piece", "A fixed amount per piece"]] as const).map(([v, label]) =>
+              <label key={v} className="flex min-h-10 items-center gap-2 text-sm">
+                <input type="radio" name="ing-waste" className="h-4 w-4" value={v} checked={wasteMode === v} onChange={() => setWasteMode(v)} />{label}
+              </label>)}
+            {wasteMode === "percent" && <div className="flex flex-wrap items-center gap-2 text-sm">
+              <Label htmlFor="ing-waste-pct">Lost</Label>
+              <Input id="ing-waste-pct" type="number" min="0" max="99.99" step="any" className="h-10 w-24" value={wastePercent} onChange={e => setWastePercent(e.target.value)} placeholder="2" /><span>%</span>
+              <p className="basis-full text-xs text-muted-foreground">Example: 2% of 5000 {unit} bought = 100 {unit} of waste, 4900 {unit} added to stock.</p>
+            </div>}
+            {wasteMode === "per_piece" && <div className="flex flex-wrap items-center gap-2 text-sm">
+              <Label htmlFor="ing-waste-piece">Each piece loses</Label>
+              <Input id="ing-waste-piece" type="number" min="0" step="any" className="h-10 w-24" value={wastePerPiece} onChange={e => setWastePerPiece(e.target.value)} placeholder="10" /><span>{unit}</span>
+              <p className="basis-full text-xs text-muted-foreground">Purchases then ask for the pieces counted. Example: 8 pieces x 10 {unit} = 80 {unit} of waste on 5000 {unit} bought, 4920 {unit} added to stock.</p>
+            </div>}
+            {wasteError && <p className="text-xs text-red-700">{wasteError}</p>}
+          </fieldset>
 
           {mayCost && <DialogSection>Cost</DialogSection>}
           <div className="col-span-2 space-y-1" style={{ display: mayCost ? "block" : "none" }}>
@@ -628,6 +665,11 @@ export default function Inventory() {
   };
 
   const [ingDialog, setIngDialog] = useState<{ open: boolean; item?: any }>({ open: false });
+  // Build 20: a delete the server refuses (the ingredient has history) shows why, with Hide instead; hidden ones can be shown again
+  const [blocked, setBlocked] = useState<{ id: number; name: string; message: string; canHide: boolean } | null>(null);
+  const [hiddenOpen, setHiddenOpen] = useState(false);
+  const [hiddenList, setHiddenList] = useState<any[] | null>(null);
+  const [hideBusy, setHideBusy] = useState<number | null>(null);
   const [compDialog, setCompDialog] = useState<{ open: boolean; item?: any }>({ open: false });
   const [, setLocation] = useLocation();
   // the tab lives in the address (/inventory?tab=counts): the Dashboard's "open" lands on Counts, and Back returns to the tab
@@ -848,12 +890,31 @@ export default function Inventory() {
   };
 
   const handleDeleteIngredient = async (id: number, name: string) => {
-    if (!(await askConfirm({ title: `Delete "${name}"?`, confirm: "Delete ingredient", danger: true, undoable: false }))) return;
+    if (!(await askConfirm({ title: `Delete "${name}"?`, body: "This cannot be undone. An ingredient with purchases, counts or recipes is not deleted: you are offered Hide instead.", confirm: "Delete ingredient", danger: true, undoable: false }))) return;
     try {
       await deleteMut.mutateAsync({ id });
       qc.invalidateQueries({ queryKey: getListInventoryQueryKey() });
-      toast({ title: "Item deleted" });
-    } catch (err: any) { toast({ title: "Failed to delete", description: err?.data?.error, variant: "destructive" }); }
+      toast({ title: "Ingredient deleted" });
+    } catch (err: any) {
+      if (err?.status === 409 || err?.data?.usedIn) { setBlocked({ id, name, message: err?.data?.error ?? `${name} is used elsewhere, so it can't be deleted.`, canHide: !!err?.data?.canHide }); return; }
+      toast({ title: "Could not delete", description: err?.data?.error ?? "Check your connection and try again.", variant: "destructive" });
+    }
+  };
+  const setHidden = async (id: number, hide: boolean) => {
+    setHideBusy(id);
+    try {
+      const r = await fetch(`${API_BASE}/api/inventory/${id}/${hide ? "hide" : "show"}`, { method: "POST", headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}` } });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) { toast({ title: hide ? "Could not hide it" : "Could not show it again", description: body?.error ?? "Try again.", variant: "destructive" }); return; }
+      toast({ title: hide ? `${body.name ?? "Ingredient"} hidden` : `${body.name ?? "Ingredient"} shown again`, description: hide ? "It is left out of pick-lists and counts. Its history keeps it." : undefined });
+      setBlocked(null);
+      qc.invalidateQueries({ queryKey: getListInventoryQueryKey() });
+      if (hiddenOpen || !hide) setHiddenList(l => (l ?? []).filter(x => x.id !== id));
+    } finally { setHideBusy(null); }
+  };
+  const openHidden = async () => {
+    setHiddenOpen(true); setHiddenList(null);
+    try { setHiddenList(await APIJSON(`/inventory?hidden=1&department=${ingredientDept}`)); } catch { setHiddenList([]); }
   };
 
   const handleAdjust = async () => {
@@ -1026,6 +1087,7 @@ export default function Inventory() {
                 </button>
               )}
             </div>
+            {canDelete(ingredientDept) && <Button variant="outline" onClick={openHidden}>Hidden ingredients</Button>}
             <Button onClick={() => setIngDialog({ open: true })} disabled={!canWriteIngredient} className="gap-2">
               <Plus className="w-4 h-4" /> Add Ingredient
             </Button>
@@ -1054,7 +1116,7 @@ export default function Inventory() {
                     return (
                       <tr key={item.id} className={`hover:bg-muted/20 ${isLow ? "bg-red-50/50" : ""}`}>
                         <td className={`px-4 md:px-5 py-3 sticky left-0 z-10 max-w-[9rem] md:max-w-none md:static ${isLow ? "bg-red-50 md:bg-transparent" : "bg-card md:bg-transparent"}`}>
-                          <div className="font-medium">{item.name}{item.madeInHouse && <Badge variant="secondary" className="ml-1.5 h-5 px-1.5 text-[10px] bg-blue-50 text-blue-800">Made in-house</Badge>}</div>
+                          <div className="font-medium">{item.name}{item.madeInHouse && <Badge variant="secondary" className="ml-1.5 h-5 px-1.5 text-[11px] bg-blue-50 text-blue-800">Made in-house</Badge>}{item.boughtWithoutBill && <Badge variant="secondary" className="ml-1.5 h-5 px-1.5 text-[11px]">No bill (market)</Badge>}{wasteSettingWords(item) && <span className="block text-xs font-normal text-muted-foreground">{wasteSettingWords(item)}</span>}</div>
                           {item.category && <span className="inline-block text-[10px] px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground mt-0.5">{item.category}</span>}
                           {unlinkedIds.has(item.id) && <div className="text-[10px] text-amber-700">Not used in any dish</div>}
                           {role === "admin" && (
@@ -1213,6 +1275,7 @@ export default function Inventory() {
                       <p className="text-lg font-bold mt-1 text-red-600">Rs. {m.totalValue.toFixed(0)}</p>
                       <p className="text-xs text-muted-foreground">{m.count} incidents (all departments)</p>
                       {topReason && <p className="text-xs text-muted-foreground mt-1 truncate">Top: {topReason[0]}</p>}
+                      {m.receivedCount > 0 && <p className="text-xs text-muted-foreground mt-1">Not counted above: Rs. {Number(m.receivedValue).toFixed(0)} trimmed when received ({m.receivedCount}), already in the purchase cost</p>}
                     </CardContent>
                   </Card>
                 );
@@ -1241,8 +1304,11 @@ export default function Inventory() {
                       <td className="px-5 py-3 text-xs text-muted-foreground">{format(nepalWall(w.createdAt), 'MMM d, h:mm a')}</td>
                       <td className="px-5 py-3 font-medium">{w.itemName}</td>
                       <td className="px-5 py-3">{parseFloat(String(w.quantity)).toFixed(2)} {w.unit}</td>
-                      <td className="px-5 py-3 text-muted-foreground">{w.reason}</td>
-                      <td className="px-5 py-3 text-red-700">{w.wasteValue ? `Rs. ${parseFloat(String(w.wasteValue)).toFixed(0)}` : "—"}</td>
+                      <td className="px-5 py-3 text-muted-foreground">
+                        {w.kind === "received" && <Badge variant="secondary" className="mr-1.5 h-5 px-1.5 text-[11px]">{w.voidedAt ? "Received waste, bill voided" : "Received waste"}</Badge>}{w.reason}
+                        {w.kind === "received" && <span className="block text-xs">Trimmed when bought: stock got what was left, and its cost is in the purchase price, so it is not an extra cost.</span>}
+                      </td>
+                      <td className={`px-5 py-3 ${w.kind === "received" ? "text-muted-foreground" : "text-red-700"}`}>{w.wasteValue ? `Rs. ${parseFloat(String(w.wasteValue)).toFixed(0)}` : "—"}</td>
                       <td className="px-5 py-3 text-muted-foreground">{w.changedBy}</td>
                     </tr>
                   ))}
@@ -1461,6 +1527,31 @@ export default function Inventory() {
         </DialogContent>
       </Dialog>
       <ComponentsDialog item={compDialog.item} inventory={inventory as any[]} open={compDialog.open} canEdit={canWriteIngredient} onClose={() => setCompDialog({ open: false })} onSaved={() => { qc.invalidateQueries({ queryKey: getListInventoryQueryKey() }); refetch(); loadComponents(); }} />
+      <Dialog open={!!blocked} onOpenChange={o => !o && setBlocked(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader><DialogTitle>{blocked?.name} can't be deleted</DialogTitle></DialogHeader>
+          <div className="space-y-2 text-sm">
+            <p>{blocked?.message}</p>
+            {blocked?.canHide && <p className="text-muted-foreground">Hide leaves it out of every pick-list, the counts and "No supplier linked". Old bills, reports and the Stock Log keep its name. Its stock stays as it is, and it can be shown again later.</p>}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBlocked(null)}>Keep it</Button>
+            {blocked?.canHide && <Button disabled={hideBusy === blocked.id} onClick={() => blocked && setHidden(blocked.id, true)}>{hideBusy === blocked.id ? "Hiding..." : "Hide ingredient"}</Button>}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={hiddenOpen} onOpenChange={setHiddenOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader><DialogTitle>Hidden {ingredientDept === "kitchen" ? "kitchen" : "drink / coffee"} ingredients</DialogTitle></DialogHeader>
+          {hiddenList == null ? <p className="text-sm text-muted-foreground">Loading...</p>
+            : hiddenList.length === 0 ? <p className="text-sm text-muted-foreground">No hidden ingredients. An ingredient that can't be deleted because it has history can be hidden from its Delete button.</p>
+            : <ul className="divide-y text-sm">{hiddenList.map(h => <li key={h.id} className="flex items-center justify-between gap-2 py-2">
+                <span>{h.name} <span className="text-xs text-muted-foreground">({parseFloat(String(h.currentStock))} {h.unit} in stock)</span></span>
+                <Button variant="outline" disabled={hideBusy === h.id} onClick={() => setHidden(h.id, false)}>{hideBusy === h.id ? "Showing..." : "Show again"}</Button>
+              </li>)}</ul>}
+          <DialogFooter><Button variant="outline" onClick={() => setHiddenOpen(false)}>Close</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
       <IngredientDialog item={ingDialog.item} department={ingredientDept} categories={deptCategories} open={ingDialog.open} onClose={() => setIngDialog({ open: false })} onSaved={() => { qc.invalidateQueries({ queryKey: getListInventoryQueryKey() }); refetch(); }} />
       <EquipmentDialog eq={eqDialog.eq} department={equipmentDept} open={eqDialog.open} onClose={() => setEqDialog({ open: false })} onSaved={() => loadTab("equipment", true)} />
       <WasteDialog inventory={inventory as any[]} menuItems={menuItems as any[]} equipment={equipment} department={wasteDept} open={wasteDialog} onClose={() => setWasteDialog(false)} onSaved={() => { loadTab("waste", true); loadTab("equipment", true); }} />

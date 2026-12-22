@@ -110,7 +110,13 @@ export default function Suppliers() {
     try { await apiJson(`/inventory/${it.id}/made-in-house`, "PATCH", { value }); toast({ title: value ? `${it.name} is made in-house` : `${it.name} is bought from suppliers` }); await load(); }
     catch (e: any) { fail(e, "Not changed"); }
   };
+  // Build 20: bought without a bill (market / petty cash) needs no supplier either; one or the other or neither
+  const markSource = async (it: any, source: "suppliers" | "bought_without_bill") => {
+    try { await apiJson(`/inventory/${it.id}/source`, "PATCH", { source }); toast({ title: source === "bought_without_bill" ? `${it.name} is bought without a bill` : `${it.name} is bought from suppliers` }); await load(); }
+    catch (e: any) { fail(e, "Not changed"); }
+  };
   const madeInHouse = items.filter(i => i.madeInHouse || i.hasRecipe);
+  const noBill = items.filter(i => i.boughtWithoutBill && !i.madeInHouse && !i.hasRecipe);
   const deptName = (d: string) => (d === "kitchen" ? "Kitchen" : "Drinks");
 
   const addLink = async () => {
@@ -324,11 +330,27 @@ export default function Suppliers() {
                   {unmapped.map(u => (
                     <li key={u.id} className="flex items-center justify-between gap-2 py-1.5">
                       <span>{u.name} <span className="text-xs text-muted-foreground">{deptName(u.department)}</span></span>
-                      {mayMark(u.department) && <Button size="sm" variant="outline" className="h-7" onClick={() => markMade(u, true)}>Made in-house</Button>}
+                      {mayMark(u.department) && <span className="flex flex-wrap justify-end gap-1">
+                        <Button size="sm" variant="outline" className="min-h-10" onClick={() => markSource(u, "bought_without_bill")}>Bought without a bill (market / petty cash)</Button>
+                        <Button size="sm" variant="outline" className="min-h-10" onClick={() => markMade(u, true)}>Made in-house</Button>
+                      </span>}
                     </li>
                   ))}
                 </ul>
-                <p className="text-xs text-muted-foreground mt-1">A supplier is linked automatically the first time a purchase bill for that ingredient is saved. An ingredient made here from other ingredients needs no supplier: mark it Made in-house.</p>
+                <p className="text-xs text-muted-foreground mt-1">A supplier is linked automatically the first time a purchase bill for that ingredient is saved. An ingredient made here from other ingredients, or bought at the market or with petty cash, needs no supplier: mark it Made in-house or Bought without a bill.</p>
+              </CardContent></Card>
+            )}
+            {noBill.length > 0 && (
+              <Card><CardContent className="p-3 text-sm">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">Bought without a bill ({noBill.length})</p>
+                <ul className="divide-y">
+                  {noBill.map(i => (
+                    <li key={i.id} className="flex items-center justify-between gap-2 py-1.5 flex-wrap">
+                      <span>{i.name} <span className="text-xs text-muted-foreground">{deptName(i.department)} · market or petty cash, on a cash voucher</span></span>
+                      {mayMark(i.department) && <Button size="sm" variant="outline" className="min-h-10" onClick={() => markSource(i, "suppliers")}>Buy from a supplier instead</Button>}
+                    </li>
+                  ))}
+                </ul>
               </CardContent></Card>
             )}
             {madeInHouse.length > 0 && (

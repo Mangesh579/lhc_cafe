@@ -45,12 +45,18 @@ router.post("/tables", authenticate, async (req, res): Promise<void> => {
 
 router.delete("/tables/:id", authenticate, async (req, res): Promise<void> => {
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
-  // a table with orders or room stays keeps its history: it is set inactive instead
-  const hist = ((await db.execute(sql`SELECT (SELECT count(*) FROM orders WHERE table_id = ${id}) + (SELECT count(*) FROM room_stays WHERE table_id = ${id}) AS n`)) as any).rows[0];
+  // a table with orders or room stays keeps its history: it is set inactive instead. Build 20: so does a hotel room (bookings,
+  // nights, blocks, housekeeping, service requests, calendar links), which production's foreign keys would refuse with a 500
+  const hist = ((await db.execute(sql`SELECT (SELECT count(*) FROM orders WHERE table_id = ${id}) + (SELECT count(*) FROM room_stays WHERE table_id = ${id})
+    + (SELECT count(*) FROM hotel_rooms WHERE table_id = ${id}) + (SELECT count(*) FROM hotel_reservations WHERE table_id = ${id})
+    + (SELECT count(*) FROM hotel_room_nights WHERE table_id = ${id}) + (SELECT count(*) FROM hotel_room_blocks WHERE table_id = ${id})
+    + (SELECT count(*) FROM hotel_room_status_log WHERE table_id = ${id}) + (SELECT count(*) FROM hotel_service_requests WHERE table_id = ${id})
+    + (SELECT count(*) FROM hotel_ical_feeds WHERE table_id = ${id}) + (SELECT count(*) FROM hotel_ical_exports WHERE table_id = ${id})
+    + (SELECT count(*) FROM hotel_ical_conflicts WHERE table_id = ${id}) AS n`)) as any).rows[0];
   const [t] = await db.select().from(cafeTablesTable).where(eq(cafeTablesTable.id, id));
   if (Number(hist?.n) > 0) {
     await db.update(cafeTablesTable).set({ isActive: false }).where(eq(cafeTablesTable.id, id));
-    if (t) logActivity(req, { what: `Removed table ${tableName(t)} (kept as inactive: it has orders or stays)`, refType: "table", refId: id });
+    if (t) logActivity(req, { what: `Removed table ${tableName(t)} (kept as inactive: it has orders, stays or hotel records)`, refType: "table", refId: id });
     res.json({ success: true, deactivated: true }); return;
   }
   await db.delete(cafeTablesTable).where(eq(cafeTablesTable.id, id));

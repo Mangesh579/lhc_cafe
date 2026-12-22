@@ -116,6 +116,9 @@ export const purchaseBillItemsTable = pgTable("purchase_bill_items", {
   packQty: numeric("pack_qty", { precision: 12, scale: 4 }),
   packSize: numeric("pack_size", { precision: 12, scale: 4 }),
   packName: text("pack_name"),
+  // migration 073 (Build 20): trimming waste when received. quantity and amount stay as billed; stock got quantity - waste_qty
+  wasteQty: numeric("waste_qty", { precision: 12, scale: 4 }).notNull().default("0"),
+  piecesCounted: integer("pieces_counted"),
 }, (t) => ({
   byBill: index("purchase_bill_items_bill_idx").on(t.billId),
   byItem: index("purchase_bill_items_item_idx").on(t.inventoryItemId),

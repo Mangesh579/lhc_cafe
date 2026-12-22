@@ -17,7 +17,7 @@ import { round2, rs } from "@/lib/payments";
 import { Plus, X } from "lucide-react";
 import { StockChoice, StockLabel, stockChoiceBody, approvesDepts, type StockChoiceValue } from "@/components/StockChoice";
 import { CashVoucherForm } from "@/components/CashVoucherForm";
-import { PackInputs, PackLineNote, lineToSend, lineStopped, applyServerFlags, packDefaults, type PackState } from "@/components/PurchaseLinePack";
+import { PackInputs, PackLineNote, lineToSend, lineStopped, applyServerFlags, packDefaults, piecesMissing, type PackState } from "@/components/PurchaseLinePack";
 
 const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
@@ -111,6 +111,8 @@ export default function PurchaseBill() {
   // Build 19: dated before today the bill says whether it adds to stock; adding to stock without the approve action waits
   const backdated = billDate < nepalToday();
   const recordOnly = backdated && stockChoice === "record";
+  // Build 20: a per-piece ingredient needs its pieces counted before the bill is saved
+  const missingPieces = lines.map(l => piecesMissing(itemById.get(l.inventoryItemId), l.pack, l.quantity, recordOnly)).find(Boolean) ?? null;
   const billDepts = lines.map(l => itemById.get(l.inventoryItemId)?.department).filter(Boolean) as string[];
   const waits = requestMode || (!recordOnly && !approvesDepts(acc.can, billDepts));
 
@@ -237,7 +239,7 @@ export default function PurchaseBill() {
                   ? <div className="col-span-3 md:col-span-2 space-y-1"><Label className="text-xs">VAT (Rs.)</Label><Input type="number" min="0" step="0.01" value={l.vatAmount} onChange={e => setLine(i, { vatAmount: e.target.value })} /></div>
                   : <div className="col-span-3 md:col-span-2" />}
                 <div className="col-span-1 text-right">{lines.length > 1 && <Button aria-label="Remove this line" size="icon" variant="ghost" className="h-9 w-9" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}><X className="w-4 h-4" /></Button>}</div>
-                <PackLineNote item={it} s={l.pack} quantity={l.quantity} amount={l.amount} extraCost={vatMode === "line" ? (parseFloat(l.vatAmount) || 0) : 0} onChange={p => setLine(i, { pack: p })} />
+                <PackLineNote item={it} s={l.pack} quantity={l.quantity} amount={l.amount} extraCost={vatMode === "line" ? (parseFloat(l.vatAmount) || 0) : 0} onChange={p => setLine(i, { pack: p })} recordOnly={recordOnly} idPrefix={`pb-${i}`} />
               </div>
             );
           })}
@@ -264,9 +266,9 @@ export default function PurchaseBill() {
 
       <div className="flex justify-end items-center gap-2 flex-wrap">
         {backdated && !stockChoice && <p className="text-sm text-muted-foreground basis-full text-right">Choose whether this old bill adds to the stock (above).</p>}
-        <Why className="text-right" text={!saving && (!supplierId ? "Choose the supplier first." : !pan.trim() ? "Type the supplier's PAN first." : !billNumber.trim() ? "Type the bill number first." : duplicate ? "This bill number is already entered for this supplier (see above)." : lines.some(l => l.inventoryItemId && !(parseFloat(l.quantity) > 0)) ? "Each item needs a quantity above 0." : !(total > 0) ? "Add an item and its amount first." : (terms === "cash" && paidVia !== "drawer" && (!reference.trim() || !bankAccount)) ? "Choose the bank account and type the reference first." : stopped ? "Fix or confirm the marked line first (above)." : null)} />
+        <Why className="text-right" text={!saving && (!supplierId ? "Choose the supplier first." : !pan.trim() ? "Type the supplier's PAN first." : !billNumber.trim() ? "Type the bill number first." : duplicate ? "This bill number is already entered for this supplier (see above)." : lines.some(l => l.inventoryItemId && !(parseFloat(l.quantity) > 0)) ? "Each item needs a quantity above 0." : !(total > 0) ? "Add an item and its amount first." : (terms === "cash" && paidVia !== "drawer" && (!reference.trim() || !bankAccount)) ? "Choose the bank account and type the reference first." : stopped ? "Fix or confirm the marked line first (above)." : missingPieces || null)} />
         <Button variant="outline" onClick={() => setLocation(backTo)}>Cancel</Button>
-        <Button disabled={saving || !supplierId || !pan.trim() || !billNumber.trim() || !!duplicate || !(total > 0) || (terms === "cash" && paidVia !== "drawer" && (!reference.trim() || !bankAccount)) || lines.some(l => l.inventoryItemId && !(parseFloat(l.quantity) > 0)) || stopped || (backdated && !stockChoice)} onClick={save}>
+        <Button disabled={saving || !supplierId || !pan.trim() || !billNumber.trim() || !!duplicate || !(total > 0) || (terms === "cash" && paidVia !== "drawer" && (!reference.trim() || !bankAccount)) || lines.some(l => l.inventoryItemId && !(parseFloat(l.quantity) > 0)) || stopped || (backdated && !stockChoice) || !!missingPieces} onClick={save}>
           {saving ? "Saving…" : waits ? `Send for approval (${rs(total)})` : recordOnly ? `Record old bill (${rs(total)})` : `Save bill (${rs(total)})`}
         </Button>
       </div>

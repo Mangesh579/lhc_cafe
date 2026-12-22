@@ -272,8 +272,8 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "POST /inventory/counts/:id/approve": act("approve")(...STOCK_VIEW), "POST /inventory/counts/:id/reject": act("approve")(...STOCK_VIEW),
   "POST /inventory/counts/:id/review": act("approve")(...STOCK_VIEW), "PATCH /inventory/:id/count-settings": act("approve")(...STOCK_VIEW),
   "GET /inventory/unlinked": v(...STOCK_VIEW), "GET /inventory/usage-map": v(...STOCK_VIEW), "GET /inventory/usage-report": v(...STOCK_VIEW),
-  "POST /inventory": a(...ING), "PATCH /inventory/:id": c(...ING), "POST /inventory/:id/adjust": c(...ING), "POST /inventory/requests/:id/cancel": c(...STOCK_VIEW), "PUT /inventory/:id/components": c(...ING), "PATCH /inventory/:id/made-in-house": c(...ING),
-  "DELETE /inventory/:id": d(...ING), "POST /inventory/requests/:id/approve": act("approve")(...STOCK_VIEW), "POST /inventory/requests/:id/reject": act("approve")(...STOCK_VIEW), "POST /inventory/:id/purchase": a("purchases"),
+  "POST /inventory": a(...ING), "PATCH /inventory/:id": c(...ING), "POST /inventory/:id/adjust": c(...ING), "POST /inventory/requests/:id/cancel": c(...STOCK_VIEW), "PUT /inventory/:id/components": c(...ING), "PATCH /inventory/:id/made-in-house": c(...ING), "PATCH /inventory/:id/source": c(...ING),
+  "DELETE /inventory/:id": d(...ING), "POST /inventory/:id/hide": d(...ING), "POST /inventory/:id/show": d(...ING), "POST /inventory/requests/:id/approve": act("approve")(...STOCK_VIEW), "POST /inventory/requests/:id/reject": act("approve")(...STOCK_VIEW), "POST /inventory/:id/purchase": a("purchases"),
   "GET /waste": v(...STOCK_VIEW), "GET /waste/monthly-report": v(...STOCK_VIEW), "POST /waste": a(...ING), "DELETE /waste/:id": d(...ING),
   "GET /equipment": v(...STOCK_VIEW), "GET /equipment/logs": v(...STOCK_VIEW), "POST /equipment": a(...ING), "PATCH /equipment/:id": c(...ING), "POST /equipment/:id/log": a(...ING), "DELETE /equipment/:id": d(...ING),
   "GET /suppliers": v("suppliers", ...STOCK_VIEW, "owner", "purchases", "accounts"), "GET /ingredient-suppliers": v("suppliers"), "GET /ingredient-suppliers/unmapped": v("suppliers", ...STOCK_VIEW),
@@ -284,7 +284,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "POST /purchase-bills/:id/void": "fixed",
   // Build 13 A2: purchases without a bill (cash vouchers), the monthly list and its download, the accountant's review, the admin's limits
   "POST /cash-vouchers": act("cash_voucher_add")("purchases"), "GET /cash-vouchers": v("purchases"), "GET /cash-vouchers/export": v("purchases"),
-  "POST /cash-vouchers/:id/review": act("cash_voucher_review")("purchases"), "PATCH /cash-vouchers/settings": "fixed",
+  "POST /cash-vouchers/:id/review": act("cash_voucher_review")("purchases"), "PATCH /cash-vouchers/settings": "fixed", "GET /accounting-choices": "fixed", "PUT /accounting-choices": "fixed",
   // Build 13 A1: the count cycle (what is done and what is due), and its settings (the stock page's Approve, like the count settings)
   "GET /inventory/count-cycle": v(...STOCK_VIEW), "PATCH /inventory/count-cycle": act("approve")(...STOCK_VIEW),
   // migration 043: the head chef / head barista send a bill for approval; the admin, accountant or a supervisor decide (role rules in the routes)

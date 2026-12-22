@@ -97,6 +97,11 @@ router.delete("/waste/:id", authenticate, async (req: AuthRequest, res): Promise
   if (!existing) { res.status(404).json({ error: "Waste log not found" }); return; }
   if (!(await deptAllowed(req, res, "ingredients", existing.department, "delete"))) return;
   if (!(await lockGuard(res, nepalDay(new Date(existing.createdAt)), "This waste entry"))) return;
+  // Build 20: trimming waste recorded with a purchase goes with its bill (stock was never reduced for it)
+  if (existing.kind === "received") {
+    res.status(400).json({ error: "This is trimming waste recorded when a purchase was received. It goes with its bill: void the bill (or make a return) instead." });
+    return;
+  }
   if (existing.orderId != null) {
     res.status(400).json({ error: `This entry was created automatically by order #${existing.orderId}. Cancel that order to reverse it.` });
     return;
@@ -154,11 +159,17 @@ router.get("/waste/monthly-report", authenticate, async (req: AuthRequest, res):
   const logs = await db.select().from(wasteLogsTable).where(and(department ? eq(wasteLogsTable.department, department as string) : undefined, deptSql(wasteLogsTable.department, await scopeOf(req))))
     .orderBy(desc(wasteLogsTable.createdAt));
 
-  const byMonth: Record<string, { totalValue: number; count: number; byReason: Record<string, number> }> = {};
+  // Build 20: trimming waste when received is its own figure (receivedValue): it is already in the cost of the purchase, so it is
+  // not added to the waste total; a voided bill's rows are left out
+  const byMonth: Record<string, { totalValue: number; count: number; byReason: Record<string, number>; receivedValue: number; receivedCount: number }> = {};
   logs.forEach(log => {
     const monthKey = new Date(log.createdAt).toISOString().slice(0, 7);
-    if (!byMonth[monthKey]) byMonth[monthKey] = { totalValue: 0, count: 0, byReason: {} };
+    if (!byMonth[monthKey]) byMonth[monthKey] = { totalValue: 0, count: 0, byReason: {}, receivedValue: 0, receivedCount: 0 };
     const value = parseFloat(String(log.wasteValue ?? 0));
+    if (log.kind === "received") {
+      if (!log.voidedAt) { byMonth[monthKey].receivedValue += value; byMonth[monthKey].receivedCount += 1; }
+      return;
+    }
     byMonth[monthKey].totalValue += value;
     byMonth[monthKey].count += 1;
     const reason = log.reason || "Other";
