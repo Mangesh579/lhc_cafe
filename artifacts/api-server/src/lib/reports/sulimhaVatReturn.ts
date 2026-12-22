@@ -13,6 +13,7 @@ import { sql } from "drizzle-orm";
 import { bsMonthRange, bsYearMonthOf, bsLabel } from "../fiscal";
 import { paisa } from "../reportFormat";
 import { carryChain, returnSummary } from "./vatReturn";
+import { choicesOn } from "../accountingChoices";
 import { salesUploadLines } from "./irdUpload";
 import { hotelSalesRegister } from "./hotelRegisters";
 import { purchaseBookMonth, purchaseRegister, registeredOn } from "../sulimhaPurchases";
@@ -45,7 +46,8 @@ export async function sulimhaVatReturn(year: number, month: number, ex: Ex = db)
   const purchases = book.rows;
   const output = paisa(sales.reduce((t, l) => t + l.vat, 0)), input = paisa(book.totals.claimableVat);
   const filed = await sulimhaFilings(ex);
-  const s = returnSummary(year, month, output, input, filed, { y: start.year, m: start.month });
+  const c = await choicesOn(filed.find(f => f.year === year && f.month === month)?.day ?? nepalToday(), ex); // a filed month keeps the rule of its filing day
+  const s = returnSummary(year, month, output, input, filed, { y: start.year, m: start.month }, { day: c.vatDueDay, monthsAfter: c.vatDueMonthsAfter });
   // the check against the registers: the Sales Book of the same days (its test invoices left out the same way), and the
   // Purchase Register of the month's days (a bill claimed late or a void sits in another month there)
   const sr = await hotelSalesRegister(from, m.toDay, ex);

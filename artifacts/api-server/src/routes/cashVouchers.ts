@@ -16,6 +16,7 @@ import { purchaseErrorJson, confirmedWords, packWords } from "../lib/purchasePac
 import { audit } from "../lib/audit";
 import { logActivity, rs, bsDay, plain, changes } from "../lib/activity";
 import { nepalDay } from "../lib/ledgerData";
+import { setChoices } from "../lib/accountingChoices";
 import { safeFiscalLabel } from "../lib/accountConversionRun";
 import { bsYearMonthOf, bsMonthRange } from "../lib/fiscal";
 import { vatActiveOn } from "../lib/taxes";
@@ -36,7 +37,7 @@ export const cvSentence = (no: string, names: string[], total: number, from: str
 
 router.post("/cash-vouchers", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!(await lockGuard(res, req.body?.billDate, "This purchase"))) return;
-  const now = new Date(), s = await cvSettings(db);
+  const now = new Date(), s = await cvSettings(db, req.body?.billDate);
   const v = validateCashVoucher(req.body, { today: nepalDay(now), currentFiscalYear: safeFiscalLabel(now), fiscalYearOf: (d) => safeFiscalLabel(new Date(`${d}T06:00:00Z`)), warnAmount: s.warnAmount });
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
   // Build 19: as a purchase bill, adding to stock without the approve action sends the voucher for approval
@@ -159,8 +160,12 @@ router.patch("/cash-vouchers/settings", authenticate, async (req: AuthRequest, r
   if (!(warnAmount > 0 && warnAmount <= 10000000) || !(costLimit > 0 && costLimit <= 10000000)) { res.status(400).json({ error: "Enter both amounts in rupees, above 0." }); return; }
   if (warnAmount > costLimit) { res.status(400).json({ error: "The warning amount cannot be above the cash payment limit." }); return; }
   const was = await cvSettings(db);
-  const values = { cvWarnAmount: String(warnAmount), cvCostLimit: String(costLimit), updatedBy: userOf(req), updatedAt: new Date() };
-  await db.insert(payablesSettingsTable).values({ id: 1, ...values }).onConflictDoUpdate({ target: payablesSettingsTable.id, set: values });
+  // the limit is the accountant's choice (migration 074): a new row from today, so a locked day keeps the limit it had
+  await db.transaction(async (tx: any) => {
+    const values = { cvWarnAmount: String(warnAmount), updatedBy: userOf(req), updatedAt: new Date() };
+    await tx.insert(payablesSettingsTable).values({ id: 1, ...values }).onConflictDoUpdate({ target: payablesSettingsTable.id, set: values });
+    await setChoices(tx, [{ key: "cv_cost_limit", value: costLimit.toFixed(2) }], userOf(req), nepalDay(new Date()), "Cash vouchers > limits");
+  });
   await audit({ username: userOf(req), action: "cash voucher limits", ref: "payables_settings#1", ip: req.ip ?? null, detail: JSON.stringify({ was, now: { warnAmount, costLimit } }) });
   const what = changes([["warning above", was.warnAmount, warnAmount, rs], ["cash payment limit", was.costLimit, costLimit, rs]]);
   logActivity(req, { page: "purchases", action: "change", what: what ? `Changed the cash voucher limits: ${what}` : "Saved the cash voucher limits with no changes" });

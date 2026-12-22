@@ -27,7 +27,16 @@ async function api(who: string, method: string, path: string, body?: unknown) {
   return { status: r.status, body: await r.json().catch(() => null) as any };
 }
 const unmapped = async () => ((await api("admin", "GET", "/ingredient-suppliers/unmapped")).body as any[]).map(x => x.name).sort();
-const lastWhat = async (like: string) => { await new Promise(r => setTimeout(r, 50)); return (await q(`SELECT what, page FROM activity_log WHERE what LIKE '${like}' ORDER BY id DESC LIMIT 1`))[0]; };
+// the activity line is written after the answer: wait (up to 3 s) until the newest line is the one expected, else return it as it is
+const lastWhat = async (like: string, expected?: string) => {
+  let row: any;
+  for (let i = 0; i < 60; i++) {
+    row = (await q(`SELECT what, page FROM activity_log WHERE what LIKE '${like}' ORDER BY id DESC LIMIT 1`))[0];
+    if (row && (!expected || row.what === expected)) return row;
+    await new Promise(r => setTimeout(r, 50));
+  }
+  return row;
+};
 
 describe("made in-house ingredients need no supplier", () => {
   beforeAll(async () => {
@@ -70,11 +79,11 @@ describe("made in-house ingredients need no supplier", () => {
     expect(r.status).toBe(200);
     expect(r.body.madeInHouse).toBe(true);
     expect(await unmapped()).not.toContain("K Garlic paste");
-    expect(await lastWhat("Marked %")).toEqual({ what: "Marked Garlic paste as made in-house", page: "ingredients_kitchen" });
+    expect(await lastWhat("Marked %", "Marked Garlic paste as made in-house")).toEqual({ what: "Marked Garlic paste as made in-house", page: "ingredients_kitchen" });
     r = await api("chef", "PATCH", `/inventory/${ids.paste}/made-in-house`, { value: false });
     expect(r.status).toBe(200);
     expect(await unmapped()).toContain("K Garlic paste");
-    expect(await lastWhat("Marked %")).toEqual({ what: "Marked Garlic paste as bought from suppliers", page: "ingredients_kitchen" });
+    expect(await lastWhat("Marked %", "Marked Garlic paste as bought from suppliers")).toEqual({ what: "Marked Garlic paste as bought from suppliers", page: "ingredients_kitchen" });
   });
 
   it("unmarking an item that still has a recipe is refused in plain words; removing the recipe keeps the mark until it is cleared", async () => {

@@ -256,3 +256,15 @@ export const accountChangeRequestsTable = pgTable("account_change_requests", {
   decidedAt: timestamp("decided_at"),
   decisionNote: text("decision_note"),
 }, (t) => ({ onePending: uniqueIndex("account_change_requests_one_pending_idx").on(t.accountCode).where(sql`status = 'pending'`) }));
+
+// The accountant's choices (migration 074; docs/ird/accountant-answers.md): a history, never changed; the value in force on a
+// day is the newest row (highest id) of its key with from_day on or before the day. Read through lib/accountingChoices.ts.
+export const accountingChoicesTable = pgTable("accounting_choices", {
+  id: serial("id").primaryKey(),
+  key: text("key").notNull(),
+  value: text("value").notNull(),
+  fromDay: date("from_day").notNull(),
+  setBy: text("set_by").notNull(),
+  setAt: timestamp("set_at", { withTimezone: true }).notNull().defaultNow(),
+  note: text("note"),
+}, (t) => ({ keyDay: index("accounting_choices_key_day").on(t.key, t.fromDay, t.id) }));

@@ -252,12 +252,13 @@ describe("Build 13b", () => {
     const big = (from: string, amount: number, item = milk) => cv({ billDate: D2, addsToStock: true, from, bigReason: "rice for the course week", lines: [{ inventoryItemId: item, quantity: 10, amount, priceConfirmed: true }] });
     const a = await api("acct", "POST", "/cash-vouchers", big("Asan Market.", 30000));
     expect(a.status, JSON.stringify(a.body)).toBe(201);
-    expect(a.body.warnings).toEqual(["This voucher is above Rs 3,000."]); // alone it is below the limit of Rs 50,000
+    // the limit in force on 3 Poush is Rs 25,000: the Rs 50,000 the admin set above applies from today (2026-12-20) on (migration 074)
+    expect(a.body.warnings).toEqual(["This voucher is above Rs 3,000.", COST_LIMIT_WORDS]);
     const b = await api("acct", "POST", "/cash-vouchers", big("asan  market", 25000, tomato));
     expect(b.status).toBe(201);
     expect(b.body.warnings).toEqual(["This voucher is above Rs 3,000.", `The vouchers of 3 Poush 2083 from asan market add up to Rs 55,000. ${COST_LIMIT_WORDS}`]);
     const other = await api("acct", "POST", "/cash-vouchers", big("Bhaktapur dairy", 30000, onion));
-    expect(other.body.warnings).toEqual(["This voucher is above Rs 3,000."]); // another seller
+    expect(other.body.warnings).toEqual(["This voucher is above Rs 3,000.", COST_LIMIT_WORDS]); // another seller: no sum
     const m = (await api("acct", "GET", "/cash-vouchers?year=2083&month=9")).body;
     const flag = (id: number) => m.vouchers.find((v: any) => v.id === id).sameSellerDay;
     expect([flag(a.body.id), flag(b.body.id), flag(other.body.id)]).toEqual([55000, 55000, null]);

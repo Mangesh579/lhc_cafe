@@ -177,7 +177,7 @@
   "due": {
    "day": "2027-02-08",
    "dayBs": "25 Magh 2083",
-   "text": "Due by the 25th of Magh 2083 (25 Magh 2083), as a reminder; file it on IRD's portal."
+   "text": "Due by the 25th of Magh 2083 (25 Magh 2083, 2027-02-08), as a reminder; file it on IRD's portal."
   },
   "vatMonth": true
  },
@@ -285,7 +285,7 @@
   "due": {
    "day": "2027-03-09",
    "dayBs": "25 Falgun 2083",
-   "text": "Due by the 25th of Falgun 2083 (25 Falgun 2083), as a reminder; file it on IRD's portal."
+   "text": "Due by the 25th of Falgun 2083 (25 Falgun 2083, 2027-03-09), as a reminder; file it on IRD's portal."
   },
   "vatMonth": true
  },
