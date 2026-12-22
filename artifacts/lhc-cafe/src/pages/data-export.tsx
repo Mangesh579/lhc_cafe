@@ -51,14 +51,14 @@ export default function DataExport() {
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1"><Label htmlFor="dx-from" className="text-xs">From (AD)</Label><Input id="dx-from" type="date" className="h-9 w-44" value={from} max={to} onChange={e => setFrom(e.target.value)} /></div>
         <div className="space-y-1"><Label htmlFor="dx-to" className="text-xs">To (AD)</Label><Input id="dx-to" type="date" className="h-9 w-44" value={to} onChange={e => setTo(e.target.value)} /></div>
-        {bad && <p className="pb-2 text-xs text-amber-700">Choose a start date on or before the end date.</p>}
+        {bad && <p className="pb-2 text-sm text-amber-700">Choose a start date on or before the end date.</p>}
       </div>
       {err && <p className="text-sm text-red-700">{err}</p>}
       <div className="grid gap-3 md:grid-cols-2">
         {info?.sets.map(s => (
           <Card key={s.key}><CardContent className="space-y-2 p-4">
             <p className="font-semibold">{s.label}</p>
-            <p className="text-xs text-muted-foreground text-pretty"><span className="sr-only">Columns: </span>{s.columns.join(", ")}</p>
+            <p className="text-sm text-muted-foreground text-pretty"><span className="sr-only">Columns: </span>{s.columns.join(", ")}</p>
             <div className="flex flex-wrap gap-2 pt-1">
               <Button size="sm" variant="outline" disabled={bad || !!busy} aria-label={`${s.label}: Excel`} onClick={() => download(`/data-export/${s.key}?${q}&format=xlsx`, `${s.key}-xlsx`)}>{busy === `${s.key}-xlsx` ? "Exporting…" : "Excel"}</Button>
               <Button size="sm" variant="outline" disabled={bad || !!busy} aria-label={`${s.label}: XML`} onClick={() => download(`/data-export/${s.key}?${q}&format=xml`, `${s.key}-xml`)}>{busy === `${s.key}-xml` ? "Exporting…" : "XML"}</Button>

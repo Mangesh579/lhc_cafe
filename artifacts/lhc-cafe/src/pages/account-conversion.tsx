@@ -13,6 +13,7 @@ import { apiJson } from "@/lib/expenseApi";
 import { rs } from "@/lib/payments";
 import { format } from "date-fns";
 import * as XLSX from "xlsx";
+import { Why } from "@/components/ui/why";
 
 const GROUPS = [
   { value: "visit", label: "Per visit (day + table)" },
@@ -107,10 +108,10 @@ export default function AccountConversion() {
       {data && (
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Open bills</p><p className="text-lg font-bold">{data.summary.bills}</p><p className="text-xs text-muted-foreground">{data.summary.customers} customers · {data.summary.kots} KOTs</p></CardContent></Card>
-            <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Credit invoices to create</p><p className="text-lg font-bold">{data.summary.invoices}</p><p className="text-xs text-muted-foreground">{data.summary.overdueOnConversion} older than {dayCount(data.defaultCreditDays)}</p></CardContent></Card>
-            <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Total of open bills</p><p className="text-lg font-bold">{rs(data.summary.total)}</p><p className="text-xs text-muted-foreground">invoices add to {rs(data.summary.invoicesTotal)}</p></CardContent></Card>
-            <Card className={data.summary.blockedBills ? "border-red-300" : ""}><CardContent className="p-4"><p className="text-xs text-muted-foreground">Cannot convert cleanly</p><p className={`text-lg font-bold ${data.summary.blockedBills ? "text-red-600" : ""}`}>{data.summary.blockedBills}</p><p className="text-xs text-muted-foreground">{data.summary.billsWithChecks} bills with points to check</p></CardContent></Card>
+            <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Open bills</p><p className="text-lg font-bold">{data.summary.bills}</p><p className="text-sm text-muted-foreground">{data.summary.customers} customers · {data.summary.kots} KOTs</p></CardContent></Card>
+            <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Credit invoices to create</p><p className="text-lg font-bold">{data.summary.invoices}</p><p className="text-sm text-muted-foreground">{data.summary.overdueOnConversion} older than {dayCount(data.defaultCreditDays)}</p></CardContent></Card>
+            <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">Total of open bills</p><p className="text-lg font-bold">{rs(data.summary.total)}</p><p className="text-sm text-muted-foreground">invoices add to {rs(data.summary.invoicesTotal)}</p></CardContent></Card>
+            <Card className={data.summary.blockedBills ? "border-red-300" : ""}><CardContent className="p-4"><p className="text-sm text-muted-foreground">Cannot convert cleanly</p><p className={`text-lg font-bold ${data.summary.blockedBills ? "text-red-600" : ""}`}>{data.summary.blockedBills}</p><p className="text-sm text-muted-foreground">{data.summary.billsWithChecks} bills with points to check</p></CardContent></Card>
           </div>
 
           <Card><CardContent className="p-4 space-y-1">
@@ -166,7 +167,7 @@ export default function AccountConversion() {
                         <tr className="bg-muted/20 font-semibold"><td className="px-3 py-2" colSpan={3}>Items {rs(b.itemsSubtotal)}{b.discount > 0 ? ` · discount ${rs(b.discount)}` : ""}{b.vat > 0 ? ` · VAT ${rs(b.vat)}` : ""}</td><td /><td /><td className="px-3 py-2 text-right">{rs(b.invoicesTotal)}</td></tr>
                       </tbody>
                     </table>
-                    {b.cancelledKots.length > 0 && <p className="px-4 py-2 text-xs text-muted-foreground">Cancelled KOTs (not converted): {b.cancelledKots.map((c: any) => `KOT ${c.kotNumber} ${c.itemsText} ${rs(c.amount)}`).join("; ")}</p>}
+                    {b.cancelledKots.length > 0 && <p className="px-4 py-2 text-sm text-muted-foreground">Cancelled KOTs (not converted): {b.cancelledKots.map((c: any) => `KOT ${c.kotNumber} ${c.itemsText} ${rs(c.amount)}`).join("; ")}</p>}
                   </div>
                 )}
               </CardContent></Card>
@@ -186,7 +187,7 @@ export default function AccountConversion() {
               </tbody></table>
             </CardContent></Card>
           )}
-          <p className="text-xs text-muted-foreground">Generated {format(nepalWall(data.generatedAt), "yyyy-MM-dd HH:mm")}. Click a bill to see its planned invoices. "Blocks" means the bill cannot be converted until it is fixed; "Check" means it can, but someone should confirm.</p>
+          <p className="text-sm text-muted-foreground">Generated {format(nepalWall(data.generatedAt), "yyyy-MM-dd HH:mm")}. Click a bill to see its planned invoices. "Blocks" means the bill cannot be converted until it is fixed; "Check" means it can, but someone should confirm.</p>
         </>
       )}
 
@@ -222,6 +223,7 @@ export default function AccountConversion() {
                 <div className="flex items-center justify-between gap-3 flex-wrap border-t pt-3">
                   <label className="flex items-center gap-2"><input type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} /> I have checked these invoices{b.checks.length ? " and the points above" : ""}.</label>
                   <Button disabled={!checked || busy} onClick={() => confirmConversion(b)}>{busy ? "Converting…" : `Convert bill #${b.billId}`}</Button>
+                  <Why className="text-right" text={!checked && "Tick that you have checked these invoices first."} />
                 </div>
               )}
             </div>

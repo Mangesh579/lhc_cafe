@@ -1,4 +1,4 @@
-# UI audit: popups, wording and screen sizes (branches ui-pass-1 and ui-pass-2)
+# UI audit: popups, wording and screen sizes (branches ui-pass-1, ui-pass-2 and ui-pass-3)
 
 Started 2026-12-22 from the owner's brief: popups such as "Edit ingredient" opened taller than the screen, so the Save
 button was out of reach; many screens make staff guess what a button, icon or field does. Staff are not technical:
@@ -347,6 +347,53 @@ Not fixed: table cells, column headings, badges and short figure labels (a unit,
 the tables fit; they are labels, not sentences. The audit opens each page as it loads, so popups and tabs other than
 the first are checked by the popup check and by reading the code only.
 
+## 3e. Pass 3: Accounts, VAT and Admin (branch ui-pass-3)
+
+Run on 2026-12-22 against the local demo copy (fictional data), every write blocked, on ui-pass-3 made from main
+4cd9daa (ird-backup-hardening and ui-pass-2 merged): before = main, after = this branch. 10 pages (Expenses, Ledgers,
+Receivables, Accounting, Reports, Settlements, Data export, Account conversion, Users, Settings) x the same 6 sign-ins
+x 4 sizes (1366x768, 1920x1080, 768x1024, 390x844) = 240 page views each.
+
+| Problem | Before: page views | Before: places | After: page views | After: places |
+|---|---|---|---|---|
+| Sideways scrolling, tables wider than the screen, buttons with no name, touch targets under 40 px | 0 | 0 | 0 | 0 |
+| Body text under 14 px | 76 | 412 | 0 | 0 |
+| Disabled buttons (after, each has its reason next to it) | 16 | 24 | 12 | 20 |
+| Browser confirm and prompt boxes (in the code) | | 19 | | 0 |
+
+The popup check on the same 10 pages at 1366x768, 1093x614, 911x512 and 390x844, after: 136 popups (21 different),
+0 failing.
+
+What changed (layout and wording only; no permission, number, route or printed document changed):
+
+- **Browser boxes:** all 19 in the area use the shared popup with buttons named for the action: Make the archive
+  (fiscal-year backup), Close the month, Make the copy / Delete bundle (Page access), Void payment (tax payments),
+  Reverse entry, Confirm opening balances (a late-fill warning shown in amber inside it), Reopen opening balances,
+  Remove receipt, Copy expenses, Record settlement / Check it again, Void settlement, Save receipt / Change the TDS (TDS
+  above the default rate), Save certificate, Void receipt, Void credit note, Save PAN, and the print questions Print
+  voucher / Print credit note / Not now. Voids, reversals and deletes are red and say they cannot be undone; closing a
+  month is red and says the admin can reopen it. Same answers to the code as before (an empty certificate or PAN
+  still removes it). TaxesTab's "confirm" is its own function, not the browser's; its button is now "Confirm rate".
+- **Disabled buttons:** a reason under Void expense, Record receipt (the first thing missing: customer, amount, more
+  than the invoice owes, allocations, TDS), Save credit terms, Switch VAT on (every item in the list needs a tick),
+  Post journal (narration, amounts, debits equal credits), Record settlement (the reference, Sulimha's account),
+  Convert bill, Close the month and Reopen the month, File the return / Save TDS deposit, Add bundle (at most N per
+  role), Save access (tick "I understand"), Back up now and the fiscal-year archive (a backup is running), Post a day
+  and Show the day. Users: the Delete button is not shown on your own login (it was greyed); Edit and Delete say whose
+  login in their name and tooltip.
+- **Button names:** Post journal (was Post), Cancel on the journal popup (was Close), Save credit terms, Save TDS
+  deposit, Add bundle, Save access, Delete role, Delete user / Keep user, Reset password (was Reset PW), Confirm rate,
+  Show the day.
+- **Text:** every hint sentence in the area's pages and tabs is 14 px (105 paragraphs in 24 files, the Post a day
+  check notes, the settlement and expense notes); the small uppercase section headings stay 12 px except Post a day's
+  "Days from ..." and "What will post", which the audit counted.
+- **Empty lists:** Expenses, Journals and Tax payments say what they are for and which button adds the first one.
+- **Help:** "What is this page for?" on Accounting, Reports > VAT return and Users > Roles.
+
+Not checked: tabs other than each page's first view (the audit opens each page as it loads; the edits there were
+made by reading the code and are covered by the typecheck and build only). Payroll and School are the next area
+(People and school), with their 12 browser boxes; pages/public-order.tsx's one alert is the QR page's.
+
 ## 4. Still to do (pass 2, same branch)
 
 - Screenshots of every page (not only popups) at 1366x768, 1920x1080, 768x1024 and 390x844, signed in as the admin,
@@ -355,21 +402,21 @@ the first are checked by the popup check and by reading the code only.
 
   | File | Times | Which |
   |---|---|---|
-  | components/BackupsCard.tsx | 1 | 1 confirm |
+  | components/BackupsCard.tsx | 1 | 1 confirm: done (Accounts, VAT and Admin) |
   | components/CashVoucherForm.tsx | 2 | 2 confirm: done (Café and stock) |
   | components/CashVouchersTab.tsx | 2 | 2 prompt: done (Café and stock) |
   | components/CreditNoteDialog.tsx | 1 | 1 confirm: done (Café and stock) |
   | components/DebitNotes.tsx | 1 | 1 prompt: done (Café and stock) |
   | components/InvoiceFix.tsx | 1 | 1 confirm: done (Hotel) |
-  | components/MonthClose.tsx | 1 | 1 confirm |
+  | components/MonthClose.tsx | 1 | 1 confirm: done (Accounts, VAT and Admin) |
   | components/OperatingCosts.tsx | 3 | 3 confirm: done (Café and stock) |
-  | components/PageAccess.tsx | 2 | 1 confirm, 1 prompt |
+  | components/PageAccess.tsx | 2 | 1 confirm, 1 prompt: done (Accounts, VAT and Admin) |
   | components/PurchaseRequestsCard.tsx | 1 | 1 prompt: done (Café and stock) |
   | components/StockLedger.tsx | 1 | 1 prompt: done (Café and stock) |
   | components/StockRequestsCard.tsx | 1 | 1 prompt: done (Café and stock) |
   | components/SupplierPayables.tsx | 2 | 1 confirm, 1 prompt: done (Café and stock) |
-  | components/TaxPayments.tsx | 1 | 1 prompt |
-  | components/TaxesTab.tsx | 1 | 1 confirm |
+  | components/TaxPayments.tsx | 1 | 1 prompt: done (Accounts, VAT and Admin) |
+  | components/TaxesTab.tsx | 1 | not the browser's (its own function, which confirms a rate); its button is now "Confirm rate" |
   | components/hotel/CalendarSync.tsx | 4 | 2 confirm, 2 prompt: done (Hotel) |
   | components/hotel/CounterSales.tsx | 1 | 1 prompt: done (Hotel) |
   | components/hotel/Folio.tsx | 7 | 1 confirm, 6 prompt: done (Hotel) |
@@ -382,9 +429,9 @@ the first are checked by the popup check and by reading the code only.
   | components/hotel/SulimhaVatReturn.tsx | 1 | 1 confirm: done (Hotel) |
   | components/school/Corrections.tsx | 3 | 1 confirm, 2 prompt |
   | pages/cash-drawer.tsx | 2 | 2 prompt: done (Café and stock) |
-  | pages/chart-of-accounts.tsx | 3 | 1 confirm, 2 prompt |
+  | pages/chart-of-accounts.tsx | 3 | 1 confirm, 2 prompt: done (Accounts, VAT and Admin) |
   | pages/events.tsx | 1 | 1 prompt: done (Café and stock) |
-  | pages/expenses.tsx | 2 | 2 confirm |
+  | pages/expenses.tsx | 2 | 2 confirm: done (Accounts, VAT and Admin) |
   | pages/hotel.tsx | 12 | 7 confirm, 5 prompt: done (Hotel) |
   | pages/inventory.tsx | 5 | 5 confirm: done (Café and stock) |
   | pages/menu.tsx | 2 | 2 confirm: done (Café and stock) |
@@ -394,9 +441,9 @@ the first are checked by the popup check and by reading the code only.
   | pages/pos.tsx | 1 | 1 confirm: done (Café and stock) |
   | pages/public-order.tsx | 1 | 1 alert |
   | pages/purchase-bill.tsx | 3 | 2 confirm, 1 prompt: done (Café and stock) |
-  | pages/receivables.tsx | 7 | 3 confirm, 4 prompt |
+  | pages/receivables.tsx | 7 | 3 confirm, 4 prompt: done (Accounts, VAT and Admin) |
   | pages/school.tsx | 4 | 1 confirm, 3 prompt |
-  | pages/settlements.tsx | 2 | 1 confirm, 1 prompt |
+  | pages/settlements.tsx | 2 | 1 confirm, 1 prompt: done (Accounts, VAT and Admin) |
   | pages/stays.tsx | 7 | 3 confirm, 4 prompt: done (Hotel) |
   | pages/suppliers.tsx | 4 | 3 confirm, 1 prompt: done (Café and stock) |
   | pages/tables.tsx | 2 | 2 confirm: done (Café and stock) |
@@ -404,7 +451,7 @@ the first are checked by the popup check and by reading the code only.
 - Buttons and fields across all pages: names that say what they do, labels above fields, hints and units, a reason
   next to every disabled button, errors next to the field, empty lists that say what they are for, "What is this page
   for?" help on Accounts, VAT return, Purchases (done: Hotel, and the café's New purchase bill), Counts
-  (done: Café and stock) and Roles.
+  (done: Café and stock), Accounting, the VAT return and Roles (done: Accounts, VAT and Admin).
 
 ## 5. One name for each thing
 

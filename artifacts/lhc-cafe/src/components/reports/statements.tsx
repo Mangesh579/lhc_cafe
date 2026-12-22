@@ -61,7 +61,7 @@ export function PLTable({ r }: { r: any }) {
           <tbody className="divide-y">{r.ratios.map((x: any) => (
           <tr key={x.key}><td className="px-3 py-1">{x.label}</td>{cols.filter((c: any) => c.key in x.values).map((c: any) => <td key={c.key} className="px-2 py-1 text-right tabular-nums">{pctTxt(x.values[c.key])}</td>)}</tr>))}</tbody></table>
       </CardContent></Card>
-      {cols.some((c: any) => c.change) && <p className="text-xs text-muted-foreground">A change is coloured only when it is above {r.rule.pct}% and above Rs {amt(r.rule.min)}: green when it helps profit, red when it hurts.</p>}
+      {cols.some((c: any) => c.change) && <p className="text-sm text-muted-foreground">A change is coloured only when it is above {r.rule.pct}% and above Rs {amt(r.rule.min)}: green when it helps profit, red when it hurts.</p>}
     </div>
   );
 }
@@ -80,7 +80,7 @@ export function BSTable({ r }: { r: any }) {
           </tr>))}</tbody>
       </table></CardContent></Card>
       {r.columns.filter((c: any) => c.available && c.reason).map((c: any) => <p key={c.key} className="text-xs text-muted-foreground">{c.label}: {c.reason}</p>)}
-      {r.balanced && <p className="text-xs text-green-700">Total assets equal total liabilities and equity.</p>}
+      {r.balanced && <p className="text-sm text-green-700">Total assets equal total liabilities and equity.</p>}
     </div>
   );
 }
@@ -142,9 +142,9 @@ export function StatementsTab({ q, onEntry }: { q: string; onEntry: (id: number)
         <div className="flex flex-wrap items-start justify-between gap-2"><PeriodLine r={s} /><DownloadButtons path={`/reports/export/${who === "customers" ? "customer" : "supplier"}-statement?id=${id}&${q}`} /></div>
         <Card><CardContent className="p-4 text-sm space-y-1">
           <p className="text-lg font-semibold">{s.party.name}{s.party.kind === "hotel_guest" && <span className="ml-2 rounded bg-sky-50 px-1.5 py-0.5 text-xs font-medium text-sky-800">hotel guest</span>}</p>
-          <p className="text-xs text-muted-foreground">{[s.party.phone, s.party.pan && `PAN ${s.party.pan}`, s.party.email, `credit days ${s.party.creditDays}`].filter(Boolean).join(" · ")}</p>
-          {s.agreement.agrees == null ? <p className="text-xs text-muted-foreground">{s.agreement.note}</p>
-            : s.agreement.agrees ? <p className="text-xs text-green-700">Agrees with the {who === "customers" ? "Receivables" : "Suppliers"} screen at {s.agreement.atBs} (the last posted day): {amt(s.agreement.operational)}.</p>
+          <p className="text-sm text-muted-foreground">{[s.party.phone, s.party.pan && `PAN ${s.party.pan}`, s.party.email, `credit days ${s.party.creditDays}`].filter(Boolean).join(" · ")}</p>
+          {s.agreement.agrees == null ? <p className="text-sm text-muted-foreground">{s.agreement.note}</p>
+            : s.agreement.agrees ? <p className="text-sm text-green-700">Agrees with the {who === "customers" ? "Receivables" : "Suppliers"} screen at {s.agreement.atBs} (the last posted day): {amt(s.agreement.operational)}.</p>
             : <p role="alert" className="text-xs text-red-700">Differs from the {who === "customers" ? "Receivables" : "Suppliers"} screen at {s.agreement.atBs}: ledger {amt(s.agreement.ledger)}, screen {amt(s.agreement.operational)}.</p>}
         </CardContent></Card>
         <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[720px]">

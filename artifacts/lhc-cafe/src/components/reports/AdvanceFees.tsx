@@ -30,7 +30,7 @@ export function AdvanceFeesTab({ initialAt, downloads = true }: { initialAt?: st
       {r && <>
         <div className="space-y-1">
           <p className="text-sm"><strong>As at {r.atBs}</strong> <span className="text-muted-foreground">({r.at})</span> · earned up to {r.lastEarningDayBs ? `${r.lastEarningDayBs} (${r.lastEarningDay})` : "no earning day yet"}</p>
-          <p className="text-xs text-muted-foreground">Fees are earned on each BS month end and each batch end (and on the day of an invoice made after its batch ended). Posted up to {r.posted?.postedUpTo ?? "no day yet"}.</p>
+          <p className="text-sm text-muted-foreground">Fees are earned on each BS month end and each batch end (and on the day of an invoice made after its batch ended). Posted up to {r.posted?.postedUpTo ?? "no day yet"}.</p>
           <p className={`text-xs ${r.check.agrees ? "text-emerald-700" : "text-amber-700"}`}>{r.check.agrees ? `Check: 2350 in the ledger (${amt(r.check.ledger)}) equals the fees still to earn.` : `Check: 2350 in the ledger is ${amt(r.check.ledger)}, the fees still to earn ${amt(r.check.expected)}. ${r.check.note}.`}</p>
         </div>
         <Card><CardContent className="p-0 overflow-x-auto">

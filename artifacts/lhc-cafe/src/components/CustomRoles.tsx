@@ -13,6 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { Plus, Edit2, Trash2, Printer, Download } from "lucide-react";
+import { PageHelp } from "@/components/ui/page-help";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const api = (path: string, method = "GET", body?: object) =>
@@ -59,7 +60,8 @@ export function CustomRoles({ onOpenAccess }: { onOpenAccess: () => void }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="text-sm text-muted-foreground max-w-prose text-pretty">Roles with your own names, such as "Cashier" or "Night manager". A role of your own can do exactly what its bundles give (Page access), and never what is always the admin's.</p>
+        <div className="space-y-1"><p className="text-sm text-muted-foreground max-w-prose text-pretty">Roles with your own names, such as "Cashier" or "Night manager". A role of your own can do exactly what its bundles give (Page access), and never what is always the admin's.</p>
+        <PageHelp><p>Make a role for a job (New role), give it bundles of pages on Page access, then give logins the role on the Users tab. A role switched off stops its logins at once; a role can be deleted only when no login has it. Print access list shows who can do what.</p></PageHelp></div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => accessList("print")} className="gap-2"><Printer className="w-4 h-4" /> Print access list</Button>
           <Button variant="outline" onClick={() => accessList("csv")} className="gap-2" aria-label="Download the access list as CSV"><Download className="w-4 h-4" /> CSV</Button>
@@ -83,7 +85,7 @@ export function CustomRoles({ onOpenAccess }: { onOpenAccess: () => void }) {
               </div>
             </div>
             {r.description && <p className="text-sm text-pretty">{r.description}</p>}
-            <p className="text-xs text-muted-foreground text-pretty">
+            <p className="text-sm text-muted-foreground text-pretty">
               {r.bundles.length ? `Bundles: ${r.bundles.map(b => b.name).join(", ")}` : "No bundle yet: this role opens no page."}
               {r.basedOnLabel ? ` · started as a copy of ${r.basedOnLabel}` : ""}
             </p>
@@ -95,7 +97,7 @@ export function CustomRoles({ onOpenAccess }: { onOpenAccess: () => void }) {
 
       <Card><CardContent className="p-4 space-y-2">
         <p className="font-semibold">Built-in roles</p>
-        <p className="text-xs text-muted-foreground text-pretty">These come with the app and cannot be renamed or deleted. The admin and the IRD officer are not listed: their access is fixed.</p>
+        <p className="text-sm text-muted-foreground text-pretty">These come with the app and cannot be renamed or deleted. The admin and the IRD officer are not listed: their access is fixed.</p>
         <ul className="text-sm divide-y">{data.builtIn.map(b => <li key={b.key} className="py-1.5 flex flex-wrap gap-x-3"><span className="font-medium">{b.name}</span><span className="text-xs text-muted-foreground tabular-nums self-center">{b.users} login{b.users === 1 ? "" : "s"}{b.confined ? " · hotel screens only" : ""}</span></li>)}</ul>
       </CardContent></Card>
 
@@ -104,7 +106,7 @@ export function CustomRoles({ onOpenAccess }: { onOpenAccess: () => void }) {
         <DialogContent className="sm:max-w-sm">
           <DialogHeader><DialogTitle>Delete "{del?.name}"?</DialogTitle>
             <DialogDescription className="text-pretty">{del?.users ? `${del.users} login${del.users === 1 ? " has" : "s have"} this role. Give ${del.users === 1 ? "it" : "them"} another role first, or switch the role off instead.` : "Its bundles stay; they are only taken off this role."}</DialogDescription></DialogHeader>
-          <DialogFooter><Button variant="outline" onClick={() => setDel(null)}>Cancel</Button><Button variant="destructive" onClick={remove} disabled={!!del?.users}>Delete</Button></DialogFooter>
+          <DialogFooter><Button variant="outline" onClick={() => setDel(null)}>Cancel</Button><Button variant="destructive" onClick={remove} disabled={!!del?.users}>Delete role</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
@@ -157,7 +159,7 @@ function RoleDialog({ role, builtIn, onClose, onSaved }: { role?: CustomRole; bu
               <option value="">Nothing (no page until you give it bundles)</option>
               {builtIn.map(b => <option key={b.key} value={b.key}>A copy of {b.name}'s bundles</option>)}
             </select>
-            {builtIn.find(b => b.key === copyFrom)?.confined && <p className="text-xs text-muted-foreground text-pretty">This role works only on hotel screens; the copy is not kept to them and opens every page its bundles give.</p>}
+            {builtIn.find(b => b.key === copyFrom)?.confined && <p className="text-sm text-muted-foreground text-pretty">This role works only on hotel screens; the copy is not kept to them and opens every page its bundles give.</p>}
           </div>}
           {warnings && <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 space-y-1 text-sm text-amber-900">
             <p className="font-medium">Separation of duties</p>

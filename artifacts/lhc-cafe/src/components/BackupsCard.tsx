@@ -6,6 +6,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { HelpLink } from "@/components/HelpLink";
+import { askConfirm, askText } from "@/components/ui/ask";
+import { Why } from "@/components/ui/why";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const call = async (path: string, init?: RequestInit) => {
@@ -35,7 +37,7 @@ export function BackupsCard({ admin }: { admin: boolean }) {
     return () => clearTimeout(timer.current);
   }, [load, active]);
   const ask = async (type: "regular" | "fiscal_year") => {
-    if (type === "fiscal_year" && !window.confirm(`Make the fiscal-year archive ${s?.fyLabel}? It is kept in its own folder on the server and on Drive, and never deleted.`)) return;
+    if (type === "fiscal_year" && !(await askConfirm({ title: `Make the fiscal-year archive ${s?.fyLabel}?`, body: "It is kept in its own folder on the server and on Drive, and never deleted.", confirm: "Make the archive" }))) return;
     setBusy(true);
     try { await call("/backups/request", { method: "POST", body: JSON.stringify({ type }) }); toast({ title: "Backup requested", description: "The server starts it within a minute." }); await load(); }
     catch (e: any) { toast({ title: "Not requested", description: e.error, variant: "destructive" }); }
@@ -51,7 +53,7 @@ export function BackupsCard({ admin }: { admin: boolean }) {
       {!s ? <p className="text-sm text-muted-foreground">{err || "Loading…"}</p> : <>
         {s.stamp ? <>
           <p className="text-sm"><span className="text-muted-foreground">Last backup:</span> <span className="font-medium tabular-nums">{when(s.stamp.at)}</span>{s.stamp.size != null && <span className="tabular-nums text-muted-foreground"> · {size(s.stamp.size)}</span>}</p>
-          {s.stamp.file && <p className="truncate text-xs text-muted-foreground" title={s.stamp.file}>{s.stamp.file}</p>}
+          {s.stamp.file && <p className="truncate text-sm text-muted-foreground" title={s.stamp.file}>{s.stamp.file}</p>}
         </> : <p className="text-sm text-muted-foreground">No backup stamp yet on this server.</p>}
         <div aria-live="polite" className="text-sm">
           {s.running ? <p className="text-sky-800 dark:text-sky-300">Running: {kind(s.running)}, asked by {s.running.user} at {when(s.running.requestedAt)}…</p>
@@ -60,12 +62,13 @@ export function BackupsCard({ admin }: { admin: boolean }) {
               ? <p className="text-emerald-800 dark:text-emerald-300">Done: {kind(last)} at {when(last.at)}{last.size != null ? `, ${size(last.size)}` : ""}.</p>
               : <p className="text-red-700 dark:text-red-300">Failed: {kind(last)} at {when(last.at)}. {last.error}</p>) : null}
         </div>
-        {!s.configured && <p className="text-xs text-amber-800 dark:text-amber-300">Backups from the app are not set up on this server yet (see docs/ird/backup-now.md).</p>}
+        {!s.configured && <p className="text-sm text-amber-800 dark:text-amber-300">Backups from the app are not set up on this server yet (see docs/ird/backup-now.md).</p>}
         {admin && s.configured && <div className="flex flex-wrap gap-2 pt-1">
           <Button size="sm" disabled={busy || active} onClick={() => ask("regular")}>Back up now</Button>
           <Button size="sm" variant="outline" disabled={busy || active} onClick={() => ask("fiscal_year")}>Fiscal-year archive ({s.fyLabel})</Button>
+          <Why text={!busy && active && "A backup is running; wait for it to finish."} />
         </div>}
-        {err && <p className="text-xs text-amber-700">{err}</p>}
+        {err && <p className="text-sm text-amber-700">{err}</p>}
       </>}
     </CardContent></Card>
   );

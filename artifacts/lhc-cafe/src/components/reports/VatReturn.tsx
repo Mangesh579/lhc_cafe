@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { apiJson } from "@/lib/expenseApi";
 import { amt, select, DownloadButtons, NO_MONTH_YET } from "@/components/reports/common";
+import { PageHelp } from "@/components/ui/page-help";
 
 const key = (m: any) => `${m.year}-${String(m.month).padStart(2, "0")}`;
 const th = "px-3 py-1.5 text-left", thr = "px-3 py-1.5 text-right", td = "px-3 py-1.5", tdr = "px-3 py-1.5 text-right tabular-nums";
@@ -43,6 +44,7 @@ export function VatReturnTab() {
   const S = r?.summary;
   return (
     <div className="space-y-3 mt-3">
+      <PageHelp><p>The café's VAT return for one Nepali month: the VAT charged on sales, less the VAT claimed on purchase bills and any credit brought forward, is what LHC pays IRD (or carries forward). It is due by the 25th of the next month. Check it against the sales and purchase registers, then file and pay it on Accounting &gt; Tax payments.</p></PageHelp>
       <div className="flex flex-wrap items-end justify-between gap-2">
         <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">BS month</span>
           <select className={select} value={month} onChange={e => setMonth(e.target.value)}>{(months ?? []).map(m => <option key={key(m)} value={key(m)}>{m.label}</option>)}</select></label>
@@ -53,7 +55,7 @@ export function VatReturnTab() {
       {r && <>
         <div className="space-y-1">
           <p className="text-sm"><strong>{r.label}</strong> <span className="text-muted-foreground">({r.from} to {r.to})</span>{!r.vatMonth && <span className="text-muted-foreground"> · VAT was not in force</span>}</p>
-          <p className="text-xs text-muted-foreground">Posted up to {r.posted?.postedUpTo ? `${r.posted.postedUpToBs ?? ""} (${r.posted.postedUpTo})` : "no day yet"}.</p>
+          <p className="text-sm text-muted-foreground">Posted up to {r.posted?.postedUpTo ? `${r.posted.postedUpToBs ?? ""} (${r.posted.postedUpTo})` : "no day yet"}.</p>
           {r.posted?.warning && <p role="status" className="text-sm bg-amber-50 text-amber-900 border border-amber-200 rounded-md px-3 py-2">{r.posted.warning}</p>}
           <p className="text-sm bg-sky-50 text-sky-900 border border-sky-200 rounded-md px-3 py-2">{r.due.text}</p>
           {r.filed ? <p className="text-sm text-emerald-700">Filed: {r.filed.voucherNo} on {r.filed.day}{r.filed.reference ? ` (${r.filed.reference})` : ""}, paid Rs. {amt(r.filed.paid)}.</p>
@@ -62,9 +64,9 @@ export function VatReturnTab() {
         </div>
         <Card><CardContent className="p-3 grid sm:grid-cols-2 gap-x-8 gap-y-1 text-sm">
           <p className="flex justify-between"><span>Output VAT (sales book)</span><span className="tabular-nums">{amt(S.output)}</span></p>
-          <p className="flex justify-between text-xs text-muted-foreground"><span>2200 Output VAT at the month end</span><span className="tabular-nums">{amt(r.balances.output2200)}</span></p>
+          <p className="flex justify-between text-sm text-muted-foreground"><span>2200 Output VAT at the month end</span><span className="tabular-nums">{amt(r.balances.output2200)}</span></p>
           <p className="flex justify-between"><span>Less input VAT (purchase book)</span><span className="tabular-nums">{amt(S.input)}</span></p>
-          <p className="flex justify-between text-xs text-muted-foreground"><span>1450 Input VAT at the month end</span><span className="tabular-nums">{amt(r.balances.input1450)}</span></p>
+          <p className="flex justify-between text-sm text-muted-foreground"><span>1450 Input VAT at the month end</span><span className="tabular-nums">{amt(r.balances.input1450)}</span></p>
           <p className="flex justify-between"><span>Less credit brought forward</span><span className="tabular-nums">{amt(S.creditIn)}</span></p><p />
           <p className="flex justify-between font-semibold border-t pt-1"><span>{S.payable > 0 ? "VAT payable" : "Credit carried forward"}</span><span className="tabular-nums">{amt(S.payable > 0 ? S.payable : S.carryOut)}</span></p><p />
           <p className={`sm:col-span-2 text-xs ${r.check.output.agrees && r.check.input.agrees ? "text-emerald-700" : "text-red-700"}`}>

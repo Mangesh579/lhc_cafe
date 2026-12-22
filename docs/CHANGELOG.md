@@ -4578,3 +4578,10 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - Docs: docs/ird/backup-now.md part 6 (the alert test, reading backups.log, a rate-limit failure, the LF rule), part 1 copies the new test; owner-fill-in.md section 5; CLAUDE.md.
 - Not changed: backup-requests.sh still reads its three settings (BACKUP_REQUEST_DIR, BACKUPS_SH, NODE) by sourcing backups.env; a \r there would break the watcher too (outside this brief). No app code, no migration. Both typechecks run; the full suite not run.
 - Nothing run on the server.
+
+## 2026-12-22 (k): Merges; UI pass 3, area 3: Accounts, VAT and Admin (branch ui-pass-3)
+- ird-backup-hardening merged to main as f708eb2 (--no-ff; both typechecks clean), then ui-pass-2 as 4cd9daa (--no-ff; one CHANGELOG conflict, both entries kept, (i) before (j)); after the merges both typechecks clean and the web build passed; pushed. HANDOFF: both marked merged.
+- ui-pass-3 made from main 4cd9daa. docs/ui-audit.md 3e: 10 pages x 6 sign-ins x 4 sizes on the demo copy, every write blocked: body text under 14 px 412 places to 0; disabled buttons 24 to 20, each with its reason; 19 browser confirm and prompt boxes to 0; the popup check 136 popups, 0 failing.
+- Files: pages/expenses.tsx, ledgers.tsx, receivables.tsx, chart-of-accounts.tsx, reports.tsx, settlements.tsx, data-export.tsx, account-conversion.tsx, users.tsx; components/BackupsCard.tsx, MonthClose.tsx, PageAccess.tsx, CustomRoles.tsx, TaxPayments.tsx, TaxesTab.tsx, PostDay.tsx, reports/*.tsx.
+- No API, table or migration change. Web typecheck clean, web build passed; API tests not run (no API change).
+- Open: People and school (Payroll, School: 12 browser boxes) next.

@@ -34,11 +34,11 @@ export function TdsReceivableTab() {
       {r && <>
         <div className="space-y-1">
           <p className="text-sm"><strong>{r.label}</strong> <span className="text-muted-foreground">({r.from} to {r.to})</span></p>
-          <p className="text-xs text-muted-foreground">Posted up to {r.posted?.postedUpTo ? `${r.posted.postedUpToBs ?? ""} (${r.posted.postedUpTo})` : "no day yet"}.</p>
+          <p className="text-sm text-muted-foreground">Posted up to {r.posted?.postedUpTo ? `${r.posted.postedUpToBs ?? ""} (${r.posted.postedUpTo})` : "no day yet"}.</p>
           {r.posted?.warning && <p role="status" className="text-sm bg-amber-50 text-amber-900 border border-amber-200 rounded-md px-3 py-2">{r.posted.warning}</p>}
           {r.totals.waiting > 0 && <p className="text-sm text-amber-700">{r.totals.waiting} receipt(s) waiting for the customer's certificate (add it in Receivables).</p>}
           <p className={`text-xs ${r.check.agrees ? "text-emerald-700" : "text-red-700"}`}>{r.check.agrees ? `Check: the posted TDS (${amt(r.check.documents)}) equals the 1460 debits from receipts in the ledger.` : `Check: the posted TDS (${amt(r.check.documents)}) differs from the 1460 debits from receipts in the ledger (${amt(r.check.ledger)}).`}</p>
-          <p className="text-xs text-muted-foreground">{r.yearEndNote}</p>
+          <p className="text-sm text-muted-foreground">{r.yearEndNote}</p>
         </div>
         <Card><CardContent className="p-0 overflow-x-auto">
           <table className="w-full text-sm min-w-[860px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr><th className={th}>Date</th><th className={th}>Receipt</th><th className={th}>Invoices settled</th><th className={thr}>Money</th><th className={thr}>TDS</th><th className={th}>Certificate</th><th className={thr}>Running TDS</th></tr></thead>

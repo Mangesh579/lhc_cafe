@@ -42,7 +42,7 @@ export function TaxInvoicesTab() {
               <tr className="font-semibold border-t-2"><td className={td} colSpan={4}>Total (not cancelled)</td><td className={tdr}>{amt(r.totals.taxable)}</td><td className={tdr}>{amt(r.totals.vat)}</td><td className={tdr}>{amt(r.totals.total)}</td><td /></tr>
             </tbody></table>
         </CardContent></Card>
-        <p className="text-xs text-muted-foreground">Credit notes reduce the VAT in the VAT return (step 5f); this list shows each invoice as issued.</p>
+        <p className="text-sm text-muted-foreground">Credit notes reduce the VAT in the VAT return (step 5f); this list shows each invoice as issued.</p>
       </>}
     </div>
   );

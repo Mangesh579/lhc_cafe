@@ -33,7 +33,7 @@ export function TdsPayableTab() {
       {r && <>
         <div className="space-y-1">
           <p className="text-sm"><strong>{r.label}</strong> <span className="text-muted-foreground">({r.from} to {r.to})</span></p>
-          <p className="text-xs text-muted-foreground">Posted up to {r.posted?.postedUpTo ? `${r.posted.postedUpToBs ?? ""} (${r.posted.postedUpTo})` : "no day yet"}.</p>
+          <p className="text-sm text-muted-foreground">Posted up to {r.posted?.postedUpTo ? `${r.posted.postedUpToBs ?? ""} (${r.posted.postedUpTo})` : "no day yet"}.</p>
           {r.posted?.warning && <p role="status" className="text-sm bg-amber-50 text-amber-900 border border-amber-200 rounded-md px-3 py-2">{r.posted.warning}</p>}
           <p className="text-sm bg-sky-50 text-sky-900 border border-sky-200 rounded-md px-3 py-2">{r.due.text}</p>
           {r.unconfirmed > 0 && <p className="text-sm text-amber-700">{r.unconfirmed} line(s) use a rate the accountant has not confirmed yet.</p>}
