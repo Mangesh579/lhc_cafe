@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogSection } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
 import { useLocation, useSearch } from "wouter";
@@ -366,9 +366,10 @@ function NewReservation({ preset, role, onClose, onSaved }: { preset: { tableId?
   };
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader><DialogTitle>New booking</DialogTitle></DialogHeader>
         <div className="space-y-3 py-1">
+          <DialogSection>The stay</DialogSection>
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1"><Label htmlFor="nr-arr">Arrival</Label><Input id="nr-arr" type="date" min={nepalToday()} value={f.arrival} onChange={e => { set("arrival", e.target.value); if (f.departure <= e.target.value) set("departure", addDays(e.target.value, 1)); }} /></div>
             <div className="space-y-1"><Label htmlFor="nr-dep">Departure</Label><Input id="nr-dep" type="date" min={addDays(f.arrival, 1)} value={f.departure} onChange={e => set("departure", e.target.value)} /></div>
@@ -394,6 +395,7 @@ function NewReservation({ preset, role, onClose, onSaved }: { preset: { tableId?
             <div className="space-y-1"><Label htmlFor="nr-ch2">Children</Label><Input id="nr-ch2" type="number" min="0" value={f.children} onChange={e => set("children", e.target.value)} /></div>
           </div>
           {mayBed && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.extraBed} onChange={e => set("extraBed", e.target.checked)} /> Extra bed (one guest above the room's limit)</label>}
+          <DialogSection>The guest</DialogSection>
           <div className="space-y-1"><Label htmlFor="nr-name">Guest name *</Label><Input id="nr-name" value={f.guestName} onChange={e => set("guestName", e.target.value)} /></div>
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1"><Label htmlFor="nr-ph">Phone</Label><Input id="nr-ph" value={f.phone} onChange={e => set("phone", e.target.value)} /></div>
@@ -401,6 +403,7 @@ function NewReservation({ preset, role, onClose, onSaved }: { preset: { tableId?
           </div>
           <p className="text-xs text-muted-foreground">A phone that belongs to a customer puts the booking on their record; otherwise the guest is added as a new hotel guest.</p>
           <GuestIdFields idPrefix="nr" value={gid} onChange={setGid} />
+          <DialogSection>Price and notes</DialogSection>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div className="space-y-1"><Label htmlFor="nr-cur">Currency</Label><select id="nr-cur" className={SELECT} value={f.currency} onChange={e => set("currency", e.target.value)}><option value="NPR">NPR</option><option value="USD">USD</option></select></div>
             <div className="space-y-1 col-span-2"><Label htmlFor="nr-rate">Rate per night (optional)</Label><Input id="nr-rate" type="number" min="0" step="0.01" value={f.rate} onChange={e => set("rate", e.target.value)} placeholder="from the rate table" /></div>
@@ -409,9 +412,10 @@ function NewReservation({ preset, role, onClose, onSaved }: { preset: { tableId?
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.breakfastIncluded} onChange={e => set("breakfastIncluded", e.target.checked)} /> Breakfast included</label>
           <div className="space-y-1"><Label htmlFor="nr-notes">Notes</Label><Input id="nr-notes" value={f.notes} onChange={e => set("notes", e.target.value)} placeholder="e.g. airport pickup, late arrival" /></div>
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Close</Button>
-          <Button disabled={busy || !f.guestName.trim() || !f.tableId || false} onClick={save}>{busy ? "Saving…" : "Book"}</Button>
+        <DialogFooter className="items-center">
+          {!busy && (!f.tableId || !f.guestName.trim()) && <p className="text-xs text-muted-foreground sm:mr-auto">{!f.tableId ? "Choose a room first." : "Type the guest's name first."}</p>}
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button disabled={busy || !f.guestName.trim() || !f.tableId} onClick={save}>{busy ? "Saving…" : "Save booking"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -445,7 +449,7 @@ function ReservationDialog({ id, role, onClose, onChanged, onFolio }: { id: numb
   const today = nepalToday();
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader><DialogTitle>Booking #{r.id} · {r.guestName}</DialogTitle></DialogHeader>
         <div className="space-y-3 text-sm">
           <div className="flex flex-wrap gap-2 items-center"><Badge variant={r.status === "checked_in" ? "default" : "secondary"}>{RES_STATUS[r.status]}</Badge><span>Room <strong>{r.room}</strong></span><span>{shortDay(r.arrival)} → {shortDay(r.departure)} ({r.nights.length} night{r.nights.length === 1 ? "" : "s"})</span></div>

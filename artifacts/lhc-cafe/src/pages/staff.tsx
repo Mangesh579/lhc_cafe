@@ -414,7 +414,7 @@ function AttendanceCalendar({
             {!readOnly && (
               <div className="flex gap-2">
                 <Button size="sm" onClick={handleSaveComment} disabled={savingComment || !commentText.trim()} className="gap-1.5">
-                  <Save className="w-3.5 h-3.5" /> {existingComment ? "Update" : "Save"}
+                  <Save className="w-3.5 h-3.5" /> {savingComment ? "Saving..." : "Save comment"}
                 </Button>
                 {existingComment && (
                   <Button size="sm" variant="ghost" onClick={handleDeleteComment} disabled={deletingComment} className="gap-1.5 text-destructive hover:text-destructive">

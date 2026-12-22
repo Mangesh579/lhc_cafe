@@ -244,7 +244,7 @@ export function StockCounts() {
             <p>Difference: <strong className={result.difference < 0 ? "text-red-700" : "text-green-700"}>{signed(result.difference)} {result.unit}</strong>{result.value != null ? ` (${rs(result.value)})` : ""}</p>
             <p className={result.status === "pending" || result.outside ? "text-red-700" : "text-muted-foreground"}>{result.message}</p>
           </div>}
-          <DialogFooter><Button onClick={() => setResult(null)}>OK</Button></DialogFooter>
+          <DialogFooter><Button onClick={() => setResult(null)}>Close</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

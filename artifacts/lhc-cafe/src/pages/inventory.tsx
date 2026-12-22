@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogSection } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -184,35 +184,23 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>{item ? "Edit Ingredient" : `Add ${department === "kitchen" ? "Kitchen" : "Drink/Coffee"} Ingredient`}</DialogTitle></DialogHeader>
-        <div className="grid grid-cols-2 gap-4 py-4">
-          <div className="col-span-2 space-y-1"><Label>Name *</Label><Input value={name} onChange={e => setName(e.target.value)} placeholder="Espresso Beans" /><p className="text-xs text-muted-foreground">Will be saved as "{(item ? dept : department) === "kitchen" ? "K" : "D"} {name || "…"}"</p></div>
+        <div className="grid grid-cols-2 gap-4 py-2">
+          <DialogSection>The ingredient</DialogSection>
+          <div className="col-span-2 space-y-1"><Label htmlFor="ing-name">Name *</Label><Input id="ing-name" value={name} onChange={e => setName(e.target.value)} placeholder="Espresso Beans" /><p className="text-xs text-muted-foreground">Will be saved as "{(item ? dept : department) === "kitchen" ? "K" : "D"} {name.replace(/^[KD]\s+/, "") || "…"}"</p></div>
           <div className="space-y-1">
-            <Label>Unit *</Label>
+            <Label htmlFor="ing-unit">Unit *</Label>
             <Select value={unit} onValueChange={setUnit}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger id="ing-unit"><SelectValue /></SelectTrigger>
               <SelectContent>{UNITS.map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}</SelectContent>
             </Select>
+            <p className="text-xs text-muted-foreground">The unit stock and recipes are counted in.</p>
           </div>
-          <div className="space-y-1"><Label>Current Stock</Label><Input type="number" value={currentStock} onChange={e => setCurrentStock(e.target.value)} disabled={!!item && user?.role !== "admin"} />{!!item && user?.role !== "admin" && <p className="text-xs text-muted-foreground">Use "Request change" to adjust stock.</p>}</div>
-          <div className="space-y-1"><Label>Min Stock Level</Label><Input type="number" value={minStock} onChange={e => setMinStock(e.target.value)} placeholder="Alert threshold" /></div>
-          <div className="space-y-1"><Label>Calories / unit</Label><Input type="number" value={calories} onChange={e => setCalories(e.target.value)} placeholder="kcal per unit" /></div>
-          <div className="col-span-2 space-y-1">
-            <Label>Category</Label>
-            <Input list={`ing-cats-${department}`} value={category} onChange={e => setCategory(e.target.value)} placeholder={department === "kitchen" ? "e.g. Vegetables, Dairy, Spices…" : "e.g. Coffee Beans, Milk, Syrups…"} />
+          <div className="space-y-1">
+            <Label htmlFor="ing-category">Category</Label>
+            <Input id="ing-category" list={`ing-cats-${department}`} value={category} onChange={e => setCategory(e.target.value)} placeholder={department === "kitchen" ? "e.g. Vegetables, Dairy, Spices…" : "e.g. Coffee Beans, Milk, Syrups…"} />
             <datalist id={`ing-cats-${department}`}>{categories.map(c => <option key={c} value={c} />)}</datalist>
-            <p className="text-xs text-muted-foreground">Pick an existing category or type a new one. Kitchen and Drink / Coffee keep separate categories.</p>
           </div>
-          <div className="col-span-2 space-y-1">
-            <Label>Buying pack <span className="text-xs font-normal text-muted-foreground">(optional)</span></Label>
-            <div className="flex items-center gap-2 text-sm">
-              <span>Bought in</span>
-              <Input aria-label="Pack name" className="h-9 w-28" value={packName} onChange={e => setPackName(e.target.value)} placeholder="packet" />
-              <span>of</span>
-              <Input aria-label={`${unit} in one pack`} type="number" min="0" step="any" className="h-9 w-20" value={packSize} onChange={e => setPackSize(e.target.value)} placeholder="4" />
-              <span>{unit}</span>
-            </div>
-            <p className="text-xs text-muted-foreground">Purchases are then entered in {packName.trim() ? `${packName.trim()}s` : "packs"}; stock, recipes and costs stay in {unit}.</p>
-          </div>
+          <p className="col-span-2 -mt-2 text-xs text-muted-foreground">Category: pick an existing one or type a new one. Kitchen and Drink / Coffee keep separate categories.</p>
           {item && canMove && <div className="col-span-2 space-y-1">
             <Label htmlFor="ing-dept">Department</Label>
             <select id="ing-dept" className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={dept} onChange={e => setDept(e.target.value as Dept)}>
@@ -221,14 +209,34 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
           </div>}
           <div className="col-span-2 space-y-1">
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={madeInHouse} disabled={!!item?.hasRecipe && madeInHouse} onChange={e => setMadeInHouse(e.target.checked)} />
+              <input type="checkbox" className="h-4 w-4" checked={madeInHouse} disabled={!!item?.hasRecipe && madeInHouse} onChange={e => setMadeInHouse(e.target.checked)} />
               Made in-house (made here from other ingredients, needs no supplier)
             </label>
             {!!item?.hasRecipe && <p className="text-xs text-muted-foreground">It has a recipe, so it stays made in-house. Remove its recipe first to mark it as bought.</p>}
           </div>
-          <div className="col-span-2 space-y-1 border-t pt-3" style={{ display: mayCost ? "block" : "none" }}>
-            <Label>Cost per {unit} (Rs.) <span className="text-xs font-normal text-muted-foreground">— admin only, used for profit</span></Label>
-            <Input type="number" step="any" value={costPerUnit} onChange={e => setCostPerUnit(e.target.value)} placeholder="e.g. 1 for Rs. 1 per gram" />
+
+          <DialogSection>Stock</DialogSection>
+          <div className="space-y-1"><Label htmlFor="ing-stock">Current stock ({unit})</Label><Input id="ing-stock" type="number" value={currentStock} onChange={e => setCurrentStock(e.target.value)} disabled={!!item && user?.role !== "admin"} />{!!item && user?.role !== "admin" && <p className="text-xs text-muted-foreground">Only the admin changes it here. Use "Adjust" on the list to change stock.</p>}</div>
+          <div className="space-y-1"><Label htmlFor="ing-min">Warn below ({unit})</Label><Input id="ing-min" type="number" value={minStock} onChange={e => setMinStock(e.target.value)} placeholder="e.g. 2" /><p className="text-xs text-muted-foreground">Shown as low stock under this amount.</p></div>
+          <div className="space-y-1"><Label htmlFor="ing-cal">Calories per {unit}</Label><Input id="ing-cal" type="number" value={calories} onChange={e => setCalories(e.target.value)} placeholder="kcal" /></div>
+
+          <DialogSection>Buying</DialogSection>
+          <div className="col-span-2 space-y-1">
+            <Label>Buying pack <span className="text-xs font-normal text-muted-foreground">(optional)</span></Label>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span>Bought in</span>
+              <Input aria-label="Pack name" className="h-9 w-28" value={packName} onChange={e => setPackName(e.target.value)} placeholder="packet" />
+              <span>of</span>
+              <Input aria-label={`${unit} in one pack`} type="number" min="0" step="any" className="h-9 w-20" value={packSize} onChange={e => setPackSize(e.target.value)} placeholder="4" />
+              <span>{unit}</span>
+            </div>
+            <p className="text-xs text-muted-foreground">Purchases are then entered in {packName.trim() ? `${packName.trim()}s` : "packs"}; stock, recipes and costs stay in {unit}.</p>
+          </div>
+
+          {mayCost && <DialogSection>Cost</DialogSection>}
+          <div className="col-span-2 space-y-1" style={{ display: mayCost ? "block" : "none" }}>
+            <Label htmlFor="ing-cost">Cost per {unit} (Rs.) <span className="text-xs font-normal text-muted-foreground">— admin only, used for profit</span></Label>
+            <Input id="ing-cost" type="number" step="any" value={costPerUnit} onChange={e => setCostPerUnit(e.target.value)} placeholder="e.g. 1 for Rs. 1 per gram" />
             {smallUnit(unit) && parseFloat(costPerUnit) > 0 && (
               <p className={`text-xs ${parseFloat(costPerUnit) > COST_CHECK ? "text-red-700 font-medium" : "text-muted-foreground"}`}>
                 = Rs. {(parseFloat(costPerUnit) * 1000).toLocaleString("en-IN", { maximumFractionDigits: 2 })} per {smallUnit(unit) === "ml" ? "litre" : "kg"}{parseFloat(costPerUnit) > COST_CHECK ? ". Is that right? A price per kg or litre goes in \"or bought\" below." : ""}
@@ -236,9 +244,9 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
             )}
             <div className="flex items-center gap-2 flex-wrap text-xs text-muted-foreground">
               <span>or bought</span>
-              <Input type="number" className="h-8 w-24" placeholder="Rs." value={buyPrice} onChange={e => { setBuyPrice(e.target.value); const p = parseFloat(e.target.value), q = parseFloat(buyQty); if (p > 0 && q > 0) setCostPerUnit(String(Math.round((p / q) * 10000) / 10000)); }} />
+              <Input type="number" aria-label="Price paid (Rs.)" className="h-8 w-24" placeholder="Rs." value={buyPrice} onChange={e => { setBuyPrice(e.target.value); const p = parseFloat(e.target.value), q = parseFloat(buyQty); if (p > 0 && q > 0) setCostPerUnit(String(Math.round((p / q) * 10000) / 10000)); }} />
               <span>for</span>
-              <Input type="number" className="h-8 w-24" placeholder="qty" value={buyQty} onChange={e => { setBuyQty(e.target.value); const p = parseFloat(buyPrice), q = parseFloat(e.target.value); if (p > 0 && q > 0) setCostPerUnit(String(Math.round((p / q) * 10000) / 10000)); }} />
+              <Input type="number" aria-label={`Quantity bought (${unit})`} className="h-8 w-24" placeholder="qty" value={buyQty} onChange={e => { setBuyQty(e.target.value); const p = parseFloat(buyPrice), q = parseFloat(e.target.value); if (p > 0 && q > 0) setCostPerUnit(String(Math.round((p / q) * 10000) / 10000)); }} />
               <span>{unit}</span>
             </div>
             <p className="text-xs text-muted-foreground">Example: Rs. 500 for 500 grams fills in Rs. 1 per gram. Sauces made from other ingredients are costed from their components, so leave their cost empty.</p>
@@ -246,7 +254,7 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={handleSave} disabled={loading}>{item ? "Update" : "Add"}</Button>
+          <Button onClick={handleSave} disabled={loading}>{loading ? "Saving..." : item ? "Save ingredient" : "Add ingredient"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -325,7 +333,7 @@ function EquipmentDialog({ eq, department, open, onClose, onSaved }: { eq?: any;
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={handleSave} disabled={loading}>{eq ? "Update" : "Add"}</Button>
+          <Button onClick={handleSave} disabled={loading}>{loading ? "Saving..." : eq ? "Save equipment" : "Add equipment"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -509,7 +517,7 @@ function ComponentsDialog({ item, inventory, open, onClose, onSaved, canEdit }: 
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader><DialogTitle>Components — {item?.name}</DialogTitle></DialogHeader>
         <div className="space-y-4 py-2">
           <p className="text-xs text-muted-foreground">List what goes into making this ingredient (for example a sauce). When a menu item uses it, these components are deducted from stock instead, and each one appears in the Stock Log under that order.</p>

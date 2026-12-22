@@ -155,7 +155,7 @@ function ItemDialog({ item, categories, open, onClose, onSaved }: { item?: any; 
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md max-h-[90vh] flex flex-col">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader className="shrink-0">
           <DialogTitle>{item?.id ? "Edit Menu Item" : item ? "Clone Menu Item" : "Add Menu Item"}</DialogTitle>
         </DialogHeader>
@@ -215,7 +215,7 @@ function ItemDialog({ item, categories, open, onClose, onSaved }: { item?: any; 
         <DialogFooter className="shrink-0 pt-2">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button onClick={handleSave} disabled={createMutation.isPending || updateMutation.isPending}>
-            {item?.id ? "Update" : "Create"}
+            {createMutation.isPending || updateMutation.isPending ? "Saving..." : item?.id ? "Save menu item" : "Add menu item"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -320,7 +320,7 @@ function RecipeDialog({ item, inventory, open, onClose }: { item: any; inventory
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader><DialogTitle>Ingredients — {item?.name}</DialogTitle></DialogHeader>
         <div className="space-y-4 py-2">
           {/* Current ingredients */}
@@ -466,7 +466,7 @@ function CategoryDialog({ cat, open, onClose, onSaved }: { cat?: any; open: bool
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={handleSave} disabled={loading}>{cat ? "Update" : "Create"}</Button>
+          <Button onClick={handleSave} disabled={loading}>{loading ? "Saving..." : cat ? "Save category" : "Add category"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

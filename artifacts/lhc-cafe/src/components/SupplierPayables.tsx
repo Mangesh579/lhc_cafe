@@ -107,7 +107,7 @@ export function PaymentDialog({ open, onClose, suppliers, supplierId: initialSup
   const tdsPreview = tdsRow && via !== "drawer" ? round2((amt * Number(tdsRow.rate)) / 100) : 0;
   return (
     <Dialog open={open} onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader><DialogTitle>{allocateFrom ? `Allocate the rest of ${allocateFrom.voucherNo}` : "Pay a supplier"}</DialogTitle></DialogHeader>
         <div className="space-y-3 py-1 text-sm">
           {!allocateFrom && (

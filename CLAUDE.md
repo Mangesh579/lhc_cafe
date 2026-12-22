@@ -33,6 +33,15 @@ Cafe management system for LHC Cafe & Barista School (Sulimha Durbar, Patan, Nep
 - After a change to API routes, access rules or a migration, also run `pnpm test:pg` against a local PostgreSQL 18 (TEST_PG_URL; never the server). docs/ird/real-postgres-tests.md.
 - Tax rates, thresholds and limits are configurable settings or tables, never hard-coded.
 
+## UI rules (owner, 2026-12-21; docs/ui-audit.md)
+Staff are not technical: every screen must be usable without being told how.
+- Popups: always the shared Dialog (components/ui/dialog.tsx), never a hand-made overlay. Put the title in DialogHeader and the buttons in DialogFooter: the header sticks to the top and the footer to the bottom, and only the middle scrolls. Never give DialogContent its own max-h or overflow classes. The panel is never taller or wider than the screen (dvh, also at 125% and 150% zoom); on a phone it is full width. Esc closes; a click outside asks "Discard what you typed?" when something was typed. The first field gets the cursor. Enter in a one-line field presses the footer's last button only when it saves (Save, Add, Create, Update, Record ...), never a red one. Save shows "Saving..." and is disabled while it runs. Long forms get section headings.
+- Buttons say what they do ("Save ingredient", "Add room", "Print bill"), never "Submit", "OK", "Go" or only an icon; an icon-only button gets a tooltip (title) and an accessible name (aria-label). A disabled button shows why, in one short line next to it. A dangerous action (void, delete, close the day, issue invoice) says in plain words what will happen and that it cannot be undone, with the button named for the action ("Void this bill"), never "Yes".
+- Fields: a label above in plain words, a short hint where a wrong value is likely, the unit next to the number. Errors appear next to the field and say how to fix it. Every empty list says what it is for and shows the button to add the first one.
+- One name per thing on every page (the word list in docs/ui-audit.md). Never rename what prints on bills, invoices, IRD documents or the pack.
+- Touch: buttons at least 40 px high on a touch screen; body text at least 14 px.
+- After a popup change, run the popup check (artifacts/lhc-cafe/tests/ui/popup-fit.mjs, docs/ui-audit.md) on the demo copy.
+
 ## Payments and cash rules
 - Payment modes: Cash, QR Payment, Card - LHC Nabil POS (`card_nabil`), Card - LHC HBL POS (`card_hbl`), Card - Sulimha Nabil POS (`card_sulimha_nabil`), Card - Sulimha HBL POS (`card_sulimha_hbl`), Credit. The stored value for QR Payment stays `nabil_qr`; only the label changed. Legacy values `card` and `esewa` count as card.
 - Cash drawer and ledger totals are computed from order_payments rows, falling back to orders.payment_method only for orders that have no rows. A split bill (e.g. half cash, half QR) counts each part in its own mode.

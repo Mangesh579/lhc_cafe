@@ -85,7 +85,7 @@ function UserDialog({ user, open, onClose, onSaved, customRoles }: { user?: any;
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={handleSave} disabled={loading}>{user ? "Update" : "Create"}</Button>
+          <Button onClick={handleSave} disabled={loading}>{loading ? "Saving..." : user ? "Save user" : "Add user"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
