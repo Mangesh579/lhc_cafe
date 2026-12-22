@@ -79,6 +79,12 @@ If the server changes, read the facts again with these and rebuild:
 | `[server restore timing: rehearsal.sh step 10]` | 2.4 | Run `scripts/server/rehearsal.sh` (step 10) and copy the dump and restore seconds |
 | `[date the uploads copy was installed, and its file count]` | 2.4 | Install the uploads copy once: (1) `grep UPLOAD_DIR /mnt/e/lhc_cafe/artifacts/api-server/.env` (unset means `uploads/receipts` under the API's folder); (2) add `UPLOAD_DIR=<that folder>` to `/home/lhc_cafe/backups.env`; (3) `cp /home/lhc_cafe/backups.sh /home/lhc_cafe/backups.sh.old && cp /mnt/e/lhc_cafe/scripts/server/backups.sh /home/lhc_cafe/backups.sh`; (4) `sudo bash /home/lhc_cafe/backups.sh` prints "uploads copied to …/uploads (n files)"; (5) `rclone ls gdrive:CafeNexusBackups/uploads \| head` |
 
+**Backup alerts (2026-12-22, docs/ird/backup-now.md part 6).** After installing the new backups.sh, run
+`ALERT_TEST=1 bash /home/lhc_cafe/backups.sh` once: it must end with `alert test: sent (HTTP 200)` and the email must arrive.
+Read `/home/lhc_cafe/backups.log` with `grep -E 'start:|OK |FAILED|alert' /home/lhc_cafe/backups.log | tail -12`. On a Google
+rate-limit failure, wait 30 minutes and run `bash /home/lhc_cafe/backups.sh` by hand. Never edit the app's `.env` on Windows
+unless the editor keeps LF line endings (`grep -c $'\r' .env` must print 0).
+
 ## 6. The owner's own statements
 
 | Bracket | Where | What to decide |

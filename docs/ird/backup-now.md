@@ -26,9 +26,10 @@ Procedure 6 ड (an authorised user backs up from the front end), 8 घ (a backu
 
 ```bash
 cd /mnt/e/lhc_cafe
-cp scripts/server/backups.sh scripts/server/backup-requests.sh scripts/server/test-backup-requests.sh /home/lhc_cafe/
-chmod 700 /home/lhc_cafe/backups.sh /home/lhc_cafe/backup-requests.sh /home/lhc_cafe/test-backup-requests.sh
+cp scripts/server/backups.sh scripts/server/backup-requests.sh scripts/server/test-backup-requests.sh scripts/server/test-backups.sh /home/lhc_cafe/
+chmod 700 /home/lhc_cafe/backups.sh /home/lhc_cafe/backup-requests.sh /home/lhc_cafe/test-backup-requests.sh /home/lhc_cafe/test-backups.sh
 bash /home/lhc_cafe/test-backup-requests.sh        # ends with: all passed (23 checks)
+bash /home/lhc_cafe/test-backups.sh                # ends with: all passed (37 checks); fakes only, no database, Drive or email
 command -v node                                     # a path; cron's PATH may not have it, see below
 ```
 
@@ -130,3 +131,77 @@ Copy the archive to Drive with `rclone copy` (never `sync`), for example from ro
 A recovery uses `restore_command = 'gunzip -c /var/lib/postgresql/wal_archive/%f.gz > %p'`. Rehearse it once on a test copy before relying on it. Keep the archive back to the oldest base backup that is kept.
 
 The demo database is in the same PostgreSQL cluster. Its changes are in the same WAL, so nothing is added for it.
+
+## 6. Alerts, the log and Google's rate limit (2026-12-22)
+
+What went wrong on 21 Dec 2026: the 14:00 run failed on Google's rate limit (`RATE_LIMIT_EXCEEDED`), and its alert email never
+arrived. The app's `.env` on the E: drive had Windows line endings, so every value backups.sh read from it ended in an invisible
+`\r`. The alert's JSON was then invalid, and Resend answered HTTP 400 "Request body must be valid JSON".
+
+What backups.sh does now:
+
+- It reads `backups.env` and the app's `.env` line by line and never runs them as a script. It removes `\r`, spaces around a
+  value, one pair of quotes and an unquoted ` # comment`. A setting it does not use is named on a `note:` line in the log.
+- The alert's text is escaped JSON, and the Resend key is sent in a header file, not on the command line. The log gets the HTTP
+  status and Resend's answer, with any key or e-mail address shown as `<key hidden>` / `<address hidden>`.
+- A failed alert never hides the backup's result: the `FAILED:` line is written first and the run still ends with exit 1.
+- Every rclone step is tried 3 times (`RCLONE_TRIES`). It waits 1, then 4 minutes between tries (`RETRY_WAIT=60` seconds x 1, x 4).
+  The copies are gentler on Google (`--tpslimit 4 --transfers 2`, rclone's own 3 retries, `--timeout 10m`), and each try is
+  stopped after 45 minutes (`RCLONE_TRY_MINUTES`). The log says which try worked.
+- Every run writes the same lines to `/home/lhc_cafe/backups.log`: from cron, by hand, or from Back up now. The demo writes to
+  `backups-demo.log` and is refused production's log. A cron run already appends to the log, so its lines are not written twice.
+
+### Test the alert email
+
+```bash
+ALERT_TEST=1 bash /home/lhc_cafe/backups.sh
+tail -3 /home/lhc_cafe/backups.log
+```
+
+It sends one email, "SulimhaDesk backup: alert test (...)", to ADMIN_ALERT_EMAIL, and takes no backup. The last lines say
+`alert email: HTTP 200: {"id":"..."}` and `alert test: sent (HTTP 200); no backup taken`. Any other status, with Resend's message
+after it, means the email did not go: the message says why (a wrong key, a sender domain not verified, invalid JSON). The demo:
+`ALERT_TEST=1 BACKUPS_ENV=/home/lhc_cafe/backups-demo.env bash /home/lhc_cafe/backups.sh`.
+
+### Read backups.log
+
+```bash
+grep -E 'start:|OK |FAILED|alert' /home/lhc_cafe/backups.log | tail -12
+```
+
+| Line | Means |
+|---|---|
+| `start: cron run by root, cafenexus_20261222_1400.dump` | a run began: `cron`, `manual` (typed in a terminal) or `Back up now (request from the app)`, and who started it |
+| `dump ...: N bytes in N s` | the dump is made and checked |
+| `upload to gdrive:CafeNexusBackups: done on try 1 of 3` | the Drive copy worked, on that try |
+| `... try 1 of 3 failed: <rclone's message>` then `waiting 60 s before try 2` | Google refused that try; the script waits and tries again |
+| `OK cafenexus_....dump in N s` | the run finished; the Owner page shows the backup as fresh |
+| `FAILED: ...` | the run stopped; nothing after it was done, and the last good backup stays as it was |
+| `alert email: HTTP 200: ...` | the failure email went out; any other status says Resend's reason |
+| `alert email: not sent: ...` | no key or address in the app's `.env`, or no answer from Resend |
+| `note: ... settings backups.sh does not use: X` | a line in backups.env backups.sh ignores (a typing mistake?) |
+
+### On a rate-limit failure
+
+The alert reads "Google Drive refused the upload ... because too many requests were sent in a short time (Google's rate
+limit), 3 tries ... Google's last message: ...". The dump itself is fine and stays on the server.
+
+1. Wait 30 minutes, then run it again by hand: `bash /home/lhc_cafe/backups.sh` (it ends with `OK ...`; the run is in the log as
+   `manual`). Or press Back up now on the Owner page.
+2. If it fails again, check that nothing else is using the same Google account at that time (the demo runs at minute 45, the
+   WAL copy at minute 5), and look at `rclone about gdrive:` to see that the account still works.
+3. If the rate limit keeps coming back, give rclone its own Google API client id (`rclone config`, the remote's `client_id` and
+   `client_secret`): the shared default id is the usual cause of rate limits.
+
+### The rule for the .env
+
+Do not edit `artifacts/api-server/.env` (or `backups.env`) on Windows unless the editor keeps LF line endings (VS Code shows
+"LF" or "CRLF" in the status bar; click it to change). The safe way is to edit it in WSL with `nano`. After any edit, check it, and
+repair it if needed:
+
+```bash
+grep -c $'\r' /mnt/e/lhc_cafe/artifacts/api-server/.env     # 0 is right
+sed -i 's/\r$//' /mnt/e/lhc_cafe/artifacts/api-server/.env  # removes them (keep a copy first: cp .env .env.before-lf)
+```
+
+backups.sh copes with `\r` now, but other readers of the file may not.
