@@ -4593,3 +4593,8 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - Files: pages/payroll.tsx, staff.tsx, school.tsx; components/school/Corrections.tsx, SchoolReports.tsx; components/ui/ask.tsx; tests/ui/popup-fit.mjs.
 - No API, table or migration change. Web typecheck clean, web build passed; API tests not run (no API change).
 - Open: the guests' QR page (pages/public-order.tsx) still has one browser alert; outside the four staff areas.
+
+## 2026-12-22 (m): ui-pass-4 merged; UI pass 5: the QR page's last browser alert (branch ui-pass-5, merged)
+- ui-pass-4 merged to main as 4ad11f7 (--no-ff); after the merge the web typecheck clean and the web build passed; pushed.
+- pages/public-order.tsx: the old look's notify() showed alert(); it now sets a message shown on the page (a bottom panel, 18 px, one Close button from lib/qrStrings.ts, role alertdialog, the button focused). Same events, same words; the new look is unchanged. docs/ui-audit.md 3g.
+- Checked at 390x844 on the demo copy with the request blocked. Web typecheck clean, web build passed; API tests not run (no API change). No table or migration change.

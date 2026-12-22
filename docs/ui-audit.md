@@ -1,4 +1,4 @@
-# UI audit: popups, wording and screen sizes (branches ui-pass-1 to ui-pass-4)
+# UI audit: popups, wording and screen sizes (branches ui-pass-1 to ui-pass-5)
 
 Started 2026-12-22 from the owner's brief: popups such as "Edit ingredient" opened taller than the screen, so the Save
 button was out of reach; many screens make staff guess what a button, icon or field does. Staff are not technical:
@@ -437,7 +437,19 @@ What changed (layout and wording only; no permission, number, route or printed d
 
 Not checked: tabs other than each page's first view (Employees, Advances, Rules, Courses, Batches, a student's
 corrections were changed by reading the code; the typecheck and build cover them). With this area every browser
-confirm and prompt box in the staff app is gone; the one left is pages/public-order.tsx's alert on the guests' QR page.
+confirm and prompt box in the staff app is gone; the one left, pages/public-order.tsx's alert on the guests' QR page,
+went in pass 5 (3g).
+
+## 3g. Pass 5: the guests' QR page (branch ui-pass-5)
+
+The QR page's old look (`?ui=old`, or everyone when QR_NEW_LOOK_OFF is on) told the guest with the browser's alert()
+when a request, an order or a reward redemption did not go through, or a reward was redeemed. It now shows the same
+words on the page: a panel at the bottom of the screen, 18 px text, one full-width Close button (52 px high, the
+cursor on it), above the bottom bar on a phone. The new look (the default) already did this with its own message and
+is unchanged. Nothing else changed: the same events show a message, with the same words, and Close only hides it.
+
+Checked on the demo copy at 390x844 (a phone) with the request blocked: "Please wait before requesting again." in the
+panel, Close below it. With this, no screen in the app uses the browser's alert, confirm or prompt.
 
 ## 4. Still to do (pass 2, same branch)
 
