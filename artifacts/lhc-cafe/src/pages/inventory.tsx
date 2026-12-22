@@ -365,7 +365,7 @@ function EquipmentDialog({ eq, department, open, onClose, onSaved }: { eq?: any;
           <div className="space-y-1"><Label>Quantity</Label><Input type="number" value={quantity} onChange={e => setQuantity(e.target.value)} /></div>
           <div className="space-y-1"><Label>Unit Price (Rs.)</Label><Input type="number" value={unitPrice} onChange={e => setUnitPrice(e.target.value)} placeholder="Per item" /></div>
           <div className="col-span-2 p-2 bg-muted/40 rounded-md text-sm">
-            Total: <span className="font-bold text-primary">Rs. {totalPrice.toFixed(0)}</span>
+            Total: <span className="font-bold text-primary-text">Rs. {totalPrice.toFixed(0)}</span>
             <span className="text-muted-foreground ml-1">({quantity || 0} × Rs. {unitPrice || 0})</span>
           </div>
           <div className="col-span-2 space-y-1"><Label>Description / Notes</Label><Textarea value={notes || description} onChange={e => setNotes(e.target.value)} className="resize-none h-20" /></div>
@@ -1236,7 +1236,7 @@ export default function Inventory() {
                       </td>
                       <td className="px-5 py-3 font-medium">{eq.quantity ?? 1}</td>
                       <td className="px-5 py-3 text-muted-foreground">{eq.unitPrice ? `Rs. ${parseFloat(String(eq.unitPrice)).toFixed(0)}` : "—"}</td>
-                      <td className="px-5 py-3 font-bold text-primary">{eq.purchasePrice ? `Rs. ${parseFloat(String(eq.purchasePrice)).toFixed(0)}` : "—"}</td>
+                      <td className="px-5 py-3 font-bold text-primary-text">{eq.purchasePrice ? `Rs. ${parseFloat(String(eq.purchasePrice)).toFixed(0)}` : "—"}</td>
                       <td className="px-5 py-3 text-muted-foreground">{eq.purchaseDate || "—"}</td>
                       <td className="px-5 py-3 text-right">
                         <div className="flex justify-end gap-1">

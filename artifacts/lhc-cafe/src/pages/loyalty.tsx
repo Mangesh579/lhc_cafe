@@ -290,13 +290,13 @@ export default function Loyalty() {
                 <tr><td colSpan={6} className="px-6 py-8 text-center text-muted-foreground">Loading...</td></tr>
               ) : filteredCustomers.map(customer => (
                 <tr key={customer.id} className="hover:bg-muted/30">
-                  <td className="px-6 py-4 font-medium text-base text-primary">{customer.name}</td>
+                  <td className="px-6 py-4 font-medium text-base text-primary-text">{customer.name}</td>
                   <td className="px-6 py-4">
                     <span className="block">{customer.phone}</span>
                     {customer.email && <span className="block text-xs text-muted-foreground mt-1">{customer.email}</span>}
                   </td>
                   <td className="px-6 py-4">
-                    <div className="flex items-center gap-1 font-bold text-amber-600">
+                    <div className="flex items-center gap-1 font-bold text-amber-700 dark:text-amber-600">
                       <Star className="w-4 h-4 fill-current" /> {customer.totalPoints}
                     </div>
                   </td>
@@ -510,7 +510,7 @@ export default function Loyalty() {
                     <div key={order.id} className="border rounded-lg p-3">
                       <div className="flex justify-between text-sm mb-1">
                         <span className="text-muted-foreground">#{order.id} · {format(nepalWall(order.createdAt), "MMM d, yyyy h:mm a")}</span>
-                        <span className="font-bold text-primary">Rs. {parseFloat(order.totalAmount).toFixed(0)}</span>
+                        <span className="font-bold text-primary-text">Rs. {parseFloat(order.totalAmount).toFixed(0)}</span>
                       </div>
                       <p className="text-xs text-muted-foreground">
                         {order.items.map((i: any) => `${i.quantity}× ${i.menuItemName}`).join(", ")}
@@ -535,7 +535,7 @@ export default function Loyalty() {
           <div className="space-y-4 py-4">
             <div className="p-3 bg-muted/40 rounded-md text-center">
               <p className="text-sm text-muted-foreground">Current Points</p>
-              <p className="text-2xl font-bold text-amber-600">{adjustCustomer?.totalPoints ?? 0}</p>
+              <p className="text-2xl font-bold text-amber-700 dark:text-amber-600">{adjustCustomer?.totalPoints ?? 0}</p>
             </div>
             <div className="space-y-2">
               <Label>Points Change (+ to add, − to deduct)</Label>

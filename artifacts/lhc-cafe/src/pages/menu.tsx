@@ -341,7 +341,7 @@ function RecipeDialog({ item, inventory, open, onClose }: { item: any; inventory
                 <div className="min-w-0">
                   <span className="font-medium text-sm">{r.ingredientName}</span>
                   <button type="button" className="text-muted-foreground text-sm ml-2 underline decoration-dotted underline-offset-4 hover:text-foreground" aria-label={`Change the quantity of ${r.ingredientName}`} title="Change the quantity" onClick={() => setEdit({ id: r.inventoryItemId, qty: String(parseFloat(String(r.quantityRequired))), waste: String(parseFloat(String(r.wasteQuantity ?? 0))) })}>{parseFloat((parseFloat(String(r.quantityRequired)) + parseFloat(String(r.wasteQuantity ?? 0))).toFixed(2))} {r.unit} total</button>
-                  {parseFloat(String(r.wasteQuantity ?? 0)) > 0 && <span className="text-xs text-amber-600 ml-2">({r.quantityRequired} + {r.wasteQuantity} waste)</span>}
+                  {parseFloat(String(r.wasteQuantity ?? 0)) > 0 && <span className="text-xs text-amber-700 dark:text-amber-600 ml-2">({r.quantityRequired} + {r.wasteQuantity} waste)</span>}
                   {r.caloriesPerUnit && <span className="text-xs text-muted-foreground ml-2">({(parseFloat(String(r.caloriesPerUnit)) * parseFloat(String(r.quantityRequired))).toFixed(1)} kcal)</span>}
                 </div>
                 )}
@@ -372,7 +372,7 @@ function RecipeDialog({ item, inventory, open, onClose }: { item: any; inventory
                   {costing.lines.map((l: any) => (
                     <tr key={l.inventoryItemId} className="border-t">
                       <td className="px-3 py-1.5">{l.ingredientName}{l.composite && <span className="text-muted-foreground"> (from components)</span>}</td>
-                      <td className="px-2 py-1.5 whitespace-nowrap">{parseFloat(l.totalQuantity.toFixed(3))} {l.unit}{l.wasteQuantity > 0 && <span className="text-amber-600"> incl. waste</span>}</td>
+                      <td className="px-2 py-1.5 whitespace-nowrap">{parseFloat(l.totalQuantity.toFixed(3))} {l.unit}{l.wasteQuantity > 0 && <span className="text-amber-700 dark:text-amber-600"> incl. waste</span>}</td>
                       <td className="px-2 py-1.5 whitespace-nowrap">{l.composite ? "—" : l.costPerUnit != null ? `Rs. ${l.costPerUnit}` : <span className="text-red-600">no cost</span>}</td>
                       <td className="px-3 py-1.5 text-right">{l.complete ? `Rs. ${l.lineCost.toFixed(2)}` : <span className="text-red-600">incomplete</span>}</td>
                     </tr>
@@ -642,7 +642,7 @@ export default function Menu() {
                         {item.description && <div className="text-xs text-muted-foreground truncate max-w-48">{item.description}</div>}
                       </td>
                       <td className="px-5 py-3 text-muted-foreground">{item.categoryName ?? "—"}</td>
-                      <td className="px-5 py-3 font-bold text-primary">Rs. {parseFloat(String(item.price)).toFixed(0)}</td>
+                      <td className="px-5 py-3 font-bold text-primary-text">Rs. {parseFloat(String(item.price)).toFixed(0)}</td>
                       <td className="px-5 py-3 text-muted-foreground">{item.calories ? `${item.calories} kcal` : "—"}</td>
                       <td className="px-5 py-3">
                         <Badge

@@ -53,7 +53,7 @@ function ItemInfoDialog({ itemId, open, onClose }: { itemId: number | null; open
           </div>
           {item.description && <p className="text-sm text-muted-foreground">{item.description}</p>}
           <div className="flex gap-4 text-sm">
-            <span className="font-bold text-primary text-lg">Rs. {item.price}</span>
+            <span className="font-bold text-primary-text text-lg">Rs. {item.price}</span>
             {item.calories && <Badge variant="outline">{item.calories} kcal</Badge>}
           </div>
           {(item as any).recipes?.length > 0 && (
@@ -290,7 +290,7 @@ export default function POS() {
                   </button>
                 </div>
                 <div className="flex items-center justify-between mt-1">
-                  <p className="text-primary font-bold">Rs. {item.price}</p>
+                  <p className="text-primary-text font-bold">Rs. {item.price}</p>
                   {item.calories && <span className="text-xs text-muted-foreground">{item.calories}kcal</span>}
                 </div>
               </CardContent>
@@ -334,7 +334,7 @@ export default function POS() {
               <div key={item.id} className="p-3 bg-muted/30 rounded-md border border-border/50 space-y-2">
                 <div className="flex justify-between items-start">
                   <span className="font-medium text-sm">{item.name}</span>
-                  <span className="font-semibold text-sm text-primary">Rs. {(parseFloat(String(item.price)) * item.cartQuantity).toFixed(0)}</span>
+                  <span className="font-semibold text-sm text-primary-text">Rs. {(parseFloat(String(item.price)) * item.cartQuantity).toFixed(0)}</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1 bg-background border rounded-md">
@@ -403,7 +403,7 @@ export default function POS() {
         </div>
         {currentCustomer && (
           <div className="space-y-2">
-            <div className="text-sm bg-primary/10 text-primary p-2 rounded-md flex items-center gap-2">
+            <div className="text-sm bg-primary/10 text-primary-text p-2 rounded-md flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>{currentCustomer.name} — {currentCustomer.totalPoints} pts</span>
             </div>
@@ -458,7 +458,7 @@ export default function POS() {
       <div className="px-4 pb-3 pt-2 border-t bg-card shrink-0">
           <div className="flex justify-between items-center mb-2">
             <span className="font-bold text-lg">{isNc ? "Value (NC — Free)" : "Total"}</span>
-            <span className={`font-bold text-2xl ${isNc ? "text-muted-foreground line-through" : "text-primary"}`}>Rs. {finalTotal.toFixed(0)}</span>
+            <span className={`font-bold text-2xl ${isNc ? "text-muted-foreground line-through" : "text-primary-text"}`}>Rs. {finalTotal.toFixed(0)}</span>
           </div>
           {vatRate != null && !isNc && <p className="-mt-2 mb-2 text-right text-sm text-muted-foreground">+ VAT {vatRate}% extra, added at payment</p>}
           <Button className="w-full h-12 text-base font-bold" disabled={cart.length === 0 || createOrder.isPending || placing || (isNc && !ncPersonName.trim())} onClick={handlePlaceOrder}>

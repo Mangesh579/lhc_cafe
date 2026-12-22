@@ -364,7 +364,7 @@ function SettingsDialog({ settings, onClose, onSaved }: { settings: any; onClose
         <div className="space-y-3 py-1">
           <div className="space-y-1"><Label>Included breakfast price per person (Rs.)</Label><Input type="number" min="0" value={price} onChange={e => setPrice(e.target.value)} /><p className="text-sm text-muted-foreground">VAT will be added on top once LHC is VAT registered. Old bills keep their price.</p></div>
           <div className="space-y-1"><Label>Sulimha Durbar's customer account</Label>
-            {sulimha ? <div className="flex items-center justify-between rounded-md border px-2 py-1.5 text-sm"><span>{sulimha.name}</span><button type="button" className="text-xs underline text-primary" onClick={() => setSulimha(null)}>Change</button></div> : <>
+            {sulimha ? <div className="flex items-center justify-between rounded-md border px-2 py-1.5 text-sm"><span>{sulimha.name}</span><button type="button" className="text-xs underline text-primary-text" onClick={() => setSulimha(null)}>Change</button></div> : <>
               <Input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search the customer list" />
               {results.length > 0 && <div className="border rounded-md divide-y max-h-40 overflow-y-auto">{results.map(c => <button key={c.id} type="button" className="w-full text-left px-2 py-1.5 text-sm hover:bg-muted" onClick={() => setSulimha({ id: c.id, name: c.name })}>{c.name} <span className="text-xs text-muted-foreground">{c.phone}</span></button>)}</div>}
               <p className="text-sm text-muted-foreground">Add "Sulimha Durbar" on the Loyalty page first if it is not there.</p>

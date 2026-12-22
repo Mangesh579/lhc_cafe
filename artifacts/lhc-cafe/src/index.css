@@ -28,6 +28,7 @@
 
   --color-primary: hsl(var(--primary));
   --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-primary-text: hsl(var(--primary-text));
   --color-primary-border: var(--primary-border);
 
   --color-secondary: hsl(var(--secondary));
@@ -94,7 +95,7 @@
   --sidebar-foreground: 40 33% 98%;
   --sidebar-border: 25 25% 20%;
   --sidebar-primary: 35 85% 55%;
-  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-primary-foreground: 25 35% 15%;
   --sidebar-accent: 25 25% 25%;
   --sidebar-accent-foreground: 40 33% 98%;
   --sidebar-ring: 35 85% 55%;
@@ -103,9 +104,11 @@
   --popover-foreground: 25 35% 15%;
   --popover-border: 35 25% 90%;
 
-  /* Warm amber primary */
+  /* Warm amber primary. Light contrast (owner, 2026-12-22; docs/ui-audit.md 6): espresso text on the amber (6.7:1,
+     white was 2.2:1), and amber used as text is the deeper --primary-text (5.4:1 on white) */
   --primary: 35 85% 55%;
-  --primary-foreground: 0 0% 100%;
+  --primary-foreground: 25 35% 15%;
+  --primary-text: 35 85% 30%;
 
   /* Muted espresso secondary */
   --secondary: 35 25% 92%;
@@ -113,14 +116,14 @@
 
   /* Muted cream */
   --muted: 40 20% 95%;
-  --muted-foreground: 25 20% 45%;
+  --muted-foreground: 25 20% 38%;
 
   /* Accent */
   --accent: 35 30% 90%;
   --accent-foreground: 25 35% 15%;
 
   /* Red/amber mix for destructive */
-  --destructive: 15 80% 50%;
+  --destructive: 15 80% 42%;
   --destructive-foreground: 0 0% 100%;
 
   --input: 35 25% 85%;
@@ -169,6 +172,7 @@
     --popover-border: 28 12% 26%;
     --primary: 36 82% 60%;
     --primary-foreground: 25 45% 10%;
+    --primary-text: 36 82% 60%;
     --secondary: 28 14% 19%;
     --secondary-foreground: 38 25% 88%;
     --muted: 28 13% 17%;
@@ -470,7 +474,7 @@
   --color-solid-emerald-600: oklch(59.6% .145 163.225);
   --color-solid-sky-600: oklch(58.8% .158 241.966);
   --color-solid-green-700: oklch(52.7% .154 150.069);
-  --color-solid-red-500: oklch(63.7% .237 25.331);
+  --color-solid-red-500: oklch(57.7% .245 27.325); /* red-600: white text 4.8:1 (red-500 was 3.8:1) */
   --color-solid-red-700: oklch(50.5% .213 27.518);
   --color-solid-zinc-700: oklch(37% .013 285.805);
   --color-solid-neutral-900: oklch(20.5% 0 0);

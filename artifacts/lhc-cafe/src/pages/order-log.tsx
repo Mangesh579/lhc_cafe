@@ -83,7 +83,7 @@ function ProfitBreakdownLegacy({ order }: { order: any }) {
                   <td className="px-2 py-1 text-right">{i.quantity}</td>
                   <td className="px-2 py-1 text-right whitespace-nowrap">{money(price)}</td>
                   <td className="px-2 py-1 text-right whitespace-nowrap">
-                    {hasCost ? <>{money(cost)}{!i.costComplete && <span className="text-amber-600"> incomplete</span>}{i.costEstimated && <span className="text-muted-foreground"> est.</span>}</> : <span className="text-muted-foreground">—</span>}
+                    {hasCost ? <>{money(cost)}{!i.costComplete && <span className="text-amber-700 dark:text-amber-600"> incomplete</span>}{i.costEstimated && <span className="text-muted-foreground"> est.</span>}</> : <span className="text-muted-foreground">—</span>}
                   </td>
                   <td className={`px-2 py-1 text-right whitespace-nowrap ${ok ? (per >= 0 ? "text-green-700" : "text-red-600") : ""}`}>{ok ? money(per) : "—"}</td>
                   <td className={`px-3 py-1 text-right whitespace-nowrap font-medium ${ok ? (per >= 0 ? "text-green-700" : "text-red-600") : ""}`}>{ok ? money(per * i.quantity) : "—"}</td>
@@ -675,7 +675,7 @@ export default function OrderLog() {
             )}
           </div>
           {selectedCustomerId && (
-            <p className="text-xs text-primary mt-1">Filtering: {allCustomers.find(c => c.id === selectedCustomerId)?.name}</p>
+            <p className="text-xs text-primary-text mt-1">Filtering: {allCustomers.find(c => c.id === selectedCustomerId)?.name}</p>
           )}
           {customerDropdownOpen && customerMatches.length > 0 && !selectedCustomerId && (
             <div className="absolute z-20 top-full left-0 right-0 mt-1 bg-popover border rounded-md shadow-md max-h-48 overflow-y-auto">
@@ -867,7 +867,7 @@ export default function OrderLog() {
                     {useNepaliDate
                       ? toNepaliDateTime((order as any).backdatedAt ?? order.createdAt)
                       : format(nepalWall((order as any).backdatedAt ?? order.createdAt), 'MMM d, h:mm a')}
-                    {(order as any).backdatedAt && <span className="ml-1.5 text-amber-600 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-xs">backdated</span>}
+                    {(order as any).backdatedAt && <span className="ml-1.5 text-amber-700 dark:text-amber-600 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-xs">backdated</span>}
                   </p>
                   <p className="text-sm mt-1">
                     {(order as any).accountBill ? `Account: ${(order as any).loyaltyCustomerName ?? "customer"}` : order.tableNumber ? ((order as any).tableName || `Table ${order.tableNumber}`) : 'Takeaway'}
@@ -880,7 +880,7 @@ export default function OrderLog() {
                   )}
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="font-bold text-primary">Rs. {parseFloat(String(order.totalAmount)).toFixed(0)}</span>
+                  <span className="font-bold text-primary-text">Rs. {parseFloat(String(order.totalAmount)).toFixed(0)}</span>
                   {expandedOrders.has(order.id) ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                 </div>
               </div>
@@ -897,7 +897,7 @@ export default function OrderLog() {
                         <span>{item.quantity}× {item.menuItemName}</span>
                         <span>Rs. {parseFloat(String(item.subtotal)).toFixed(0)}</span>
                       </div>
-                      {item.notes && <p className="text-xs text-amber-600 italic ml-4 mt-0.5">↳ {item.notes}</p>}
+                      {item.notes && <p className="text-xs text-amber-700 dark:text-amber-600 italic ml-4 mt-0.5">↳ {item.notes}</p>}
                     </div>
                   ))}
                 {(order as any).accountBill && <p className="text-sm text-green-700 mt-1">Monthly account bill{(order as any).loyaltyCustomerName ? ` for ${(order as any).loyaltyCustomerName}` : ""}: all their orders were added as KOTs.</p>}
@@ -977,7 +977,7 @@ export default function OrderLog() {
                             ? toNepaliDateTime((order as any).backdatedAt ?? order.createdAt)
                             : format(nepalWall((order as any).backdatedAt ?? order.createdAt), 'MMM d, h:mm a')}
                         </span>
-                        {(order as any).backdatedAt && <span className="ml-1.5 text-amber-600 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-xs">backdated</span>}
+                        {(order as any).backdatedAt && <span className="ml-1.5 text-amber-700 dark:text-amber-600 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-xs">backdated</span>}
                       </td>
                       <td className="px-4 py-3">
                         <span className="block font-medium">
@@ -1027,7 +1027,7 @@ export default function OrderLog() {
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3 font-bold text-right text-primary">
+                      <td className="px-4 py-3 font-bold text-right text-primary-text">
                         <div className="flex items-center justify-end gap-2">
                           Rs. {parseFloat(String(order.totalAmount)).toFixed(0)}
                           {canCancel(order) && <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-destructive" onClick={(e) => { e.stopPropagation(); setCancelPaid(order); }}>Cancel bill</Button>}
@@ -1049,7 +1049,7 @@ export default function OrderLog() {
                                   <span>{item.quantity}× {item.menuItemName}</span>
                                   <span>Rs. {parseFloat(String(item.subtotal)).toFixed(0)}</span>
                                 </div>
-                                {item.notes && <p className="text-xs text-amber-600 italic ml-4 mt-0.5">↳ {item.notes}</p>}
+                                {item.notes && <p className="text-xs text-amber-700 dark:text-amber-600 italic ml-4 mt-0.5">↳ {item.notes}</p>}
                               </div>
                             ))}
                             {(order as any).accountBill && <p className="text-sm text-green-700 mt-1">Monthly account bill{(order as any).loyaltyCustomerName ? ` for ${(order as any).loyaltyCustomerName}` : ""}: all their orders were added as KOTs.</p>}

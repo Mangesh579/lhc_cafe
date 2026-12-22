@@ -338,7 +338,7 @@ function AttendanceCalendar({
                     <div className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-primary/60" title="Has comment" />
                   )}
                   {status !== "future" && status !== "none" && STATUS_LABEL[status] && isPast && (
-                    <div className="text-[8px] mt-0.5 opacity-70 font-medium uppercase tracking-wide">{STATUS_LABEL[status]}</div>
+                    <div className="text-[8px] mt-0.5 opacity-90 dark:opacity-70 font-medium uppercase tracking-wide">{STATUS_LABEL[status]}</div>
                   )}
                 </button>
               );
@@ -512,7 +512,7 @@ function AttendanceTable({ punches, comments, shifts, onSaved, targetUserId, isA
           <SelectContent>{years.map(y => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}</SelectContent>
         </Select>
         <span className="text-xs text-muted-foreground self-center">{filteredDates.length} day{filteredDates.length !== 1 ? "s" : ""}</span>
-        <span className="text-xs font-medium text-primary self-center ml-auto">
+        <span className="text-xs font-medium text-primary-text self-center ml-auto">
           Total: {Math.floor(totalMinutes / 60)}h {Math.round(totalMinutes % 60)}m
         </span>
         {(() => {
@@ -657,7 +657,7 @@ function AttendanceTable({ punches, comments, shifts, onSaved, targetUserId, isA
                           <div className="text-xs text-muted-foreground cursor-pointer hover:text-foreground group flex items-start gap-2"
                             onClick={() => setEditingComment(prev => ({ ...prev, [date]: comment?.comment ?? "" }))}>
                             <span className="flex-1">{comment?.comment ?? <span className="italic">Click to add...</span>}</span>
-                            <span className="opacity-0 group-hover:opacity-100 text-primary shrink-0">Edit</span>
+                            <span className="opacity-0 group-hover:opacity-100 text-primary-text shrink-0">Edit</span>
                           </div>
                         )}
                       </td>

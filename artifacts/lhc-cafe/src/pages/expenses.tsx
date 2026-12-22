@@ -277,7 +277,7 @@ export default function Expenses() {
                         <td className="px-4 py-3 max-w-64">
                           <div className="text-xs">{r.description ?? "—"}</div>
                           {r.vendor && <div className="text-xs text-muted-foreground">Paid to: {r.vendor}</div>}
-                          {r.voucherNo && <div className="text-xs text-muted-foreground">{r.voucherNo} <button type="button" className="underline text-primary" onClick={() => printPettyCashVoucher({ voucherNo: r.voucherNo, date: r.expenseDate, category: r.category, vendor: r.vendor, description: r.description, billNumber: r.billNumber, amount: parseFloat(r.amount), createdBy: r.createdBy })}>Print CV</button></div>}
+                          {r.voucherNo && <div className="text-xs text-muted-foreground">{r.voucherNo} <button type="button" className="underline text-primary-text" onClick={() => printPettyCashVoucher({ voucherNo: r.voucherNo, date: r.expenseDate, category: r.category, vendor: r.vendor, description: r.description, billNumber: r.billNumber, amount: parseFloat(r.amount), createdBy: r.createdBy })}>Print CV</button></div>}
                           {r.billNumber ? <div className="text-xs text-muted-foreground">Bill no.: {r.billNumber}</div> : r.voucherNo ? <div className="text-xs text-muted-foreground">No bill</div> : null}
                           {r.status === "void" && <div className="text-xs text-red-600">VOID: {r.voidReason}</div>}
                           {r.attachmentCount > 0 && <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5"><Paperclip className="w-3 h-3" /> {r.attachmentCount} receipt{r.attachmentCount === 1 ? "" : "s"}</div>}
@@ -439,7 +439,7 @@ export default function Expenses() {
               <Label>Bills and receipts</Label>
               {attachments.map(a => (
                 <div key={a.id} className="flex items-center justify-between gap-2 text-sm bg-muted/30 rounded px-3 py-1.5">
-                  <button type="button" className="text-left truncate text-primary underline" onClick={() => openReceipt(a.id).catch(() => toast({ title: "Couldn't open the file", variant: "destructive" }))}>{a.originalName}</button>
+                  <button type="button" className="text-left truncate text-primary-text underline" onClick={() => openReceipt(a.id).catch(() => toast({ title: "Couldn't open the file", variant: "destructive" }))}>{a.originalName}</button>
                   <button type="button" className="text-xs text-destructive" onClick={() => removeAttachment(a)}>Remove</button>
                 </div>
               ))}

@@ -86,7 +86,7 @@ function Courses({ canSetup }: { canSetup: boolean }) {
           {(edit.charges ?? []).map((c: any, i: number) => <div key={i} className="flex gap-2"><Input className="h-8" placeholder="Name" value={c.name} onChange={e => set("charges", edit.charges.map((x: any, j: number) => j === i ? { ...x, name: e.target.value } : x))} />
             <Input className="h-8 w-28" type="number" min="0" placeholder="Rs." value={c.amount} onChange={e => set("charges", edit.charges.map((x: any, j: number) => j === i ? { ...x, amount: e.target.value } : x))} />
             <select className="h-8 rounded-md border px-2 text-sm" value={c.earned} onChange={e => set("charges", edit.charges.map((x: any, j: number) => j === i ? { ...x, earned: e.target.value } : x))}><option value="end">earned at the end</option><option value="course">over the course</option></select></div>)}
-          <button type="button" className="text-xs underline text-primary" onClick={() => set("charges", [...(edit.charges ?? []), { name: "", amount: "", earned: "end" }])}>Add a charge</button></div>
+          <button type="button" className="text-xs underline text-primary-text" onClick={() => set("charges", [...(edit.charges ?? []), { name: "", amount: "", earned: "end" }])}>Add a charge</button></div>
         <p className="sm:col-span-3 text-sm text-amber-700">VAT on course fees is UNVERIFIED: the accountant confirms whether the course is an exempt educational service.</p>
         <div className="sm:col-span-3 flex gap-2"><Button size="sm" onClick={save}>Save</Button><Button size="sm" variant="outline" onClick={() => setEdit(null)}>Cancel</Button></div>
       </CardContent></Card>}
@@ -197,17 +197,17 @@ function Admit({ isAdmin, onDone }: { isAdmin: boolean; onDone: () => void }) {
     <Card className="mt-3"><CardContent className="p-3 space-y-3 text-sm">
       <div className="grid sm:grid-cols-2 gap-3">
         <div className="space-y-1"><Label className="text-xs">Student</Label>
-          {student ? <p>{student.name} <span className="text-muted-foreground">{student.phone}</span> <button type="button" className="text-xs underline text-primary" onClick={() => setStudent(null)}>change</button></p> : <>
+          {student ? <p>{student.name} <span className="text-muted-foreground">{student.phone}</span> <button type="button" className="text-xs underline text-primary-text" onClick={() => setStudent(null)}>change</button></p> : <>
             <Input className="h-8" placeholder="Search a customer by name or phone" value={q} onChange={e => { setQ(e.target.value); search(e.target.value, setFound); }} />
-            {q && found.slice(0, 6).map(c => <button key={c.id} type="button" className="block text-left text-xs underline text-primary" onClick={() => { setStudent(c); setQ(""); }}>{c.name} {c.phone ?? ""}</button>)}
+            {q && found.slice(0, 6).map(c => <button key={c.id} type="button" className="block text-left text-xs underline text-primary-text" onClick={() => { setStudent(c); setQ(""); }}>{c.name} {c.phone ?? ""}</button>)}
             <p className="text-sm text-muted-foreground pt-1">or a new student:</p>
             <div className="grid grid-cols-3 gap-1"><Input className="h-8" placeholder="Name *" value={fresh.name} onChange={e => setFresh({ ...fresh, name: e.target.value })} /><Input className="h-8" placeholder="Phone" value={fresh.phone} onChange={e => setFresh({ ...fresh, phone: e.target.value })} /><Input className="h-8" placeholder="Email" value={fresh.email} onChange={e => setFresh({ ...fresh, email: e.target.value })} /></div>
           </>}</div>
         <div className="space-y-1"><Label className="text-xs">Batch</Label><select className={SEL} value={batchId} onChange={e => setBatchId(e.target.value)}><option value="">Choose…</option>{batches.map(b => <option key={b.id} value={b.id}>{b.course} · {b.name} ({b.startDate} to {b.endDate}){b.capacity ? ` · ${b.students}/${b.capacity}` : ""}</option>)}</select></div>
         <div className="space-y-1"><Label className="text-xs">Billed to a sponsor (optional, e.g. a hotel paying for its staff)</Label>
-          {sponsor ? <p>{sponsor.name} <button type="button" className="text-xs underline text-primary" onClick={() => setSponsor(null)}>remove</button></p> : <>
+          {sponsor ? <p>{sponsor.name} <button type="button" className="text-xs underline text-primary-text" onClick={() => setSponsor(null)}>remove</button></p> : <>
             <Input className="h-8" placeholder="Search a customer" value={sponsorQ} onChange={e => { setSponsorQ(e.target.value); search(e.target.value, setSponsors); }} />
-            {sponsorQ && sponsors.slice(0, 5).map(c => <button key={c.id} type="button" className="block text-left text-xs underline text-primary" onClick={() => { setSponsor(c); setSponsorQ(""); }}>{c.name}</button>)}</>}</div>
+            {sponsorQ && sponsors.slice(0, 5).map(c => <button key={c.id} type="button" className="block text-left text-xs underline text-primary-text" onClick={() => { setSponsor(c); setSponsorQ(""); }}>{c.name}</button>)}</>}</div>
         {course && <div className="space-y-1"><Label className="text-xs">Extra charges</Label>
           {(course.charges ?? []).length === 0 && <p className="text-sm text-muted-foreground">None for this course.</p>}
           {(course.charges ?? []).map((c: any) => <label key={c.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={chargeIds.includes(c.id)} onChange={e => setChargeIds(e.target.checked ? [...chargeIds, c.id] : chargeIds.filter(x => x !== c.id))} /> {c.name} {rs(c.amount)}</label>)}</div>}
@@ -227,7 +227,7 @@ function Admit({ isAdmin, onDone }: { isAdmin: boolean; onDone: () => void }) {
         {inst.map((i, k) => <div key={k} className="flex gap-2"><Input className="h-8" type="date" value={i.dueDate} onChange={e => setInst(inst.map((x, j) => j === k ? { ...x, dueDate: e.target.value } : x))} />
           <Input className="h-8 w-32" type="number" min="0" value={i.amount} onChange={e => setInst(inst.map((x, j) => j === k ? { ...x, amount: e.target.value } : x))} />
           {inst.length > 1 && <button type="button" className="text-xs underline" onClick={() => setInst(inst.filter((_, j) => j !== k))}>remove</button>}</div>)}
-        <button type="button" className="text-xs underline text-primary" onClick={() => setInst([...inst, { dueDate: batch?.endDate ?? today(), amount: "" }])}>Add an instalment</button>
+        <button type="button" className="text-xs underline text-primary-text" onClick={() => setInst([...inst, { dueDate: batch?.endDate ?? today(), amount: "" }])}>Add an instalment</button>
         <p className={`text-xs ${Math.abs(instSum - total) >= 0.005 ? "text-red-700" : "text-muted-foreground"}`}>Instalments {rs(instSum)} of {rs(total)}</p></div>}
       <Button disabled={busy || !batchId || (!student && !fresh.name.trim()) || Math.abs(instSum - total) >= 0.005 || (discount > 0 && !disc.reason.trim())} onClick={save}>{busy ? "Admitting…" : "Admit and make the fee invoice"}</Button>
       <Why text={!busy && (!batchId ? "Choose the batch first." : !student && !fresh.name.trim() ? "Choose the student or type a new student's name first." : Math.abs(instSum - total) >= 0.005 ? "The instalments must add up to the fee." : discount > 0 && !disc.reason.trim() && "Type the reason for the discount first.")} />

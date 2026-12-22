@@ -168,7 +168,7 @@ function CorrectSalary({ row, onClose, onDone }: { row: any; onClose: () => void
         <label className="space-y-0.5"><span className="block text-muted-foreground">Amount</span><Input type="number" inputMode="decimal" className="h-8 w-24" value={a.amount} onChange={e => setA(i, "amount", e.target.value)} /></label>
         <label className="flex h-8 items-center gap-1"><input type="checkbox" checked={a.taxable} onChange={e => setA(i, "taxable", e.target.checked)} /> taxable</label>
         <button type="button" className="h-8 underline" onClick={() => setAl(xs => xs.filter((_, j) => j !== i))}>remove</button></div>)}
-      <button type="button" className="underline text-primary" onClick={() => setAl(xs => [...xs, { name: "", amount: "", taxable: true }])}>Add an allowance</button>
+      <button type="button" className="underline text-primary-text" onClick={() => setAl(xs => [...xs, { name: "", amount: "", taxable: true }])}>Add an allowance</button>
       <label className="block space-y-0.5"><span className="text-muted-foreground">Reason (required)</span><Input className="h-8 max-w-md" placeholder="e.g. typed 2,500 for 25,000" value={reason} onChange={e => setReason(e.target.value)} /></label>
       {err && <p role="alert" className="text-red-700">{err}</p>}
       <div className="flex gap-2"><Button size="sm" disabled={busy || !reason.trim() || basic === "" || !(Number(basic) >= 0)} onClick={save}>{busy ? "Saving…" : "Save the correction"}</Button>
@@ -205,7 +205,7 @@ function EmployeesTab({ role }: { role: string }) {
         <p className="text-sm text-muted-foreground">{open.department}{open.designation ? ` · ${open.designation}` : ""} · joined {bsAd(open.joinDate)} · tax {open.taxStatus} · paid by {open.payVia}{open.bankAccountNo ? ` (${open.bankName ?? ""} ${open.bankAccountNo})` : ""} · SSF {open.ssfRegistered ? `yes (${open.ssfNo ?? "no number"})` : "no (gratuity provided)"}</p>
         <p className="text-xs font-semibold uppercase text-muted-foreground">Salary history</p>
         {open.structures.map((x: any) => <div key={x.id}><p className="text-sm">From {bsAd(x.effectiveFrom)}: basic {amt(x.basic)}{(x.allowances ?? []).map((a: any) => ` · ${a.name} ${amt(a.amount)}${a.taxable ? "" : " (not taxable)"}`).join("")}{x.note ? ` · ${x.note}` : ""}
-            {staffEdit && fix?.id !== x.id && <button type="button" className="ml-2 text-primary underline" onClick={() => setFix(x)}>Correct</button>}</p>
+            {staffEdit && fix?.id !== x.id && <button type="button" className="ml-2 text-primary-text underline" onClick={() => setFix(x)}>Correct</button>}</p>
           {staffEdit && fix?.id === x.id && <CorrectSalary row={x} onClose={() => setFix(null)} onDone={() => { setFix(null); show(open.id); load(); }} />}</div>)}
         {staffEdit && <div className="flex flex-wrap gap-2 items-end rounded border p-2">
           <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">From</span><Input type="date" className="h-8" value={s.effectiveFrom} onChange={e => setS(x => ({ ...x, effectiveFrom: e.target.value }))} /></label>
