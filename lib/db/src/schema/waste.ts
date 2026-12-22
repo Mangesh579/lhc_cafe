@@ -15,4 +15,9 @@ export const wasteLogsTable = pgTable("waste_logs", {
   department: text("department").notNull().default("kitchen"),
   orderId: integer("order_id"),
   kotNumber: integer("kot_number"),
+  // migration 073 (Build 20): 'received' = trimming waste on a purchase line. Stock and the ledger already allow for it (the cost
+  // per usable unit), so it never reduces stock again or posts to 5100. Voided with its bill, never deleted.
+  kind: text("kind").notNull().default("waste"),
+  purchaseBillItemId: integer("purchase_bill_item_id"),
+  voidedAt: timestamp("voided_at", { withTimezone: true }),
 });

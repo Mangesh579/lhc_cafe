@@ -70,6 +70,16 @@ export async function dnAdvancesBySupplier(ex: Db, supplierId?: number): Promise
   return map;
 }
 
+// Build 20: the stock a returned quantity stands for: quantity x (usable / billed) on a line with trimming waste
+async function usableShare(tx: Db, billItemId: number, quantity: number): Promise<{ qty: number; words: string }> {
+  const [bi] = await tx.select({ quantity: purchaseBillItemsTable.quantity, wasteQty: purchaseBillItemsTable.wasteQty, unit: purchaseBillItemsTable.unit })
+    .from(purchaseBillItemsTable).where(eq(purchaseBillItemsTable.id, billItemId));
+  const billed = num(bi?.quantity), waste = num(bi?.wasteQty);
+  if (!(waste > 0) || !(billed > 0)) return { qty: quantity, words: "" };
+  const qty = Math.round(quantity * (billed - waste) / billed * 10000) / 10000;
+  return { qty, words: `, ${quantity} ${bi.unit} billed returned = ${qty} ${bi.unit} of stock (the bill added ${Math.round((billed - waste) * 10000) / 10000} of ${billed} ${bi.unit} after trimming waste)` };
+}
+
 // The bill's lines with what can still be returned
 export async function returnableLines(ex: Db, billId: number): Promise<ReturnableLine[]> {
   const items = await ex.select().from(purchaseBillItemsTable).where(eq(purchaseBillItemsTable.billId, billId)).orderBy(purchaseBillItemsTable.id);
@@ -113,13 +123,15 @@ export async function createDebitNote(dbx: Db, body: any, ctx: DnCtx, opts: { us
       const [item] = await tx.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, l.inventoryItemId));
       // Build 19: a return against a bill only recorded reduces no stock (the bill added none)
       const toStock = (bill as any).addsToStock !== false;
-      const before = num(item?.currentStock), after = toStock ? before - l.quantity : before;
+      // Build 20: a line with trimming waste added only its usable share, so a return takes out the same share
+      const out = toStock ? await usableShare(tx, l.billItemId, l.quantity) : { qty: 0, words: "" };
+      const before = num(item?.currentStock), after = toStock ? before - out.qty : before;
       // Stock comes out of the ingredient's own inventory. Cost per unit is left as it is (spec §14).
       if (toStock) {
         await tx.update(inventoryItemsTable).set({ currentStock: String(after) }).where(eq(inventoryItemsTable.id, l.inventoryItemId));
         await tx.insert(inventoryLogsTable).values({
-          inventoryItemId: l.inventoryItemId, changeAmount: String(-l.quantity), stockBefore: String(before), stockAfter: String(after),
-          reason: `Returned to ${bill.supplierName}: ${noteNo} on bill ${bill.billNumber}${l.reason ? ` (${l.reason})` : ""}`, changedBy: opts.user, movementType: "purchase_return",
+          inventoryItemId: l.inventoryItemId, changeAmount: n4(-out.qty), stockBefore: String(before), stockAfter: String(after),
+          reason: `Returned to ${bill.supplierName}: ${noteNo} on bill ${bill.billNumber}${out.words}${l.reason ? ` (${l.reason})` : ""}`, changedBy: opts.user, movementType: "purchase_return",
         });
       }
       // The cost record: a NEGATIVE direct expense in the purchase's own category; the original expense is not touched
@@ -182,7 +194,7 @@ export async function voidDebitNote(dbx: Db, noteId: number, opts: { reason: str
     for (const i of items) {
       await tx.execute(sql`SELECT id FROM inventory_items WHERE id = ${i.inventoryItemId} FOR UPDATE`);
       const [item] = await tx.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, i.inventoryItemId));
-      const qty = num(i.quantity), before = num(item?.currentStock), after = toStock ? before + qty : before;
+      const qty = toStock ? (await usableShare(tx, i.billItemId, num(i.quantity))).qty : 0, before = num(item?.currentStock), after = toStock ? before + qty : before;
       if (toStock) {
         await tx.update(inventoryItemsTable).set({ currentStock: String(after) }).where(eq(inventoryItemsTable.id, i.inventoryItemId));
         await tx.insert(inventoryLogsTable).values({

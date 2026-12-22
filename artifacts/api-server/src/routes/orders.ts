@@ -31,6 +31,7 @@ import { creditNotesBetween, creditNoteEffect, reissuedOrderIds, nepalDay, dayRa
 import { hotelSettings } from "./stays";
 import { saleVat, saleVatOn, nextTaxInvoiceNumber, SaleVatError, taxInvoiceKind } from "../lib/salesVat";
 import { bsLabel } from "../lib/fiscal";
+import { logger } from "../lib/logger";
 
 const router = Router();
 // QA 2026-12-02: /orders/abc reached the database as NaN and answered 500
@@ -684,8 +685,9 @@ router.patch("/orders/:id/payment", authenticate, async (req, res): Promise<void
     : `Settled ${billOf(result)} at ${atOf(result)} at Rs 0` });
   res.json(alreadyPaid ? result : { ...result, creditWarning, noRecipeCost, breakfastWarning: overGuests });
   } catch (err: any) {
-    console.error("PAYMENT ROUTE ERROR:", err?.message, err?.stack);
-    res.status(500).json({ error: "Failed to process payment", detail: err?.message });
+    // Build 20 sweep: the database's own error text stays in the server log, never in the answer
+    logger.error({ err, orderId: req.params.id }, "payment route error");
+    res.status(500).json({ error: "The payment could not be finished. Check the bill in the Order log before trying again (it may already be paid), and tell the admin if it happens again." });
   }
 });
 

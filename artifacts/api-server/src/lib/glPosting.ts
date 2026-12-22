@@ -251,7 +251,8 @@ async function consumptionFor(day: string, reissued: Set<number>): Promise<Built
     .from(creditNoteItemsTable).innerJoin(creditNotesTable, eq(creditNotesTable.id, creditNoteItemsTable.noteId)).innerJoin(orderItemsTable, eq(orderItemsTable.id, creditNoteItemsTable.orderItemId))
     .leftJoin(menuItemsTable, eq(menuItemsTable.id, orderItemsTable.menuItemId)).leftJoin(menuCategoriesTable, eq(menuCategoriesTable.id, menuItemsTable.categoryId))
     .where(and(eq(creditNotesTable.status, "active"), eq(creditNotesTable.noteDate, day), eq(creditNotesTable.stockRestored, true)));
-  const wasteRows = await db.select().from(wasteLogsTable).where(and(sql`${wasteLogsTable.orderId} IS NULL`, sql`${wasteLogsTable.equipmentItemId} IS NULL`, gte(wasteLogsTable.createdAt, range.from), lte(wasteLogsTable.createdAt, range.to)));
+  // Build 20: received waste (trimming on a purchase line) never posts: its cost is inside the cost per usable unit already
+  const wasteRows = await db.select().from(wasteLogsTable).where(and(sql`${wasteLogsTable.orderId} IS NULL`, sql`${wasteLogsTable.equipmentItemId} IS NULL`, sql`${wasteLogsTable.kind} <> 'received'`, gte(wasteLogsTable.createdAt, range.from), lte(wasteLogsTable.createdAt, range.to)));
   const shares = await kitchenShares([...soldItems, ...ncItems, ...restoredRows].map(i => i.menuItemId).filter((x): x is number => x != null));
   const share = (menuItemId: number | null, kind: string | null) => shares.get(menuItemId ?? -1) ?? (kind === "beverage" ? 0 : 1);
   const uncosted = { count: 0, sales: 0 };

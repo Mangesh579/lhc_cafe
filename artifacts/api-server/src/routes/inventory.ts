@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { db, inventoryItemsTable, inventoryLogsTable, recipesTable, menuItemsTable, ingredientComponentsTable, inventoryAdjustmentRequestsTable, postingDaysTable } from "@workspace/db";
+import { db, inventoryItemsTable, inventoryLogsTable, recipesTable, menuItemsTable, ingredientComponentsTable, inventoryAdjustmentRequestsTable, postingDaysTable, ingredientSuppliersTable } from "@workspace/db";
 import { eq, desc, and, gte, lte, inArray, sql, getTableColumns } from "drizzle-orm";
 import * as os from "os";
 import * as fs from "fs";
@@ -7,6 +7,8 @@ import { authenticate, requireAdmin, deptAllowed, scopeOf, type AuthRequest } fr
 import { deptSql, deptOf, can, seesCosts, mayReq, STOCK_AREAS } from "../lib/access";
 import { hideCosts } from "../middlewares/hideCosts";
 import { PRICE_CHECK_FACTOR } from "../lib/purchasePacks";
+import { parseWasteSetting, wasteSettingWords } from "../lib/purchaseWaste";
+import { ingredientUsage, usageWords } from "../lib/usage";
 import expensesRouter from "./expenses";
 import opcostingRouter from "./opcosting";
 import accountsRouter from "./accounts";
@@ -46,9 +48,26 @@ function parsePack(body: any): { packName: string | null; packSize: string | nul
   return { packName: name, packSize: String(size) };
 }
 
+// Build 20 (migration 073): where an ingredient comes from. "suppliers" (the default), "made_in_house" or "bought_without_bill"
+// (market / petty cash): one or the other or neither, never both. undefined = not sent (keep as it is).
+export const SOURCE_WORDS: Record<string, string> = { suppliers: "bought from suppliers", made_in_house: "made in-house", bought_without_bill: "bought without a bill (market / petty cash)" };
+async function sourceOf(body: any, itemId: number | null): Promise<{ madeInHouse: boolean; boughtWithoutBill: boolean } | { error: string } | undefined> {
+  if (body?.source === undefined) return undefined;
+  const s = String(body.source);
+  if (!(s in SOURCE_WORDS)) return { error: "Choose where it comes from: bought from suppliers, bought without a bill, or made in-house." };
+  if (s !== "made_in_house" && itemId != null) {
+    const [part] = await db.select({ n: sql<number>`count(*)::int` }).from(ingredientComponentsTable).where(eq(ingredientComponentsTable.parentItemId, itemId));
+    if (part.n > 0) return { error: "This ingredient is made from other ingredients (it has a recipe), so it is made in-house. Remove its recipe first." };
+  }
+  return { madeInHouse: s === "made_in_house", boughtWithoutBill: s === "bought_without_bill" };
+}
+const sourceWord = (i: { madeInHouse: boolean; boughtWithoutBill: boolean }) => SOURCE_WORDS[i.madeInHouse ? "made_in_house" : i.boughtWithoutBill ? "bought_without_bill" : "suppliers"];
+
+// Build 20: hidden ingredients (archived_at) are left out of this list, so of every pick-list; ?hidden=1 lists only them
 router.get("/inventory", authenticate, async (req: AuthRequest, res): Promise<void> => {
   const { department } = req.query;
-  const conds = [department ? eq(inventoryItemsTable.department, department as string) : undefined, deptSql(inventoryItemsTable.department, await scopeOf(req))].filter(Boolean);
+  const conds = [department ? eq(inventoryItemsTable.department, department as string) : undefined, deptSql(inventoryItemsTable.department, await scopeOf(req)),
+    req.query.hidden === "1" ? sql`${inventoryItemsTable.archivedAt} IS NOT NULL` : sql`${inventoryItemsTable.archivedAt} IS NULL`].filter(Boolean);
   const items = await db.select({ ...getTableColumns(inventoryItemsTable), hasRecipe: sql<boolean>`EXISTS (SELECT 1 FROM ingredient_components c WHERE c.parent_item_id = ${inventoryItemsTable.id})` })
     .from(inventoryItemsTable).where(conds.length ? and(...conds) : undefined).orderBy(inventoryItemsTable.name);
   res.json(items);
@@ -81,6 +100,10 @@ router.post("/inventory", authenticate, async (req: AuthRequest, res: Response):
   if (!(await deptAllowed(req, res, "ingredients", department))) return;
   const pack = parsePack(req.body);
   if (pack && "error" in pack) { res.status(400).json({ error: pack.error }); return; }
+  const waste = parseWasteSetting(req.body);
+  if (waste && "error" in waste) { res.status(400).json({ error: waste.error }); return; }
+  const source = await sourceOf(req.body, null);
+  if (source && "error" in source) { res.status(400).json({ error: source.error }); return; }
 
   const [item] = await db.insert(inventoryItemsTable).values({
     name: withDeptPrefix(name, department), currentStock: String(currentStock ?? 0), unit, department,
@@ -88,7 +111,7 @@ router.post("/inventory", authenticate, async (req: AuthRequest, res: Response):
     costPerUnit: mayReq(req, `ingredients_${deptOf(department)}`, "cost_set") && costPerUnit != null && costPerUnit !== "" ? String(costPerUnit) : null,
     minStockLevel: minStockLevel != null ? String(minStockLevel) : null,
     caloriesPerUnit: caloriesPerUnit != null ? String(caloriesPerUnit) : null,
-    ...(pack ?? {}),
+    ...(pack ?? {}), ...(waste ?? {}), ...(source ?? {}),
   }).returning();
   await db.insert(inventoryLogsTable).values({
     inventoryItemId: item.id, changeAmount: String(currentStock ?? 0),
@@ -145,6 +168,13 @@ router.patch("/inventory/:id", authenticate, async (req: AuthRequest, res: Respo
   const pack = parsePack(req.body);
   if (pack && "error" in pack) { res.status(400).json({ error: pack.error }); return; }
   if (pack) Object.assign(updateData, pack);
+  // Build 20: the waste when received (applies to new bills only: a bill line keeps the waste worked out when it was saved)
+  const waste = parseWasteSetting(req.body);
+  if (waste && "error" in waste) { res.status(400).json({ error: waste.error }); return; }
+  if (waste) Object.assign(updateData, waste);
+  const source = await sourceOf(req.body, id);
+  if (source && "error" in source) { res.status(400).json({ error: source.error }); return; }
+  if (source) Object.assign(updateData, source);
   if (Object.keys(updateData).length === 0) { // Build 13b H6a: was a 500 (an update with nothing to set)
     res.status(400).json({ error: costPerUnit !== undefined ? "You cannot change that field: the cost per unit is set by a role with \"Set the cost per unit\"." : "There is nothing to change." });
     return;
@@ -163,7 +193,8 @@ router.patch("/inventory/:id", authenticate, async (req: AuthRequest, res: Respo
   const what = changes(([["name", plain(existing.name), plain(item.name)], ["unit", existing.unit, item.unit], ["category", existing.category, item.category],
     ["stock", existing.currentStock, item.currentStock, v => qty(v, item.unit)], ["cost per unit", existing.costPerUnit, item.costPerUnit, rs],
     ["minimum stock", existing.minStockLevel, item.minStockLevel, v => qty(v, item.unit)], ["calories per unit", existing.caloriesPerUnit, item.caloriesPerUnit],
-    ["buying pack", packText(existing), packText(item)]
+    ["buying pack", packText(existing), packText(item)], ["waste when received", wasteSettingWords(existing) ?? "none", wasteSettingWords(item) ?? "none"],
+    ["where it comes from", sourceWord(existing), sourceWord(item)]
     ] as ChangeRow[]).filter(([l]) => !(moved && (l === "name" || l === "category"))));
   logActivity(req, { page: `ingredients_${deptOf(item.department)}`, action: moved ? "ingredients_move" : undefined, refType: "ingredient", refId: id,
     what: moved ? `Moved ingredient ${plain(existing.name)} from ${deptWord(existing.department)} to ${deptWord(item.department)}${what ? `; ${what}` : ""}`
@@ -177,10 +208,43 @@ router.delete("/inventory/:id", authenticate, async (req: AuthRequest, res): Pro
   const [existing] = await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Item not found" }); return; }
   if (!(await deptAllowed(req, res, "ingredients", existing.department, "delete"))) return;
-  await db.delete(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
+  // Build 20: an ingredient with history is never deleted (on production its purchases and returns point at it with a foreign
+  // key, so the delete was a 500 "Something went wrong"); the answer names what uses it and offers Hide instead
+  const uses = usageWords(await ingredientUsage(db, id));
+  if (uses) {
+    res.status(409).json({ error: `${plain(existing.name)} is used in ${uses}, so it can't be deleted. Hide it instead.`, canHide: !existing.archivedAt, usedIn: uses });
+    return;
+  }
+  await db.transaction(async (tx) => {
+    await tx.delete(ingredientSuppliersTable).where(eq(ingredientSuppliersTable.inventoryItemId, id));
+    await tx.delete(inventoryLogsTable).where(and(eq(inventoryLogsTable.inventoryItemId, id), eq(inventoryLogsTable.movementType, "opening")));
+    await tx.delete(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
+  });
   logActivity(req, { page: `ingredients_${deptOf(existing.department)}`, what: `Deleted ingredient ${plain(existing.name)} (${deptWord(existing.department)})`, refType: "ingredient", refId: id });
   res.sendStatus(204);
 });
+
+// Build 20: Hide (and Show again) an ingredient, with the same permission as Delete. A hidden ingredient leaves every pick-list,
+// the counts and the unmapped-supplier list; history, reports and old bills keep its name. Its stock is left as it is.
+async function setHidden(req: AuthRequest, res: Response, hide: boolean): Promise<void> {
+  const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : String(req.params.id), 10);
+  const [existing] = await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
+  if (!existing) { res.status(404).json({ error: "Item not found" }); return; }
+  if (!(await deptAllowed(req, res, "ingredients", existing.department, "delete"))) return;
+  if (hide === (existing.archivedAt != null)) { res.status(400).json({ error: hide ? `${plain(existing.name)} is already hidden.` : `${plain(existing.name)} is not hidden.` }); return; }
+  if (hide) {
+    const [inRecipe] = await db.select({ n: sql<number>`count(*)::int` }).from(recipesTable).innerJoin(menuItemsTable, eq(menuItemsTable.id, recipesTable.menuItemId))
+      .where(and(eq(recipesTable.inventoryItemId, id), sql`${menuItemsTable.retiredAt} IS NULL`));
+    if (inRecipe.n > 0) { res.status(409).json({ error: `${plain(existing.name)} is still in the recipe of ${inRecipe.n} menu item${inRecipe.n === 1 ? "" : "s"} on sale. Take it out of those recipes first, so sales do not use a hidden ingredient.` }); return; }
+  }
+  const [item] = await db.update(inventoryItemsTable).set(hide ? { archivedAt: new Date(), archivedBy: req.user?.username ?? "admin" } : { archivedAt: null, archivedBy: null })
+    .where(eq(inventoryItemsTable.id, id)).returning();
+  logActivity(req, { page: `ingredients_${deptOf(existing.department)}`, action: "delete", refType: "ingredient", refId: id,
+    what: hide ? `Hid ingredient ${plain(existing.name)} (${deptWord(existing.department)}), ${qty(existing.currentStock, existing.unit)} in stock` : `Showed ingredient ${plain(existing.name)} again (${deptWord(existing.department)})` });
+  res.json(item);
+}
+router.post("/inventory/:id/hide", authenticate, (req: AuthRequest, res: Response) => setHidden(req, res, true));
+router.post("/inventory/:id/show", authenticate, (req: AuthRequest, res: Response) => setHidden(req, res, false));
 
 router.get("/inventory/logs", authenticate, async (req: AuthRequest, res): Promise<void> => {
   const { inventoryItemId, department, limit } = req.query;
@@ -632,7 +696,7 @@ router.put("/inventory/:id/components", authenticate, async (req: AuthRequest, r
       await tx.insert(ingredientComponentsTable).values({ parentItemId: id, childItemId: c.childItemId, quantity: String(c.quantity) });
     }
     const [row] = await tx.update(inventoryItemsTable)
-      .set({ batchYield: String(batchYield), caloriesPerUnit, ...(components.length > 0 ? { madeInHouse: true } : {}) })
+      .set({ batchYield: String(batchYield), caloriesPerUnit, ...(components.length > 0 ? { madeInHouse: true, boughtWithoutBill: false } : {}) })
       .where(eq(inventoryItemsTable.id, id))
       .returning();
     return row;
@@ -653,8 +717,23 @@ router.patch("/inventory/:id/made-in-house", authenticate, async (req: AuthReque
     const [part] = await db.select({ n: sql<number>`count(*)::int` }).from(ingredientComponentsTable).where(eq(ingredientComponentsTable.parentItemId, id));
     if (part.n > 0) { res.status(400).json({ error: `${plain(item.name)} is made from other ingredients. Remove its recipe first, then mark it as bought.` }); return; }
   }
-  const [updated] = await db.update(inventoryItemsTable).set({ madeInHouse: value }).where(eq(inventoryItemsTable.id, id)).returning();
+  const [updated] = await db.update(inventoryItemsTable).set({ madeInHouse: value, ...(value ? { boughtWithoutBill: false } : {}) }).where(eq(inventoryItemsTable.id, id)).returning();
   if (item.madeInHouse !== value) logActivity(req, { page: `ingredients_${deptOf(item.department)}`, what: value ? `Marked ${plain(item.name)} as made in-house` : `Marked ${plain(item.name)} as bought from suppliers`, refType: "ingredient", refId: id });
+  res.json(updated);
+});
+
+// Build 20: where it comes from, for the Suppliers page (bought from suppliers / bought without a bill / made in-house). Same rule
+// and access as "made in-house": never away from made in-house while it has a recipe.
+router.patch("/inventory/:id/source", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
+  const [item] = await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
+  if (!item) { res.status(404).json({ error: "Item not found" }); return; }
+  if (!(await deptAllowed(req, res, "ingredients", item.department))) return;
+  const source = await sourceOf(req.body ?? {}, id);
+  if (!source) { res.status(400).json({ error: "Choose where it comes from: bought from suppliers, bought without a bill, or made in-house." }); return; }
+  if ("error" in source) { res.status(400).json({ error: source.error }); return; }
+  const [updated] = await db.update(inventoryItemsTable).set(source).where(eq(inventoryItemsTable.id, id)).returning();
+  if (sourceWord(item) !== sourceWord(updated)) logActivity(req, { page: `ingredients_${deptOf(item.department)}`, what: `Marked ${plain(item.name)} as ${sourceWord(updated)}`, refType: "ingredient", refId: id });
   res.json(updated);
 });
 

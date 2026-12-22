@@ -106,6 +106,10 @@ router.patch("/costing/resources/:id", authenticate, async (req, res): Promise<v
 });
 
 router.delete("/costing/resources/:id", authenticate, async (req, res): Promise<void> => {
+  // Build 20: a resource a costing profile uses is not deleted (its usage rows would be left pointing at nothing)
+  const using = await db.select({ name: operatingProfilesTable.name }).from(operatingProfileUsageTable)
+    .innerJoin(operatingProfilesTable, eq(operatingProfilesTable.id, operatingProfileUsageTable.profileId)).where(eq(operatingProfileUsageTable.resourceId, idOf(req.params.id)));
+  if (using.length) { res.status(409).json({ error: `This resource is used in ${using.length === 1 ? "the costing profile" : `${using.length} costing profiles:`} ${using.map(u => u.name).join(", ")}, so it can't be deleted. Take it out of ${using.length === 1 ? "that profile" : "those profiles"} first.` }); return; }
   const gone = await db.delete(operatingResourcesTable).where(eq(operatingResourcesTable.id, idOf(req.params.id))).returning();
   if (gone[0]) logActivity(req, { what: `Deleted costing resource ${gone[0].name}`, refType: "costing_resource", refId: gone[0].id });
   res.sendStatus(204);
@@ -339,11 +343,13 @@ async function computePnl(ym: string) {
     }
     return leafCosts.get(id) ?? null;
   };
-  let wasteCost = 0, equipmentLoss = 0, wasteUnvalued = 0;
+  let wasteCost = 0, equipmentLoss = 0, wasteUnvalued = 0, receivedWaste = 0, receivedEntries = 0;
   const wasteByReason = new Map<string, number>();
   for (const w of wasteRows) {
     const qty = parseFloat(String(w.quantity));
     let value = parseFloat(String(w.wasteValue ?? 0));
+    // Build 20: trimming waste when received is shown on its own; it is not a cost here (it is inside the purchase's cost per usable unit)
+    if (w.kind === "received") { if (!w.voidedAt) { receivedWaste += value; receivedEntries++; } continue; }
     if (w.equipmentItemId) { equipmentLoss += value; continue; }
     if (!(value > 0)) {
       value = 0;
@@ -372,7 +378,8 @@ async function computePnl(ym: string) {
     salesBeforeCreditNotes: round2(salesBeforeCreditNotes), creditNotes: cn.subtotal, creditNotesCount: cn.count, creditNotesVat: cn.vat, creditNoteCostBack: cn.restoredCost,
     sales: round2(sales), cogs: round2(cogs), grossBefore: round2(grossBefore),
     ncCost: round2(ncCost), grossAfter: round2(grossAfter),
-    wasteCost: round2(wasteCost), wasteEntries: wasteRows.filter(w => !w.equipmentItemId).length, wasteUnvalued, equipmentLoss: round2(equipmentLoss),
+    wasteCost: round2(wasteCost), wasteEntries: wasteRows.filter(w => !w.equipmentItemId && w.kind !== "received").length, wasteUnvalued, equipmentLoss: round2(equipmentLoss),
+    receivedWaste: round2(receivedWaste), receivedWasteEntries: receivedEntries,
     wasteByReason: Array.from(wasteByReason.entries()).map(([reason, total]) => ({ reason, total: round2(total) })).sort((a, b) => b.total - a.total).slice(0, 6),
     overhead: round2(overhead),
     overheadByCategory: Array.from(byCat.entries()).map(([category, total]) => ({ category, total: round2(total) })).sort((a, b) => b.total - a.total),

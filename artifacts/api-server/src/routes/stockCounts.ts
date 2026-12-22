@@ -113,6 +113,7 @@ router.post("/inventory/:id/count", authenticate, async (req: AuthRequest, res: 
       await tx.execute(sql`SELECT id FROM inventory_items WHERE id = ${id} FOR UPDATE`);
       const [item] = await tx.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
       if (!item) throw new CountError("Ingredient not found.", 404);
+      if (item.archivedAt) throw new CountError(`${item.name} is hidden, so it is not counted. Show it again first (Inventory > Hidden ingredients).`, 400);
       const system = Number(item.currentStock), diff = r4(counted - system);
       const unitCost = item.costPerUnit == null ? null : Number(item.costPerUnit);
       const value = unitCost == null ? null : r2(Math.abs(diff) * unitCost);
@@ -175,7 +176,7 @@ async function cycleSettings(): Promise<Record<string, CycleSettings>> {
 router.get("/inventory/count-cycle", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const scope = await scopeOf(req), today = nepalDay(new Date());
   const items = (await db.select({ id: inventoryItemsTable.id, name: inventoryItemsTable.name, unit: inventoryItemsTable.unit, department: inventoryItemsTable.department, category: inventoryItemsTable.category })
-    .from(inventoryItemsTable)).filter(i => inScope(scope, i.department));
+    .from(inventoryItemsTable).where(sql`${inventoryItemsTable.archivedAt} IS NULL`)).filter(i => inScope(scope, i.department)); // Build 20: hidden ones are not counted
   // Build 13b H4: only each ingredient's latest count that was not rejected, never the whole history. One LIMIT 1 lookup per
   // ingredient on stock_counts_item_idx: 3.7 ms for 300 ingredients x 200 counts on PostgreSQL 18, where DISTINCT ON read and
   // sorted every row (60-76 ms, even with an index in its order); the answers are the same.
