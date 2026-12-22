@@ -201,7 +201,7 @@ export default function Tables() {
               value={renameValue}
               onChange={e => setRenameValue(e.target.value)}
             />
-            <p className="text-xs text-muted-foreground">Leave blank to just show "Table {renameTable?.tableNumber}"</p>
+            <p className="text-sm text-muted-foreground">Leave blank to just show "Table {renameTable?.tableNumber}"</p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRenameTable(null)}>Cancel</Button>

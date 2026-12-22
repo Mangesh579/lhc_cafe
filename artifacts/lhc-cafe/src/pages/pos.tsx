@@ -460,7 +460,7 @@ export default function POS() {
             <span className="font-bold text-lg">{isNc ? "Value (NC — Free)" : "Total"}</span>
             <span className={`font-bold text-2xl ${isNc ? "text-muted-foreground line-through" : "text-primary"}`}>Rs. {finalTotal.toFixed(0)}</span>
           </div>
-          {vatRate != null && !isNc && <p className="-mt-2 mb-2 text-right text-xs text-muted-foreground">+ VAT {vatRate}% extra, added at payment</p>}
+          {vatRate != null && !isNc && <p className="-mt-2 mb-2 text-right text-sm text-muted-foreground">+ VAT {vatRate}% extra, added at payment</p>}
           <Button className="w-full h-12 text-base font-bold" disabled={cart.length === 0 || createOrder.isPending || placing || (isNc && !ncPersonName.trim())} onClick={handlePlaceOrder}>
             {(createOrder.isPending || placing) ? "Placing order…" : isNc ? "Place NC Order" : "Place Order"}
           </Button>
@@ -729,7 +729,7 @@ export default function POS() {
                   )}
                 </div>
               )}
-              <p className="text-xs text-muted-foreground">Must be in the past. The order will appear in Order Log in chronological position.</p>
+              <p className="text-sm text-muted-foreground">Must be in the past. The order will appear in Order Log in chronological position.</p>
             </div>
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-md">
               <p className="text-xs text-amber-800">

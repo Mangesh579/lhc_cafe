@@ -60,7 +60,7 @@ export function CashVouchersTab() {
           {(d.totals.owedSulimha > 0 || d.totals.owedOwner > 0) && <Card><CardContent className="p-3 text-sm space-y-0.5">
             <p className="tabular-nums">Owed to Sulimha: <span className="font-semibold">{rs(d.totals.owedSulimha)}</span></p>
             <p className="tabular-nums">Owed to the owner: <span className="font-semibold">{rs(d.totals.owedOwner)}</span></p>
-            <p className="text-xs text-muted-foreground">This month&apos;s vouchers they paid. Repaying them is not in the app yet.</p></CardContent></Card>}
+            <p className="text-sm text-muted-foreground">This month&apos;s vouchers they paid. Repaying them is not in the app yet.</p></CardContent></Card>}
           {d.totals.byPerson.map((p: any) => <Card key={p.person}><CardContent className="p-3"><p className="text-xs text-muted-foreground">{p.person}</p><p className="font-semibold tabular-nums">{rs(p.total)}</p><p className="text-xs text-muted-foreground">{p.count} vouchers</p></CardContent></Card>)}
         </div>
         <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm">
@@ -90,7 +90,7 @@ export function CashVouchersTab() {
           <div className="space-y-1"><Label htmlFor="cv-warn">Warn and ask for a reason above (Rs)</Label><Input id="cv-warn" className="w-32" inputMode="decimal" value={limits.warnAmount} onChange={e => setLimits({ ...limits, warnAmount: e.target.value })} /></div>
           <div className="space-y-1"><Label htmlFor="cv-limit">Cash payment limit warning above (Rs)</Label><Input id="cv-limit" className="w-32" inputMode="decimal" value={limits.costLimit} onChange={e => setLimits({ ...limits, costLimit: e.target.value })} /></div>
           <Button variant="outline" onClick={() => act(() => apiJson("/cash-vouchers/settings", "PATCH", { warnAmount: Number(limits.warnAmount), costLimit: Number(limits.costLimit) }), "Limits saved")}>Save limits</Button>
-          <p className="text-xs text-muted-foreground basis-full">Warnings only; nothing is blocked. The cash payment limit for income tax is for the accountant to confirm.</p>
+          <p className="text-sm text-muted-foreground basis-full">Warnings only; nothing is blocked. The cash payment limit for income tax is for the accountant to confirm.</p>
         </CardContent></Card>}
       </>}
     </div>

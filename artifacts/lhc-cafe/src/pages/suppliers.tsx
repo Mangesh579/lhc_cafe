@@ -264,7 +264,7 @@ export default function Suppliers() {
             </CardContent></Card>
           )}
           <Card><CardContent className="p-0"><div className="overflow-x-auto"><BillRows list={ledger.bills} /></div></CardContent></Card>
-          <p className="text-xs text-muted-foreground">Bills paid when bought (cash drawer, cheque or online) count as paid. Pay credit bills with "Pay {ledger.supplier.name}"; money not set against a bill stays as an advance. Void or allocate payments on the Payments tab.</p>
+          <p className="text-sm text-muted-foreground">Bills paid when bought (cash drawer, cheque or online) count as paid. Pay credit bills with "Pay {ledger.supplier.name}"; money not set against a bill stays as an advance. Void or allocate payments on the Payments tab.</p>
         </div>
       ) : (
         <Tabs value={tab} onValueChange={setTab}>
@@ -337,7 +337,7 @@ export default function Suppliers() {
                     </li>
                   ))}
                 </ul>
-                <p className="text-xs text-muted-foreground mt-1">A supplier is linked automatically the first time a purchase bill for that ingredient is saved. An ingredient made here from other ingredients, or bought at the market or with petty cash, needs no supplier: mark it Made in-house or Bought without a bill.</p>
+                <p className="text-sm text-muted-foreground mt-1">A supplier is linked automatically the first time a purchase bill for that ingredient is saved. An ingredient made here from other ingredients, or bought at the market or with petty cash, needs no supplier: mark it Made in-house or Bought without a bill.</p>
               </CardContent></Card>
             )}
             {noBill.length > 0 && (
@@ -346,7 +346,7 @@ export default function Suppliers() {
                 <ul className="divide-y">
                   {noBill.map(i => (
                     <li key={i.id} className="flex items-center justify-between gap-2 py-1.5 flex-wrap">
-                      <span>{i.name} <span className="text-xs text-muted-foreground">{deptName(i.department)} · market or petty cash, on a cash voucher</span></span>
+                      <span>{i.name} <span className="text-sm text-muted-foreground">{deptName(i.department)} · market or petty cash, on a cash voucher</span></span>
                       {mayMark(i.department) && <Button size="sm" variant="outline" className="min-h-10" onClick={() => markSource(i, "suppliers")}>Buy from a supplier instead</Button>}
                     </li>
                   ))}
@@ -471,7 +471,7 @@ export default function Suppliers() {
                   ))}</div>
               )}
               {billDetail.notes && <p className="text-xs text-muted-foreground">Note: {billDetail.notes}</p>}
-              <p className="text-xs text-muted-foreground">Entered by {billDetail.createdBy}. Bills cannot be edited; void a wrong bill and enter it again.</p>
+              <p className="text-sm text-muted-foreground">Entered by {billDetail.createdBy}. Bills cannot be edited; void a wrong bill and enter it again.</p>
             </div>
           )}
           <DialogFooter>

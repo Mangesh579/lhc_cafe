@@ -14,6 +14,7 @@ import { useAccess } from "@/lib/access";
 import { useAuth } from "@/contexts/auth";
 import { Link } from "wouter";
 import { CountCycle } from "@/components/CountCycle";
+import { PageHelp } from "@/components/ui/page-help";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const hdrs = () => ({ "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` });
@@ -90,7 +91,7 @@ export function StockByDate() {
         <div className="space-y-1"><Label htmlFor="sd-user">Staff member</Label><Input id="sd-user" value={f.user} onChange={e => setF({ ...f, user: e.target.value })} placeholder="username" /></div>
         <div className="space-y-1"><Label htmlFor="sd-menu">Menu item</Label><Input id="sd-menu" list="sd-menu-list" value={menuText} onChange={e => setMenuText(e.target.value)} placeholder="Type to search, e.g. Latte" />
           <datalist id="sd-menu-list">{menu.map(m => <option key={m.id} value={m.name} />)}</datalist>
-          {menuText && menu.length > 0 && !menuPicked && <p className="text-xs text-amber-700">Pick a menu item from the list.</p>}</div>
+          {menuText && menu.length > 0 && !menuPicked && <p className="text-sm text-amber-700">Pick a menu item from the list.</p>}</div>
         <div className="space-y-1"><Label htmlFor="sd-order">Order number</Label><Input id="sd-order" value={f.orderId} onChange={e => setF({ ...f, orderId: e.target.value })} placeholder="#123" /></div>
         <div className="sm:col-span-2 space-y-1"><span className="text-xs font-medium">Type</span><div className="flex flex-wrap gap-1">{TYPES.map(([k, l]) =>
           <button key={k} type="button" aria-pressed={f.types.includes(k)} onClick={() => tog(k)} className={`rounded-full border px-2.5 py-1 text-xs ${f.types.includes(k) ? "bg-primary text-primary-foreground border-primary" : "bg-background"}`}>{l}</button>)}</div></div>
@@ -142,7 +143,7 @@ export function StockSummary() {
         <div className="space-y-1"><Label htmlFor="ss-dept">Department</Label><select id="ss-dept" className={SELECT} value={dept} onChange={e => setDept(e.target.value)}><DeptOptions /></select></div>
         <Button onClick={load}>Show</Button>
       </div>
-      <p className="text-xs text-muted-foreground">Opening + purchases − sales − waste ± adjustments and counts = closing. "Unexplained" is what the Stock Log rows do not account for: 0 wherever the chain is whole.</p>
+      <p className="text-sm text-muted-foreground">Opening + purchases − sales − waste ± adjustments and counts = closing. "Unexplained" is what the Stock Log rows do not account for: 0 wherever the chain is whole.</p>
       {d && <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[820px]">
         <thead className="bg-muted/40 text-xs text-muted-foreground text-right"><tr><th className="px-3 py-2 text-left">Ingredient</th><th className="px-2 py-2">Opening</th><th className="px-2 py-2">Purchases</th><th className="px-2 py-2">Sales</th><th className="px-2 py-2">Waste</th><th className="px-2 py-2">Adjust. + counts</th><th className="px-2 py-2">Other</th><th className="px-2 py-2">Closing</th><th className="px-3 py-2">Unexplained</th></tr></thead>
         <tbody className="divide-y tabular-nums text-right">{d.rows.map((r: any) => <tr key={r.inventoryItemId} className={Math.abs(r.unexplained) > 0.0005 ? "bg-red-50 dark:bg-red-950/30" : ""}>
@@ -203,6 +204,11 @@ export function StockCounts() {
     </li>);
   return (
     <div className="space-y-3">
+      <PageHelp>
+        <p>Count what is really on the shelf and type it in. A count applies at once: the stock becomes the counted amount, and the difference goes to the accounts as a stock adjustment.</p>
+        <p>A very large difference (more than half the expected stock, or more than Rs 5,000) waits for the admin first, in case it was mistyped. A difference outside the item's tolerance is applied and marked for the admin to review.</p>
+        <p>Each item has a count cycle: it is due again after a number of days, and counting it again too early asks for a reason.</p>
+      </PageHelp>
       {status && (status.pending.length > 0 || status.red.length > 0) && <Card className="border-red-300"><CardContent className="p-3 text-sm space-y-2">
         {status.pending.length > 0 && <div><p className="font-semibold">Waiting for the admin ({status.pending.length})</p><ul className="divide-y">{status.pending.map((c: any) => <Line key={c.id} c={c} />)}</ul></div>}
         {status.red.length > 0 && <div><p className="font-semibold text-red-700">Outside the tolerance, to review ({status.red.length})</p><ul className="divide-y">{status.red.map((c: any) => <Line key={c.id} c={c} />)}</ul></div>}
@@ -231,7 +237,7 @@ export function StockCounts() {
             <div className="space-y-1"><Label htmlFor="ct-amount">Counted ({counting.item.unit})</Label><Input id="ct-amount" inputMode="decimal" autoFocus value={counting.counted} onChange={e => setCounting({ ...counting, counted: e.target.value })} /></div>
             <div className="space-y-1"><Label htmlFor="ct-note">Note (optional)</Label><Input id="ct-note" value={counting.note} onChange={e => setCounting({ ...counting, note: e.target.value })} /></div>
             {counting.again && <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-2">
-              <p className="text-xs">Already counted{counting.last ? ` by ${counting.last.countedBy}` : ""}{counting.nextFrom ? `; the next count is from ${counting.nextFrom}` : ""}. A count again goes through the same checks and approval.</p>
+              <p className="text-sm">Already counted{counting.last ? ` by ${counting.last.countedBy}` : ""}{counting.nextFrom ? `; the next count is from ${counting.nextFrom}` : ""}. A count again goes through the same checks and approval.</p>
               <Label htmlFor="ct-again">Why count it again? *</Label><Input id="ct-again" value={counting.reason} onChange={e => setCounting({ ...counting, reason: e.target.value })} placeholder="e.g. the first count was wrong" /></div>}
           </div>}
           <DialogFooter><Button variant="outline" onClick={() => setCounting(null)}>Cancel</Button><Button disabled={counting?.counted === "" || (counting?.again && !counting.reason.trim())} onClick={submit}>Save count</Button></DialogFooter>

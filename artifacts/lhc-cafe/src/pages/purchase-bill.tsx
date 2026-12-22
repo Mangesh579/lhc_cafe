@@ -1,6 +1,7 @@
 // New purchase bill (GRN). Admin and accountant only. Saving adds stock, updates costing, books the expense and
 // the supplier payable, all at once on the server. Bills cannot be edited afterwards; void them instead.
 import { Why } from "@/components/ui/why";
+import { PageHelp } from "@/components/ui/page-help";
 import { askConfirm, askText } from "@/components/ui/ask";
 import { useAccess } from "@/lib/access";
 import { useState, useEffect, useMemo } from "react";
@@ -176,6 +177,10 @@ export default function PurchaseBill() {
         <h1 className="text-2xl md:text-3xl font-serif font-bold">{title}</h1>
         <Button variant="outline" size="sm" onClick={() => setLocation(backTo)}>{requestMode ? "Back to Inventory" : "Back to Suppliers"}</Button>
       </div>
+      <PageHelp>
+        <p>Type a purchase of stock here, line by line, as it is on the seller's bill: the supplier, their PAN, the bill number and date. The bill goes to the supplier's account and the purchase register, and the stock goes up by what was bought (for a role that cannot approve purchases, after the bill is approved). An old bill whose goods were already counted can be only recorded.</p>
+        <p>No bill (a market seller, a small shop): choose &quot;No bill: cash voucher&quot;. Bills cannot be edited later; a wrong one is voided and entered again.</p>
+      </PageHelp>
       {canCv && (canPost || requestMode) && <div className="inline-flex rounded-md border p-0.5 bg-muted/30" role="tablist" aria-label="Is there a bill?">
         {([["bill", "I have the seller's bill"], ["cv", "No bill: cash voucher"]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={kind === k} onClick={() => setKind(k)}
           className={`px-3 py-1.5 text-sm rounded transition-colors ${kind === k ? "bg-background shadow-sm font-medium" : "text-muted-foreground"}`}>{l}</button>)}
@@ -189,7 +194,7 @@ export default function PurchaseBill() {
           {suppliers.length === 0 && <p className="text-sm text-muted-foreground">No suppliers yet. Add one on the Suppliers page first.</p>}
         </div>
         <div className="space-y-1"><Label>PAN/VAT no. *</Label><Input value={pan} onChange={e => setPan(e.target.value)} placeholder="9 digits" />
-          {panDiffers && <p className="text-xs text-amber-700">Differs from {supplier.name}&apos;s PAN ({supplier.pan}). This bill will keep the number you entered.</p>}</div>
+          {panDiffers && <p className="text-sm text-amber-700">Differs from {supplier.name}&apos;s PAN ({supplier.pan}). This bill will keep the number you entered.</p>}</div>
         <div className="space-y-1"><Label>Supplier&apos;s bill no. *</Label><Input value={billNumber} onChange={e => setBillNumber(e.target.value)} />
           {duplicate && <p className="text-xs text-red-600">Already entered as {duplicate.pjNumber} ({duplicate.billDate}).</p>}</div>
         <div className="space-y-1"><Label htmlFor="pb-date">Bill date (on the bill) *</Label><Input id="pb-date" type="date" value={billDate} max={nepalToday()} onChange={e => { setBillDate(e.target.value); setStockChoice(""); }} /></div>
@@ -204,7 +209,7 @@ export default function PurchaseBill() {
               <select className={SELECT} value={paidVia} onChange={e => setPaidVia(e.target.value)}>
                 <option value="drawer">Cash drawer</option><option value="cheque">Cheque</option><option value="online">Online transfer</option>
               </select>
-              {paidVia === "drawer" && <p className="text-xs text-muted-foreground">Shows as a payout in that day&apos;s cash drawer.</p>}</div>
+              {paidVia === "drawer" && <p className="text-sm text-muted-foreground">Shows as a payout in that day&apos;s cash drawer.</p>}</div>
             {paidVia !== "drawer" && <div className="space-y-1"><Label>{paidVia === "cheque" ? "Cheque no. *" : "Transaction ref. *"}</Label><Input value={reference} onChange={e => setReference(e.target.value)} /></div>}
             {paidVia !== "drawer" && <div className="space-y-1"><Label>Paid from account *</Label>
               <select className={SELECT} value={bankAccount} onChange={e => setBankAccount(e.target.value)}>
@@ -231,12 +236,12 @@ export default function PurchaseBill() {
             const it = itemById.get(l.inventoryItemId);
             return (
               <div key={i} className="p-3 grid grid-cols-12 gap-2 items-end">
-                <div className="col-span-12 md:col-span-5 space-y-1"><Label className="text-xs">Ingredient</Label>
+                <div className="col-span-12 md:col-span-5 space-y-1"><Label>Ingredient</Label>
                   <SearchableSelect options={itemOptions} value={l.inventoryItemId} onChange={v => setLine(i, { inventoryItemId: v, quantity: "", amount: "", pack: packDefaults })} placeholder="Type to find…" /></div>
                 <div className="col-span-8 md:col-span-4 grid grid-cols-2 gap-2 items-start">
                   <PackInputs item={it} s={l.pack} quantity={l.quantity} amount={l.amount} idPrefix={`pb-${i}`} onChange={p => setLine(i, p)} /></div>
                 {vatMode === "line"
-                  ? <div className="col-span-3 md:col-span-2 space-y-1"><Label className="text-xs">VAT (Rs.)</Label><Input type="number" min="0" step="0.01" value={l.vatAmount} onChange={e => setLine(i, { vatAmount: e.target.value })} /></div>
+                  ? <div className="col-span-3 md:col-span-2 space-y-1"><Label>VAT (Rs.)</Label><Input type="number" min="0" step="0.01" value={l.vatAmount} onChange={e => setLine(i, { vatAmount: e.target.value })} /></div>
                   : <div className="col-span-3 md:col-span-2" />}
                 <div className="col-span-1 text-right">{lines.length > 1 && <Button aria-label="Remove this line" size="icon" variant="ghost" className="h-9 w-9" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}><X className="w-4 h-4" /></Button>}</div>
                 <PackLineNote item={it} s={l.pack} quantity={l.quantity} amount={l.amount} extraCost={vatMode === "line" ? (parseFloat(l.vatAmount) || 0) : 0} onChange={p => setLine(i, { pack: p })} recordOnly={recordOnly} idPrefix={`pb-${i}`} />

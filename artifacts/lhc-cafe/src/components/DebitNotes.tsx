@@ -102,7 +102,7 @@ export function DebitNoteDialog({ bill, onClose, onSaved }: { bill: any | null; 
               <div key={l.billItemId} className="px-2 py-1.5 space-y-1">
                 <div className="flex items-center gap-2">
                   <div className="flex-1 min-w-0"><p className="truncate font-medium">{l.itemName}</p>
-                    <p className="text-xs text-muted-foreground">Bought {l.quantity} {l.unit} for {rs(l.lineTotal)}{l.returnedQty > 0 ? ` · already returned ${l.returnedQty}` : ""} · can return {left(l)} {l.unit}</p></div>
+                    <p className="text-sm text-muted-foreground">Bought {l.quantity} {l.unit} for {rs(l.lineTotal)}{l.returnedQty > 0 ? ` · already returned ${l.returnedQty}` : ""} · can return {left(l)} {l.unit}</p></div>
                   <Input type="number" min="0" step="0.01" max={left(l)} disabled={left(l) <= 0} className={`h-8 w-24 ${(parseFloat(qty[l.billItemId] ?? "") || 0) > left(l) + 0.00005 ? "border-red-500" : ""}`}
                     value={qty[l.billItemId] ?? ""} onChange={e => setQty(q => ({ ...q, [l.billItemId]: e.target.value }))} placeholder={l.unit} />
                   <span className="w-24 text-right">{value(l) > 0 ? rs(value(l)) : ""}</span>
@@ -112,7 +112,7 @@ export function DebitNoteDialog({ bill, onClose, onSaved }: { bill: any | null; 
             ))}
           </div>
           <p className="text-right">Debit note total <strong>{rs(total)}</strong>{bill?.balance != null && total > bill.balance ? <span className="block text-xs text-amber-700">The bill still owes {rs(bill.balance)}; {rs(round2(total - bill.balance))} becomes a credit (advance) with the supplier.</span> : null}</p>
-          <p className="text-xs text-muted-foreground">Cost per unit is not changed by a return. The original purchase expense stays; a linked negative expense is booked instead.</p>
+          <p className="text-sm text-muted-foreground">Cost per unit is not changed by a return. The original purchase expense stays; a linked negative expense is booked instead.</p>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
@@ -212,7 +212,7 @@ export function DebitNotesTab({ reloadAll }: { reloadAll: () => void }) {
           ))}
         </tbody>
       </table></div></CardContent></Card>
-      <p className="text-xs text-muted-foreground">A debit note is first set against its own bill; anything more than that bill still owes is a credit (advance) with the supplier that you can allocate to other bills. It has no cash effect.</p>
+      <p className="text-sm text-muted-foreground">A debit note is first set against its own bill; anything more than that bill still owes is a credit (advance) with the supplier that you can allocate to other bills. It has no cash effect.</p>
       <AllocateDialog note={allocating} onClose={() => setAllocating(null)} onSaved={() => { load(); reloadAll(); }} />
     </div>
   );

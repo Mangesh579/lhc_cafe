@@ -15,6 +15,7 @@ import { apiJson } from "@/lib/expenseApi";
 import { round2, rs } from "@/lib/payments";
 import { printCashVoucherNoBill } from "@/lib/pettyCash";
 import { Plus, X } from "lucide-react";
+import { Why } from "@/components/ui/why";
 import { StockChoice, stockChoiceBody, approvesDepts, type StockChoiceValue } from "@/components/StockChoice";
 import { PackInputs, PackLineNote, lineToSend, lineStopped, applyServerFlags, packDefaults, packWords, piecesMissing, type PackState } from "@/components/PurchaseLinePack";
 
@@ -111,10 +112,10 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
         <div className="space-y-1"><Label htmlFor="cv-date">Day bought *</Label><Input id="cv-date" type="date" value={billDate} max={nepalToday()} onChange={e => { setBillDate(e.target.value); setStockChoice(""); }} /></div>
         <div className="space-y-1"><Label htmlFor="cv-by">Who bought it</Label>
           <Input id="cv-by" value={boughtBy} onChange={e => setBoughtBy(e.target.value)} disabled={!acc.can("purchases", "change")} />
-          {!acc.can("purchases", "change") && <p className="text-xs text-muted-foreground">You (the person entering it).</p>}</div>
+          {!acc.can("purchases", "change") && <p className="text-sm text-muted-foreground">You (the person entering it).</p>}</div>
         <div className="space-y-1"><Label htmlFor="cv-paid">Paid from *</Label>
           <select id="cv-paid" className={SELECT} value={paidFrom} onChange={e => setPaidFrom(e.target.value)}>{PAID_FROM.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-          {(paidFrom === "sulimha" || paidFrom === "owner") && <p className="text-xs text-muted-foreground">LHC owes this back to {paidFrom === "sulimha" ? "Sulimha Durbar" : "the owner"}. Repaying it is not in the app yet.</p>}</div>
+          {(paidFrom === "sulimha" || paidFrom === "owner") && <p className="text-sm text-muted-foreground">LHC owes this back to {paidFrom === "sulimha" ? "Sulimha Durbar" : "the owner"}. Repaying it is not in the app yet.</p>}</div>
         {paidFrom === "bank" && <>
           <div className="space-y-1"><Label htmlFor="cv-bank">Which LHC bank account *</Label>
             <select id="cv-bank" className={SELECT} value={bank} onChange={e => setBank(e.target.value)}><option value="">Choose…</option><option value="nabil">Nabil Bank</option><option value="hbl">HBL</option></select></div>
@@ -135,7 +136,7 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
         {lines.map((l, i) => {
           const it = itemById.get(l.inventoryItemId);
           return <div key={i} className="grid grid-cols-[1fr_6rem_7rem_2rem] gap-2 items-end">
-            <div className="space-y-1"><Label className="text-xs">Ingredient</Label><SearchableSelect options={itemOptions} value={l.inventoryItemId} onChange={v => setLine(i, { inventoryItemId: v, quantity: "", amount: "", pack: packDefaults })} placeholder="Type to find…" /></div>
+            <div className="space-y-1"><Label>Ingredient</Label><SearchableSelect options={itemOptions} value={l.inventoryItemId} onChange={v => setLine(i, { inventoryItemId: v, quantity: "", amount: "", pack: packDefaults })} placeholder="Type to find…" /></div>
             <PackInputs item={it} s={l.pack} quantity={l.quantity} amount={l.amount} idPrefix={`cv-${i}`} onChange={p => setLine(i, p)} />
             <Button variant="ghost" size="icon" aria-label={`Remove line ${i + 1}`} disabled={lines.length === 1} onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}><X className="h-4 w-4" /></Button>
             <PackLineNote item={it} s={l.pack} quantity={l.quantity} amount={l.amount} onChange={p => setLine(i, { pack: p })} recordOnly={recordOnly} idPrefix={`cv-${i}`} />
@@ -154,8 +155,7 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
         <Button size="sm" disabled={saving} onClick={() => save(true)}>Save anyway</Button>
       </div>}
       <div className="flex justify-end items-center gap-2 flex-wrap">
-        {missingPieces && <p className="text-sm text-muted-foreground basis-full text-right">{missingPieces}</p>}
-        {backdated && !stockChoice && <p className="text-sm text-muted-foreground basis-full text-right">Choose whether this old purchase adds to the stock (above).</p>}
+        <Why className="text-right" text={!saving && (!where ? "Type where or from whom it was bought first." : !lines.some(l => l.inventoryItemId && sendOf(l).quantity > 0 && sendOf(l).amount > 0) ? "Add an ingredient with its quantity and amount." : stopped ? "Fix or confirm the marked line first (above)." : reason === "other" && !reasonNote.trim() ? "Say why there is no bill first." : overWarn && !bigReason.trim() ? "Say why so much was paid in cash (above)." : paidFrom === "bank" && !bank ? "Choose which LHC bank account paid." : backdated && !stockChoice ? "Choose whether this old purchase adds to the stock (above)." : missingPieces || null)} />
         <Button disabled={!canSave || saving} onClick={() => save()}>{saving ? "Saving…" : waits ? "Send for approval" : recordOnly ? "Record old purchase" : "Save cash voucher"}</Button>
       </div>
     </div>

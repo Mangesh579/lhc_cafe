@@ -123,7 +123,7 @@ export function PaymentDialog({ open, onClose, suppliers, supplierId: initialSup
                   <select className="h-9 rounded-md border border-input bg-background px-2 text-sm w-full" value={tdsType} onChange={e => setTdsType(e.target.value)}>
                     <option value="">No TDS</option>{tdsTypes.filter(t => t.active || t.code === tdsType).map(t => <option key={t.code} value={t.code}>{t.label} ({Number(t.rate)}%){t.confirmedAt ? "" : " · not confirmed"}</option>)}
                   </select>
-                  {tdsRow && <p className="text-xs">Gross {rs(amt)} · TDS about {rs(tdsPreview)} · net paid about {rs(round2(amt - tdsPreview))}<span className="block text-muted-foreground">The exact TDS is worked out on saving (the VAT of the bills paid is left out{tdsRow.threshold != null ? `; only above Rs ${Number(tdsRow.threshold).toLocaleString("en-IN")} over 10 days` : ""}).</span>{!tdsRow.confirmedAt && <span className="block text-amber-700">This rate has not been confirmed by the accountant yet.</span>}</p>}
+                  {tdsRow && <p className="text-sm">Gross {rs(amt)} · TDS about {rs(tdsPreview)} · net paid about {rs(round2(amt - tdsPreview))}<span className="block text-muted-foreground">The exact TDS is worked out on saving (the VAT of the bills paid is left out{tdsRow.threshold != null ? `; only above Rs ${Number(tdsRow.threshold).toLocaleString("en-IN")} over 10 days` : ""}).</span>{!tdsRow.confirmedAt && <span className="block text-amber-700">This rate has not been confirmed by the accountant yet.</span>}</p>}
                 </div>
               )}
               <div className="space-y-1"><Label>Paid by</Label>
@@ -131,7 +131,7 @@ export function PaymentDialog({ open, onClose, suppliers, supplierId: initialSup
               {via !== "drawer" ? <>
                 <div className="space-y-1"><Label>{via === "cheque" ? "Cheque no. *" : "Transaction ref. *"}</Label><Input value={reference} onChange={e => setReference(e.target.value)} /></div>
                 <div className="space-y-1"><Label>From account *</Label><select className={SELECT} value={account} onChange={e => setAccount(e.target.value)}><option value="">Choose…</option><option value="nabil">Nabil Bank</option><option value="hbl">HBL</option></select></div>
-              </> : <p className="text-xs text-muted-foreground self-end">Comes out of that day&apos;s cash drawer.</p>}
+              </> : <p className="text-sm text-muted-foreground self-end">Comes out of that day&apos;s cash drawer.</p>}
               <div className="space-y-1 col-span-2"><Label>Note</Label><Input value={notes} onChange={e => setNotes(e.target.value)} /></div>
             </div>
           )}
@@ -204,7 +204,7 @@ export function PaymentsTab({ suppliers, reloadAll }: { suppliers: any[]; reload
           ))}
         </tbody>
       </table></div></CardContent></Card>
-      <p className="text-xs text-muted-foreground">Cash payments from the drawer get a CV number and reduce that day&apos;s expected cash; cheque and online payments get a PV number. Payments are not expenses: the purchase bill already booked the cost.</p>
+      <p className="text-sm text-muted-foreground">Cash payments from the drawer get a CV number and reduce that day&apos;s expected cash; cheque and online payments get a PV number. Payments are not expenses: the purchase bill already booked the cost.</p>
       <PaymentDialog open={payOpen} onClose={() => setPayOpen(false)} suppliers={suppliers} allocateFrom={allocateFrom} onSaved={async p => { load(); reloadAll(); if (!allocateFrom && await askConfirm({ title: "Print the voucher?", confirm: "Print voucher", cancel: "Not now" })) apiJson(`/supplier-payments/${p.id}`).then(printSupplierVoucher); }} />
     </div>
   );
@@ -283,7 +283,7 @@ export function OpeningTab({ suppliers, reloadAll }: { suppliers: any[]; reloadA
       <Card><CardContent className="p-3 flex flex-wrap items-end gap-3">
         <div className="space-y-1"><Label>Opening-balance date</Label><Input type="date" value={newDate} max={nepalToday()} onChange={e => setNewDate(e.target.value)} className="w-44" /></div>
         <Button variant="outline" disabled={!newDate || newDate === date} onClick={saveDate}>Save date</Button>
-        <p className="text-xs text-muted-foreground flex-1">The day supplier ledgers start. Enter each supplier&apos;s bills still unpaid on that day. No stock, expense or cash drawer change: those goods were already received and booked.</p>
+        <p className="text-sm text-muted-foreground flex-1">The day supplier ledgers start. Enter each supplier&apos;s bills still unpaid on that day. No stock, expense or cash drawer change: those goods were already received and booked.</p>
       </CardContent></Card>
       {date && (
         <Card><CardContent className="p-3 grid grid-cols-2 md:grid-cols-6 gap-2 items-end">

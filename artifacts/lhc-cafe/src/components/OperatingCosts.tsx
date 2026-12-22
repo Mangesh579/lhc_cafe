@@ -75,7 +75,7 @@ export default function OperatingCosts({ ym }: { ym: string }) {
   // shortcut: a role without "Set up costing" gets the whole tab disabled (the dish filter too); split it if read-only users need the filter
   return (
     <fieldset disabled={!canSetup} className="space-y-5 min-w-0">
-      {!canSetup && <p className="text-xs text-muted-foreground">Read only: your role cannot change the costing set-up.</p>}
+      {!canSetup && <p className="text-sm text-muted-foreground">Read only: your role cannot change the costing set-up.</p>}
       {noSetup && (
         <Card className="border-dashed"><CardContent className="p-4 space-y-2">
           <p className="text-sm">Set up gas, oil, water and soap with a few starting consumption profiles. The consumption numbers are rough starting guesses, not measurements, and no prices are filled in. Review everything after creating them.</p>
@@ -109,7 +109,7 @@ export default function OperatingCosts({ ym }: { ym: string }) {
             </tr>
           </tbody>
         </table></div>
-        <p className="px-4 py-2 text-xs text-muted-foreground">Gas example: a Rs. 2,000 cylinder holding 14.2 kg is Rs. 140.85 per kg. Link each resource to its bill category so the same bill isn't also counted as overhead.</p>
+        <p className="px-4 py-2 text-sm text-muted-foreground">Gas example: a Rs. 2,000 cylinder holding 14.2 kg is Rs. 140.85 per kg. Link each resource to its bill category so the same bill isn't also counted as overhead.</p>
       </CardContent></Card>
 
       <Card><CardContent className="p-0">
@@ -169,7 +169,7 @@ export default function OperatingCosts({ ym }: { ym: string }) {
               <label className="flex items-center gap-2 mt-5"><input type="checkbox" checked={settingsDraft.includeOneTime} onChange={e => setSettingsDraft({ ...settingsDraft, includeOneTime: e.target.checked })} /> Include one-time expenses</label>
               <Button className="mt-5" onClick={saveSettings}>Save</Button>
             </div>
-            <p className="text-xs text-muted-foreground">An equal share charges a Rs. 100 coffee the same overhead as a Rs. 800 main dish. The proportional method spreads it by price. Closed months always use the dishes actually sold. The current month uses your expected number or the average of the last 3 months.</p>
+            <p className="text-sm text-muted-foreground">An equal share charges a Rs. 100 coffee the same overhead as a Rs. 800 main dish. The proportional method spreads it by price. Closed months always use the dishes actually sold. The current month uses your expected number or the average of the last 3 months.</p>
           </div>
         )}
         {rates && (
@@ -183,12 +183,12 @@ export default function OperatingCosts({ ym }: { ym: string }) {
                   : <>How it works: {money(rates.pool.total)} ÷ {money(rates.expectedSales)} expected sales = <strong>{((rates.pool.total / rates.expectedSales) * 100).toFixed(1)}%</strong> of each dish's selling price. A Rs. 800 dish carries {money(800 * rates.pool.total / rates.expectedSales)}, a Rs. 100 dish {money(100 * rates.pool.total / rates.expectedSales)}.</>}
               </p>
             )}
-            {rates.estimatedBuckets.length > 0 && <p className="text-xs text-amber-700">Using last month's amount for: {rates.estimatedBuckets.join(", ")} (not entered yet this month).</p>}
+            {rates.estimatedBuckets.length > 0 && <p className="text-sm text-amber-700">Using last month's amount for: {rates.estimatedBuckets.join(", ")} (not entered yet this month).</p>}
             {rates.available ? (
               <p>{rates.method === "per_dish"
                 ? <>Per dish: salaries <strong>{money(rates.perDish.salary)}</strong> · electricity <strong>{money(rates.perDish.electricity)}</strong> · other <strong>{money(rates.perDish.other)}</strong> (based on {Math.round(rates.expectedDishes)} dishes: {rates.volumeSource})</>
                 : <>Share of the selling price: salaries <strong>{(rates.pct.salary * 100).toFixed(1)}%</strong> · electricity <strong>{(rates.pct.electricity * 100).toFixed(1)}%</strong> · other <strong>{(rates.pct.other * 100).toFixed(1)}%</strong></>}</p>
-            ) : <p className="text-xs text-red-600">No rate yet: there are no sales to base it on. Set expected dishes per month above.</p>}
+            ) : <p className="text-sm text-red-600">No rate yet: there are no sales to base it on. Set expected dishes per month above.</p>}
           </div>
         )}
       </CardContent></Card>
@@ -204,16 +204,16 @@ export default function OperatingCosts({ ym }: { ym: string }) {
               <div className="flex justify-between"><span>Gas, oil, water, soap (estimated)</span><span>{money(summary.variableCost)}</span></div>
               <div className="flex justify-between"><span>Overhead allocated to dishes</span><span>{money(summary.overheadAllocated)}</span></div>
               <div className="flex justify-between font-semibold border-t pt-1"><span>Net profit</span><span className={summary.netProfit >= 0 ? "text-green-700" : "text-red-600"}>{money(summary.netProfit)}{summary.marginPct != null && ` (${summary.marginPct.toFixed(0)}%)`}</span></div>
-              {summary.incompleteOrders > 0 && <p className="text-xs text-amber-700">{summary.incompleteOrders} of {summary.orders} orders have missing ingredient costs, operating prices or profiles, so this profit is not final.</p>}
+              {summary.incompleteOrders > 0 && <p className="text-sm text-amber-700">{summary.incompleteOrders} of {summary.orders} orders have missing ingredient costs, operating prices or profiles, so this profit is not final.</p>}
             </div>
             <div className="space-y-1">
               <p className="font-semibold">Cash view (what was actually spent)</p>
               <div className="flex justify-between"><span>Direct expenses (purchases)</span><span>{money(summary.expenses.direct)}</span></div>
               <div className="flex justify-between"><span>Indirect expenses</span><span>{money(summary.expenses.indirect)}</span></div>
               <div className="flex justify-between font-semibold border-t pt-1"><span>Net sales minus all expenses</span><span className={summary.cashProfit >= 0 ? "text-green-700" : "text-red-600"}>{money(summary.cashProfit)}</span></div>
-              <p className="text-xs text-muted-foreground">Purchases bought but not yet sold sit in stock, so this differs from the per-dish view.</p>
+              <p className="text-sm text-muted-foreground">Purchases bought but not yet sold sit in stock, so this differs from the per-dish view.</p>
               <div className="flex justify-between pt-2"><span>Purchases vs recipe cost</span><span className={summary.purchasesVsRecipe.difference > 0 ? "text-amber-700" : ""}>{summary.purchasesVsRecipe.difference >= 0 ? "+" : ""}{money(summary.purchasesVsRecipe.difference)}</span></div>
-              <p className="text-xs text-muted-foreground">A large positive number means more was bought than the sold dishes used: stock build-up, waste or loss.</p>
+              <p className="text-sm text-muted-foreground">A large positive number means more was bought than the sold dishes used: stock build-up, waste or loss.</p>
             </div>
           </div>
           <div className="px-4 pb-4 overflow-x-auto">
@@ -230,7 +230,7 @@ export default function OperatingCosts({ ym }: { ym: string }) {
                 ))}
               </tbody>
             </table>
-            <p className="text-xs text-muted-foreground mt-1">If the estimate is far below the real bills, raise the consumption numbers in the profiles. If it is far above, lower them.</p>
+            <p className="text-sm text-muted-foreground mt-1">If the estimate is far below the real bills, raise the consumption numbers in the profiles. If it is far above, lower them.</p>
           </div>
         </CardContent></Card>
       )}
@@ -271,7 +271,7 @@ export default function OperatingCosts({ ym }: { ym: string }) {
             </tbody>
           </table>
         </div>
-        <p className="px-4 py-2 text-xs text-muted-foreground">* means something is missing (an ingredient cost, a resource price, a profile, or an overhead rate), so that figure is not final.</p>
+        <p className="px-4 py-2 text-sm text-muted-foreground">* means something is missing (an ingredient cost, a resource price, a profile, or an overhead rate), so that figure is not final.</p>
       </CardContent></Card>
     </fieldset>
   );

@@ -400,10 +400,10 @@ function RecipeDialog({ item, inventory, open, onClose }: { item: any; inventory
                     <span>Net profit per serving</span>
                     <span className={costing.netProfit >= 0 ? "text-green-700" : "text-red-600"}>Rs. {costing.netProfit.toFixed(2)}{costing.netMarginPct != null && ` (${costing.netMarginPct.toFixed(0)}%)`}</span>
                   </div>
-                  {!costing.operating.profileAssigned && <p className="text-xs text-amber-700">No operating profile yet. Assign one in Expenses → Operating costs.</p>}
+                  {!costing.operating.profileAssigned && <p className="text-sm text-amber-700">No operating profile yet. Assign one in Expenses → Operating costs.</p>}
                 </div>
               )}
-              {!costing.complete && <p className="px-3 py-2 text-xs text-amber-700 bg-amber-50 border-t border-amber-200">Some ingredients have no cost yet, so this profit is not final. Set their cost in Inventory.</p>}
+              {!costing.complete && <p className="px-3 py-2 text-sm text-amber-700 bg-amber-50 border-t border-amber-200">Some ingredients have no cost yet, so this profit is not final. Set their cost in Inventory.</p>}
             </div>
           )}
 
@@ -800,7 +800,7 @@ export default function Menu() {
               <SearchableSelect
                 options={liveItems.filter(i => i.id !== retireDialog?.id).map(i => ({ value: String(i.id), label: `${i.name} (Rs. ${parseFloat(String(i.price)).toFixed(0)})` }))}
                 value={retireWith} onChange={setRetireWith} placeholder="Search the menu…" />
-              <p className="text-xs text-muted-foreground">Only a link for reports: the new item keeps its own price and recipe.</p>
+              <p className="text-sm text-muted-foreground">Only a link for reports: the new item keeps its own price and recipe.</p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="retire-reason">Reason (required)</Label>

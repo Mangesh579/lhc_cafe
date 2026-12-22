@@ -311,6 +311,42 @@ sales", "Expected cash in the drawer") and a figure's label on the Order log. Th
 so tabs inside a page are covered by their first view only; most popups open from an order or a bill in a particular
 state, so the popup check reaches 20 of them.
 
+## 3d. Pass 2, area 2 continued: Build 20's screens and the 12 px text (branch ui-pass-2)
+
+Run on 2026-12-22 against the local demo copy (fictional data, 073 and 074 run there), every write blocked, after main
+(Builds 20 and the accountant's answers, c244e6e) was merged into this branch. Same 11 pages x the same 6 sign-ins, at
+1366x768 and 390x844 (132 page views).
+
+| Problem | Before | After |
+|---|---|---|
+| Body text under 14 px (page views / places) | 10 / 22 | 0 / 0 |
+| Sideways scrolling, wide tables, buttons with no name, touch targets under 40 px | 0 | 0 |
+| Disabled buttons (page views / places; each has its reason next to it) | 20 / 26 | 20 / 26 |
+
+The popup check on the same pages at 1366x768, 1093x614, 911x512 and 390x844: 84 popups (21 different), 0 failing,
+before and after.
+
+What changed (layout and wording only):
+
+- **Build 20's screens:** the "can't be deleted" and Hidden ingredients popups already use the shared popup with
+  named buttons (Keep it, Hide ingredient, Show again, Close); unchanged. The ingredient form's hints ("Where it comes
+  from", "Waste when received"), the purchase line's live note ("5000 g bought, 8 pieces x 10 g = 80 g trimming waste
+  ..."), the "Pieces counted" label and the bought-without-a-bill row note are 14 px.
+- **Cash voucher:** Save cash voucher / Record old purchase had no reason when greyed for a missing seller, line,
+  reason or bank; it now has one reason line like the purchase bill's ("Type where or from whom it was bought first.",
+  "Add an ingredient with its quantity and amount.", "Say why there is no bill first.", "Say why so much was paid in
+  cash (above).", "Choose which LHC bank account paid.", then Build 19's stock choice and Build 20's pieces counted).
+- **Labels:** the field labels on purchase and voucher lines (Ingredient, Quantity, Rate, VAT) and in Inventory's
+  export and usage popups (Date, From, To, Departments) are 14 px.
+- **Text:** every hint sentence of five words or more in the area (73 places in 21 files) is 14 px; the cash drawer's
+  card labels (Opening cash, Cash sales, Paid out of the drawer, Bank deposits and owner, Expected cash in the drawer,
+  Counted at close), its section headings and the Order log's "Net profit" heading are 14 px.
+- **Help:** "What is this page for?" on New purchase bill and Inventory > Counts.
+
+Not fixed: table cells, column headings, badges and short figure labels (a unit, a date after a name) stay 12 px so
+the tables fit; they are labels, not sentences. The audit opens each page as it loads, so popups and tabs other than
+the first are checked by the popup check and by reading the code only.
+
 ## 4. Still to do (pass 2, same branch)
 
 - Screenshots of every page (not only popups) at 1366x768, 1920x1080, 768x1024 and 390x844, signed in as the admin,
@@ -367,7 +403,8 @@ state, so the popup check reaches 20 of them.
 
 - Buttons and fields across all pages: names that say what they do, labels above fields, hints and units, a reason
   next to every disabled button, errors next to the field, empty lists that say what they are for, "What is this page
-  for?" help on Accounts, VAT return, Purchases, Counts and Roles.
+  for?" help on Accounts, VAT return, Purchases (done: Hotel, and the café's New purchase bill), Counts
+  (done: Café and stock) and Roles.
 
 ## 5. One name for each thing
 

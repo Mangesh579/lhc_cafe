@@ -100,7 +100,7 @@ export function CreditNoteDialog({ orderId, onClose, onDone }: { orderId: number
                     </div>
                   );
                 })}
-                <p className="px-2 py-1.5 text-xs text-muted-foreground">Leave the amount empty to credit the full price charged; enter less for a price allowance.</p>
+                <p className="px-2 py-1.5 text-sm text-muted-foreground">Leave the amount empty to credit the full price charged; enter less for a price allowance.</p>
               </div>
               <div className="space-y-1"><Label>Reason *</Label><Input value={noteReason} onChange={e => setNoteReason(e.target.value)} placeholder="e.g. returned, wrong item, price allowance" /></div>
               <div className="text-right text-sm">

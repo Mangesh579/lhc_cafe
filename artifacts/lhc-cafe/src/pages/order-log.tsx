@@ -610,7 +610,7 @@ export default function OrderLog() {
         return (
           <Card className="border-dashed">
             <CardContent className="p-3 flex flex-wrap items-center gap-x-8 gap-y-1 text-sm">
-              <span className="text-xs font-semibold text-muted-foreground uppercase">Net profit (paid, fully costed)</span>
+              <span className="text-sm font-semibold text-muted-foreground uppercase">Net profit (paid, fully costed)</span>
               <span>Sales <strong>Rs. {revenue.toFixed(0)}</strong></span>
               <span>Total cost <strong>Rs. {cost.toFixed(0)}</strong></span>
               <span>Profit <strong className={profit >= 0 ? "text-green-700" : "text-red-600"}>Rs. {profit.toFixed(0)}</strong>{revenue > 0 && <span className="text-xs text-muted-foreground"> ({((profit / revenue) * 100).toFixed(0)}%)</span>}</span>
@@ -900,7 +900,7 @@ export default function OrderLog() {
                       {item.notes && <p className="text-xs text-amber-600 italic ml-4 mt-0.5">↳ {item.notes}</p>}
                     </div>
                   ))}
-                {(order as any).accountBill && <p className="text-xs text-green-700 mt-1">Monthly account bill{(order as any).loyaltyCustomerName ? ` for ${(order as any).loyaltyCustomerName}` : ""}: all their orders were added as KOTs.</p>}
+                {(order as any).accountBill && <p className="text-sm text-green-700 mt-1">Monthly account bill{(order as any).loyaltyCustomerName ? ` for ${(order as any).loyaltyCustomerName}` : ""}: all their orders were added as KOTs.</p>}
                 {canSeeProfit && <ProfitBreakdown order={order} />}
                 {(order as any).kotCancellations?.length > 0 && (
                   <div className="space-y-0.5 mt-1">
@@ -1052,7 +1052,7 @@ export default function OrderLog() {
                                 {item.notes && <p className="text-xs text-amber-600 italic ml-4 mt-0.5">↳ {item.notes}</p>}
                               </div>
                             ))}
-                            {(order as any).accountBill && <p className="text-xs text-green-700 mt-1">Monthly account bill{(order as any).loyaltyCustomerName ? ` for ${(order as any).loyaltyCustomerName}` : ""}: all their orders were added as KOTs.</p>}
+                            {(order as any).accountBill && <p className="text-sm text-green-700 mt-1">Monthly account bill{(order as any).loyaltyCustomerName ? ` for ${(order as any).loyaltyCustomerName}` : ""}: all their orders were added as KOTs.</p>}
                             {canSeeProfit && <ProfitBreakdown order={order} />}
                             {(order as any).kotCancellations?.length > 0 && (
                               <div className="space-y-0.5 mt-1">
@@ -1098,7 +1098,7 @@ export default function OrderLog() {
               <Label className="text-xs font-semibold text-muted-foreground uppercase">To Date</Label>
               <Input type="date" value={exportTo} onChange={e => setExportTo(e.target.value)} />
             </div>
-            <p className="text-xs text-muted-foreground">Leave both blank to export everything.</p>
+            <p className="text-sm text-muted-foreground">Leave both blank to export everything.</p>
           </div>
           <DialogFooter className="flex-wrap gap-2">
             <Button variant="outline" onClick={() => setExportDialogOpen(false)}>Cancel</Button>
