@@ -222,7 +222,9 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
   const [newLook] = useState(readQrLook);
   const [toast, setToast] = useState<QrToast | null>(null);
   // a message to the guest: the old look shows the same alert as before; the new look a short message, tap to retry
-  const notify = (oldText: string, next?: { text?: string; retry?: () => void }) => { if (newLook) setToast({ text: next?.text ?? oldText, retry: next?.retry }); else alert(oldText); };
+  // the old look showed the browser's alert(); it now shows the same words on the page, with one Close button (UI pass 5)
+  const [oldMsg, setOldMsg] = useState<string | null>(null);
+  const notify = (oldText: string, next?: { text?: string; retry?: () => void }) => { if (newLook) setToast({ text: next?.text ?? oldText, retry: next?.retry }); else setOldMsg(oldText); };
   const [loyaltyOpen, setLoyaltyOpen] = useState(false);
   const [loyaltyPhone, setLoyaltyPhone] = useState("");
   const [loyaltyEmail, setLoyaltyEmail] = useState("");
@@ -1426,6 +1428,12 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
       </div>
 
       {welcomeEl}
+      {oldMsg && <div role="alertdialog" aria-modal="false" aria-labelledby="qr-msg" style={{ position:"fixed", left:0, right:0, bottom:0, zIndex:70, display:"flex", justifyContent:"center", padding:"0 12px 16px", pointerEvents:"none" }}>
+        <div style={{ width:"100%", maxWidth:480, background:SURFACE_2, border:`1px solid ${WARN}`, borderRadius:16, padding:"18px 18px 16px", boxShadow:"0 -8px 32px rgba(0,0,0,0.6)", pointerEvents:"auto" }}>
+          <p id="qr-msg" style={{ fontFamily:SANS, fontSize:18, lineHeight:1.45, color:TEXT, margin:"0 0 14px" }}>{oldMsg}</p>
+          <button autoFocus onClick={() => setOldMsg(null)} style={{ width:"100%", minHeight:52, borderRadius:12, border:"none", background:WARN, color:BG, fontFamily:SANS, fontSize:18, fontWeight:700, cursor:"pointer" }}>{QR_TEXT.fail.dismiss}</button>
+        </div>
+      </div>}
     </>
   );
 }
