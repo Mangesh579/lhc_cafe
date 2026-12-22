@@ -9,6 +9,7 @@ import { sanitizeBody } from "./middlewares/sanitize";
 import { generalRateLimiter } from "./middlewares/rateLimit";
 import { logger } from "./lib/logger";
 import { redactIcalUrl } from "./lib/ical";
+import { foreignKeyMessage } from "./lib/usage";
 
 
 const app: Express = express();
@@ -93,10 +94,13 @@ app.use((err: any, req: express.Request, res: express.Response, _next: express.N
   const badNumber = (err?.code ?? err?.cause?.code) === "22P02";
   // QA part 3: an amount too large for its column (22003, e.g. a course fee of 99,99,99,99,99,99,999) is the caller's mistake too
   const tooBig = (err?.code ?? err?.cause?.code) === "22003";
-  const status = err?.message === "Not allowed by CORS" ? 403 : badNumber || tooBig ? 400 : given >= 400 && given < 500 ? given : 500;
+  // Build 20: a foreign key (23503: a delete something still points at, or a save pointing at something gone) is a plain 409,
+  // never "Something went wrong" (production has the migrations' foreign keys; lib/usage.ts)
+  const fk = (err?.code ?? err?.cause?.code) === "23503";
+  const status = err?.message === "Not allowed by CORS" ? 403 : badNumber || tooBig ? 400 : fk ? 409 : given >= 400 && given < 500 ? given : 500;
   if (status >= 500) logger.error({ err, url: req.url?.split("?")[0], method: req.method }, "unhandled error");
   if (res.headersSent) { res.end(); return; }
-  res.status(status).json({ error: status >= 500 ? "Something went wrong. Please try again." : status === 403 ? "Not allowed" : badNumber ? "A number in the request is not valid." : tooBig ? "An amount is too large. Check the number of digits." : (err?.expose && err?.message) || "Bad request" });
+  res.status(status).json({ error: status >= 500 ? "Something went wrong. Please try again." : status === 403 ? "Not allowed" : badNumber ? "A number in the request is not valid." : fk ? foreignKeyMessage(err?.cause?.code === "23503" ? err.cause : err) : tooBig ? "An amount is too large. Check the number of digits." : (err?.expose && err?.message) || "Bad request" });
 });
 
 export default app;

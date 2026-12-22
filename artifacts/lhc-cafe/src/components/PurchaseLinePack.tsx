@@ -5,10 +5,12 @@
 // server's (api-server lib/purchasePacks.ts): 2x the last cost or more, or half or less, stops the line until it is ticked.
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { wasteOf, perPiece } from "@/lib/purchaseWaste";
 
 export const PRICE_CHECK_FACTOR = 2; // the same named limit as the server's
-export type PackState = { inPcs: boolean; packRate: string; priceOk: boolean; serverFlag?: string | null };
-export const packDefaults: PackState = { inPcs: false, packRate: "", priceOk: false, serverFlag: null };
+// Build 20: pieces = "Pieces counted" for an ingredient that loses a fixed amount a piece when trimmed
+export type PackState = { inPcs: boolean; packRate: string; priceOk: boolean; serverFlag?: string | null; pieces?: string };
+export const packDefaults: PackState = { inPcs: false, packRate: "", priceOk: false, serverFlag: null, pieces: "" };
 
 const n = (v: unknown) => (v == null || v === "" ? null : Number(v));
 const r2 = (x: number) => Math.round(x * 100) / 100, r4 = (x: number) => Math.round(x * 10000) / 10000;
@@ -19,12 +21,27 @@ export const packOf = (item: any) => (item?.packName && n(item?.packSize) ? { na
 export const usesPacks = (item: any, s: PackState) => !!packOf(item) && !s.inPcs;
 
 // What is sent: in packs, quantity = packs x size and amount = packs x rate per pack (packQty kept for the server's check)
-export function lineToSend(item: any, s: PackState, quantity: string, amount: string): { quantity: number; amount: number; packQty?: number; priceConfirmed?: boolean } {
+export function lineToSend(item: any, s: PackState, quantity: string, amount: string): { quantity: number; amount: number; packQty?: number; priceConfirmed?: boolean; piecesCounted?: number } {
   const pk = packOf(item);
-  const base = usesPacks(item, s) && pk
+  const base0 = usesPacks(item, s) && pk
     ? { quantity: r4((parseFloat(quantity) || 0) * pk.size), amount: r2((parseFloat(quantity) || 0) * (parseFloat(s.packRate) || 0)), packQty: parseFloat(quantity) || 0 }
     : { quantity: parseFloat(quantity), amount: parseFloat(amount) };
+  // Build 20: the pieces counted travel with the line (the server ignores them for an old bill only recorded)
+  const base = perPiece(item) && s.pieces && Number(s.pieces) > 0 ? { ...base0, piecesCounted: Number(s.pieces) } : base0;
   return s.priceOk ? { ...base, priceConfirmed: true } : base;
+}
+
+// Build 20: the quantity that goes to stock (billed - trimming waste); the billed quantity while the waste cannot be worked out
+export function usableOf(item: any, s: PackState, quantity: number, recordOnly = false): number {
+  if (!item || recordOnly) return quantity;
+  const w = wasteOf(item, quantity, s.pieces);
+  return w && !("error" in w) ? w.usable : quantity;
+}
+// A per-piece ingredient's line with no pieces counted yet (save stays disabled with this reason)
+export function piecesMissing(item: any, s: PackState, quantity: string, recordOnly = false): string | null {
+  if (!item || recordOnly || !perPiece(item) || !(parseFloat(quantity) > 0)) return null;
+  const w = wasteOf(item, lineToSend(item, s, quantity, "0").quantity, s.pieces);
+  return w && "error" in w ? `${item.name}: ${w.error}` : null;
 }
 
 // The last known cost per unit (a role that does not see costs gets none from the server: then only the server's answer stops it)
@@ -48,7 +65,7 @@ export function lineStopped(item: any, s: PackState, quantity: string, amount: s
   if (!item || s.priceOk) return false;
   if (s.serverFlag) return true;
   const v = lineToSend(item, s, quantity, amount);
-  return v.quantity > 0 && !!priceMessage(item, (v.amount + extraCost) / v.quantity);
+  return v.quantity > 0 && !!priceMessage(item, (v.amount + extraCost) / usableOf(item, s, v.quantity)); // Build 20: per usable unit
 }
 
 // The server's 400 with priceCheck: mark those lines (index among the lines that were sent)
@@ -83,17 +100,31 @@ export function PackInputs({ item, s, quantity, amount, onChange, idPrefix, show
 }
 
 // The live line ("3 packets x 4 pcs = 12 pcs added to stock, Rs 37.50 per pcs") and the price check with its tick
-export function PackLineNote({ item, s, quantity, amount, extraCost = 0, onChange }: { item: any; s: PackState; quantity: string; amount: string; extraCost?: number; onChange: (p: PackState) => void }) {
+// Build 20: with trimming waste when received: "5000 g bought, 8 pieces x 10 g = 80 g trimming waste, 4920 g added to stock, Rs 0.50 per g",
+// and the "Pieces counted" field for a per-piece ingredient. An old bill only recorded (recordOnly) has no stock and so no waste.
+export function PackLineNote({ item, s, quantity, amount, extraCost = 0, onChange, recordOnly = false, idPrefix = "pl" }: { item: any; s: PackState; quantity: string; amount: string; extraCost?: number; onChange: (p: PackState) => void; recordOnly?: boolean; idPrefix?: string }) {
   if (!item) return null;
   const v = lineToSend(item, s, quantity, amount), pk = packOf(item), inPacks = usesPacks(item, s);
-  if (!(v.quantity > 0) || !(v.amount > 0)) return null;
-  const unitCost = (v.amount + extraCost) / v.quantity;
+  const pieces = !recordOnly && perPiece(item) && <div className="flex flex-wrap items-center gap-2">
+    <Label htmlFor={`${idPrefix}-pieces`} className="text-xs">Pieces counted</Label>
+    <Input id={`${idPrefix}-pieces`} inputMode="numeric" className="h-10 w-24" value={s.pieces ?? ""} onChange={e => onChange({ ...s, pieces: e.target.value.replace(/[^0-9]/g, ""), serverFlag: null, priceOk: false })} />
+    <span className="text-muted-foreground">{item.name} loses {Number(item.wastePerPiece)} {item.unit} a piece when trimmed</span>
+  </div>;
+  if (!(v.quantity > 0) || !(v.amount > 0)) return pieces ? <div className="col-span-full space-y-1 text-xs">{pieces}</div> : null;
+  const w = recordOnly ? null : wasteOf(item, v.quantity, s.pieces);
+  const waste = w && !("error" in w) ? w : null;
+  const usable = waste ? waste.usable : v.quantity;
+  const unitCost = (v.amount + extraCost) / usable;
   const msg = s.serverFlag ?? priceMessage(item, unitCost);
   const q = parseFloat(quantity) || 0;
+  const bought = inPacks && pk ? `${q} ${plural(pk.name, q)} x ${pk.size} ${item.unit} = ${v.quantity} ${item.unit}` : `${v.quantity} ${item.unit}`;
   return <div className="col-span-full space-y-1 text-xs">
+    {pieces}
+    {w && "error" in w && <p className="text-amber-800 dark:text-amber-300">{w.error}</p>}
     <p className="text-muted-foreground tabular-nums">
-      {inPacks && pk ? `${q} ${plural(pk.name, q)} x ${pk.size} ${item.unit} = ${v.quantity} ${item.unit} added to stock, ${rsText(v.amount / v.quantity)} per ${item.unit} (${rsText(v.amount)} in all)`
-        : `${v.quantity} ${item.unit} added to stock, ${rsText(v.amount / v.quantity)} per ${item.unit}`}
+      {waste ? `${bought} bought, ${waste.how === `${Number(item.wastePercent)}%` ? `${waste.how} trimming waste = ${waste.wasteQty} ${item.unit}` : `${waste.how} = ${waste.wasteQty} ${item.unit} trimming waste`}, ${usable} ${item.unit} added to stock, ${rsText(v.amount / usable)} per ${item.unit}${inPacks ? ` (${rsText(v.amount)} in all)` : ""}`
+        : inPacks && pk ? `${bought} added to stock, ${rsText(v.amount / v.quantity)} per ${item.unit} (${rsText(v.amount)} in all)`
+        : `${v.quantity} ${item.unit} ${recordOnly ? "recorded" : "added to stock"}, ${rsText(v.amount / v.quantity)} per ${item.unit}`}
     </p>
     {msg && <div role="alert" className={`rounded-md border px-2 py-1.5 ${s.priceOk ? "border-muted bg-muted/30" : "border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200"}`}>
       <p>{msg}</p>

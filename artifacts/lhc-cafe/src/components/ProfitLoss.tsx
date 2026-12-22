@@ -110,6 +110,7 @@ export default function ProfitLoss({ ym }: { ym: string }) {
           <Line label="Less: complimentary (NC) food, at ingredient cost" hint={`${pnl.ncDishes} dish${pnl.ncDishes === 1 ? "" : "es"} given away`} value={-pnl.ncCost} indent />
           <Line label="Less: recorded waste and spoilage, at cost" hint={`${pnl.wasteEntries} Waste Log entr${pnl.wasteEntries === 1 ? "y" : "ies"} this month`} value={-pnl.wasteCost} indent />
           {pnl.wasteByReason.length > 0 && <div className="pl-8 -mt-1 mb-1 text-xs text-muted-foreground">{pnl.wasteByReason.map((r: any) => `${r.reason}: ${money(r.total)}`).join(" · ")}</div>}
+          {pnl.receivedWasteEntries > 0 && <div className="pl-8 -mt-1 mb-1 text-xs text-muted-foreground">Not a cost here: {money(pnl.receivedWaste)} trimmed when received ({pnl.receivedWasteEntries} purchase line{pnl.receivedWasteEntries === 1 ? "" : "s"}), already inside the purchase cost per usable unit.</div>}
           <Line label="GROSS PROFIT AFTER COMPLIMENTARY FOOD AND WASTE" value={pnl.grossAfter} bold hint={pnl.marginAfterNcPct != null ? `${pnl.marginAfterNcPct.toFixed(1)}% of sales` : undefined} />
           <div className="mt-3 mb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Less: monthly overheads (actual bills, counted once)</div>
           {pnl.overheadByCategory.length === 0 && <p className="text-xs text-amber-700 pl-4">No indirect expenses recorded for this month yet.</p>}

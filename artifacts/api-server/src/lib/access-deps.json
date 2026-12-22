@@ -438,7 +438,8 @@
    ],
    "level": "edit",
    "routes": [
-    "PATCH /inventory/:id/made-in-house"
+    "PATCH /inventory/:id/made-in-house",
+    "PATCH /inventory/:id/source"
    ]
   },
   {
@@ -595,7 +596,8 @@
    ],
    "level": "edit",
    "routes": [
-    "PATCH /inventory/:id/made-in-house"
+    "PATCH /inventory/:id/made-in-house",
+    "PATCH /inventory/:id/source"
    ]
   },
   {

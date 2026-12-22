@@ -42,7 +42,7 @@ router.get("/dashboard/stats", authenticate, async (_req, res): Promise<void> =>
   const [menuCount] = await db.select({ count: sql<number>`COUNT(*)` }).from(menuItemsTable).where(sql`${menuItemsTable.retiredAt} IS NULL`);
   const [loyaltyCount] = await db.select({ count: sql<number>`COUNT(*)` }).from(loyaltyCustomersTable);
   const allInventory = await db.select().from(inventoryItemsTable);
-  const lowStockCount = allInventory.filter(i => i.minStockLevel && parseFloat(String(i.currentStock)) < parseFloat(String(i.minStockLevel))).length;
+  const lowStockCount = allInventory.filter(i => !i.archivedAt && i.minStockLevel && parseFloat(String(i.currentStock)) < parseFloat(String(i.minStockLevel))).length;
 
   res.json({
     todaySales,

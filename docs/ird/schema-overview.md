@@ -1,6 +1,6 @@
 # SulimhaDesk database: table list
 
-Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 072), PostgreSQL 18.4. 157 tables.
+Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 073), PostgreSQL 18.4. 157 tables.
 Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. 'history kept': every UPDATE and DELETE writes the old and new row to row_history, with the user and the time; nothing is refused. 'TRUNCATE refused': a trigger refuses TRUNCATE, for every user. A superuser or the table's owner can still switch triggers off; the API is meant to connect as its own role, which owns nothing (docs/ird/db-role.md).
 
 | Table | Purpose | Database protection |
@@ -2033,6 +2033,12 @@ Primary key: (id)
 | made_in_house | boolean | no | false |
 | pack_name | text | yes |  |
 | pack_size | numeric | yes |  |
+| archived_at | timestamp with time zone | yes |  |
+| archived_by | text | yes |  |
+| bought_without_bill | boolean | no | false |
+| waste_mode | text | no | 'none'::text |
+| waste_percent | numeric | yes |  |
+| waste_per_piece | numeric | yes |  |
 
 ## inventory_logs
 
@@ -2713,6 +2719,8 @@ Primary key: (id)
 | pack_qty | numeric | yes |  |
 | pack_size | numeric | yes |  |
 | pack_name | text | yes |  |
+| waste_qty | numeric | no | '0'::numeric |
+| pieces_counted | integer | yes |  |
 
 ## purchase_bill_requests
 
@@ -3482,3 +3490,6 @@ Primary key: (id)
 | department | text | no | 'kitchen'::text |
 | order_id | integer | yes |  |
 | kot_number | integer | yes |  |
+| kind | text | no | 'waste'::text |
+| purchase_bill_item_id | integer | yes |  |
+| voided_at | timestamp with time zone | yes |  |
