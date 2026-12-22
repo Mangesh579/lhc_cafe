@@ -32,7 +32,7 @@ async function api(who: string, method: string, path: string, body?: unknown) {
   return { status: r.status, headers: Object.fromEntries(r.headers) as Record<string, string>, body: type.includes("json") ? await r.json() : Buffer.from(await r.arrayBuffer()) as any };
 }
 const DAY = "2026-12-17";
-const cv = (o: any = {}) => ({ billDate: DAY, from: "vegetable market", reason: "market", lines: [{ inventoryItemId: tomato, quantity: 2, amount: 200 }], ...o });
+const cv = (o: any = {}) => ({ billDate: DAY, addsToStock: true, from: "vegetable market", reason: "market", lines: [{ inventoryItemId: tomato, quantity: 2, amount: 200 }], ...o });
 async function lineOf(id: number): Promise<string> {
   for (let i = 0; i < 60; i++) {
     const [r] = await q(`SELECT what FROM activity_log WHERE ref_id = '${id}' ORDER BY id DESC LIMIT 1`);
@@ -132,10 +132,10 @@ describe("part 8: who paid a cash voucher", () => {
   it("only petty cash waits for an open drawer day", async () => {
     const D2 = "2026-12-18";
     await q(`INSERT INTO cash_days (day, opening_balance, status, opened_by) VALUES ('${D2}', 0, 'closed', 'admin')`);
-    const petty = await api("acct", "POST", "/cash-vouchers", cv({ billDate: D2 }));
+    const petty = await api("acct", "POST", "/cash-vouchers", cv({ billDate: D2, addsToStock: true }));
     expect(petty.status).toBe(400);
     expect(petty.body.error).toMatch(/drawer/i);
-    const owner = await api("acct", "POST", "/cash-vouchers", cv({ billDate: D2, paidFrom: "owner", from: "hardware shop" }));
+    const owner = await api("acct", "POST", "/cash-vouchers", cv({ billDate: D2, addsToStock: true, paidFrom: "owner", from: "hardware shop" }));
     expect(owner.status, JSON.stringify(owner.body)).toBe(201);
   });
 

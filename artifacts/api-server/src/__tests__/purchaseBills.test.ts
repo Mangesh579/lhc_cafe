@@ -30,7 +30,7 @@ async function api(who: string, method: string, path: string, body?: unknown) {
 }
 const item = async (id: number) => (await ctx.db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, id)))[0];
 const bill = (o: any = {}) => ({
-  supplierId: dairy, pan: "123456789", billNumber: "INV-77", billDate: "2026-11-20", terms: "credit", creditDays: 15,
+  supplierId: dairy, pan: "123456789", billNumber: "INV-77", billDate: "2026-11-20", addsToStock: true, terms: "credit", creditDays: 15,
   lines: [{ inventoryItemId: milk, quantity: 5, amount: 600 }, { inventoryItemId: rice, quantity: 10, amount: 1000 }], billVat: 208, ...o,
 });
 
@@ -143,13 +143,13 @@ describe("purchase bills", () => {
   it("refuses composite ingredients, service providers, future and earlier-fiscal-year dates", async () => {
     expect((await api("acct", "POST", "/purchase-bills", bill({ billNumber: "C1", lines: [{ inventoryItemId: sauce, quantity: 1, amount: 50 }], billVat: undefined }))).status).toBe(400);
     expect((await api("acct", "POST", "/purchase-bills", bill({ supplierId: service, pan: "987654321", billNumber: "S1" }))).status).toBe(400);
-    expect((await api("acct", "POST", "/purchase-bills", bill({ billNumber: "F1", billDate: "2026-11-25" }))).status).toBe(400);
-    expect((await api("acct", "POST", "/purchase-bills", bill({ billNumber: "Y1", billDate: "2026-06-01" }))).body.error).toMatch(/2082\/83/);
+    expect((await api("acct", "POST", "/purchase-bills", bill({ billNumber: "F1", billDate: "2026-11-25", addsToStock: true }))).status).toBe(400);
+    expect((await api("acct", "POST", "/purchase-bills", bill({ billNumber: "Y1", billDate: "2026-06-01", addsToStock: true }))).body.error).toMatch(/2082\/83/);
   });
 
   it("a cash bill paid from the drawer is paid at purchase and shows as a drawer payout", async () => {
     await ctx.db.insert(cashDaysTable).values({ day: "2026-11-22", openingBalance: "500", status: "open" });
-    const r = await api("acct", "POST", "/purchase-bills", bill({ billNumber: "CASH-1", billDate: "2026-11-22", terms: "cash", paidVia: "drawer", billVat: undefined, lines: [{ inventoryItemId: rice, quantity: 2, amount: 200 }] }));
+    const r = await api("acct", "POST", "/purchase-bills", bill({ billNumber: "CASH-1", billDate: "2026-11-22", addsToStock: true, terms: "cash", paidVia: "drawer", billVat: undefined, lines: [{ inventoryItemId: rice, quantity: 2, amount: 200 }] }));
     expect(r.status).toBe(201);
     expect(r.body).toMatchObject({ terms: "cash", paidVia: "drawer", paid: 200, balance: 0, dueDate: "2026-11-22" });
     const day = await api("acct", "GET", "/cash/day?date=2026-11-22");
@@ -161,13 +161,13 @@ describe("purchase bills", () => {
   it("refuses a drawer-paid bill on a drawer day that is already closed, with a clear message, and posts nothing", async () => {
     await ctx.db.insert(cashDaysTable).values({ day: "2026-11-21", openingBalance: "0", status: "closed" });
     const stockBefore = (await item(rice)).currentStock;
-    const r = await api("acct", "POST", "/purchase-bills", bill({ billNumber: "CLOSED-1", billDate: "2026-11-21", terms: "cash", paidVia: "drawer", billVat: undefined, lines: [{ inventoryItemId: rice, quantity: 1, amount: 50 }] }));
+    const r = await api("acct", "POST", "/purchase-bills", bill({ billNumber: "CLOSED-1", billDate: "2026-11-21", addsToStock: true, terms: "cash", paidVia: "drawer", billVat: undefined, lines: [{ inventoryItemId: rice, quantity: 1, amount: 50 }] }));
     expect(r.status).toBe(400);
     expect(r.body.error).toMatch(/cash drawer for 2026-11-21 is closed/);
     expect((await item(rice)).currentStock).toBe(stockBefore);
     expect((await api("acct", "GET", "/purchase-bills/check?pan=123456789&billNumber=CLOSED-1")).body.duplicate).toBeNull();
     // the same day by cheque is fine: only the drawer is closed
-    const ok = await api("acct", "POST", "/purchase-bills", bill({ billNumber: "CLOSED-1", billDate: "2026-11-21", terms: "cash", paidVia: "cheque", paymentReference: "CHQ 10045", paidFromAccount: "nabil", billVat: undefined, lines: [{ inventoryItemId: rice, quantity: 1, amount: 50, priceConfirmed: true }] }));
+    const ok = await api("acct", "POST", "/purchase-bills", bill({ billNumber: "CLOSED-1", billDate: "2026-11-21", addsToStock: true, terms: "cash", paidVia: "cheque", paymentReference: "CHQ 10045", paidFromAccount: "nabil", billVat: undefined, lines: [{ inventoryItemId: rice, quantity: 1, amount: 50, priceConfirmed: true }] }));
     expect(ok.status).toBe(201);
   });
 
@@ -183,7 +183,7 @@ describe("purchase bills", () => {
 
   it("an older (backdated) bill does not overwrite the last purchase and uses the average", async () => {
     const before = await item(milk);
-    await api("acct", "POST", "/purchase-bills", bill({ billNumber: "OLD-1", billDate: "2026-11-10", costMethod: "last", billVat: undefined, lines: [{ inventoryItemId: milk, quantity: 5, amount: 500 }] }));
+    await api("acct", "POST", "/purchase-bills", bill({ billNumber: "OLD-1", billDate: "2026-11-10", addsToStock: true, costMethod: "last", billVat: undefined, lines: [{ inventoryItemId: milk, quantity: 5, amount: 500 }] }));
     const m = await item(milk);
     expect([m.lastPurchaseDate, m.lastPurchasePrice]).toEqual([before.lastPurchaseDate, before.lastPurchasePrice]);
     expect(m.costPerUnit).toBe("108.9000"); // (15 x 111.8667 + 500) / 20, not 100
@@ -228,7 +228,7 @@ describe("purchase bills", () => {
   });
 
   it("a credit bill past its due date is overdue (Nepal day)", async () => {
-    const r = await api("acct", "POST", "/purchase-bills", bill({ billNumber: "LATE-1", billDate: "2026-11-01", creditDays: 15, billVat: undefined, lines: [{ inventoryItemId: rice, quantity: 1, amount: 100 }] }));
+    const r = await api("acct", "POST", "/purchase-bills", bill({ billNumber: "LATE-1", billDate: "2026-11-01", addsToStock: true, creditDays: 15, billVat: undefined, lines: [{ inventoryItemId: rice, quantity: 1, amount: 100 }] }));
     expect(r.body).toMatchObject({ dueDate: "2026-11-16", overdue: true, daysOverdue: 8 });
     const ledger = await api("acct", "GET", `/suppliers/${dairy}/ledger`);
     expect(ledger.body.totals.overdue).toBe(100);

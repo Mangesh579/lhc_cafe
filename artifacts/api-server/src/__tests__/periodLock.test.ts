@@ -100,7 +100,7 @@ const ROUTES: [string, string, (d: string) => string, (d: string) => any][] = [
   ["void a credit note", "POST", d => `/credit-notes/${ids[d].creditNote}/void`, () => ({ reason: "test" })],
   ["settlement", "POST", () => "/settlements", d => ({ machine: "card_nabil", salesDay: d, settledOn: d, received: 97, reference: "x" })],
   ["void a settlement", "POST", d => `/settlements/${ids[d].settlement}/void`, () => ({ reason: "test" })],
-  ["purchase bill", "POST", () => "/purchase-bills", d => ({ billDate: d })],
+  ["purchase bill", "POST", () => "/purchase-bills", d => ({ billDate: d, addsToStock: true })],
   ["void a purchase bill", "POST", d => `/purchase-bills/${ids[d].bill}/void`, () => ({ reason: "test" })],
   ["opening supplier bill", "POST", () => "/opening-bills", d => ({ billDate: d })],
   ["supplier payment", "POST", () => "/supplier-payments", d => ({ supplierId: sup(), paymentDate: d })],

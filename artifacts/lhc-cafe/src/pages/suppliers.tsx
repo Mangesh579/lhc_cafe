@@ -21,6 +21,8 @@ import * as XLSX from "xlsx";
 import { PaymentDialog, PaymentsTab, AgingTab, OpeningTab, printSupplierVoucher, VIA_LABEL, BANK_LABEL } from "@/components/SupplierPayables";
 import { DebitNoteDialog, DebitNotesTab, printDebitNote } from "@/components/DebitNotes";
 import { CashVouchersTab } from "@/components/CashVouchersTab";
+import { StockLabel } from "@/components/StockChoice";
+import { RecordedOnlyList } from "@/components/RecordedOnlyList";
 
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
 const PAID_VIA: Record<string, string> = { drawer: "Cash drawer", cheque: "Cheque", online: "Online transfer" };
@@ -92,7 +94,7 @@ export default function Suppliers() {
   };
 
   const voidBill = async (b: any) => {
-    const reason = window.prompt(`Void purchase bill ${b.pjNumber} (supplier bill ${b.billNumber}, ${rs(b.total)})?\n\nIts stock comes back out, its expenses are voided and nothing is owed on it any more. Cost per unit goes back only where no later purchase changed it.\n\nReason:`);
+    const reason = window.prompt(`Void purchase bill ${b.pjNumber} (supplier bill ${b.billNumber}, ${rs(b.total)})?\n\n${b.addsToStock === false ? "It was only recorded, so no stock moves" : "Its stock comes back out"}, its expenses are voided and nothing is owed on it any more. Cost per unit goes back only where no later purchase changed it.\n\nReason:`);
     if (!reason) return;
     try {
       const r = await apiJson(`/purchase-bills/${b.id}/void`, "POST", { reason });
@@ -148,7 +150,7 @@ export default function Suppliers() {
             <td className="px-3 py-2 whitespace-nowrap"><span className="font-medium">{b.billNumber}</span><span className="block text-[11px] text-muted-foreground">{b.pjNumber}</span></td>
             <td className="px-3 py-2 whitespace-nowrap">{b.billDate}</td>
             {showSupplier && <td className="px-3 py-2">{b.supplierName}</td>}
-            <td className="px-3 py-2 text-xs">{b.items.map((i: any) => `${i.quantity} ${i.unit} ${i.itemName}`).join(", ")}</td>
+            <td className="px-3 py-2 text-xs">{b.items.map((i: any) => `${i.quantity} ${i.unit} ${i.itemName}`).join(", ")}{b.kind !== "opening" && <span className="block mt-1"><StockLabel addsToStock={b.addsToStock} items={b.items.length} /></span>}</td>
             <td className="px-3 py-2 text-right">{rs(b.total)}</td>
             <td className="px-3 py-2 text-right">{b.status === "void" ? "—" : rs(b.paid)}</td>
             <td className="px-3 py-2 text-right font-medium">{b.status === "void" ? <Badge variant="secondary">Void</Badge> : b.balance > 0 ? rs(b.balance) : <span className="text-green-700">Paid</span>}</td>
@@ -301,6 +303,7 @@ export default function Suppliers() {
             <TabsContent value="bills" className="mt-4 space-y-3">
               {bills && <p className="text-sm">Owed to suppliers: <strong>{rs(bills.totals.balance)}</strong>{bills.totals.overdue > 0 && <span className="text-red-600"> · overdue {rs(bills.totals.overdue)}</span>}</p>}
               <Card><CardContent className="p-0"><div className="overflow-x-auto"><BillRows list={bills?.bills ?? []} showSupplier /></div></CardContent></Card>
+              {role === "admin" && tab === "bills" && <RecordedOnlyList onOpen={openBill} />}
             </TabsContent>
           )}
 
@@ -372,7 +375,7 @@ export default function Suppliers() {
                     {history.map(h => (
                       <tr key={h.id}><td className="px-3 py-2">{h.billDate}</td><td className="px-3 py-2">{h.supplierName}</td><td className="px-3 py-2 text-right">{h.quantity} {h.unit}{h.pack && <span className="block text-xs text-muted-foreground">{h.pack}</span>}{h.returnedQuantity > 0 && <span className="block text-xs text-amber-700">bought {h.boughtQuantity}, returned {h.returnedQuantity}</span>}</td>
                         <td className="px-3 py-2 text-right">Rs. {h.rate.toFixed(2)}</td><td className="px-3 py-2 text-right">Rs. {h.landedUnitCost.toFixed(2)}</td>
-                        <td className="px-3 py-2"><button className="underline text-xs" onClick={() => openBill(h.billId)}>{h.pjNumber}</button></td></tr>
+                        <td className="px-3 py-2"><button className="underline text-xs" onClick={() => openBill(h.billId)}>{h.pjNumber}</button>{h.addsToStock === false && <span className="block text-xs text-muted-foreground">old bill, recorded only</span>}</td></tr>
                     ))}
                   </tbody>
                 </table></CardContent></Card>
@@ -424,6 +427,7 @@ export default function Suppliers() {
               <p>{billDetail.supplierName} · PAN {billDetail.supplierPan} · {billDetail.pjNumber}</p>
               <p>Bill date {billDetail.billDate} · {billDetail.terms === "credit" ? `credit, due ${billDetail.dueDate}` : `paid by ${PAID_VIA[billDetail.paidVia]}${billDetail.paymentReference ? ` (${billDetail.paymentReference})` : ""}${billDetail.paidFromAccount ? ` from ${BANK[billDetail.paidFromAccount]}` : ""}`}</p>
               {billDetail.status === "void" && <p className="text-red-700">VOID: {billDetail.voidReason} ({billDetail.voidedBy})</p>}
+              {billDetail.kind !== "opening" && <p><StockLabel addsToStock={billDetail.addsToStock} items={billDetail.items.length} /></p>}
               <table className="w-full text-xs border rounded"><tbody className="divide-y">
                 {billDetail.items.map((i: any) => (
                   <tr key={i.id}><td className="px-2 py-1">{i.itemName}</td><td className="px-2 py-1 text-right">{i.quantity} {i.unit}{i.pack && <span className="block text-muted-foreground">{i.pack}</span>}</td><td className="px-2 py-1 text-right">@ {i.rate.toFixed(2)}</td>

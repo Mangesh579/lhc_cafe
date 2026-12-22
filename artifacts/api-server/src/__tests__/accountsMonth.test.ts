@@ -152,8 +152,8 @@ describe("Poush 2083 on the real routes", { timeout: 600000 }, () => {
     await sale("nc1", 1, [["Cafe Latte", 1]], { nc: "Owner's guest Mr. Joshi" });
     await sale("reward1", 2, [["Americano", 1]], { discountPercent: 100, finalTotal: 0, payments: [] }, ids.priya);
     await ok("supervisor", "POST", "/cash/payout", { date: D(1), category: "Dishwashing and cleaning supplies", amount: 450, description: "Phenyl and mop", vendor: "Local shop" });
-    await ok("accountant", "POST", "/purchase-bills", { supplierId: ids.dairy, pan: "601234567", billNumber: "HD-2231", billDate: D(1), terms: "credit", creditDays: 15, lines: [{ inventoryItemId: inv["Whole Milk"], quantity: 40, amount: 4400 }] });
-    await ok("accountant", "POST", "/purchase-bills", { supplierId: ids.dairy, pan: "601234567", billNumber: "HD-2232", billDate: D(1), terms: "cash", paidVia: "drawer", lines: [{ inventoryItemId: inv["Bread"], quantity: 40, amount: 1000 }] });
+    await ok("accountant", "POST", "/purchase-bills", { supplierId: ids.dairy, pan: "601234567", billNumber: "HD-2231", billDate: D(1), addsToStock: true, terms: "credit", creditDays: 15, lines: [{ inventoryItemId: inv["Whole Milk"], quantity: 40, amount: 4400 }] });
+    await ok("accountant", "POST", "/purchase-bills", { supplierId: ids.dairy, pan: "601234567", billNumber: "HD-2232", billDate: D(1), addsToStock: true, terms: "cash", paidVia: "drawer", lines: [{ inventoryItemId: inv["Bread"], quantity: 40, amount: 1000 }] });
     await drawerClose(D(1), 20);
   });
 
@@ -231,7 +231,7 @@ describe("Poush 2083 on the real routes", { timeout: 600000 }, () => {
     await ok("supervisor", "POST", "/cash/open", { date: D(6), openingBalance: (await call("supervisor", "GET", `/cash/day?date=${D(4)}`)).body.record?.countedClosing ?? 0 });
     await sale("vat6", 2, [["Club Sandwich", 2], ["Americano", 2]], [["cash", 0]]);
     await sale("vatCredit6", 3, [["Chicken Momo", 2]], "credit", ids.club);
-    await ok("accountant", "POST", "/purchase-bills", { supplierId: ids.roaster, pan: "602345678", billNumber: "ER-501", billDate: D(6), billType: "vat", terms: "credit", creditDays: 30, lines: [{ inventoryItemId: inv["Espresso Beans"], quantity: 5, amount: 12000, vatAmount: 1560 }] });
+    await ok("accountant", "POST", "/purchase-bills", { supplierId: ids.roaster, pan: "602345678", billNumber: "ER-501", billDate: D(6), addsToStock: true, billType: "vat", terms: "credit", creditDays: 30, lines: [{ inventoryItemId: inv["Espresso Beans"], quantity: 5, amount: 12000, vatAmount: 1560 }] });
     await drawerClose(D(6));
   });
 

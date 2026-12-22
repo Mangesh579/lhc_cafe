@@ -14,6 +14,7 @@ import { apiJson } from "@/lib/expenseApi";
 import { round2, rs } from "@/lib/payments";
 import { printCashVoucherNoBill } from "@/lib/pettyCash";
 import { Plus, X } from "lucide-react";
+import { StockChoice, stockChoiceBody, approvesDepts, type StockChoiceValue } from "@/components/StockChoice";
 import { PackInputs, PackLineNote, lineToSend, lineStopped, applyServerFlags, packDefaults, packWords, type PackState } from "@/components/PurchaseLinePack";
 
 const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
@@ -44,6 +45,7 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
   const [limits, setLimits] = useState({ warnAmount: 5000, costLimit: 25000 });
   const [saving, setSaving] = useState(false);
+  const [stockChoice, setStockChoice] = useState<StockChoiceValue>("");
   // the admin's warning amounts (a role without the list keeps the defaults; the server checks again)
   useEffect(() => { if (acc.can("purchases")) apiJson("/cash-vouchers").then((d: any) => d?.settings && setLimits(d.settings)).catch(() => {}); }, []);
 
@@ -59,6 +61,11 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
   const where = from.trim() || supplier?.name || "";
   const ready = !!where && lines.some(l => l.inventoryItemId && sendOf(l).quantity > 0 && sendOf(l).amount > 0) && !stopped && (reason !== "other" || reasonNote.trim()) && (!overWarn || bigReason.trim()) && (paidFrom !== "bank" || !!bank);
   const paid = paidWords(paidFrom, bank);
+  // Build 19: dated before today it says whether it adds to stock; adding to stock without the approve action waits for approval
+  const backdated = billDate < nepalToday();
+  const recordOnly = backdated && stockChoice === "record";
+  const waits = requestMode || (!recordOnly && !approvesDepts(acc.can, lines.map(l => itemById.get(l.inventoryItemId)?.department).filter(Boolean) as string[]));
+  const canSave = ready && (!backdated || !!stockChoice);
 
   // Build 18: "3 packets x 4 pcs" on the printed voucher
   const packText = (l: { inventoryItemId: number; packQty?: number }) => { const it = itemById.get(String(l.inventoryItemId)); return l.packQty && it?.packName ? packWords(l.packQty, parseFloat(String(it.packSize)), it.packName, it.unit) : null; };
@@ -67,8 +74,8 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
   const save = async (confirmDuplicate = false) => {
     const body = { ...(confirmDuplicate ? { confirmDuplicate: true } : {}), kind: "cash_voucher", billDate, boughtBy, supplierId: supplierId ? Number(supplierId) : null, from: from.trim() || null, reason, reasonNote, bigReason: overWarn ? bigReason : undefined,
       paidFrom, ...(paidFrom === "bank" ? { bankAccount: bank, reference: reference.trim() || undefined } : {}),
-      lines: lines.filter(l => l.inventoryItemId).map(l => ({ inventoryItemId: Number(l.inventoryItemId), ...sendOf(l) })) };
-    if (!confirmDuplicate && !confirm(`${requestMode ? "Send for approval" : "Save"}: ${rs(total)} ${paid}, to ${where}, no bill?\n\nThis is the café's own cash voucher, not a tax invoice: no PAN, no VAT.${requestMode ? "\nNothing changes until it is approved." : "\nStock is added now; a mistake is corrected by voiding it."}`)) return;
+      lines: lines.filter(l => l.inventoryItemId).map(l => ({ inventoryItemId: Number(l.inventoryItemId), ...sendOf(l) })), ...stockChoiceBody(backdated, stockChoice) };
+    if (!confirmDuplicate && !confirm(`${waits ? "Send for approval" : "Save"}: ${rs(total)} ${paid}, to ${where}, no bill?\n\nThis is the café's own cash voucher, not a tax invoice: no PAN, no VAT.${waits ? "\nNothing changes until it is approved." : recordOnly ? "\nOnly recorded: the stock, the cost per unit and the Stock Log do not change." : "\nStock is added now; a mistake is corrected by voiding it."}`)) return;
     setSaving(true); setDup(null);
     try {
       if (requestMode) {
@@ -76,11 +83,16 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
         toast({ title: "Sent for approval", description: "Stock is added and the voucher number given when it is approved." });
       } else {
         const r = await apiJson("/cash-vouchers", "POST", body);
-        toast({ title: `Cash voucher (no bill) ${r.voucherNo} saved`, description: [`${rs(r.total)} ${paid} · stock added.`, ...(r.warnings ?? [])].join(" ") });
+        if (r?.sentForApproval) { // Build 19: it adds to stock and this role does not approve it
+          toast({ title: "Sent for approval", description: "Stock is added and the voucher number given when it is approved." });
+          setLines([emptyLine()]); setFrom(""); setSupplierId(""); setReasonNote(""); setBigReason(""); setReference(""); setStockChoice(""); onSent?.();
+          return;
+        }
+        toast({ title: `Cash voucher (no bill) ${r.voucherNo} saved`, description: [`${rs(r.total)} ${paid} · ${recordOnly ? "recorded only, stock not changed" : "stock added"}.`, ...(r.warnings ?? [])].join(" ") });
         if (confirm(`Print cash voucher (no bill) ${r.voucherNo} to sign?`)) printCashVoucherNoBill({ voucherNo: r.voucherNo, date: billDate, from: where, boughtBy, reason: REASONS.find(x => x[0] === reason)?.[1] + (reasonNote ? `: ${reasonNote}` : ""),
           items: body.lines.map(l => ({ name: itemById.get(String(l.inventoryItemId))?.name ?? "", quantity: l.quantity, unit: itemById.get(String(l.inventoryItemId))?.unit ?? "", amount: l.amount, pack: packText(l) })), amount: r.total, paidWords: paid });
       }
-      setLines([emptyLine()]); setFrom(""); setSupplierId(""); setReasonNote(""); setBigReason(""); setReference(""); onSent?.();
+      setLines([emptyLine()]); setFrom(""); setSupplierId(""); setReasonNote(""); setBigReason(""); setReference(""); setStockChoice(""); onSent?.();
     } catch (e: any) {
       if (e?.duplicate) setDup(e.message);
       else if (applyServerFlags(lines, e)) { setLines(applyServerFlags(lines, e)!); toast({ title: "Check the price", description: e?.error, variant: "destructive" }); }
@@ -93,7 +105,7 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
     <div className="space-y-4">
       <p className="text-sm rounded-md border bg-muted/30 px-3 py-2">A cash voucher is the café&apos;s own record of money really paid when the seller gives no bill. It is <strong>not a tax invoice</strong>: no PAN, no VAT is claimed on it, and the accountant decides how it is treated for tax.</p>
       <Card><CardContent className="p-4 grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div className="space-y-1"><Label htmlFor="cv-date">Day bought *</Label><Input id="cv-date" type="date" value={billDate} max={nepalToday()} onChange={e => setBillDate(e.target.value)} /></div>
+        <div className="space-y-1"><Label htmlFor="cv-date">Day bought *</Label><Input id="cv-date" type="date" value={billDate} max={nepalToday()} onChange={e => { setBillDate(e.target.value); setStockChoice(""); }} /></div>
         <div className="space-y-1"><Label htmlFor="cv-by">Who bought it</Label>
           <Input id="cv-by" value={boughtBy} onChange={e => setBoughtBy(e.target.value)} disabled={!acc.can("purchases", "change")} />
           {!acc.can("purchases", "change") && <p className="text-xs text-muted-foreground">You (the person entering it).</p>}</div>
@@ -112,6 +124,7 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
         <div className="space-y-1"><Label htmlFor="cv-reason">Why there is no bill *</Label>
           <select id="cv-reason" className={SELECT} value={reason} onChange={e => setReason(e.target.value)}>{REASONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
         <div className="space-y-1 md:col-span-2"><Label htmlFor="cv-note">{reason === "other" ? "Say why *" : "More detail (optional)"}</Label><Input id="cv-note" value={reasonNote} onChange={e => setReasonNote(e.target.value)} /></div>
+        {backdated && <StockChoice value={stockChoice} onChange={setStockChoice} idPrefix="cv" needsApproval={waits && stockChoice !== "record"} />}
       </CardContent></Card>
 
       <Card><CardContent className="p-4 space-y-2">
@@ -137,7 +150,10 @@ export function CashVoucherForm({ items, suppliers, requestMode, onSent }: { ite
         <Button size="sm" variant="outline" onClick={() => setDup(null)}>Cancel</Button>
         <Button size="sm" disabled={saving} onClick={() => save(true)}>Save anyway</Button>
       </div>}
-      <div className="flex justify-end"><Button disabled={!ready || saving} onClick={() => save()}>{requestMode ? "Send for approval" : "Save cash voucher"}</Button></div>
+      <div className="flex justify-end items-center gap-2 flex-wrap">
+        {backdated && !stockChoice && <p className="text-sm text-muted-foreground basis-full text-right">Choose whether this old purchase adds to the stock (above).</p>}
+        <Button disabled={!canSave || saving} onClick={() => save()}>{saving ? "Saving…" : waits ? "Send for approval" : recordOnly ? "Record old purchase" : "Save cash voucher"}</Button>
+      </div>
     </div>
   );
 }

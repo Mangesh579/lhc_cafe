@@ -49,7 +49,7 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
   dairy = (await api("acct", "POST", "/suppliers", { name: "Dairy Co", pan: "123456789", creditDays: 15 })).body.id;
   // Bill X (credit, due 12-05): 3 L milk 600 + 10 kg rice 1000, VAT 208 shared -> 678 + 1130 = 1808
-  ids.X = (await api("acct", "POST", "/purchase-bills", { supplierId: dairy, pan: "123456789", billNumber: "INV-X", billDate: "2026-11-20", terms: "credit", creditDays: 15, billVat: 208,
+  ids.X = (await api("acct", "POST", "/purchase-bills", { supplierId: dairy, pan: "123456789", billNumber: "INV-X", billDate: "2026-11-20", addsToStock: true, terms: "credit", creditDays: 15, billVat: 208,
     lines: [{ inventoryItemId: milk, quantity: 3, amount: 600, priceConfirmed: true }, { inventoryItemId: rice, quantity: 10, amount: 1000, priceConfirmed: true }] })).body.id;
 }, 120000);
 
@@ -100,7 +100,7 @@ describe("debit notes", () => {
   });
 
   it("a return against a paid bill becomes an advance, which can be allocated to another bill", async () => {
-    const y = await api("acct", "POST", "/purchase-bills", { supplierId: dairy, pan: "123456789", billNumber: "INV-Y", billDate: "2026-11-21", terms: "cash", paidVia: "online", paymentReference: "TXN 9", paidFromAccount: "nabil",
+    const y = await api("acct", "POST", "/purchase-bills", { supplierId: dairy, pan: "123456789", billNumber: "INV-Y", billDate: "2026-11-21", addsToStock: true, terms: "cash", paidVia: "online", paymentReference: "TXN 9", paidFromAccount: "nabil",
       lines: [{ inventoryItemId: milk, quantity: 2, amount: 300, priceConfirmed: true }] });
     ids.Y = y.body.id;
     const costBefore = (await item(milk)).costPerUnit;

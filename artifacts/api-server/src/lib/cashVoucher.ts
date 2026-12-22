@@ -10,7 +10,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { round2 } from "./payments";
 import { nextVoucherNumber } from "./fiscal";
 import { addBillLines, PurchaseError } from "./purchasePosting";
-import { packFields } from "./purchaseRules";
+import { packFields, stockChoiceOf } from "./purchaseRules";
 import type { PriceFlag } from "./purchasePacks";
 
 type Db = any;
@@ -46,7 +46,7 @@ export const COST_LIMIT_WORDS = "A single cash payment above this amount may not
 
 export type CvLine = { inventoryItemId: number; quantity: number; rate: number; amount: number; vatAmount: number; lineTotal: number; packQty?: number | null; priceConfirmed?: boolean };
 export type CvInput = { billDate: string; supplierId: number | null; from: string | null; boughtBy: string | null; reason: string; reasonNote: string | null;
-  bigReason: string | null; notes: string | null; lines: CvLine[]; total: number; paidFrom: CvPaidFrom; bankAccount: string | null; reference: string | null };
+  bigReason: string | null; notes: string | null; lines: CvLine[]; total: number; paidFrom: CvPaidFrom; bankAccount: string | null; reference: string | null; addsToStock: boolean };
 
 export async function cvSettings(ex: Db) {
   const [s] = await ex.select().from(payablesSettingsTable).where(eq(payablesSettingsTable.id, 1));
@@ -95,7 +95,9 @@ export function validateCashVoucher(body: any, ctx: { today: string; fiscalYearO
   const total = round2(lines.reduce((s, l) => s + l.amount, 0));
   const bigReason = clean(body?.bigReason, 300);
   if (total > ctx.warnAmount + 0.004 && !bigReason) return { error: `Above Rs ${ctx.warnAmount.toLocaleString("en-IN")} a voucher needs a reason: say why so much was paid in cash without a bill.` };
-  return { billDate, supplierId: sid, from, boughtBy: clean(body?.boughtBy, 60), reason, reasonNote, bigReason, notes: clean(body?.notes, 300), lines, total, paidFrom, bankAccount, reference };
+  const choice = stockChoiceOf(body, billDate, ctx.today); // Build 19
+  if ("error" in choice) return { error: choice.error.replace("This bill is dated", "This purchase is dated") };
+  return { billDate, supplierId: sid, from, boughtBy: clean(body?.boughtBy, 60), reason, reasonNote, bigReason, notes: clean(body?.notes, 300), lines, total, paidFrom, bankAccount, reference, addsToStock: choice.addsToStock };
 }
 
 // Build 13b H2: one seller is the supplier when one is chosen, otherwise the place typed in, compared in lower case without
@@ -176,9 +178,10 @@ export async function createCashVoucher(dbx: Db, input: CvInput, opts: { user: s
       creditDays: 0, dueDate: input.billDate, costMethod: "average", subtotal: String(input.total), vatAmount: "0", total: String(input.total),
       billType: "pan", inputVatClaimed: false, notes: input.notes, createdBy: opts.user,
       cvFrom: seller.name, cvBoughtBy: opts.boughtBy, cvReason: input.reason, cvReasonNote: input.reasonNote, cvBigReason: input.bigReason,
+      addsToStock: input.addsToStock !== false,
     }).returning();
     const priceConfirmed = await addBillLines(tx, { billId: bill.id, pjNumber: voucherNo, billNumber: voucherNo, billDate: input.billDate, costMethod: "average", lines: input.lines, claimed: false,
-      seller, terms: "cash", paidVia, paidFromAccount: bank, paymentReference: paidFrom === "bank" ? (input.reference ?? null) : null, cashVoucher: true }, opts.user);
+      seller, terms: "cash", paidVia, paidFromAccount: bank, paymentReference: paidFrom === "bank" ? (input.reference ?? null) : null, cashVoucher: true, addsToStock: input.addsToStock !== false }, opts.user);
     return { billId: bill.id, voucherNo, sellerName: seller.name, duplicateOf, priceConfirmed };
   });
 }

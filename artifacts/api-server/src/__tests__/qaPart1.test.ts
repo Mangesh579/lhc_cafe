@@ -85,7 +85,7 @@ describe("QA Part 1 fixes", () => {
     expect((await api("admin", "POST", "/cash/movements", { date: "2026-12-16", kind: "deposit", amount: 2000, bankAccount: "nabil" })).status).toBe(400);
     expect((await api("admin", "POST", "/expenses", { type: "indirect", category: "Other administrative and operational", amount: 5000, expenseDate: "2026-12-16", paymentMethod: "cash", paidFromDrawer: true, billNumber: "B1", vendor: "Shop" })).status).toBe(400);
     ids.java = (await api("admin", "POST", "/suppliers", { name: "Java Traders", pan: "601234567", creditDays: 30 })).body.id;
-    const bill = await api("admin", "POST", "/purchase-bills", { supplierId: ids.java, pan: "601234567", billNumber: "J-1", billDate: "2026-12-16", terms: "cash", paidVia: "drawer", lines: [{ inventoryItemId: ids.beans, quantity: 100, amount: 250000 }] });
+    const bill = await api("admin", "POST", "/purchase-bills", { supplierId: ids.java, pan: "601234567", billNumber: "J-1", billDate: "2026-12-16", addsToStock: true, terms: "cash", paidVia: "drawer", lines: [{ inventoryItemId: ids.beans, quantity: 100, amount: 250000 }] });
     expect(bill.status).toBe(400); expect(bill.body.error).toMatch(/should hold only/);
     const pay = await api("admin", "POST", "/supplier-payments", { supplierId: ids.java, paymentDate: "2026-12-16", amount: 999999, paidVia: "drawer", allocations: [] });
     expect(pay.status).toBe(400); expect(pay.body.error).toMatch(/should hold only/);
@@ -97,9 +97,9 @@ describe("QA Part 1 fixes", () => {
 
   it("2: a purchase bill cannot carry the PAN of another supplier", async () => {
     ids.dairy = (await api("admin", "POST", "/suppliers", { name: "Patan Dairy", pan: "302345678", creditDays: 15 })).body.id;
-    const r = await api("admin", "POST", "/purchase-bills", { supplierId: ids.dairy, pan: "601234567", billNumber: "PD-1", billDate: "2026-12-16", terms: "credit", creditDays: 15, lines: [{ inventoryItemId: ids.beans, quantity: 1, amount: 100 }] });
+    const r = await api("admin", "POST", "/purchase-bills", { supplierId: ids.dairy, pan: "601234567", billNumber: "PD-1", billDate: "2026-12-16", addsToStock: true, terms: "credit", creditDays: 15, lines: [{ inventoryItemId: ids.beans, quantity: 1, amount: 100 }] });
     expect(r.status).toBe(400); expect(r.body.error).toMatch(/601234567 belongs to Java Traders/);
-    expect((await api("admin", "POST", "/purchase-bills", { supplierId: ids.dairy, pan: "302345678", billNumber: "PD-1", billDate: "2026-12-16", terms: "credit", creditDays: 15, lines: [{ inventoryItemId: ids.beans, quantity: 1, amount: 100 }] })).status).toBe(201);
+    expect((await api("admin", "POST", "/purchase-bills", { supplierId: ids.dairy, pan: "302345678", billNumber: "PD-1", billDate: "2026-12-16", addsToStock: true, terms: "credit", creditDays: 15, lines: [{ inventoryItemId: ids.beans, quantity: 1, amount: 100 }] })).status).toBe(201);
   });
 
   it("5: an expense with an unknown payment method is refused, not saved as cash", async () => {

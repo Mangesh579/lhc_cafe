@@ -9,7 +9,9 @@ import { db, purchaseBillsTable, purchaseBillItemsTable, payablesSettingsTable }
 import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { lockGuard } from "../lib/periodLock";
-import { mayReq } from "../lib/access";
+import { mayReq, DEPTS } from "../lib/access";
+import { approvesLines, sendForApproval, runRequest } from "./purchaseRequests";
+const userRole = (req: AuthRequest) => String(req.user?.role ?? "");
 import { purchaseErrorJson, confirmedWords, packWords } from "../lib/purchasePacks";
 import { audit } from "../lib/audit";
 import { logActivity, rs, bsDay, plain, changes } from "../lib/activity";
@@ -37,6 +39,13 @@ router.post("/cash-vouchers", authenticate, async (req: AuthRequest, res: Respon
   const now = new Date(), s = await cvSettings(db);
   const v = validateCashVoucher(req.body, { today: nepalDay(now), currentFiscalYear: safeFiscalLabel(now), fiscalYearOf: (d) => safeFiscalLabel(new Date(`${d}T06:00:00Z`)), warnAmount: s.warnAmount });
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
+  // Build 19: as a purchase bill, adding to stock without the approve action sends the voucher for approval
+  if (v.addsToStock && !(await approvesLines(userRole(req), v.lines.map(l => l.inventoryItemId)))) {
+    const by = v.boughtBy && mayReq(req, "purchases", "change") ? v.boughtBy : userOf(req);
+    await runRequest(res, async () => ({ sentForApproval: true, request: await sendForApproval(req, { ...req.body, kind: "cash_voucher" }, [...DEPTS], by),
+      message: "Sent for approval: the stock is added when the admin, the accountant or a supervisor approves it." }), 202, req);
+    return;
+  }
   if (v.paidFrom === "petty_cash") { const short = await drawerCashError(v.billDate, v.total); if (short) { res.status(400).json({ error: short }); return; } } // Build 17: the drawer only for petty cash
   // who bought it: the person entering it, unless their role may change purchases (the accountant enters for someone else)
   const boughtBy = v.boughtBy && mayReq(req, "purchases", "change") ? v.boughtBy : userOf(req);
@@ -44,7 +53,7 @@ router.post("/cash-vouchers", authenticate, async (req: AuthRequest, res: Respon
     // Build 13b H3: a voucher like one this person saved a moment ago is refused once; "Save anyway" sends confirmDuplicate
     const r = await createCashVoucher(db, v, { user: userOf(req), boughtBy, duplicate: req.body?.confirmDuplicate === true ? "note" : "refuse" });
     const items = await db.select({ name: purchaseBillItemsTable.itemName }).from(purchaseBillItemsTable).where(eq(purchaseBillItemsTable.billId, r.billId));
-    logActivity(req, { what: cvSentence(r.voucherNo, items.map(i => i.name), v.total, r.sellerName, cvReasonText({ cvReason: v.reason, cvReasonNote: v.reasonNote }), cvPaidWords(v.paidFrom, v.bankAccount)) + (boughtBy !== userOf(req) ? `; bought by ${boughtBy}` : "") + confirmedWords(r.priceConfirmed)
+    logActivity(req, { what: cvSentence(r.voucherNo, items.map(i => i.name), v.total, r.sellerName, cvReasonText({ cvReason: v.reason, cvReasonNote: v.reasonNote }), cvPaidWords(v.paidFrom, v.bankAccount)) + (boughtBy !== userOf(req) ? `; bought by ${boughtBy}` : "") + (v.addsToStock ? "" : "; old bill recorded only, stock not changed") + confirmedWords(r.priceConfirmed)
       + (r.duplicateOf ? `; saved after the warning that ${r.duplicateOf} is like it` : ""), refType: "purchase_bill", refId: r.billId });
     // Build 13b H2: the same seller's vouchers of that day, added up
     const day = await sameSellerDay(db, v.billDate, sellerKey({ supplierId: v.supplierId, from: v.from }));
@@ -71,7 +80,7 @@ async function load(fromDay: string, toDay: string, costLimit: number) {
   const vouchers = bills.map(b => ({
     id: b.id, voucherNo: b.pjNumber, day: b.billDate, bsDay: bsDay(b.billDate), boughtBy: b.cvBoughtBy ?? b.createdBy, enteredBy: b.createdBy, from: b.cvFrom ?? b.supplierName,
     supplierId: b.supplierId, reason: b.cvReason, reasonLabel: CV_REASONS[b.cvReason ?? ""] ?? "", reasonNote: b.cvReasonNote, bigReason: b.cvBigReason, amount: round2(num(b.total)),
-    status: b.status, voidReason: b.voidReason, reviewedBy: b.cvReviewedBy, reviewedAt: b.cvReviewedAt,
+    status: b.status, voidReason: b.voidReason, reviewedBy: b.cvReviewedBy, reviewedAt: b.cvReviewedAt, addsToStock: b.addsToStock,
     paidFrom: cvPaidFromOf(b.paidVia), paidFromLabel: CV_PAID_FROM[cvPaidFromOf(b.paidVia)], paidWords: cvPaidWords(cvPaidFromOf(b.paidVia), b.paidFromAccount), bankAccount: b.paidFromAccount,
     items: items.filter(i => i.billId === b.id).map(i => ({ name: i.itemName, quantity: num(i.quantity), unit: i.unit, amount: num(i.amount),
       pack: i.packQty != null && i.packName ? packWords(num(i.packQty), num(i.packSize), i.packName, i.unit) : null })),

@@ -13,6 +13,7 @@ import { SearchableSelect } from "@/components/SearchableSelect";
 import { apiJson } from "@/lib/expenseApi";
 import { round2, rs } from "@/lib/payments";
 import { Plus, X } from "lucide-react";
+import { StockChoice, StockLabel, stockChoiceBody, approvesDepts, type StockChoiceValue } from "@/components/StockChoice";
 import { CashVoucherForm } from "@/components/CashVoucherForm";
 import { PackInputs, PackLineNote, lineToSend, lineStopped, applyServerFlags, packDefaults, type PackState } from "@/components/PurchaseLinePack";
 
@@ -39,8 +40,11 @@ export default function PurchaseBill() {
   const allowed = canPost || requestMode || canCv;
   const [kind, setKind] = useState<"bill" | "cv">(new URLSearchParams(search).get("kind") === "cv" || !(canPost || requestMode) ? "cv" : "bill");
   const [mine, setMine] = useState<any[]>([]);
-  const loadMine = () => { if (requestMode) apiJson("/purchase-bills/requests?status=all").then(setMine).catch(() => setMine([])); };
-  useEffect(() => { loadMine(); }, [requestMode]);
+  // Build 19: a role that enters bills but approves neither department's sends what adds to stock for approval, so it sees its own
+  const approvesAll = approvesDepts(acc.can, ["kitchen", "drink"]);
+  const showMine = requestMode || (canPost && !approvesAll);
+  const loadMine = () => { if (showMine) apiJson("/purchase-bills/requests?status=all").then(setMine).catch(() => setMine([])); };
+  useEffect(() => { loadMine(); }, [showMine]);
   const backTo = requestMode ? "/inventory" : "/suppliers";
 
   const [suppliers, setSuppliers] = useState<any[]>([]);
@@ -61,6 +65,7 @@ export default function PurchaseBill() {
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
   const [duplicate, setDuplicate] = useState<any | null>(null);
   const [saving, setSaving] = useState(false);
+  const [stockChoice, setStockChoice] = useState<StockChoiceValue>("");
 
   useEffect(() => {
     if (!allowed) return;
@@ -101,6 +106,11 @@ export default function PurchaseBill() {
   const total = round2(subtotal + vat);
   const due = terms === "credit" ? new Date(new Date(`${billDate}T00:00:00Z`).getTime() + (parseInt(creditDays) || 0) * 864e5).toISOString().slice(0, 10) : billDate;
   const panDiffers = supplier && pan.replace(/[\s-]/g, "") !== supplier.pan;
+  // Build 19: dated before today the bill says whether it adds to stock; adding to stock without the approve action waits
+  const backdated = billDate < nepalToday();
+  const recordOnly = backdated && stockChoice === "record";
+  const billDepts = lines.map(l => itemById.get(l.inventoryItemId)?.department).filter(Boolean) as string[];
+  const waits = requestMode || (!recordOnly && !approvesDepts(acc.can, billDepts));
 
   const setLine = (i: number, patch: Partial<Line>) => setLines(ls => ls.map((l, j) => j === i ? { ...l, ...patch } : l));
 
@@ -111,18 +121,19 @@ export default function PurchaseBill() {
         billType: vat > 0 ? "vat" : "pan",
         costMethod, notes, billVat: vatMode === "bill" ? (parseFloat(billVat) || 0) : undefined,
         lines: lines.filter(l => l.inventoryItemId).map(l => ({ inventoryItemId: Number(l.inventoryItemId), ...sendOf(l), vatAmount: vatMode === "line" ? (parseFloat(l.vatAmount) || 0) : undefined })),
+        ...stockChoiceBody(backdated, stockChoice),
   });
   // the server's price check (it knows the cost when this screen does not): mark the lines it stopped
   const serverStopped = (e: any) => { const marked = applyServerFlags(lines, e); if (marked) setLines(marked); return !!marked; };
   const sendForApproval = async () => {
     if (!confirm(`Send bill ${billNumber} from ${supplier?.name ?? "?"} for ${rs(total)} for approval?
 
-Nothing changes (stock, supplier, expenses) until the admin, the accountant or a supervisor approves it.`)) return;
+Nothing changes (stock, supplier, expenses) until the admin, the accountant or a supervisor approves it.${recordOnly ? "\nWhen approved it is only recorded: the stock is not changed." : ""}`)) return;
     setSaving(true);
     try {
       await apiJson("/purchase-bills/requests", "POST", body());
       toast({ title: "Sent for approval", description: "Stock is updated when it is approved." });
-      setBillNumber(""); setLines([emptyLine()]); setNotes(""); setBillVat(""); setDuplicate(null); loadMine();
+      setBillNumber(""); setLines([emptyLine()]); setNotes(""); setBillVat(""); setDuplicate(null); setStockChoice(""); loadMine();
     } catch (e: any) { serverStopped(e); toast({ title: "Not sent", description: e?.error, variant: "destructive" }); }
     finally { setSaving(false); }
   };
@@ -133,12 +144,21 @@ Nothing changes (stock, supplier, expenses) until the admin, the accountant or a
   };
   const save = async () => {
     if (requestMode) return sendForApproval();
-    if (!confirm(`Save purchase bill ${billNumber} from ${supplier?.name ?? "?"} for ${rs(total)}?\n\nStock and costs are updated now. The bill cannot be edited afterwards; only voided.`)) return;
+    if (!confirm(waits
+      ? `Send purchase bill ${billNumber} from ${supplier?.name ?? "?"} for ${rs(total)} for approval?\n\nIt adds to stock, so it waits: nothing changes (stock, supplier, expenses) until the admin, the accountant or a supervisor approves it.`
+      : recordOnly
+      ? `Record old bill ${billNumber} from ${supplier?.name ?? "?"} for ${rs(total)}?\n\nWhat is owed or paid, the expense and VAT are recorded. The stock, the cost per unit and the Stock Log do not change (the stock was already counted). The bill cannot be edited afterwards; only voided.`
+      : `Save purchase bill ${billNumber} from ${supplier?.name ?? "?"} for ${rs(total)}?\n\nStock and costs are updated now. The bill cannot be edited afterwards; only voided.`)) return;
     setSaving(true);
     try {
       // 5a: a bill with VAT is a VAT bill (its VAT goes to Input VAT from the VAT switch-on date; until then it is part of the cost)
       const b = await apiJson("/purchase-bills", "POST", body());
-      toast({ title: `Purchase bill ${b.pjNumber} saved`, description: `${rs(b.total)} · stock and costs updated${b.terms === "credit" ? ` · due ${b.dueDate}` : ""}.` });
+      if (b?.sentForApproval) { // Build 19: the server sent it for approval (adds to stock, no approve action)
+        toast({ title: "Sent for approval", description: "Stock is updated when it is approved." });
+        setBillNumber(""); setLines([emptyLine()]); setNotes(""); setBillVat(""); setDuplicate(null); setStockChoice(""); loadMine();
+        return;
+      }
+      toast({ title: `Purchase bill ${b.pjNumber} saved`, description: `${rs(b.total)} · ${b.addsToStock === false ? "recorded only, stock not changed" : "stock and costs updated"}${b.terms === "credit" ? ` · due ${b.dueDate}` : ""}.` });
       setLocation(`/suppliers?bill=${b.id}`);
     } catch (e: any) { serverStopped(e); toast({ title: "Not saved", description: e?.error, variant: "destructive" }); }
     finally { setSaving(false); }
@@ -169,7 +189,7 @@ Nothing changes (stock, supplier, expenses) until the admin, the accountant or a
           {panDiffers && <p className="text-xs text-amber-700">Differs from {supplier.name}&apos;s PAN ({supplier.pan}). This bill will keep the number you entered.</p>}</div>
         <div className="space-y-1"><Label>Supplier&apos;s bill no. *</Label><Input value={billNumber} onChange={e => setBillNumber(e.target.value)} />
           {duplicate && <p className="text-xs text-red-600">Already entered as {duplicate.pjNumber} ({duplicate.billDate}).</p>}</div>
-        <div className="space-y-1"><Label>Bill date (on the bill) *</Label><Input type="date" value={billDate} max={nepalToday()} onChange={e => setBillDate(e.target.value)} /></div>
+        <div className="space-y-1"><Label htmlFor="pb-date">Bill date (on the bill) *</Label><Input id="pb-date" type="date" value={billDate} max={nepalToday()} onChange={e => { setBillDate(e.target.value); setStockChoice(""); }} /></div>
         <div className="space-y-1"><Label>Payment</Label>
           <select className={SELECT} value={terms} onChange={e => setTerms(e.target.value as any)}><option value="credit">Credit (pay later)</option><option value="cash">Paid now</option></select></div>
         {terms === "credit" ? (
@@ -189,6 +209,7 @@ Nothing changes (stock, supplier, expenses) until the admin, the accountant or a
               </select></div>}
           </>
         )}
+        {backdated && <StockChoice value={stockChoice} onChange={setStockChoice} idPrefix="pb" needsApproval={requestMode || !approvesDepts(acc.can, billDepts)} />}
       </CardContent></Card>
 
       <Card><CardContent className="p-0">
@@ -236,21 +257,22 @@ Nothing changes (stock, supplier, expenses) until the admin, the accountant or a
           <select className={SELECT} value={costMethod} onChange={e => setCostMethod(e.target.value)}>
             <option value="average">Weighted average of stock and this bill (recommended)</option><option value="last">This bill&apos;s price</option>
           </select>
-          <p className="text-xs text-muted-foreground">VAT is part of the cost (the cafe is not VAT registered). An older bill never replaces a newer price.</p></div>
+          <p className="text-xs text-muted-foreground">{recordOnly ? "Not used: an old bill only recorded leaves the cost per unit as it is." : "VAT is part of the cost (the cafe is not VAT registered). An older bill never replaces a newer price."}</p></div>
         <div className="space-y-1"><Label>Note</Label><Input value={notes} onChange={e => setNotes(e.target.value)} /></div>
       </CardContent></Card>
 
-      <div className="flex justify-end gap-2">
+      <div className="flex justify-end items-center gap-2 flex-wrap">
+        {backdated && !stockChoice && <p className="text-sm text-muted-foreground basis-full text-right">Choose whether this old bill adds to the stock (above).</p>}
         <Button variant="outline" onClick={() => setLocation(backTo)}>Cancel</Button>
-        <Button disabled={saving || !supplierId || !pan.trim() || !billNumber.trim() || !!duplicate || !(total > 0) || (terms === "cash" && paidVia !== "drawer" && (!reference.trim() || !bankAccount)) || lines.some(l => l.inventoryItemId && !(parseFloat(l.quantity) > 0)) || stopped} onClick={save}>
-          {saving ? "Saving…" : requestMode ? `Send for approval (${rs(total)})` : `Save bill (${rs(total)})`}
+        <Button disabled={saving || !supplierId || !pan.trim() || !billNumber.trim() || !!duplicate || !(total > 0) || (terms === "cash" && paidVia !== "drawer" && (!reference.trim() || !bankAccount)) || lines.some(l => l.inventoryItemId && !(parseFloat(l.quantity) > 0)) || stopped || (backdated && !stockChoice)} onClick={save}>
+          {saving ? "Saving…" : waits ? `Send for approval (${rs(total)})` : recordOnly ? `Record old bill (${rs(total)})` : `Save bill (${rs(total)})`}
         </Button>
       </div>
       </>}
-      {requestMode && mine.length > 0 && <Card><CardContent className="p-4 space-y-2">
+      {showMine && mine.length > 0 && <Card><CardContent className="p-4 space-y-2">
         <p className="font-semibold">My bills sent for approval</p>
         <ul className="divide-y text-sm">{mine.map(r => <li key={r.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
-          <span>{r.billDate} · {r.supplierName} · {r.kind === "cash_voucher" ? "no bill (cash voucher)" : `bill ${r.billNumber}`} · {rs(r.total)}{r.decisionReason ? <span className="text-muted-foreground"> · {r.decisionReason}</span> : null}</span>
+          <span>{r.billDate} · {r.supplierName} · {r.kind === "cash_voucher" ? "no bill (cash voucher)" : `bill ${r.billNumber}`} · {rs(r.total)}{r.decisionReason ? <span className="text-muted-foreground"> · {r.decisionReason}</span> : null} <StockLabel addsToStock={r.addsToStock} items={r.lines?.length ?? 0} /></span>
           <span className="flex items-center gap-2"><span className={`rounded px-2 py-0.5 text-xs font-medium ${r.status === "pending" ? "bg-amber-100 text-amber-900" : r.status === "approved" ? "bg-emerald-100 text-emerald-900" : "bg-muted text-muted-foreground"}`}>
             {r.status === "pending" ? "Waiting for approval" : r.status === "approved" ? `Approved by ${r.decidedBy}` : r.status === "rejected" ? `Rejected by ${r.decidedBy}` : "Cancelled"}</span>
             {r.status === "pending" && <Button size="sm" variant="ghost" onClick={() => cancelMine(r)}>Cancel</Button>}</span>

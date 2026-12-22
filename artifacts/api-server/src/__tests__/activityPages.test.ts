@@ -255,7 +255,7 @@ describe("Purchase bills", () => {
     ok(await api("accountant", "PATCH", `/suppliers/${sup.id}`, { name: "Himalayan Dairy", pan: "301234567", creditDays: 30 }));
     const [ghee] = await q(`INSERT INTO inventory_items (name, unit, department, current_stock) VALUES ('K Ghee', 'kg', 'kitchen', 0) RETURNING id`);
     ok(await api("accountant", "POST", "/ingredient-suppliers", { inventoryItemId: ghee.id, supplierId: sup.id, preferred: true }));
-    const b = ok(await api("accountant", "POST", "/purchase-bills", { supplierId: sup.id, pan: "301234567", billNumber: "HD-42", billDate: "2027-01-12", terms: "credit", creditDays: 30, lines: [{ inventoryItemId: ghee.id, quantity: 2, amount: 1800 }] }));
+    const b = ok(await api("accountant", "POST", "/purchase-bills", { supplierId: sup.id, pan: "301234567", billNumber: "HD-42", billDate: "2027-01-12", addsToStock: true, terms: "credit", creditDays: 30, lines: [{ inventoryItemId: ghee.id, quantity: 2, amount: 1800 }] }));
     ok(await api("accountant", "POST", `/purchase-bills/${b.id}/void`, { reason: "entered twice" }));
     expect(await since()).toEqual([
       "ap_accountant · suppliers · add · Added supplier Himalayan Dairy (PAN 301234567)",

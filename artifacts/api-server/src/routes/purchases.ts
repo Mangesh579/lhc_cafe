@@ -25,6 +25,8 @@ import { loadBills, loadPayments, advancesBySupplier, createSupplierPayment, all
 import { validatePayment, validateOpeningBill, agingBySupplier, dueThisWeek, supplierLedger, BUCKETS, BUCKET_LABEL } from "../lib/payableRules";
 import { createDebitNote, allocateDebitNote, voidDebitNote, loadDebitNotes, returnableLines } from "../lib/debitNotes";
 import { openBillsOf } from "../lib/payables";
+import { approvesLines, sendForApproval, runRequest } from "./purchaseRequests";
+import { DEPTS } from "../lib/access";
 
 const router = Router();
 const FIN = ["admin", "accountant"];
@@ -190,6 +192,17 @@ router.get("/purchase-bills/check", authenticate, async (req: AuthRequest, res: 
   res.json({ duplicate: await findDuplicate(db, pan, billNumberKey(bill)) });
 });
 
+// Build 19 (owner, 2026-12-22): the admin's check on old bills recorded without stock, entered in the last 30 days
+router.get("/purchase-bills/recorded-only", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  if (req.user?.role !== "admin") { res.status(403).json({ error: "Only the admin sees this list." }); return; }
+  const rows = await db.select({ id: purchaseBillsTable.id, pjNumber: purchaseBillsTable.pjNumber, kind: purchaseBillsTable.kind, supplierName: purchaseBillsTable.supplierName,
+    billNumber: purchaseBillsTable.billNumber, billDate: purchaseBillsTable.billDate, total: purchaseBillsTable.total, createdBy: purchaseBillsTable.createdBy,
+    createdAt: purchaseBillsTable.createdAt, status: purchaseBillsTable.status })
+    .from(purchaseBillsTable).where(and(eq(purchaseBillsTable.addsToStock, false), sql`${purchaseBillsTable.createdAt} > now() - interval '30 days'`))
+    .orderBy(desc(purchaseBillsTable.createdAt)).limit(200);
+  res.json(rows.map(r => ({ ...r, total: round2(Number(r.total)) })));
+});
+
 router.get("/purchase-bills/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const [bill] = await billsWithBalances(eq(purchaseBillsTable.id, idOf(req.params.id)));
   if (!bill) { res.status(404).json({ error: "Purchase bill not found" }); return; }
@@ -201,12 +214,19 @@ router.post("/purchase-bills", authenticate, async (req: AuthRequest, res: Respo
   const now = new Date();
   const v = validateBill(req.body, { today: nepalDay(now), currentFiscalYear: safeFiscalLabel(now), fiscalYearOf: (d) => safeFiscalLabel(new Date(`${d}T06:00:00Z`)) });
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
+  // Build 19: adding to stock needs the Approve purchase-bill requests action for every department on the bill; anyone else's
+  // bill waits in the approval list (an old bill only recorded needs none)
+  if (v.addsToStock && !(await approvesLines(String(req.user?.role ?? ""), v.lines.map(l => l.inventoryItemId)))) {
+    await runRequest(res, async () => ({ sentForApproval: true, request: await sendForApproval(req, req.body, [...DEPTS]),
+      message: "Sent for approval: the stock is added when the admin, the accountant or a supervisor approves it." }), 202, req);
+    return;
+  }
   if (v.paidVia === "drawer") { const short = await drawerCashError(v.billDate, v.total); if (short) { res.status(400).json({ error: short }); return; } }
   try {
     const r = await createPurchaseBill(db, v, { user: req.user?.username ?? "user" });
     const [bill] = await billsWithBalances(eq(purchaseBillsTable.id, r.billId));
     const b: any = bill ?? {};
-    logActivity(req, { what: `Entered purchase bill ${b.pjNumber ?? ""} from ${b.supplierName ?? "the supplier"}: bill no. ${b.billNumber}, ${bsDay(b.billDate)}, ${rs(b.total)}${v.paidVia ? `, paid ${v.paidVia === "drawer" ? "from the drawer" : `by ${v.paidVia}`}` : ", on credit"}${confirmedWords(r.priceConfirmed)}`, refType: "purchase_bill", refId: r.billId });
+    logActivity(req, { what: `Entered purchase bill ${b.pjNumber ?? ""} from ${b.supplierName ?? "the supplier"}: bill no. ${b.billNumber}, ${bsDay(b.billDate)}, ${rs(b.total)}${v.paidVia ? `, paid ${v.paidVia === "drawer" ? "from the drawer" : `by ${v.paidVia}`}` : ", on credit"}${v.addsToStock ? "" : "; old bill recorded only, stock not changed"}${confirmedWords(r.priceConfirmed)}`, refType: "purchase_bill", refId: r.billId });
     res.status(201).json(bill);
   } catch (e) { fail(res, e, req); }
 });
@@ -232,7 +252,7 @@ router.get("/price-history", authenticate, async (req: AuthRequest, res: Respons
     id: ingredientPriceHistoryTable.id, billDate: ingredientPriceHistoryTable.billDate, supplierId: ingredientPriceHistoryTable.supplierId, supplierName: suppliersTable.name,
     quantity: ingredientPriceHistoryTable.quantity, unit: ingredientPriceHistoryTable.unit, rate: ingredientPriceHistoryTable.rate,
     landedUnitCost: ingredientPriceHistoryTable.landedUnitCost, billId: ingredientPriceHistoryTable.billId, pjNumber: purchaseBillsTable.pjNumber,
-    returnedQuantity: ingredientPriceHistoryTable.returnedQuantity,
+    returnedQuantity: ingredientPriceHistoryTable.returnedQuantity, addsToStock: purchaseBillsTable.addsToStock, // Build 19: "old bill, recorded only"
     packQty: purchaseBillItemsTable.packQty, packSize: purchaseBillItemsTable.packSize, packName: purchaseBillItemsTable.packName,
   }).from(ingredientPriceHistoryTable)
     .innerJoin(suppliersTable, eq(ingredientPriceHistoryTable.supplierId, suppliersTable.id))
