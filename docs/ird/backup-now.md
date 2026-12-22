@@ -29,7 +29,7 @@ cd /mnt/e/lhc_cafe
 cp scripts/server/backups.sh scripts/server/backup-requests.sh scripts/server/test-backup-requests.sh scripts/server/test-backups.sh /home/lhc_cafe/
 chmod 700 /home/lhc_cafe/backups.sh /home/lhc_cafe/backup-requests.sh /home/lhc_cafe/test-backup-requests.sh /home/lhc_cafe/test-backups.sh
 bash /home/lhc_cafe/test-backup-requests.sh        # ends with: all passed (23 checks)
-bash /home/lhc_cafe/test-backups.sh                # ends with: all passed (37 checks); fakes only, no database, Drive or email
+bash /home/lhc_cafe/test-backups.sh                # ends with: all passed (38 checks); fakes only, no database, Drive or email
 command -v node                                     # a path; cron's PATH may not have it, see below
 ```
 

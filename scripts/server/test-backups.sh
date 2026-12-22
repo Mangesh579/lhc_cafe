@@ -145,8 +145,12 @@ check "alert down: the backup's failure is still logged, exit 1" '[ $RC -eq 1 ] 
 
 # 7. a run by hand (a terminal) is logged like a cron run, with who started it
 reset; script -qec "bash '$HERE/backups.sh'" /dev/null > "$T/out" 2>&1
-check "manual: logged with its start line" 'grep -q "start: manual run by $(id -un), cafenexus_" "$LOG" && grep -q "OK cafenexus_" "$LOG"'
+# who: the script logs SUDO_USER (the login that ran sudo, e.g. lhc_cafe on the server), else id -un; the test expects the same
+ME="${SUDO_USER:-$(id -un)}"
+check "manual: logged with its start line" 'grep -q "start: manual run by $ME, cafenexus_" "$LOG" && grep -q "OK cafenexus_" "$LOG"'
 check "manual: also shown on the screen" 'grep -q "OK cafenexus_" "$T/out"'
+reset; SUDO_USER=other_login script -qec "bash '$HERE/backups.sh'" /dev/null > "$T/out" 2>&1
+check "manual: a run by another login is shown by that name" 'grep -q "start: manual run by other_login, cafenexus_" "$LOG"'
 
 # 8. a cron run (>> LOG) writes each line once
 reset; : > "$LOG"; bash "$HERE/backups.sh" < /dev/null >> "$LOG" 2>&1
