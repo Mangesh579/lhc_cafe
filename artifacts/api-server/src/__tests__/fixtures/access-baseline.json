@@ -2396,6 +2396,13 @@
   "housekeeping",
   "ird"
  ],
+ "PATCH /inventory/:id/source": [
+  "accountant",
+  "staff",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "PATCH /inventory/count-cycle": [
   "accountant",
   "supervisor",
@@ -3815,7 +3822,27 @@
   "housekeeping",
   "ird"
  ],
+ "POST /inventory/:id/hide": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "POST /inventory/:id/purchase": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /inventory/:id/show": [
+  "accountant",
   "supervisor",
   "staff",
   "head_chef",

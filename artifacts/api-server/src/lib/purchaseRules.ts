@@ -2,6 +2,7 @@
 import { round2 } from "./payments";
 import { addDaysTo, daysBetween } from "./receivableRules";
 import { allocateDiscount } from "./accountConversion";
+import { piecesOf } from "./purchaseWaste";
 
 export const PAID_VIA = ["drawer", "cheque", "online"] as const;
 export const BANK_ACCOUNTS = ["nabil", "hbl"] as const;
@@ -46,14 +47,17 @@ export function overdueDays(dueDate: string, today: string, balance: number): nu
 }
 
 // Build 18: packQty = what was typed in packs (quantity is already packs x pack size); priceConfirmed = "Yes, this price is correct"
-export type BillLine = { inventoryItemId: number; quantity: number; rate: number; amount: number; vatAmount: number; lineTotal: number; packQty?: number | null; priceConfirmed?: boolean };
-// Build 18: the pack quantity and the price confirmation of a typed line (shared with the cash voucher)
-export function packFields(l: any, n: number): { packQty: number | null; priceConfirmed: boolean } | { error: string } {
+// Build 20: piecesCounted = "Pieces counted" for an ingredient that loses a fixed amount a piece when trimmed (migration 073)
+export type BillLine = { inventoryItemId: number; quantity: number; rate: number; amount: number; vatAmount: number; lineTotal: number; packQty?: number | null; priceConfirmed?: boolean; piecesCounted?: number | null };
+// Build 18: the pack quantity and the price confirmation of a typed line (shared with the cash voucher); Build 20: the pieces counted
+export function packFields(l: any, n: number): { packQty: number | null; priceConfirmed: boolean; piecesCounted: number | null } | { error: string } {
   const priceConfirmed = l?.priceConfirmed === true;
-  if (l?.packQty == null || l?.packQty === "") return { packQty: null, priceConfirmed };
+  const pc = piecesOf(l, n);
+  if ("error" in pc) return pc;
+  if (l?.packQty == null || l?.packQty === "") return { packQty: null, priceConfirmed, ...pc };
   const packQty = round4(parseFloat(String(l.packQty)));
   if (!(packQty > 0)) return { error: `Line ${n}: enter the number of packs above 0.` };
-  return { packQty, priceConfirmed };
+  return { packQty, priceConfirmed, ...pc };
 }
 export type BillInput = {
   supplierId: number; pan: string; billNumber: string; billNumberKey: string; billDate: string;
@@ -110,7 +114,7 @@ export function validateBill(body: any, ctx: { today: string; fiscalYearOf: (day
 
   if (!Array.isArray(body?.lines) || body.lines.length === 0) return { error: "Add at least one item." };
   if (body.lines.length > 100) return { error: "Too many lines on one bill." };
-  const raw: { inventoryItemId: number; quantity: number; amount: number; vat: number | null; packQty: number | null; priceConfirmed: boolean }[] = [];
+  const raw: { inventoryItemId: number; quantity: number; amount: number; vat: number | null; packQty: number | null; priceConfirmed: boolean; piecesCounted: number | null }[] = [];
   for (const [i, l] of (body.lines as any[]).entries()) {
     const n = i + 1;
     const inventoryItemId = Number(l?.inventoryItemId);
@@ -133,7 +137,7 @@ export function validateBill(body: any, ctx: { today: string; fiscalYearOf: (day
   const shares = billVat != null ? allocateDiscount(raw.map(r => r.amount), billVat) : raw.map(r => r.vat ?? 0);
   const lines: BillLine[] = raw.map((r, i) => {
     const vatAmount = round2(shares[i]);
-    return { inventoryItemId: r.inventoryItemId, quantity: r.quantity, amount: r.amount, rate: round4(r.amount / r.quantity), vatAmount, lineTotal: round2(r.amount + vatAmount), packQty: r.packQty, priceConfirmed: r.priceConfirmed };
+    return { inventoryItemId: r.inventoryItemId, quantity: r.quantity, amount: r.amount, rate: round4(r.amount / r.quantity), vatAmount, lineTotal: round2(r.amount + vatAmount), packQty: r.packQty, priceConfirmed: r.priceConfirmed, piecesCounted: r.piecesCounted };
   });
   const zero = lines.findIndex(l => !(l.lineTotal > 0));
   if (zero >= 0) return { error: `Line ${zero + 1}: the amount must be above 0.` };

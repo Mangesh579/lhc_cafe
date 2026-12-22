@@ -27,6 +27,15 @@ export const inventoryItemsTable = pgTable("inventory_items", {
   // migration 071: the pack it is usually bought in ("packet" of 4 pcs); both set or both empty. Stock stays in unit.
   packName: text("pack_name"),
   packSize: numeric("pack_size", { precision: 12, scale: 4 }),
+  // migration 073 (Build 20): hidden from every pick-list, count and the unmapped-supplier list; history keeps the name
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
+  archivedBy: text("archived_by"),
+  // migration 073: bought at the market or with petty cash, so it needs no supplier (never also made in-house)
+  boughtWithoutBill: boolean("bought_without_bill").notNull().default(false),
+  // migration 073: trimming waste when received: 'none' | 'percent' (waste_percent of the quantity) | 'per_piece' (waste_per_piece, in the unit, x pieces counted)
+  wasteMode: text("waste_mode").notNull().default("none"),
+  wastePercent: numeric("waste_percent", { precision: 5, scale: 2 }),
+  wastePerPiece: numeric("waste_per_piece", { precision: 12, scale: 4 }),
 });
 
 // Build 13 (migration 064): the count cycle per department ("kitchen" | "drink"): everything is counted every cycle_days, and a

@@ -127,7 +127,7 @@ async function rooms(today: string) {
 }
 
 async function stock(today: string) {
-  const low = await rows(sql`SELECT name, current_stock, min_stock_level, unit FROM inventory_items WHERE min_stock_level IS NOT NULL AND current_stock < min_stock_level ORDER BY (current_stock / NULLIF(min_stock_level, 0)) NULLS FIRST, name`);
+  const low = await rows(sql`SELECT name, current_stock, min_stock_level, unit FROM inventory_items WHERE archived_at IS NULL AND min_stock_level IS NOT NULL AND current_stock < min_stock_level ORDER BY (current_stock / NULLIF(min_stock_level, 0)) NULLS FIRST, name`);
   const since = dayRangeUtc(addDays(today, -STALE_DAYS())).from;
   const stale = await rows(sql`SELECT m.id, m.name FROM ${menuItemsTable} m WHERE m.is_available
     AND NOT EXISTS (SELECT 1 FROM ${orderItemsTable} oi JOIN ${ordersTable} o ON o.id = oi.order_id WHERE oi.menu_item_id = m.id AND o.created_at >= ${since}) ORDER BY m.name`);
@@ -243,7 +243,7 @@ async function attention(role: OwnerRole, see: OwnerSee, today: string, failed: 
   }
   if (see.stock) {
     await item("low stock", async () => { // A14
-      const [low] = await rows(sql`SELECT count(*)::int AS n FROM inventory_items WHERE min_stock_level IS NOT NULL AND current_stock < min_stock_level`);
+      const [low] = await rows(sql`SELECT count(*)::int AS n FROM inventory_items WHERE archived_at IS NULL AND min_stock_level IS NOT NULL AND current_stock < min_stock_level`);
       if (Number(low?.n) > 0) out.push({ code: "A14", level: "info", text: `${low.n} ingredient(s) below their minimum stock`, link: "/inventory" });
     });
   }

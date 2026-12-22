@@ -3,7 +3,7 @@
 import {
   suppliersTable, purchaseBillsTable, purchaseBillItemsTable, ingredientPriceHistoryTable, ingredientSuppliersTable,
   inventoryItemsTable, inventoryLogsTable, ingredientComponentsTable, expensesTable, expenseChangesTable, cashDaysTable,
-  supplierPaymentsTable, supplierPaymentAllocationsTable,
+  supplierPaymentsTable, supplierPaymentAllocationsTable, wasteLogsTable,
 } from "@workspace/db";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { costAfterPurchase, isLatestPurchase, type BillInput } from "./purchaseRules";
@@ -11,6 +11,7 @@ import { nextVoucherNumber } from "./fiscal";
 import { claimsInputVat } from "./taxes";
 import { round2 } from "./payments";
 import { packError, priceFlag, priceRefusal, packWords, type PriceFlag } from "./purchasePacks";
+import { wasteOf } from "./purchaseWaste";
 
 type Db = any;
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
@@ -86,15 +87,25 @@ export type LinesOf = { billId: number; pjNumber: string; billNumber: string; bi
 // The stock, cost, expense and price-history rows of a bill's lines (a purchase bill, or Build 13's cash voucher), in its transaction
 // Build 18: the pack check and the unit-mismatch check, before anything is written. Returns the confirmed unusual prices.
 // Build 19: an old bill only recorded keeps the pack check but skips the unusual-price check (an old price naturally differs)
+// Build 20: a line that adds to stock works out its trimming waste (per piece needs the pieces counted) and the price check
+// compares the cost per USABLE unit. priceCheck is false only for a bill only recorded, which has no stock and so no waste.
 export async function checkBillLines(ex: Db, lines: BillInput["lines"], claimed: boolean, lock = false, priceCheck = true): Promise<PriceFlag[]> {
   const stopped: PriceFlag[] = [], confirmed: PriceFlag[] = [];
   for (const [i, line] of lines.entries()) {
     if (lock) await ex.execute(sql`SELECT id FROM inventory_items WHERE id = ${line.inventoryItemId} FOR UPDATE`);
     const [item] = await ex.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, line.inventoryItemId));
     if (!item) throw new PurchaseError(400, `Ingredient #${line.inventoryItemId} not found.`);
+    // Build 20: a hidden ingredient is not bought (it is left out of every pick-list)
+    if (item.archivedAt) throw new PurchaseError(400, `Line ${i + 1}: ${item.name} is hidden. Show it again first (Inventory > Hidden ingredients), or choose another ingredient.`);
     const pe = packError(item, line, i + 1);
     if (pe) throw new PurchaseError(400, pe);
-    const f = priceCheck ? priceFlag(item, line, claimed ? line.amount : line.lineTotal, i + 1) : null;
+    let usable = line.quantity;
+    if (priceCheck) {
+      const w = wasteOf(item, line.quantity, line.piecesCounted, i + 1);
+      if ("error" in w) throw new PurchaseError(400, w.error);
+      usable = w.usable;
+    }
+    const f = priceCheck ? priceFlag(item, { ...line, quantity: usable }, claimed ? line.amount : line.lineTotal, i + 1) : null;
     if (f) (line.priceConfirmed ? confirmed : stopped).push(f);
   }
   if (stopped.length) throw new PurchaseError(400, priceRefusal(stopped), { priceCheck: stopped });
@@ -115,23 +126,29 @@ export async function addBillLines(tx: Db, b: LinesOf, user: string): Promise<Pr
     // 5d: with input VAT claimed the stock costs the amount before VAT (the VAT is in 1450); otherwise VAT is cost
     const cost = b.claimed ? line.amount : line.lineTotal;
     const stockBefore = num(item.currentStock);
-    const stockAfter = toStock ? stockBefore + line.quantity : stockBefore;
+    // Build 20: stock gets the usable quantity (billed - trimming waste); a bill only recorded has none (no stock, no waste)
+    const w = toStock ? wasteOf(item, line.quantity, line.piecesCounted, 0) : null;
+    if (w && "error" in w) throw new PurchaseError(400, w.error);
+    const waste = w && !("error" in w) && w.wasteQty > 0 ? w : null;
+    const usable = waste ? waste.usable : line.quantity;
+    const stockAfter = toStock ? stockBefore + usable : stockBefore;
     const pack = line.packQty != null && item.packName && item.packSize ? { packQty: n4(line.packQty), packSize: String(item.packSize), packName: item.packName } : null;
     const packText = pack ? ` (${packWords(line.packQty!, num(item.packSize), item.packName!, item.unit)})` : "";
     const oldCost = item.costPerUnit != null ? num(item.costPerUnit) : null;
     const latest = toStock && isLatestPurchase(b.billDate, item.lastPurchaseDate);
     // An older (backdated) bill never sets the cost to its own price: it is not the latest price.
     // Build 19: a bill only recorded leaves the cost per unit as it is (cost_after = cost_before)
-    const costAfter = toStock ? costAfterPurchase({ stockBefore, oldCost, quantity: line.quantity, lineTotal: cost, method: latest ? b.costMethod : "average" }) : (oldCost ?? 0);
+    // Build 20: the cost per unit is the amount / the usable quantity (same costing method)
+    const costAfter = toStock ? costAfterPurchase({ stockBefore, oldCost, quantity: usable, lineTotal: cost, method: latest ? b.costMethod : "average" }) : (oldCost ?? 0);
 
     if (toStock) {
       await tx.update(inventoryItemsTable).set({
         currentStock: String(stockAfter), costPerUnit: n4(costAfter),
-        ...(latest ? { lastPurchasePrice: String(cost), lastPurchaseQty: n4(line.quantity), lastPurchaseDate: b.billDate, lastSupplier: b.seller.name } : {}),
+        ...(latest ? { lastPurchasePrice: String(cost), lastPurchaseQty: n4(usable), lastPurchaseDate: b.billDate, lastSupplier: b.seller.name } : {}),
       }).where(eq(inventoryItemsTable.id, item.id));
       await tx.insert(inventoryLogsTable).values({
-        inventoryItemId: item.id, changeAmount: String(line.quantity), stockBefore: String(stockBefore), stockAfter: String(stockAfter),
-        reason: `Purchase ${b.pjNumber}: ${line.quantity} ${item.unit}${packText} for Rs. ${cost.toFixed(2)}${b.claimed ? " before VAT" : ""} from ${b.seller.name} ${b.cashVoucher ? "(cash voucher, no bill)" : `(bill ${b.billNumber})`}`, movementType: "purchase", changedBy: user,
+        inventoryItemId: item.id, changeAmount: n4(usable), stockBefore: String(stockBefore), stockAfter: String(stockAfter),
+        reason: `Purchase ${b.pjNumber}: ${waste ? `${waste.words}, ${n4(usable)} ${item.unit} added to stock` : `${line.quantity} ${item.unit}`}${packText} for Rs. ${cost.toFixed(2)}${b.claimed ? " before VAT" : ""} from ${b.seller.name} ${b.cashVoucher ? "(cash voucher, no bill)" : `(bill ${b.billNumber})`}`, movementType: "purchase", changedBy: user,
       });
     }
     const [bi] = await tx.insert(purchaseBillItemsTable).values({
@@ -140,7 +157,15 @@ export async function addBillLines(tx: Db, b: LinesOf, user: string): Promise<Pr
       stockBefore: String(stockBefore), stockAfter: String(stockAfter), costBefore: oldCost != null ? n4(oldCost) : null, costAfter: n4(costAfter),
       setLastPurchase: latest, lastPriceBefore: item.lastPurchasePrice, lastQtyBefore: item.lastPurchaseQty, lastDateBefore: item.lastPurchaseDate, lastSupplierBefore: item.lastSupplier,
       ...(pack ?? {}),
+      wasteQty: waste ? n4(waste.wasteQty) : "0", piecesCounted: waste?.piecesCounted ?? null,
     }).returning();
+    // Build 20: the trimming as a "received" waste row. It does not change stock (stock got the usable quantity) and posts
+    // nothing (its cost is inside the cost per usable unit); its value is shown for information.
+    if (waste) await tx.insert(wasteLogsTable).values({
+      inventoryItemId: item.id, itemName: item.name, quantity: String(Math.round(waste.wasteQty * 1000) / 1000), unit: item.unit,
+      reason: `Received waste, ${b.pjNumber}: ${waste.words}`, wasteValue: String(round2(waste.wasteQty * cost / usable)),
+      changedBy: user, department: item.department, kind: "received", purchaseBillItemId: bi.id,
+    });
     // The direct expense: the cost record for P&L, cash profit and the Expenses page (read-only there)
     const [exp] = await tx.insert(expensesTable).values({
       expenseDate: b.billDate, type: "direct", category: expenseCategoryFor(item.department), subcategory: item.category ?? null,
@@ -158,7 +183,7 @@ export async function addBillLines(tx: Db, b: LinesOf, user: string): Promise<Pr
     const supplierId = b.seller.id;
     await tx.insert(ingredientPriceHistoryTable).values({
       inventoryItemId: item.id, supplierId, billId: b.billId, billItemId: bi.id, billDate: b.billDate,
-      quantity: n4(line.quantity), unit: item.unit, rate: n4(line.rate), landedUnitCost: n4(cost / line.quantity),
+      quantity: n4(line.quantity), unit: item.unit, rate: n4(line.rate), landedUnitCost: n4(cost / usable),
     });
     // Link the supplier to the ingredient if not linked yet (preferred if the ingredient has none)
     const [pref] = await tx.select({ id: ingredientSuppliersTable.id }).from(ingredientSuppliersTable)
@@ -196,7 +221,8 @@ export async function voidPurchaseBill(dbx: Db, billId: number, opts: { reason: 
       await tx.execute(sql`SELECT id FROM inventory_items WHERE id = ${l.inventoryItemId} FOR UPDATE`);
       const [item] = await tx.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, l.inventoryItemId));
       if (!item) continue;
-      const qty = num(l.quantity);
+      // Build 20: take out what the line added (the usable quantity: billed - trimming waste)
+      const qty = num(l.quantity) - num(l.wasteQty);
       const before = num(item.currentStock), after = before - qty;
       const untouched = item.costPerUnit != null && Math.abs(num(item.costPerUnit) - num(l.costAfter)) < 0.00005;
       // 5d-fix: a bill that claimed input VAT stored the amount before VAT as the last price
@@ -218,6 +244,9 @@ export async function voidPurchaseBill(dbx: Db, billId: number, opts: { reason: 
       .where(and(eq(expensesTable.purchaseBillId, billId), eq(expensesTable.status, "active"))).returning({ id: expensesTable.id });
     for (const e of exps) await tx.insert(expenseChangesTable).values({ expenseId: e.id, action: "voided", details: `Purchase bill ${bill.pjNumber} voided: ${opts.reason}`, changedBy: opts.user });
     await tx.update(ingredientPriceHistoryTable).set({ status: "void" }).where(eq(ingredientPriceHistoryTable.billId, billId));
+    // Build 20: its received-waste rows are voided with it (kept, never deleted)
+    const lineIds = (await tx.select({ id: purchaseBillItemsTable.id }).from(purchaseBillItemsTable).where(eq(purchaseBillItemsTable.billId, billId))).map((r: any) => r.id);
+    if (lineIds.length) await tx.update(wasteLogsTable).set({ voidedAt: new Date() }).where(and(eq(wasteLogsTable.kind, "received"), sql`${wasteLogsTable.purchaseBillItemId} IN (${sql.join(lineIds.map((i: number) => sql`${i}`), sql`, `)})`));
     await tx.update(purchaseBillsTable).set({ status: "void", voidReason: opts.reason, voidedBy: opts.user, voidedAt: new Date() }).where(eq(purchaseBillsTable.id, billId));
     return result;
   });

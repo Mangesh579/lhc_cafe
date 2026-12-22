@@ -2050,6 +2050,12 @@ Primary key: (id)
 | made_in_house | boolean | no | false |
 | pack_name | text | yes |  |
 | pack_size | numeric | yes |  |
+| archived_at | timestamp with time zone | yes |  |
+| archived_by | text | yes |  |
+| bought_without_bill | boolean | no | false |
+| waste_mode | text | no | 'none'::text |
+| waste_percent | numeric | yes |  |
+| waste_per_piece | numeric | yes |  |
 
 ## inventory_logs
 
@@ -2730,6 +2736,8 @@ Primary key: (id)
 | pack_qty | numeric | yes |  |
 | pack_size | numeric | yes |  |
 | pack_name | text | yes |  |
+| waste_qty | numeric | no | '0'::numeric |
+| pieces_counted | integer | yes |  |
 
 ## purchase_bill_requests
 
@@ -3499,3 +3507,6 @@ Primary key: (id)
 | department | text | no | 'kitchen'::text |
 | order_id | integer | yes |  |
 | kot_number | integer | yes |  |
+| kind | text | no | 'waste'::text |
+| purchase_bill_item_id | integer | yes |  |
+| voided_at | timestamp with time zone | yes |  |
