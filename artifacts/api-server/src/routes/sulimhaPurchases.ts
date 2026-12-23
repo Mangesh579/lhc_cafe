@@ -101,11 +101,16 @@ router.post("/hotel/books/vat-return/file", authenticate, async (req: AuthReques
   if (!isDay(filedOn) || filedOn > nepalDay(new Date())) { res.status(400).json({ error: "Enter the day it was filed on IRD's portal (today or earlier)." }); return; }
   if (!ackNo) { res.status(400).json({ error: "Enter IRD's acknowledgement number." }); return; }
   if (!(Number.isFinite(amountPaid) && amountPaid >= 0)) { res.status(400).json({ error: "Enter the amount paid (0 for a nil or credit month)." }); return; }
-  const { fileSulimhaReturn } = await import("../lib/reports/sulimhaVatReturn");
+  const { fileSulimhaReturn, readLateFees } = await import("../lib/reports/sulimhaVatReturn");
+  const late = readLateFees(req.body, nepalDay(new Date())); // Build 21: late fee, interest, penalty and the payment's notes
+  if ("error" in late) { res.status(400).json({ error: late.error }); return; }
   await run(res, async () => {
-    const r = await fileSulimhaReturn(m.year, m.month, { filedOn, ackNo, amountPaid }, userOf(req));
+    const r = await fileSulimhaReturn(m.year, m.month, { filedOn, ackNo, amountPaid, late }, userOf(req));
+    // a filing without fees keeps the line it always had
+    const fees = r.fees ? `, VAT payable ${rs(r.summary.payable)}${([["late fee", late.lateFee], ["interest", late.interest], ["penalty", late.penalty]] as const)
+      .filter(([, v]) => v > 0).map(([k, v]) => `, ${k} ${rs(v)}`).join("")}${r.daysLate ? ` (${r.daysLate} day${r.daysLate === 1 ? "" : "s"} late)` : ""}` : "";
     logActivity(req, { page: PAGE, action: "change", refType: "sulimha_vat_return", refId: m.year * 100 + m.month,
-      what: `Filed Sulimha's VAT return for ${r.label} on ${bsDay(filedOn)}, acknowledgement ${plain(ackNo)}: output VAT ${rs(r.summary.output)}, input VAT ${rs(r.summary.input)}, paid ${rs(amountPaid)}` });
+      what: `Filed Sulimha's VAT return for ${r.label} on ${bsDay(filedOn)}, acknowledgement ${plain(ackNo)}: output VAT ${rs(r.summary.output)}, input VAT ${rs(r.summary.input)}${fees}, paid ${rs(amountPaid)}` });
     res.status(201);
     return { success: true, label: r.label };
   });

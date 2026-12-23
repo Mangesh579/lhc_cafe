@@ -640,6 +640,14 @@ export const sulimhaVatFilingsTable = pgTable("sulimha_vat_filings", {
   carryOut: numeric("carry_out", { precision: 12, scale: 2 }).notNull(),
   filedBy: text("filed_by").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+  // Build 21 (075): what the IRD portal adds to a late return, typed as shown (never calculated); amount paid = payable + these
+  lateFee: numeric("late_fee", { precision: 14, scale: 2 }).default("0"),
+  interest: numeric("interest", { precision: 14, scale: 2 }).default("0"),
+  penalty: numeric("penalty", { precision: 14, scale: 2 }).default("0"),
+  datePaid: date("date_paid"),
+  paymentReference: text("payment_reference"),
+  note: text("note"),
+  paidFromNote: text("paid_from_note"), // "Paid from (for the books later)": free text, not an account; nothing posts
 }, (t) => ({ month: uniqueIndex("sulimha_vat_filings_month").on(t.bsYear, t.bsMonth) }));
 export const sulimhaVatChecklistTable = pgTable("sulimha_vat_checklist", {
   id: serial("id").primaryKey(),

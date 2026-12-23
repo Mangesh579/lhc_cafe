@@ -62,6 +62,8 @@ describe.skipIf(!real)("database protection on a real PostgreSQL", () => {
       expect(await attempt(app, A, `UPDATE ${t} (insert-only)`, `UPDATE ${t} SET id = id`), t).toBe("refused");
       expect(await attempt(app, A, `DELETE FROM ${t} (insert-only)`, `DELETE FROM ${t}`), t).toBe("refused");
     }
+    // Build 21 (075): the late fee, interest, penalty and the payment's notes are insert-only too (no correction in place)
+    expect(await attempt(app, A, "UPDATE sulimha_vat_filings late fee (insert-only)", "UPDATE sulimha_vat_filings SET late_fee = 0, note = 'x'")).toBe("refused");
     expect(await attempt(app, A, "DELETE FROM sulimha_purchase_bills (void-only)", "DELETE FROM sulimha_purchase_bills")).toBe("refused");
     expect(await attempt(app, A, "DELETE FROM sulimha_paper_invoices (void-only)", "DELETE FROM sulimha_paper_invoices")).toBe("refused");
     expect(await attempt(app, A, "DROP TABLE", "DROP TABLE hotel_rates")).toBe("refused");
