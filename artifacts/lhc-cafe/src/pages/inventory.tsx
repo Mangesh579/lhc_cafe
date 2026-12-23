@@ -1,7 +1,7 @@
 import { Why } from "@/components/ui/why";
 import { askConfirm } from "@/components/ui/ask";
 import { nepalWall, bsDay, nepalToday } from "@/lib/bsDate";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   useListInventory,
   useDeleteInventoryItem,
@@ -71,7 +71,13 @@ function DeptToggle({ value, onChange }: { value: Dept; onChange: (v: Dept) => v
 function PackSetupCard({ onSetUp, canWrite, refreshKey }: { onSetUp: (id: number) => void; canWrite: (dept: string) => boolean; refreshKey: unknown }) {
   const [rows, setRows] = useState<any[]>([]);
   const [open, setOpen] = useState(true);
-  useEffect(() => { APIJSON("/inventory/pack-suggestions").then(setRows).catch(() => setRows([])); }, [refreshKey]); // again after an ingredient is saved
+  // again after an ingredient is saved; not when the list first arrives (speed: that was a second, identical call on every open)
+  const lastKey = useRef(refreshKey);
+  useEffect(() => {
+    const first = lastKey.current === undefined && refreshKey !== undefined; lastKey.current = refreshKey; // the list's first arrival
+    if (first) return;
+    APIJSON("/inventory/pack-suggestions").then(setRows).catch(() => setRows([]));
+  }, [refreshKey]);
   if (!rows.length) return null;
   return (
     <Card><CardContent className="p-4 space-y-2">
@@ -1012,7 +1018,7 @@ export default function Inventory() {
       </div>
 
       {["admin", "accountant", "supervisor", "head_chef", "head_barista"].includes(String(role)) && <SupplierGapsBanner />}
-      <PackSetupCard refreshKey={inventory} canWrite={d => d === "kitchen" ? canWriteKitchen : canWriteDrink} onSetUp={id => { const it = (inventory as any[]).find(i => i.id === id); if (it) setIngDialog({ open: true, item: it }); }} />
+      <PackSetupCard refreshKey={isLoading ? undefined : inventory} canWrite={d => d === "kitchen" ? canWriteKitchen : canWriteDrink} onSetUp={id => { const it = (inventory as any[]).find(i => i.id === id); if (it) setIngDialog({ open: true, item: it }); }} />
 
       {lowStockItems.length > 0 && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-center justify-between gap-3 flex-wrap">
