@@ -1290,6 +1290,11 @@
   "housekeeping",
   "ird"
  ],
+ "GET /live-signal": [
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "GET /orders/:id": [
   "reception",
   "housekeeping",

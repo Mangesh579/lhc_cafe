@@ -285,6 +285,11 @@ describe("check-out with a balance: paid, or recorded as owed by a named payer (
     expect(o.status, JSON.stringify(o.body)).toBe(201);
     expect(o.body).toMatchObject({ mode: "on_account", payerKind: "company", payerName: "Himal Treks", dueDay: "2026-12-05", amount: 2000, channelId: null });
     expect((await owe("admin", good)).body.error).toMatch(/Nothing is owed/);
+    // fix-speed-2: Today carries the in-house badges, the same as GET /hotel/payment-states for those bookings
+    const td = (await api("rec", "GET", "/hotel/today")).body;
+    const inIds = td.inHouse.map((r: any) => r.id);
+    expect(inIds.length).toBeGreaterThan(0);
+    expect(td.payStates).toEqual((await api("rec", "GET", `/hotel/payment-states?ids=${inIds.join(",")}`)).body);
     const ok = await api("rec", "POST", `/stays/${sid}/close`, {});
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
     expect((await owe("admin", good)).body.error).toBe("Nothing is owed on the invoices."); // checked out and paid; a charge added after check-out can be owed (2026-12-11)

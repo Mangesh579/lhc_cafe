@@ -13,7 +13,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
 import { ChevronLeft, ChevronRight, Plus, Paperclip, Download, Repeat } from "lucide-react";
-import * as XLSX from "xlsx";
+import { loadXlsx } from "@/lib/exportLibs";
 import { format } from "date-fns";
 import { DIRECT_CATEGORIES, INDIRECT_CATEGORIES, PAYMENT_METHODS, apiJson, uploadReceipt, openReceipt } from "@/lib/expenseApi";
 import { printPettyCashVoucher } from "@/lib/pettyCash";
@@ -148,6 +148,7 @@ export default function Expenses() {
   };
 
   const exportExcel = async (scope: "month" | "year") => {
+    const XLSX = await loadXlsx();
     try {
       const year = month.getFullYear();
       const from = scope === "month" ? monthFrom : `${year}-01-01`;

@@ -15,7 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
 import { apiJson } from "@/lib/expenseApi";
 import { rs } from "@/lib/payments";
-import * as XLSX from "xlsx";
+import { loadXlsx } from "@/lib/exportLibs";
 import { PostDayTab, MenuCategoriesTab } from "@/components/PostDay";
 import { MonthCloseTab } from "@/components/MonthClose";
 import { TaxesTab } from "@/components/TaxesTab";
@@ -382,7 +382,8 @@ function TrialBalanceTab() {
   const [to, setTo] = useState(new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10));
   const [tb, setTb] = useState<any>(null);
   useEffect(() => { apiJson(`/gl/trial-balance?to=${to}`).then(setTb).catch(() => setTb(null)); }, [to]);
-  const exportXlsx = () => {
+  const exportXlsx = async () => {
+    const XLSX = await loadXlsx();
     if (!tb) return;
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([...tb.rows.map((r: any) => ({ Code: r.code, Account: r.name, Debit: r.debit, Credit: r.credit, Balance: r.balance, Side: r.normalSide })), { Account: "TOTAL", Debit: tb.totalDebit, Credit: tb.totalCredit }]), "Trial balance");

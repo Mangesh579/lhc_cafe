@@ -8,11 +8,11 @@ import { db } from "@workspace/db";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { nepalDay, isDay } from "../lib/ledgerData";
 import { HotelError, uniqueViolation } from "../lib/hotel";
-import { folioOf, invoiceRate, logPrint, sulimha } from "../lib/hotelFolio";
+import { invoiceRate, logPrint, sulimha } from "../lib/hotelFolio";
 import { settlementPdf, commissionPaymentPdf } from "../lib/hotelDocs";
 import { hotelPlatformSettlementsTable, hotelCommissionsTable } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
-import { receivablesByPayer, settlementList, createSettlement, voidSettlement, commissionList, addCommission, payCommission, voidCommission, owedLines, paymentState } from "../lib/hotelSettle";
+import { receivablesByPayer, settlementList, createSettlement, voidSettlement, commissionList, addCommission, payCommission, voidCommission, paymentStates } from "../lib/hotelSettle";
 import { addDaysTo } from "../lib/bsCore";
 
 import { logActivity, rs, bsDay } from "../lib/activity";
@@ -99,16 +99,7 @@ router.post("/hotel/commissions/:id/void", authenticate, async (req: AuthRequest
 // ── payment state badges for a list of bookings (rooms list, check-out list): ?ids=1,2,3 (at most 100) ──
 router.get("/hotel/payment-states", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const ids = [...new Set(String(req.query.ids ?? "").split(",").map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 100);
-  await run(res, async () => {
-    const t = today();
-    const owed = await owedLines(db, t, ids);
-    const out: Record<number, unknown> = {};
-    for (const id of ids) {
-      const f = await folioOf(db, id, { today: t }).catch(() => null);
-      if (f) out[id] = paymentState(f, owed.filter(o => o.reservationId === id));
-    }
-    return out;
-  });
+  await run(res, () => paymentStates(db, today(), ids));
 });
 
 export default router;

@@ -6,8 +6,9 @@ import { authenticate } from "../middlewares/auth";
 
 const router = Router();
 
-router.get("/table-requests", authenticate, async (_req, res): Promise<void> => {
-  const requests = await db
+// the pending calls (waiter, bill); also sent with the live signal (fix-speed-2)
+export async function pendingTableRequests() {
+  return db
     .select({
       id: tableRequestsTable.id,
       tableId: tableRequestsTable.tableId,
@@ -21,7 +22,10 @@ router.get("/table-requests", authenticate, async (_req, res): Promise<void> => 
     .leftJoin(cafeTablesTable, eq(tableRequestsTable.tableId, cafeTablesTable.id))
     .where(eq(tableRequestsTable.status, "pending"))
     .orderBy(desc(tableRequestsTable.createdAt));
-  res.json(requests);
+}
+
+router.get("/table-requests", authenticate, async (_req, res): Promise<void> => {
+  res.json(await pendingTableRequests());
 });
 
 router.patch("/table-requests/:id/resolve", authenticate, async (req, res): Promise<void> => {

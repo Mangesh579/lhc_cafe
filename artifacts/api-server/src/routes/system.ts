@@ -5,11 +5,14 @@ import { authenticate, requireAdmin } from "../middlewares/auth";
 
 const router = Router();
 
+const CLOUDINARY_TTL_MS = 5 * 60_000;
+let cloudinaryCache: { at: number; value: any } | null = null;
+
 router.get("/system/health", authenticate, requireAdmin, async (_req, res): Promise<void> => {
   try {
-    // 1. Cloudinary usage via Admin API
-    let cloudinary = null;
-    try {
+    // 1. Cloudinary usage via Admin API; kept 5 minutes (speed, fix-speed-2: it is an outside call of about a second on every Dashboard open)
+    let cloudinary = cloudinaryCache && Date.now() - cloudinaryCache.at < CLOUDINARY_TTL_MS ? cloudinaryCache.value : null;
+    if (!cloudinary) try {
       const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
       const apiKey = process.env.CLOUDINARY_API_KEY;
       const apiSecret = process.env.CLOUDINARY_API_SECRET;
@@ -29,6 +32,7 @@ router.get("/system/health", authenticate, requireAdmin, async (_req, res): Prom
             creditsLimit: d.credits?.limit ?? 25,
             creditsPercent: d.credits?.used_percent ?? 0,
           };
+          cloudinaryCache = { at: Date.now(), value: cloudinary };
         }
       }
     } catch { /* non-critical */ }

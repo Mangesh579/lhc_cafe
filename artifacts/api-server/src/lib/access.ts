@@ -192,7 +192,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   // Build 3 Part D: Data export, the admin and the accountant (routes/dataExport.ts)
   "GET /data-export/sets": "fixed", "GET /data-export/:set": "fixed",
   "GET /dashboard/stats": v("dashboard"), "GET /dashboard/activity": v("dashboard"), "GET /dashboard/sales-by-day": v("dashboard"), "GET /dashboard/top-items": v("dashboard"),
-  "GET /orders": v("pos", "order_log"), "GET /orders/:id": v("pos", "order_log"), "GET /orders/:id/corrections": v("pos", "order_log"), "GET /orders/:id/vat-preview": v("pos", "order_log", "school"), "GET /orders-signal": v("pos", "order_log"),
+  "GET /orders": v("pos", "order_log"), "GET /orders/:id": v("pos", "order_log"), "GET /orders/:id/corrections": v("pos", "order_log"), "GET /orders/:id/vat-preview": v("pos", "order_log", "school"), "GET /orders-signal": v("pos", "order_log"), "GET /live-signal": v("pos", "order_log"),
   "POST /orders": a("pos"), "PATCH /orders/:id/customer": c("pos"), "PATCH /orders/:id/discount": c("pos"), "PATCH /orders/:id/notes": c("pos"), "PATCH /orders/:id/payment": c("pos"),
   "PATCH /orders/:id/status": c("pos"), "PATCH /orders/:id/table": c("pos"),
   "PATCH /orders/:id/cancel": "fixed", "POST /orders/:id/corrections": "fixed", "POST /orders/:id/kots/:kot/cancel": act("pos_cancel_kot")("pos"), "POST /orders/:id/print-log": "fixed", "POST /orders/:id/items/:itemId/remove": act("pos_remove_item")("pos"),

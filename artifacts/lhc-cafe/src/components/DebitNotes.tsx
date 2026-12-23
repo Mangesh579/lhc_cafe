@@ -11,7 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiJson } from "@/lib/expenseApi";
 import { round2, rs } from "@/lib/payments";
 import { printReceiptHtml } from "@/lib/kot";
-import * as XLSX from "xlsx";
+import { loadXlsx } from "@/lib/exportLibs";
 
 const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -177,7 +177,8 @@ export function DebitNotesTab({ reloadAll }: { reloadAll: () => void }) {
     try { await apiJson(`/debit-notes/${n.id}/void`, "POST", { reason }); toast({ title: `${n.noteNo} voided` }); load(); reloadAll(); }
     catch (e: any) { toast({ title: "Couldn't void", description: e?.error, variant: "destructive" }); }
   };
-  const exportExcel = () => {
+  const exportExcel = async () => {
+    const XLSX = await loadXlsx();
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(list.map(n => ({ "Debit note": n.noteNo, Date: n.noteDate, Supplier: n.supplierName, PAN: n.supplierPan, "Bill no.": n.billNumber, PJ: n.pjNumber, Reason: n.reason,
       Subtotal: n.subtotal, VAT: n.vatAmount, Total: n.total, "Set against bills": n.allocated, Advance: n.unallocated, Status: n.status, "Void reason": n.voidReason ?? "" }))), "Debit notes");

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { apiJson } from "@/lib/expenseApi";
-import * as XLSX from "xlsx";
+import { loadXlsx } from "@/lib/exportLibs";
 import { Download } from "lucide-react";
 
 const money = (n: number) => `Rs. ${Math.round(n).toLocaleString()}`;
@@ -45,6 +45,7 @@ export default function ProfitLoss({ ym }: { ym: string }) {
   useEffect(() => { load(); }, [load]);
 
   const exportExcel = async () => {
+    const XLSX = await loadXlsx();
     try {
       const year = parseInt(ym.slice(0, 4), 10);
       const y = await apiJson(`/costing/pnl-year?year=${year}`);

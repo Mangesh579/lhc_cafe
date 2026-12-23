@@ -10,7 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
 import { apiJson } from "@/lib/expenseApi";
 import { rs } from "@/lib/payments";
-import * as XLSX from "xlsx";
+import { loadXlsx } from "@/lib/exportLibs";
 import { askConfirm, askText } from "@/components/ui/ask";
 import { Why } from "@/components/ui/why";
 
@@ -49,7 +49,8 @@ export function MonthCloseTab() {
     finally { setBusy(false); }
   };
 
-  const exportXlsx = () => {
+  const exportXlsx = async () => {
+    const XLSX = await loadXlsx();
     if (!r) return;
     const tb = r.trialBalance, mv = new Map(r.movement.rows.map((x: any) => [x.code, x]));
     const wb = XLSX.utils.book_new();

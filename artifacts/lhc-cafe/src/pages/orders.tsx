@@ -30,7 +30,8 @@ import { InvoiceFixButtons } from "@/components/InvoiceFix";
 import { PAY_MODES, modeLabel, round2, rs, paymentSummary } from "@/lib/payments";
 import { PaidBillCancel, refundBody } from "@/components/PaidBillCancel";
 
-const POLL_INTERVAL = 5_000;
+const POLL_INTERVAL = 5_000; // an API without the live signal (older than fix-speed-2): the list every 5 s, as before
+const SAFETY_REFRESH = 30_000; // with the signal: the list reloads when it changes, and every 30 s to be safe (owner, 2026-12-23)
 
 export default function Orders() {
   const API_BASE = import.meta.env.VITE_API_BASE ?? "";
@@ -106,7 +107,9 @@ export default function Orders() {
   const [secondsToRefresh, setSecondsToRefresh] = useState(POLL_INTERVAL / 1000);
   const [editingNotes, setEditingNotes] = useState<Record<number, string>>({});
   const [savingNotes, setSavingNotes] = useState<Set<number>>(new Set());
-  const { tableRequests, refreshRequests } = useNotifications();
+  const { tableRequests, refreshRequests, ordersSignal, watchOrders } = useNotifications();
+  useEffect(() => watchOrders(), [watchOrders]);
+  const live = ordersSignal !== null;
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
   const acc = useAccess();
@@ -114,8 +117,15 @@ export default function Orders() {
   // speed 2026-11-30: only the open orders (was the whole history every 5 s); the cache key stays the same
   const { data: orders, isLoading, refetch, dataUpdatedAt } = useListOrders(
     { active: "1" },
-    { query: { queryKey: getListOrdersQueryKey(), refetchInterval: POLL_INTERVAL } }
+    { query: { queryKey: getListOrdersQueryKey(), refetchInterval: live ? SAFETY_REFRESH : POLL_INTERVAL } }
   );
+  // something on the list changed (this device, another one, a QR order, a payment...): reload it now. A change between
+  // the list's own read and the first fingerprint is caught by the 30 s refresh.
+  const lastSignal = useRef<string | null>(null);
+  useEffect(() => {
+    if (ordersSignal && lastSignal.current && ordersSignal !== lastSignal.current) refetch();
+    lastSignal.current = ordersSignal;
+  }, [ordersSignal, refetch]);
   const updateStatus = useUpdateOrderStatus();
   const updatePayment = useUpdateOrderPayment();
   const queryClient = useQueryClient();
@@ -648,11 +658,18 @@ export default function Orders() {
         <h1 className="text-2xl md:text-3xl font-serif font-bold">Active Orders</h1>
         <div className="flex items-center gap-2 flex-wrap">
           <Badge variant="outline" className="text-sm px-3 py-1">{activeOrders.length} Active</Badge>
-          <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <RefreshCw className="w-3.5 h-3.5 animate-pulse text-primary-text" />
-            <span className="hidden sm:inline">Refresh it </span>
-            <span className="font-semibold text-foreground tabular-nums">{secondsToRefresh}s</span>
-          </div>
+          {live ? (
+            <div className="flex items-center gap-1.5 text-sm text-muted-foreground" title="The list updates by itself when an order changes">
+              <RefreshCw className="w-3.5 h-3.5 text-primary-text" />
+              <span>Live</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+              <RefreshCw className="w-3.5 h-3.5 animate-pulse text-primary-text" />
+              <span className="hidden sm:inline">Refresh it </span>
+              <span className="font-semibold text-foreground tabular-nums">{secondsToRefresh}s</span>
+            </div>
+          )}
           <Button variant="outline" size="sm" onClick={() => { refetch(); setSecondsToRefresh(POLL_INTERVAL / 1000); }} className="gap-1.5">
             <RefreshCw className="w-3.5 h-3.5" /> Refresh
           </Button>

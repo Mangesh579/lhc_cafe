@@ -42,7 +42,8 @@ export async function buildDeps() {
   const app = readFileSync(join(WEB, "App.tsx"), "utf8");
   const compFile = (page: string) => {
     const comp = new RegExp(`<Route path="${page.replace(/[/]/g, "\\/")}" component=\\{(\\w+)\\}`).exec(app)?.[1];
-    const imp = comp && new RegExp(`import ${comp} from "([^"]+)"`).exec(app)?.[1];
+    // a page is imported directly, or loaded on first use (fix-speed-2: const X = lazyPage(() => import("...")))
+    const imp = comp && (new RegExp(`import ${comp} from "([^"]+)"`).exec(app)?.[1] ?? new RegExp(`const ${comp} = lazyPage\\(\\(\\) => import\\("([^"]+)"\\)\\)`).exec(app)?.[1]);
     return imp ? resolveImport(join(WEB, "App.tsx"), imp) : null;
   };
   const deps: Record<string, { page: string; needs: string[]; level: "view" | "edit"; routes: string[] }[]> = {};

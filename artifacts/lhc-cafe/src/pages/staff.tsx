@@ -13,9 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Clock, LogIn, LogOut as LogOutIcon, Save, Trash2, ChevronLeft, ChevronRight, Download } from "lucide-react";
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, isSameDay, isToday, isFuture, parseISO } from "date-fns";
 import NepaliDate from "nepali-date-converter";
-import * as XLSX from "xlsx";
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
+import { loadXlsx, loadPdf } from "@/lib/exportLibs";
 import { Why } from "@/components/ui/why";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
@@ -547,7 +545,8 @@ function AttendanceTable({ punches, comments, shifts, onSaved, targetUserId, isA
             URL.revokeObjectURL(url);
           };
 
-          const exportExcel = () => {
+          const exportExcel = async () => {
+            const XLSX = await loadXlsx();
             const rows = buildRows();
             const ws = XLSX.utils.json_to_sheet(rows.map(r => ({
               "Date": r.date, "Status": r.status, "Punches": r.punches, "Hours": r.hours, "Comment": r.comment,
@@ -557,7 +556,8 @@ function AttendanceTable({ punches, comments, shifts, onSaved, targetUserId, isA
             XLSX.writeFile(wb, `${filenameBase}.xlsx`);
           };
 
-          const exportPDF = () => {
+          const exportPDF = async () => {
+            const { jsPDF, autoTable } = await loadPdf();
             const rows = buildRows();
             const doc = new jsPDF();
             doc.setFontSize(14);

@@ -13,10 +13,8 @@ import { Label } from "@/components/ui/label";
 import { bsDay, nepalDay, nepalToday, nepalWall, addDays } from "@/lib/bsDate";
 import { format } from "date-fns";
 import { ChevronDown, ChevronUp, User, Download } from "lucide-react";
-import * as XLSX from "xlsx";
+import { loadXlsx, loadPdf } from "@/lib/exportLibs";
 import { InvoiceFixButtons } from "@/components/InvoiceFix";
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
 import { useAuth } from "@/contexts/auth";
 import { useToast } from "@/hooks/use-toast";
 import { printCafeReprint } from "@/lib/cafeReprint";
@@ -374,7 +372,8 @@ export default function OrderLog() {
     setExportDialogOpen(false);
   };
 
-    const exportExcel = () => {
+    const exportExcel = async () => {
+    const XLSX = await loadXlsx();
     const from = exportFrom ? new Date(exportFrom) : null;
     const to = exportTo ? new Date(exportTo) : null;
     if (to) to.setHours(23, 59, 59, 999);
@@ -437,7 +436,8 @@ export default function OrderLog() {
     setExportDialogOpen(false);
   };
 
-  const exportPDF = () => {
+  const exportPDF = async () => {
+    const { jsPDF, autoTable } = await loadPdf();
     const from = exportFrom ? new Date(exportFrom) : null;
     const to = exportTo ? new Date(exportTo) : null;
     if (to) to.setHours(23, 59, 59, 999);

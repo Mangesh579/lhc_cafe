@@ -17,7 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
 import { apiJson } from "@/lib/expenseApi";
 import { RECEIPT_MODES, rs, round2 } from "@/lib/payments";
-import * as XLSX from "xlsx";
+import { loadXlsx } from "@/lib/exportLibs";
 import { InvoiceFixButtons } from "@/components/InvoiceFix";
 import { useLocation } from "wouter";
 import { FolioDialog as BillsDialog } from "@/components/hotel/Folio";
@@ -126,7 +126,8 @@ export default function Stays({ only }: { only?: "rooms" | "history" | "guests" 
   const openFolio = (s: any) => navigate(`/stays/${s.id}?from=${only ?? "rooms"}`);
   void setFolio;
 
-  const exportHistory = () => {
+  const exportHistory = async () => {
+    const XLSX = await loadXlsx();
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(history.map(s => ({
       Room: s.room, Guest: s.guestName, Phone: s.guestPhone, Adults: s.adults, Children: s.children, "Breakfast included": s.breakfastIncluded ? "Yes" : "No",
