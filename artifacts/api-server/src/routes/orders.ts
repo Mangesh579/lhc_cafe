@@ -24,7 +24,7 @@ import { breakfastBill, breakfastCost, allocateTotal, stayText, breakfastWarning
 import { stayInfoByOrder } from "../lib/stayInfo";
 import { ledgerSettings } from "../lib/ledger";
 import { lockGuard, orderDay, PAID_ORDER_ALT } from "../lib/periodLock";
-import { possibleDuplicates, closedDays } from "../lib/orderLogFlags";
+import { possibleDuplicates, closedDays, recentSameDay, DUPLICATE_WINDOW_MS } from "../lib/orderLogFlags";
 import { cashLeftToRefund, refundFromOf, drawerOpenError, recordRefund } from "../lib/cashRefund";
 import { cardLeftToRefund, cardMethodOf, planCardRefunds, recordCardRefunds } from "../lib/cardRefund";
 import { CANCEL_REASON } from "../lib/reports/vatReturn";
@@ -305,7 +305,7 @@ async function recentDuplicate(tableId: unknown, customerId: unknown, items: { m
     return [...m].sort((a, b) => a[0] - b[0]).join(";");
   };
   const want = sig(items);
-  const since = new Date(Date.now() - 10 * 60_000);
+  const now = Date.now(), since = new Date(now - DUPLICATE_WINDOW_MS);
   const rows = await db.select({ orderId: orderItemsTable.orderId, kot: orderItemsTable.kotNumber, menuItemId: orderItemsTable.menuItemId, quantity: orderItemsTable.quantity, at: orderItemsTable.kotAt, by: orderItemsTable.kotBy })
     .from(orderItemsTable).innerJoin(ordersTable, eq(ordersTable.id, orderItemsTable.orderId))
     .where(and(tid ? eq(ordersTable.tableId, tid) : and(isNull(ordersTable.tableId), eq(ordersTable.loyaltyCustomerId, cid!)),
@@ -316,7 +316,8 @@ async function recentDuplicate(tableId: unknown, customerId: unknown, items: { m
   for (const lines of kots.values()) {
     if (sig(lines) !== want) continue;
     const at = Math.max(...lines.map(l => new Date(l.at ?? 0).getTime()));
-    if (!best || at > best.at) best = { orderId: lines[0].orderId, kot: lines[0].kot ?? 1, by: lines[0].by ?? null, mins: Math.floor((Date.now() - at) / 60_000), at };
+    if (!recentSameDay(at, now)) continue; // an earlier Nepal day is never a duplicate of today's KOT
+    if (!best || at > best.at) best = { orderId: lines[0].orderId, kot: lines[0].kot ?? 1, by: lines[0].by ?? null, mins: Math.floor((now - at) / 60_000), at };
   }
   return best;
 }
@@ -970,9 +971,13 @@ router.post("/orders/:id/kots/:kot/cancel", authenticate, async (req: any, res):
   const admin = req.user?.username ?? "admin";
   const kotAmount = kotItems.reduce((s, i) => s + parseFloat(String(i.subtotal)), 0);
 
+  // read before the transaction: expandRecipeLines uses the shared connection, so inside it the cancel waited on itself
+  // whenever only one connection was free (PGlite always; a busy pool on the server)
+  const recipesOf = new Map<number, Awaited<ReturnType<typeof expandRecipeLines>>>();
+  for (const item of kotItems) if (!recipesOf.has(item.menuItemId)) recipesOf.set(item.menuItemId, await expandRecipeLines(item.menuItemId));
   await db.transaction(async (tx) => {
     for (const item of kotItems) {
-      const lines = await expandRecipeLines(item.menuItemId);
+      const lines = recipesOf.get(item.menuItemId) ?? [];
       for (const line of lines) {
         const restore = (line.quantityRequired + line.wasteQuantity) * item.quantity;
         if (!(restore > 0)) continue;

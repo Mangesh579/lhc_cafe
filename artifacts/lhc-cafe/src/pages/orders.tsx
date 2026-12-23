@@ -665,7 +665,7 @@ export default function Orders() {
             </div>
           ) : (
             <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <RefreshCw className="w-3.5 h-3.5 animate-pulse text-primary-text" />
+              <RefreshCw className="w-3.5 h-3.5 text-primary-text" />
               <span className="hidden sm:inline">Refresh it </span>
               <span className="font-semibold text-foreground tabular-nums">{secondsToRefresh}s</span>
             </div>

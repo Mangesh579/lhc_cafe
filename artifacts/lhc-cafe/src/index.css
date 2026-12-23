@@ -491,6 +491,8 @@
   @media (pointer: coarse) {
     button:not([role="checkbox"]):not([role="switch"]):not([role="radio"]), [role="button"], select,
     input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]) { min-height: 2.5rem; }
+    /* a link that works as a button (fix-small-items): opt in with data-tap */
+    [data-tap] { min-height: 2.5rem; }
   }
 }
 

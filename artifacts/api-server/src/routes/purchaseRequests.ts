@@ -17,7 +17,7 @@ import { nepalDay } from "../lib/ledgerData";
 import { safeFiscalLabel } from "../lib/accountConversionRun";
 import { audit } from "../lib/audit";
 import { can, deptOf, DEPTS, type Dept } from "../lib/access";
-import { validateCashVoucher, createCashVoucher, cvSettings, cvReasonText, cvPaidWords } from "../lib/cashVoucher";
+import { validateCashVoucher, createCashVoucher, cvSettings, cvReasonText, cvPaidWords, sameSellerDay, sellerKey } from "../lib/cashVoucher";
 import { cvSentence } from "./cashVouchers";
 import { drawerCashError } from "./cash";
 import { randomUUID } from "node:crypto";
@@ -80,11 +80,22 @@ const log = (req: AuthRequest, action: string, id: number, detail: Record<string
   audit({ username: userOf(req), action, ref: `purchase_bill_requests#${id}`, detail: JSON.stringify(detail), ip: req.ip ?? null });
 
 // The list with what the approver needs to judge it: supplier, lines with ingredient names, totals, payment
+// fix-small-items (owner, 2026-12-24): a pending cash voucher shows its approver the same seller's vouchers already saved
+// that day and the total with this one (Build 13b H2's sum, which until now only its sender saw), flagged above the limit
+async function sameDayOf(r: any) {
+  if (r.status !== "pending" || !isCv(r.body) || !r.billDate) return null;
+  const day = String(r.billDate), key = sellerKey({ supplierId: r.supplierId ?? (r.body?.supplierId != null ? Number(r.body.supplierId) : null), from: r.body?.from ?? null });
+  const saved = await sameSellerDay(db, day, key);
+  const withThis = Math.round((saved.total + Number(r.total)) * 100) / 100, limit = (await cvSettings(db, day)).costLimit;
+  return { count: saved.count, savedTotal: saved.total, withThis, limit, over: saved.count > 0 && withThis > limit + 0.004 };
+}
+
 async function view(rows: any[]) {
+  const sameDay = await Promise.all(rows.map(sameDayOf));
   const sup = new Map((await db.select({ id: suppliersTable.id, name: suppliersTable.name }).from(suppliersTable)).map(s => [s.id, s.name]));
   const itemIds = [...new Set(rows.flatMap(r => (r.body?.lines ?? []).map((l: any) => Number(l.inventoryItemId))))] as number[];
   const items = new Map(itemIds.length ? (await db.select({ id: inventoryItemsTable.id, name: inventoryItemsTable.name, unit: inventoryItemsTable.unit, packName: inventoryItemsTable.packName, packSize: inventoryItemsTable.packSize }).from(inventoryItemsTable).where(inArray(inventoryItemsTable.id, itemIds))).map(i => [i.id, i]) : []);
-  return rows.map(r => ({ ...r, total: Number(r.total), kind: isCv(r.body) ? "cash_voucher" : "bill", addsToStock: r.body?.addsToStock !== false, supplierName: isCv(r.body) ? (r.body?.from || sup.get(r.supplierId) || "") : sup.get(r.supplierId) ?? `#${r.supplierId}`,
+  return rows.map((r, i) => ({ ...r, sameDay: sameDay[i], total: Number(r.total), kind: isCv(r.body) ? "cash_voucher" : "bill", addsToStock: r.body?.addsToStock !== false, supplierName: isCv(r.body) ? (r.body?.from || sup.get(r.supplierId) || "") : sup.get(r.supplierId) ?? `#${r.supplierId}`,
     lines: (r.body?.lines ?? []).map((l: any) => ({ ...l, name: items.get(Number(l.inventoryItemId))?.name ?? `#${l.inventoryItemId}`, unit: items.get(Number(l.inventoryItemId))?.unit ?? "",
       // Build 18: a line typed in packs shows "3 packets x 4 pcs"
       packWords: l.packQty != null && items.get(Number(l.inventoryItemId))?.packName ? packWords(Number(l.packQty), Number(items.get(Number(l.inventoryItemId))!.packSize), items.get(Number(l.inventoryItemId))!.packName!, items.get(Number(l.inventoryItemId))!.unit) : null })) }));

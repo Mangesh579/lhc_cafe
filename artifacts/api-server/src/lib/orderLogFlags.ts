@@ -32,6 +32,14 @@ export function possibleDuplicates(orders: O[]): Map<number, number> {
   return out;
 }
 
+// The till's "Possible duplicate" check (owner, 2026-12-10; same Nepal day, owner 2026-12-24, fix-small-items): an earlier
+// KOT counts when it was sent within the last 10 minutes AND on the same Nepal business day, so a KOT at 11:58 pm is not
+// matched at 12:05 am the next day. Pure.
+export const DUPLICATE_WINDOW_MS = 10 * 60_000;
+export function recentSameDay(atMs: number, nowMs: number): boolean {
+  return atMs <= nowMs && nowMs - atMs <= DUPLICATE_WINDOW_MS && nepalDay(new Date(atMs)) === nepalDay(new Date(nowMs));
+}
+
 // The days (of those given) on which the Order log offers no "Cancel bill": posted to LHC's books, in a closed month, or
 // before a confirmed ledger start. Three queries whatever the number of days.
 export async function closedDays(days: string[]): Promise<Set<string>> {
