@@ -10,42 +10,43 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/contexts/auth";
 import { NotificationProvider } from "@/contexts/notifications";
 import NotFound from "@/pages/not-found";
+import { lazyPage, PageLoader } from "@/lib/lazyPage";
 import { Sidebar, pageTitle } from "@/components/layout/Sidebar";
 import { Button } from "@/components/ui/button";
 import { Menu, HelpCircle } from "lucide-react";
 import { Link } from "wouter";
-import Staff from "@/pages/staff";
-import Dashboard from "@/pages/dashboard";
-import POS from "@/pages/pos";
-import Orders from "@/pages/orders";
-import OrderLog from "@/pages/order-log";
-import MenuPage from "@/pages/menu";
-import Inventory from "@/pages/inventory";
-import Expenses from "@/pages/expenses";
-import CashDrawer from "@/pages/cash-drawer";
-import Ledgers from "@/pages/ledgers";
-import Receivables from "@/pages/receivables";
-import School from "@/pages/school";
-import Payroll from "@/pages/payroll";
-import Owner from "@/pages/owner";
-import Settlements from "@/pages/settlements";
-import Hotel from "@/pages/hotel";
-import StayFolio from "@/pages/stay-folio";
-import ChartOfAccounts from "@/pages/chart-of-accounts";
-import Reports from "@/pages/reports";
-import Suppliers from "@/pages/suppliers";
-import PurchaseBill from "@/pages/purchase-bill";
-import AccountConversion from "@/pages/account-conversion";
-import Tables from "@/pages/tables";
-import Loyalty from "@/pages/loyalty";
-import Events from "@/pages/events";
-import Settings from "@/pages/settings";
-import Help from "@/pages/help";
-import DataExport from "@/pages/data-export";
+const Staff = lazyPage(() => import("@/pages/staff"));
+const Dashboard = lazyPage(() => import("@/pages/dashboard"));
+const POS = lazyPage(() => import("@/pages/pos"));
+const Orders = lazyPage(() => import("@/pages/orders"));
+const OrderLog = lazyPage(() => import("@/pages/order-log"));
+const MenuPage = lazyPage(() => import("@/pages/menu"));
+const Inventory = lazyPage(() => import("@/pages/inventory"));
+const Expenses = lazyPage(() => import("@/pages/expenses"));
+const CashDrawer = lazyPage(() => import("@/pages/cash-drawer"));
+const Ledgers = lazyPage(() => import("@/pages/ledgers"));
+const Receivables = lazyPage(() => import("@/pages/receivables"));
+const School = lazyPage(() => import("@/pages/school"));
+const Payroll = lazyPage(() => import("@/pages/payroll"));
+const Owner = lazyPage(() => import("@/pages/owner"));
+const Settlements = lazyPage(() => import("@/pages/settlements"));
+const Hotel = lazyPage(() => import("@/pages/hotel"));
+const StayFolio = lazyPage(() => import("@/pages/stay-folio"));
+const ChartOfAccounts = lazyPage(() => import("@/pages/chart-of-accounts"));
+const Reports = lazyPage(() => import("@/pages/reports"));
+const Suppliers = lazyPage(() => import("@/pages/suppliers"));
+const PurchaseBill = lazyPage(() => import("@/pages/purchase-bill"));
+const AccountConversion = lazyPage(() => import("@/pages/account-conversion"));
+const Tables = lazyPage(() => import("@/pages/tables"));
+const Loyalty = lazyPage(() => import("@/pages/loyalty"));
+const Events = lazyPage(() => import("@/pages/events"));
+const Settings = lazyPage(() => import("@/pages/settings"));
+const Help = lazyPage(() => import("@/pages/help"));
+const DataExport = lazyPage(() => import("@/pages/data-export"));
 
-import Users from "@/pages/users";
+const Users = lazyPage(() => import("@/pages/users"));
 import Login from "@/pages/login";
-import PublicOrder from "@/pages/public-order";
+const PublicOrder = lazyPage(() => import("@/pages/public-order"));
 import { SOFTWARE_NAME } from "@/lib/release";
 import { ThemeProvider } from "next-themes";
 import { ThemeMenu } from "@/components/ThemeMenu";
@@ -77,7 +78,7 @@ function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
         <main className="flex-1 overflow-y-auto print:overflow-visible">
-          {children}
+          <PageLoader key={location}>{children}</PageLoader>
         </main>
       </div>
     </div>
@@ -100,7 +101,7 @@ function Router() {
   if (location.startsWith("/order/")) {
     return (
       <Switch>
-        <Route path="/order/:token" component={PublicOrder} />
+        <Route path="/order/:token">{(params) => <PageLoader><PublicOrder params={params as { token: string }} /></PageLoader>}</Route>
       </Switch>
     );
   }

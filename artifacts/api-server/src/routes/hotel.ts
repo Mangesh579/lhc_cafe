@@ -12,7 +12,7 @@ import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { can as canDo, mayReq } from "../lib/access";
 import { nepalDay } from "../lib/ledgerData";
 import { stayEvent } from "../lib/stayEvents";
-import { changeCollectModel, NOT_PLATFORM } from "../lib/hotelSettle";
+import { changeCollectModel, NOT_PLATFORM, paymentStates } from "../lib/hotelSettle";
 import { HotelError, addDays, nightsOf, realDay, paxProblem, statusChange, STATUS_LABEL, uniqueViolation, resEvent, roomRow, setRoomStatus,
   hotelRoom, openStayConflict, claimNights, tableRates, channelByCode, releaseNights, setDeparture, invoicedNightsFrom, invoicedNightsError, stillDue, cutoffText, type RoomStatus } from "../lib/hotel";
 import { readGuestId, idProblem, folioOf } from "../lib/hotelFolio";
@@ -247,6 +247,7 @@ router.get("/hotel/today", authenticate, async (req: AuthRequest, res: Response)
     roomsToClean: rooms.filter(r => r.status !== "out_of_order"), outOfOrder: rooms.filter(r => r.status === "out_of_order"),
     breakfast: { thisMorning: await count(addDays(d, -1)), tomorrow: await count(d) },
     service: await serviceView(db), // migration 039: open room-service and amenity requests, room notes
+    payStates: await paymentStates(db, d, ih.map(r => r.id)), // fix-speed-2: the in-house badges in the same answer (GET /hotel/payment-states stays for older builds and other lists)
     sync: await icalAttention(db, d), // H4: double bookings, failing feeds, bookings to complete, holds to check, platform alerts
   });
 });

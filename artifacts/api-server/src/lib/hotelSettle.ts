@@ -63,6 +63,17 @@ export function commissionDue(checkoutDay: string, basis: string = "ad", dueDom 
 
 // The payment state of a booking for the badge: Paid / Part paid / Unpaid / Owed by X (+ "Unpaid at check-out")
 export type PayState = { state: "none" | "paid" | "part_paid" | "unpaid" | "owed"; label: string; unpaidAtCheckout: boolean; owed: number };
+// the payment state badge of each booking (GET /hotel/payment-states, and with GET /hotel/today since fix-speed-2)
+export async function paymentStates(db: any, today: string, ids: number[]): Promise<Record<number, PayState>> {
+  const owed = await owedLines(db, today, ids);
+  const out: Record<number, PayState> = {};
+  for (const id of ids) {
+    const f = await folioOf(db, id, { today }).catch(() => null);
+    if (f) out[id] = paymentState(f, owed.filter(o => o.reservationId === id));
+  }
+  return out;
+}
+
 export function paymentState(f: { billable: boolean; balance: number; paid: number }, owedBy: { payerName: string; owed: number; onAccount: boolean }[]): PayState {
   const open = owedBy.filter(o => o.owed > 0.005);
   const owed = r2(open.reduce((t, o) => t + o.owed, 0));

@@ -1,6 +1,6 @@
 // Speed (2026-11-30): the admin's Speed card. It measures from the device it is opened on: this device to the server
 // through the tunnel (and the café-network route once set up), the server itself, and the slowest API calls.
-import { useEffect, useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/auth";
@@ -50,11 +50,12 @@ export default function ConnectionSpeedCard() {
     } finally { setBusy(false); }
   }, []);
 
-  useEffect(() => { if (isAdmin) run(); }, [isAdmin, run]); // once on opening; "Test again" for more
+  // speed (owner, 2026-12-23): only on a button press; it made 6 calls one after another on every Dashboard open
+  const tested = tun !== undefined || busy;
   if (!isAdmin) return null;
   const route = getRouteInfo();
 
-  let verdict = "Measuring…";
+  let verdict = busy ? "Measuring…" : "Press Test the connection to measure it from this device.";
   if (tun !== undefined) {
     if (tun == null) verdict = "This device can't reach the server through the tunnel right now.";
     else if (srv && srv.dbMs >= 50) verdict = "The database is slow. See the slowest calls below.";
@@ -70,13 +71,13 @@ export default function ConnectionSpeedCard() {
       <CardContent className="p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2"><Gauge className="w-4 h-4 text-muted-foreground" aria-hidden /><p className="text-sm font-medium text-muted-foreground">Connection speed</p></div>
-          <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={run}>{busy ? "Testing…" : "Test again"}</Button>
+          <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={run}>{busy ? "Testing…" : tested ? "Test again" : "Test the connection"}</Button>
         </div>
         <div className="grid md:grid-cols-2 gap-x-8 gap-y-3 text-sm">
           <div className="space-y-1">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">This device → server</p>
-            <p>Internet tunnel: {tun === undefined ? "…" : tun == null ? <span className="text-red-600 font-semibold">unreachable</span> : <><strong className={tone(tun.typical)}>{fmt(tun.typical)}</strong> <span className="text-xs text-muted-foreground">typical · worst {fmt(tun.worst)}</span></>}</p>
-            <p>Café network: {!LAN_BASE ? <span className="text-xs text-muted-foreground">not set up</span> : lan === undefined ? "…" : lan == null ? <span className="text-xs text-muted-foreground">not reachable from this device</span> : <><strong className={tone(lan.typical)}>{fmt(lan.typical)}</strong> <span className="text-xs text-muted-foreground">typical · worst {fmt(lan.worst)}</span></>}</p>
+            <p>Internet tunnel: {tun === undefined ? (busy ? "…" : <span className="text-xs text-muted-foreground">not tested</span>) : tun == null ? <span className="text-red-600 font-semibold">unreachable</span> : <><strong className={tone(tun.typical)}>{fmt(tun.typical)}</strong> <span className="text-xs text-muted-foreground">typical · worst {fmt(tun.worst)}</span></>}</p>
+            <p>Café network: {!LAN_BASE ? <span className="text-xs text-muted-foreground">not set up</span> : lan === undefined ? (busy ? "…" : <span className="text-xs text-muted-foreground">not tested</span>) : lan == null ? <span className="text-xs text-muted-foreground">not reachable from this device</span> : <><strong className={tone(lan.typical)}>{fmt(lan.typical)}</strong> <span className="text-xs text-muted-foreground">typical · worst {fmt(lan.worst)}</span></>}</p>
             {route.lanConfigured && <p className="text-xs text-muted-foreground">This device is using: {route.usingLan ? "the café network" : "the tunnel"}</p>}
           </div>
           <div className="space-y-1">
@@ -85,7 +86,7 @@ export default function ConnectionSpeedCard() {
               <p>Database: <strong className={tone(srv.dbMs * 4)}>{fmt(srv.dbMs)}</strong> <span className="text-xs text-muted-foreground">· order count {fmt(srv.ordersCountMs)}</span></p>
               <p>Server → itself: <strong>{fmt(srv.localMs)}</strong></p>
               <p>Server → internet → tunnel → server: <strong className={tone(srv.tunnelMs)}>{fmt(srv.tunnelMs)}</strong></p>
-            </>) : <p className="text-xs text-muted-foreground">{busy ? "Measuring…" : "Not available"}</p>}
+            </>) : <p className="text-xs text-muted-foreground">{busy ? "Measuring…" : tested ? "Not available" : "Not tested"}</p>}
           </div>
         </div>
         <p className="text-sm bg-muted/40 rounded px-3 py-2">{verdict}</p>

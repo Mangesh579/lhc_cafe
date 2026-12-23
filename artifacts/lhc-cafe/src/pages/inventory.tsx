@@ -27,12 +27,10 @@ import { useAuth } from "@/contexts/auth";
 import { useAccess, type Dept as AccessDept } from "@/lib/access";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { DIRECT_CATEGORIES, PAYMENT_METHODS, uploadReceipt } from "@/lib/expenseApi";
-import * as XLSX from "xlsx";
+import { loadXlsx, loadPdf } from "@/lib/exportLibs";
 import { useLocation, useSearch } from "wouter";
 import SupplierGapsBanner from "@/components/SupplierGapsBanner";
 import { StockByDate, StockSummary, StockCounts } from "@/components/StockLedger";
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const APIJSON = (path: string, method = "GET", body?: object) =>
@@ -168,7 +166,9 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
     finally { setLoading(false); }
   };
 
-    const exportLogRange = (rows: any[], from: string, to: string, headers: string[], mapRow: (r: any) => any[], filenamePrefix: string, format: "csv" | "excel" | "pdf") => {
+    const exportLogRange = async (rows: any[], from: string, to: string, headers: string[], mapRow: (r: any) => any[], filenamePrefix: string, format: "csv" | "excel" | "pdf") => {
+    const XLSX = await loadXlsx();
+    const { jsPDF, autoTable } = await loadPdf();
     const fromD = from ? new Date(from) : null;
     const toD = to ? new Date(to) : null;
     if (toD) toD.setHours(23, 59, 59, 999);
@@ -701,6 +701,7 @@ export default function Inventory() {
 
   const [ingExporting, setIngExporting] = useState(false);
   const exportAllIngredients = async () => {
+    const XLSX = await loadXlsx();
     setIngExporting(true);
     try {
       const d = await APIJSON("/inventory/export-data");
@@ -759,6 +760,8 @@ export default function Inventory() {
   };
 
   const runUsageExport = async (fmt: "excel" | "csv" | "pdf") => {
+    const XLSX = await loadXlsx();
+    const { jsPDF, autoTable } = await loadPdf();
     const fromD = new Date(`${usageDate}T${usageFrom}:00`);
     const toD = new Date(`${usageDate}T${usageTo}:00`);
     if (isNaN(fromD.getTime()) || isNaN(toD.getTime()) || fromD >= toD) {
@@ -847,7 +850,9 @@ export default function Inventory() {
   const [wasteExportFrom, setWasteExportFrom] = useState("");
   const [wasteExportTo, setWasteExportTo] = useState("");
 
-  const exportLogRange = (rows: any[], from: string, to: string, headers: string[], mapRow: (r: any) => any[], filenamePrefix: string, fmt: "csv" | "excel" | "pdf") => {
+  const exportLogRange = async (rows: any[], from: string, to: string, headers: string[], mapRow: (r: any) => any[], filenamePrefix: string, fmt: "csv" | "excel" | "pdf") => {
+    const XLSX = await loadXlsx();
+    const { jsPDF, autoTable } = await loadPdf();
     const fromD = from ? new Date(from) : null;
     const toD = to ? new Date(to) : null;
     if (toD) toD.setHours(23, 59, 59, 999);

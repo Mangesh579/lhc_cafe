@@ -8,7 +8,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
 import { Download } from "lucide-react";
-import * as XLSX from "xlsx";
+import { loadXlsx } from "@/lib/exportLibs";
 import { format, addDays } from "date-fns";
 import { apiJson } from "@/lib/expenseApi";
 
@@ -53,7 +53,8 @@ export default function Ledgers() {
     "Receipts - Cash": r.receiptsCash, "Receipts - QR": r.receiptsQr, "Receipts - Card": r.receiptsCard ?? 0, "Receipts - Bank": r.receiptsBank,
     "Sulimha transfers received": r.sulimhaTransfers ?? 0, "Money received": r.received, "VAT (after credit notes)": r.vat,
   });
-  const exportCollections = () => {
+  const exportCollections = async () => {
+    const XLSX = await loadXlsx();
     if (!coll) return;
     const rows = coll.rows.map((r: any) => collRow(r, r.day));
     rows.push(collRow(coll.totals, "TOTAL"));
@@ -62,7 +63,8 @@ export default function Ledgers() {
     XLSX.writeFile(wb, `collections-${from}-to-${to}.xlsx`);
   };
 
-  const exportLedger = () => {
+  const exportLedger = async () => {
+    const XLSX = await loadXlsx();
     if (!led) return;
     const rows = led.entries.map((e: any) => ({ Date: e.day, Time: e.time ? format(nepalWall(e.time), "h:mm a") : "", Type: e.type, Reference: e.ref, Description: e.description, In: e.inAmt || "", Out: e.outAmt || "", Balance: e.balance }));
     const wb = XLSX.utils.book_new();

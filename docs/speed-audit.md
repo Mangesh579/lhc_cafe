@@ -77,3 +77,33 @@ Slowest: /system/health 1.90 s, /system/server-stats 1.54 s, /speed/server 0.47 
 7. **The Orders page polls /api/orders every 5 s besides /orders-signal.** Fix: reload the list only when the signal shows a change. The 5-second countdown on the page would change, so this needs the owner's yes.
 
 6c. Done on this branch: the pack card skips the identical second call when the ingredient list first arrives. It still reloads after an ingredient is saved (unchanged trigger: the list changing).
+
+## 7. Done in fix-speed-2 (owner's decisions, 2026-12-23)
+
+The owner said yes to 1, 2, 3, 4, 5 and 7. Pausing the chimes while hidden was refused: kitchen and waiter devices in the background must still sound.
+
+- **1. Pages load on first use** (lib/lazyPage.tsx, App.tsx: 30 pages; the sign-in page and "not found" stay in the main file). Excel and PDF libraries load when an export is pressed (lib/exportLibs.ts, 13 files). If a device on an old build asks for a page file the new deploy no longer has, the page reloads once. A second failure within a minute shows "This page could not be loaded" with a Reload button, so it never loops (checked with a copy that has one page file missing: 1 reload, then the message).
+- **2. One call for both chimes:** GET /api/live-signal returns { kots, tableRequests }, the same data as /orders-signal and /table-requests. It runs every 5 s, never slowed or paused while hidden. Both old routes stay. A web on an API without the new route (404) uses the two old calls and tries the new one again after 5 minutes.
+- **3. Last known access at once:** the last /auth/me answer of this sign-in (tied to the token) is shown on a full page load while the fresh one is fetched. The page guard re-checks on the fresh answer, so a page whose access is gone closes at once (the NoAccess screen). The server still checks every call. Sign-out clears the copy.
+- **4. Dashboard speed test on a button:** "Test the connection" (then "Test again"). The server keeps the Cloudinary usage figure for 5 minutes.
+- **5. /hotel/today sends payStates** for the rooms in house, the same as /hotel/payment-states for those bookings. The old route stays for older builds and other lists.
+- **7. Orders reloads only on a change:** /live-signal?orders=1 adds a fingerprint (SHA-1) of the exact list GET /orders?active=1 sends this viewer. The page reloads when the fingerprint moves, every 30 s for safety, and on Refresh. The header says "Live" instead of the 5-second countdown. Against an older API the page keeps the 5-second refresh and the countdown. Test: __tests__/liveSignal.test.ts (new order, new KOT, status, notes, table move, an item taken off, a KOT cancelled, a discount, a payment, a cancelled bill, a change from another login, a change written outside the order routes; and no move when nothing changed).
+
+### Before and after (demo, 300 ms added per request, median of 3 runs)
+
+"First data" is the first page call that answers (sign-in, health and the chime poll left out). "All data" is when the opening burst ends. A repeat open is a device that opened the app before, the usual case; a first open is a browser with nothing saved.
+
+| Page | Calls on open | Longest chain, repeat open (first open) | First data, repeat open | All data, repeat open | First data, first open |
+|---|---|---|---|---|---|
+| Orders | 6 → 6 | 2 → 1 (2 → 2) | 1,189 → 881 ms | 1,211 → 893 ms | 1,903 → 2,013 ms |
+| POS | 9 → 8 | 2 → 1 (2 → 2) | 1,324 → 864 ms | 1,638 → 890 ms | 1,915 → 1,952 ms |
+| Dashboard | 20 → 13 | 7 → 1 (7 → 2) | 1,193 → 911 ms | 3,530 → 2,956 ms | 2,079 → 1,973 ms |
+| Hotel (Today) | 6 → 4 | 3 → 1 (3 → 2) | 1,535 → 1,240 ms | 2,020 → 1,240 ms | 2,148 → 2,338 ms |
+| Inventory | 11 → 10 | 2 → 1 (2 → 2) | 1,340 → 868 ms | 1,668 → 1,196 ms | 1,911 → 1,923 ms |
+| Cash drawer | 6 → 5 | 2 → 1 (2 → 2) | 1,181 → 876 ms | 1,284 → 949 ms | 1,790 → 1,917 ms |
+
+On a first open the chain is still 2: no saved access yet, so the page's file and its data wait for /auth/me, as before. That open is about 0.1 to 0.2 s slower here because of the page's extra file. These numbers leave out downloading and parsing the main file, which shrank from 3,118 kB (850 kB gzip) to 453 kB (143 kB gzip). On a phone over the tunnel that saving is far larger than 0.2 s. The Dashboard's last cards (server health and server stats, 1.3 to 1.6 s each on this machine) wait on pg_database_size(), which takes 722 ms here on Windows. Cloudinary is not set up on the demo.
+
+Files on a first open: before, 2 files (3,264 kB) for every page. After, Orders 18 files (698 kB), POS 17 (637 kB), Dashboard 11 (1,036 kB), Hotel 19 (981 kB).
+
+Polling per device per minute (visible / hidden): Orders 36 / 24 → 15 / 12. Dashboard 32 / 25 → 20 / 13. POS 25 / 24 → 13 / 12. On the Orders page a change made on another device showed in 3.1 to 4.9 s; with nothing changing the list reloaded once in 31 s (was every 5 s).

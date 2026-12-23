@@ -170,7 +170,9 @@ function TodayTab({ role, onOpen, onBills, onChanged, onGo }: { role: string; on
   const { toast } = useToast();
   const [d, setD] = useState<any>(null);
   const canAct = useAccess().can("hotel_desk", "edit"), mayOverride = useAccess().can("hotel_desk", "override");
-  const pay = usePayStates((d?.inHouse ?? []).map((r: any) => r.id)); // migration 044: payment state badges (every room in house)
+  // migration 044: payment state badges (every room in house); since fix-speed-2 they come with Today (an older API: asked apart)
+  const asked = usePayStates(d && !d.payStates ? (d.inHouse ?? []).map((r: any) => r.id) : []);
+  const pay = d?.payStates ?? asked;
   const load = useCallback(() => hotelApi("/hotel/today").then(setD).catch((e: any) => toast({ title: "Could not load today", description: e.error, variant: "destructive" })), []);
   useEffect(() => { load(); }, [load]);
   if (!d) return <p className="text-sm text-muted-foreground py-6">Loading…</p>;

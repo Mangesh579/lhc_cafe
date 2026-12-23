@@ -14,7 +14,7 @@ import { SearchableSelect } from "@/components/SearchableSelect";
 import { apiJson } from "@/lib/expenseApi";
 import { round2, rs } from "@/lib/payments";
 import { printReceiptHtml } from "@/lib/kot";
-import * as XLSX from "xlsx";
+import { loadXlsx } from "@/lib/exportLibs";
 
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
 const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
@@ -214,7 +214,8 @@ export function AgingTab() {
   const [d, setD] = useState<any | null>(null);
   useEffect(() => { apiJson("/payables/aging").then(setD).catch(() => setD(null)); }, []);
   if (!d) return <p className="text-sm text-muted-foreground">Loading…</p>;
-  const exportExcel = () => {
+  const exportExcel = async () => {
+    const XLSX = await loadXlsx();
     const rows = d.suppliers.map((s: any) => ({ Supplier: s.name, PAN: s.pan, ...Object.fromEntries(d.buckets.map((b: any) => [b.label, s[b.key]])), "Total owed": s.total, Advance: s.advance, Net: s.net }));
     rows.push({ Supplier: "TOTAL", PAN: "", ...Object.fromEntries(d.buckets.map((b: any) => [b.label, d.totals[b.key] ?? 0])), "Total owed": d.totals.total ?? 0, Advance: d.totals.advance ?? 0, Net: d.totals.net ?? 0 });
     const wb = XLSX.utils.book_new();

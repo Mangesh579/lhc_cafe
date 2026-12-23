@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { Router } from "express";
 import { checkOrderItems } from "../lib/orderItems";
 import { db, orderPaymentsTable, ordersTable, orderItemsTable, menuItemsTable, inventoryItemsTable, inventoryLogsTable, recipesTable, loyaltyCustomersTable, cafeTablesTable, tableSessionsTable, loyaltyRedemptionsTable, orderCorrectionsTable, billPrintLogsTable, invoiceSequencesTable, wasteLogsTable, orderKotCancellationsTable, roomStaysTable, creditNotesTable } from "@workspace/db";
 import { eq, and, gte, lte, desc, sql, inArray, notInArray, isNull } from "drizzle-orm";
+import { pendingTableRequests } from "./tableRequests";
 import { authenticate, requireAdmin, requireAdminOrSupervisor } from "../middlewares/auth";
 import { can } from "../lib/access";
 import { applyPrepWaste } from "../lib/prepWaste";
@@ -174,25 +176,8 @@ async function getOrderWithItems(orderId: number) {
   return { ...order, ...pay, items: order.isNc ? items.map((i: any) => ({ ...i, ncCost: i.unitCost != null ? Math.round(parseFloat(String(i.unitCost)) * i.quantity * 100) / 100 : null, ncCostComplete: !!i.costComplete })) : items, corrections, kotCancellations };
 }
 
-router.get("/orders", authenticate, async (req, res): Promise<void> => {
-  const { status, date, paymentMethod, active, from } = req.query;
-  // fix-pack 2026-12-01: a date that is given but is not a real YYYY-MM-DD day is refused, never silently ignored
-  const realDay = (v: unknown) => { if (!isDay(v)) return false; const t = Date.parse(`${v}T00:00:00Z`); return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v; };
-  for (const v of [date, from]) if (v !== undefined && v !== "" && !realDay(v)) { res.status(400).json({ error: "Enter the date as YYYY-MM-DD" }); return; }
-  const conditions = [];
-  if (status) conditions.push(eq(ordersTable.orderStatus, status as string));
-  // speed 2026-11-30: Active Orders polls every 5 s; it asks for the open orders only, not the whole history
-  if (active === "1") conditions.push(notInArray(ordersTable.orderStatus, ["completed", "cancelled"]));
-  if (paymentMethod) conditions.push(eq(ordersTable.paymentMethod, paymentMethod as string));
-  // the Nepal day (was the server's UTC midnight, which put an order at 12:30 am on the day before)
-  if (isDay(date)) {
-    const { from, to } = dayRangeUtc(date as string);
-    conditions.push(gte(ordersTable.createdAt, from));
-    conditions.push(lte(ordersTable.createdAt, to));
-  }
-  // ?from=: from that Nepal day on (the Order Log opens on the last 30 days instead of the whole history)
-  if (isDay(from) && !isDay(date)) conditions.push(gte(ordersTable.createdAt, dayRangeUtc(from as string).from));
-
+// speed (fix-speed-2): the list GET /orders sends, built once here so the live signal can fingerprint exactly what the Orders page shows
+async function buildOrderList(conditions: any[], viewerRole: string | undefined) {
   const ordersList = await db
     .select({
       id: ordersTable.id,
@@ -284,9 +269,30 @@ router.get("/orders", authenticate, async (req, res): Promise<void> => {
   const dupOf = possibleDuplicates(ordersWithItems as any[]);
   const closed = await closedDays(ordersWithItems.filter(o => o.paymentStatus === "paid").map(o => orderDay(o as any)));
   for (const o of ordersWithItems as any[]) { o.possibleDuplicateOf = dupOf.get(o.id) ?? null; o.dayClosed = o.paymentStatus === "paid" && closed.has(orderDay(o)); o.billToday = orderDay(o) === nepalDay(new Date()); }
-  const viewerRole = (req as any).user?.role;
   if (viewerRole === "admin" || viewerRole === "accountant") await attachOperatingCosts(ordersWithItems as any[]);
-  res.json(ordersWithItems);
+  return ordersWithItems;
+}
+
+router.get("/orders", authenticate, async (req, res): Promise<void> => {
+  const { status, date, paymentMethod, active, from } = req.query;
+  // fix-pack 2026-12-01: a date that is given but is not a real YYYY-MM-DD day is refused, never silently ignored
+  const realDay = (v: unknown) => { if (!isDay(v)) return false; const t = Date.parse(`${v}T00:00:00Z`); return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v; };
+  for (const v of [date, from]) if (v !== undefined && v !== "" && !realDay(v)) { res.status(400).json({ error: "Enter the date as YYYY-MM-DD" }); return; }
+  const conditions = [];
+  if (status) conditions.push(eq(ordersTable.orderStatus, status as string));
+  // speed 2026-11-30: Active Orders polls every 5 s; it asks for the open orders only, not the whole history
+  if (active === "1") conditions.push(notInArray(ordersTable.orderStatus, ["completed", "cancelled"]));
+  if (paymentMethod) conditions.push(eq(ordersTable.paymentMethod, paymentMethod as string));
+  // the Nepal day (was the server's UTC midnight, which put an order at 12:30 am on the day before)
+  if (isDay(date)) {
+    const { from, to } = dayRangeUtc(date as string);
+    conditions.push(gte(ordersTable.createdAt, from));
+    conditions.push(lte(ordersTable.createdAt, to));
+  }
+  // ?from=: from that Nepal day on (the Order Log opens on the last 30 days instead of the whole history)
+  if (isDay(from) && !isDay(date)) conditions.push(gte(ordersTable.createdAt, dayRangeUtc(from as string).from));
+
+  res.json(await buildOrderList(conditions, (req as any).user?.role));
 });
 
 async function recentDuplicate(tableId: unknown, customerId: unknown, items: { menuItemId: number; quantity: number }[]) {
@@ -920,14 +926,27 @@ router.patch("/orders/:id/customer", authenticate, async (req: any, res): Promis
 });
 
 // Tiny endpoint for the notification chime: pending orders and their latest KOT number
+const pendingKots = () => db
+  .select({ id: ordersTable.id, kot: sql<number>`COALESCE(MAX(${orderItemsTable.kotNumber}), 1)` })
+  .from(ordersTable)
+  .leftJoin(orderItemsTable, eq(orderItemsTable.orderId, ordersTable.id))
+  .where(eq(ordersTable.orderStatus, "pending"))
+  .groupBy(ordersTable.id);
 router.get("/orders-signal", authenticate, async (_req, res): Promise<void> => {
-  const rows = await db
-    .select({ id: ordersTable.id, kot: sql<number>`COALESCE(MAX(${orderItemsTable.kotNumber}), 1)` })
-    .from(ordersTable)
-    .leftJoin(orderItemsTable, eq(orderItemsTable.orderId, ordersTable.id))
-    .where(eq(ordersTable.orderStatus, "pending"))
-    .groupBy(ordersTable.id);
-  res.json(rows);
+  res.json(await pendingKots()); // kept for devices on an older build (they poll it until they reload)
+});
+
+// speed (fix-speed-2): one call for both chimes, every 5 s on every till; ?orders=1 (the Orders page is open) adds a
+// fingerprint of the exact active-orders list GET /orders?active=1 sends this viewer, so the page reloads only when
+// something on it changed, whoever or whatever changed it (another device, a QR order, a stay, a payment)
+router.get("/live-signal", authenticate, async (req, res): Promise<void> => {
+  const [kots, tableRequests] = await Promise.all([pendingKots(), pendingTableRequests()]);
+  const out: Record<string, unknown> = { kots, tableRequests };
+  if (req.query.orders === "1") {
+    const list = await buildOrderList([notInArray(ordersTable.orderStatus, ["completed", "cancelled"])], (req as any).user?.role);
+    out.activeOrders = createHash("sha1").update(JSON.stringify(list)).digest("hex");
+  }
+  res.json(out);
 });
 
 // ── Cancel one KOT (unpaid bills only; Build 11: the POS page's "Cancel a KOT", only the admin by default) ──

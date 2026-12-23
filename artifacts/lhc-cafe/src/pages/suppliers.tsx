@@ -18,7 +18,7 @@ import { SearchableSelect } from "@/components/SearchableSelect";
 import { apiJson } from "@/lib/expenseApi";
 import { rs } from "@/lib/payments";
 import { ArrowLeft, Plus } from "lucide-react";
-import * as XLSX from "xlsx";
+import { loadXlsx } from "@/lib/exportLibs";
 import { PaymentDialog, PaymentsTab, AgingTab, OpeningTab, printSupplierVoucher, VIA_LABEL, BANK_LABEL } from "@/components/SupplierPayables";
 import { DebitNoteDialog, DebitNotesTab, printDebitNote } from "@/components/DebitNotes";
 import { CashVouchersTab } from "@/components/CashVouchersTab";
@@ -131,7 +131,8 @@ export default function Suppliers() {
     apiJson(`/price-history?inventoryItemId=${historyItem}`).then(setHistory).catch(() => setHistory([]));
   }, [historyItem]);
 
-  const exportLedger = (l: any) => {
+  const exportLedger = async (l: any) => {
+    const XLSX = await loadXlsx();
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(l.entries.map((e: any) => ({ Date: e.date, Entry: e.description, Billed: e.billed || "", Paid: e.paid || "", Balance: e.balance }))), "Ledger");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(l.bills.map((b: any) => ({ Type: b.kind === "opening" ? "Opening" : "Purchase", "Bill no.": b.billNumber, Number: b.pjNumber, Date: b.billDate, Due: b.dueDate, Status: b.status,

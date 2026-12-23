@@ -12,7 +12,7 @@ import { useAuth } from "@/contexts/auth";
 import { apiJson } from "@/lib/expenseApi";
 import { rs } from "@/lib/payments";
 import { format } from "date-fns";
-import * as XLSX from "xlsx";
+import { loadXlsx } from "@/lib/exportLibs";
 import { Why } from "@/components/ui/why";
 
 const GROUPS = [
@@ -66,7 +66,8 @@ export default function AccountConversion() {
   }, [groupBy]);
   useEffect(() => { if (allowed) load(); }, [allowed, load]);
 
-  const exportExcel = () => {
+  const exportExcel = async () => {
+    const XLSX = await loadXlsx();
     if (!data) return;
     const invoices: any[] = [], issues: any[] = [];
     for (const b of data.bills) {

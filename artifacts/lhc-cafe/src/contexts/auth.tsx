@@ -29,6 +29,16 @@ function isTokenExpired(token: string): boolean {
   return exp !== null && Date.now() >= exp;
 }
 
+// speed (fix-speed-2, owner 2026-12-23): the last /auth/me answer for this sign-in, shown at once on a full page load
+// while the fresh one is fetched; the server still checks every call, and when the fresh answer removes a page its
+// guard closes it at once. Tied to the token (its signature part), so another sign-in never sees it.
+const ME_CACHE = "lhc_me";
+const tokenTag = (t: string) => t.slice(-24);
+function cachedMe(token: string | null): User | undefined {
+  if (!token) return undefined;
+  try { const c = JSON.parse(localStorage.getItem(ME_CACHE) ?? "null"); return c && c.t === tokenTag(token) ? c.user : undefined; } catch { return undefined; }
+}
+
 function getValidToken(): string | null {
   const stored = localStorage.getItem("lhc_token");
   if (!stored || isTokenExpired(stored)) {
@@ -42,16 +52,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(getValidToken);
   const [, setLocation] = useLocation();
 
-  const { data: user, isLoading: isUserLoading, isError, error: meError } = useGetMe({
+  const { data: user, isLoading: isUserLoading, isError, error: meError, dataUpdatedAt: meAt } = useGetMe({
     query: {
       queryKey: ["auth", "me"],
       enabled: !!token,
       retry: false,
+      initialData: () => cachedMe(token) as any,
+      initialDataUpdatedAt: 0, // always stale: the real answer is fetched straight away
       // page access: the menu follows the admin's grid within a minute (the API applies a change at once)
       refetchInterval: 60_000,
       refetchOnWindowFocus: true,
     },
   });
+
+  // keep the last real answer (not the cached copy itself) for the next full page load
+  useEffect(() => {
+    if (token && user && meAt > 0) try { localStorage.setItem(ME_CACHE, JSON.stringify({ t: tokenTag(token), user })); } catch { /* storage full: no cache */ }
+  }, [token, user, meAt]);
 
   const loginMutation = useLogin();
   const logoutMutation = useLogout();
@@ -61,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try { await logoutMutation.mutateAsync(); } catch { /* ignore */ }
     }
     localStorage.removeItem("lhc_token");
+    localStorage.removeItem(ME_CACHE);
     setToken(null);
     setLocation("/login");
   }, [logoutMutation, setLocation]);
