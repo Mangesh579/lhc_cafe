@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { serverError } from "../lib/serverError";
 import { db, inventoryItemsTable } from "@workspace/db";
 import { sendMail } from "../lib/mail";
 import { SOFTWARE_NAME } from "../lib/brand";
@@ -68,8 +69,7 @@ router.get("/alerts/low-stock-check", async (req, res): Promise<void> => {
 
     res.json({ sent: true, itemCount: lowStock.length });
   } catch (err) {
-    console.error("Low stock alert error:", err);
-    res.status(500).json({ error: "Failed to send alert" });
+    serverError(res, err, "low-stock alert email", "The low-stock email could not be sent. Check the email settings on the System page, then try again.");
   }
 });
 

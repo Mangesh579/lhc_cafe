@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { serverError } from "../lib/serverError";
 import { db, loyaltyEmailVerificationsTable } from "@workspace/db";
 import { gte, sql } from "drizzle-orm";
 import { authenticate, requireAdmin } from "../middlewares/auth";
@@ -95,8 +96,7 @@ router.get("/system/health", authenticate, requireAdmin, async (_req, res): Prom
       }
     });
   } catch (err) {
-    console.error("System health error:", err);
-    res.status(500).json({ error: "Failed to fetch system health" });
+    serverError(res, err, "system health", "The system check could not be finished. Please try again in a minute.");
   }
 });
 

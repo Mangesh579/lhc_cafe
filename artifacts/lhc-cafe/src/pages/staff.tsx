@@ -15,6 +15,7 @@ import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, isSameDay,
 import NepaliDate from "nepali-date-converter";
 import { loadXlsx, loadPdf } from "@/lib/exportLibs";
 import { Why } from "@/components/ui/why";
+import { LoadError } from "@/components/ui/load-error";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const APIJSON = (path: string, method = "GET", body?: object) =>
@@ -681,14 +682,16 @@ function ShiftEditor({ userId }: { userId: number }) {
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
 
+  const [failed, setFailed] = useState(false), [again, setAgain] = useState(0);
   useEffect(() => {
+    setFailed(false);
     APIJSON(`/staff/shifts?userId=${userId}`)
       .then((data: Shift[]) => {
         const map: Record<number, { start: string; end: string }> = {};
         data.forEach(s => { map[s.dayOfWeek] = { start: s.startTime, end: s.endTime }; });
         setShifts(map);
-      }).catch(() => {});
-  }, [userId]);
+      }).catch(() => setFailed(true));
+  }, [userId, again]);
 
   const handleSave = async () => {
     setLoading(true);
@@ -706,6 +709,7 @@ function ShiftEditor({ userId }: { userId: number }) {
     <Card>
       <CardContent className="p-5 space-y-3">
         <h3 className="font-semibold text-sm text-muted-foreground uppercase tracking-wider">Weekly Schedule</h3>
+        {failed && <LoadError text="Could not load the schedule. Try again." onRetry={() => setAgain(n => n + 1)} />}
         {DAY_NAMES.map((day, idx) => (
           <div key={idx} className="grid grid-cols-3 gap-3 items-center">
             <span className="text-sm font-medium">{day}</span>
@@ -713,9 +717,10 @@ function ShiftEditor({ userId }: { userId: number }) {
             <Input type="time" value={shifts[idx]?.end ?? ""} onChange={e => setShifts(prev => ({ ...prev, [idx]: { start: prev[idx]?.start ?? "", end: e.target.value } }))} />
           </div>
         ))}
-        <Button onClick={handleSave} disabled={loading} className="gap-2 w-full mt-2">
+        <Button onClick={handleSave} disabled={loading || failed} className="gap-2 w-full mt-2">
           <Save className="w-4 h-4" /> Save Schedule
         </Button>
+        <Why text={failed && "The saved schedule did not load, so saving now could wipe it. Press Try again first."} />
       </CardContent>
     </Card>
   );
@@ -733,6 +738,7 @@ export default function Staff() {
   const [members, setMembers] = useState<Member[]>([]);
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
   const [punches, setPunches] = useState<Punch[]>([]);
+  const [failed, setFailed] = useState(false);
   const [comments, setComments] = useState<CommentEntry[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
 
@@ -742,10 +748,11 @@ export default function Staff() {
       const data = await APIJSON("/staff/members");
       setMembers(data);
       if (data.length > 0 && !selectedUserId) setSelectedUserId(data[0].id);
-    } catch { }
+    } catch { setFailed(true); }
   };
 
   const loadData = async () => {
+    setFailed(false);
     try {
       const userIdParam = canViewOthers && selectedUserId ? `?userId=${selectedUserId}` : "";
       const [p, c, s] = await Promise.all([
@@ -756,7 +763,7 @@ export default function Staff() {
       setPunches(p);
       setComments(c);
       setShifts(s);
-    } catch { }
+    } catch { setFailed(true); }
   };
 
   useEffect(() => { loadMembers(); }, [canViewOthers]);
@@ -769,6 +776,7 @@ export default function Staff() {
     <div className="p-4 md:p-6 max-w-5xl mx-auto space-y-5">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <h1 className="text-2xl md:text-3xl font-serif font-bold">Staff</h1>
+        {failed && <LoadError className="basis-full" onRetry={() => { loadMembers(); loadData(); }} />}
         {canViewOthers && members.length > 0 && (
           <Select value={selectedUserId ? String(selectedUserId) : ""} onValueChange={v => setSelectedUserId(parseInt(v))}>
             <SelectTrigger className="w-56"><SelectValue placeholder="Select staff member" /></SelectTrigger>

@@ -30,6 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { FloatingSelect } from "@/components/FloatingSelect";
 import { buildKotHtml, printReceiptHtml } from "@/lib/kot";
 import { PAY_MODES, modeLabel } from "@/lib/payments";
+import { LoadError } from "@/components/ui/load-error";
 
 
 interface CartItem extends MenuItem {
@@ -101,13 +102,15 @@ export default function POS() {
     fetch(`${import.meta.env.VITE_API_BASE ?? ""}/api/orders/0/vat-preview`, { headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}` } })
       .then(r => r.ok ? r.json() : null).then(d => setVatRate(d?.active ? Number(d.rate) : null)).catch(() => {});
   }, []);
+  const [tablesFailed, setTablesFailed] = useState(false), [tablesAgain, setTablesAgain] = useState(0);
   useEffect(() => {
     const API_BASE = import.meta.env.VITE_API_BASE ?? "";
+    setTablesFailed(false);
     fetch(`${API_BASE}/api/tables`, { headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}` } })
-      .then(r => r.ok ? r.json() : [])
+      .then(r => { if (r.status >= 500) throw r; return r.ok ? r.json() : []; })
       .then((tables: any[]) => setOpenTables(tables.filter(t => t.isOccupied)))
-      .catch(() => {});
-  }, []);
+      .catch(() => setTablesFailed(true)); // a network or server failure; a refusal stays an empty list
+  }, [tablesAgain]);
   const { data: categories } = useListMenuCategories();
   const { data: allLoyaltyCustomers } = useListLoyaltyCustomers();
   const customerMatches = phone.length >= 2
@@ -370,6 +373,7 @@ export default function POS() {
                 options={openTables.map((t: any) => ({ value: String(t.tableNumber), label: t.name ? `${t.name} (Table ${t.tableNumber})` : `Table ${t.tableNumber}` }))}
               />
             </div>
+            {tablesFailed && <LoadError className="mt-1 p-2" text="Could not load the open tables. Try again." onRetry={() => setTablesAgain(n => n + 1)} />}
           </div>
           <div>
             <Label className="text-xs font-semibold text-muted-foreground uppercase">Customer Phone / Name</Label>

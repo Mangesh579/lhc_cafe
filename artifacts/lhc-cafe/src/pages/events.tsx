@@ -18,6 +18,7 @@ import { apiJson } from "@/lib/expenseApi";
 import { nepalToday } from "@/lib/bsDate";
 import { eventStepsOr } from "@/lib/qrStrings";
 import { ArrowUp, ArrowDown, X } from "lucide-react";
+import { LoadError } from "@/components/ui/load-error";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const SELECT = "h-10 rounded-md border border-input bg-background px-2 text-sm w-full";
@@ -200,7 +201,8 @@ function Claims({ isAdmin }: { isAdmin: boolean }) {
   const [rows, setRows] = useState<any[] | null>(null);
   const [rewards, setRewards] = useState<Reward[]>([]);
   const [give, setGive] = useState<any>(null);
-  const load = () => { apiJson("/events/claims").then(setRows).catch(() => setRows([])); apiJson("/events/rewards").then(d => setRewards(d.rewards)).catch(() => {}); };
+  const [failed, setFailed] = useState(false);
+  const load = () => { setFailed(false); apiJson("/events/claims").then(setRows).catch(() => setFailed(true)); apiJson("/events/rewards").then(d => setRewards(d.rewards)).catch(() => setFailed(true)); };
   useEffect(() => { load(); }, []);
   const proof = async (id: number) => {
     const r = await fetch(`${API_BASE}/api/events/claims/${id}/proof`, { headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}` } });
@@ -214,6 +216,7 @@ function Claims({ isAdmin }: { isAdmin: boolean }) {
     catch (x: any) { toast({ title: "Not voided", description: x?.error, variant: "destructive" }); }
   };
   if (give) return <GiveReward claim={give} rewards={rewards} onDone={() => { setGive(null); load(); }} />;
+  if (failed) return <LoadError onRetry={load} />;
   if (!rows) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (!rows.length) return <p className="text-sm text-muted-foreground">No claims yet. A guest shows their post at the counter; verify it on Verify a claim.</p>;
   return (
