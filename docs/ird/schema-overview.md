@@ -1,6 +1,6 @@
 # SulimhaDesk database: table list
 
-Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 074), PostgreSQL 18.4. 158 tables.
+Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 075), PostgreSQL 18.4. 158 tables.
 Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. 'history kept': every UPDATE and DELETE writes the old and new row to row_history, with the user and the time; nothing is refused. 'TRUNCATE refused': a trigger refuses TRUNCATE, for every user. A superuser or the table's owner can still switch triggers off; the API is meant to connect as its own role, which owns nothing (docs/ird/db-role.md).
 
 | Table | Purpose | Database protection |
@@ -151,7 +151,7 @@ Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the 
 | [sulimha_purchase_bills](#sulimha_purchase_bills) | Sulimha purchase bills, imports (customs notice) and debit notes for its VAT books, with the claim month (only a void may change; 070) | void flag only; TRUNCATE refused; history kept |
 | [sulimha_purchase_lines](#sulimha_purchase_lines) | Lines of each Sulimha purchase bill: description, quantity and unit, goods / services / capital / exempt / not claimable, value and VAT (insert-only; 070) | yes; TRUNCATE refused; history kept |
 | [sulimha_vat_checklist](#sulimha_vat_checklist) | IRD circular checklist per month: sales book and purchase book uploaded, with the day (insert-only; 070) | yes; TRUNCATE refused; history kept |
-| [sulimha_vat_filings](#sulimha_vat_filings) | Sulimha VAT returns filed on IRD's portal: day, acknowledgement, amount paid, the frozen figures (insert-only; 070) | yes; TRUNCATE refused; history kept |
+| [sulimha_vat_filings](#sulimha_vat_filings) | Sulimha VAT returns filed on IRD's portal: day, acknowledgement, amount paid, the frozen figures (insert-only; 070); a late return's late fee, interest and penalty as the IRD portal showed them, the day paid, the payment reference, a note and "Paid from (for the books later)" (075; nothing posts) | yes; TRUNCATE refused; history kept |
 | [supplier_payment_allocations](#supplier_payment_allocations) | How each payment is set against bills |  |
 | [supplier_payments](#supplier_payments) | Payments to suppliers (CV or PV) |  |
 | [suppliers](#suppliers) | Suppliers with PAN and credit days |  |
@@ -3259,7 +3259,7 @@ Unique: btree (bs_year, bs_month, item)
 
 ## sulimha_vat_filings
 
-Sulimha VAT returns filed on IRD's portal: day, acknowledgement, amount paid, the frozen figures (insert-only; 070)  **Insert-only** (trigger function ird_insert_only). Truncate refused; history kept.
+Sulimha VAT returns filed on IRD's portal: day, acknowledgement, amount paid, the frozen figures (insert-only; 070); a late return's late fee, interest and penalty as the IRD portal showed them, the day paid, the payment reference, a note and "Paid from (for the books later)" (075; nothing posts)  **Insert-only** (trigger function ird_insert_only). Truncate refused; history kept.
 
 Primary key: (id)
 Unique: btree (bs_year, bs_month)
@@ -3279,6 +3279,13 @@ Unique: btree (bs_year, bs_month)
 | carry_out | numeric | no |  |
 | filed_by | text | no |  |
 | created_at | timestamp without time zone | no | now() |
+| late_fee | numeric | yes | '0'::numeric |
+| interest | numeric | yes | '0'::numeric |
+| penalty | numeric | yes | '0'::numeric |
+| date_paid | date | yes |  |
+| payment_reference | text | yes |  |
+| note | text | yes |  |
+| paid_from_note | text | yes |  |
 
 ## supplier_payment_allocations
 

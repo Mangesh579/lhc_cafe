@@ -8,6 +8,13 @@
 // The first return starts on Sulimha's VAT registration day. Filing records the day, IRD's acknowledgement number and the
 // amount paid, and posts nothing; a filed month is read-only. The checklist ticks "Sales book uploaded" and "Purchase book
 // uploaded" with their days; nothing is sent anywhere.
+// Build 21 (owner's brief 2026-12-23; migration 075): a return filed late also carries what the IRD portal adds (late fee,
+// interest, sometimes a penalty), typed as the portal shows them, never calculated here; the amount paid must equal VAT
+// payable + those. They are kept on the filing with the day paid, the payment reference, a note and a free-text "Paid from
+// (for the books later)", and shown apart from the VAT (the return's figures, the sales and purchase books and the upload
+// files never carry them). Still nothing posts (the owner's choice A); a filing is never voided or corrected in the app.
+// A filing without any of them is exactly as before: its object gains no key (the return, its exports and the stored figures
+// are byte-identical; __tests__/fixtures/sulimha-vat-on-time.json).
 import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
 import { bsMonthRange, bsYearMonthOf, bsLabel } from "../fiscal";
@@ -26,11 +33,47 @@ const key = (y: number, m: number) => y * 100 + m;
 export const DRAFT_TEXT = "DRAFT: app invoices are test until IRD permission (Sulimha's go-live date is not set).";
 export const CHECK_ITEMS = { sales_uploaded: "Sales book uploaded", purchase_uploaded: "Purchase book uploaded" } as const;
 
+export type LateFees = { lateFee: number; interest: number; penalty: number; datePaid: string | null; paymentReference: string | null; note: string | null; paidFromNote: string | null };
+export const LATE_NOTE = "Enter the late fee and interest exactly as the IRD portal shows them; this app does not calculate them.";
+export const feesTotal = (f: Pick<LateFees, "lateFee" | "interest" | "penalty">) => paisa(f.lateFee + f.interest + f.penalty);
+const hasLate = (f: LateFees) => feesTotal(f) !== 0 || !!(f.datePaid || f.paymentReference || f.note || f.paidFromNote);
+// Days after the due day, by the later of the filing day and the day paid; 0 when on time
+export const daysLate = (dueDay: string, filedOn: string, datePaid?: string | null) => {
+  const last = datePaid && datePaid > filedOn ? datePaid : filedOn;
+  return Math.max(0, Math.round((Date.parse(`${last}T00:00:00Z`) - Date.parse(`${dueDay}T00:00:00Z`)) / 86400000));
+};
+const cleanText = (v: unknown, max: number): string | null => { const t = String(v ?? "").trim().replace(/\s+/g, " ").slice(0, max); return t || null; };
+const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
+// The filing form's extra fields, checked (pure). Empty or missing amounts are 0; a negative amount is refused.
+export function readLateFees(b: any, today: string): LateFees | { error: string } {
+  const amount = (k: string, name: string): number | string => {
+    const v = b?.[k];
+    if (v == null || v === "") return 0;
+    const n = Number(v);
+    if (!Number.isFinite(n)) return `Enter the ${name} in rupees and paisa (0 when there is none).`;
+    if (n < 0) return `The ${name} cannot be negative: enter it as the IRD portal shows it.`;
+    if (n >= 1e9 || Math.abs(Math.round(n * 100) / 100 - n) > 1e-9) return `Enter the ${name} in rupees and paisa (0 when there is none).`;
+    return Math.round(n * 100) / 100;
+  };
+  const lateFee = amount("lateFee", "late fee"), interest = amount("interest", "interest"), penalty = amount("penalty", "penalty");
+  for (const x of [lateFee, interest, penalty]) if (typeof x === "string") return { error: x };
+  const datePaid = b?.datePaid == null || b.datePaid === "" ? null : b.datePaid;
+  if (datePaid !== null && (!isDay(datePaid) || datePaid > today)) return { error: "Enter the day it was paid (today or earlier), or leave it empty." };
+  return { lateFee: lateFee as number, interest: interest as number, penalty: penalty as number, datePaid,
+    paymentReference: cleanText(b?.paymentReference, 60), note: cleanText(b?.note, 300), paidFromNote: cleanText(b?.paidFromNote, 120) };
+}
+
 export async function sulimhaFilings(ex: Ex = db) {
-  const fl = rowsOf(await ex.execute(sql`SELECT *, to_char(filed_on, 'YYYY-MM-DD') AS day FROM sulimha_vat_filings ORDER BY bs_year, bs_month`));
+  const fl = rowsOf(await ex.execute(sql`SELECT *, to_char(filed_on, 'YYYY-MM-DD') AS day, to_char(date_paid, 'YYYY-MM-DD') AS paid_day FROM sulimha_vat_filings ORDER BY bs_year, bs_month`));
   const chain = carryChain(fl.map(f => ({ output: paisa(num(f.output_vat)), input: paisa(num(f.input_vat)) })));
-  return fl.map((f, i) => ({ id: Number(f.id), year: Number(f.bs_year), month: Number(f.bs_month), day: f.day as string, ackNo: f.ack_no as string, paid: paisa(num(f.amount_paid)),
-    output: paisa(num(f.output_vat)), input: paisa(num(f.input_vat)), ...chain[i], filedBy: f.filed_by as string }));
+  return fl.map((f, i) => {
+    const late: LateFees = { lateFee: paisa(num(f.late_fee)), interest: paisa(num(f.interest)), penalty: paisa(num(f.penalty)), datePaid: f.paid_day ?? null,
+      paymentReference: f.payment_reference ?? null, note: f.note ?? null, paidFromNote: f.paid_from_note ?? null };
+    return { id: Number(f.id), year: Number(f.bs_year), month: Number(f.bs_month), day: f.day as string, ackNo: f.ack_no as string, paid: paisa(num(f.amount_paid)),
+      output: paisa(num(f.output_vat)), input: paisa(num(f.input_vat)), ...chain[i], filedBy: f.filed_by as string,
+      // only when something was entered: a filing without them is exactly as before 075
+      ...(hasLate(late) ? { late: { ...late, fees: feesTotal(late), datePaidBs: late.datePaid ? bsLabel(late.datePaid) : null } } : {}) };
+  });
 }
 
 export async function sulimhaVatReturn(year: number, month: number, ex: Ex = db) {
@@ -78,7 +121,7 @@ export async function sulimhaVatReturn(year: number, month: number, ex: Ex = db)
 const nepalToday = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
 
 // Filing: in order, a month that has ended, once; the figures as they stand are frozen. Posts nothing.
-export async function fileSulimhaReturn(year: number, month: number, b: { filedOn: string; ackNo: string; amountPaid: number }, user: string, ex: Ex = db) {
+export async function fileSulimhaReturn(year: number, month: number, b: { filedOn: string; ackNo: string; amountPaid: number; late?: LateFees }, user: string, ex: Ex = db) {
   return ex.transaction(async (tx: Ex) => {
     await tx.execute(sql`SELECT 1 FROM hotel_settings WHERE id = 1 FOR UPDATE`); // bills and paper invoices wait (they take it FOR SHARE)
     const r = await sulimhaVatReturn(year, month, tx);
@@ -86,10 +129,17 @@ export async function fileSulimhaReturn(year: number, month: number, b: { filedO
     if (!r.ended) throw new HotelError(400, `${r.label} has not ended yet: file it after ${bsLabel(r.to)}.`);
     if (r.unfiledBefore.length) throw new HotelError(400, `File the earlier months first: ${r.unfiledBefore.join(", ")}.`);
     if (b.filedOn <= r.to) throw new HotelError(400, `The filing day is after the month (${bsLabel(r.to)}).`);
-    if (Math.abs(b.amountPaid - r.summary.payable) >= 0.005) throw new HotelError(400, `The amount paid is the VAT payable for ${r.label} (Rs ${r.summary.payable.toFixed(2)}).`);
-    await tx.execute(sql`INSERT INTO sulimha_vat_filings (bs_year, bs_month, filed_on, ack_no, amount_paid, output_vat, input_vat, credit_in, payable, carry_out, filed_by)
-      VALUES (${year}, ${month}, ${b.filedOn}, ${b.ackNo}, ${b.amountPaid}, ${r.summary.output}, ${r.summary.input}, ${r.summary.creditIn}, ${r.summary.payable}, ${r.summary.carryOut}, ${user})`);
-    return r;
+    const late = b.late ?? { lateFee: 0, interest: 0, penalty: 0, datePaid: null, paymentReference: null, note: null, paidFromNote: null };
+    if (late.datePaid && late.datePaid <= r.to) throw new HotelError(400, `The day paid is after the month (${bsLabel(r.to)}).`);
+    const fees = feesTotal(late), total = paisa(r.summary.payable + fees);
+    if (Math.abs(b.amountPaid - total) >= 0.005) throw new HotelError(400, fees === 0
+      ? `The amount paid is the VAT payable for ${r.label} (Rs ${r.summary.payable.toFixed(2)}).`
+      : `The amount paid is the VAT payable for ${r.label} (Rs ${r.summary.payable.toFixed(2)}) plus the late fee, interest and penalty (Rs ${fees.toFixed(2)}): Rs ${total.toFixed(2)}.`);
+    await tx.execute(sql`INSERT INTO sulimha_vat_filings (bs_year, bs_month, filed_on, ack_no, amount_paid, output_vat, input_vat, credit_in, payable, carry_out, filed_by,
+        late_fee, interest, penalty, date_paid, payment_reference, note, paid_from_note)
+      VALUES (${year}, ${month}, ${b.filedOn}, ${b.ackNo}, ${b.amountPaid}, ${r.summary.output}, ${r.summary.input}, ${r.summary.creditIn}, ${r.summary.payable}, ${r.summary.carryOut}, ${user},
+        ${late.lateFee}, ${late.interest}, ${late.penalty}, ${late.datePaid}, ${late.paymentReference}, ${late.note}, ${late.paidFromNote})`);
+    return { ...r, fees, daysLate: daysLate(r.due.day, b.filedOn, late.datePaid) };
   });
 }
 

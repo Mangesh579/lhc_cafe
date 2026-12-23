@@ -713,7 +713,12 @@ rich(("Purchases and the VAT return (Sulimha). ", True), (C("Hotel > Accounts > 
        "has ended, by the admin or the accountant only; it posts nothing and the month becomes read-only. The IRD circular's checklist (sales "
        "book uploaded, purchase book uploaded, return filed) is ticked with the day, once each, and logged; a nil month says it still needs "
        "both books uploaded and the return filed.", T+"files in order, for the full payable", T+"the checklist: each item once, with its day, after the month; logged",
-       T+"Magh is a nil month"), False))
+       T+"Magh is a nil month") + " " +
+     C("A return filed after its due day also records the late fee, interest and penalty as the IRD portal shows them (the software "
+       "does not calculate them), with the day paid and the payment reference; the amount paid must equal the VAT payable plus those, "
+       "which are shown apart from the VAT and are never in the sales or purchase book or the IRD upload files, and nothing posts. A filing "
+       "without them is exactly as before.", T+"refuses an amount paid that is not the sum", T+"files with the fees: shown apart from the VAT",
+       T+"the return, the filings, the exports, the upload files and the stored figures", "mig:075_sulimha_vat_late_fees.sql > sulimha_vat_filings_paid_chk"), False))
 rich(("Housekeeping, Receivables and Accounts. ", True), ("After check-out a room is Dirty; Start, Done and Ready move it through "
      "Cleaning and Cleaned to Ready, with who and when logged. Receivables lists what OTAs, agencies and named payers owe. Accounts: "
      "Sulimha's own books, which start on 1 Magh 2083. " + C("Accounts > Audit trail (the admin and the accountant, and the IRD officer) lists, "

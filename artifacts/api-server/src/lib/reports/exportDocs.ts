@@ -738,7 +738,7 @@ async function sulimhaPurchaseRegisterDoc(q: Record<string, any>): Promise<Repor
     sections: [{ title: "Purchases", rows, columns: PB_COLS, notes: PB_NOTES }] };
 }
 async function sulimhaVatReturnDoc(q: Record<string, any>): Promise<ReportDoc> {
-  const { sulimhaVatReturn } = await import("./sulimhaVatReturn");
+  const { sulimhaVatReturn, daysLate } = await import("./sulimhaVatReturn");
   const [y, m] = String(q.month ?? "").split("-").map(Number);
   if (!(Number.isInteger(y) && Number.isInteger(m) && m >= 1 && m <= 12)) throw new ExportError(400, "Choose the BS month, like 2083-09.");
   let r: Awaited<ReturnType<typeof sulimhaVatReturn>>;
@@ -748,14 +748,25 @@ async function sulimhaVatReturnDoc(q: Record<string, any>): Promise<ReportDoc> {
   const sales: XRow[] = [...r.sales.map(l => ({ cells: { date: l.dayBs, ad: l.day, billNo: l.billNo, party: nameCell(l.party, "customer", null), pan: l.pan ?? "", source: l.source === "paper" ? "paper" : "app",
     total: l.total, nonTaxable: l.nonTaxable, taxable: l.taxable, vat: l.vat } })),
     { style: "total" as const, cells: { date: "Total", total: r.sales.reduce((t, l) => t + l.total, 0), vat: r.summary.output } }];
+  // Build 21: what the IRD portal added to a late return, apart from the VAT; only when the filing has any (else as before)
+  const late = (r.filed as any)?.late as (import("./sulimhaVatReturn").LateFees & { fees: number; datePaidBs: string | null }) | undefined;
+  const lateDays = late && r.filed ? daysLate(r.due.day, r.filed.day, late.datePaid) : 0;
+  const lateSection = late ? [{ title: "Paid with the return (not VAT)", columns: [{ key: "item", label: "", type: "text" as const, width: 32 }, { key: "amount", label: "Rs", type: "money" as const }],
+    rows: [["VAT payable", r.summary.payable], ["Late fee", late.lateFee], ["Interest", late.interest], ["Penalty", late.penalty], ["Amount paid", r.filed!.paid]]
+      .map(([k, v], i) => ({ style: i === 4 ? "total" as const : undefined, cells: { item: k as string, amount: v as number } })),
+    notes: [...(lateDays ? [`Filed or paid ${lateDays} day${lateDays === 1 ? "" : "s"} after the due day (${r.due.dayBs}).`] : []),
+      ...(late.datePaidBs ? [`Paid on ${late.datePaidBs}.`] : []), ...(late.paymentReference ? [`Payment reference: ${late.paymentReference}.`] : []),
+      ...(late.paidFromNote ? [`Paid from (for the books later): ${late.paidFromNote}.`] : []), ...(late.note ? [`Note: ${late.note}`] : []),
+      "The late fee, interest and penalty are as the IRD portal showed them. They are not VAT: not in the sales or purchase book, the IRD upload files or the figures above, and nothing posts to the ledger."] }] : [];
   const ticks = (Object.entries({ ...r.checklist }) as [string, any][]).map(([k, v]) => ({ cells: { item: k === "filed" ? "Return filed" : k === "sales_uploaded" ? "Sales book uploaded" : "Purchase book uploaded",
     state: v ? `${v.dayBs}, by ${v.by}` : "not yet" } }));
   return { title: "VAT return", fileReport: "SulimhaVatReturn", filePeriod: `${y}-${String(m).padStart(2, "0")}`, periodText: `${r.label} (${bsWithAd(r.from)} to ${bsWithAd(r.to)})`,
     postedText: "Sulimha's VAT books (not the ledger)", warning: r.draft, orientation: "landscape", zero: "dash", signature: true, certify: SULIMHA_CERTIFY,
-    business: await sulimhaHeader(), pdfRows: sum.length + sales.length + r.purchases.length + 12,
+    business: await sulimhaHeader(), pdfRows: sum.length + sales.length + r.purchases.length + 12 + (late ? 12 : 0),
     extraLines: [...(r.nil ? [r.nil] : []), ...(r.filed ? [`Filed on ${bsLabelOf(r.filed.day)}, acknowledgement ${r.filed.ackNo}, paid Rs ${r.filed.paid.toFixed(2)}.`] : ["Not filed yet."]), r.due.text, r.ledger],
     sections: [
       { title: "Summary", columns: [{ key: "item", label: "", type: "text", width: 32 }, { key: "amount", label: "Rs", type: "money" }], rows: sum },
+      ...lateSection,
       { title: "Sales book", columns: [DATE_COL, { key: "billNo", label: "Invoice no.", type: "text", width: 16 }, { key: "party", label: "Buyer", type: "text", width: 22 }, { key: "pan", label: "PAN", type: "text", width: 11 },
         { key: "source", label: "Made", type: "text", width: 7 }, { key: "total", label: "Total", type: "money" }, { key: "nonTaxable", label: "Non-taxable", type: "money" },
         { key: "taxable", label: "Taxable", type: "money" }, { key: "vat", label: "VAT", type: "money" }], rows: sales,

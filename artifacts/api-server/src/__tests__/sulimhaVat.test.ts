@@ -58,6 +58,7 @@ beforeAll(async () => {
   await ctx.client.exec("DROP TABLE sulimha_vat_checklist, sulimha_vat_filings, sulimha_purchase_lines, sulimha_purchase_bills");
   await q("INSERT INTO hotel_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING");
   for (let i = 0; i < 2; i++) await ctx.client.exec(mig("070_sulimha_purchases_vat_return.sql"));
+  for (let i = 0; i < 2; i++) await ctx.client.exec(mig("075_sulimha_vat_late_fees.sql")); // Build 21, twice (idempotent)
   holder.db = ctx.db;
   const { signToken } = await import("../lib/auth");
   for (const [username, role] of [["admin", "admin"], ["acct", "accountant"], ["sup", "supervisor"], ["staff", "staff"], ["rec", "reception"]]) {
@@ -269,5 +270,117 @@ describe("part 2 and the upload file: IRD's purchase book", () => {
     expect(magh.actualRowCount).toBe(6); // a nil month: the headings only
     expect((await api("staff", "GET", "/hotel/books/ird-upload/purchases?year=2083&month=9")).status).toBe(403);
     expect(await lastLine(/purchase book upload file/)).toBe("Downloaded Sulimha's purchase book upload file (draft) for Magh 2083: no purchases (a nil month)");
+  });
+});
+
+// Build 21 (owner's brief 2026-12-23): a filing with no late fee, interest or penalty (and none of the new notes) gives
+// exactly what it gave before 075. The fixture was written by this test on main before Build 21 (SULIMHA_GOLDEN_WRITE=1).
+describe("Build 21: a filing with nothing late is byte-identical to before", () => {
+  it("the return, the filings, the exports, the upload files and the stored figures", async () => {
+    const { createHash } = await import("node:crypto");
+    const fs = await import("node:fs");
+    const file = fileURLToPath(new URL("./fixtures/sulimha-vat-on-time.json", import.meta.url));
+    const h = (b: any) => createHash("sha256").update(Buffer.isBuffer(b) ? b : JSON.stringify(b)).digest("hex");
+    const got: Record<string, string> = {};
+    for (const m of [8, 9, 10]) got[`return-${m}`] = h(await ret(2083, m));
+    for (const m of ["2083-08", "2083-09"]) for (const f of ["xlsx", "pdf"]) {
+      const d = await api("acct", "GET", `/reports/export/sulimha-vat-return?month=${m}&format=${f}`);
+      expect(d.status).toBe(200);
+      got[`export-${m}-${f}`] = h(d.body);
+    }
+    for (const k of ["sales", "purchases"]) got[`upload-${k}-9`] = h((await api("acct", "GET", `/hotel/books/ird-upload/${k}?year=2083&month=9`)).body);
+    got.rows = h(await q("SELECT id, bs_year, bs_month, to_char(filed_on, 'YYYY-MM-DD') AS filed_on, ack_no, amount_paid, output_vat, input_vat, credit_in, payable, carry_out, filed_by FROM sulimha_vat_filings ORDER BY id"));
+    if (process.env.SULIMHA_GOLDEN_WRITE === "1") { fs.mkdirSync(fileURLToPath(new URL("./fixtures/", import.meta.url)), { recursive: true }); fs.writeFileSync(file, JSON.stringify(got, null, 2) + "\n"); }
+    expect(got).toEqual(JSON.parse(fs.readFileSync(file, "utf8")));
+  });
+});
+
+// Build 21 (owner's brief 2026-12-23, option A; migration 075): a late return's late fee, interest and penalty, typed as the
+// IRD portal shows them. Magh 2083 (a nil month, payable 0) is due on 25 Falgun (2027-03-09); it is filed on 2027-03-20
+// and paid on 2027-03-21 (12 days late), with the clock moved to 2027-04-01 for this block.
+describe("Build 21: late fee, interest and penalty on a late filing", () => {
+  const magh = (b: any, who = "acct") => api(who, "POST", "/hotel/books/vat-return/file", { year: 2083, month: 10, filedOn: "2027-03-20", ackNo: "ACK-10", ...b });
+  beforeAll(async () => {
+    vi.setSystemTime(new Date("2027-04-01T06:00:00Z"));
+    const { signToken } = await import("../lib/auth"); // the tokens signed on 2027-02-20 have expired by then
+    for (const [username, role] of [["acct", "accountant"], ["sup", "supervisor"]]) {
+      const [u] = await q(`SELECT id FROM users WHERE username = '${username}'`);
+      tokens[username] = signToken({ id: u.id, username, role, tokenVersion: 0 });
+    }
+  });
+  afterAll(() => { vi.setSystemTime(new Date("2027-02-20T06:00:00Z")); });
+
+  it("migration 075: the columns, their checks and the three accounts to confirm; nothing posts to them", async () => {
+    const cols = (await q(`SELECT column_name AS c, column_default AS d, is_nullable AS n FROM information_schema.columns WHERE table_name = 'sulimha_vat_filings'
+      AND column_name IN ('late_fee','interest','penalty','date_paid','payment_reference','note','paid_from_note') ORDER BY column_name`)).map(r => [r.c, r.n, /^0/.test(String(r.d ?? ""))]);
+    expect(cols).toEqual([["date_paid", "YES", false], ["interest", "YES", true], ["late_fee", "YES", true], ["note", "YES", false], ["paid_from_note", "YES", false],
+      ["payment_reference", "YES", false], ["penalty", "YES", true]]);
+    expect(await q("SELECT code, name, type, parent_code AS p, is_postable AS post FROM accounts WHERE code IN ('S7300','S7310','S7320') ORDER BY code")).toEqual([
+      { code: "S7300", name: "VAT late fee (to confirm with the accountant)", type: "expense", p: "S5999", post: true },
+      { code: "S7310", name: "VAT interest (to confirm with the accountant)", type: "expense", p: "S5999", post: true },
+      { code: "S7320", name: "VAT penalty (to confirm with the accountant)", type: "expense", p: "S5999", post: true }]);
+    // the database refuses a negative amount and a paid amount that is not payable + the three (rolled back either way)
+    const ins = (paid: number, fee: number) => ctx.client.query(`INSERT INTO sulimha_vat_filings (bs_year, bs_month, filed_on, ack_no, amount_paid, output_vat, input_vat, credit_in, payable, carry_out, filed_by, late_fee, interest, penalty) VALUES (2090, 1, '2033-05-01', 'X', ${paid}, 0, 0, 0, 100, 0, 't', ${fee}, 0, 0)`);
+    await expect(ins(90, -10)).rejects.toThrow(/fees_chk/);
+    await expect(ins(100, 50)).rejects.toThrow(/paid_chk/);
+    // insert-only holds for the new columns (the trigger; the app role's grants are checked in dbProtectionPg)
+    await expect(ctx.client.query("UPDATE sulimha_vat_filings SET late_fee = 1 WHERE bs_month = 8")).rejects.toThrow(/insert-only/);
+    await expect(ctx.client.query("UPDATE sulimha_vat_filings SET note = 'fixed' WHERE bs_month = 8")).rejects.toThrow(/insert-only/);
+  });
+
+  it("reads the form's fields: empty is 0, a negative or a non-paisa amount and a future day are refused; days late", async () => {
+    const { readLateFees, daysLate, feesTotal } = await import("../lib/reports/sulimhaVatReturn");
+    expect(readLateFees({}, "2027-04-01")).toEqual({ lateFee: 0, interest: 0, penalty: 0, datePaid: null, paymentReference: null, note: null, paidFromNote: null });
+    expect(readLateFees({ lateFee: "", interest: null, penalty: "25.5", paymentReference: "  TX  9 ", note: "", paidFromNote: "Nabil, owner's card" }, "2027-04-01"))
+      .toEqual({ lateFee: 0, interest: 0, penalty: 25.5, datePaid: null, paymentReference: "TX 9", note: null, paidFromNote: "Nabil, owner's card" });
+    expect(readLateFees({ interest: -1 }, "2027-04-01")).toEqual({ error: "The interest cannot be negative: enter it as the IRD portal shows it." });
+    expect(readLateFees({ lateFee: "1.005" }, "2027-04-01")).toEqual({ error: "Enter the late fee in rupees and paisa (0 when there is none)." });
+    expect(readLateFees({ penalty: "abc" }, "2027-04-01")).toEqual({ error: "Enter the penalty in rupees and paisa (0 when there is none)." });
+    expect(readLateFees({ datePaid: "2027-04-02" }, "2027-04-01")).toEqual({ error: "Enter the day it was paid (today or earlier), or leave it empty." });
+    expect(feesTotal({ lateFee: 0.1, interest: 0.2, penalty: 0 })).toBe(0.3);
+    expect([daysLate("2027-03-09", "2027-03-09"), daysLate("2027-03-09", "2027-03-01"), daysLate("2027-03-09", "2027-03-20"), daysLate("2027-03-09", "2027-03-20", "2027-03-21"),
+      daysLate("2027-03-09", "2027-03-20", "2027-03-15")]).toEqual([0, 0, 11, 12, 11]);
+  });
+
+  it("refuses an amount paid that is not the sum, a negative amount and a payment day inside the month; another role is refused", async () => {
+    expect((await ret(2083, 10)).due).toMatchObject({ day: "2027-03-09" });
+    expect((await magh({ amountPaid: 0, lateFee: 500 })).body.error).toBe("The amount paid is the VAT payable for Magh 2083 (Rs 0.00) plus the late fee, interest and penalty (Rs 500.00): Rs 500.00.");
+    expect((await magh({ amountPaid: 600, lateFee: 500, interest: 120.5 })).body.error).toMatch(/\(Rs 620\.50\): Rs 620\.50\.$/);
+    expect((await magh({ amountPaid: 0, lateFee: -500 })).body.error).toBe("The late fee cannot be negative: enter it as the IRD portal shows it.");
+    expect((await magh({ amountPaid: 500, lateFee: 500, datePaid: "2027-02-10" })).body.error).toMatch(/^The day paid is after the month/);
+    expect((await magh({ amountPaid: 500, lateFee: 500 }, "sup")).status).toBe(403);
+    expect((await ret(2083, 10)).filed).toBeNull();
+  });
+
+  it("files with the fees: shown apart from the VAT, kept with the payment's notes, posting nothing; the month is then read-only", async () => {
+    const ok = await magh({ amountPaid: 620.5, lateFee: 500, interest: 120.5, penalty: 0, datePaid: "2027-03-21", paymentReference: "IRD-PAY-77", paidFromNote: "Sulimha Nabil", note: "Penalty waived by IRD" });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(201);
+    const { bsLabel } = await import("../lib/fiscal");
+    expect(await lastLine(/Filed Sulimha's VAT return for Magh/)).toMatch(/^Filed Sulimha's VAT return for Magh 2083 on .+, acknowledgement ACK-10: output VAT Rs 0, input VAT Rs 0, VAT payable Rs 0, late fee Rs 500, interest Rs 120\.5?0? \(12 days late\), paid Rs 620\.5?0?$/);
+    const r = await ret(2083, 10);
+    expect(r.summary).toEqual({ output: 0, input: 0, creditIn: 0, payable: 0, carryOut: 0 }); // the VAT figures are untouched
+    expect(r.filed).toMatchObject({ paid: 620.5, late: { lateFee: 500, interest: 120.5, penalty: 0, fees: 620.5, datePaid: "2027-03-21", datePaidBs: bsLabel("2027-03-21"),
+      paymentReference: "IRD-PAY-77", paidFromNote: "Sulimha Nabil", note: "Penalty waived by IRD" } });
+    expect(await q("SELECT late_fee, interest, penalty, amount_paid, payable FROM sulimha_vat_filings WHERE bs_month = 10")).toEqual([{ late_fee: "500.00", interest: "120.50", penalty: "0.00", amount_paid: "620.50", payable: "0.00" }]);
+    // nothing posts; the fees are never in the books or the upload files; the next month's credit is the VAT's alone
+    expect(Number((await q("SELECT count(*)::int AS n FROM journal_entries WHERE book = 'sulimha'"))[0].n)).toBe(0);
+    expect(r.sales).toEqual([]); expect(r.purchases).toEqual([]);
+    for (const k of ["sales", "purchases"]) {
+      const u = await api("acct", "GET", `/hotel/books/ird-upload/${k}?year=2083&month=10`);
+      expect(u.status).toBe(200);
+      expect((await sheetOf(u.body)).worksheets[0].actualRowCount, k).toBe(6); // the headings only
+    }
+    expect((await ret(2083, 11)).summary.creditIn).toBe(0);
+    // the export shows them in their own section after the VAT summary
+    const x = await api("acct", "GET", "/reports/export/sulimha-vat-return?month=2083-10&format=xlsx");
+    const cells = (await sheetOf(x.body)).worksheets.flatMap(w => { const out: string[] = []; w.eachRow(row => out.push((row.values as any[]).slice(1).map(v => v ?? "").join("|"))); return out; });
+    const at = cells.findIndex(c => c.startsWith("Paid with the return (not VAT)"));
+    expect(at).toBeGreaterThan(cells.findIndex(c => c.startsWith("VAT payable")));
+    expect(cells.slice(at, at + 8).join("\n")).toMatch(/Late fee\|500[\s\S]*Interest\|120\.5[\s\S]*Penalty\|0[\s\S]*Amount paid\|620\.5/);
+    expect(cells.some(c => /Filed or paid 12 days after the due day/.test(c))).toBe(true);
+    expect((await api("acct", "GET", "/reports/export/sulimha-vat-return?month=2083-10&format=pdf")).status).toBe(200);
+    // read-only once filed, like any filed month: a second filing and a paper invoice in Magh are refused
+    expect((await magh({ amountPaid: 0 })).status).toBe(409);
+    expect((await paper({ paperNo: "P10", invoiceDate: "2027-02-01", taxable: 100, vat: 13 })).body.error).toBe("Sulimha's VAT return for Magh 2083 is filed: that month is read-only.");
   });
 });

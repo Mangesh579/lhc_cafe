@@ -424,9 +424,9 @@
   },
   {
    "part": "Part 2",
-   "text": "158 tables, generated from a database built from the code with all migrations 001 to 074.",
+   "text": "158 tables, generated from a database built from the code with all migrations 001 to 075.",
    "sources": [
-    "doc:docs/ird/schema-overview.md > (all migrations to 074)",
+    "doc:docs/ird/schema-overview.md > (all migrations to 075)",
     "doc:docs/ird/schema-overview.md > 158 tables."
    ]
   },
@@ -930,6 +930,16 @@
   },
   {
    "part": "Part 3",
+   "text": "A return filed after its due day also records the late fee, interest and penalty as the IRD portal shows them (the software does not calculate them), with the day paid and the payment reference; the amount paid must equal the VAT payable plus those, which are shown apart from the VAT and are never in the sales or purchase book or the IRD upload files, and nothing posts. A filing without them is exactly as before.",
+   "sources": [
+    "test:sulimhaVat.test.ts > refuses an amount paid that is not the sum",
+    "test:sulimhaVat.test.ts > files with the fees: shown apart from the VAT",
+    "test:sulimhaVat.test.ts > the return, the filings, the exports, the upload files and the stored figures",
+    "mig:075_sulimha_vat_late_fees.sql > sulimha_vat_filings_paid_chk"
+   ]
+  },
+  {
+   "part": "Part 3",
    "text": "Accounts > Audit trail (the admin and the accountant, and the IRD officer) lists, for a range of days and optionally one user, every hotel invoice, credit note, receipt, print and reprint, payment void, booking event, guest rename and channel change, day reopen and month close, and every IRD sign-in and export, with who and when; it cannot be edited, and downloads as PDF and Excel under Sulimha's name and PAN/VAT number.",
    "sources": [
     "test:hotel2a.test.ts > invoices, credit notes, payments, the void, prints and reprints and booking events",
@@ -1047,7 +1057,7 @@
  },
  "rows": 45,
  "tables": 158,
- "migration": "074",
+ "migration": "075",
  "history": 27,
  "truncate": 30,
  "guarded": 27
