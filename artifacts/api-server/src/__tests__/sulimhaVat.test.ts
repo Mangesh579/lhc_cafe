@@ -271,3 +271,25 @@ describe("part 2 and the upload file: IRD's purchase book", () => {
     expect(await lastLine(/purchase book upload file/)).toBe("Downloaded Sulimha's purchase book upload file (draft) for Magh 2083: no purchases (a nil month)");
   });
 });
+
+// Build 21 (owner's brief 2026-12-23): a filing with no late fee, interest or penalty (and none of the new notes) gives
+// exactly what it gave before 075. The fixture was written by this test on main before Build 21 (SULIMHA_GOLDEN_WRITE=1).
+describe("Build 21: a filing with nothing late is byte-identical to before", () => {
+  it("the return, the filings, the exports, the upload files and the stored figures", async () => {
+    const { createHash } = await import("node:crypto");
+    const fs = await import("node:fs");
+    const file = fileURLToPath(new URL("./fixtures/sulimha-vat-on-time.json", import.meta.url));
+    const h = (b: any) => createHash("sha256").update(Buffer.isBuffer(b) ? b : JSON.stringify(b)).digest("hex");
+    const got: Record<string, string> = {};
+    for (const m of [8, 9, 10]) got[`return-${m}`] = h(await ret(2083, m));
+    for (const m of ["2083-08", "2083-09"]) for (const f of ["xlsx", "pdf"]) {
+      const d = await api("acct", "GET", `/reports/export/sulimha-vat-return?month=${m}&format=${f}`);
+      expect(d.status).toBe(200);
+      got[`export-${m}-${f}`] = h(d.body);
+    }
+    for (const k of ["sales", "purchases"]) got[`upload-${k}-9`] = h((await api("acct", "GET", `/hotel/books/ird-upload/${k}?year=2083&month=9`)).body);
+    got.rows = h(await q("SELECT id, bs_year, bs_month, to_char(filed_on, 'YYYY-MM-DD') AS filed_on, ack_no, amount_paid, output_vat, input_vat, credit_in, payable, carry_out, filed_by FROM sulimha_vat_filings ORDER BY id"));
+    if (process.env.SULIMHA_GOLDEN_WRITE === "1") { fs.mkdirSync(fileURLToPath(new URL("./fixtures/", import.meta.url)), { recursive: true }); fs.writeFileSync(file, JSON.stringify(got, null, 2) + "\n"); }
+    expect(got).toEqual(JSON.parse(fs.readFileSync(file, "utf8")));
+  });
+});
