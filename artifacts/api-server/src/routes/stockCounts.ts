@@ -17,6 +17,7 @@ import { nepalDay } from "../lib/ledgerData";
 import { bsLabel } from "../lib/fiscal";
 import { cycleRows, progressOf, validCycle, deptKey, CYCLE_DEFAULT, type CycleSettings } from "../lib/countCycle";
 import { stockLog, summary, countStatus, toleranceOf, holdReason, hideValues, EPS, TYPE_LABEL, type LogFilter } from "../lib/stockLedger";
+import { ingredientCost, logCost, incompleteWords } from "../lib/ingredientUsage";
 
 const router = Router();
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
@@ -115,7 +116,9 @@ router.post("/inventory/:id/count", authenticate, async (req: AuthRequest, res: 
       if (!item) throw new CountError("Ingredient not found.", 404);
       if (item.archivedAt) throw new CountError(`${item.name} is hidden, so it is not counted. Show it again first (Inventory > Hidden ingredients).`, 400);
       const system = Number(item.currentStock), diff = r4(counted - system);
-      const unitCost = item.costPerUnit == null ? null : Number(item.costPerUnit);
+      // fix-made-cost: a made-in-house ingredient is valued at its calculated cost now (null when a part has no cost, as a missing cost)
+      const made = await ingredientCost(id, tx);
+      const unitCost = made.made ? (made.cost == null ? null : Number(logCost(made))) : item.costPerUnit == null ? null : Number(item.costPerUnit);
       const value = unitCost == null ? null : r2(Math.abs(diff) * unitCost);
       // a first count for an ingredient with no stock movement yet is its opening stock: applied at once, never held or red
       const [anyMove] = await tx.select({ id: inventoryLogsTable.id }).from(inventoryLogsTable).where(eq(inventoryLogsTable.inventoryItemId, id)).limit(1);
@@ -129,12 +132,12 @@ router.post("/inventory/:id/count", authenticate, async (req: AuthRequest, res: 
         value: value == null ? null : String(value), tolerance: String(tol), outside, status: hold ? "pending" : "applied", holdReason: hold, note: opening ? [note, "opening stock"].filter(Boolean).join(" · ") : note, countedBy: user }).returning();
       if (!hold && Math.abs(diff) > EPS) {
         const [l] = await tx.insert(inventoryLogsTable).values({ inventoryItemId: id, changeAmount: String(diff), stockBefore: String(system), stockAfter: String(counted),
-          reason: opening ? `Opening stock (first count)${note ? `: ${note}` : ""}` : `Stock count${note ? `: ${note}` : ""}`, changedBy: user, kind: "adjustment", unitCost: item.costPerUnit,
+          reason: opening ? `Opening stock (first count)${note ? `: ${note}` : ""}` : `Stock count${note ? `: ${note}` : ""}`, changedBy: user, kind: "adjustment", unitCost: unitCost == null ? null : String(unitCost),
           movementType: opening ? "opening" : "count", countId: c.id }).returning();
         await tx.update(inventoryItemsTable).set({ currentStock: String(counted) }).where(eq(inventoryItemsTable.id, id));
         await tx.update(stockCountsTable).set({ logId: l.id }).where(eq(stockCountsTable.id, c.id));
       }
-      return { c, item, opening, replaced };
+      return { c, item, opening, replaced, made };
     });
     for (const r of out.replaced) await log(req, "stock count replaced by a newer count", r.id, { ingredient: out.item.name, oldDifference: Number(r.difference), newCount: out.c.id });
     await log(req, out.c.status === "pending" ? "stock count held for the admin" : out.opening ? "stock count applied as the opening" : "stock count applied", out.c.id, { ingredient: out.item.name, counted, system: Number(out.c.systemStock), difference: Number(out.c.difference), outside: out.c.outside, hold: out.c.holdReason });
@@ -144,7 +147,8 @@ router.post("/inventory/:id/count", authenticate, async (req: AuthRequest, res: 
     return hideValues({ id: out.c.id, ingredient: out.item.name, unit: out.item.unit, counted, systemStock: Number(out.c.systemStock), difference: Number(out.c.difference), tolerance: Number(out.c.tolerance),
       outside: out.c.outside, status: out.c.status, holdReason: out.c.holdReason, value: out.c.value == null ? null : Number(out.c.value), unitCost: out.c.unitCost == null ? null : Number(out.c.unitCost),
       replaced: out.replaced.map(r => r.id),
-      message: out.opening ? "Saved as the opening stock (the first count of this ingredient)." : out.c.status === "pending" ? "Waiting for the admin: the difference is large, so the admin checks it before the stock changes." : out.c.outside ? "Saved. The difference is outside the tolerance: the admin will review it." : "Saved." }, seesCosts(req, STOCK_AREAS));
+      message: (out.opening ? "Saved as the opening stock (the first count of this ingredient)." : out.c.status === "pending" ? "Waiting for the admin: the difference is large, so the admin checks it before the stock changes." : out.c.outside ? "Saved. The difference is outside the tolerance: the admin will review it." : "Saved.")
+        + (incompleteWords(out.made) ? ` ${incompleteWords(out.made)}, so this count has no value.` : "") }, seesCosts(req, STOCK_AREAS));
   }, 201);
 });
 
@@ -235,8 +239,9 @@ async function decide(req: AuthRequest, res: Response, action: "approve" | "reje
       await tx.execute(sql`SELECT id FROM inventory_items WHERE id = ${c.inventoryItemId} FOR UPDATE`);
       const [item] = await tx.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, c.inventoryItemId));
       const before = Number(item.currentStock), diff = Number(c.difference), after = r4(before + diff);
+      const made = await ingredientCost(c.inventoryItemId, tx); // fix-made-cost: the calculated cost at the approval
       const [l] = await tx.insert(inventoryLogsTable).values({ inventoryItemId: c.inventoryItemId, changeAmount: String(diff), stockBefore: String(before), stockAfter: String(after),
-        reason: `Stock count approved by the admin: ${reason}`, changedBy: user, kind: "adjustment", unitCost: item.costPerUnit, movementType: "count", countId: c.id }).returning();
+        reason: `Stock count approved by the admin: ${reason}`, changedBy: user, kind: "adjustment", unitCost: made.made ? logCost(made) : item.costPerUnit, movementType: "count", countId: c.id }).returning();
       await tx.update(inventoryItemsTable).set({ currentStock: String(after) }).where(eq(inventoryItemsTable.id, c.inventoryItemId));
       // approved by the admin with a reason: that is its review too
       const [u] = await tx.update(stockCountsTable).set({ status: "approved", decidedBy: user, decidedAt: new Date(), decisionReason: reason, logId: l.id,

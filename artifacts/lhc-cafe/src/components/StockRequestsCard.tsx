@@ -50,7 +50,7 @@ export default function StockRequestsCard() {
       const r = await fetch(`${API_BASE}/api/inventory/requests/${id}/${action}`, { method: "POST", headers: authHeaders(), body: JSON.stringify({ note }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) toast({ title: "Couldn't complete that", description: d?.error, variant: "destructive" });
-      else toast({ title: action === "approve" ? "Approved — stock updated" : "Request rejected" });
+      else toast({ title: action === "approve" ? "Approved — stock updated" : "Request rejected", ...(d?.costNote ? { description: d.costNote } : {}) });
       await load();
     } catch { toast({ title: "Network error", variant: "destructive" }); }
     finally { setBusyId(null); }

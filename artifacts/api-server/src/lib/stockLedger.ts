@@ -8,6 +8,7 @@
 import { inventoryItemsTable, inventoryLogsTable, stockCountsTable, MOVEMENT_TYPES, type MovementType } from "@workspace/db";
 import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { inScope, type Dept } from "./access";
+import { ingredientCosts } from "./ingredientUsage";
 
 export const EPS = 0.0005;
 const num = (v: unknown) => (v == null ? 0 : Number(v));
@@ -70,7 +71,9 @@ export async function summary(ex: any, f: { from: string; to: string; department
   const breaks = chainBreaks(rows);
   const byItem = new Map<number, any[]>();
   for (const r of rows) byItem.set(r.itemId, [...(byItem.get(r.itemId) ?? []), r]);
+  const costs = await ingredientCosts(ex); // fix-made-cost: a made ingredient's calculated cost
   return items.map((it: any) => {
+    const ci = costs.get(it.id);
     const all = byItem.get(it.id) ?? [];
     const before = all.filter(r => r.day < f.from), inRange = all.filter(r => r.day >= f.from && r.day <= f.to), later = all.filter(r => r.day > f.to);
     const carried = before.length ? num(before[before.length - 1].after) : null;
@@ -84,7 +87,8 @@ export async function summary(ex: any, f: { from: string; to: string; department
     const computed = r4(opening + moved);
     const breaksHere = inRange.filter(r => breaks.has(r.id)).map(r => ({ id: r.id, why: breaks.get(r.id) }));
     return {
-      inventoryItemId: it.id, name: it.name, unit: it.unit, department: it.department, category: it.category, costPerUnit: it.costPerUnit == null ? null : num(it.costPerUnit),
+      inventoryItemId: it.id, name: it.name, unit: it.unit, department: it.department, category: it.category, costPerUnit: ci?.made ? ci.cost : it.costPerUnit == null ? null : num(it.costPerUnit),
+      ...(ci?.made ? { costIncomplete: ci.costIncomplete, missingCostPart: ci.missingPart } : {}),
       opening: r4(opening), purchases: r4(by.purchase + by.purchase_return), sales: r4(by.sale + by.recipe_component + by.sale_reversal), waste: r4(by.waste),
       adjustments: r4(by.adjustment + by.count + by.opening), other: r4(by.other), byType: Object.fromEntries(Object.entries(by).map(([k, v]) => [k, r4(v)])),
       closing: r4(closing), computed, unexplained: r4(closing - computed), movements: inRange.length, chainBreaks: breaksHere,

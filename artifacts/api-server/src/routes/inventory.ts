@@ -9,6 +9,7 @@ import { hideCosts } from "../middlewares/hideCosts";
 import { PRICE_CHECK_FACTOR } from "../lib/purchasePacks";
 import { parseWasteSetting, wasteSettingWords } from "../lib/purchaseWaste";
 import { ingredientUsage, usageWords } from "../lib/usage";
+import { ingredientCosts, ingredientCost, logCost, incompleteWords, type CostInfo } from "../lib/ingredientUsage";
 import expensesRouter from "./expenses";
 import opcostingRouter from "./opcosting";
 import accountsRouter from "./accounts";
@@ -63,6 +64,13 @@ async function sourceOf(body: any, itemId: number | null): Promise<{ madeInHouse
 }
 const sourceWord = (i: { madeInHouse: boolean; boughtWithoutBill: boolean }) => SOURCE_WORDS[i.madeInHouse ? "made_in_house" : i.boughtWithoutBill ? "bought_without_bill" : "suppliers"];
 
+// fix-made-cost: an ingredient with a recipe shows its calculated cost per unit (the stored value is left as it is)
+export const MADE_COST_TYPED = "This ingredient is made in-house from its recipe, so its cost per unit is calculated from its parts and cannot be typed. Change its parts' costs or its recipe instead.";
+function withCost<T extends { id: number; costPerUnit: unknown }>(i: T, c: CostInfo | undefined) {
+  if (!c?.made) return i;
+  return { ...i, costPerUnit: logCost(c), costCalculated: true, costIncomplete: c.costIncomplete, missingCostPart: c.missingPart };
+}
+
 // Build 20: hidden ingredients (archived_at) are left out of this list, so of every pick-list; ?hidden=1 lists only them
 router.get("/inventory", authenticate, async (req: AuthRequest, res): Promise<void> => {
   const { department } = req.query;
@@ -70,7 +78,8 @@ router.get("/inventory", authenticate, async (req: AuthRequest, res): Promise<vo
     req.query.hidden === "1" ? sql`${inventoryItemsTable.archivedAt} IS NOT NULL` : sql`${inventoryItemsTable.archivedAt} IS NULL`].filter(Boolean);
   const items = await db.select({ ...getTableColumns(inventoryItemsTable), hasRecipe: sql<boolean>`EXISTS (SELECT 1 FROM ingredient_components c WHERE c.parent_item_id = ${inventoryItemsTable.id})` })
     .from(inventoryItemsTable).where(conds.length ? and(...conds) : undefined).orderBy(inventoryItemsTable.name);
-  res.json(items);
+  const costs = await ingredientCosts();
+  res.json(items.map(i => withCost(i, costs.get(i.id))));
 });
 
 // Build 18: "Set up buying packs": ingredients with no pack bought 3 or more times, most often stopped first. "Stopped" counts the
@@ -162,7 +171,14 @@ router.patch("/inventory/:id", authenticate, async (req: AuthRequest, res: Respo
   }
   if (unit !== undefined) updateData.unit = unit;
   if (category !== undefined && dept === existing.department) updateData.category = await normalizeCategory(existing.department, category);
-  if (costPerUnit !== undefined && mayReq(req, `ingredients_${deptOf(existing.department)}`, "cost_set")) updateData.costPerUnit = costPerUnit === null || costPerUnit === "" ? null : String(costPerUnit);
+  // fix-made-cost: a made-in-house ingredient's cost is calculated; the value the screen loaded (stored or calculated) is ignored,
+  // so an older screen that always sends the field still saves, and any other value is refused
+  const madeCost = await ingredientCost(id);
+  if (costPerUnit !== undefined && madeCost.made) {
+    const typed = costPerUnit === null || costPerUnit === "" ? null : Number(costPerUnit);
+    const same = (v: unknown) => (v == null || v === "" ? typed == null : typed != null && Math.abs(Number(v) - typed) < 0.00005);
+    if (!same(existing.costPerUnit) && !same(logCost(madeCost))) { res.status(400).json({ error: MADE_COST_TYPED }); return; }
+  } else if (costPerUnit !== undefined && mayReq(req, `ingredients_${deptOf(existing.department)}`, "cost_set")) updateData.costPerUnit = costPerUnit === null || costPerUnit === "" ? null : String(costPerUnit);
   if (minStockLevel !== undefined) updateData.minStockLevel = minStockLevel != null ? String(minStockLevel) : null;
   if (caloriesPerUnit !== undefined) updateData.caloriesPerUnit = caloriesPerUnit != null ? String(caloriesPerUnit) : null;
   const pack = parsePack(req.body);
@@ -176,7 +192,7 @@ router.patch("/inventory/:id", authenticate, async (req: AuthRequest, res: Respo
   if (source && "error" in source) { res.status(400).json({ error: source.error }); return; }
   if (source) Object.assign(updateData, source);
   if (Object.keys(updateData).length === 0) { // Build 13b H6a: was a 500 (an update with nothing to set)
-    res.status(400).json({ error: costPerUnit !== undefined ? "You cannot change that field: the cost per unit is set by a role with \"Set the cost per unit\"." : "There is nothing to change." });
+    res.status(400).json({ error: costPerUnit !== undefined && !madeCost.made ? "You cannot change that field: the cost per unit is set by a role with \"Set the cost per unit\"." : "There is nothing to change." });
     return;
   }
   const [item] = await db.update(inventoryItemsTable).set(updateData).where(eq(inventoryItemsTable.id, id)).returning();
@@ -186,7 +202,7 @@ router.patch("/inventory/:id", authenticate, async (req: AuthRequest, res: Respo
     await db.insert(inventoryLogsTable).values({
       inventoryItemId: id, changeAmount: String(after - before), stockBefore: String(before), stockAfter: String(after),
       reason: "Stock edited directly by admin", changedBy: req.user?.username ?? "admin",
-      kind: "adjustment", unitCost: item.costPerUnit, movementType: "adjustment",
+      kind: "adjustment", unitCost: madeCost.made ? logCost(madeCost) : item.costPerUnit, movementType: "adjustment",
     });
   }
   const moved = item.department !== existing.department;
@@ -199,7 +215,7 @@ router.patch("/inventory/:id", authenticate, async (req: AuthRequest, res: Respo
   logActivity(req, { page: `ingredients_${deptOf(item.department)}`, action: moved ? "ingredients_move" : undefined, refType: "ingredient", refId: id,
     what: moved ? `Moved ingredient ${plain(existing.name)} from ${deptWord(existing.department)} to ${deptWord(item.department)}${what ? `; ${what}` : ""}`
       : what ? `Changed ingredient ${plain(item.name)}: ${what}` : `Saved ingredient ${plain(item.name)} with no changes` });
-  res.json(item);
+  res.json({ ...withCost(item, madeCost), ...(updateData.currentStock !== undefined && incompleteWords(madeCost) ? { costNote: `${incompleteWords(madeCost)}, so this stock change has no value.` } : {}) });
 });
 
 // Build 11: the ingredients page's Delete, for the ingredient's department (only the admin by default)
@@ -300,15 +316,16 @@ router.post("/inventory/:id/adjust", authenticate, async (req: AuthRequest, res:
   }
   const stockBefore = parseFloat(String(current.currentStock));
   const stockAfter = stockBefore + parseFloat(String(quantity));
+  const cost = await ingredientCost(id); // fix-made-cost: a made ingredient's calculated cost, stored on the Stock Log row now
   const [item] = await db.update(inventoryItemsTable).set({ currentStock: String(stockAfter) }).where(eq(inventoryItemsTable.id, id)).returning();
   await db.insert(inventoryLogsTable).values({
     inventoryItemId: id, changeAmount: String(quantity),
     stockBefore: String(stockBefore), stockAfter: String(stockAfter),
     reason, changedBy: req.user?.username ?? "staff",
-    kind: "adjustment", unitCost: current.costPerUnit, movementType: "adjustment",
+    kind: "adjustment", unitCost: cost.made ? logCost(cost) : current.costPerUnit, movementType: "adjustment",
   });
   logActivity(req, { page: `stock_${deptOf(current.department)}`, action: "stock_direct_adjust", what: `Changed the stock of ${plain(current.name)} by ${signed(quantity, current.unit)} to ${qty(stockAfter, current.unit)} (${reason})`, refType: "ingredient", refId: id });
-  res.json(item);
+  res.json({ ...withCost(item, cost), ...(incompleteWords(cost) ? { costNote: `${incompleteWords(cost)}, so this stock change has no value.` } : {}) });
 });
 
 router.get("/inventory/usage-map", authenticate, async (_req, res): Promise<void> => {
@@ -380,12 +397,14 @@ router.get("/inventory/export-data", authenticate, async (req: AuthRequest, res:
   const parentUse = new Map<number, string[]>();
   for (const c of compRows) parentUse.set(c.child, [...(parentUse.get(c.child) ?? []), c.parentName]);
   const compositeIds = new Set((await db.select({ p: ingredientComponentsTable.parentItemId }).from(ingredientComponentsTable)).map(r => r.p));
+  const costs = await ingredientCosts(); // fix-made-cost: a made ingredient's value and usage cost use its calculated cost
 
   const rows = items.map(i => {
     const stock = parseFloat(String(i.currentStock));
     const min = i.minStockLevel != null ? parseFloat(String(i.minStockLevel)) : null;
     const status = stock <= 0 ? "Out of Stock" : (min != null && stock < min ? "Low Stock" : "In Stock");
-    const cost = i.costPerUnit != null ? parseFloat(String(i.costPerUnit)) : null;
+    const ci = costs.get(i.id);
+    const cost = ci?.made ? ci.cost : i.costPerUnit != null ? parseFloat(String(i.costPerUnit)) : null;
     const u = usage.get(i.id) ?? { all: 0, d30: 0 };
     return {
       id: i.id, name: i.name, department: i.department, category: i.category ?? null, unit: i.unit,
@@ -394,6 +413,7 @@ router.get("/inventory/export-data", authenticate, async (req: AuthRequest, res:
       usedInMenu: (menuUse.get(i.id) ?? []).join(", "),
       usedInIngredients: (parentUse.get(i.id) ?? []).join(", "),
       isComposite: compositeIds.has(i.id),
+      costIncomplete: !!ci?.costIncomplete, missingCostPart: ci?.missingPart ?? null,
       caloriesPerUnit: i.caloriesPerUnit != null ? parseFloat(String(i.caloriesPerUnit)) : null,
       costPerUnit: cost, // removed automatically for non-admins
       inventoryValue: isAdmin && cost != null ? Math.round(Math.max(0, stock) * cost * 100) / 100 : null,
@@ -575,6 +595,7 @@ router.post("/inventory/requests/:id/approve", authenticate, async (req: AuthReq
 
   const admin = req.user?.username ?? "admin";
   let applied = false as boolean;
+  const cost = await ingredientCost(request.inventoryItemId); // fix-made-cost
   await db.transaction(async (tx) => {
     const claimed = await tx.update(inventoryAdjustmentRequestsTable)
       .set({ status: "approved", resolvedBy: admin, resolvedAt: new Date() })
@@ -589,13 +610,13 @@ router.post("/inventory/requests/:id/approve", authenticate, async (req: AuthReq
       stockAfter: String(stockAfter),
       reason: `${request.reason} — requested by ${request.requestedBy}, approved by ${admin}`,
       changedBy: admin,
-      kind: "adjustment", unitCost: current.costPerUnit, movementType: "adjustment",
+      kind: "adjustment", unitCost: cost.made ? logCost(cost) : current.costPerUnit, movementType: "adjustment",
     });
     applied = true;
   });
   if (!applied) { res.status(400).json({ error: "This request was already handled." }); return; }
   logActivity(req, { page: `stock_${deptOf(current.department)}`, what: `Approved stock request #${id}: ${plain(current.name)} ${signed(change, current.unit)} to ${qty(stockAfter, current.unit)}, asked by ${request.requestedBy}`, refType: "stock_request", refId: id });
-  res.json({ success: true, stockBefore, stockAfter });
+  res.json({ success: true, stockBefore, stockAfter, ...(incompleteWords(cost) ? { costNote: `${incompleteWords(cost)}, so this stock change has no value.` } : {}) });
 });
 
 router.post("/inventory/requests/:id/cancel", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
