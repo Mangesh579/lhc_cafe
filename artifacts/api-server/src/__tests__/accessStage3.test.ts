@@ -15,9 +15,6 @@ vi.mock("@workspace/db", async (importOriginal) => {
   return { ...actual, db };
 });
 vi.mock("resend", () => ({ Resend: class { emails = { send: async () => ({ id: "test" }) }; } }));
-// Cancel KOT reads the recipes on the shared connection inside its transaction: fine on PostgreSQL's pool, a deadlock on
-// PGlite's single connection. The dishes here have no recipes, so an empty list is what the read would return.
-vi.mock("../lib/ingredientUsage", async (importOriginal) => ({ ...(await importOriginal<any>()), expandRecipeLines: async () => [] }));
 
 import { usersTable, inventoryItemsTable, wasteLogsTable, equipmentItemsTable, menuItemsTable, cafeTablesTable } from "@workspace/db";
 import { freshDb } from "./pgliteDb";

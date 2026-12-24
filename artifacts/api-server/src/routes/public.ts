@@ -1,4 +1,5 @@
 import { QR_ACCOUNT_RETIRED_MSG } from "../lib/monthlyRetired";
+import { serverError } from "../lib/serverError";
 import { checkOrderItems } from "../lib/orderItems";
 import { Router } from "express";
 import { db, menuItemsTable, menuCategoriesTable, ordersTable, orderItemsTable, cafeTablesTable, tableSessionsTable, recipesTable, inventoryItemsTable, inventoryLogsTable, bestsellerCacheTable, loyaltyEmailVerificationsTable, loyaltyCustomersTable, loyaltyRedemptionsTable, tableRequestsTable, orderKotCancellationsTable } from "@workspace/db";
@@ -195,8 +196,7 @@ router.post("/session/start", requireCafeWifi, publicOrderRateLimiter, async (re
 
     res.json({ sessionToken, tableNumber: table.tableNumber, tableName: table.name });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Server error" });
+    serverError(res, err, "QR table session", "This table could not be opened just now. Please scan the QR code again in a moment.");
   }
 });
 
@@ -451,8 +451,7 @@ router.post("/order", requireCafeWifi, publicOrderRateLimiter, async (req, res):
     if (requestId) await completeOrderRequest(requestId, order.id, kotNo, !!openBill);
     res.json({ success: true, orderId: order.id, totalAmount, onAccount: false });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to place order" });
+    serverError(res, err, "QR order", "Your order could not be sent. Please try again, or ask a staff member.");
   }
 });
 
@@ -487,8 +486,7 @@ router.post("/request", requireCafeWifi, publicOrderRateLimiter, async (req, res
     await db.insert(tableRequestsTable).values({ tableId: session.tableId, requestType });
     res.json({ success: true });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to send request" });
+    serverError(res, err, "QR table request", "Your request could not be sent. Please try again, or ask a staff member.");
   }
 });
 
@@ -598,8 +596,7 @@ router.post("/loyalty/request-otp", requireCafeWifi, publicOrderRateLimiter, asy
 
     res.json({ success: true, message: "OTP sent to your email" });
   } catch (err) {
-    console.error("OTP send error:", err);
-    res.status(500).json({ error: "Failed to send verification email. Please try again." });
+    serverError(res, err, "QR sign-in code email", "The sign-in code email could not be sent. Please try again in a minute.");
   }
 });
 
@@ -665,8 +662,7 @@ router.post("/loyalty/verify-otp", requireCafeWifi, publicOrderRateLimiter, asyn
     const loyaltyToken = session ? signQrLoyalty({ cid: customer.id, tid: session.tableId, op: session.tableOpenedAt ?? null }) : null;
     res.json({ success: true, customer: loyaltyView(customer), loyaltyToken });
   } catch (err) {
-    console.error("OTP verify error:", err);
-    res.status(500).json({ error: "Verification failed. Please try again." });
+    serverError(res, err, "QR sign-in code check", "The code could not be checked just now. Please try again.");
   }
 });
 
@@ -731,8 +727,7 @@ router.post("/loyalty/register", requireCafeWifi, publicOrderRateLimiter, async 
 
     res.status(201).json({ success: true, customer: { id: customer.id, name: customer.name, phone: customer.phone, totalPoints: customer.totalPoints, loopNumber: 1 } });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Registration failed. Please try again." });
+    serverError(res, err, "QR member sign-up", "Signing up did not work just now. Please try again, or ask a staff member.");
   }
 });
 
@@ -857,8 +852,7 @@ router.post("/loyalty/redeem", requireCafeWifi, publicOrderRateLimiter, async (r
       cycleComplete: tier.resetsCycle,
     });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Redemption failed. Please try again." });
+    serverError(res, err, "QR reward redemption", "The reward could not be redeemed just now. Please ask a staff member to check your points before trying again.");
   }
 });
 
@@ -883,7 +877,7 @@ router.get("/loyalty/redemptions", requireCafeWifi, publicOrderRateLimiter, asyn
       ));
     res.json(redemptions.map(r => r.level));
   } catch (err) {
-    res.status(500).json({ error: "Failed to fetch redemptions" });
+    serverError(res, err, "QR rewards list", "Your rewards could not be loaded. Please try again.");
   }
 });
 

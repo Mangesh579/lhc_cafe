@@ -17,6 +17,7 @@ import { VatReturnTab } from "@/components/reports/VatReturn";
 import { AdvanceFeesTab } from "@/components/reports/AdvanceFees";
 import { FeesDueTab, FeesCollectedTab, BatchFeesTab } from "@/components/school/SchoolReports";
 import { ProfitLossTab, BalanceSheetTab, StatementsTab, CompareTab, asAtOf } from "@/components/reports/statements";
+import { LoadError } from "@/components/ui/load-error";
 
 // U6 (QA polish): the report tabs in four sections like the Hotel page (big buttons, the tabs underneath)
 const REPORT_SECTIONS: { key: string; label: string; tabs: [string, string][] }[] = [
@@ -39,15 +40,17 @@ export default function Reports() {
   const [consumption, setConsumption] = useState<string | null>(new URLSearchParams(search).get("consumption"));
   const [parties, setParties] = useState<{ customers: any[]; suppliers: any[] }>({ customers: [], suppliers: [] });
   const [accounts, setAccounts] = useState<any[]>([]);
+  const [pickersFailed, setPickersFailed] = useState(false), [pickersAgain, setPickersAgain] = useState(0);
   const sections = REPORT_SECTIONS.filter(x => fees || x.key !== "school");
   const [tab, setTab] = useState(() => { const t = new URLSearchParams(search).get("tab"); return t && sections.some(x => x.tabs.some(([k]) => k === t)) ? t : "daybook"; });
   const section = sections.find(x => x.tabs.some(([k]) => k === tab)) ?? sections[0];
   useEffect(() => {
     if (role !== "admin" && role !== "accountant") return;
     apiJson("/reports/meta").then((m: Meta) => { setMeta(m); setPeriod(initialPeriod(m)); }).catch((e: any) => setErr(e?.error ?? "Could not load the reports"));
-    apiJson("/reports/parties").then(setParties).catch(() => {});
-    apiJson("/gl/accounts").then((a: any) => setAccounts(Array.isArray(a) ? a : a.accounts ?? [])).catch(() => {});
-  }, [role]);
+    setPickersFailed(false);
+    apiJson("/reports/parties").then(setParties).catch(() => setPickersFailed(true));
+    apiJson("/gl/accounts").then((a: any) => setAccounts(Array.isArray(a) ? a : a.accounts ?? [])).catch(() => setPickersFailed(true));
+  }, [role, pickersAgain]);
 
   if (role !== "admin" && role !== "accountant") return <p className="p-6 text-sm text-muted-foreground">Reports are for the admin and the accountant.</p>;
   if (err) return <p className="p-6 text-sm text-red-700">{err}</p>;
@@ -63,6 +66,7 @@ export default function Reports() {
         </div>
         <PeriodPicker meta={meta} value={period} onChange={setPeriod} />
       </div>
+      {pickersFailed && <LoadError text="Could not load the account and customer lists. Try again." onRetry={() => setPickersAgain(n => n + 1)} />}
       <nav aria-label="Report sections" className="-mx-4 px-4 flex gap-2 overflow-x-auto pb-1 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-4 sm:overflow-visible">
         {sections.map(x => <button key={x.key} aria-current={x === section ? "page" : undefined} onClick={() => setTab(x.tabs[0][0])}
           className={`${NAV_BTN} min-h-12 border px-4 text-base ${x === section ? "border-primary bg-primary text-primary-foreground shadow-sm" : "bg-card hover:bg-muted"}`}>{x.label}</button>)}

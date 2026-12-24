@@ -50,7 +50,7 @@ export default function PurchaseRequestsCard() {
     <Card className="border-amber-300"><CardContent className="p-4 text-sm space-y-2">
       <p className="font-semibold">Purchase bills waiting for approval ({rows.length})</p>
       <ul className="divide-y">{rows.map(r => <li key={r.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
-        <span><strong>{r.supplierName}</strong> · bill {r.billNumber} · {r.billDate} · {rs(r.total)} <span className="text-muted-foreground">· entered by {r.submittedBy} ({r.department === "kitchen" ? "kitchen" : "drinks"})</span> <StockLabel addsToStock={r.addsToStock} items={r.lines?.length ?? 0} /></span>
+        <span><strong>{r.supplierName}</strong> · bill {r.billNumber} · {r.billDate} · {rs(r.total)} <span className="text-muted-foreground">· entered by {r.submittedBy} ({r.department === "kitchen" ? "kitchen" : "drinks"})</span> <StockLabel addsToStock={r.addsToStock} items={r.lines?.length ?? 0} />{r.sameDay?.over && <span className="text-primary-text font-medium"> · same seller that day: {rs(r.sameDay.withThis)} with this one</span>}</span>
         <Button size="sm" onClick={() => setOpen(r)}>Review</Button>
       </li>)}</ul>
       <Dialog open={!!open} onOpenChange={o => !o && close()}>
@@ -63,6 +63,10 @@ export default function PurchaseRequestsCard() {
               <tbody className="divide-y">{open.lines.map((l: any, i: number) => <tr key={i}><td className="py-1">{l.name}</td><td className="py-1 text-right">{l.quantity} {l.unit}{l.packWords ? <div className="text-xs text-muted-foreground">{l.packWords}</div> : null}{l.piecesCounted ? <div className="text-xs text-muted-foreground">{l.piecesCounted} pieces counted (trimming waste is worked out again on approval)</div> : null}</td><td className="py-1 text-right">{rs(l.amount)}{l.vatAmount ? ` + VAT ${rs(l.vatAmount)}` : ""}</td></tr>)}</tbody></table>
             {b.billVat ? <p>VAT on the bill: {rs(b.billVat)}</p> : null}
             <p className="font-semibold">Total {rs(open.total)}</p>
+            {open.sameDay?.count > 0 && <div role={open.sameDay.over ? "alert" : undefined} className={open.sameDay.over ? "rounded-md border border-amber-300 bg-amber-50 text-amber-900 px-3 py-2" : "text-muted-foreground"}>
+              <p>Same seller, same day: {open.sameDay.count} {open.sameDay.count === 1 ? "voucher" : "vouchers"} already saved for {rs(open.sameDay.savedTotal)}; with this one {rs(open.sameDay.withThis)}.</p>
+              {open.sameDay.over && <p>That is above the cash payment limit of {rs(open.sameDay.limit)} for one seller in one day. Approving is still allowed.</p>}
+            </div>}
             {b.notes && <p className="text-muted-foreground">Note: {b.notes}</p>}
             {(open.lines ?? []).some((l: any) => l.priceConfirmed) && <p className="text-sm">The sender ticked "Yes, this price is correct" on {open.lines.filter((l: any) => l.priceConfirmed).map((l: any) => l.name).join(", ")}.</p>}
             {stop && <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 text-amber-900 px-3 py-2 space-y-1">

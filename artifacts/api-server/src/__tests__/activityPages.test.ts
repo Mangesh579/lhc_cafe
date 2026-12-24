@@ -12,7 +12,6 @@ vi.mock("@workspace/db", async (importOriginal) => {
   return { ...actual, db };
 });
 vi.mock("resend", () => ({ Resend: class { emails = { send: async () => ({ id: "test" }) }; } }));
-vi.mock("../lib/ingredientUsage", async (importOriginal) => ({ ...(await importOriginal<any>()), expandRecipeLines: async () => [] }));
 
 import { usersTable, cafeTablesTable } from "@workspace/db";
 import { freshDb } from "./pgliteDb";

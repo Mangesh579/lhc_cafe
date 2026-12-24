@@ -17,7 +17,7 @@ const LEVEL: Record<string, string> = { red: "border-red-300 bg-red-50 text-red-
 function Tile({ title, children, to }: { title: string; children: React.ReactNode; to?: string }) {
   return (
     <Card><CardContent className="p-4 space-y-1.5">
-      <div className="flex items-baseline justify-between gap-2"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>{to && <Link href={to} className="text-xs underline text-muted-foreground">open</Link>}</div>
+      <div className="flex items-baseline justify-between gap-2"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>{to && <Link href={to} data-tap className="inline-flex items-center px-1 text-xs underline text-muted-foreground">open</Link>}</div>
       {children}
     </CardContent></Card>
   );
@@ -68,7 +68,7 @@ export default function Owner() {
         {s.attention.map((a: any, i: number) => {
           const box = `block rounded-md border px-3 py-2 text-sm ${LEVEL[a.level] ?? LEVEL.info}`;
           // usability 2026-11-30: an arrow shows each item opens the page where it is fixed
-          return a.link ? <Link key={i} href={a.link} className={`${box} flex items-center justify-between gap-2 hover:underline`}><span>{a.text}</span><span aria-hidden className="shrink-0 text-xs font-semibold">Open →</span></Link> : <p key={i} className={box}>{a.text}</p>;
+          return a.link ? <Link key={i} href={a.link} data-tap className={`${box} flex items-center justify-between gap-2 hover:underline`}><span>{a.text}</span><span aria-hidden className="shrink-0 text-xs font-semibold">Open →</span></Link> : <p key={i} className={box}>{a.text}</p>;
         })}
       </div>}
 

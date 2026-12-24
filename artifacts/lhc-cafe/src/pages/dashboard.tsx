@@ -12,6 +12,7 @@ import PurchaseRequestsCard from "@/components/PurchaseRequestsCard";
 import ServerStatsCard from "@/components/ServerStatsCard";
 import ProfitTodayCard from "@/components/ProfitTodayCard";
 import ConnectionSpeedCard from "@/components/ConnectionSpeedCard";
+import { LoadError } from "@/components/ui/load-error";
 
 type SystemHealth = {
   cloudinary: { storageUsedGB: number; storageLimitGB: number; bandwidthUsedGB: number; bandwidthLimitGB: number; creditsUsed: number; creditsLimit: number; creditsPercent: number } | null;
@@ -48,17 +49,19 @@ export default function Dashboard() {
   const [healthLoading, setHealthLoading] = useState(true);
 
   const { user } = useAuth();
+  const [healthAgain, setHealthAgain] = useState(0);
   useEffect(() => {
     if (user?.role !== "admin") { setHealthLoading(false); return; }
+    setHealthLoading(true);
     const API_BASE = import.meta.env.VITE_API_BASE ?? "";
     fetch(`${API_BASE}/api/system/health`, {
       headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}` }
     })
       .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) setHealth(d); })
-      .catch(() => {})
+      .then(d => setHealth(d))
+      .catch(() => setHealth(null))
       .finally(() => setHealthLoading(false));
-  }, [user]);
+  }, [user, healthAgain]);
 
   const formatCurrency = (val: number) => `Rs. ${val.toLocaleString()}`;
 
@@ -208,7 +211,7 @@ export default function Dashboard() {
             {healthLoading ? (
               <p className="text-sm text-muted-foreground">Loading usage data…</p>
             ) : !health ? (
-              <p className="text-sm text-muted-foreground">Could not load usage data.</p>
+              <LoadError text="Could not load the usage data. Try again." onRetry={() => setHealthAgain(n => n + 1)} />
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
 
@@ -216,7 +219,7 @@ export default function Dashboard() {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <h4 className="text-sm font-semibold">Cloudinary Media</h4>
-                    <a href={health.links.cloudinary} target="_blank" rel="noopener noreferrer" className="text-xs text-muted-foreground hover:text-primary-text flex items-center gap-1">
+                    <a href={health.links.cloudinary} target="_blank" rel="noopener noreferrer" data-tap className="text-xs text-muted-foreground hover:text-primary-text flex items-center gap-1">
                       Dashboard <ExternalLink className="w-3 h-3" />
                     </a>
                   </div>
@@ -236,7 +239,7 @@ export default function Dashboard() {
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <h4 className="text-sm font-semibold">Resend Email</h4>
-                      <a href={health.links.resend} target="_blank" rel="noopener noreferrer" className="text-xs text-muted-foreground hover:text-primary-text flex items-center gap-1">
+                      <a href={health.links.resend} target="_blank" rel="noopener noreferrer" data-tap className="text-xs text-muted-foreground hover:text-primary-text flex items-center gap-1">
                         Dashboard <ExternalLink className="w-3 h-3" />
                       </a>
                     </div>
@@ -247,7 +250,7 @@ export default function Dashboard() {
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <h4 className="text-sm font-semibold">Database (PostgreSQL on the server PC)</h4>
-                      <a hidden href={(health as any).links?.neon ?? "https://console.neon.tech"} target="_blank" rel="noopener noreferrer" className="text-xs text-muted-foreground hover:text-primary-text flex items-center gap-1">
+                      <a hidden href={(health as any).links?.neon ?? "https://console.neon.tech"} target="_blank" rel="noopener noreferrer" data-tap className="text-xs text-muted-foreground hover:text-primary-text flex items-center gap-1">
                         Dashboard <ExternalLink className="w-3 h-3" />
                       </a>
                     </div>

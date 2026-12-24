@@ -17,6 +17,7 @@ import { WorkStatus } from "@/components/hotel/Status";
 import { askConfirm, askText } from "@/components/ui/ask";
 import { Why } from "@/components/ui/why";
 import { PageHelp } from "@/components/ui/page-help";
+import { LoadError } from "@/components/ui/load-error";
 
 const SEL = `${select} w-full`;
 const today = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
@@ -36,9 +37,10 @@ function useMonths() {
   const [months, setMonths] = useState<any[]>([]);
   const [month, setMonth] = useState("");
   const [loaded, setLoaded] = useState(false);
-  useEffect(() => { apiJson("/gl/months").then((d: any) => { const ms = d.months ?? []; setMonths(ms); setLoaded(true); const ended = ms.filter((m: any) => m.ended); if (ms[0]) setMonth(keyOf(ended[0] ?? ms[0])); }).catch(() => {}); }, []);
+  const [failed, setFailed] = useState(false), [again, setAgain] = useState(0);
+  useEffect(() => { setFailed(false); apiJson("/gl/months").then((d: any) => { const ms = d.months ?? []; setMonths(ms); setLoaded(true); const ended = ms.filter((m: any) => m.ended); if (ms[0]) setMonth(keyOf(ended[0] ?? ms[0])); }).catch(() => setFailed(true)); }, [again]);
   const none = loaded && months.length === 0;
-  const picker = none ? <p className="text-sm text-muted-foreground">No BS month yet: payrolls start with the ledger (Poush 2083). You can already add employees and their salaries.</p> : <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">BS month</span>
+  const picker = failed ? <LoadError text="Could not load the months. Try again." onRetry={() => setAgain(n => n + 1)} /> : none ? <p className="text-sm text-muted-foreground">No BS month yet: payrolls start with the ledger (Poush 2083). You can already add employees and their salaries.</p> : <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">BS month</span>
     <select className={select} value={month} onChange={e => setMonth(e.target.value)}>{months.map(m => <option key={keyOf(m)} value={keyOf(m)}>{m.label}</option>)}</select></label>;
   return { month, picker };
 }
@@ -187,14 +189,16 @@ function EmployeesTab({ role }: { role: string }) {
   const [open, setOpen] = useState<any>(null);
   const [fix, setFix] = useState<any>(null); // the salary row being corrected (item A)
   const [s, setS] = useState<Record<string, any>>({ effectiveFrom: today(), allowances: [] });
-  const load = useCallback(() => apiJson("/payroll/employees").then(setList).catch(() => {}), []);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => { setFailed(false); return apiJson("/payroll/employees").then(setList).catch(() => setFailed(true)); }, []);
   useEffect(() => { load(); }, [load]);
   const show = async (id: number) => setOpen(await apiJson(`/payroll/employees/${id}`));
   const set = (k: string) => (e: any) => setF(x => ({ ...x, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
   return (
     <div className="space-y-3 mt-3">
+      {failed && <LoadError onRetry={load} />}
       <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[760px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr><th className={th}>Employee</th><th className={th}>Department</th><th className={th}>Joined</th><th className={thr}>Basic</th><th className={thr}>Allowances</th><th className={thr}>OT rate</th><th className={thr}>Advance owed</th><th className={th}>Status</th></tr></thead>
-        <tbody className="divide-y">{list.length === 0 && <tr><td colSpan={8} className="px-3 py-3 text-sm text-muted-foreground">No employee yet. Everyone paid a salary is listed here: Add the employee (below) adds the first one.</td></tr>}
+        <tbody className="divide-y">{list.length === 0 && !failed && <tr><td colSpan={8} className="px-3 py-3 text-sm text-muted-foreground">No employee yet. Everyone paid a salary is listed here: Add the employee (below) adds the first one.</td></tr>}
           {list.map(e => <tr key={e.id} className="cursor-pointer hover:bg-muted/30" onClick={() => show(e.id)}><td className={td}>{e.name}<span className="block text-xs text-muted-foreground">{e.code}{e.pan ? ` · PAN ${e.pan}` : " · no PAN"}{e.ssfRegistered ? " · SSF" : ""}</span></td>
             <td className={td}>{e.department}</td><td className={td}>{bsAd(e.joinDate)}</td>{e.salary ? <><td className={tdr}>{amt(e.salary.basic ?? 0)}</td><td className={tdr}>{amt((e.salary.allowances ?? []).reduce((t: number, a: any) => t + a.amount, 0))}</td></>
               : <td colSpan={2} className={tdr}><button type="button" className="text-xs font-medium text-amber-800 underline" onClick={ev => { ev.stopPropagation(); show(e.id); }}>No salary yet: set it</button></td>}
@@ -258,7 +262,8 @@ function AdvancesTab({ role }: { role: string }) {
   const [list, setList] = useState<any[]>([]);
   const [emps, setEmps] = useState<any[]>([]);
   const [f, setF] = useState<Record<string, string>>({ kind: "advance", paidVia: "drawer", date: today() });
-  const load = useCallback(() => { apiJson("/payroll/advances").then(setList).catch(() => {}); apiJson("/payroll/employees").then(setEmps).catch(() => {}); }, []);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => { setFailed(false); apiJson("/payroll/advances").then(setList).catch(() => setFailed(true)); apiJson("/payroll/employees").then(setEmps).catch(() => setFailed(true)); }, []);
   useEffect(() => { load(); }, [load]);
   const set = (k: string) => (e: any) => setF(x => ({ ...x, [k]: e.target.value }));
   return (
@@ -277,8 +282,9 @@ function AdvancesTab({ role }: { role: string }) {
         <Button size="sm" disabled={!f.employeeId || !(Number(f.amount) > 0) || !f.reason?.trim()} onClick={async () => { if (await run(() => apiJson("/payroll/advances", "POST", { ...f, employeeId: Number(f.employeeId), amount: Number(f.amount), instalment: Number(f.instalment || 0) }), "Advance recorded")) { setF({ kind: "advance", paidVia: "drawer", date: today() }); load(); } }}>Record advance</Button>
         <Why text={!f.employeeId ? "Choose the employee first." : !(Number(f.amount) > 0) ? "Type the amount first." : !f.reason?.trim() && "Type the reason first."} />
       </CardContent></Card>
+      {failed && <LoadError onRetry={load} />}
       <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[700px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr><th className={th}>Date</th><th className={th}>Voucher</th><th className={th}>Employee</th><th className={thr}>Amount</th><th className={thr}>Instalment</th><th className={th}>Reason</th><th className={th}></th></tr></thead>
-        <tbody className="divide-y">{list.length === 0 && <tr><td colSpan={7} className="px-3 py-3 text-sm text-muted-foreground">No advance yet. Salary advances and staff loans are recorded with Give an advance or loan (above) and taken back from the payroll.</td></tr>}
+        <tbody className="divide-y">{list.length === 0 && !failed && <tr><td colSpan={7} className="px-3 py-3 text-sm text-muted-foreground">No advance yet. Salary advances and staff loans are recorded with Give an advance or loan (above) and taken back from the payroll.</td></tr>}
           {list.map(a => <tr key={a.id} className={a.status !== "active" ? "line-through opacity-60" : ""}><td className={td}>{bsAd(a.advanceDate)}</td><td className={`${td} text-xs`}>{a.voucherNo ?? "opening"}</td><td className={td}>{a.employee}</td>
             <td className={tdr}>{amt(a.amount)}</td><td className={tdr}>{amt(a.instalment)}</td><td className={`${td} text-xs`}>{a.reason}</td>
             <td className={td}>{role === "admin" && a.status === "active" && <Button size="sm" variant="ghost" onClick={async () => { const why = await askText({ title: "Void this advance?", body: "The advance stays in the list as voided.", label: "Reason", confirm: "Void advance", cancel: "Keep advance", danger: true, undoable: false }); if (why) { await run(() => apiJson(`/payroll/advances/${a.id}/void`, "POST", { reason: why }), "Voided"); load(); } }}>Void</Button>}</td></tr>)}</tbody></table></CardContent></Card>
@@ -289,12 +295,13 @@ function AdvancesTab({ role }: { role: string }) {
 // ── Reports ──
 function ReportsTab() {
   const { month, picker } = useMonths();
-  const [t, setT] = useState<any>(null), [s, setS] = useState<any>(null);
-  useEffect(() => { if (!month) return; setT(null); setS(null);
-    apiJson(`/payroll/reports/salary-tds?month=${month}`).then(setT).catch(() => {}); apiJson(`/payroll/reports/ssf?month=${month}`).then(setS).catch(() => {}); }, [month]);
+  const [t, setT] = useState<any>(null), [s, setS] = useState<any>(null), [failed, setFailed] = useState(false), [again, setAgain] = useState(0);
+  useEffect(() => { if (!month) return; setT(null); setS(null); setFailed(false);
+    apiJson(`/payroll/reports/salary-tds?month=${month}`).then(setT).catch(() => setFailed(true)); apiJson(`/payroll/reports/ssf?month=${month}`).then(setS).catch(() => setFailed(true)); }, [month, again]);
   return (
     <div className="space-y-3 mt-3">
       <div className="flex flex-wrap items-end gap-2">{picker}</div>
+      {failed && <LoadError text="Could not load this report. Try again." onRetry={() => setAgain(n => n + 1)} />}
       {t && <Card><CardContent className="p-3 space-y-2">
         <div className="flex flex-wrap justify-between gap-2"><p className="text-sm font-semibold">TDS on salary · {t.label} (fiscal year {t.fiscalYear})</p>{month && <DownloadButtons path={`/reports/export/salary-tds?month=${month}`} />}</div>
         <table className="w-full text-sm"><thead className="text-xs text-muted-foreground"><tr><th className={th}>Employee</th><th className={th}>PAN</th><th className={thr}>Taxable</th><th className={thr}>TDS</th><th className={thr}>Taxable this year</th><th className={thr}>TDS this year</th></tr></thead>
@@ -319,9 +326,10 @@ function RulesTab() {
   const run = useToastRun();
   const [d, setD] = useState<any>(null);
   const [slab, setSlab] = useState<Record<string, string>>({ fiscalYear: "2083/84", taxStatus: "single" });
-  const load = useCallback(() => apiJson("/payroll/rules").then(setD).catch(() => {}), []);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => { setFailed(false); return apiJson("/payroll/rules").then(setD).catch(() => setFailed(true)); }, []);
   useEffect(() => { load(); }, [load]);
-  if (!d) return <p className="text-sm text-muted-foreground mt-3">Loading…</p>;
+  if (!d) return failed ? <LoadError className="mt-3" onRetry={load} /> : <p className="text-sm text-muted-foreground mt-3">Loading…</p>;
   return (
     <div className="space-y-3 mt-3">
       <p className="text-sm bg-amber-50 text-amber-900 border border-amber-200 rounded-md px-3 py-2">These values are UNVERIFIED researched starting points. The accountant checks each one and confirms it; a payroll cannot be approved while a rule it uses is unconfirmed. Changing a value clears its confirmation.</p>

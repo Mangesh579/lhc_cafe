@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { apiJson } from "@/lib/expenseApi";
 import { amt, DownloadButtons } from "@/components/reports/common";
+import { LoadError } from "@/components/ui/load-error";
 
 const today = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
 const monthAgo = () => new Date(Date.now() + 345 * 60000 - 30 * 86400000).toISOString().slice(0, 10);
@@ -72,13 +73,14 @@ export function FeesCollectedTab({ downloads = true }: { downloads?: boolean }) 
 export function BatchFeesTab({ downloads = true }: { downloads?: boolean }) {
   const [batches, setBatches] = useState<any[]>([]);
   const [batchId, setBatchId] = useState("");
-  useEffect(() => { apiJson("/school/batches").then((b: any[]) => { setBatches(b); if (b[0]) setBatchId(String(b[0].id)); }).catch(() => {}); }, []);
+  const [failed, setFailed] = useState(false), [again, setAgain] = useState(0);
+  useEffect(() => { setFailed(false); apiJson("/school/batches").then((b: any[]) => { setBatches(b); if (b[0]) setBatchId(String(b[0].id)); }).catch(() => setFailed(true)); }, [again]);
   const { r, err, loading } = useReport(batchId ? `/reports/batch-fees?batchId=${batchId}` : null);
   const cols = ["fee", "discount", "credited", "paid", "owed", "earned"] as const;
   return (
     <div className="space-y-3 mt-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        {batches.length === 0
+        {failed ? <LoadError onRetry={() => setAgain(n => n + 1)} /> : batches.length === 0
           ? <p className="text-sm text-muted-foreground">No batches yet. Add a course and a batch on the School page.</p>
           : <select aria-label="Batch" className={`${SEL} max-w-sm w-full`} value={batchId} onChange={e => setBatchId(e.target.value)}>{batches.map(b => <option key={b.id} value={b.id}>{b.course} · {b.name} ({b.startDate})</option>)}</select>}
         {downloads && <DownloadButtons path={batchId ? `/reports/export/batch-fees?batchId=${batchId}` : null} />}

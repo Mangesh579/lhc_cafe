@@ -11,8 +11,6 @@ vi.mock("@workspace/db", async (importOriginal) => {
   return { ...actual, db };
 });
 
-// the menu items here have no recipe; the KOT cancel reads recipes outside its transaction, which PGlite (one connection) cannot serve (as accessStage3.test.ts)
-vi.mock("../lib/ingredientUsage", async (importOriginal) => ({ ...(await importOriginal<any>()), expandRecipeLines: async () => [] }));
 
 import { usersTable, menuCategoriesTable, menuItemsTable, cafeTablesTable, ordersTable, tableRequestsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";

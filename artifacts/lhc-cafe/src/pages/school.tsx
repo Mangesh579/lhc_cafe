@@ -23,6 +23,7 @@ import { FeesDueTab, FeesCollectedTab, BatchFeesTab } from "@/components/school/
 import { askConfirm, askText } from "@/components/ui/ask";
 import { Why } from "@/components/ui/why";
 import { PageHelp } from "@/components/ui/page-help";
+import { LoadError } from "@/components/ui/load-error";
 
 const SEL = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
 const today = () => new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10);
@@ -62,7 +63,8 @@ function Courses({ canSetup }: { canSetup: boolean }) {
   const { toast } = useToast();
   const [list, setList] = useState<any[]>([]);
   const [edit, setEdit] = useState<any | null>(null);
-  const load = useCallback(() => { apiJson("/school/courses").then(setList).catch(() => {}); }, []);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => { setFailed(false); apiJson("/school/courses").then(setList).catch(() => setFailed(true)); }, []);
   useEffect(() => { load(); }, [load]);
   const save = async () => {
     try {
@@ -90,8 +92,9 @@ function Courses({ canSetup }: { canSetup: boolean }) {
         <p className="sm:col-span-3 text-sm text-amber-700">VAT on course fees is UNVERIFIED: the accountant confirms whether the course is an exempt educational service.</p>
         <div className="sm:col-span-3 flex gap-2"><Button size="sm" onClick={save}>Save</Button><Button size="sm" variant="outline" onClick={() => setEdit(null)}>Cancel</Button></div>
       </CardContent></Card>}
+      {failed && <LoadError onRetry={load} />}
       <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[640px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr><th className="px-3 py-1.5 text-left">Course</th><th className="px-3 py-1.5 text-right whitespace-nowrap">Fee</th><th className="px-3 py-1.5 text-left">Length</th><th className="px-3 py-1.5 text-left">VAT</th><th className="px-3 py-1.5 text-left">Charges</th><th /></tr></thead>
-        <tbody className="divide-y">{list.length === 0 && <tr><td colSpan={6} className="px-3 py-3 text-sm text-muted-foreground">No course yet. A course sets the fee and the length; Add a course (above) adds the first one.</td></tr>}
+        <tbody className="divide-y">{list.length === 0 && !failed && <tr><td colSpan={6} className="px-3 py-3 text-sm text-muted-foreground">No course yet. A course sets the fee and the length; Add a course (above) adds the first one.</td></tr>}
           {list.map(c => <tr key={c.id} className={c.active ? "" : "opacity-50"}><td className="px-3 py-1.5">{c.name}<span className="block text-xs text-muted-foreground">{c.code}</span></td><td className="px-3 py-1.5 text-right whitespace-nowrap">{rs(c.fee)}</td>
             <td className="px-3 py-1.5">{dayCount(c.lengthDays)}{c.hours ? ` · ${c.hours} h` : ""}</td><td className="px-3 py-1.5">{c.vatTreatment}</td>
             <td className="px-3 py-1.5 text-xs">{c.charges.map((x: any) => `${x.name} ${rs(x.amount)} (${x.earned === "end" ? "at the end" : "over the course"})`).join(", ") || "—"}</td>
@@ -105,7 +108,8 @@ function Batches({ canSetup, isAdmin }: { canSetup: boolean; isAdmin: boolean })
   const [list, setList] = useState<any[]>([]);
   const [courses, setCourses] = useState<any[]>([]);
   const [form, setForm] = useState<any | null>(null);
-  const load = useCallback(() => { apiJson("/school/batches").then(setList).catch(() => {}); apiJson("/school/courses").then((c: any[]) => setCourses(c.filter(x => x.active))).catch(() => {}); }, []);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => { setFailed(false); apiJson("/school/batches").then(setList).catch(() => setFailed(true)); apiJson("/school/courses").then((c: any[]) => setCourses(c.filter(x => x.active))).catch(() => {}); }, []);
   useEffect(() => { load(); }, [load]);
   const save = async () => {
     try { await apiJson("/school/batches", "POST", form); toast({ title: "Batch opened" }); setForm(null); load(); }
@@ -135,8 +139,9 @@ function Batches({ canSetup, isAdmin }: { canSetup: boolean; isAdmin: boolean })
         <div className="space-y-1"><Label className="text-xs">Trainer</Label><Input className="h-8" value={form.trainer} onChange={e => setForm({ ...form, trainer: e.target.value })} /></div>
         <div className="sm:col-span-3 flex gap-2"><Button size="sm" onClick={save}>Save</Button><Button size="sm" variant="outline" onClick={() => setForm(null)}>Cancel</Button></div>
       </CardContent></Card>}
+      {failed && <LoadError onRetry={load} />}
       <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[720px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr><th className="px-3 py-1.5 text-left">Batch</th><th className="px-3 py-1.5 text-left">Dates</th><th className="px-3 py-1.5 text-left">Students</th><th className="px-3 py-1.5 text-left">Status</th><th /></tr></thead>
-        <tbody className="divide-y">{list.length === 0 && <tr><td colSpan={5} className="px-3 py-3 text-sm text-muted-foreground">No batch yet. A batch is one run of a course with its dates; Open a batch (above) adds the first one.</td></tr>}
+        <tbody className="divide-y">{list.length === 0 && !failed && <tr><td colSpan={5} className="px-3 py-3 text-sm text-muted-foreground">No batch yet. A batch is one run of a course with its dates; Open a batch (above) adds the first one.</td></tr>}
           {list.map(b => <tr key={b.id}><td className="px-3 py-1.5">{b.name}<span className="block text-xs text-muted-foreground">{b.course}{b.trainer ? ` · ${b.trainer}` : ""}</span></td>
             <td className="px-3 py-1.5"><span className="whitespace-nowrap">{bsAd(b.startDate)}</span> to <span className="whitespace-nowrap">{bsAd(b.endDate)}</span>{b.datesNote && <span className="block text-xs text-muted-foreground">{b.datesNote}</span>}</td>
             <td className={`px-3 py-1.5 ${b.capacity && b.students > b.capacity ? "text-amber-700 font-medium" : ""}`}>{b.students}{b.capacity ? ` / ${b.capacity}` : ""}{b.capacity && b.students > b.capacity ? " (over)" : ""}</td>
@@ -163,11 +168,13 @@ function Admit({ isAdmin, onDone }: { isAdmin: boolean; onDone: () => void }) {
   const [disc, setDisc] = useState({ percent: "", amount: "", reason: "" });
   const [inst, setInst] = useState<{ dueDate: string; amount: string }[]>([]);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false), [again, setAgain] = useState(0);
   useEffect(() => {
-    apiJson("/school/batches").then((b: any[]) => setBatches(b.filter(x => x.status === "planned" || x.status === "running"))).catch(() => {});
-    apiJson("/school/courses").then(setCourses).catch(() => {});
-    apiJson("/orders/0/vat-preview").then(setVat).catch(() => {});
-  }, []);
+    setFailed(false);
+    apiJson("/school/batches").then((b: any[]) => setBatches(b.filter(x => x.status === "planned" || x.status === "running"))).catch(() => setFailed(true));
+    apiJson("/school/courses").then(setCourses).catch(() => setFailed(true));
+    apiJson("/orders/0/vat-preview").then(setVat).catch(() => {}); // optional: without it the form shows no VAT line
+  }, [again]);
   const search = async (text: string, set: (x: any[]) => void) => { try { set(await apiJson(`/accounts/customers?search=${encodeURIComponent(text)}`)); } catch { set([]); } };
   const batch = batches.find(b => String(b.id) === batchId);
   const course = courses.find(c => c.id === batch?.courseId);
@@ -203,6 +210,7 @@ function Admit({ isAdmin, onDone }: { isAdmin: boolean; onDone: () => void }) {
             <p className="text-sm text-muted-foreground pt-1">or a new student:</p>
             <div className="grid grid-cols-3 gap-1"><Input className="h-8" placeholder="Name *" value={fresh.name} onChange={e => setFresh({ ...fresh, name: e.target.value })} /><Input className="h-8" placeholder="Phone" value={fresh.phone} onChange={e => setFresh({ ...fresh, phone: e.target.value })} /><Input className="h-8" placeholder="Email" value={fresh.email} onChange={e => setFresh({ ...fresh, email: e.target.value })} /></div>
           </>}</div>
+        {failed && <LoadError className="col-span-full" text="Could not load the batches. Try again." onRetry={() => setAgain(n => n + 1)} />}
         <div className="space-y-1"><Label className="text-xs">Batch</Label><select className={SEL} value={batchId} onChange={e => setBatchId(e.target.value)}><option value="">Choose…</option>{batches.map(b => <option key={b.id} value={b.id}>{b.course} · {b.name} ({b.startDate} to {b.endDate}){b.capacity ? ` · ${b.students}/${b.capacity}` : ""}</option>)}</select></div>
         <div className="space-y-1"><Label className="text-xs">Billed to a sponsor (optional, e.g. a hotel paying for its staff)</Label>
           {sponsor ? <p>{sponsor.name} <button type="button" className="text-xs underline text-primary-text" onClick={() => setSponsor(null)}>remove</button></p> : <>
@@ -244,10 +252,11 @@ function Students({ reload, role }: { reload: number; role: string }) {
   const needle = q.trim().toLowerCase();
   const shown = needle ? list.filter(e => [e.student, e.phone, e.invoice?.invoiceNo, e.invoice?.taxInvoiceNo].some(v => String(v ?? "").toLowerCase().includes(needle))) : list;
   useEffect(() => { if (detail) document.getElementById("student-detail")?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [detail?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { apiJson("/school/batches").then(setBatches).catch(() => {}); }, []);
-  useEffect(() => { apiJson(`/school/enrolments${batchId ? `?batchId=${batchId}` : ""}`).then(setList).catch(() => {}); }, [batchId, reload]);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { apiJson("/school/batches").then(setBatches).catch(() => setFailed(true)); }, []);
+  useEffect(() => { setFailed(false); apiJson(`/school/enrolments${batchId ? `?batchId=${batchId}` : ""}`).then(setList).catch(() => setFailed(true)); }, [batchId, reload]);
   const [again, setAgain] = useState(0);
-  useEffect(() => { if (again) apiJson(`/school/enrolments${batchId ? `?batchId=${batchId}` : ""}`).then(setList).catch(() => {}); }, [again]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (again) { setFailed(false); apiJson("/school/batches").then(setBatches).catch(() => setFailed(true)); apiJson(`/school/enrolments${batchId ? `?batchId=${batchId}` : ""}`).then(setList).catch(() => setFailed(true)); } }, [again]); // eslint-disable-line react-hooks/exhaustive-deps
   const open = async (id: number) => setDetail(await apiJson(`/school/enrolments/${id}`));
   const changed = async () => { setAgain(a => a + 1); if (detail) await open(detail.id); };
   const { can } = useAccess();
@@ -259,8 +268,9 @@ function Students({ reload, role }: { reload: number; role: string }) {
     <div className="space-y-3 mt-3">
       <div className="flex flex-wrap gap-2"><select className={`${SEL} max-w-sm`} value={batchId} onChange={e => setBatchId(e.target.value)}><option value="">All batches</option>{batches.map(b => <option key={b.id} value={b.id}>{b.course} · {b.name}</option>)}</select>
         <Input className="h-9 max-w-xs" placeholder="Search name, phone or invoice" value={q} onChange={e => setQ(e.target.value)} /></div>
+      {failed && <LoadError onRetry={() => setAgain(a => a + 1)} />}
       <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm min-w-[760px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr><th className="px-3 py-1.5 text-left">Student</th><th className="px-3 py-1.5 text-left">Batch</th><th className="px-3 py-1.5 text-left">Invoice</th><th className="px-3 py-1.5 text-right whitespace-nowrap">Total</th><th className="px-3 py-1.5 text-right whitespace-nowrap">Paid</th><th className="px-3 py-1.5 text-right whitespace-nowrap">Owed</th><th className="px-3 py-1.5 text-left">Next due</th></tr></thead>
-        <tbody className="divide-y">{shown.length === 0 && <tr><td colSpan={7} className="px-3 py-3 text-sm text-muted-foreground">{list.length ? "No student matches the search." : "No student admitted yet. Admit one on the Admit a student tab."}</td></tr>}
+        <tbody className="divide-y">{shown.length === 0 && !failed && <tr><td colSpan={7} className="px-3 py-3 text-sm text-muted-foreground">{list.length ? "No student matches the search." : "No student admitted yet. Admit one on the Admit a student tab."}</td></tr>}
           {shown.map(e => <tr key={e.id} className="cursor-pointer hover:bg-muted/30" onClick={() => open(e.id)}><td className="px-3 py-1.5">{e.student}<span className="block text-xs text-muted-foreground">{e.phone ?? ""}</span><WorkStatus status={e.status} />
               {e.owed > 0.004 && <span className={`sm:hidden block text-xs ${e.overdue > 0 ? "text-red-700" : ""}`}>owes {rs(e.owed)}</span>}</td>
             <td className="px-3 py-1.5">{e.course}<span className="block text-xs text-muted-foreground">{e.batch} · <span className="whitespace-nowrap">{bsAd(e.startDate)}</span> to <span className="whitespace-nowrap">{bsAd(e.endDate)}</span></span></td>

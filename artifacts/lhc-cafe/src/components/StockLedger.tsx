@@ -15,6 +15,7 @@ import { useAuth } from "@/contexts/auth";
 import { Link } from "wouter";
 import { CountCycle } from "@/components/CountCycle";
 import { PageHelp } from "@/components/ui/page-help";
+import { LoadError } from "@/components/ui/load-error";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const hdrs = () => ({ "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` });
@@ -171,9 +172,12 @@ export function StockCounts() {
   const [history, setHistory] = useState<any[]>([]);
   const [settings, setSettings] = useState<Record<number, any>>({});
   const [cycle, setCycle] = useState<any>(null);
+  const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
-    setStatus(await call("/inventory/count-status").catch(() => null)); setHistory(await call("/inventory/counts").catch(() => []));
-    setCycle(await call("/inventory/count-cycle").catch(() => null)); // Build 13: what is done and what is due in this cycle
+    setFailed(false);
+    const fail = (fallback: any) => () => { setFailed(true); return fallback; };
+    setStatus(await call("/inventory/count-status").catch(fail(null))); setHistory(await call("/inventory/counts").catch(fail([])));
+    setCycle(await call("/inventory/count-cycle").catch(fail(null))); // Build 13: what is done and what is due in this cycle
   }, []);
   useEffect(() => { load(); }, [load]);
   const submit = async () => {
@@ -209,6 +213,7 @@ export function StockCounts() {
         <p>A very large difference (more than half the expected stock, or more than Rs 5,000) waits for the admin first, in case it was mistyped. A difference outside the item's tolerance is applied and marked for the admin to review.</p>
         <p>Each item has a count cycle: it is due again after a number of days, and counting it again too early asks for a reason.</p>
       </PageHelp>
+      {failed && <LoadError text="Could not load the counts. Try again." onRetry={load} />}
       {status && (status.pending.length > 0 || status.red.length > 0) && <Card className="border-red-300"><CardContent className="p-3 text-sm space-y-2">
         {status.pending.length > 0 && <div><p className="font-semibold">Waiting for the admin ({status.pending.length})</p><ul className="divide-y">{status.pending.map((c: any) => <Line key={c.id} c={c} />)}</ul></div>}
         {status.red.length > 0 && <div><p className="font-semibold text-red-700">Outside the tolerance, to review ({status.red.length})</p><ul className="divide-y">{status.red.map((c: any) => <Line key={c.id} c={c} />)}</ul></div>}

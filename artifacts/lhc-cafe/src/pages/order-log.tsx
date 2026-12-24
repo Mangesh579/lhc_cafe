@@ -19,6 +19,7 @@ import { useAuth } from "@/contexts/auth";
 import { useToast } from "@/hooks/use-toast";
 import { printCafeReprint } from "@/lib/cafeReprint";
 import { useAccess } from "@/lib/access";
+import { LoadError } from "@/components/ui/load-error";
 
 // A moment as its Nepal day in BS, and with the Nepal time (the shared helper: Nepal day first, then BS)
 function toNepaliDate(dateStr: string): string { return bsDay(dateStr); }
@@ -275,15 +276,17 @@ export default function OrderLog() {
   };
   const [printLogs, setPrintLogs] = useState<any[]>([]);
 
+  const [customersFailed, setCustomersFailed] = useState(false), [customersAgain, setCustomersAgain] = useState(0);
   useEffect(() => {
     const API_BASE = import.meta.env.VITE_API_BASE ?? "";
+    setCustomersFailed(false);
     fetch(`${API_BASE}/api/loyalty/customers`, {
       headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}` },
     })
-      .then(r => r.ok ? r.json() : [])
+      .then(r => { if (r.status >= 500) throw r; return r.ok ? r.json() : []; })
       .then(setAllCustomers)
-      .catch(() => {});
-  }, []);
+      .catch(() => setCustomersFailed(true)); // a network or server failure; a refusal stays an empty list
+  }, [customersAgain]);
 
   const customerMatches = customerSearchText.length >= 2
     ? allCustomers.filter(c =>
@@ -674,6 +677,7 @@ export default function OrderLog() {
               <Button variant="ghost" size="sm" onClick={() => { setCustomerSearchText(""); setSelectedCustomerId(null); }} className="h-9 px-2">✕</Button>
             )}
           </div>
+          {customersFailed && <LoadError className="mt-1 p-2" text="Could not load the customers. Try again." onRetry={() => setCustomersAgain(n => n + 1)} />}
           {selectedCustomerId && (
             <p className="text-xs text-primary-text mt-1">Filtering: {allCustomers.find(c => c.id === selectedCustomerId)?.name}</p>
           )}
