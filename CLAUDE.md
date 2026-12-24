@@ -403,7 +403,7 @@ QR page and app updates (owner, 2026-11-28)
 - **Errors on the QR page:** a network error, being off the cafe Wi-Fi, or a busy server shows "Reconnecting…" and retries. It never ends the session.
 - **New look (owner, 2026-12-13):** the QR page's modern look is the default (lib/qrLook.ts QR_NEW_LOOK_DEFAULT = true); ?ui=old shows the old look for that tab; QR_NEW_LOOK_OFF = true switches everyone back to the old look. It is presentation only (components/qr/NewQrPage.tsx) on the same logic; its words are in lib/qrStrings.ts for a later Nepali version.
 - **The loyalty sign-in** stays on the phone for the same table opening (at most 4 hours). It is a signed token with its own key, never a staff login. The cart is kept on the phone too.
-- **Redeeming** needs that sign-in: points can be redeemed only by the member who verified the email code on that phone.
+- **Redeeming** needs that sign-in: points can be redeemed only by the member who verified the email code on that phone. One redemption (the note on the bill, the redemption row, the points taken off and the new cycle) is one transaction with the member's row locked first, so a double tap or a retry redeems once and a failure part-way changes nothing (2026-12-24, fix-qr-redeem-transaction; __tests__/qrRedeemTx.test.ts, also in pnpm test:pg).
 - **Email codes:**
   - a new code can be asked for 1 minute after the last one;
   - the first 3 codes in an hour need only that minute, then the wait is 10, 20, 30... minutes;

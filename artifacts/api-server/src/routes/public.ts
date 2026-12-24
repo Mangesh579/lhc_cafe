@@ -769,89 +769,88 @@ router.post("/loyalty/redeem", requireCafeWifi, publicOrderRateLimiter, async (r
       return;
     }
 
-    // Check customer has enough points for this tier
-    if (customer.totalPoints < tier.pointsRequired) {
-      res.status(400).json({ error: `You need ${tier.pointsRequired} points to unlock this reward. You have ${customer.totalPoints}.` });
-      return;
-    }
+    // One redemption is one transaction (fix-qr-redeem-transaction): the member's row is locked first, so a double tap
+    // or a retry waits and then finds the redemption made, and a failure part-way leaves nothing written.
+    type Outcome = { status: number; body: Record<string, unknown> };
+    const outcome: Outcome = await db.transaction(async (tx): Promise<Outcome> => {
+      const [c] = await tx.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, customer.id)).for("update");
+      if (!c) return { status: 401, body: { error: "Please verify your loyalty account again before redeeming." } };
 
-    // Check this level hasn't already been redeemed in the current cycle
-    const [existingRedemption] = await db
-      .select()
-      .from(loyaltyRedemptionsTable)
-      .where(and(
-        eq(loyaltyRedemptionsTable.loyaltyCustomerId, loyaltyCustomerId),
-        eq(loyaltyRedemptionsTable.level, level),
-        eq(loyaltyRedemptionsTable.loopNumber, customer.loopNumber)
-      ))
-      .limit(1);
+      // Check customer has enough points for this tier
+      if (c.totalPoints < tier.pointsRequired) {
+        return { status: 400, body: { error: `You need ${tier.pointsRequired} points to unlock this reward. You have ${c.totalPoints}.` } };
+      }
 
-    if (existingRedemption) {
+      // Check this level hasn't already been redeemed in the current cycle
+      const [existingRedemption] = await tx
+        .select()
+        .from(loyaltyRedemptionsTable)
+        .where(and(
+          eq(loyaltyRedemptionsTable.loyaltyCustomerId, loyaltyCustomerId),
+          eq(loyaltyRedemptionsTable.level, level),
+          eq(loyaltyRedemptionsTable.loopNumber, c.loopNumber)
+        ))
+        .limit(1);
+      if (existingRedemption) return { status: 400, body: { error: "You have already redeemed this reward in the current cycle." } };
+
+      // Find the most recent active unpaid order for this table (locked, so two notes never overwrite each other)
+      const [order] = await tx
+        .select()
+        .from(ordersTable)
+        .where(and(visitOrders(session), eq(ordersTable.paymentStatus, "pending"), sql`${ordersTable.orderStatus} <> 'cancelled'`)) // this visit's open bill only
+        .orderBy(desc(ordersTable.createdAt))
+        .limit(1)
+        .for("update");
+      if (!order) return { status: 404, body: { error: "No active order found for this table. Please place an order first." } };
+
+      // Build the reward note
+      const isLoop2Plus = c.loopNumber >= 2 && tier.resetsCycle && !!tier.repeatReward;
+      const rewardNote = isLoop2Plus
+        ? `🏆 LEGACY REWARD (Loop ${c.loopNumber}): ${tier.repeatReward} — ask your server to apply`
+        : `🎁 Loyalty Reward ${tier.name}: ${tier.reward} — please ask your server`;
+
+      // Append to order notes
+      const updatedNotes = [order.notes, rewardNote].filter(Boolean).join(" | ");
+      await tx.update(ordersTable)
+        .set({ notes: updatedNotes, loyaltyCustomerId: loyaltyCustomerId })
+        .where(eq(ordersTable.id, order.id));
+
+      // Record the redemption
+      await tx.insert(loyaltyRedemptionsTable).values({
+        loyaltyCustomerId,
+        level,
+        loopNumber: c.loopNumber,
+        orderId: order.id,
+        pointsDeducted: tier.resetsCycle ? tier.pointsRequired : null,
+      });
+
+      // The level that ends the cycle (was level 5, 1000 points): takes off its points and starts a new cycle
+      let updatedCustomer = c;
+      if (tier.resetsCycle) {
+        const [updated] = await tx.update(loyaltyCustomersTable)
+          .set({ totalPoints: Math.max(0, c.totalPoints - tier.pointsRequired), loopNumber: c.loopNumber + 1 })
+          .where(eq(loyaltyCustomersTable.id, c.id))
+          .returning();
+        updatedCustomer = updated;
+      }
+
+      return { status: 200, body: {
+        success: true,
+        orderId: order.id,
+        level,
+        reward: rewardNote,
+        remainingPoints: updatedCustomer.totalPoints,
+        loopNumber: updatedCustomer.loopNumber,
+        cycleComplete: tier.resetsCycle,
+      } };
+    });
+    res.status(outcome.status).json(outcome.body);
+  } catch (err) {
+    // the (customer, level, cycle) unique key, where the database has it, answers as the check above does
+    if ((err as { code?: string })?.code === "23505" || (err as { cause?: { code?: string } })?.cause?.code === "23505") {
       res.status(400).json({ error: "You have already redeemed this reward in the current cycle." });
       return;
     }
-
-    // Find the most recent active unpaid order for this table
-    const [order] = await db
-      .select()
-      .from(ordersTable)
-      .where(and(visitOrders(session), eq(ordersTable.paymentStatus, "pending"), sql`${ordersTable.orderStatus} <> 'cancelled'`)) // this visit's open bill only
-      .orderBy(desc(ordersTable.createdAt))
-      .limit(1);
-
-    if (!order) {
-      res.status(404).json({ error: "No active order found for this table. Please place an order first." });
-      return;
-    }
-
-    // Build the reward note
-    const isLoop2Plus = customer.loopNumber >= 2 && tier.resetsCycle && !!tier.repeatReward;
-    const rewardNote = isLoop2Plus
-      ? `🏆 LEGACY REWARD (Loop ${customer.loopNumber}): ${tier.repeatReward} — ask your server to apply`
-      : `🎁 Loyalty Reward ${tier.name}: ${tier.reward} — please ask your server`;
-
-    // Append to order notes
-    const updatedNotes = [order.notes, rewardNote].filter(Boolean).join(" | ");
-    await db.update(ordersTable)
-      .set({
-        notes: updatedNotes,
-        loyaltyCustomerId: loyaltyCustomerId,
-      })
-      .where(eq(ordersTable.id, order.id));
-
-    // Record the redemption
-    const [redemption] = await db.insert(loyaltyRedemptionsTable).values({
-      loyaltyCustomerId,
-      level,
-      loopNumber: customer.loopNumber,
-      orderId: order.id,
-      pointsDeducted: tier.resetsCycle ? tier.pointsRequired : null,
-    }).returning();
-
-    // The level that ends the cycle (was level 5, 1000 points): takes off its points and starts a new cycle
-    let updatedCustomer = customer;
-    if (tier.resetsCycle) {
-      const newPoints = Math.max(0, customer.totalPoints - tier.pointsRequired);
-      const [updated] = await db.update(loyaltyCustomersTable)
-        .set({
-          totalPoints: newPoints,
-          loopNumber: customer.loopNumber + 1,
-        })
-        .where(eq(loyaltyCustomersTable.id, loyaltyCustomerId))
-        .returning();
-      updatedCustomer = updated;
-    }
-
-    res.json({
-      success: true,
-      orderId: order.id,
-      level,
-      reward: rewardNote,
-      remainingPoints: updatedCustomer.totalPoints,
-      loopNumber: updatedCustomer.loopNumber,
-      cycleComplete: tier.resetsCycle,
-    });
-  } catch (err) {
     serverError(res, err, "QR reward redemption", "The reward could not be redeemed just now. Please ask a staff member to check your points before trying again.");
   }
 });
