@@ -35,6 +35,8 @@ export const PG_FILES = [
   "buyingPacks",
   "build19StockApproval", "accountingChoices",
   "build20IngredientWaste",
+  // fix-qr-redeem-transaction: 8 QR reward redemptions at once on separate connections (the member's row lock)
+  "qrRedeemTx",
 ].map(f => `src/__tests__/${f}.test.ts`);
 
 if (!process.env.TEST_PG_URL) {
