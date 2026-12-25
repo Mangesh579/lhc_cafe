@@ -6,7 +6,7 @@ import {
   suppliersTable, purchaseBillsTable, purchaseBillItemsTable, supplierPaymentsTable, supplierPaymentAllocationsTable,
   payablesSettingsTable, cashDaysTable,
 } from "@workspace/db";
-import { and, eq, inArray, sql, desc } from "drizzle-orm";
+import { and, eq, inArray, sql, desc, isNull } from "drizzle-orm";
 import { overdueDays } from "./purchaseRules";
 import { validateAllocations, type PaymentInput, type OpeningInput, type OpenBill } from "./payableRules";
 import { nextVoucherNumber } from "./fiscal";
@@ -47,7 +47,7 @@ export async function loadBills(ex: Db, where: any, today = nepalDay(new Date())
   // paid = at purchase (cash bills) + payments allocated; balance also takes off debit notes set against the bill
   const bills = await ex.select().from(purchaseBillsTable).where(where).orderBy(desc(purchaseBillsTable.billDate), desc(purchaseBillsTable.id));
   const ids = bills.map((b: any) => b.id);
-  const items = ids.length ? await ex.select().from(purchaseBillItemsTable).where(inArray(purchaseBillItemsTable.billId, ids)).orderBy(purchaseBillItemsTable.id) : [];
+  const items = ids.length ? await ex.select().from(purchaseBillItemsTable).where(and(inArray(purchaseBillItemsTable.billId, ids), isNull(purchaseBillItemsTable.replacedBy))).orderBy(purchaseBillItemsTable.id) : [];
   const alloc = await allocatedByBill(ex, ids);
   const dnAlloc = await dnAllocatedByBill(ex, ids); // part C: debit notes set against the bill
   const returned = await returnedByBillItem(ex, items.map((i: any) => i.id));

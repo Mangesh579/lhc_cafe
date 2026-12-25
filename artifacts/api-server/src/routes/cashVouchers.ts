@@ -6,7 +6,7 @@ import { Router } from "express";
 import type { Response } from "express";
 import ExcelJS from "exceljs";
 import { db, purchaseBillsTable, purchaseBillItemsTable, payablesSettingsTable } from "@workspace/db";
-import { and, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, isNull } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { lockGuard } from "../lib/periodLock";
 import { mayReq, DEPTS } from "../lib/access";
@@ -53,7 +53,7 @@ router.post("/cash-vouchers", authenticate, async (req: AuthRequest, res: Respon
   try {
     // Build 13b H3: a voucher like one this person saved a moment ago is refused once; "Save anyway" sends confirmDuplicate
     const r = await createCashVoucher(db, v, { user: userOf(req), boughtBy, duplicate: req.body?.confirmDuplicate === true ? "note" : "refuse" });
-    const items = await db.select({ name: purchaseBillItemsTable.itemName }).from(purchaseBillItemsTable).where(eq(purchaseBillItemsTable.billId, r.billId));
+    const items = await db.select({ name: purchaseBillItemsTable.itemName }).from(purchaseBillItemsTable).where(and(eq(purchaseBillItemsTable.billId, r.billId), isNull(purchaseBillItemsTable.replacedBy)));
     logActivity(req, { what: cvSentence(r.voucherNo, items.map(i => i.name), v.total, r.sellerName, cvReasonText({ cvReason: v.reason, cvReasonNote: v.reasonNote }), cvPaidWords(v.paidFrom, v.bankAccount)) + (boughtBy !== userOf(req) ? `; bought by ${boughtBy}` : "") + (v.addsToStock ? "" : "; old bill recorded only, stock not changed") + confirmedWords(r.priceConfirmed)
       + (r.duplicateOf ? `; saved after the warning that ${r.duplicateOf} is like it` : ""), refType: "purchase_bill", refId: r.billId });
     // Build 13b H2: the same seller's vouchers of that day, added up
@@ -77,7 +77,7 @@ async function monthOf(q: any) {
 async function load(fromDay: string, toDay: string, costLimit: number) {
   const bills = await db.select().from(purchaseBillsTable).where(and(eq(purchaseBillsTable.kind, "cash_voucher"), gte(purchaseBillsTable.billDate, fromDay), lte(purchaseBillsTable.billDate, toDay)))
     .orderBy(purchaseBillsTable.billDate, purchaseBillsTable.id);
-  const items = bills.length ? await db.select().from(purchaseBillItemsTable).where(inArray(purchaseBillItemsTable.billId, bills.map(b => b.id))).orderBy(purchaseBillItemsTable.id) : [];
+  const items = bills.length ? await db.select().from(purchaseBillItemsTable).where(and(inArray(purchaseBillItemsTable.billId, bills.map(b => b.id)), isNull(purchaseBillItemsTable.replacedBy))).orderBy(purchaseBillItemsTable.id) : [];
   const vouchers = bills.map(b => ({
     id: b.id, voucherNo: b.pjNumber, day: b.billDate, bsDay: bsDay(b.billDate), boughtBy: b.cvBoughtBy ?? b.createdBy, enteredBy: b.createdBy, from: b.cvFrom ?? b.supplierName,
     supplierId: b.supplierId, reason: b.cvReason, reasonLabel: CV_REASONS[b.cvReason ?? ""] ?? "", reasonNote: b.cvReasonNote, bigReason: b.cvBigReason, amount: round2(num(b.total)),

@@ -82,9 +82,13 @@ export const purchaseBillsTable = pgTable("purchase_bills", {
   // Build 19 (migration 072): false = an old bill only recorded (stock was already counted): it posts the payable, expense,
   // VAT and registers as any bill but changes no stock, no cost per unit and no last-purchase fields, and writes no stock log
   addsToStock: boolean("adds_to_stock").notNull().default(true),
+  // migration 076 (bill-corrections): items missing from a saved bill, added later ("Add missing items"): their own row, same
+  // supplier bill number, linked to the bill; dated the bill's day while it is open and its VAT month not filed, else the day
+  // they were added (accountant, 2026-12-24 (b): their VAT goes to that month's return). Left out of the duplicate check.
+  parentBillId: integer("parent_bill_id"),
 }, (t) => ({
   onePj: uniqueIndex("purchase_bills_pj_idx").on(t.pjNumber),
-  noDuplicate: uniqueIndex("purchase_bills_no_duplicate_idx").on(t.supplierPan, t.billNumberKey).where(sql`status = 'active'`),
+  noDuplicate: uniqueIndex("purchase_bills_no_duplicate_idx").on(t.supplierPan, t.billNumberKey).where(sql`status = 'active' AND parent_bill_id IS NULL`),
   bySupplier: index("purchase_bills_supplier_idx").on(t.supplierId),
   byDate: index("purchase_bills_date_idx").on(t.billDate),
 }));
@@ -119,9 +123,31 @@ export const purchaseBillItemsTable = pgTable("purchase_bill_items", {
   // migration 073 (Build 20): trimming waste when received. quantity and amount stay as billed; stock got quantity - waste_qty
   wasteQty: numeric("waste_qty", { precision: 12, scale: 4 }).notNull().default("0"),
   piecesCounted: integer("pieces_counted"),
+  // migration 076: a line taken off by a correction keeps its row (price history, expenses and received waste point at it)
+  // and names the correction; every reader of a bill's lines leaves replaced lines out
+  replacedBy: integer("replaced_by"),
 }, (t) => ({
   byBill: index("purchase_bill_items_bill_idx").on(t.billId),
   byItem: index("purchase_bill_items_item_idx").on(t.inventoryItemId),
+}));
+
+// migration 076 (owner's brief 2026-12-25, bill-corrections): every correction of a purchase bill or cash voucher and every
+// "Add missing items", with the reason, who and when, and the bill as it was and as it became. Insert-only (app_role.sql),
+// row history and the TRUNCATE guard; shown on the bill.
+export const purchaseBillCorrectionsTable = pgTable("purchase_bill_corrections", {
+  id: serial("id").primaryKey(),
+  billId: integer("bill_id").notNull(),
+  kind: text("kind").notNull(), // correction | addition
+  additionBillId: integer("addition_bill_id"), // the addition's own row (kind addition)
+  reason: text("reason").notNull(),
+  before: jsonb("before"),
+  after: jsonb("after").notNull(),
+  paperTotal: numeric("paper_total", { precision: 12, scale: 2 }), // addition: the supplier's paper total, typed
+  note: text("note"), // e.g. "dated 2026-12-25 because the bill's VAT return is filed; its VAT goes to Poush's return"
+  madeBy: text("made_by").notNull(),
+  madeAt: timestamp("made_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  byBill: index("purchase_bill_corrections_bill_idx").on(t.billId),
 }));
 
 // Price history: one row per bill line (ingredient and supplier). A voided bill's rows are marked void.

@@ -264,8 +264,8 @@ ls -lh /root/cafenexus_before_059_*.dump        # not 0 bytes
 git pull
 sudo -u postgres psql cafenexus -v ON_ERROR_STOP=1 < db/migrations/059_ledger_history.sql
 sudo -u postgres psql cafenexus -v ON_ERROR_STOP=1 < db/migrations/060_ird_login.sql
-sudo -u postgres psql cafenexus -XAtc "SELECT count(DISTINCT tgrelid) FROM pg_trigger WHERE tgfoid = 'row_history_write'::regproc AND tgrelid::regclass::text NOT IN ('access_bundle_actions', 'activity_log', 'roles', 'accounting_choices')"   # 27 (23 before 070)
-sudo -u postgres psql cafenexus -XAtc "SELECT count(*) FROM pg_trigger WHERE tgfoid = 'no_truncate'::regproc AND tgrelid::regclass::text NOT IN ('access_bundle_actions', 'activity_log', 'roles', 'accounting_choices')"         # 30 (26 before 070)
+sudo -u postgres psql cafenexus -XAtc "SELECT count(DISTINCT tgrelid) FROM pg_trigger WHERE tgfoid = 'row_history_write'::regproc AND tgrelid::regclass::text NOT IN ('access_bundle_actions', 'activity_log', 'roles', 'accounting_choices')"   # 28 (27 before 076, 23 before 070)
+sudo -u postgres psql cafenexus -XAtc "SELECT count(*) FROM pg_trigger WHERE tgfoid = 'no_truncate'::regproc AND tgrelid::regclass::text NOT IN ('access_bundle_actions', 'activity_log', 'roles', 'accounting_choices')"         # 31 (30 before 076, 26 before 070)
 sudo -u postgres psql cafenexus -XAtc "SELECT count(*) FROM pg_trigger WHERE tgrelid IN ('accounts'::regclass, 'opening_balance_lines'::regclass, 'ledger_settings'::regclass) AND (tgname LIKE '%_row_history' OR tgname LIKE '%_no_truncate')"   # 6
 sudo -u postgres psql cafenexus -XAtc "SELECT to_regclass('ird_logins') IS NOT NULL, (SELECT count(*) FROM ird_logins)"   # t|0
 ./deploy.sh

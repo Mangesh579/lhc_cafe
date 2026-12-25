@@ -1,6 +1,6 @@
 # SulimhaDesk database: table list
 
-Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 075), PostgreSQL 18.4. 158 tables.
+Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 076), PostgreSQL 18.4. 159 tables.
 Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. 'history kept': every UPDATE and DELETE writes the old and new row to row_history, with the user and the time; nothing is refused. 'TRUNCATE refused': a trigger refuses TRUNCATE, for every user. A superuser or the table's owner can still switch triggers off; the API is meant to connect as its own role, which owns nothing (docs/ird/db-role.md).
 
 | Table | Purpose | Database protection |
@@ -125,9 +125,10 @@ Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the 
 | [payslips](#payslips) | Payslips per employee and month |  |
 | [period_closes](#period_closes) | Month closes and reopens |  |
 | [posting_days](#posting_days) | Each posted day: status (posted or locked), totals, acknowledged problems |  |
-| [purchase_bill_items](#purchase_bill_items) | Items on a purchase bill |  |
+| [purchase_bill_corrections](#purchase_bill_corrections) | Every correction of a saved purchase bill or cash voucher and every addition of missing items (076): the bill as it was and as it became, the reason, who and when, the paper total (insert-only for the app role) | TRUNCATE refused; history kept |
+| [purchase_bill_items](#purchase_bill_items) | Items on a purchase bill; a line replaced by a correction is kept, marked with the correction (replaced_by, 076) |  |
 | [purchase_bill_requests](#purchase_bill_requests) | Purchase bills entered by staff, waiting for approval |  |
-| [purchase_bills](#purchase_bills) | Supplier bills: number, date, PAN or VAT bill, taxable, VAT, TDS |  |
+| [purchase_bills](#purchase_bills) | Supplier bills: number, date, PAN or VAT bill, taxable, VAT, TDS; items added later to a bill are their own row linked to it (parent_bill_id, 076) |  |
 | [qr_session_customers](#qr_session_customers) | Loyalty members signed in on a QR session |  |
 | [receipt_allocations](#receipt_allocations) | How each receipt is set against invoices |  |
 | [recipes](#recipes) | Ingredients and amounts per menu item |  |
@@ -2704,9 +2705,29 @@ Primary key: (book, day)
 | posted_at | timestamp without time zone | no | now() |
 | reopened_on | date | yes |  |
 
+## purchase_bill_corrections
+
+Every correction of a saved purchase bill or cash voucher and every addition of missing items (076): the bill as it was and as it became, the reason, who and when, the paper total (insert-only for the app role) Truncate refused; history kept.
+
+Primary key: (id)
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| id | integer | no | nextval('purchase_bill_corrections_id_seq'::regclass) |
+| bill_id | integer | no |  |
+| kind | text | no |  |
+| addition_bill_id | integer | yes |  |
+| reason | text | no |  |
+| before | jsonb | yes |  |
+| after | jsonb | no |  |
+| paper_total | numeric | yes |  |
+| note | text | yes |  |
+| made_by | text | no |  |
+| made_at | timestamp with time zone | no | now() |
+
 ## purchase_bill_items
 
-Items on a purchase bill
+Items on a purchase bill; a line replaced by a correction is kept, marked with the correction (replaced_by, 076)
 
 Primary key: (id)
 
@@ -2738,6 +2759,7 @@ Primary key: (id)
 | pack_name | text | yes |  |
 | waste_qty | numeric | no | '0'::numeric |
 | pieces_counted | integer | yes |  |
+| replaced_by | integer | yes |  |
 
 ## purchase_bill_requests
 
@@ -2767,10 +2789,10 @@ Unique: btree (pan, bill_number_key) WHERE (status = 'pending'::text)
 
 ## purchase_bills
 
-Supplier bills: number, date, PAN or VAT bill, taxable, VAT, TDS
+Supplier bills: number, date, PAN or VAT bill, taxable, VAT, TDS; items added later to a bill are their own row linked to it (parent_bill_id, 076)
 
 Primary key: (id)
-Unique: btree (supplier_pan, bill_number_key) WHERE (status = 'active'::text); btree (pj_number)
+Unique: btree (supplier_pan, bill_number_key) WHERE ((status = 'active'::text) AND (parent_bill_id IS NULL)); btree (pj_number)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -2810,6 +2832,7 @@ Unique: btree (supplier_pan, bill_number_key) WHERE (status = 'active'::text); b
 | cv_reviewed_by | text | yes |  |
 | cv_reviewed_at | timestamp with time zone | yes |  |
 | adds_to_stock | boolean | no | true |
+| parent_bill_id | integer | yes |  |
 
 ## qr_session_customers
 

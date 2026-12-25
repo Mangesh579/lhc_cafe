@@ -4,7 +4,7 @@ import {
   purchaseBillsTable, purchaseBillItemsTable, debitNotesTable, debitNoteItemsTable, debitNoteAllocationsTable,
   inventoryItemsTable, inventoryLogsTable, expensesTable, expenseChangesTable, ingredientPriceHistoryTable, suppliersTable,
 } from "@workspace/db";
-import { and, eq, inArray, sql, desc } from "drizzle-orm";
+import { and, eq, inArray, sql, desc, isNull } from "drizzle-orm";
 import { buildReturnLines, splitAgainstOwnBill, validateNoteHeader, type ReturnableLine } from "./debitNoteRules";
 import { validateAllocations } from "./payableRules";
 import { nextVoucherNumber, bsLabel } from "./fiscal";
@@ -82,7 +82,7 @@ async function usableShare(tx: Db, billItemId: number, quantity: number): Promis
 
 // The bill's lines with what can still be returned
 export async function returnableLines(ex: Db, billId: number): Promise<ReturnableLine[]> {
-  const items = await ex.select().from(purchaseBillItemsTable).where(eq(purchaseBillItemsTable.billId, billId)).orderBy(purchaseBillItemsTable.id);
+  const items = await ex.select().from(purchaseBillItemsTable).where(and(eq(purchaseBillItemsTable.billId, billId), isNull(purchaseBillItemsTable.replacedBy))).orderBy(purchaseBillItemsTable.id);
   const ret = await returnedByBillItem(ex, items.map((i: any) => i.id));
   return items.map((i: any) => {
     const r = ret.get(i.id) ?? { qty: 0, amount: 0, vat: 0 };

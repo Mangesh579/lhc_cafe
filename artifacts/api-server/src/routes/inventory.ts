@@ -92,7 +92,7 @@ router.get("/inventory/pack-suggestions", authenticate, async (req: AuthRequest,
     WITH l AS (
       SELECT bi.inventory_item_id AS id, b.bill_date, bi.id AS line_id,
         (CASE WHEN b.input_vat_claimed THEN bi.amount ELSE bi.line_total END) / NULLIF(bi.quantity, 0) AS uc
-      FROM purchase_bill_items bi JOIN purchase_bills b ON b.id = bi.bill_id AND b.status = 'active' AND b.adds_to_stock),
+      FROM purchase_bill_items bi JOIN purchase_bills b ON b.id = bi.bill_id AND b.status = 'active' AND b.adds_to_stock WHERE bi.replaced_by IS NULL),
     w AS (SELECT id, uc, LAG(uc) OVER (PARTITION BY id ORDER BY bill_date, line_id) AS prev FROM l)
     SELECT i.id, i.name, i.unit, i.department, count(*)::int AS bought,
       (count(*) FILTER (WHERE w.prev > 0 AND (w.uc >= w.prev * ${f} OR w.uc <= w.prev / ${f})))::int AS stopped

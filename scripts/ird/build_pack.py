@@ -428,7 +428,7 @@ numbered([
     C(f"The database itself refuses UPDATE and DELETE on these records, the journal, the audit log and the print logs ({len(INSERT_ONLY + VOID_ONLY + STATUS_ONLY)} "
       f"tables in all, listed in Part 2.3), keeps the old row of every change on {len(HISTORY)} tables with the user and the time, and refuses "
       f"TRUNCATE on {len(TRUNC)} tables.", "doc:docs/ird/schema-overview.md > Database protection",
-      "test:ledgerHistory.test.ts > 27 tables with history, 30 guards", "test:rowHistory.test.ts > every tracked table: an update keeps the old and the new row") + " " +
+      "test:ledgerHistory.test.ts > 28 tables with history, 31 guards", "test:rowHistory.test.ts > every tracked table: an update keeps the old and the new row") + " " +
     C(APPROLE, "switch:app_role_on_production", "test:dbProtectionPg.test.ts > as sulimhadesk_app every way round the protection is refused") + " " +
     C("Sulimha's books in the software start on 1 Magh 2083 (15 January 2027): from then each document posts one journal entry, and a "
       "correction is a reversing entry plus a new entry.", "test:gl.test.ts > a reversal mirrors the entry once", "doc:CLAUDE.md > They start on **1 Magh 2083 (2027-01-15)**") + " " +
@@ -516,7 +516,7 @@ bullets([
       "test:rowHistory.test.ts > is refused on every protected table", "test:ledgerHistory.test.ts > TRUNCATE is refused on each"),
     C(f"{len(NON_TAX)} more tables carry the same guards but are not tax records (who may do what in the app, how it was used, and the accountant's dated choices), so "
       f"these counts leave them out; Appendix A shows their guards: {', '.join(sorted(NON_TAX))}.",
-      "doc:docs/ird/non-tax-tables.json > not tax records", "test:ledgerHistory.test.ts > 27 tables with history, 30 guards"),
+      "doc:docs/ird/non-tax-tables.json > not tax records", "test:ledgerHistory.test.ts > 28 tables with history, 31 guards"),
     C("A booking with a folio line, an invoice or a payment is never deleted (a database trigger). Rates and channel room codes are "
       "deactivated, not deleted; only the admin removes one for good, with a reason, kept in the history and the audit log.",
       "test:rowHistory.test.ts > a booking with a folio line, an invoice or a payment is never deleted",

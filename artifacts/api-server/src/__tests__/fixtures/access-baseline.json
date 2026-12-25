@@ -1199,6 +1199,11 @@
   "housekeeping",
   "ird"
  ],
+ "GET /live-signal": [
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "GET /loyalty/customers": [
   "reception",
   "housekeeping",
@@ -1286,11 +1291,6 @@
   "ird"
  ],
  "GET /orders-signal": [
-  "reception",
-  "housekeeping",
-  "ird"
- ],
- "GET /live-signal": [
   "reception",
   "housekeeping",
   "ird"
@@ -2545,6 +2545,11 @@
   "staff",
   "head_chef",
   "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "PATCH /purchase-bills/requests/:id": [
   "reception",
   "housekeeping",
   "ird"
@@ -4208,6 +4213,25 @@
   "ird"
  ],
  "POST /purchase-bills": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /purchase-bills/:id/additions": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /purchase-bills/:id/correct": [
+  "accountant",
   "supervisor",
   "staff",
   "head_chef",

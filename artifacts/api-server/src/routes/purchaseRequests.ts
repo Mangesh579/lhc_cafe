@@ -21,6 +21,7 @@ import { validateCashVoucher, createCashVoucher, cvSettings, cvReasonText, cvPai
 import { cvSentence } from "./cashVouchers";
 import { drawerCashError } from "./cash";
 import { randomUUID } from "node:crypto";
+import { addMissingItems, enteredTotal } from "../lib/billCorrections";
 
 const router = Router();
 // Build 11: approving is the stock page's "Approve purchase-bill requests" for the bill's department (by default the admin,
@@ -103,10 +104,21 @@ async function view(rows: any[]) {
 
 // Build 19: the request, from the requests form (depts = the requester's departments) or from the bill and cash voucher
 // routes (every department: the role may enter any bill, it only may not add stock without approval). Throws ReqError.
-export async function sendForApproval(req: AuthRequest, body: any, depts: Dept[], boughtBy?: string) {
+// bill-corrections: body.parentBillId makes it items missing from that saved bill ("Add missing items"), with the supplier's
+// paper total (paperTotal) and why they were missing (additionReason); no duplicate check (it is the same bill)
+async function checkRequest(req: AuthRequest, body: any, depts: Dept[]) {
     const cv = isCv(body);
     const v: any = cv ? await validateCv(body) : validate(body);
     if ("error" in v) throw new ReqError(v.error);
+    const parentId = body?.parentBillId != null ? Number(body.parentBillId) : null;
+    if (parentId != null) {
+      const [parent] = await db.select().from(purchaseBillsTable).where(eq(purchaseBillsTable.id, parentId));
+      if (!parent || parent.status !== "active") throw new ReqError("The bill these items are added to is not found or is void.");
+      if (!String(body?.additionReason ?? "").trim()) throw new ReqError("Say why these items were missing (for example \"second page of the bill\").");
+      const paper = Math.round(Number(body?.paperTotal) * 100) / 100, withThese = Math.round(((await enteredTotal(db, parent)) + v.total) * 100) / 100;
+      if (!(paper > 0)) throw new ReqError("Type the total printed on the supplier's paper bill.");
+      if (Math.abs(withThese - paper) > 0.004) throw new ReqError(`With these items the bill comes to Rs ${withThese.toFixed(2)}, but the paper total typed is Rs ${paper.toFixed(2)}. Check the items and amounts, or the paper total.`);
+    }
     const lineItems = await db.select({ id: inventoryItemsTable.id, name: inventoryItemsTable.name, department: inventoryItemsTable.department }).from(inventoryItemsTable).where(inArray(inventoryItemsTable.id, v.lines.map((l: any) => l.inventoryItemId)));
     const other = lineItems.filter(i => !depts.includes(deptOf(i.department)));
     if (other.length) throw new ReqError(`${other.map(i => i.name).join(", ")} ${other.length === 1 ? "is" : "are"} not ${depts.join(" or ")} stock. Each department enters its own bills.`, 403);
@@ -116,13 +128,20 @@ export async function sendForApproval(req: AuthRequest, body: any, depts: Dept[]
     // Build 18: the pack and unit-mismatch checks as the bill would get them (checked again at approval)
     const claimed = cv ? false : await claimsInputVat({ billType: v.billType, vatAmount: v.vatAmount, day: v.billDate }, db);
     const priceConfirmed = await checkBillLines(db, v.lines, claimed, false, v.addsToStock !== false);
-    if (!cv) {
+    if (!cv && parentId == null) {
       const dup = await findDuplicate(db, v.pan, v.billNumberKey);
       if (dup) throw new ReqError(`Bill "${v.billNumber}" from PAN ${v.pan} is already entered (${dup.pjNumber}, ${dup.billDate}).`, 409);
     }
-    // a cash voucher has no bill number until it is approved: its own key keeps the one-pending-bill index out of the way
+    // a cash voucher has no bill number until it is approved, and an addition shares its bill's: their own key keeps the
+    // one-pending-bill index out of the way
+    const key = parentId != null ? `addition:${randomUUID()}` : cv ? `cash-voucher:${randomUUID()}` : v.billNumberKey;
+    return { cv, v, dept, priceConfirmed, key };
+}
+
+export async function sendForApproval(req: AuthRequest, body: any, depts: Dept[], boughtBy?: string) {
+    const { cv, v, dept, priceConfirmed, key } = await checkRequest(req, body, depts);
     const [r] = await db.insert(purchaseBillRequestsTable).values({ body: { ...body, ...(cv ? { boughtBy: boughtBy ?? userOf(req) } : {}), addsToStock: v.addsToStock }, supplierId: v.supplierId, pan: cv ? "" : v.pan,
-      billNumber: cv ? "" : v.billNumber, billNumberKey: cv ? `cash-voucher:${randomUUID()}` : v.billNumberKey, billDate: v.billDate,
+      billNumber: cv ? "" : v.billNumber, billNumberKey: key, billDate: v.billDate,
       total: String(v.total), department: dept, submittedBy: userOf(req) }).returning();
     await log(req, cv ? "purchase without a bill sent for approval" : "purchase bill sent for approval", r.id, { supplierId: v.supplierId, billNumber: cv ? null : v.billNumber, billDate: v.billDate, total: v.total, lines: v.lines.length });
     logActivity(req, { page: `stock_${deptOf(dept)}`, action: "add", refType: "purchase_request", refId: r.id,
@@ -165,7 +184,8 @@ router.post("/purchase-bills/requests/:id/approve", authenticate, async (req: Au
     if (!cur) throw new ReqError("Request not found.", 404);
     if (!(await approves(roleOf(req), deptOf(cur.department)))) throw new ReqError(deptRefused(deptOf(cur.department)), 403);
     if (cur.status !== "pending") throw new ReqError(`This bill is already ${cur.status}.`, 409);
-    if (!(await lockGuard(res, cur.billDate, "This purchase bill"))) return;
+    // bill-corrections: items added to a saved bill are dated at approval (the bill's day, or today once that is locked)
+    if ((cur.body as any)?.parentBillId == null && !(await lockGuard(res, cur.billDate, "This purchase bill"))) return;
     const cv = isCv(cur.body);
     // Build 19: the request keeps its stock choice; one sent before Build 19, or dated the day it was sent, adds to stock
     const body = { ...(cur.body as any), addsToStock: (cur.body as any)?.addsToStock !== false };
@@ -178,6 +198,13 @@ router.post("/purchase-bills/requests/:id/approve", authenticate, async (req: Au
       const [r] = await tx.select().from(purchaseBillRequestsTable).where(eq(purchaseBillRequestsTable.id, id)).for("update");
       if (r.status !== "pending") throw new ReqError(`This bill is already ${r.status}.`, 409);
       const notes = [v.notes, `Entered by ${r.submittedBy}, approved by ${user}`].filter(Boolean).join(" · ").slice(0, 300);
+      const parentId = (r.body as any)?.parentBillId != null ? Number((r.body as any).parentBillId) : null;
+      if (parentId != null) { // bill-corrections: items missing from a saved bill, added to it now (dated as addMissingItems decides)
+        const a = await addMissingItems(tx, parentId, { ...(r.body as any), lines: v.lines, reason: (r.body as any).additionReason, notes: `Entered by ${r.submittedBy}, approved by ${user}` },
+          { user, boughtBy: String((r.body as any)?.boughtBy ?? r.submittedBy) });
+        await tx.update(purchaseBillRequestsTable).set({ status: "approved", decidedBy: user, decidedAt: new Date(), billId: a.billId }).where(eq(purchaseBillRequestsTable.id, id));
+        return { billId: a.billId, pjNumber: a.pjNumber, priceConfirmed: a.priceConfirmed };
+      }
       const b = cv ? await createCashVoucher(tx, { ...v, notes }, { user, boughtBy: String((r.body as any)?.boughtBy ?? r.submittedBy) }).then(x => ({ billId: x.billId, pjNumber: x.voucherNo, priceConfirmed: x.priceConfirmed }))
         : await createPurchaseBill(tx, { ...v, notes: [v.notes, `Entered by ${r.submittedBy}, approved by ${user}`].filter(Boolean).join(" · ").slice(0, 500) }, { user });
       await tx.update(purchaseBillRequestsTable).set({ status: "approved", decidedBy: user, decidedAt: new Date(), billId: b.billId }).where(eq(purchaseBillRequestsTable.id, id));
@@ -191,6 +218,35 @@ router.post("/purchase-bills/requests/:id/approve", authenticate, async (req: Au
     const [bill] = await db.select({ id: purchaseBillsTable.id, pjNumber: purchaseBillsTable.pjNumber, total: purchaseBillsTable.total }).from(purchaseBillsTable).where(eq(purchaseBillsTable.id, out.billId));
     return { status: "approved", bill: { ...bill, total: Number(bill.total) } };
   }, 200, req);
+});
+
+// bill-corrections (owner, 2026-12-25): a bill still waiting for approval is fixed by the person who sent it or by an approver of
+// its department, with the same checks as sending it; nothing was posted, so nothing else changes. Logged (old and new).
+router.patch("/purchase-bills/requests/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const id = idOf(req.params.id), user = userOf(req), role = roleOf(req);
+  await run(res, async () => {
+    const [cur] = await db.select().from(purchaseBillRequestsTable).where(eq(purchaseBillRequestsTable.id, id));
+    if (!cur) throw new ReqError("Request not found.", 404);
+    const mine = cur.submittedBy === user, approver = await approves(role, deptOf(cur.department));
+    if (!mine && !approver) throw new ReqError("Only the person who sent this bill, or an approver of its department, can fix it.", 403);
+    if (cur.status !== "pending") throw new ReqError(`This bill is already ${cur.status}; only a bill waiting for approval is fixed here.`, 409);
+    // the kind and, for items missing from a saved bill, the bill they go to stay as sent
+    const old = cur.body as any;
+    const body = { ...req.body, kind: old?.kind, ...(old?.parentBillId != null ? { parentBillId: old.parentBillId } : {}), ...(isCv(old) ? { boughtBy: old.boughtBy } : {}) };
+    // the sender keeps the departments it may send for; an approver may move it only to a department it approves
+    const depts: Dept[] = mine && !approver ? ((await requestDepts(role)).length ? await requestDepts(role) : [...DEPTS]) : await approvedDepts(role);
+    const { v, dept, priceConfirmed, key } = await checkRequest(req, body, depts);
+    const keepKey = old?.parentBillId != null || isCv(old) ? cur.billNumberKey : key;
+    const [u] = await db.update(purchaseBillRequestsTable).set({ body: { ...body, addsToStock: v.addsToStock }, supplierId: v.supplierId, pan: isCv(body) ? "" : v.pan,
+      billNumber: isCv(body) ? "" : v.billNumber, billNumberKey: keepKey, billDate: v.billDate, total: String(v.total), department: dept })
+      .where(and(eq(purchaseBillRequestsTable.id, id), eq(purchaseBillRequestsTable.status, "pending"))).returning();
+    if (!u) throw new ReqError("This bill was decided a moment ago.", 409);
+    await log(req, "purchase bill request fixed", id, { before: { billNumber: cur.billNumber, billDate: cur.billDate, total: Number(cur.total), lines: (old?.lines ?? []).length },
+      after: { billNumber: u.billNumber, billDate: u.billDate, total: Number(u.total), lines: v.lines.length } });
+    logActivity(req, { page: `stock_${deptOf(dept)}`, action: "change", refType: "purchase_request", refId: id,
+      what: `Fixed the ${what(cur)} waiting for approval (sent by ${cur.submittedBy}): total ${rs(cur.total)} to ${rs(v.total)}, ${(old?.lines ?? []).length} to ${v.lines.length} lines${confirmedWords(priceConfirmed)}` });
+    return (await view([u]))[0];
+  });
 });
 
 // Reject (an approver) or cancel (the person who entered it), with a reason; nothing was posted, so nothing is undone

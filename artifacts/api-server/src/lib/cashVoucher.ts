@@ -6,7 +6,7 @@
 // posts like a bill paid from the drawer (Dr stock, Cr 1100). It is kept out of the purchase register, the VAT return and the
 // IRD export; the accountant reviews the monthly list and decides the tax treatment.
 import { purchaseBillsTable, purchaseBillItemsTable, payablesSettingsTable, suppliersTable, cashDaysTable } from "@workspace/db";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql, isNull } from "drizzle-orm";
 import { round2 } from "./payments";
 import { nextVoucherNumber } from "./fiscal";
 import { addBillLines, PurchaseError } from "./purchasePosting";
@@ -146,7 +146,7 @@ export const cvReasonText = (b: { cvReason?: string | null; cvReasonNote?: strin
 // Saves the voucher in ONE transaction: the CV number is taken in it, so a failure leaves no gap in the series
 // duplicate: "refuse" throws DuplicateVoucher (before the number is taken, so nothing is used up), "note" only reports it,
 // none skips the check (an approved kitchen request, which was checked when it was sent for approval)
-export async function createCashVoucher(dbx: Db, input: CvInput, opts: { user: string; boughtBy: string; duplicate?: "refuse" | "note" }): Promise<{ billId: number; voucherNo: string; sellerName: string; duplicateOf: string | null; priceConfirmed: PriceFlag[] }> {
+export async function createCashVoucher(dbx: Db, input: CvInput, opts: { user: string; boughtBy: string; duplicate?: "refuse" | "note"; parentBillId?: number }): Promise<{ billId: number; voucherNo: string; sellerName: string; duplicateOf: string | null; priceConfirmed: PriceFlag[] }> {
   return dbx.transaction(async (tx: Db) => {
     let duplicateOf: string | null = null;
     if (opts.duplicate) {
@@ -159,7 +159,7 @@ export async function createCashVoucher(dbx: Db, input: CvInput, opts: { user: s
       for (const r of recent) {
         if (keyOfBill(r) !== key) continue;
         const ls = await tx.select({ inventoryItemId: purchaseBillItemsTable.inventoryItemId, quantity: purchaseBillItemsTable.quantity, amount: purchaseBillItemsTable.amount })
-          .from(purchaseBillItemsTable).where(eq(purchaseBillItemsTable.billId, r.id));
+          .from(purchaseBillItemsTable).where(and(eq(purchaseBillItemsTable.billId, r.id), isNull(purchaseBillItemsTable.replacedBy)));
         if (linesSig(ls) === want) { duplicateOf = r.no; break; }
       }
       if (duplicateOf && opts.duplicate === "refuse") throw new DuplicateVoucher(duplicateOf);
@@ -183,7 +183,7 @@ export async function createCashVoucher(dbx: Db, input: CvInput, opts: { user: s
       creditDays: 0, dueDate: input.billDate, costMethod: "average", subtotal: String(input.total), vatAmount: "0", total: String(input.total),
       billType: "pan", inputVatClaimed: false, notes: input.notes, createdBy: opts.user,
       cvFrom: seller.name, cvBoughtBy: opts.boughtBy, cvReason: input.reason, cvReasonNote: input.reasonNote, cvBigReason: input.bigReason,
-      addsToStock: input.addsToStock !== false,
+      addsToStock: input.addsToStock !== false, parentBillId: opts.parentBillId ?? null, // bill-corrections: items added later to that voucher
     }).returning();
     const priceConfirmed = await addBillLines(tx, { billId: bill.id, pjNumber: voucherNo, billNumber: voucherNo, billDate: input.billDate, costMethod: "average", lines: input.lines, claimed: false,
       seller, terms: "cash", paidVia, paidFromAccount: bank, paymentReference: paidFrom === "bank" ? (input.reference ?? null) : null, cashVoucher: true, addsToStock: input.addsToStock !== false }, opts.user);

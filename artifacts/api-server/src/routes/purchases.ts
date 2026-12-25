@@ -26,7 +26,8 @@ import { validatePayment, validateOpeningBill, agingBySupplier, dueThisWeek, sup
 import { createDebitNote, allocateDebitNote, voidDebitNote, loadDebitNotes, returnableLines } from "../lib/debitNotes";
 import { openBillsOf } from "../lib/payables";
 import { approvesLines, sendForApproval, runRequest } from "./purchaseRequests";
-import { DEPTS } from "../lib/access";
+import { DEPTS, can as canDo } from "../lib/access";
+import { correctBill, addMissingItems, historyOf, windowProblem, blockedWords, additionPlan, additionBody, enteredTotal, drawerShortOf } from "../lib/billCorrections";
 
 const router = Router();
 const FIN = ["admin", "accountant"];
@@ -207,7 +208,56 @@ router.get("/purchase-bills/recorded-only", authenticate, async (req: AuthReques
 router.get("/purchase-bills/:id", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const [bill] = await billsWithBalances(eq(purchaseBillsTable.id, idOf(req.params.id)));
   if (!bill) { res.status(404).json({ error: "Purchase bill not found" }); return; }
-  res.json({ ...bill, debitNoteList: await loadDebitNotes(db, eq(debitNotesTable.billId, bill.id)) });
+  // bill-corrections: its history (corrections and additions), its later additions, the bill it was added to, and whether it
+  // can be corrected directly now (correctBlocked: the plain reason when not) and where items added now would be dated
+  const [row] = await db.select().from(purchaseBillsTable).where(eq(purchaseBillsTable.id, bill.id));
+  const open = row.status === "active" && (row.kind === "purchase" || row.kind === "cash_voucher");
+  const why = open ? await windowProblem(db, row.billDate, row.paidVia === "drawer") : null;
+  let addsOn: { day: string; note: string | null } | null = null;
+  if (open && !row.parentBillId) { try { addsOn = await additionPlan(db, row); } catch { addsOn = null; } }
+  const parent = row.parentBillId ? (await db.select({ id: purchaseBillsTable.id, pjNumber: purchaseBillsTable.pjNumber }).from(purchaseBillsTable).where(eq(purchaseBillsTable.id, row.parentBillId)))[0] ?? null : null;
+  res.json({ ...bill, debitNoteList: await loadDebitNotes(db, eq(debitNotesTable.billId, bill.id)), ...(await historyOf(db, bill.id)),
+    parentBill: parent, correctBlocked: open ? (why ? blockedWords(row, why) : null) : null, addsOn, enteredTotal: open ? await enteredTotal(db, row) : null,
+    canCorrect: await canDo(roleOf(req), "purchases", "bill_correct") });
+});
+
+// bill-corrections (owner, 2026-12-25): correct a saved bill or cash voucher in place, with a reason ("Correct purchase bills",
+// the admin by default). Refused, with what to do instead, once its day is locked or its VAT month filed.
+router.post("/purchase-bills/:id/correct", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const id = idOf(req.params.id);
+  try {
+    const short = await drawerShortOf(db, id, req.body ?? {}, "correct");
+    if (short) { res.status(400).json({ error: short }); return; }
+    const r = await correctBill(db, id, req.body ?? {}, { user: req.user?.username ?? "user" });
+    logActivity(req, { page: "purchases", action: "bill_correct", refType: "purchase_bill", refId: id,
+      what: `Corrected ${r.pjNumber}: ${r.words}. Reason: ${String(req.body?.correctionReason ?? req.body?.reason ?? "").trim()}${confirmedWords(r.priceConfirmed)}` });
+    const [bill] = await billsWithBalances(eq(purchaseBillsTable.id, id));
+    res.json({ ...bill, costLeft: r.costLeft, words: r.words });
+  } catch (e) { fail(res, e, req); }
+});
+
+// bill-corrections: items missing from a saved bill or voucher, added to the same bill number with the supplier's paper total.
+// Adding to stock without "Approve purchase-bill requests" for their department sends them for approval (Build 19).
+router.post("/purchase-bills/:id/additions", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const id = idOf(req.params.id);
+  try {
+    const [parent] = await db.select().from(purchaseBillsTable).where(eq(purchaseBillsTable.id, id));
+    if (!parent) { res.status(404).json({ error: "Purchase bill not found." }); return; }
+    const itemIds = (Array.isArray(req.body?.lines) ? req.body.lines : []).map((l: any) => Number(l?.inventoryItemId)).filter((n: number) => Number.isInteger(n) && n > 0);
+    if (parent.addsToStock !== false && itemIds.length && !(await approvesLines(roleOf(req), itemIds))) {
+      const plan = await additionPlan(db, parent);
+      const body = { ...additionBody(parent, req.body, plan.day), parentBillId: parent.id, paperTotal: req.body?.paperTotal, additionReason: req.body?.reason };
+      await runRequest(res, async () => ({ sentForApproval: true, request: await sendForApproval(req, body, [...DEPTS]),
+        message: "Sent for approval: the items are added to the bill when the admin, the accountant or a supervisor approves them." }), 202, req);
+      return;
+    }
+    const short = await drawerShortOf(db, id, req.body ?? {}, "add");
+    if (short) { res.status(400).json({ error: short }); return; }
+    const r = await addMissingItems(db, id, req.body ?? {}, { user: req.user?.username ?? "user" });
+    logActivity(req, { page: "purchases", action: "add", refType: "purchase_bill", refId: r.billId,
+      what: `Added missing items to ${parent.pjNumber} (${parent.kind === "cash_voucher" ? "cash voucher" : `bill no. ${parent.billNumber}`}) as ${r.pjNumber}: ${rs(r.total)}, paper total ${rs(Number(req.body?.paperTotal))}. Reason: ${String(req.body?.reason ?? "").trim()}${r.note ? `. ${r.note}` : ""}${confirmedWords(r.priceConfirmed)}` });
+    res.status(201).json(r);
+  } catch (e) { fail(res, e, req); }
 });
 
 router.post("/purchase-bills", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
