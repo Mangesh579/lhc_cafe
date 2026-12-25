@@ -30,6 +30,7 @@ import { bsLabel } from "./fiscal";
 import { lockOnDay } from "./periodLock";
 import { LHC } from "./books"; // H2b slice 1: this file posts LHC's documents only
 import { choiceHistory, choicesFrom } from "./accountingChoices";
+import { ingredientCosts } from "./ingredientUsage";
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
 type SourceType = "order" | "credit_note" | "receipt" | "settlement" | "purchase_bill" | "supplier_payment" | "debit_note" | "expense" | "cash_movement" | "cash_close" | "consumption" | "stock_adjustment" | "tax_payment" | "fee_invoice" | "fee_recognition" | "fee_credit_note" | "fee_refund" | "payroll_run" | "salary_payment" | "staff_advance" | "card_refund";
 const keyDay = (k: number) => `${String(k).slice(0, 4)}-${String(k).slice(4, 6)}-${String(k).slice(6, 8)}`;
@@ -275,7 +276,10 @@ async function consumptionFor(day: string, reissued: Set<number>): Promise<Built
   const ncLines = ncItems.map(i => ({ cost: num(i.unitCost) * Number(i.quantity), kitchenShare: share(i.menuItemId, i.kind) })).filter(l => l.cost > 0);
   const restored = restoredRows.map(i => ({ cost: num(i.unitCost) * Number(i.quantity), kind: i.kind, kitchenShare: share(i.menuItemId, i.kind) })).filter(l => l.cost > 0);
   const invRows = await db.select({ id: inventoryItemsTable.id, c: inventoryItemsTable.costPerUnit, d: inventoryItemsTable.department }).from(inventoryItemsTable);
-  const costs = new Map(invRows.map(r => [r.id, r.c])), depts = new Map(invRows.map(r => [r.id, r.d]));
+  // fix-made-cost (owner, 2026-12-24): a made-in-house ingredient's waste is valued at its calculated cost from now on (a part with
+  // no cost leaves it unvalued, as a missing cost always did); a day already posted keeps its entry (posting reads this only for a new post)
+  const calc = await ingredientCosts();
+  const costs = new Map(invRows.map(r => [r.id, calc.get(r.id)?.made ? calc.get(r.id)!.cost : r.c])), depts = new Map(invRows.map(r => [r.id, r.d]));
   let unvalued = 0;
   const waste: { value: number; department: string }[] = [];
   for (const w of wasteRows) {
@@ -582,7 +586,11 @@ export async function reviewDay(day: string, opts_: { preview?: boolean } = {}) 
   // stock (information only, never blocking): 1400 / 1410 against stock x cost per unit now
   const stLedger = add(await ledgerNet(["1400", "1410"], day), pendingNet(allLines, ["1400", "1410"]));
   const stNow = { kitchen: 0, drink: 0 };
-  for (const i of await db.select().from(inventoryItemsTable)) if (num(i.currentStock) > 0 && i.costPerUnit != null) stNow[i.department === "drink" ? "drink" : "kitchen"] += num(i.currentStock) * num(i.costPerUnit);
+  const calcNow = await ingredientCosts(); // fix-made-cost: a made ingredient at its calculated cost
+  for (const i of await db.select().from(inventoryItemsTable)) {
+    const c = calcNow.get(i.id)?.made ? calcNow.get(i.id)!.cost : i.costPerUnit == null ? null : num(i.costPerUnit);
+    if (num(i.currentStock) > 0 && c != null) stNow[i.department === "drink" ? "drink" : "kitchen"] += num(i.currentStock) * c;
+  }
   // stock counts and hand changes now post (3e); what is left: cost changes, uncosted sales or waste, adjustments with no cost
   const STOCK_NOTE = "Stock x cost per unit now. Stock changes made by hand are posted (5150); a difference left comes from cost-per-unit changes since the stock was bought, sales or waste with no cost, adjustments with no cost, or days not posted yet";
   push("Stock, kitchen (1400), information only", stLedger.get("1400") ?? 0, stNow.kitchen, STOCK_NOTE);

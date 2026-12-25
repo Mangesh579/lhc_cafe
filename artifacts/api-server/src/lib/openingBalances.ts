@@ -12,6 +12,7 @@ import { round2 } from "./payments";
 import { LHC } from "./books"; // H2b slice 1: LHC's opening balances (Sulimha's come with slice 2)
 
 type Db = any;
+import { ingredientCosts } from "./ingredientUsage";
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
 
 async function log(tx: Db, action: string, details: string, user: string) {
@@ -83,11 +84,13 @@ export async function fillFromSystem(tx: Db, user: string) {
   }
 
   const stock = { kitchen: 0, drink: 0 }; let noCost = 0;
+  const calc = await ingredientCosts(tx); // fix-made-cost: a made ingredient at its calculated cost
   for (const i of await tx.select().from(inventoryItemsTable)) {
     const q = num(i.currentStock);
     if (!(q > 0)) continue;
-    if (i.costPerUnit == null) { noCost++; continue; }
-    stock[i.department === "drink" ? "drink" : "kitchen"] += q * num(i.costPerUnit);
+    const c = calc.get(i.id)?.made ? calc.get(i.id)!.cost : i.costPerUnit == null ? null : num(i.costPerUnit);
+    if (c == null) { noCost++; continue; }
+    stock[i.department === "drink" ? "drink" : "kitchen"] += q * c;
   }
   const note = noCost ? ` (${noCost} item${noCost === 1 ? "" : "s"} in stock with no cost per unit left out)` : "";
   if (stock.kitchen >= 0.005) lines.push({ accountCode: "1400", debit: round2(stock.kitchen), credit: 0, memo: `Stock x cost per unit, kitchen${note}` });

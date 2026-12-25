@@ -1,6 +1,6 @@
 import { seesCosts } from "../lib/access";
 
-const COST_KEYS = new Set(["unitCost", "costComplete", "costEstimated", "costPerUnit", "lastPurchasePrice", "lastPurchaseQty", "opCost"]);
+const COST_KEYS = new Set(["unitCost", "costComplete", "costEstimated", "costPerUnit", "lastPurchasePrice", "lastPurchaseQty", "opCost", "costIncomplete", "missingCostPart"]);
 
 function strip(v: any): any {
   if (Array.isArray(v)) return v.map(strip);

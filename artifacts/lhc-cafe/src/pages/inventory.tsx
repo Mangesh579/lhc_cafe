@@ -107,6 +107,7 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
   const [dept, setDept] = useState<Dept>(item?.department ?? department); // the admin may move an ingredient filed under the wrong department
   const mayCost = acc.can(dept === "kitchen" ? "ingredients_kitchen" : "ingredients_drinks", "cost_set"); // Build 11 (the admin's by default)
   const [costPerUnit, setCostPerUnit] = useState(item?.costPerUnit != null ? String(parseFloat(String(item.costPerUnit))) : "");
+  const madeCost = !!(item?.costCalculated || item?.hasRecipe); // fix-made-cost: a made-in-house ingredient's cost comes from its recipe
   const [buyPrice, setBuyPrice] = useState("");
   const [buyQty, setBuyQty] = useState("");
   // Build 16 / 20: where it comes from (made in-house and bought without a bill need no supplier; never both)
@@ -145,14 +146,14 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
     if (wasteError) { toast({ title: "Waste when received", description: wasteError, variant: "destructive" }); return; }
     // app scan 2026-12-06: Milk was saved at Rs. 120 per ml (a litre price), and costs and NC bills came out 1,000 times too high
     const cpu = parseFloat(costPerUnit);
-    if (mayCost && smallUnit(unit) && cpu > COST_CHECK && !(await askConfirm({ title: "Check the cost per unit", body: `Rs. ${cpu} per ${unit} is Rs. ${(cpu * 1000).toLocaleString("en-IN")} per ${smallUnit(unit) === "ml" ? "litre" : "kg"}.`, confirm: "Save ingredient", cancel: "Change the cost" }))) return;
+    if (mayCost && !madeCost && smallUnit(unit) && cpu > COST_CHECK && !(await askConfirm({ title: "Check the cost per unit", body: `Rs. ${cpu} per ${unit} is Rs. ${(cpu * 1000).toLocaleString("en-IN")} per ${smallUnit(unit) === "ml" ? "litre" : "kg"}.`, confirm: "Save ingredient", cancel: "Change the cost" }))) return;
     setLoading(true);
     const data: any = {
       name, unit, currentStock: parseFloat(currentStock) || 0,
       minStockLevel: minStock ? parseFloat(minStock) : undefined,
       caloriesPerUnit: calories ? parseFloat(calories) : undefined,
       category: category.trim(),
-      costPerUnit: mayCost ? (costPerUnit.trim() === "" ? null : parseFloat(costPerUnit)) : undefined,
+      costPerUnit: mayCost && !madeCost ? (costPerUnit.trim() === "" ? null : parseFloat(costPerUnit)) : undefined,
       department: item ? dept : department,
       packName: packName.trim() || null, packSize: packSize.trim() ? parseFloat(packSize) : null,
       source, wasteMode, wastePercent: wasteMode === "percent" ? parseFloat(wastePercent) : null, wastePerPiece: wasteMode === "per_piece" ? parseFloat(wastePerPiece) : null,
@@ -160,8 +161,7 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
     if (item && dept !== item.department && !(await askConfirm({ title: `Move ${name} to ${dept === "kitchen" ? "Kitchen" : "Drink / Coffee"}?`, body: `Its stock and history move with it; it will be saved as "${dept === "kitchen" ? "K" : "D"} ${name.replace(/^[KD]\s+/, "")}".`, confirm: "Move ingredient", cancel: "Keep it where it is" }))) { setLoading(false); return; }
     try {
       const saved = item ? await APIJSON(`/inventory/${item.id}`, "PATCH", data) : await APIJSON(`/inventory`, "POST", data);
-      void saved;
-      toast({ title: item ? "Item updated" : "Item added" }); onSaved(); onClose();
+      toast({ title: item ? "Item updated" : "Item added", ...((saved as any)?.costNote ? { description: (saved as any).costNote } : {}) }); onSaved(); onClose();
     } catch (err: any) { toast({ title: "Error", description: err?.error ?? "Failed to save", variant: "destructive" }); }
     finally { setLoading(false); }
   };
@@ -281,6 +281,11 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
           {mayCost && <DialogSection>Cost</DialogSection>}
           <div className="col-span-2 space-y-1" style={{ display: mayCost ? "block" : "none" }}>
             <Label htmlFor="ing-cost">Cost per {unit} (Rs.) <span className="text-xs font-normal text-muted-foreground">— admin only, used for profit</span></Label>
+            {madeCost ? <>
+              <Input id="ing-cost" readOnly aria-describedby="ing-cost-made" className="bg-muted" value={item?.costPerUnit != null ? String(parseFloat(String(item.costPerUnit))) : ""} placeholder="Not worked out yet" />
+              <p id="ing-cost-made" className="text-sm text-muted-foreground">Calculated from its recipe</p>
+              {item?.costIncomplete && <p className="text-sm text-red-700" role="status">Cost incomplete: missing cost for {item.missingCostPart}</p>}
+            </> : <>
             <Input id="ing-cost" type="number" step="any" value={costPerUnit} onChange={e => setCostPerUnit(e.target.value)} placeholder="e.g. 1 for Rs. 1 per gram" />
             {smallUnit(unit) && parseFloat(costPerUnit) > 0 && (
               <p className={`text-xs ${parseFloat(costPerUnit) > COST_CHECK ? "text-red-700 font-medium" : "text-muted-foreground"}`}>
@@ -295,6 +300,7 @@ function IngredientDialog({ item, department, categories, open, onClose, onSaved
               <span>{unit}</span>
             </div>
             <p className="text-sm text-muted-foreground">Example: Rs. 500 for 500 grams fills in Rs. 1 per gram. Sauces made from other ingredients are costed from their components, so leave their cost empty.</p>
+            </>}
           </div>
         </div>
         <DialogFooter>
@@ -714,7 +720,7 @@ export default function Inventory() {
         "Department": deptLabel(r.department),
         "Category": r.category ?? "",
         "Unit": r.unit,
-        ...(admin ? { "Cost per unit (Rs.)": r.isComposite ? "from components" : (r.costPerUnit ?? "missing") } : {}),
+        ...(admin ? { "Cost per unit (Rs.)": r.costIncomplete ? `Cost incomplete: missing cost for ${r.missingCostPart}` : (r.costPerUnit ?? "missing") } : {}),
         ...(admin ? { "Last purchase price (Rs.)": r.lastPurchasePrice ?? "", "Last purchase quantity": r.lastPurchaseQty ?? "", "Last purchase date": r.lastPurchaseDate ?? "", "Last supplier": r.lastSupplier ?? "" } : {}),
         "Current stock": r.currentStock,
         "Minimum stock": r.minStockLevel ?? "",
@@ -934,7 +940,7 @@ export default function Inventory() {
       setAdjustSaving(true);
       const res: any = await APIJSON(`/inventory/${adjustItem.id}/adjust`, "POST", { quantity: parseFloat(adjustQty), reason: adjustReason });
       qc.invalidateQueries({ queryKey: getListInventoryQueryKey() });
-      toast(res?.pending ? { title: "Request sent to admin", description: "Stock changes once the admin approves it." } : { title: "Stock adjusted" });
+      toast(res?.pending ? { title: "Request sent to admin", description: "Stock changes once the admin approves it." } : { title: "Stock adjusted", ...(res?.costNote ? { description: res.costNote } : {}) });
       setLogsLoaded(null); setAdjustItem(null); setAdjustQty(""); setAdjustReason("");
     } catch (err: any) {
       const d = await err?.json?.().catch(() => null);
@@ -1131,8 +1137,10 @@ export default function Inventory() {
                           {item.category && <span className="inline-block text-[10px] px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground mt-0.5">{item.category}</span>}
                           {unlinkedIds.has(item.id) && <div className="text-[10px] text-amber-700">Not used in any dish</div>}
                           {role === "admin" && (
-                            (compMap[item.id] ?? []).length > 0
-                              ? <div className="text-[10px] text-muted-foreground">Cost from components</div>
+                            item.costIncomplete
+                              ? <div className="text-xs text-red-700">Cost incomplete: missing cost for {item.missingCostPart}</div>
+                              : (compMap[item.id] ?? []).length > 0 || item.costCalculated
+                              ? <div className="text-[10px] text-muted-foreground">{item.costPerUnit != null ? `Cost: Rs. ${parseFloat(String(item.costPerUnit))}/${item.unit}, from its recipe` : "Cost from components"}</div>
                               : item.costPerUnit != null
                                 ? <div className="text-[10px] text-muted-foreground">Cost: Rs. {parseFloat(String(item.costPerUnit))}/{item.unit}</div>
                                 : <div className="text-[10px] text-red-600">No cost set</div>

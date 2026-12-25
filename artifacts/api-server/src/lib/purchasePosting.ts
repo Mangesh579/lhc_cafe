@@ -89,6 +89,7 @@ export type LinesOf = { billId: number; pjNumber: string; billNumber: string; bi
 // Build 19: an old bill only recorded keeps the pack check but skips the unusual-price check (an old price naturally differs)
 // Build 20: a line that adds to stock works out its trimming waste (per piece needs the pieces counted) and the price check
 // compares the cost per USABLE unit. priceCheck is false only for a bill only recorded, which has no stock and so no waste.
+export const MADE_NOT_BOUGHT = "This ingredient is made in-house from its parts. Buy its parts, or remove its recipe if you buy it ready-made.";
 export async function checkBillLines(ex: Db, lines: BillInput["lines"], claimed: boolean, lock = false, priceCheck = true): Promise<PriceFlag[]> {
   const stopped: PriceFlag[] = [], confirmed: PriceFlag[] = [];
   for (const [i, line] of lines.entries()) {
@@ -97,6 +98,9 @@ export async function checkBillLines(ex: Db, lines: BillInput["lines"], claimed:
     if (!item) throw new PurchaseError(400, `Ingredient #${line.inventoryItemId} not found.`);
     // Build 20: a hidden ingredient is not bought (it is left out of every pick-list)
     if (item.archivedAt) throw new PurchaseError(400, `Line ${i + 1}: ${item.name} is hidden. Show it again first (Inventory > Hidden ingredients), or choose another ingredient.`);
+    // fix-made-cost (owner, 2026-12-24): an ingredient with a recipe has a calculated cost, so it is never bought (bills, cash vouchers, requests)
+    const [recipe] = await ex.select({ id: ingredientComponentsTable.childItemId }).from(ingredientComponentsTable).where(eq(ingredientComponentsTable.parentItemId, item.id)).limit(1);
+    if (recipe) throw new PurchaseError(400, `Line ${i + 1}, ${item.name}: ${MADE_NOT_BOUGHT}`);
     const pe = packError(item, line, i + 1);
     if (pe) throw new PurchaseError(400, pe);
     let usable = line.quantity;
