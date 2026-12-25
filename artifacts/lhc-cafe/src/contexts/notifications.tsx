@@ -1,12 +1,16 @@
 import { useAccess } from "@/lib/access";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import { useAuth } from "./auth";
+import { toast } from "@/hooks/use-toast";
+import { NO_TICKETS, setTicketRefresh, setTicketSignal, type TicketSignal } from "@/lib/ticketSignal";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 // both chimes in one call every 5 s, never slowed or paused while hidden (owner, 2026-12-23: kitchen and waiter devices
 // in the background must still sound); an API without /live-signal (older than fix-speed-2) gets the two old calls
 const POLL_INTERVAL = 5_000;
 const OLD_API_RETRY_MS = 5 * 60_000;
+// help-tickets (2026-12-25): questions to the admin are checked every 30 s (a question is not a KOT: no chime)
+const TICKET_POLL_MS = 30_000;
 
 const NEW_ORDER_SOUND_URL = "https://res.cloudinary.com/hrehqahe/video/upload/Order_aayo_zatsrf.3gp";
 const BILL_REQUEST_SOUND_URL = "https://res.cloudinary.com/hrehqahe/video/upload/Bill_magyo_qi4myj.3gp";
@@ -118,6 +122,35 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     const t = setInterval(() => pollRef.current(), POLL_INTERVAL);
     return () => clearInterval(t);
   }, [token, user, mayPoll]);
+
+  // help-tickets: a new question (for the board's holders) and a new answer (for the asker) show a message once
+  const lastTickets = useRef<TicketSignal | null>(null);
+  const ticketsOff = useRef(0);
+  const pollTickets = async () => {
+    if (!token || Date.now() < ticketsOff.current) return;
+    try {
+      const r = await fetch(`${API_BASE}/api/help-tickets/signal`, auth());
+      if (r.status === 404) { ticketsOff.current = Date.now() + OLD_API_RETRY_MS; return; } // an older API without tickets
+      if (!r.ok) return;
+      const d = await r.json() as TicketSignal;
+      const was = lastTickets.current;
+      if (was) {
+        if (d.lastOpenId != null && (was.lastOpenId == null || d.lastOpenId > was.lastOpenId)) toast({ title: "New question for the admin", description: "Open Questions to the admin to answer it." });
+        if (d.answered > was.answered) toast({ title: "The admin answered your question", description: "Open Ask admin > My questions to read it." });
+      }
+      lastTickets.current = d; setTicketSignal(d);
+    } catch { /* non-critical */ }
+  };
+  const ticketsRef = useRef(pollTickets);
+  ticketsRef.current = pollTickets;
+  useEffect(() => { setTicketRefresh(() => ticketsRef.current()); }, []);
+  const mayAskAdmin = !!user && (user.role as string) !== "ird";
+  useEffect(() => {
+    if (!token || !mayAskAdmin) { lastTickets.current = null; setTicketSignal(NO_TICKETS); return; }
+    ticketsRef.current();
+    const t = setInterval(() => ticketsRef.current(), TICKET_POLL_MS);
+    return () => clearInterval(t);
+  }, [token, mayAskAdmin]);
 
   return (
     <NotificationContext.Provider value={{ tableRequests, refreshRequests: () => { pollRef.current(); }, ordersSignal, watchOrders }}>

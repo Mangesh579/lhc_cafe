@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { UserRole } from "@workspace/api-client-react";
 import { allows, gateFor, type Access } from "@/lib/access";
 
-import { PartyPopper, Wallet, Receipt, Banknote, BookOpen, HandCoins, Landmark, Truck, BedDouble, Library, ScrollText, GraduationCap, IdCard, Gauge, Download } from "lucide-react";
+import { PartyPopper, Wallet, Receipt, Banknote, BookOpen, HandCoins, Landmark, Truck, BedDouble, Library, ScrollText, GraduationCap, IdCard, Gauge, Download, MessageCircleQuestion } from "lucide-react";
 import { SOFTWARE_NAME } from "@/lib/release";
 
 const navItems = [
@@ -48,6 +48,7 @@ const navItems = [
   { group: "Stock & menu", href: "/suppliers", label: "Suppliers", icon: Truck, roles: ["admin", "accountant", "supervisor", "head_chef", "head_barista"] },
   { group: "People & school", href: "/staff", label: "Staff", icon: CalendarCheck, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista"] },
   { group: "Money", href: "/data-export", label: "Data export", icon: Download, roles: ["admin", "accountant", "ird"] },
+  { group: "System", href: "/tickets", label: "Questions to the admin", icon: MessageCircleQuestion, roles: ["admin", "accountant", "supervisor", "staff", "head_chef", "head_barista", "reception", "housekeeping"] },
   { group: "System", href: "/settings", label: "Settings", icon: Settings, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista", "accountant"] },
 ];
 

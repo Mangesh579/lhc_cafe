@@ -774,6 +774,22 @@
   "ird"
  ],
  "GET /healthz": [],
+ "GET /help-tickets": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "GET /help-tickets/mine": [
+  "ird"
+ ],
+ "GET /help-tickets/signal": [
+  "ird"
+ ],
  "GET /hotel/availability": [
   "staff",
   "head_chef",
@@ -3130,6 +3146,32 @@
   "head_barista",
   "reception",
   "housekeeping",
+  "ird"
+ ],
+ "POST /help-tickets": [
+  "ird"
+ ],
+ "POST /help-tickets/:id/answer": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /help-tickets/:id/close": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /help-tickets/seen": [
   "ird"
  ],
  "POST /hotel/blocks": [

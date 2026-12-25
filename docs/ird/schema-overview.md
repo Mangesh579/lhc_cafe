@@ -1,6 +1,6 @@
 # SulimhaDesk database: table list
 
-Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 076), PostgreSQL 18.4. 159 tables.
+Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 077), PostgreSQL 18.4. 161 tables.
 Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. 'history kept': every UPDATE and DELETE writes the old and new row to row_history, with the user and the time; nothing is refused. 'TRUNCATE refused': a trigger refuses TRUNCATE, for every user. A superuser or the table's owner can still switch triggers off; the API is meant to connect as its own role, which owns nothing (docs/ird/db-role.md).
 
 | Table | Purpose | Database protection |
@@ -55,6 +55,8 @@ Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the 
 | [fee_refunds](#fee_refunds) | Fee refunds (RF) |  |
 | [fee_schedule](#fee_schedule) | Instalment due dates |  |
 | [fx_rates](#fx_rates) | USD rates from Nepal Rastra Bank or entered with a reason | history kept |
+| [help_ticket_events](#help_ticket_events) | History of every question, answer, answer change and close (077, insert-only for the app role) | TRUNCATE refused; history kept |
+| [help_tickets](#help_tickets) | Questions staff ask the admin with Ask admin (077): who, role, page, text, status, the answer; closed, never deleted; not a tax record | TRUNCATE refused; history kept |
 | [hotel_cash_counts](#hotel_cash_counts) | Sulimha cash box counts per day (only a void may change) | void flag only; TRUNCATE refused; history kept |
 | [hotel_channel_room_map](#hotel_channel_room_map) | Channel room codes | history kept |
 | [hotel_channels](#hotel_channels) | Booking channels (direct, walk-in, platforms, agencies) | history kept |
@@ -1189,6 +1191,49 @@ Unique: btree (currency, day)
 | reason | text | yes |  |
 | entered_by | text | yes |  |
 | created_at | timestamp without time zone | no | now() |
+
+## help_ticket_events
+
+History of every question, answer, answer change and close (077, insert-only for the app role) Truncate refused; history kept.
+
+Primary key: (id)
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| id | integer | no | nextval('help_ticket_events_id_seq'::regclass) |
+| ticket_id | integer | no |  |
+| kind | text | no |  |
+| text | text | yes |  |
+| status_before | text | yes |  |
+| status_after | text | no |  |
+| answer_before | text | yes |  |
+| made_by | text | no |  |
+| made_role | text | no |  |
+| made_at | timestamp with time zone | no | now() |
+
+## help_tickets
+
+Questions staff ask the admin with Ask admin (077): who, role, page, text, status, the answer; closed, never deleted; not a tax record Truncate refused; history kept.
+
+Primary key: (id)
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| id | integer | no | nextval('help_tickets_id_seq'::regclass) |
+| asked_by_id | integer | no |  |
+| asked_by | text | no |  |
+| asked_role | text | no |  |
+| page | text | no |  |
+| page_title | text | yes |  |
+| text | text | no |  |
+| status | text | no | 'open'::text |
+| answer | text | yes |  |
+| answered_by | text | yes |  |
+| answered_at | timestamp with time zone | yes |  |
+| closed_by | text | yes |  |
+| closed_at | timestamp with time zone | yes |  |
+| asker_seen_at | timestamp with time zone | yes |  |
+| created_at | timestamp with time zone | no | now() |
 
 ## hotel_cash_counts
 

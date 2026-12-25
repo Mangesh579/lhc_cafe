@@ -42,6 +42,7 @@ const Loyalty = lazyPage(() => import("@/pages/loyalty"));
 const Events = lazyPage(() => import("@/pages/events"));
 const Settings = lazyPage(() => import("@/pages/settings"));
 const Help = lazyPage(() => import("@/pages/help"));
+const Tickets = lazyPage(() => import("@/pages/tickets"));
 const DataExport = lazyPage(() => import("@/pages/data-export"));
 
 const Users = lazyPage(() => import("@/pages/users"));
@@ -50,6 +51,7 @@ const PublicOrder = lazyPage(() => import("@/pages/public-order"));
 import { SOFTWARE_NAME } from "@/lib/release";
 import { ThemeProvider } from "next-themes";
 import { ThemeMenu } from "@/components/ThemeMenu";
+import { AskAdminButton, AskAdminHost, askAdmin, mayAsk } from "@/components/AskAdmin";
 
 function AppLayout({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
@@ -71,6 +73,7 @@ function AppLayout({ children }: { children: React.ReactNode }) {
           <h2 className="font-semibold text-sm">{location === "/help" ? "Help" : location === "/data-export" ? "Data export" : pageTitle(location)}</h2>
           {/* Build 3 Part B (6 ढ): the user manual, for every role */}
           <div className="ml-auto flex items-center gap-1">
+          <AskAdminButton />
           <ThemeMenu />
           <Link href="/help" className="inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <HelpCircle className="h-4 w-4" aria-hidden="true" /><span>Help</span>
@@ -125,7 +128,7 @@ function Router() {
     return <AppLayout><Switch><Route path="/hotel" component={Hotel} /><Route path="/data-export" component={DataExport} /><Route path="/help" component={Help} /><Route><Redirect to="/hotel?tab=registers" /></Route></Switch></AppLayout>;
   }
   if (r === "reception" || r === "housekeeping") {
-    return <AppLayout><Switch>{r === "reception" && <Route path="/stays/:id" component={StayFolio} />}<Route path="/hotel" component={Hotel} /><Route path="/help" component={Help} /><Route><Redirect to="/hotel" /></Route></Switch></AppLayout>;
+    return <AppLayout><Switch>{r === "reception" && <Route path="/stays/:id" component={StayFolio} />}<Route path="/hotel" component={Hotel} /><Route path="/help" component={Help} /><Route path="/tickets" component={Tickets} /><Route><Redirect to="/hotel" /></Route></Switch></AppLayout>;
   }
 
   // Page access: a page the admin's grid does not open for this role says so instead of rendering (the API refuses it too)
@@ -170,6 +173,7 @@ function Router() {
         <Route path="/users" component={Users} />
         <Route path="/settings" component={Settings} />
         <Route path="/help" component={Help} />
+        <Route path="/tickets" component={Tickets} />
         <Route path="/data-export" component={DataExport} />
         <Route path="/staff" component={Staff} />
         <Route path="/" component={Dashboard} />
@@ -191,6 +195,7 @@ function App() {
           <AuthProvider>
             <NotificationProvider>
               <Router />
+              <AskAdminHost />
             </NotificationProvider>
           </AuthProvider>
         </WouterRouter>
@@ -207,11 +212,17 @@ function App() {
 export default App;
 
 function NoAccess() {
+  const [location] = useLocation();
+  const { user } = useAuth();
+  // help-tickets: ask the admin from here, the page already named
   return (
     <div className="p-6 max-w-lg mx-auto mt-10 text-center space-y-3">
       <h1 className="text-2xl font-serif font-bold">No access to this page</h1>
-      <p className="text-sm text-muted-foreground">Your role cannot open this page. If you need it, ask the admin (Users &gt; Page access).</p>
-      <a href="/dashboard" className="inline-flex min-h-10 items-center text-sm underline">Go to the start page</a>
+      <p className="text-sm text-muted-foreground">Your role cannot open this page. If you need it for your work, ask the admin: they decide in Users &gt; Page access.</p>
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        {mayAsk(user?.role as string | undefined) && <Button onClick={() => askAdmin(`I need to open ${pageTitle(location)} for my work because `)}>Ask admin for access</Button>}
+        <a href="/dashboard" className="inline-flex min-h-10 items-center text-sm underline">Go to the start page</a>
+      </div>
     </div>
   );
 }

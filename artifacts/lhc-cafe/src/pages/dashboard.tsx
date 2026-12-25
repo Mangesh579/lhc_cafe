@@ -1,6 +1,7 @@
 import { nepalWall } from "@/lib/bsDate";
 import { useGetDashboardStats, useGetDashboardActivity, useGetSalesByDay, useGetTopMenuItems } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { TicketsCard } from "@/components/TicketsCard";
 import { AlertCircle, Coffee, DollarSign, Package, ShoppingBag, Users, ExternalLink, Activity } from "lucide-react";
 import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis, Tooltip } from "recharts";
 import { format } from "date-fns";
@@ -78,6 +79,7 @@ export default function Dashboard() {
         </div>
       </div>
 
+      <TicketsCard />
       <StockRequestsCard />
       <CountStatusCard />
       <PurchaseRequestsCard />

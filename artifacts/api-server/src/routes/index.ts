@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import healthRouter from "./health";
 import activityRouter from "./activity";
+import helpTicketsRouter from "./helpTickets";
 import accessListRouter from "./accessList";
 import authRouter from "./auth";
 import menuRouter from "./menu";
@@ -94,5 +95,6 @@ router.use(ownerRouter);
 router.use(backupsRouter);
 router.use(dataExportRouter);
 router.use(speedRouter);
+router.use(helpTicketsRouter);
 
 export default router;

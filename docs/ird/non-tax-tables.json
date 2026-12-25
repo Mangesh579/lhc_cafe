@@ -4,6 +4,8 @@
     { "table": "access_bundle_actions", "migration": "062", "guards": ["row history", "TRUNCATE refused"], "why": "who may do what on each page (Build 11): settings of the app's access, not a sale, purchase or payment" },
     { "table": "activity_log", "migration": "063", "guards": ["insert-only", "TRUNCATE refused"], "why": "how people used the app (Build 12): a record of clicks and changes, kept for the owner, not a tax record" },
     { "table": "roles", "migration": "066", "guards": ["row history", "TRUNCATE refused"], "why": "the names of the café's own roles (Build 14): access settings, not a tax record" },
-    { "table": "accounting_choices", "migration": "074", "guards": ["row history", "TRUNCATE refused"], "why": "the accountant's dated choices (retention years, the cash voucher limit, the VAT due rule, the account for old bills recorded only): settings, not a sale, purchase or payment" }
+    { "table": "accounting_choices", "migration": "074", "guards": ["row history", "TRUNCATE refused"], "why": "the accountant's dated choices (retention years, the cash voucher limit, the VAT due rule, the account for old bills recorded only): settings, not a sale, purchase or payment" },
+    { "table": "help_tickets", "migration": "077", "guards": ["row history", "TRUNCATE refused"], "why": "questions staff ask the admin (Ask admin) and their answers: how the app is used, not a sale, purchase or payment" },
+    { "table": "help_ticket_events", "migration": "077", "guards": ["insert-only", "row history", "TRUNCATE refused"], "why": "the history of those questions and answers: not a tax record" }
   ]
 }

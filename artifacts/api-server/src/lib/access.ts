@@ -135,6 +135,9 @@ export const AREAS: AreaDef[] = [
   { key: "accounts", label: "Accounting: accounts, journals, posting", group: "Money", levels: ["view", "edit"], view: [AC], edit: [AC], same: ["delete", "gl_reverse"], since: { gl_reverse: "2026-12-20" } },
   { key: "reports", label: "Reports", group: "Money", levels: ["view"], view: [AC], edit: [] },
   { key: "taxes", label: "VAT and TDS payments", group: "Money", levels: ["view", "edit"], view: [AC], edit: [AC] },
+  // help-tickets (owner, 2026-12-25; migration 077): the board of questions sent with Ask admin. No built-in role: the admin. Asking is
+  // open to every login (signedIn); an answer is words only and never changes access.
+  { key: "tickets", label: "Help requests (Ask admin): see, answer and close", group: "Today", levels: ["view", "edit"], view: [], edit: [], hint: "Anyone can ask the admin from any page; this is the board where questions are answered. An answer never changes what a role can do: access stays in Users > Page access, the admin's." },
 ];
 export const AREA = new Map(AREAS.map(a => [a.key, a]));
 
@@ -180,6 +183,9 @@ const STOCK_VIEW = ["stock_kitchen", "stock_drinks"], ING = ["ingredients_kitche
 export const ROUTE_ACCESS: Record<string, Spec> = {
   // auth and system
   "GET /auth/me": "signedIn", "GET /healthz": "signedIn", "GET /speed/ping": "signedIn",
+  // help-tickets (077): asking and reading one's own questions is for every login; the board is "Help requests"
+  "POST /help-tickets": "signedIn", "GET /help-tickets/mine": "signedIn", "POST /help-tickets/seen": "signedIn", "GET /help-tickets/signal": "signedIn",
+  "GET /help-tickets": v("tickets"), "POST /help-tickets/:id/answer": c("tickets"), "POST /help-tickets/:id/close": c("tickets"),
   // Build 12: Users > Activity, the admin's only (LOCKED below)
   "GET /activity/people": "fixed", "GET /activity/pages": "fixed", "GET /activity/lines": "fixed", "GET /activity/lines/:key": "fixed", "GET /activity/download": "fixed",
   "GET /auth/users": "fixed", "POST /auth/users": "fixed", "PATCH /auth/users/:id": "fixed", "DELETE /auth/users/:id": "fixed", "POST /auth/users/:id/reset-password": "fixed",
