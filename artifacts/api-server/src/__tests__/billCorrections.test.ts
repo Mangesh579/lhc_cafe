@@ -159,6 +159,32 @@ describe("correcting a saved bill", () => {
     expect(r.status).toBe(400);
     expect(r.body.error).toMatch(/Void the debit note first/);
   });
+  it("a payment allocated to the bill blocks a correction, in plain words, and nothing changes; Add missing items leaves the paid bill as it was", async () => {
+    const b = await saved("admin", bill({ billNumber: "PAID-1" }));
+    const pay = await api("acct", "POST", "/supplier-payments", { supplierId: sup, paymentDate: TODAY, amount: 500, paidVia: "online", reference: "NABIL-1", paidFromAccount: "nabil", allocations: [{ billId: b, amount: 500 }] });
+    expect(pay.status, JSON.stringify(pay.body)).toBe(201);
+    const snap = async () => ({
+      rice: await item(rice), milk: await item(milk),
+      bill: (await q(`SELECT total::float8 AS total, bill_date::text AS d, supplier_id FROM purchase_bills WHERE id = ${b}`))[0],
+      lines: await q(`SELECT id, quantity::float8 AS qty, amount::float8 AS amount, replaced_by FROM purchase_bill_items WHERE bill_id = ${b} ORDER BY id`),
+      prices: await q(`SELECT id, status FROM ingredient_price_history WHERE bill_id = ${b} ORDER BY id`),
+      expenses: await q(`SELECT id, status, amount::float8 AS amount FROM expenses WHERE purchase_bill_id = ${b} ORDER BY id`),
+      history: await n("purchase_bill_corrections", `bill_id = ${b}`),
+      alloc: await q(`SELECT amount::float8 AS amount FROM supplier_payment_allocations WHERE bill_id = ${b}`),
+      journal: await n("journal_entries"), journalLines: await n("journal_lines"),
+    });
+    const before = await snap();
+    const r = await api("admin", "POST", `/purchase-bills/${b}/correct`, { ...bill({ billNumber: "PAID-1" }), lines: [{ inventoryItemId: rice, quantity: 8, amount: 960 }], reason: "8 kg on the bill" });
+    expect(r.status).toBe(400);
+    expect(r.body.error).toBe("Payments are allocated to this bill. Void those payments first, then correct it.");
+    expect(await snap()).toEqual(before);
+    // an addition is its own row with its own amount owed: the paid bill, its lines and its allocation stay as they were
+    const add = await api("admin", "POST", `/purchase-bills/${b}/additions`, { lines: [{ inventoryItemId: milk, quantity: 1, amount: 100 }], reason: "page 2", paperTotal: 1300 });
+    expect(add.status, JSON.stringify(add.body)).toBe(201);
+    const after = await snap();
+    expect({ bill: after.bill, lines: after.lines, prices: after.prices, expenses: after.expenses, alloc: after.alloc }).toEqual({ bill: before.bill, lines: before.lines, prices: before.prices, expenses: before.expenses, alloc: before.alloc });
+    expect((await q(`SELECT parent_bill_id, total::float8 AS total FROM purchase_bills WHERE id = ${add.body.billId}`))[0]).toEqual({ parent_bill_id: b, total: 100 });
+  });
 });
 
 describe("the edit window", () => {
