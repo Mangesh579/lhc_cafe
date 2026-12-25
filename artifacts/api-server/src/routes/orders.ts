@@ -832,15 +832,20 @@ router.patch("/orders/:id/cancel", authenticate, requireAdminOrSupervisor, async
 
   // If this order had loyalty redemptions, delete them so levels can be redeemed again. A cycle-ending redemption gives back
   // exactly the points it took off (migration 041: points_deducted; was a fixed 1000 for level 5) and the cycle goes back one.
-  const [cycleEnd] = await db.select().from(loyaltyRedemptionsTable)
-    .where(and(eq(loyaltyRedemptionsTable.orderId, id), sql`${loyaltyRedemptionsTable.pointsDeducted} > 0`)).limit(1);
-  if (cycleEnd) {
-    const [cust] = await db.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, cycleEnd.loyaltyCustomerId));
-    if (cust) await db.update(loyaltyCustomersTable).set({ totalPoints: cust.totalPoints + (cycleEnd.pointsDeducted ?? 0), loopNumber: Math.max(1, cust.loopNumber - 1) }).where(eq(loyaltyCustomersTable.id, cust.id));
-  }
-
-  // Delete all redemptions tied to this order
-  await db.delete(loyaltyRedemptionsTable).where(eq(loyaltyRedemptionsTable.orderId, id));
+  // fix-loyalty-lock (2026-12-25): one transaction locks the member's row first (the QR redeem's order), then the order's
+  // redemptions read again, so the points come back once, a change made at the same time still counts, and a failure
+  // part-way gives nothing back and deletes nothing
+  await db.transaction(async (tx) => {
+    const members = [...new Set((await tx.select({ c: loyaltyRedemptionsTable.loyaltyCustomerId }).from(loyaltyRedemptionsTable)
+      .where(eq(loyaltyRedemptionsTable.orderId, id))).map(r => r.c))].sort((a, b) => a - b);
+    const custs = members.length ? await tx.select().from(loyaltyCustomersTable).where(inArray(loyaltyCustomersTable.id, members)).orderBy(loyaltyCustomersTable.id).for("update") : [];
+    const reds = await tx.select().from(loyaltyRedemptionsTable).where(eq(loyaltyRedemptionsTable.orderId, id)).for("update");
+    const cycleEnd = reds.find(r => (r.pointsDeducted ?? 0) > 0);
+    const cust = cycleEnd && custs.find(c => c.id === cycleEnd.loyaltyCustomerId);
+    if (cycleEnd && cust) await tx.update(loyaltyCustomersTable).set({ totalPoints: cust.totalPoints + (cycleEnd.pointsDeducted ?? 0), loopNumber: Math.max(1, cust.loopNumber - 1) }).where(eq(loyaltyCustomersTable.id, cust.id));
+    // Delete all redemptions tied to this order
+    if (reds.length) await tx.delete(loyaltyRedemptionsTable).where(eq(loyaltyRedemptionsTable.orderId, id));
+  });
 
   await db.update(ordersTable).set({ orderStatus: "cancelled", paymentStatus: "cancelled" }).where(eq(ordersTable.id, id));
   if (refund) await recordRefund(db, { day: refund.today, orderId: id, invoice: orderBeforeCancel.invoiceNumber ?? null, mode: "cancel", from: refund.from, paidToday: refund.paidToday, amount: refund.amount, reason, user: req.user?.username ?? "admin" });

@@ -101,17 +101,23 @@ router.post("/loyalty/customers/:id/points", authenticate, async (req: AuthReque
   // audit 2026-11-29: points sent as text were joined as strings ("100" + "50" = 10050 points); now a whole number
   const points = Number(req.body?.points);
   if (!Number.isInteger(points) || points === 0 || Math.abs(points) > 100000) { res.status(400).json({ error: "Points are a whole number (not 0)." }); return; }
-  const [customer] = await db.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, id));
-  if (!customer) { res.status(404).json({ error: "Customer not found" }); return; }
-  if (customer.totalPoints + points < 0) { res.status(400).json({ error: `That would leave ${customer.totalPoints + points} points.` }); return; }
-  const [updated] = await db.update(loyaltyCustomersTable).set({ totalPoints: customer.totalPoints + points }).where(eq(loyaltyCustomersTable.id, id)).returning();
-
-  await db.insert(loyaltyPointLogsTable).values({
-    loyaltyCustomerId: id,
-    pointsChange: points,
-    reason: reason || "Manual adjustment",
-    changedBy: req.user?.username ?? "admin",
+  // fix-loyalty-lock (2026-12-25): the member's row is locked, so two changes at once both count; the points and their log
+  // line are one transaction, so a failure part-way changes nothing
+  const out = await db.transaction(async (tx) => {
+    const [customer] = await tx.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, id)).for("update");
+    if (!customer) return { status: 404, body: { error: "Customer not found" } } as const;
+    if (customer.totalPoints + points < 0) return { status: 400, body: { error: `That would leave ${customer.totalPoints + points} points.` } } as const;
+    const [updated] = await tx.update(loyaltyCustomersTable).set({ totalPoints: customer.totalPoints + points }).where(eq(loyaltyCustomersTable.id, id)).returning();
+    await tx.insert(loyaltyPointLogsTable).values({
+      loyaltyCustomerId: id,
+      pointsChange: points,
+      reason: reason || "Manual adjustment",
+      changedBy: req.user?.username ?? "admin",
+    });
+    return { status: 200, customer, updated } as const;
   });
+  if (out.status !== 200) { res.status(out.status).json(out.body); return; }
+  const { customer, updated } = out;
   logActivity(req, { what: `${points > 0 ? "Added" : "Took off"} ${Math.abs(points)} loyalty point${Math.abs(points) === 1 ? "" : "s"} ${points > 0 ? "to" : "from"} ${customer.name} (now ${updated.totalPoints}): ${reason || "Manual adjustment"}`, refType: "customer", refId: id });
 
   res.json(updated);

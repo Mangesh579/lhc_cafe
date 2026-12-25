@@ -38,7 +38,7 @@ export const PG_FILES = [
   // fix-qr-redeem-transaction: 8 QR reward redemptions at once on separate connections (the member's row lock)
   "qrRedeemTx",
   // fix-made-cost: the calculated cost of made ingredients, the Stock Log cost, the purchase refusal, the waste posting
-  "madeCost",
+  "madeCost", "loyaltyLock",
 ].map(f => `src/__tests__/${f}.test.ts`);
 
 if (!process.env.TEST_PG_URL) {
