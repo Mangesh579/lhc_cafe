@@ -1,6 +1,6 @@
 // Build 3 Part B (procedure 6 ढ): the in-app Help is docs/help/*.md in the order of docs/help/topics.json. Every topic file
 // is listed and loads, none is empty, every listed file exists, the manual covers the topics the procedure asks for, the
-// "?" links (lhc-cafe/src/lib/help.ts HELP_FOR) name real topics, and no topic says CBMS is connected.
+// "?" links (lhc-cafe/src/lib/helpTopics.ts HELP_FOR) name real topics, and no topic says CBMS is connected.
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -48,7 +48,7 @@ describe("the Help topics", () => {
     }
   });
   it("the page links name real topics", () => {
-    const src = readFileSync(fileURLToPath(new URL("../../../lhc-cafe/src/lib/help.ts", import.meta.url)), "utf8");
+    const src = readFileSync(fileURLToPath(new URL("../../../lhc-cafe/src/lib/helpTopics.ts", import.meta.url)), "utf8");
     const at = src.indexOf("export const HELP_FOR");
     const block = src.slice(at, src.indexOf("};", at));
     const named = [...block.matchAll(/:\s*"([a-z-]+)"/g)].map(m => m[1]);
