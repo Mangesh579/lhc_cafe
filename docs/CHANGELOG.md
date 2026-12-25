@@ -4682,7 +4682,7 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - Runs: the 6 QR and loyalty test files plus failedLoads (49 passed); both typechecks clean; full API suite on PGlite once: 155 files, 1522 passed, 7 skipped; pnpm test:pg once with TEST_PG_APP=1 on a local PostgreSQL 18: 47 files, 579 passed, 1 skipped; web build passed (no web change).
 - Not changed: staff-side point changes (routes/loyalty.ts sets the total from a read, orders.ts's cancel gives a cycle's points back the same way) do not lock the member's row; earning on receipts is an atomic increment.
 
-## 2026-12-24 (x): The cost of a made-in-house ingredient is calculated from its recipe (branch fix-made-cost, from main 01a9945; pushed, not merged; no migration)
+## 2026-12-24 (x): The cost of a made-in-house ingredient is calculated from its recipe (branch fix-made-cost, from main 01a9945; merged to main as 0823a60 on 2026-12-25; not yet deployed; no migration)
 - docs-qr-redeem-merged merged to main as 01a9945 (fix-qr-redeem-transaction is merged as fd062ca, not yet deployed).
 - Rule (owner, 2026-12-24; CLAUDE.md, Made in-house ingredients): an ingredient with a recipe (ingredient_components) costs the sum of (part's cost per unit x quantity) / batch yield, through nested made parts with expandUsage's loop and depth guards (a loop or more than 6 levels falls back to the stored cost). A part with no cost at any level gives null, costIncomplete and the first such part's name. Computed on read (lib/ingredientUsage.ts madeCostOf, ingredientCosts, ingredientCost); cost_per_unit in the database is never changed and there is no migration.
 - Before / after:
