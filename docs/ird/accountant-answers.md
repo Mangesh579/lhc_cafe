@@ -52,6 +52,16 @@ posting. Days already posted keep their entries. A debit note on such a bill cre
 out only what the bill put in. Tests: accountingChoices.test.ts (a count gain then the bill: 1400 holds the goods once,
 5150 nets to nothing) and build19StockApproval.test.ts (the real routes, the choice by entry day).
 
+## The answers of 2026-12-24: correcting purchase bills (branch bill-corrections, migration 076)
+
+The accountant answered two more questions on 2026-12-24 (the owner's brief of 2026-12-25). Working decisions, not legal
+advice, as above.
+
+| # | Question | Decision | What the app does |
+|---|---|---|---|
+| (a) | May a saved purchase bill be corrected in the books? | Yes, with a history and a reason, until its VAT period is filed. | Suppliers > Purchase bills > the bill > Correct bill (the page action "Correct purchase bills", the admin by default): items, quantities, prices, supplier and date, with a required reason. Stock, cost per unit, price history, the expense rows and the bill change in one transaction; the ledger follows when the day is posted (a posted day's entry is reversed and the corrected one posted on the posting day, as for any document changed after posting). The owner's reading (2026-12-25): allowed while the bill's day is not locked and its VAT month is not filed (a closed month is locked, and a return is filed only for a closed month); once locked or filed the screen offers a debit note or Add missing items dated today instead. The bill as it was, the bill as it became, who, when and why are kept in purchase_bill_corrections (insert-only, row history, TRUNCATE refused) and shown on the bill. Cash vouchers are corrected the same way (no VAT). |
+| (b) | Items were missed on a bill after its VAT return was filed? | The extra VAT is claimed in the next month's return. | The bill > Add missing items: the items are added to the same supplier bill number as their own row, linked to the bill, with the supplier's paper total (which must equal what is entered with them). While the bill's day is open and its VAT month not filed they are dated the bill's day; otherwise they are dated the day they are added, the screen says so ("its VAT goes to the return for <month>"), and their VAT is in that month's purchase book. A filed return's VAT never changes. Adding to stock without "Approve purchase-bill requests" for the department sends them for approval (Build 19); the duplicate-bill check still refuses a second bill with the same PAN and number. |
+
 ## Settings (Settings > Accountant's choices; migration 074)
 
 The admin changes them; the accountant sees them; others do not. Every change is a new row in accounting_choices from

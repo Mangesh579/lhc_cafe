@@ -49,12 +49,12 @@ beforeAll(async () => {
 afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); }, 120000);
 
 describe("migration 059", () => {
-  it("adds history and the TRUNCATE guard to the three ledger tables: 27 tables with history, 30 guards", async () => {
+  it("adds history and the TRUNCATE guard to the three ledger tables: 28 tables with history, 31 guards", async () => {
     // the pack's tables: the guarded tables that are not tax records (access_bundle_actions 062, activity_log 063, roles 066) are left out
     const h = await q(`SELECT DISTINCT c.relname AS t FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid WHERE g.tgfoid = 'row_history_write'::regproc AND c.relname NOT IN (${NON_TAX}) ORDER BY 1`);
-    expect(h).toHaveLength(27); // Build 17: + sulimha_paper_invoices (069), + the four tables of 070
+    expect(h).toHaveLength(28); // Build 17: + sulimha_paper_invoices (069), + the four tables of 070; + purchase_bill_corrections (076)
     expect(h.map(r => r.t)).toEqual(expect.arrayContaining(LEDGER));
-    expect((await q(`SELECT count(*)::int AS n FROM pg_trigger WHERE tgfoid = 'no_truncate'::regproc AND tgrelid::regclass::text NOT IN (${NON_TAX})`))[0].n).toBe(30);
+    expect((await q(`SELECT count(*)::int AS n FROM pg_trigger WHERE tgfoid = 'no_truncate'::regproc AND tgrelid::regclass::text NOT IN (${NON_TAX})`))[0].n).toBe(31);
     // the owner's check in 059's header and demo-setup.md
     expect((await q(`SELECT count(*)::int AS n FROM pg_trigger WHERE tgrelid IN ('accounts'::regclass, 'opening_balance_lines'::regclass, 'ledger_settings'::regclass) AND (tgname LIKE '%_row_history' OR tgname LIKE '%_no_truncate')`))[0].n).toBe(6);
     // the key column passed to the trigger: accounts by code, the others by id

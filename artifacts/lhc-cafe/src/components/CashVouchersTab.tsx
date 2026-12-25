@@ -15,10 +15,12 @@ import { rs } from "@/lib/payments";
 import { BS_MONTHS, bsParts, nepalToday } from "@/lib/bsDate";
 import { printCashVoucherNoBill } from "@/lib/pettyCash";
 import { Check } from "lucide-react";
+import { useLocation } from "wouter";
 
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm";
 
 export function CashVouchersTab() {
+  const [, setLocation] = useLocation(); // bill-corrections: Open shows the voucher with its history, Correct and Add missing items
   const { toast } = useToast();
   const { user } = useAuth();
   const role = (user?.role as string | undefined) ?? "";
@@ -80,6 +82,7 @@ export function CashVouchersTab() {
                     {d.canReview && <button className="ml-1 text-xs underline text-muted-foreground" onClick={() => review(v, false)}>undo</button>}</span>
                 : d.canReview ? <Button size="sm" variant="outline" onClick={() => review(v, true)}>Mark reviewed</Button> : <span className="text-xs text-muted-foreground">Not yet</span>}</td>
               <td className="px-3 py-2 text-right whitespace-nowrap">
+                <Button size="sm" variant="ghost" onClick={() => setLocation(`/suppliers?bill=${v.id}`)}>Open</Button>
                 <Button size="sm" variant="ghost" onClick={() => printCashVoucherNoBill({ voucherNo: v.voucherNo, date: v.bsDay, from: v.from, boughtBy: v.boughtBy, reason: [v.reasonLabel, v.reasonNote].filter(Boolean).join(": "), items: v.items, amount: v.amount, paidWords: v.paidWords })}>Print</Button>
                 {v.status === "active" && ["admin", "accountant"].includes(role) && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => voidIt(v)}>Void</Button>}
               </td>

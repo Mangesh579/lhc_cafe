@@ -36,7 +36,7 @@ const BEFORE_SPLIT: Record<string, string> = { inventory: "Inventory (view, stoc
 const LEVEL: Record<string, string> = { edit: "Everyday work", view: "Read only" };
 // actions worth a second look before giving them (the Preview marks them)
 // the same list as SENSITIVE_ACTIONS in the API's lib/access.ts (the access list prints it; a test keeps the two equal)
-const SENSITIVE = new Set(["delete", "approve", "see_costs", "override", "payroll_approve", "purchase_approve", "gl_reverse", "checkout_open_requests"]);
+const SENSITIVE = new Set(["delete", "approve", "see_costs", "override", "payroll_approve", "purchase_approve", "gl_reverse", "checkout_open_requests", "bill_correct"]);
 const EVERYDAY = ["add", "change"];
 
 // one page's actions in a bundle, from its stored level and actions (Edit = the page's Add and Change)

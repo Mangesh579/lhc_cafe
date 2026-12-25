@@ -24,6 +24,7 @@ import { DebitNoteDialog, DebitNotesTab, printDebitNote } from "@/components/Deb
 import { CashVouchersTab } from "@/components/CashVouchersTab";
 import { StockLabel } from "@/components/StockChoice";
 import { RecordedOnlyList } from "@/components/RecordedOnlyList";
+import { BillHistory, BillCorrectionButtons } from "@/components/BillCorrections";
 
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
 const PAID_VIA: Record<string, string> = { drawer: "Cash drawer", cheque: "Cheque", online: "Online transfer" };
@@ -445,10 +446,10 @@ export default function Suppliers() {
 
       <Dialog open={!!billDetail} onOpenChange={o => { if (!o) { setBillDetail(null); if (new URLSearchParams(search).get("bill")) setLocation("/suppliers"); } }}>
         <DialogContent className="sm:max-w-lg">
-          <DialogHeader><DialogTitle>Purchase bill {billDetail?.billNumber}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{billDetail?.kind === "cash_voucher" ? `Cash voucher (no bill) ${billDetail?.pjNumber ?? ""}` : `Purchase bill ${billDetail?.billNumber ?? ""}`}</DialogTitle></DialogHeader>
           {billDetail && (
             <div className="space-y-2 text-sm">
-              <p>{billDetail.supplierName} · PAN {billDetail.supplierPan} · {billDetail.pjNumber}</p>
+              <p>{billDetail.supplierName}{billDetail.supplierPan ? ` · PAN ${billDetail.supplierPan}` : ""} · {billDetail.pjNumber}</p>
               <p>Bill date {billDetail.billDate} · {billDetail.terms === "credit" ? `credit, due ${billDetail.dueDate}` : `paid by ${PAID_VIA[billDetail.paidVia]}${billDetail.paymentReference ? ` (${billDetail.paymentReference})` : ""}${billDetail.paidFromAccount ? ` from ${BANK[billDetail.paidFromAccount]}` : ""}`}</p>
               {billDetail.status === "void" && <p className="text-red-700">VOID: {billDetail.voidReason} ({billDetail.voidedBy})</p>}
               {billDetail.kind !== "opening" && <p><StockLabel addsToStock={billDetail.addsToStock} items={billDetail.items.length} /></p>}
@@ -472,12 +473,14 @@ export default function Suppliers() {
                   ))}</div>
               )}
               {billDetail.notes && <p className="text-xs text-muted-foreground">Note: {billDetail.notes}</p>}
-              <p className="text-sm text-muted-foreground">Entered by {billDetail.createdBy}. Bills cannot be edited; void a wrong bill and enter it again.</p>
+              <BillHistory bill={billDetail} onOpen={openBill} />
+              <p className="text-sm text-muted-foreground">Entered by {billDetail.createdBy}. {billDetail.canCorrect ? `A wrong ${billDetail.kind === "cash_voucher" ? "voucher" : "bill"} is corrected (with a reason, kept in its history) while its day is open and its VAT month not filed; after that, ${billDetail.kind === "cash_voucher" ? "a stock adjustment and a journal voucher" : "return items"} or add missing items.` : "Only the admin corrects a saved bill; items left off it are added with Add missing items."}</p>
             </div>
           )}
-          <DialogFooter>
+          <DialogFooter className="sm:flex-wrap sm:gap-2 sm:space-x-0">
+            <BillCorrectionButtons bill={billDetail} canAdd={can("purchases", "add")} />
             {billDetail?.status === "active" && <Button variant="ghost" className="text-destructive mr-auto" onClick={() => voidBill(billDetail)}>Void bill</Button>}
-            {billDetail?.status === "active" && billDetail.kind !== "opening" && <Button variant="outline" onClick={() => setReturnFrom(billDetail)}>Return items</Button>}
+            {billDetail?.status === "active" && billDetail.kind !== "opening" && billDetail.kind !== "cash_voucher" && <Button variant="outline" onClick={() => setReturnFrom(billDetail)}>Return items</Button>}
             <Button variant="outline" onClick={() => setBillDetail(null)}>Close</Button>
           </DialogFooter>
         </DialogContent>

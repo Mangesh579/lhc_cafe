@@ -14,7 +14,7 @@ import {
   purchaseBillsTable, purchaseBillItemsTable, supplierPaymentsTable, debitNotesTable, debitNoteItemsTable, expensesTable, expenseAccountMapTable,
   cashMovementsTable, cardRefundsTable, wasteLogsTable, inventoryItemsTable, creditNoteItemsTable, inventoryLogsTable, taxPaymentsTable, suppliersTable,
 } from "@workspace/db";
-import { and, eq, gte, lte, lt, inArray, sql, asc } from "drizzle-orm";
+import { and, eq, gte, lte, lt, inArray, sql, asc, isNull } from "drizzle-orm";
 import { dayRangeUtc, addDays, nepalDay, paidOrdersBetween, paymentRowsFor, receiptsBetween, creditNotesBetween, reissuedOrderIds, collectionsByDay } from "./ledgerData";
 import { partsFor, round2 } from "./payments";
 import { machineCellsBetween } from "./cardRefund";
@@ -93,7 +93,7 @@ async function billSources(where: any) {
   // opening bills are in the opening balances; Build 13: a cash voucher (no bill) posts like a bill paid from the drawer
   const bills = await db.select().from(purchaseBillsTable).where(and(inArray(purchaseBillsTable.kind, ["purchase", "cash_voucher"]), where));
   const ids = bills.map(b => b.id);
-  const items = ids.length ? await db.select().from(purchaseBillItemsTable).where(inArray(purchaseBillItemsTable.billId, ids)) : [];
+  const items = ids.length ? await db.select().from(purchaseBillItemsTable).where(and(inArray(purchaseBillItemsTable.billId, ids), isNull(purchaseBillItemsTable.replacedBy))) : [];
   const claimedSup = [...new Set(bills.filter(b => (b as any).inputVatClaimed && b.supplierId != null).map(b => b.supplierId!))];
   const vatReg = new Map(claimedSup.length ? (await db.select({ id: suppliersTable.id, r: suppliersTable.vatRegistered }).from(suppliersTable).where(inArray(suppliersTable.id, claimedSup))).map(s => [s.id, !!s.r]) : []);
   const choices = bills.some(b => b.addsToStock === false) ? await choiceHistory(db) : [];

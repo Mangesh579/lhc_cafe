@@ -42,7 +42,7 @@ describe("db/roles/app_role.sql lists every protected table", () => {
   });
   it("the protected-table count the docs give is the one the function prints", () => {
     const n = list("insert_only").length + list("no_delete").length + 1; // + row_history
-    expect(n).toBe(25);
+    expect(n).toBe(26);
     expect(dbRoleDoc).toContain(`The count today is **${n}**`);
   });
 });

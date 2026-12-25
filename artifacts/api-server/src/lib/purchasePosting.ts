@@ -5,7 +5,7 @@ import {
   inventoryItemsTable, inventoryLogsTable, ingredientComponentsTable, expensesTable, expenseChangesTable, cashDaysTable,
   supplierPaymentsTable, supplierPaymentAllocationsTable, wasteLogsTable,
 } from "@workspace/db";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, ne, sql, isNull } from "drizzle-orm";
 import { costAfterPurchase, isLatestPurchase, type BillInput } from "./purchaseRules";
 import { nextVoucherNumber } from "./fiscal";
 import { claimsInputVat } from "./taxes";
@@ -38,17 +38,18 @@ async function drawerClosed(tx: Db, day: string) {
 
 export async function findDuplicate(ex: Db, pan: string, key: string) {
   const [d] = await ex.select({ id: purchaseBillsTable.id, pjNumber: purchaseBillsTable.pjNumber, billDate: purchaseBillsTable.billDate, supplierName: purchaseBillsTable.supplierName })
-    .from(purchaseBillsTable).where(and(eq(purchaseBillsTable.supplierPan, pan), eq(purchaseBillsTable.billNumberKey, key), eq(purchaseBillsTable.status, "active")));
+    .from(purchaseBillsTable).where(and(eq(purchaseBillsTable.supplierPan, pan), eq(purchaseBillsTable.billNumberKey, key), eq(purchaseBillsTable.status, "active"), isNull(purchaseBillsTable.parentBillId))); // bill-corrections: an addition is not a second bill
   return d ?? null;
 }
 
-export async function createPurchaseBill(dbx: Db, input: BillInput, opts: { user: string }): Promise<{ billId: number; pjNumber: string; priceConfirmed: PriceFlag[] }> {
+// bill-corrections: parentBillId makes it an addition to that bill ("Add missing items"): same bill number, no duplicate check
+export async function createPurchaseBill(dbx: Db, input: BillInput, opts: { user: string; parentBillId?: number }): Promise<{ billId: number; pjNumber: string; priceConfirmed: PriceFlag[] }> {
   return dbx.transaction(async (tx: Db) => {
     const [supplier] = await tx.select().from(suppliersTable).where(eq(suppliersTable.id, input.supplierId));
     if (!supplier) throw new PurchaseError(400, "Supplier not found.");
     if (!supplier.active) throw new PurchaseError(400, `${supplier.name} is marked inactive.`);
     if (supplier.supplierType === "service") throw new PurchaseError(400, `${supplier.name} is a service provider. Record their bills on Expenses; purchase bills are for goods that go into stock.`);
-    const dup = await findDuplicate(tx, input.pan, input.billNumberKey);
+    const dup = opts.parentBillId ? null : await findDuplicate(tx, input.pan, input.billNumberKey);
     if (dup) throw new PurchaseError(409, `Bill "${input.billNumber}" from PAN ${input.pan} is already entered (${dup.pjNumber}, ${dup.billDate}).`);
     // QA 2026-12: one supplier record per PAN, so a bill cannot carry another supplier's PAN
     if (input.pan !== supplier.pan) {
@@ -71,7 +72,7 @@ export async function createPurchaseBill(dbx: Db, input: BillInput, opts: { user
       terms: input.terms, paidVia: input.paidVia, paymentReference: input.paymentReference, paidFromAccount: input.paidFromAccount,
       creditDays: input.creditDays, dueDate: input.dueDate, costMethod: input.costMethod,
       subtotal: String(input.subtotal), vatAmount: String(input.vatAmount), total: String(input.total), billType: input.billType ?? "pan",
-      inputVatClaimed: claimed, notes: input.notes, createdBy: opts.user, addsToStock: input.addsToStock !== false,
+      inputVatClaimed: claimed, notes: input.notes, createdBy: opts.user, addsToStock: input.addsToStock !== false, parentBillId: opts.parentBillId ?? null,
     }).returning();
 
     const priceConfirmed = await addBillLines(tx, { billId: bill.id, pjNumber, billNumber: input.billNumber, billDate: input.billDate, costMethod: input.costMethod, lines: input.lines, claimed,
@@ -218,10 +219,23 @@ export async function voidPurchaseBill(dbx: Db, billId: number, opts: { reason: 
     if (bill.paidVia === "drawer" && await drawerClosed(tx, bill.billDate)) {
       throw new PurchaseError(400, `It was paid from the cash drawer and ${bill.billDate} is closed. Ask the admin to reopen that day first.`);
     }
-    // Build 19: a bill only recorded added no stock, so its void takes none out and touches no cost
-    const lines = bill.addsToStock === false ? [] : await tx.select().from(purchaseBillItemsTable).where(eq(purchaseBillItemsTable.billId, billId)).orderBy(purchaseBillItemsTable.id);
+    // bill-corrections: a bill with items added later is voided after them (each is its own document)
+    const [add] = await tx.select({ no: purchaseBillsTable.pjNumber }).from(purchaseBillsTable).where(and(eq(purchaseBillsTable.parentBillId, billId), eq(purchaseBillsTable.status, "active"))).limit(1);
+    if (add) throw new PurchaseError(400, `Items were added to this bill later (${add.no}). Void that addition first.`);
+    const lines = await tx.select().from(purchaseBillItemsTable).where(and(eq(purchaseBillItemsTable.billId, billId), isNull(purchaseBillItemsTable.replacedBy))).orderBy(purchaseBillItemsTable.id);
+    const result = await reverseBillLines(tx, bill, lines, { words: `Purchase ${bill.pjNumber} voided: ${opts.reason}`, user: opts.user });
+    await tx.update(purchaseBillsTable).set({ status: "void", voidReason: opts.reason, voidedBy: opts.user, voidedAt: new Date() }).where(eq(purchaseBillsTable.id, billId));
+    return result;
+  });
+}
+
+// Undo what the given lines of a bill did: stock out (the usable quantity), the cost per unit and the last purchase back where
+// nothing has changed them since, their expense rows and price history void, their received waste void. Used by the void and,
+// for the lines a correction takes off, by lib/billCorrections.ts, in the caller's transaction.
+export async function reverseBillLines(tx: Db, bill: typeof purchaseBillsTable.$inferSelect, lines: (typeof purchaseBillItemsTable.$inferSelect)[], opts: { words: string; user: string }): Promise<VoidResult> {
     const result: VoidResult = { costRestored: [], costLeft: [] };
-    for (const l of lines) {
+    // Build 19: a bill only recorded added no stock, so undoing it takes none out and touches no cost
+    for (const l of bill.addsToStock === false ? [] : lines) {
       await tx.execute(sql`SELECT id FROM inventory_items WHERE id = ${l.inventoryItemId} FOR UPDATE`);
       const [item] = await tx.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, l.inventoryItemId));
       if (!item) continue;
@@ -241,19 +255,20 @@ export async function voidPurchaseBill(dbx: Db, billId: number, opts: { reason: 
       (untouched ? result.costRestored : result.costLeft).push(item.name);
       await tx.insert(inventoryLogsTable).values({
         inventoryItemId: item.id, changeAmount: String(-qty), stockBefore: String(before), stockAfter: String(after),
-        reason: `Purchase ${bill.pjNumber} voided: ${opts.reason}`, changedBy: opts.user, movementType: "purchase_return",
+        reason: opts.words, changedBy: opts.user, movementType: "purchase_return",
       });
     }
-    const exps = await tx.update(expensesTable).set({ status: "void", voidReason: `Purchase bill ${bill.pjNumber} voided: ${opts.reason}`, voidedBy: opts.user, voidedAt: new Date() })
-      .where(and(eq(expensesTable.purchaseBillId, billId), eq(expensesTable.status, "active"))).returning({ id: expensesTable.id });
-    for (const e of exps) await tx.insert(expenseChangesTable).values({ expenseId: e.id, action: "voided", details: `Purchase bill ${bill.pjNumber} voided: ${opts.reason}`, changedBy: opts.user });
-    await tx.update(ingredientPriceHistoryTable).set({ status: "void" }).where(eq(ingredientPriceHistoryTable.billId, billId));
-    // Build 20: its received-waste rows are voided with it (kept, never deleted)
-    const lineIds = (await tx.select({ id: purchaseBillItemsTable.id }).from(purchaseBillItemsTable).where(eq(purchaseBillItemsTable.billId, billId))).map((r: any) => r.id);
-    if (lineIds.length) await tx.update(wasteLogsTable).set({ voidedAt: new Date() }).where(and(eq(wasteLogsTable.kind, "received"), sql`${wasteLogsTable.purchaseBillItemId} IN (${sql.join(lineIds.map((i: number) => sql`${i}`), sql`, `)})`));
-    await tx.update(purchaseBillsTable).set({ status: "void", voidReason: opts.reason, voidedBy: opts.user, voidedAt: new Date() }).where(eq(purchaseBillsTable.id, billId));
+    const lineIds = lines.map(l => l.id);
+    if (!lineIds.length) return result;
+    const inLines = (col: any) => sql`${col} IN (${sql.join(lineIds.map((i: number) => sql`${i}`), sql`, `)})`;
+    const words = opts.words.replace(/^Purchase /, "Purchase bill ");
+    const exps = await tx.update(expensesTable).set({ status: "void", voidReason: words, voidedBy: opts.user, voidedAt: new Date() })
+      .where(and(eq(expensesTable.purchaseBillId, bill.id), eq(expensesTable.status, "active"), inLines(expensesTable.purchaseBillItemId))).returning({ id: expensesTable.id });
+    for (const e of exps) await tx.insert(expenseChangesTable).values({ expenseId: e.id, action: "voided", details: words, changedBy: opts.user });
+    await tx.update(ingredientPriceHistoryTable).set({ status: "void" }).where(and(eq(ingredientPriceHistoryTable.billId, bill.id), inLines(ingredientPriceHistoryTable.billItemId)));
+    // Build 20: their received-waste rows are voided with them (kept, never deleted)
+    await tx.update(wasteLogsTable).set({ voidedAt: new Date() }).where(and(eq(wasteLogsTable.kind, "received"), inLines(wasteLogsTable.purchaseBillItemId)));
     return result;
-  });
 }
 
 // ── Payables (part A: a cash bill is paid at purchase; a credit bill is owed until part B records payments) ──

@@ -69,6 +69,8 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
   // Build 13 Part A (owner, 2026-12-21)
   drawer_close: { label: "Close the drawer at the end of the day", description: "Count the drawer at the end of the day, give the reason for a difference and close the day. Opening, payouts and other movements are Add; reopening a closed day stays the admin's." },
   cash_voucher_add: { label: "Record a purchase without a bill", description: "Enter a purchase paid from petty cash where the seller gave no bill (a cash voucher, CV). It adds stock like a bill but is not a tax document: no PAN, no VAT." },
+  // bill-corrections (owner, 2026-12-25): no built-in role holds it, so by default only the admin corrects a saved bill
+  bill_correct: { label: "Correct purchase bills", description: "Correct a saved purchase bill or cash voucher (its items, quantities, prices, supplier and date) with a reason, while its day is not locked and its VAT month is not filed. Stock, cost, price history and the ledger follow; the bill keeps a history of every correction." },
   cash_voucher_review: { label: "Review purchases without a bill", description: "Tick a cash voucher as reviewed by the accountant in the monthly list of purchases without a bill." },
   // Build 15 (owner, 2026-12-21): the last hotel and Owner page rules that tested a role's name
   housekeeping_update: { label: "Start, finish and mark rooms ready", description: "Press Start, Done and Ready on a room's cleaning (Dirty, Cleaning, Cleaned, Ready)." },
@@ -78,7 +80,7 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
 };
 export const ACTION_ORDER = Object.keys(ACTIONS);
 // the actions Page access and the access list mark "sensitive" (Build 15: one list, was the web's)
-export const SENSITIVE_ACTIONS = ["delete", "approve", "see_costs", "override", "payroll_approve", "purchase_approve", "gl_reverse", "checkout_open_requests"];
+export const SENSITIVE_ACTIONS = ["delete", "approve", "see_costs", "override", "payroll_approve", "purchase_approve", "gl_reverse", "checkout_open_requests", "bill_correct"];
 
 // roles other than the admin; the admin always has everything
 export const GRID_ROLES = ["accountant", "supervisor", "staff", "head_chef", "head_barista", "reception", "housekeeping"] as const;
@@ -113,7 +115,7 @@ export const AREAS: AreaDef[] = [
   { key: "tables", label: "Tables", group: "Stock & menu", levels: ["view", "edit"], view: [S], edit: [S], same: ["delete"] },
   { key: "suppliers", label: "Suppliers and ingredient links", group: "Stock & menu", levels: ["view", "edit"], view: [AC, S, HC, HB], edit: [AC], same: ["delete"] },
   // Build 13 A2: a purchase without a bill (cash voucher): added by whoever enters bills (kitchen and drinks roles send it for approval, as a bill), reviewed by the accountant
-  { key: "purchases", label: "Purchase bills, supplier payments, debit notes", group: "Stock & menu", levels: ["view", "edit"], view: [AC], edit: [AC], acts: { cash_voucher_add: [AC], cash_voucher_review: [AC] }, since: { cash_voucher_add: "2026-12-21", cash_voucher_review: "2026-12-21" } },
+  { key: "purchases", label: "Purchase bills, supplier payments, debit notes", group: "Stock & menu", levels: ["view", "edit"], view: [AC], edit: [AC], acts: { cash_voucher_add: [AC], cash_voucher_review: [AC], bill_correct: [] }, since: { cash_voucher_add: "2026-12-21", cash_voucher_review: "2026-12-21", bill_correct: "2026-12-25" } },
   { key: "loyalty", label: "Loyalty customers", group: "People & school", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB], acts: { loyalty_points: [], loyalty_rewards: [] }, since: { loyalty_points: "2026-12-20", loyalty_rewards: "2026-12-20" } },
   { key: "events", label: "Events rewards (social posts)", group: "People & school", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB], hint: "Verify a guest's post and give the reward on a bill. Voiding a claim stays the admin's.", acts: { events_setup: [] }, since: { events_setup: "2026-12-20" } },
   { key: "customer_phones", label: "Customer phone numbers in searches", group: "People & school", levels: ["view"], view: [AC, S, HB], edit: [], fromRoles: true, hint: "The customer search of the till, Receivables, School and Chart of Accounts shows phone numbers only with this. Who may search stays fixed." },
@@ -279,7 +281,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /suppliers": v("suppliers", ...STOCK_VIEW, "owner", "purchases", "accounts"), "GET /ingredient-suppliers": v("suppliers"), "GET /ingredient-suppliers/unmapped": v("suppliers", ...STOCK_VIEW),
   "POST /suppliers": a("suppliers"), "PATCH /suppliers/:id": c("suppliers"), "POST /ingredient-suppliers": a("suppliers"), "DELETE /ingredient-suppliers/:id": d("suppliers"),
   "GET /suppliers/:id/ledger": v("purchases"), "GET /price-history": v("purchases"), "GET /payables/aging": v("purchases"), "GET /payables/settings": v("purchases"), "PATCH /payables/settings": c("purchases"),
-  "GET /purchase-bills": v("purchases"), "GET /purchase-bills/:id": v("purchases"), "GET /purchase-bills/:id/returnable": v("purchases"), "GET /purchase-bills/check": v("purchases", ...STOCK_VIEW), "POST /purchase-bills": a("purchases"),
+  "GET /purchase-bills": v("purchases"), "GET /purchase-bills/:id": v("purchases"), "GET /purchase-bills/:id/returnable": v("purchases"), "GET /purchase-bills/check": v("purchases", ...STOCK_VIEW), "POST /purchase-bills": a("purchases"), "POST /purchase-bills/:id/correct": act("bill_correct")("purchases"), "POST /purchase-bills/:id/additions": a("purchases"),
   "GET /purchase-bills/recorded-only": "fixed", // Build 19: the admin's list of old bills recorded without stock
   "POST /purchase-bills/:id/void": "fixed",
   // Build 13 A2: purchases without a bill (cash vouchers), the monthly list and its download, the accountant's review, the admin's limits
@@ -289,7 +291,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /inventory/count-cycle": v(...STOCK_VIEW), "PATCH /inventory/count-cycle": act("approve")(...STOCK_VIEW),
   // migration 043: the head chef / head barista send a bill for approval; the admin, accountant or a supervisor decide (role rules in the routes)
   "POST /purchase-bills/requests": "fixed", "GET /purchase-bills/requests": "fixed", "POST /purchase-bills/requests/:id/approve": "fixed",
-  "POST /purchase-bills/requests/:id/reject": "fixed", "POST /purchase-bills/requests/:id/cancel": "fixed",
+  "POST /purchase-bills/requests/:id/reject": "fixed", "PATCH /purchase-bills/requests/:id": "fixed", "POST /purchase-bills/requests/:id/cancel": "fixed",
   "GET /supplier-payments": v("purchases"), "GET /supplier-payments/:id": v("purchases"), "POST /supplier-payments": a("purchases"), "POST /supplier-payments/:id/allocate": c("purchases"), "POST /supplier-payments/:id/void": "fixed",
   "GET /debit-notes": v("purchases"), "GET /debit-notes/:id": v("purchases"), "POST /debit-notes": a("purchases"), "POST /debit-notes/:id/allocate": c("purchases"), "POST /debit-notes/:id/void": "fixed",
   // people and school

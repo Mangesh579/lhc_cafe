@@ -3,6 +3,7 @@
 // Reject needs a reason. Nothing changes before approval.
 import { askText } from "@/components/ui/ask";
 import { useState, useEffect, useCallback } from "react";
+import { useLocation } from "wouter";
 import { dayCount } from "@/lib/bsDate";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ const PAID: Record<string, string> = { drawer: "cash from the drawer", cheque: "
 
 export default function PurchaseRequestsCard() {
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
   const [rows, setRows] = useState<any[]>([]);
   const [open, setOpen] = useState<any>(null);
   const [busy, setBusy] = useState(false);
@@ -75,7 +77,9 @@ export default function PurchaseRequestsCard() {
             </div>}
             <p className="text-sm text-muted-foreground">Entered by {open.submittedBy} on {new Date(open.submittedAt).toLocaleString("en-GB", { timeZone: "Asia/Kathmandu", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}. Check it against the paper bill. {open.addsToStock === false ? "Approving records it now: the supplier's balance and costs change; the stock does not (it was already counted)." : "Approving posts it now: stock, the supplier's balance and costs change."}</p>
           </div>}
-          <DialogFooter><Button variant="outline" onClick={() => reject(open)}>Reject</Button><Button disabled={busy || (!!stop && !priceOk)} onClick={() => approve(open)}>{busy ? "Approving…" : "Approve"}</Button></DialogFooter>
+          <DialogFooter><Button variant="outline" onClick={() => reject(open)}>Reject</Button>
+            {/* bill-corrections: an approver fixes a mistake in the bill before approving it (logged, old and new) */}
+            <Button variant="outline" onClick={() => setLocation(`/purchases/new?request=${open.id}`)}>Edit bill</Button><Button disabled={busy || (!!stop && !priceOk)} onClick={() => approve(open)}>{busy ? "Approving…" : "Approve"}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </CardContent></Card>
