@@ -2,7 +2,7 @@ import { Router } from "express";
 import { isDemo } from "../lib/demo";
 import { db, usersTable, irdLoginsTable, accessBundlesTable, accessBundleAreasTable, accessBundleActionsTable, accessBundleVersionsTable, roleBundlesTable, rolesTable } from "@workspace/db";
 import { AREAS, AREA, GRID_ROLES, FIXED_RULES, LOCKED, BUNDLES_PER_ROLE, CONFINED, ROLE_NAME, ACTIONS, gridRolesOf, roleLabelIn, isCustomRole, customRoleKey, customRoleId, customRoleRefusal, isBuiltinRoleName, roleNameKey, BUILTIN_ROLE_NAMES, actionsOf, everydayOf, newSince, effectiveOf, accessOf, clearAccessCache, loadState, effectiveFrom, builtinAreas, builtinActions, legacyActions, levelsHash, splitLevels, sodWarnings, recommendationsFor, type Levels, type Actions } from "../lib/access";
-import { eq, and, ne, sql, desc } from "drizzle-orm";
+import { eq, and, ne, sql, desc, isNull } from "drizzle-orm";
 import { audit } from "../lib/audit";
 import { hashPassword, comparePassword, signToken } from "../lib/auth";
 import { authenticate, requireAdmin, type AuthRequest } from "../middlewares/auth";
@@ -23,7 +23,9 @@ function lastDay(v: unknown): string | null | false {
   if (v === undefined || v === null || v === "") return null;
   return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && v >= nepalDay(new Date()) ? v : false;
 }
-const adminsBesides = async (id: number) => Number((await db.select({ n: sql<number>`count(*)::int` }).from(usersTable).where(and(eq(usersTable.role, "admin"), ne(usersTable.id, id))))[0]?.n ?? 0);
+// user-disable: a disabled admin is not another admin (it cannot sign in)
+const adminsBesides = async (id: number) => Number((await db.select({ n: sql<number>`count(*)::int` }).from(usersTable).where(and(eq(usersTable.role, "admin"), ne(usersTable.id, id), isNull(usersTable.disabledAt))))[0]?.n ?? 0);
+export const DISABLED_LOGIN = "This login is disabled. Ask the admin to enable it.";
 
 router.post("/auth/login", authRateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
   const username = str(req.body?.username).trim(), password = str(req.body?.password);
@@ -36,6 +38,12 @@ router.post("/auth/login", authRateLimiter, async (req: AuthRequest, res: Respon
   if (!user || user.role === "disabled" || !comparePassword(password, user.passwordHash)) {
     await audit({ username: username.slice(0, 40), action: ird ? "sulimha ird login failed" : "login_failed", ip: req.ip });
     res.status(401).json({ error: "Invalid credentials" });
+    return;
+  }
+  // user-disable: the right password on a disabled login is told so (and logged), never signed in
+  if (user.disabledAt) {
+    await audit({ username: user.username, action: "login refused", detail: "the login is disabled", ip: req.ip });
+    res.status(401).json({ error: DISABLED_LOGIN, disabled: true });
     return;
   }
   if (ird) {
@@ -511,7 +519,7 @@ router.post("/auth/change-password", authRateLimiter, authenticate, async (req: 
 });
 
 router.get("/auth/users", authenticate, requireAdmin, async (_req, res): Promise<void> => {
-  const users = await db.select({ id: usersTable.id, username: usersTable.username, role: usersTable.role, createdAt: usersTable.createdAt }).from(usersTable);
+  const users = await db.select({ id: usersTable.id, username: usersTable.username, role: usersTable.role, createdAt: usersTable.createdAt, disabledAt: usersTable.disabledAt, disabledBy: usersTable.disabledBy }).from(usersTable);
   // Build 5 Part D: an IRD login's last day (read only when there is one, so the list never depends on migration 060)
   const last = users.some(u => u.role === IRD_ROLE) ? new Map((await db.select().from(irdLoginsTable)).map(r => [r.userId, r.expiresOn])) : new Map();
   const state = await loadState(); // Build 14: each login's role in words, custom roles marked
@@ -618,6 +626,28 @@ router.delete("/auth/users/:id", authenticate, requireAdmin, async (req: AuthReq
   await audit({ username: req.user?.username, action: "user_deleted", ref: u.username, detail: `role ${u.role}`, ip: req.ip });
   res.sendStatus(204);
 });
+
+// user-disable (owner, 2026-12-26; migration 078): Disable and Enable on the Users page. Disable keeps the login and everything
+// it did (its role, password, shifts, attendance and every record); it cannot sign in and its sessions stop at the next request
+// (tokenVersion + 1, so an old session never comes back after Enable). Who and when go to audit_log (Users > Activity).
+async function setDisabled(req: AuthRequest, res: Response, off: boolean): Promise<void> {
+  const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);
+  const [u] = Number.isInteger(id) ? await db.select().from(usersTable).where(eq(usersTable.id, id)) : [];
+  if (!u) { res.status(404).json({ error: "User not found" }); return; }
+  if (u.role === "disabled") { res.status(400).json({ error: "This login was removed before Disable existed: give it a role with Edit, then reset its password." }); return; }
+  if (off) {
+    if (id === req.user!.id) { res.status(400).json({ error: "You cannot disable your own login." }); return; }
+    if (u.disabledAt) { res.status(400).json({ error: `${u.username} is already disabled.` }); return; }
+    if (u.role === "admin" && (await adminsBesides(id)) === 0) { res.status(400).json({ error: "This is the last admin: make someone else admin first." }); return; }
+  } else if (!u.disabledAt) { res.status(400).json({ error: `${u.username} is not disabled.` }); return; }
+  const by = req.user!.username;
+  const [after] = await db.update(usersTable).set(off ? { disabledAt: new Date(), disabledBy: by, tokenVersion: u.tokenVersion + 1 } : { disabledAt: null, disabledBy: null })
+    .where(eq(usersTable.id, id)).returning();
+  await audit({ username: by, action: off ? "user_disabled" : "user_enabled", ref: u.username, detail: off ? "disabled with Disable (kept, can be enabled again)" : undefined, ip: req.ip });
+  res.json({ id: after.id, username: after.username, role: after.role, disabledAt: after.disabledAt, disabledBy: after.disabledBy });
+}
+router.post("/auth/users/:id/disable", authenticate, requireAdmin, (req: AuthRequest, res: Response) => setDisabled(req, res, true));
+router.post("/auth/users/:id/enable", authenticate, requireAdmin, (req: AuthRequest, res: Response) => setDisabled(req, res, false));
 
 router.post("/auth/users/:id/reset-password", authRateLimiter, authenticate, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
   const id = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id, 10);

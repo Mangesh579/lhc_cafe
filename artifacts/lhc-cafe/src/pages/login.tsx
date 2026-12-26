@@ -23,10 +23,10 @@ export default function Login() {
     try {
       await login({ username, password });
     } catch (err) {
-      const d = (err as { data?: { roleOff?: boolean; error?: string } } | null)?.data;
+      const d = (err as { data?: { roleOff?: boolean; disabled?: boolean; error?: string } } | null)?.data;
       toast({
         title: "Login Failed",
-        description: d?.roleOff && d.error ? d.error : "Invalid username or password.",
+        description: (d?.roleOff || d?.disabled) && d.error ? d.error : "Invalid username or password.",
         variant: "destructive",
       });
     } finally {

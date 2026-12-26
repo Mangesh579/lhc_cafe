@@ -188,7 +188,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /help-tickets": v("tickets"), "POST /help-tickets/:id/answer": c("tickets"), "POST /help-tickets/:id/close": c("tickets"),
   // Build 12: Users > Activity, the admin's only (LOCKED below)
   "GET /activity/people": "fixed", "GET /activity/pages": "fixed", "GET /activity/lines": "fixed", "GET /activity/lines/:key": "fixed", "GET /activity/download": "fixed",
-  "GET /auth/users": "fixed", "POST /auth/users": "fixed", "PATCH /auth/users/:id": "fixed", "DELETE /auth/users/:id": "fixed", "POST /auth/users/:id/reset-password": "fixed",
+  "GET /auth/users": "fixed", "POST /auth/users": "fixed", "PATCH /auth/users/:id": "fixed", "DELETE /auth/users/:id": "fixed", "POST /auth/users/:id/reset-password": "fixed", "POST /auth/users/:id/disable": "fixed", "POST /auth/users/:id/enable": "fixed",
   "GET /auth/access": "fixed", "GET /auth/roles": "fixed", "GET /auth/access-list": "fixed", "POST /auth/roles": "fixed", "PATCH /auth/roles/:id": "fixed", "DELETE /auth/roles/:id": "fixed", "POST /auth/bundles": "fixed", "PATCH /auth/bundles/:id": "fixed", "DELETE /auth/bundles/:id": "fixed",
   "GET /auth/bundles/:id/versions": "fixed", "POST /auth/bundles/:id/restore": "fixed", "PUT /auth/roles/:role/bundles": "fixed", "POST /auth/roles/:role/add-area": "fixed",
   "GET /speed/server": "fixed", "GET /system/health": "fixed", "GET /system/server-stats": "fixed",

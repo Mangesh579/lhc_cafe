@@ -39,6 +39,8 @@ export const PG_FILES = [
   "qrRedeemTx",
   // fix-made-cost: the calculated cost of made ingredients, the Stock Log cost, the purchase refusal, the waste posting
   "madeCost", "loyaltyLock", "billCorrections", "helpTickets",
+  // user-disable: migration 078 on a real database, sign-in refused and sessions stopped
+  "userDisable",
 ].map(f => `src/__tests__/${f}.test.ts`);
 
 if (!process.env.TEST_PG_URL) {

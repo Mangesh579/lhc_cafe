@@ -8,7 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectGroup, SelectLabel, SelectSeparator } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Edit2, Trash2, UserCheck, UserX, KeyRound } from "lucide-react";
+import { Plus, Edit2, Trash2, UserCheck, UserX, KeyRound, Ban, RotateCcw } from "lucide-react";
+import { askConfirm } from "@/components/ui/ask";
 import { format } from "date-fns";
 import { useAuth } from "@/contexts/auth";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -159,6 +160,16 @@ export default function Users() {
     } catch { toast({ title: "Failed to delete user", variant: "destructive" }); }
   };
 
+  // user-disable (owner, 2026-12-26; migration 078): Disable keeps the login and its history; it cannot sign in until Enable
+  const setDisabled = async (u: any, off: boolean) => {
+    if (off && !(await askConfirm({ title: `Disable ${u.username}?`, body: `${u.username} cannot sign in, and is signed out on every device at the next tap. Their role, password and history stay. You can enable the login again at any time.`, confirm: `Disable ${u.username}` }))) return;
+    try {
+      await APIJSON(`/auth/users/${u.id}/${off ? "disable" : "enable"}`, "POST");
+      toast({ title: off ? `${u.username} is disabled` : `${u.username} is enabled`, description: off ? "They cannot sign in until you enable the login." : "They can sign in again with their password." });
+      await loadUsers();
+    } catch (e: any) { toast({ title: e?.error ?? (off ? "Could not disable the login" : "Could not enable the login"), variant: "destructive" }); }
+  };
+
   return (
     <div className="p-4 md:p-6 max-w-4xl mx-auto space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -186,6 +197,7 @@ export default function Users() {
                   <td className="px-5 py-3 font-medium">
                     {user.username}
                     {user.id === currentUser?.id && <span className="ml-2 text-xs text-muted-foreground">(you)</span>}
+                    {user.disabledAt && <span className="block mt-1 text-sm font-normal text-destructive">Disabled{user.disabledBy ? ` by ${user.disabledBy}` : ""} on {format(nepalWall(user.disabledAt), "MMM d, yyyy")}: cannot sign in</span>}
                   </td>
                   <td className="px-5 py-3">
                     <Badge variant={user.role === "admin" ? "default" : user.role === "supervisor" ? "outline" : "secondary"} className="gap-1">
@@ -202,6 +214,9 @@ export default function Users() {
                       <Button variant="outline" size="sm" className="gap-1" onClick={() => setResetDialog({ open: true, user })}>
                         <KeyRound className="w-3 h-3" /> Reset password
                       </Button>
+                      {user.role !== "disabled" && user.id !== currentUser?.id && (user.disabledAt
+                        ? <Button variant="outline" size="sm" className="gap-1" onClick={() => setDisabled(user, false)}><RotateCcw className="w-3 h-3" aria-hidden="true" /> Enable</Button>
+                        : <Button variant="outline" size="sm" className="gap-1" onClick={() => setDisabled(user, true)}><Ban className="w-3 h-3" aria-hidden="true" /> Disable</Button>)}
                       <Button aria-label={`Edit ${user.username}`} title={`Edit ${user.username}`} variant="ghost" size="icon" onClick={() => setUserDialog({ open: true, user })}><Edit2 className="w-4 h-4 text-muted-foreground" /></Button>
                       {user.id !== currentUser?.id && <Button aria-label={`Delete ${user.username}`} title={`Delete ${user.username}`} variant="ghost" size="icon" onClick={() => setDeleteUser(user)}><Trash2 className="w-4 h-4 text-destructive" /></Button>}
                     </div>
@@ -222,8 +237,9 @@ export default function Users() {
 
       <Dialog open={!!deleteUser} onOpenChange={(o) => !o && setDeleteUser(null)}>
         <DialogContent className="sm:max-w-sm">
-          <DialogHeader><DialogTitle>Delete this user?</DialogTitle></DialogHeader>
-          <p className="text-sm text-muted-foreground">Permanently delete <strong>{deleteUser?.username}</strong>? This cannot be undone.</p>
+          <DialogHeader><DialogTitle>Delete {deleteUser?.username}?</DialogTitle></DialogHeader>
+          <p className="text-sm">This deletes the login for good if it has no history. It cannot be undone.</p>
+          <p className="text-sm text-muted-foreground">A login with attendance history is switched off and kept instead. To stop someone signing in for now, press Disable: it keeps everything and can be undone.</p>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleteUser(null)}>Keep user</Button>
             <Button variant="destructive" onClick={handleDelete}>Delete user</Button>

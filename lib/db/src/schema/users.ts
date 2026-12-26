@@ -8,6 +8,10 @@ export const usersTable = pgTable("users", {
   passwordHash: text("password_hash").notNull(),
   role: text("role").notNull().default("staff"),
   tokenVersion: integer("token_version").notNull().default(0),
+  // user-disable (owner, 2026-12-26; migration 078): a login switched off by the admin (Users > Disable). It cannot sign in and
+  // its sessions stop at their next request; its role, password and every record of it stay. Enable clears both.
+  disabledAt: timestamp("disabled_at", { withTimezone: true }),
+  disabledBy: text("disabled_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
