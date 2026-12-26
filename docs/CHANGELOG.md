@@ -4773,3 +4773,25 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - The local demo copy was rebuilt with scripts/demo/reset.sh on the local test cluster (the old local cluster's files were damaged); local only.
 - No migration, no API change. Files: docs/guides/*.md (4 new, 2 changed), lib/guideSearch.ts, pages/help.tsx, pages/menu.tsx, __tests__/helpGuides.test.ts, CLAUDE.md.
 - Runs: helpGuides 13 and helpTopics 7 passed; both typechecks clean; the web build passed once (help chunk 63 kB, 20 kB gzipped).
+
+## 2026-12-26 (ag): merge of help-guides-2; Help task guides, batch 2 (help-guides-3)
+- Merged help-guides-2 into main with --no-ff and pushed: 4c2ea03. After the merge both typechecks and the web build passed (the full suites were not re-run, owner's instruction).
+- Branch help-guides-3 (off main 4c2ea03): 33 new guides, same style, 63 in all.
+  - Accounts and VAT: receivable-receive-payment, receivable-see-balance, settlement-record, expense-add, supplier-pay, supplier-return-debit-note, accounting-post-day, accounting-close-month (adminOnly, alsoRoles accountant: month close is fixed), report-download.
+  - School: school-admit, school-fee-payment, school-course-batch, school-fees-due, school-withdraw (adminOnly, alsoRoles accountant), school-complete.
+  - People and payroll: staff-shift-schedule, payroll-add-employee, payroll-prepare, payroll-approve, payroll-pay.
+  - Admin and settings: users-add-login, users-page-access, activity-log, users-reset-password, users-disable-login (all adminOnly), tickets-answer, loyalty-add-member, reward-give, data-export (adminOnly, alsoRoles accountant), sign-in-password, print-trouble, app-slow-offline, ask-admin-read-answer.
+- Readings, to confirm: "Change your password" (proposed list) and "Sign in and change your password" (the brief) are one guide. "Disable a login": the Users page has no switch; Delete user disables (keeps) a login with attendance history and deletes one without, so the guide uses Delete and points to Reset password for a short break. "Settings > Printing" is read as the tablet's own Android setting (the app has no printing settings; it prints through the device's print window).
+- New header `everyone: true` (no keys): any login whose page opens can do it; page /help is allowed for such a guide (Help opens for every login, no page gate). lib/guideSearch.ts: "in" is no longer a stop word, so "sign in", "log in" and "check in" stay phrases (all 315 staff phrases still find their guide first).
+- helpGuides.test.ts (14): five staff phrases per new guide (one in Nepali), an everyone-state test, adminOnly and everyone guides carry no keys, the no-result query is now "zebra unicorn" (payroll has guides now).
+- No migration, no API change. Files: docs/guides/*.md (33 new, 5 keyword lines changed), lib/guideSearch.ts, __tests__/helpGuides.test.ts, CLAUDE.md, docs/HANDOFF.md.
+- Runs: helpGuides 14 and helpTopics 7 passed; both typechecks clean; the web build passed once (help chunk 108 kB, 32 kB gzipped, loaded only on Help); full API suite on PGlite 160 files, 1584 passed (7 skipped); pnpm test:pg (TEST_PG_APP=1) 51 files, 627 passed (1 skipped), run after PGlite. Not run: the page audit and popup check on the new guide pages.
+
+## 2026-12-26 (ah): help-guides-3 fixes (area order, the admin or the accountant, the Cash Drawer date label)
+- Owner's brief 2026-12-26. Help lists the areas by use: For everyone, Café, Stock and buying, Hotel, Accounts and VAT, School, People and payroll, Admin and settings (lib/guideSearch.ts AREA_ORDER, lib/guides.ts sorts by it). The four everyone guides (print-trouble, ask-admin-read-answer, sign-in-password, app-slow-offline) moved from Admin and settings to the new area For everyone.
+- The guides the code also lets the accountant do (accounting-close-month, school-withdraw, data-export; adminOnly with alsoRoles accountant) say "The admin or the accountant can do this." as the Steps lead line and on the chip for a login that cannot (its Ask admin text says the same). Other adminOnly guides keep "Only the admin can do this.".
+- Cash Drawer: the date box is named "Drawer day" for screen readers (aria-label and title); the arrows are "Previous day" and "Next day".
+- helpGuides.test.ts (16): the area order (every guide's area is listed; everyone guides are in For everyone) and the admin-or-accountant wording.
+- Page audit (Help, 10 batch-2 guide pages, Cash Drawer; phone 390x844 and desktop 1366x768; admin, accountant, reception; light and dark): 0 sideways scroll, 0 small targets, 0 unnamed buttons, 0 low contrast; 2 small-text hits are reception sent from /cash-drawer to the Hotel page (pre-existing). Popup check on the same pages: 0 failing, 0 low contrast for all logins and themes. Nothing else to fix.
+- No migration, no API change. Files: docs/guides/*.md (7 changed), lib/guideSearch.ts, lib/guides.ts, pages/help.tsx, pages/cash-drawer.tsx, __tests__/helpGuides.test.ts, CLAUDE.md.
+- Runs: helpGuides 16 and helpTopics 7 passed; both typechecks clean; the web build passed.
