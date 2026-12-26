@@ -7,18 +7,20 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { AREA, actionsOf } from "../lib/access";
+import { AREA, actionsOf, effectiveOf, builtinAreas, builtinActions } from "../lib/access";
 
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const DIR = join(ROOT, "docs/guides");
 const WEB = join(ROOT, "artifacts/lhc-cafe/src");
 const API = join(ROOT, "artifacts/api-server/src");
-type Guide = { id: string; title: string; area: string; page: string; for: string; permissions: string[]; needs: string; keywords: string[]; synonyms: string[]; related: string[]; body: string };
+type Guide = { id: string; title: string; area: string; page: string; for: string; permissions: string[][]; approval: string[][]; needs: string; before: string; keywords: string[]; synonyms: string[]; related: string[]; body: string };
+type State = "do" | "approval" | "needs";
 let parseGuide: (src: string) => Guide;
 let searchGuides: (gs: Guide[], q: string) => Guide[];
+let guideState: (g: Guide, can: (area: string, level: string) => boolean, page: (path: string) => boolean) => State;
 // the web app's file, loaded by path (it is outside this package's TypeScript project)
 const SEARCH = "../../../lhc-cafe/src/lib/guideSearch";
-beforeAll(async () => { ({ parseGuide, searchGuides } = await import(/* @vite-ignore */ SEARCH)); });
+beforeAll(async () => { ({ parseGuide, searchGuides, guideState } = await import(/* @vite-ignore */ SEARCH)); });
 
 const files = readdirSync(DIR).filter(f => f.endsWith(".md"));
 const guides = () => files.map(f => ({ file: f, g: parseGuide(readFileSync(join(DIR, f), "utf8")) }));
@@ -31,7 +33,7 @@ const codeText = () => code ||= [...walk(WEB), ...walk(API)].map(p => readFileSy
 // problem, not a label, but a message quoted in it ("Not booked") is checked, each piece around "..." on its own
 const named = (body: string) => body.split("\n").flatMap(line => {
   const out: string[] = [];
-  const lead = line.match(/^\s*-\s+\*\*(.+?)\*\*/);
+  const lead = line.match(/^-\s+\*\*(.+?)\*\*/);
   let rest = line;
   if (lead) { for (const q of lead[1].matchAll(/"([^"]+)"/g)) out.push(...q[1].split("...").map(s => s.trim()).filter(s => s.length >= 4)); rest = line.slice(lead[0].length); }
   for (const b of rest.matchAll(/\*\*(.+?)\*\*/g)) out.push(b[1]);
@@ -46,7 +48,7 @@ describe("the task guides", () => {
   });
   it("each has its header and its parts: who it is for, the permission, numbered steps, what can go wrong", () => {
     for (const { g } of guides()) {
-      for (const k of ["title", "area", "page", "for", "needs"] as const) expect(g[k], `${g.id} ${k}`).not.toBe("");
+      for (const k of ["title", "area", "page", "for", "needs", "before"] as const) expect(g[k], `${g.id} ${k}`).not.toBe("");
       expect(g.permissions.length, g.id).toBeGreaterThan(0);
       expect(g.keywords.length + g.synonyms.length, g.id).toBeGreaterThan(5);
       expect(g.body, g.id).toMatch(/^## Steps\n\n1\. /m);
@@ -54,13 +56,49 @@ describe("the task guides", () => {
     }
   });
   it("every permission key exists in the access map, and the words name the grid's label", () => {
-    for (const { g } of guides()) for (const p of g.permissions) {
-      const [area, level = "view"] = p.split(":");
-      const a = AREA.get(area);
-      expect(a, `${g.id}: ${area}`).toBeTruthy();
-      expect([...a!.levels, ...actionsOf(a!)], `${g.id}: ${p}`).toContain(level);
-      expect(g.needs, g.id).toContain(`"${a!.label}"`);
+    for (const { g } of guides()) {
+      for (const p of [...g.permissions, ...g.approval].flat()) {
+        const [area, level = "view"] = p.split(":");
+        const a = AREA.get(area);
+        expect(a, `${g.id}: ${area}`).toBeTruthy();
+        expect([...a!.levels, ...actionsOf(a!)], `${g.id}: ${p}`).toContain(level);
+      }
+      // each way of doing it names at least one of its pages' labels in "needs"
+      for (const keys of g.permissions) expect(keys.some(k => g.needs.includes(`"${AREA.get(k.split(":")[0])!.label}"`)), `${g.id}: ${keys}`).toBe(true);
     }
+  });
+  it("one step is one action; optional detail goes in an 'Only if' note", () => {
+    for (const { g } of guides()) {
+      const steps = g.body.split("## What can go wrong")[0];
+      for (const line of steps.split("\n").filter(l => /^\d+\. /.test(l))) expect(line.length, `${g.id}: ${line}`).toBeLessThan(200);
+      expect(steps, g.id).toMatch(/^\s+- Only if /m);
+    }
+  });
+  // a role's built-in access, checked the way the web's useAccess().can does (the admin passes everything)
+  const canOf = (role: string) => {
+    const eff = effectiveOf([builtinAreas(`std:${role}`)], [builtinActions(`std:${role}`)]);
+    return (area: string, level: string) => role === "admin" || (level === "view" || level === "edit" ? !!eff[area]?.[level] : !!eff[area]?.acts.includes(level));
+  };
+  const open = () => true;
+  const bill = () => guides().find(x => x.g.id === "purchase-supplier-bill")!.g;
+  it("state 1, You can do this: the admin and the accountant enter the bill themselves", () => {
+    expect(guideState(bill(), canOf("admin"), open)).toBe("do");
+    expect(guideState(bill(), canOf("accountant"), open)).toBe("do");
+  });
+  it("state 2, it goes for approval: the head chef and the head barista send the bill", () => {
+    expect(guideState(bill(), canOf("head_chef"), open)).toBe("approval");
+    expect(guideState(bill(), canOf("head_barista"), open)).toBe("approval");
+    // a login that enters bills but approves neither department sends them too (purchase-bill.tsx waits)
+    const entersOnly = (area: string, level: string) => area === "purchases" && level === "edit";
+    expect(guideState(bill(), entersOnly, open)).toBe("approval");
+  });
+  it("state 3, Needs permission: reception and staff, and any login whose page does not open", () => {
+    expect(guideState(bill(), canOf("reception"), open)).toBe("needs");
+    expect(guideState(bill(), canOf("staff"), open)).toBe("needs");
+    expect(guideState(bill(), canOf("admin"), () => false)).toBe("needs");
+    const booking = guides().find(x => x.g.id === "hotel-new-booking")!.g;
+    expect(guideState(booking, canOf("reception"), open)).toBe("do");
+    expect(guideState(booking, canOf("head_chef"), open)).toBe("needs");
   });
   it("its page is a route of the web app, with a page gate", () => {
     const app = readFileSync(join(WEB, "App.tsx"), "utf8");

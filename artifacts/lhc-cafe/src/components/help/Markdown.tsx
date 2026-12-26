@@ -39,7 +39,10 @@ export function Markdown({ source }: { source: string }) {
   const renderList = (l: List): ReactNode => {
     const Tag = l.ordered ? "ol" : "ul";
     return <Tag key={k++} className={`${l.ordered ? "list-decimal" : "list-disc"} space-y-1 pl-6`}>
-      {l.items.map((it, n) => <li key={n} className="text-pretty">{inline(it.text)}{it.sub ? renderList(it.sub) : null}</li>)}</Tag>;
+      {l.items.map((it, n) => /^Only if\b/.test(it.text)
+        // a guide's optional detail under a step ("Only if paid by cheque: ...")
+        ? <li key={n} className="list-none text-pretty text-muted-foreground">{inline(it.text)}</li>
+        : <li key={n} className="text-pretty">{inline(it.text)}{it.sub ? renderList(it.sub) : null}</li>)}</Tag>;
   };
   while (i < lines.length) {
     const line = lines[i];

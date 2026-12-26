@@ -7,25 +7,26 @@ import { Link, useSearch } from "wouter";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Search, CheckCircle2, Lock, ArrowLeft } from "lucide-react";
+import { Search, CheckCircle2, Lock, ArrowLeft, Send } from "lucide-react";
 import { useAccess } from "@/lib/access";
 import { GUIDES, guideHref } from "@/lib/guides";
-import { searchGuides, type Guide } from "@/lib/guideSearch";
+import { searchGuides, guideState, type Guide, type GuideState } from "@/lib/guideSearch";
 import { Markdown } from "@/components/help/Markdown";
 import { askAdmin, mayAsk } from "@/components/AskAdmin";
 
 const TechnicalDocs = lazy(() => import("@/components/help/TechnicalDocs"));
 const DOCS = "/help?docs=1";
 
-// a guide's permissions are all needed ("pos:edit", "hotel_desk:edit"), and its page must open for the login
-function useCanDo() {
+// "do", "approval" (the login sends it for approval instead) or "needs" (lib/guideSearch.ts guideState)
+function useGuideState() {
   const { can, page } = useAccess();
-  return (g: Guide) => page(g.page) && g.permissions.every(p => { const [area, level] = p.split(":"); return can(area, level || "view"); });
+  return (g: Guide) => guideState(g, can, page);
 }
 
-function Status({ g, ok }: { g: Guide; ok: boolean }) {
+function Status({ g, state }: { g: Guide; state: GuideState }) {
   const { role } = useAccess();
-  if (ok) return <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-sm font-medium text-emerald-800"><CheckCircle2 className="h-4 w-4" aria-hidden="true" />You can do this</span>;
+  if (state === "approval") return <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-sm font-medium text-amber-900"><Send className="h-4 w-4" aria-hidden="true" />You can do this, but it goes to the admin for approval</span>;
+  if (state === "do") return <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-sm font-medium text-emerald-800"><CheckCircle2 className="h-4 w-4" aria-hidden="true" />You can do this</span>;
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-sm text-muted-foreground"><Lock className="h-4 w-4" aria-hidden="true" />Needs permission: {g.needs}</span>
@@ -35,7 +36,7 @@ function Status({ g, ok }: { g: Guide; ok: boolean }) {
 }
 
 function GuideList() {
-  const canDo = useCanDo();
+  const stateOf = useGuideState();
   const { role } = useAccess();
   const [q, setQ] = useState("");
   const found = useMemo(() => (q.trim() ? searchGuides(GUIDES, q) : GUIDES), [q]);
@@ -44,7 +45,7 @@ function GuideList() {
     <li key={g.id} className="rounded-lg border bg-card p-3 space-y-2">
       <Link href={guideHref(g.id)} data-tap className="inline-flex items-center text-base font-semibold underline-offset-4 hover:underline">{g.title}</Link>
       <p className="text-sm text-muted-foreground">For: {g.for}</p>
-      <Status g={g} ok={canDo(g)} />
+      <Status g={g} state={stateOf(g)} />
     </li>
   );
   return (
@@ -59,8 +60,8 @@ function GuideList() {
       </div>
       {q.trim() && <p className="text-sm text-muted-foreground" role="status">{found.length ? `${found.length} guide${found.length > 1 ? "s" : ""} found, the best first.` : ""}</p>}
       {found.length === 0 && <div className="rounded-lg border border-dashed p-4 space-y-2">
-        <p>No guide matches "{q.trim()}" yet. Try other words{mayAsk(role) ? ", or ask the admin" : ""}.</p>
-        {mayAsk(role) && <Button variant="outline" onClick={() => askAdmin(`I could not find a guide for: ${q.trim()}. I am trying to `)}>Ask admin</Button>}
+        <p>No guide found for '{q.trim()}'.{mayAsk(role) ? "" : " Try other words."}</p>
+        {mayAsk(role) && <Button variant="outline" onClick={() => askAdmin(`I could not find a guide for '${q.trim()}'. I am trying to `)}>Ask admin</Button>}
       </div>}
       {q.trim()
         ? <ul className="space-y-2">{found.map(card)}</ul>
@@ -73,10 +74,10 @@ function GuideList() {
 }
 
 function GuideView({ g }: { g: Guide }) {
-  const canDo = useCanDo();
+  const stateOf = useGuideState();
   const { role } = useAccess();
   const [helped, setHelped] = useState<"yes" | null>(null);
-  const ok = canDo(g);
+  const state = stateOf(g);
   const related = g.related.map(id => GUIDES.find(x => x.id === id)).filter((x): x is Guide => !!x);
   return (
     <article className="max-w-3xl space-y-4">
@@ -86,10 +87,11 @@ function GuideView({ g }: { g: Guide }) {
         <p className="text-sm text-muted-foreground">For: {g.for}</p>
         <p className="text-sm">Permission needed: {g.needs}</p>
         <div className="flex flex-wrap items-center gap-2">
-          <Status g={g} ok={ok} />
-          {ok && <Link href={g.page} data-tap className="inline-flex items-center text-sm font-medium underline underline-offset-4">Open the page</Link>}
+          <Status g={g} state={state} />
+          {state !== "needs" && <Link href={g.page} data-tap className="inline-flex items-center text-sm font-medium underline underline-offset-4">Open the page</Link>}
         </div>
       </div>
+      {g.before && <p className="rounded-md border bg-muted/50 px-3 py-2 text-sm"><span className="font-semibold">Before you start:</span> {g.before}</p>}
       <Markdown source={g.body} />
       {related.length > 0 && <section aria-labelledby="related" className="space-y-1">
         <h3 id="related" className="pt-3 text-base font-semibold">Related guides</h3>
