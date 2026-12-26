@@ -1,127 +1,140 @@
-// In-app Help (Build 3 Part B, procedure 6 ढ): the user manual from docs/help/*.md, searchable and printable.
-// ?topic=<slug> opens one topic (the "?" links); the filter box searches every topic's title and text; Print prints what
-// is shown (one topic, the filtered topics, or the whole manual). The Markdown is rendered to React elements here (no HTML
-// is injected): headings, paragraphs, lists, tables, **bold**, *italic*, `code`, and [owner fill-ins] marked.
-import { useMemo, useState, type ReactNode } from "react";
-import { Link, useSearch, useLocation } from "wouter";
+// Help (help-guides, owner's brief 2026-12-25): plain task guides first, with a search box, listed by area. Each guide says
+// "You can do this" or the permission it needs, with Ask admin; a guide ends with "Did this help?", whose No asks the admin
+// with the guide's name filled in. The old user manual stays under "Technical documents" (?docs=1, and every ?topic= link),
+// loaded only when opened. Guides: docs/guides/*.md (lib/guides.ts), searched in the browser (lib/guideSearch.ts).
+import { lazy, Suspense, useMemo, useState } from "react";
+import { Link, useSearch } from "wouter";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Printer, Search } from "lucide-react";
-import { HELP_TOPICS, helpHref, type HelpTopic } from "@/lib/help";
+import { Search, CheckCircle2, Lock, ArrowLeft, Send } from "lucide-react";
+import { useAccess } from "@/lib/access";
+import { GUIDES, guideHref } from "@/lib/guides";
+import { searchGuides, guideState, type Guide, type GuideState } from "@/lib/guideSearch";
+import { Markdown } from "@/components/help/Markdown";
+import { askAdmin, mayAsk } from "@/components/AskAdmin";
 
-function inline(text: string, key = 0): ReactNode[] {
-  const out: ReactNode[] = [];
-  const re = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[[^\]]+\])/g;
-  let last = 0, m: RegExpExecArray | null, i = key;
-  while ((m = re.exec(text))) {
-    if (m.index > last) out.push(text.slice(last, m.index));
-    const t = m[0];
-    if (t.startsWith("**")) out.push(<strong key={i++}>{t.slice(2, -2)}</strong>);
-    else if (t.startsWith("`")) out.push(<code key={i++} className="rounded bg-muted px-1 py-0.5 text-[0.85em]">{t.slice(1, -1)}</code>);
-    else if (t.startsWith("[")) out.push(<mark key={i++} className="rounded bg-amber-100 px-1 text-amber-900" title="To be filled in by the owner">{t}</mark>);
-    else out.push(<em key={i++}>{t.slice(1, -1)}</em>);
-    last = m.index + t.length;
-  }
-  if (last < text.length) out.push(text.slice(last));
-  return out;
+const TechnicalDocs = lazy(() => import("@/components/help/TechnicalDocs"));
+const DOCS = "/help?docs=1";
+
+// "do", "approval" (the login sends it for approval instead) or "needs" (lib/guideSearch.ts guideState)
+function useGuideState() {
+  const { can, page } = useAccess();
+  return (g: Guide) => guideState(g, can, page);
 }
 
-type List = { ordered: boolean; items: { text: string; sub: List | null }[] };
-function Markdown({ source }: { source: string }) {
-  const lines = source.replace(/\r/g, "").split("\n");
-  const blocks: ReactNode[] = [];
-  let i = 0, k = 0;
-  const LI = /^(\s*)([-*]|\d+\.)\s+(.*)$/;
-  // a list from line i at this indent; a deeper-indented item starts a sub-list of the item before it
-  const listAt = (indent: number): List => {
-    const list: List = { ordered: /^\d/.test(lines[i].trim()), items: [] };
-    while (i < lines.length) {
-      const m = lines[i].match(LI);
-      if (!m || m[1].length < indent) break;
-      if (m[1].length > indent && list.items.length) { list.items[list.items.length - 1].sub = listAt(m[1].length); continue; }
-      list.items.push({ text: m[3], sub: null }); i++;
-    }
-    return list;
-  };
-  const renderList = (l: List): ReactNode => {
-    const Tag = l.ordered ? "ol" : "ul";
-    return <Tag key={k++} className={`${l.ordered ? "list-decimal" : "list-disc"} space-y-1 pl-6`}>
-      {l.items.map((it, n) => <li key={n} className="text-pretty">{inline(it.text)}{it.sub ? renderList(it.sub) : null}</li>)}</Tag>;
-  };
-  while (i < lines.length) {
-    const line = lines[i];
-    if (!line.trim()) { i++; continue; }
-    const h = line.match(/^(#{1,3})\s+(.*)$/);
-    if (h) {
-      const level = h[1].length;
-      if (level > 1) blocks.push(level === 2 ? <h3 key={k++} className="pt-3 text-base font-semibold text-balance">{inline(h[2])}</h3> : <h4 key={k++} className="pt-2 font-semibold">{inline(h[2])}</h4>);
-      i++; continue; // the topic's own title (#) is shown by the page
-    }
-    if (LI.test(line)) { blocks.push(renderList(listAt(line.match(/^\s*/)![0].length))); continue; }
-    if (line.startsWith("|")) {
-      const rows: string[][] = [];
-      while (i < lines.length && lines[i].startsWith("|")) { if (!/^\|[\s:|-]+\|$/.test(lines[i])) rows.push(lines[i].split("|").slice(1, -1).map(c => c.trim())); i++; }
-      blocks.push(<div key={k++} className="overflow-x-auto"><table className="w-full border-collapse text-sm">
-        <thead><tr>{rows[0].map((c, n) => <th key={n} className="border-b px-2 py-1.5 text-left font-semibold">{inline(c)}</th>)}</tr></thead>
-        <tbody>{rows.slice(1).map((r, n) => <tr key={n} className="border-b last:border-0">{r.map((c, m) => <td key={m} className="px-2 py-1.5 align-top">{inline(c)}</td>)}</tr>)}</tbody></table></div>);
-      continue;
-    }
-    const para: string[] = [];
-    while (i < lines.length && lines[i].trim() && !/^(#{1,3}\s|\s*([-*]|\d+\.)\s|\|)/.test(lines[i])) para.push(lines[i++].trim());
-    blocks.push(<p key={k++} className="text-pretty">{inline(para.join(" "))}</p>);
-  }
-  return <div className="space-y-2.5 text-sm leading-relaxed">{blocks}</div>;
+function Status({ g, state }: { g: Guide; state: GuideState }) {
+  const { role } = useAccess();
+  if (state === "approval") return <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-sm font-medium text-amber-900"><Send className="h-4 w-4" aria-hidden="true" />You can do this, but it goes to the admin for approval</span>;
+  if (state === "do") return <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-sm font-medium text-emerald-800"><CheckCircle2 className="h-4 w-4" aria-hidden="true" />You can do this</span>;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-sm text-muted-foreground"><Lock className="h-4 w-4" aria-hidden="true" />Needs permission: {g.needs}</span>
+      {mayAsk(role) && <Button size="sm" variant="outline" onClick={() => askAdmin(`I need ${g.needs} to do this: ${g.title}. I need it because `)}>Ask admin</Button>}
+    </span>
+  );
 }
 
-const matches = (t: HelpTopic, q: string) => !q || `${t.title}\n${t.body}`.toLowerCase().includes(q);
+function GuideList() {
+  const stateOf = useGuideState();
+  const { role } = useAccess();
+  const [q, setQ] = useState("");
+  const found = useMemo(() => (q.trim() ? searchGuides(GUIDES, q) : GUIDES), [q]);
+  const areas = useMemo(() => [...new Set(found.map(g => g.area))], [found]);
+  const card = (g: Guide) => (
+    <li key={g.id} className="rounded-lg border bg-card p-3 space-y-2">
+      <Link href={guideHref(g.id)} data-tap className="inline-flex items-center text-base font-semibold underline-offset-4 hover:underline">{g.title}</Link>
+      <p className="text-sm text-muted-foreground">For: {g.for}</p>
+      <Status g={g} state={stateOf(g)} />
+    </li>
+  );
+  return (
+    <div className="space-y-4">
+      <div className="max-w-xl space-y-1">
+        <Label htmlFor="guide-q">What are you trying to do?</Label>
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input id="guide-q" type="search" autoFocus className="pl-8" placeholder="e.g. take an order, enter a supplier bill, कोठा बुक" value={q} onChange={e => setQ(e.target.value)} />
+        </div>
+        <p className="text-sm text-muted-foreground">Write it in your own words, in English or Nepali.</p>
+      </div>
+      {q.trim() && <p className="text-sm text-muted-foreground" role="status">{found.length ? `${found.length} guide${found.length > 1 ? "s" : ""} found, the best first.` : ""}</p>}
+      {found.length === 0 && <div className="rounded-lg border border-dashed p-4 space-y-2">
+        <p>No guide found for '{q.trim()}'.{mayAsk(role) ? "" : " Try other words."}</p>
+        {mayAsk(role) && <Button variant="outline" onClick={() => askAdmin(`I could not find a guide for '${q.trim()}'. I am trying to `)}>Ask admin</Button>}
+      </div>}
+      {q.trim()
+        ? <ul className="space-y-2">{found.map(card)}</ul>
+        : areas.map(a => <section key={a} aria-labelledby={`area-${a}`} className="space-y-2">
+            <h2 id={`area-${a}`} className="text-lg font-semibold">{a}</h2>
+            <ul className="space-y-2">{found.filter(g => g.area === a).map(card)}</ul>
+          </section>)}
+    </div>
+  );
+}
+
+function GuideView({ g }: { g: Guide }) {
+  const stateOf = useGuideState();
+  const { role } = useAccess();
+  const [helped, setHelped] = useState<"yes" | null>(null);
+  const state = stateOf(g);
+  const related = g.related.map(id => GUIDES.find(x => x.id === id)).filter((x): x is Guide => !!x);
+  return (
+    <article className="max-w-3xl space-y-4">
+      <Link href="/help" data-tap className="inline-flex items-center gap-1 text-sm underline-offset-4 hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden="true" />All guides</Link>
+      <div className="space-y-2">
+        <h2 className="text-2xl font-serif font-bold text-balance">{g.title}</h2>
+        <p className="text-sm text-muted-foreground">For: {g.for}</p>
+        <p className="text-sm">Permission needed: {g.needs}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Status g={g} state={state} />
+          {state !== "needs" && <Link href={g.page} data-tap className="inline-flex items-center text-sm font-medium underline underline-offset-4">Open the page</Link>}
+        </div>
+      </div>
+      {g.before && <p className="rounded-md border bg-muted/50 px-3 py-2 text-sm"><span className="font-semibold">Before you start:</span> {g.before}</p>}
+      <Markdown source={g.body} />
+      {related.length > 0 && <section aria-labelledby="related" className="space-y-1">
+        <h3 id="related" className="pt-3 text-base font-semibold">Related guides</h3>
+        <ul className="list-disc pl-6">{related.map(r => <li key={r.id}><Link href={guideHref(r.id)} data-tap className="inline-flex items-center underline underline-offset-4">{r.title}</Link></li>)}</ul>
+      </section>}
+      <section aria-labelledby="helped" className="rounded-lg border p-3 space-y-2">
+        <h3 id="helped" className="font-semibold">Did this help?</h3>
+        {helped === "yes"
+          ? <p className="text-sm" role="status">Thank you. Good luck with the work.</p>
+          : <div className="flex flex-wrap items-center gap-2">
+              <Button variant="outline" onClick={() => setHelped("yes")}>Yes, it helped</Button>
+              {mayAsk(role)
+                ? <Button variant="outline" onClick={() => askAdmin(`The guide "${g.title}" did not help me. I was trying to `)}>No, ask the admin</Button>
+                : <span className="text-sm text-muted-foreground">If not, ask the person who gave you this login.</span>}
+            </div>}
+      </section>
+    </article>
+  );
+}
 
 export default function Help() {
   const params = new URLSearchParams(useSearch());
-  const [, go] = useLocation();
-  const one = params.get("topic");
-  const [q, setQ] = useState("");
-  const needle = q.trim().toLowerCase();
-  const shown = useMemo(() => HELP_TOPICS.filter(t => (needle ? matches(t, needle) : !one || t.slug === one)), [needle, one]);
+  const docs = params.has("docs") || params.has("topic");
+  const id = params.get("guide");
+  const guide = id ? GUIDES.find(g => g.id === id) : undefined;
+  const tab = (href: string, label: string, on: boolean) => (
+    <Link href={href} aria-current={on ? "page" : undefined}
+      className={`inline-flex min-h-10 items-center rounded-md border px-4 text-sm font-medium ${on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted"}`}>{label}</Link>
+  );
   return (
-    <div className="mx-auto max-w-5xl p-4 md:p-6">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3 print:hidden">
-        <div>
-          <h1 className="text-2xl font-serif font-bold text-balance">Help: the user manual</h1>
-          <p className="text-sm text-muted-foreground">SulimhaDesk, for Sulimha Durbar's front desk and accounts.</p>
-        </div>
-        <Button variant="outline" size="sm" onClick={() => window.print()}><Printer className="mr-1.5 h-4 w-4" aria-hidden="true" />Print {needle ? "these topics" : one ? "this topic" : "the manual"}</Button>
+    <div className="mx-auto max-w-5xl p-4 md:p-6 space-y-4">
+      <div className="space-y-1 print:hidden">
+        <h1 className="text-2xl font-serif font-bold text-balance">Help</h1>
+        <p className="text-sm text-muted-foreground">Short guides for everyday tasks, step by step.</p>
       </div>
-      <div className="grid gap-6 md:grid-cols-[14rem_1fr]">
-        <nav aria-label="Help topics" className="space-y-3 print:hidden">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
-            <Input type="search" aria-label="Filter the help" placeholder="Filter, e.g. reprint" className="pl-8" value={q} onChange={e => setQ(e.target.value)} />
-          </div>
-          {/* on a phone the list would push the text down: a dropdown instead */}
-          <select aria-label="Help topic" className="h-10 w-full rounded-md border bg-background px-2 text-sm md:hidden" value={one ?? ""}
-            onChange={e => { setQ(""); go(e.target.value ? helpHref(e.target.value) : "/help"); }}>
-            <option value="">The whole manual</option>
-            {HELP_TOPICS.map(t => <option key={t.slug} value={t.slug}>{t.title}</option>)}
-          </select>
-          <ol className="hidden space-y-0.5 text-sm md:block">
-            <li><Link href="/help" className={`block rounded px-2 py-1.5 hover:bg-muted ${!one && !needle ? "font-semibold" : ""}`}>The whole manual</Link></li>
-            {HELP_TOPICS.map(t => {
-              const hit = matches(t, needle);
-              return <li key={t.slug}><Link href={helpHref(t.slug)} onClick={() => setQ("")} aria-current={one === t.slug && !needle ? "page" : undefined}
-                className={`block rounded px-2 py-1.5 hover:bg-muted ${one === t.slug && !needle ? "bg-muted font-semibold" : ""} ${hit ? "" : "opacity-40"}`}>{t.title}</Link></li>;
-            })}
-          </ol>
-        </nav>
-        <main className="min-w-0 space-y-8">
-          {shown.length === 0 && <p className="text-sm text-muted-foreground">No topic mentions "{q}". Try another word.</p>}
-          {shown.map((t, n) => (
-            <article key={t.slug} id={t.slug} className={`space-y-3 ${n ? "border-t pt-6 print:break-before-page print:border-0" : ""}`}>
-              <h2 className="text-xl font-semibold text-balance">{t.title}</h2>
-              <Markdown source={t.body} />
-            </article>
-          ))}
-        </main>
-      </div>
+      <nav aria-label="Help sections" className="flex flex-wrap gap-2 print:hidden">
+        {tab("/help", "Task guides", !docs)}
+        {tab(DOCS, "Technical documents", docs)}
+      </nav>
+      {docs
+        ? <Suspense fallback={<p className="text-sm text-muted-foreground">Loading the documents…</p>}><TechnicalDocs /></Suspense>
+        : id && !guide ? <p>This guide is not there any more. <Link href="/help" className="underline">See all guides</Link>.</p>
+        : guide ? <GuideView g={guide} /> : <GuideList />}
     </div>
   );
 }
