@@ -6,6 +6,8 @@ page: /purchases/new
 for: The accountant and the admin record it. The head chef and the head barista send it for approval.
 permissions: purchases:cash_voucher_add + stock_kitchen:purchase_approve | purchases:cash_voucher_add + stock_drinks:purchase_approve
 approval: purchases:cash_voucher_add | stock_kitchen:edit + ingredients_kitchen:edit | stock_drinks:edit + ingredients_drinks:edit
+approves: stock_kitchen:purchase_approve | stock_drinks:purchase_approve
+approvesText: You can approve purchases without a bill. To enter one, ask admin.
 needs: "Record a purchase without a bill" on "Purchase bills, supplier payments, debit notes"
 before: Know where it was bought, what and how much, and what was paid.
 keywords: no bill, cash voucher, CV, market, small seller, without bill, cash purchase

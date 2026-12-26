@@ -13,11 +13,11 @@ const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const DIR = join(ROOT, "docs/guides");
 const WEB = join(ROOT, "artifacts/lhc-cafe/src");
 const API = join(ROOT, "artifacts/api-server/src");
-type Guide = { id: string; title: string; area: string; page: string; for: string; permissions: string[][]; approval: string[][]; needs: string; before: string; keywords: string[]; synonyms: string[]; related: string[]; body: string };
-type State = "do" | "approval" | "needs";
+type Guide = { id: string; title: string; area: string; page: string; for: string; permissions: string[][]; approval: string[][]; approves: string[][]; approvesText: string; adminOnly: boolean; alsoRoles: string[]; needs: string; before: string; keywords: string[]; synonyms: string[]; related: string[]; body: string };
+type State = "do" | "approval" | "approves" | "admin" | "needs";
 let parseGuide: (src: string) => Guide;
 let searchGuides: (gs: Guide[], q: string) => Guide[];
-let guideState: (g: Guide, can: (area: string, level: string) => boolean, page: (path: string) => boolean) => State;
+let guideState: (g: Guide, can: (area: string, level: string) => boolean, page: (path: string) => boolean, role?: string) => State;
 // the web app's file, loaded by path (it is outside this package's TypeScript project)
 const SEARCH = "../../../lhc-cafe/src/lib/guideSearch";
 beforeAll(async () => { ({ parseGuide, searchGuides, guideState } = await import(/* @vite-ignore */ SEARCH)); });
@@ -60,7 +60,7 @@ const said: Record<string, string[]> = {
   "buying-pack": ["milk comes in packets", "set a pack size", "bought by the box", "12 in a crate", "प्याकेट"],
   "stock-count": ["count the stock", "stocktake", "check how much is left on the shelf", "monthly count", "स्टक गन्ने"],
   "stock-request": ["the stock is wrong", "milk spoiled", "adjust stock", "dropped a bottle", "स्टक मिलाउने"],
-  "purchase-cash-voucher": ["bought at the market with no bill", "seller gave no bill", "cash voucher", "bill lost", "बिल नभएको खरिद"],
+  "purchase-cash-voucher": ["bought at the market with no bill", "seller gave no bill", "cash voucher", "lost the bill from the market", "बिल नभएको खरिद"],
   "purchase-add-missing": ["forgot a line on the bill", "add missing items", "the bill has a second page", "one item left off the bill", "छुटेको सामान"],
   "purchase-correct-bill": ["correct a bill", "typed the wrong quantity on a bill", "fix a saved bill", "wrong price on bill", "बिल सच्याउने"],
   "hotel-check-in": ["check in a guest", "the guest has arrived", "guest is here with passport", "give the room key", "चेक इन"],
@@ -68,6 +68,10 @@ const said: Record<string, string[]> = {
   "hotel-change-stay": ["guest wants one more night", "move to another room", "change the dates", "extend the stay", "अर्को कोठा"],
   "hotel-cancel-booking": ["cancel a booking", "guest never came", "no-show", "the guest cancelled", "बुकिङ रद्द"],
   "hotel-housekeeping": ["room is clean", "start cleaning", "mark the room ready", "housekeeping", "कोठा सफा"],
+  "order-cancel-paid-bill": ["cancel a paid bill", "refund the guest", "the order was entered twice and paid", "give the money back", "बिल रद्द"],
+  "order-reprint": ["reprint a bill", "guest lost the bill", "print the KOT again", "copy of the bill", "बिल फेरि छाप्ने"],
+  "menu-retire-item": ["retire a menu item", "we stopped making the club sandwich", "delete a dish that was sold", "discontinued item", "मेनुबाट हटाउने"],
+  "cash-drawer-reopen": ["reopen the drawer day", "closed the drawer too early", "recount the cash after closing", "open the closed day again", "दराज फेरि खोल्ने"],
 };
 
 describe("the task guides", () => {
@@ -82,7 +86,10 @@ describe("the task guides", () => {
   it("each has its header and its parts: who it is for, the permission, numbered steps, what can go wrong", () => {
     for (const { g } of guides()) {
       for (const k of ["title", "area", "page", "for", "needs", "before"] as const) expect(g[k], `${g.id} ${k}`).not.toBe("");
-      expect(g.permissions.length, g.id).toBeGreaterThan(0);
+      // a task no permission key opens is adminOnly, with no keys; every other guide has its keys
+      if (g.adminOnly) expect([...g.permissions, ...g.approval, ...g.approves], g.id).toEqual([]);
+      else expect(g.permissions.length, g.id).toBeGreaterThan(0);
+      if (g.approves.length) expect(g.approvesText, g.id).toMatch(/^You can approve .+\. To enter one, ask admin\.$/);
       expect(g.keywords.length + g.synonyms.length, g.id).toBeGreaterThan(5);
       expect(g.body, g.id).toMatch(/^## Steps\n\n(.+\n)?1\. /m); // a short lead line ("To open the day:") may come first
       expect(g.body, g.id).toMatch(/^## What can go wrong\n\n- /m);
@@ -90,7 +97,7 @@ describe("the task guides", () => {
   });
   it("every permission key exists in the access map, and the words name the grid's label", () => {
     for (const { g } of guides()) {
-      for (const p of [...g.permissions, ...g.approval].flat()) {
+      for (const p of [...g.permissions, ...g.approval, ...g.approves].flat()) {
         const [area, level = "view"] = p.split(":");
         const a = AREA.get(area);
         expect(a, `${g.id}: ${area}`).toBeTruthy();
@@ -124,10 +131,28 @@ describe("the task guides", () => {
     const entersOnly = (area: string, level: string) => area === "purchases" && level === "edit";
     expect(guideState(bill(), entersOnly, open)).toBe("approval");
   });
+  it("an approver who cannot enter the bill: You can approve bills. To enter one, ask admin.", () => {
+    // the supervisor approves both departments' bills, but the bill form does not open for them (web PAGE_GATE /purchases/new)
+    expect(guideState(bill(), canOf("supervisor"), () => false, "supervisor")).toBe("approves");
+    expect(bill().approvesText).toBe("You can approve bills. To enter one, ask admin.");
+    expect(guideState(bill(), canOf("reception"), () => false, "reception")).toBe("needs");
+  });
+  it("state 4, Only the admin can do this: a task no permission key opens", () => {
+    const g = (id: string) => guides().find(x => x.g.id === id)!.g;
+    for (const id of ["order-reprint", "cash-drawer-reopen", "order-cancel-paid-bill"]) {
+      expect(g(id).adminOnly, id).toBe(true);
+      expect(guideState(g(id), canOf("admin"), open, "admin"), id).toBe("do");
+      expect(guideState(g(id), canOf("accountant"), open, "accountant"), id).toBe("admin");
+      expect(guideState(g(id), canOf("reception"), open, "reception"), id).toBe("admin");
+    }
+    // the code lets a supervisor cancel today's paid bills too (order-log.tsx canCancel)
+    expect(guideState(g("order-cancel-paid-bill"), canOf("supervisor"), open, "supervisor")).toBe("do");
+    expect(guideState(g("order-reprint"), canOf("supervisor"), open, "supervisor")).toBe("admin");
+  });
   it("state 3, Needs permission: reception and staff, and any login whose page does not open", () => {
     expect(guideState(bill(), canOf("reception"), open)).toBe("needs");
     expect(guideState(bill(), canOf("staff"), open)).toBe("needs");
-    expect(guideState(bill(), canOf("admin"), () => false)).toBe("needs");
+    expect(guideState(bill(), canOf("head_chef"), () => false, "head_chef")).toBe("needs");
     const booking = guides().find(x => x.g.id === "hotel-new-booking")!.g;
     expect(guideState(booking, canOf("reception"), open)).toBe("do");
     expect(guideState(booking, canOf("head_chef"), open)).toBe("needs");

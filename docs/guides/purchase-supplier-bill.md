@@ -6,6 +6,8 @@ page: /purchases/new
 for: The accountant and the admin enter bills. The head chef and the head barista send a bill for approval.
 permissions: purchases:edit + stock_kitchen:purchase_approve | purchases:edit + stock_drinks:purchase_approve
 approval: purchases:edit | stock_kitchen:edit + ingredients_kitchen:edit | stock_drinks:edit + ingredients_drinks:edit
+approves: stock_kitchen:purchase_approve | stock_drinks:purchase_approve
+approvesText: You can approve bills. To enter one, ask admin.
 needs: Change on "Purchase bills, supplier payments, debit notes"
 before: Have the paper bill in your hand. The supplier must already be on the Suppliers list.
 keywords: purchase, bill, supplier, vendor, PAN, stock, invoice, bought, buying, delivery, goods

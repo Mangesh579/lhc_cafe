@@ -1,5 +1,6 @@
 // Help (help-guides, owner's brief 2026-12-25): plain task guides first, with a search box, listed by area. Each guide says
-// "You can do this" or the permission it needs, with Ask admin; a guide ends with "Did this help?", whose No asks the admin
+// "You can do this", that it goes for approval, that the login only approves it, that only the admin does it, or the permission
+// it needs, with Ask admin; a guide ends with "Did this help?", whose No asks the admin
 // with the guide's name filled in. The old user manual stays under "Technical documents" (?docs=1, and every ?topic= link),
 // loaded only when opened. Guides: docs/guides/*.md (lib/guides.ts), searched in the browser (lib/guideSearch.ts).
 import { lazy, Suspense, useMemo, useState } from "react";
@@ -17,20 +18,25 @@ import { askAdmin, mayAsk } from "@/components/AskAdmin";
 const TechnicalDocs = lazy(() => import("@/components/help/TechnicalDocs"));
 const DOCS = "/help?docs=1";
 
-// "do", "approval" (the login sends it for approval instead) or "needs" (lib/guideSearch.ts guideState)
+// "do", "approval" (the login sends it for approval instead), "approves" (it only approves), "admin" (only the admin does it) or
+// "needs" (lib/guideSearch.ts guideState)
 function useGuideState() {
-  const { can, page } = useAccess();
-  return (g: Guide) => guideState(g, can, page);
+  const { can, page, role } = useAccess();
+  return (g: Guide) => guideState(g, can, page, role);
 }
 
 function Status({ g, state }: { g: Guide; state: GuideState }) {
   const { role } = useAccess();
-  if (state === "approval") return <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-sm font-medium text-amber-900"><Send className="h-4 w-4" aria-hidden="true" />You can do this, but it goes to the admin for approval</span>;
+  if (state === "approval") return <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-sm font-medium text-amber-900"><Send className="h-4 w-4" aria-hidden="true" />You can do this, but it goes for approval</span>;
   if (state === "do") return <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-sm font-medium text-emerald-800"><CheckCircle2 className="h-4 w-4" aria-hidden="true" />You can do this</span>;
+  // the words on the chip, and what Ask admin fills in
+  const [chip, ask] = state === "approves" ? [g.approvesText, `${g.approvesText.split(".")[0]}, but I need to do this myself: ${g.title}. I need it because `]
+    : state === "admin" ? ["Only the admin can do this.", `Please do this for me (only the admin can): ${g.title}. The details: `]
+    : [`Needs permission: ${g.needs}`, `I need ${g.needs} to do this: ${g.title}. I need it because `];
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-sm text-muted-foreground"><Lock className="h-4 w-4" aria-hidden="true" />Needs permission: {g.needs}</span>
-      {mayAsk(role) && <Button size="sm" variant="outline" onClick={() => askAdmin(`I need ${g.needs} to do this: ${g.title}. I need it because `)}>Ask admin</Button>}
+      <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-sm text-muted-foreground"><Lock className="h-4 w-4" aria-hidden="true" />{chip}</span>
+      {mayAsk(role) && <Button size="sm" variant="outline" onClick={() => askAdmin(ask)}>Ask admin</Button>}
     </span>
   );
 }
@@ -88,7 +94,7 @@ function GuideView({ g }: { g: Guide }) {
         <p className="text-sm">Permission needed: {g.needs}</p>
         <div className="flex flex-wrap items-center gap-2">
           <Status g={g} state={state} />
-          {state !== "needs" && <Link href={g.page} data-tap className="inline-flex items-center text-sm font-medium underline underline-offset-4">Open the page</Link>}
+          {(state === "do" || state === "approval") && <Link href={g.page} data-tap className="inline-flex items-center text-sm font-medium underline underline-offset-4">Open the page</Link>}
         </div>
       </div>
       {g.before && <p className="rounded-md border bg-muted/50 px-3 py-2 text-sm"><span className="font-semibold">Before you start:</span> {g.before}</p>}

@@ -13,7 +13,6 @@ import {
 } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -645,13 +644,13 @@ export default function Menu() {
                       <td className="px-5 py-3 font-bold text-primary-text">Rs. {parseFloat(String(item.price)).toFixed(0)}</td>
                       <td className="px-5 py-3 text-muted-foreground">{item.calories ? `${item.calories} kcal` : "—"}</td>
                       <td className="px-5 py-3">
-                        <Badge
-                          variant={item.isAvailable ? "default" : "secondary"}
-                          className="cursor-pointer select-none"
-                          onClick={() => handleToggleAvailable(item.id, item.isAvailable)}
-                        >
+                        {/* a real button: keyboard and screen readers reach it; the name starts with what it shows */}
+                        <Button type="button" size="sm" variant={item.isAvailable ? "default" : "secondary"} className="px-2.5 text-xs font-semibold"
+                          aria-label={`${item.isAvailable ? "Available" : "Unavailable"}: mark ${item.name} ${item.isAvailable ? "unavailable" : "available"}`}
+                          title={item.isAvailable ? "Tap to mark it unavailable" : "Tap to mark it available"}
+                          onClick={() => handleToggleAvailable(item.id, item.isAvailable)}>
                           {item.isAvailable ? "Available" : "Unavailable"}
-                        </Badge>
+                        </Button>
                       </td>
                       <td className="px-5 py-3 text-right">
                         <div className="flex items-center justify-end gap-1">
