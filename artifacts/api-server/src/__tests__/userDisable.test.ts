@@ -137,3 +137,47 @@ describe("Disable and Enable a login", () => {
     expect(page).toContain("Disable ${u.username}");
   });
 });
+
+// delete-uses-disable (owner, 2026-12-26): Delete on a login with attendance history uses Disable (role and password kept, so
+// Enable works); a login without history is still deleted for good
+describe("Delete uses Disable for a login with history", () => {
+  it("with attendance history: disabled, the role and password survive, Enable lets it sign in again", async () => {
+    const { hashPassword } = await import("../lib/auth");
+    const [u] = await ctx.db.insert(usersTable).values({ username: "hari", passwordHash: hashPassword(PW), role: "head_barista" }).returning();
+    await ctx.db.insert(attendancePunchesTable).values({ userId: u.id, punchType: "in" });
+    const before = await row(u.id);
+    const r = await as("admin", "DELETE", `/auth/users/${u.id}`);
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ success: true, disabled: true, message: expect.stringMatching(/disabled \(kept\) instead of deleted/) });
+    const after = await row(u.id);
+    expect(after).toMatchObject({ role: "head_barista", passwordHash: before.passwordHash, username: "hari", disabledBy: "admin", tokenVersion: before.tokenVersion + 1 });
+    expect(after.disabledAt).toBeInstanceOf(Date);
+    expect((await ctx.client.query(`SELECT count(*)::int AS n FROM attendance_punches WHERE user_id = ${u.id}`) as any).rows[0].n).toBe(1);
+    expect((await login("hari")).body).toEqual({ error: "This login is disabled. Ask the admin to enable it.", disabled: true });
+    expect((await ctx.client.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'user_disabled' AND ref = 'hari' AND username = 'admin'`) as any).rows[0].n).toBe(1);
+    // pressing Delete again changes nothing (the first who and when stay)
+    expect((await as("admin", "DELETE", `/auth/users/${u.id}`)).body).toMatchObject({ disabled: true });
+    expect((await row(u.id)).disabledAt).toEqual(after.disabledAt);
+    // Enable works, with the same password and the same role
+    expect((await as("admin", "POST", `/auth/users/${u.id}/enable`)).status).toBe(200);
+    const l = await login("hari");
+    expect(l.status).toBe(200);
+    expect(l.body.user.role).toBe("head_barista");
+    expect((await row(u.id)).role).toBe("head_barista");
+  });
+
+  it("without history: deleted for good, as before", async () => {
+    const { hashPassword } = await import("../lib/auth");
+    const [u] = await ctx.db.insert(usersTable).values({ username: "gita", passwordHash: hashPassword(PW), role: "staff" }).returning();
+    expect((await as("admin", "DELETE", `/auth/users/${u.id}`)).status).toBe(204);
+    expect(await row(u.id)).toBeUndefined();
+    expect((await login("gita")).body).toEqual({ error: "Invalid credentials" });
+    expect((await ctx.client.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'user_deleted' AND ref = 'gita'`) as any).rows[0].n).toBe(1);
+  });
+
+  it("the route no longer writes role \"disabled\" or a random password", () => {
+    const src = readFileSync(fileURLToPath(new URL("../routes/auth.ts", import.meta.url)), "utf8");
+    expect(src).not.toMatch(/role: "disabled"/);
+    expect(src).not.toMatch(/randomUUID/);
+  });
+});

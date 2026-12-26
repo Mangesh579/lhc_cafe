@@ -239,7 +239,7 @@ export default function Users() {
         <DialogContent className="sm:max-w-sm">
           <DialogHeader><DialogTitle>Delete {deleteUser?.username}?</DialogTitle></DialogHeader>
           <p className="text-sm">This deletes the login for good if it has no history. It cannot be undone.</p>
-          <p className="text-sm text-muted-foreground">A login with attendance history is switched off and kept instead. To stop someone signing in for now, press Disable: it keeps everything and can be undone.</p>
+          <p className="text-sm text-muted-foreground">A login with attendance history is disabled and kept instead (Enable brings it back). To stop someone signing in for now, press Disable: it keeps everything and can be undone.</p>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleteUser(null)}>Keep user</Button>
             <Button variant="destructive" onClick={handleDelete}>Delete user</Button>

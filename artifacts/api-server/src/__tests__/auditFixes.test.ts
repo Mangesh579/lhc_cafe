@@ -106,6 +106,7 @@ describe("users", () => {
     const r = await api("admin", "DELETE", `/auth/users/${ids.chef}`);
     expect(r.body).toMatchObject({ disabled: true });
     expect((await ctx.db.select().from(attendancePunchesTable).where(eq(attendancePunchesTable.userId, ids.chef))).length).toBe(1);
+    expect((await ctx.db.select().from(usersTable).where(eq(usersTable.id, ids.chef)))[0]).toMatchObject({ role: "head_chef", disabledBy: "admin" }); // delete-uses-disable: the role stays
     expect((await api("", "POST", "/auth/login", { username: "chef", password: "secret123" })).status).toBe(401);
     expect((await api("chef", "GET", "/auth/me")).status).toBe(401);
   });

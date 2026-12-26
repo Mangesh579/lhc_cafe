@@ -8,7 +8,6 @@ import { hashPassword, comparePassword, signToken } from "../lib/auth";
 import { authenticate, requireAdmin, type AuthRequest } from "../middlewares/auth";
 import { authRateLimiter } from "../middlewares/rateLimit";
 import type { Response } from "express";
-import { randomUUID } from "node:crypto";
 import { IRD_ROLE, irdExpiresOn, irdExpired } from "../lib/ird";
 import { nepalDay } from "../lib/ledgerData";
 
@@ -613,12 +612,16 @@ router.delete("/auth/users/:id", authenticate, requireAdmin, async (req: AuthReq
   const [u] = await db.select().from(usersTable).where(eq(usersTable.id, id));
   if (!u) { res.status(404).json({ error: "User not found" }); return; }
   if (u.role === "admin" && (await adminsBesides(id)) === 0) { res.status(400).json({ error: "This is the last admin." }); return; }
-  // audit 2026-11-29: deleting a login cascaded away its shifts and attendance; one with history is disabled instead
+  // audit 2026-11-29: deleting a login cascaded away its shifts and attendance; one with history is disabled instead.
+  // delete-uses-disable (owner, 2026-12-26): that is the Disable of 078 (role and password kept, so Enable brings it back),
+  // no longer role "disabled" with a random password
   const [h] = ((await db.execute(sql`SELECT (SELECT count(*) FROM attendance_punches WHERE user_id = ${id}) + (SELECT count(*) FROM attendance_comments WHERE user_id = ${id}) AS n`)) as any).rows;
   if (Number(h?.n) > 0) {
-    await db.update(usersTable).set({ role: "disabled", tokenVersion: u.tokenVersion + 1, passwordHash: hashPassword(randomUUID()) }).where(eq(usersTable.id, id));
-    await audit({ username: req.user?.username, action: "user_disabled", ref: u.username, ip: req.ip });
-    res.json({ success: true, disabled: true, message: "This login has attendance history, so it is disabled (kept) instead of deleted." });
+    const message = "This login has attendance history, so it is disabled (kept) instead of deleted. Press Enable to let them sign in again.";
+    if (u.disabledAt) { res.json({ success: true, disabled: true, message }); return; } // already disabled: the first who and when stay
+    await db.update(usersTable).set({ disabledAt: new Date(), disabledBy: req.user!.username, tokenVersion: u.tokenVersion + 1 }).where(eq(usersTable.id, id));
+    await audit({ username: req.user?.username, action: "user_disabled", ref: u.username, detail: "Delete: it has attendance history, so it was disabled (kept, can be enabled again)", ip: req.ip });
+    res.json({ success: true, disabled: true, message });
     return;
   }
   if (u.role === IRD_ROLE) await db.delete(irdLoginsTable).where(eq(irdLoginsTable.userId, id)); // Build 5 Part D
