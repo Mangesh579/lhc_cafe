@@ -4773,3 +4773,16 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - The local demo copy was rebuilt with scripts/demo/reset.sh on the local test cluster (the old local cluster's files were damaged); local only.
 - No migration, no API change. Files: docs/guides/*.md (4 new, 2 changed), lib/guideSearch.ts, pages/help.tsx, pages/menu.tsx, __tests__/helpGuides.test.ts, CLAUDE.md.
 - Runs: helpGuides 13 and helpTopics 7 passed; both typechecks clean; the web build passed once (help chunk 63 kB, 20 kB gzipped).
+
+## 2026-12-26 (ag): merge of help-guides-2; Help task guides, batch 2 (help-guides-3)
+- Merged help-guides-2 into main with --no-ff and pushed: 4c2ea03. After the merge both typechecks and the web build passed (the full suites were not re-run, owner's instruction).
+- Branch help-guides-3 (off main 4c2ea03): 33 new guides, same style, 63 in all.
+  - Accounts and VAT: receivable-receive-payment, receivable-see-balance, settlement-record, expense-add, supplier-pay, supplier-return-debit-note, accounting-post-day, accounting-close-month (adminOnly, alsoRoles accountant: month close is fixed), report-download.
+  - School: school-admit, school-fee-payment, school-course-batch, school-fees-due, school-withdraw (adminOnly, alsoRoles accountant), school-complete.
+  - People and payroll: staff-shift-schedule, payroll-add-employee, payroll-prepare, payroll-approve, payroll-pay.
+  - Admin and settings: users-add-login, users-page-access, activity-log, users-reset-password, users-disable-login (all adminOnly), tickets-answer, loyalty-add-member, reward-give, data-export (adminOnly, alsoRoles accountant), sign-in-password, print-trouble, app-slow-offline, ask-admin-read-answer.
+- Readings, to confirm: "Change your password" (proposed list) and "Sign in and change your password" (the brief) are one guide. "Disable a login": the Users page has no switch; Delete user disables (keeps) a login with attendance history and deletes one without, so the guide uses Delete and points to Reset password for a short break. "Settings > Printing" is read as the tablet's own Android setting (the app has no printing settings; it prints through the device's print window).
+- New header `everyone: true` (no keys): any login whose page opens can do it; page /help is allowed for such a guide (Help opens for every login, no page gate). lib/guideSearch.ts: "in" is no longer a stop word, so "sign in", "log in" and "check in" stay phrases (all 315 staff phrases still find their guide first).
+- helpGuides.test.ts (14): five staff phrases per new guide (one in Nepali), an everyone-state test, adminOnly and everyone guides carry no keys, the no-result query is now "zebra unicorn" (payroll has guides now).
+- No migration, no API change. Files: docs/guides/*.md (33 new, 5 keyword lines changed), lib/guideSearch.ts, __tests__/helpGuides.test.ts, CLAUDE.md, docs/HANDOFF.md.
+- Runs: helpGuides 14 and helpTopics 7 passed; both typechecks clean; the web build passed once (help chunk 108 kB, 32 kB gzipped, loaded only on Help); full API suite on PGlite 160 files, 1584 passed (7 skipped); pnpm test:pg (TEST_PG_APP=1) 51 files, 627 passed (1 skipped), run after PGlite. Not run: the page audit and popup check on the new guide pages.

@@ -13,7 +13,7 @@ const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const DIR = join(ROOT, "docs/guides");
 const WEB = join(ROOT, "artifacts/lhc-cafe/src");
 const API = join(ROOT, "artifacts/api-server/src");
-type Guide = { id: string; title: string; area: string; page: string; for: string; permissions: string[][]; approval: string[][]; approves: string[][]; approvesText: string; adminOnly: boolean; alsoRoles: string[]; needs: string; before: string; keywords: string[]; synonyms: string[]; related: string[]; body: string };
+type Guide = { id: string; title: string; area: string; page: string; for: string; permissions: string[][]; approval: string[][]; approves: string[][]; approvesText: string; adminOnly: boolean; alsoRoles: string[]; everyone: boolean; needs: string; before: string; keywords: string[]; synonyms: string[]; related: string[]; body: string };
 type State = "do" | "approval" | "approves" | "admin" | "needs";
 let parseGuide: (src: string) => Guide;
 let searchGuides: (gs: Guide[], q: string) => Guide[];
@@ -72,6 +72,40 @@ const said: Record<string, string[]> = {
   "order-reprint": ["reprint a bill", "guest lost the bill", "print the KOT again", "copy of the bill", "बिल फेरि छाप्ने"],
   "menu-retire-item": ["retire a menu item", "we stopped making the club sandwich", "delete a dish that was sold", "discontinued item", "मेनुबाट हटाउने"],
   "cash-drawer-reopen": ["reopen the drawer day", "closed the drawer too early", "recount the cash after closing", "open the closed day again", "दराज फेरि खोल्ने"],
+  // batch 2 (owner's brief 2026-12-26 part 3)
+  "receivable-receive-payment": ["receive a payment from a credit customer", "the customer paid their credit", "collect the dues", "record a receipt voucher", "उधारो तिरे"],
+  "receivable-see-balance": ["how much does this customer owe", "check the customer balance", "who has not paid", "overdue credit bills", "बाँकी कति छ"],
+  "settlement-record": ["record a card settlement", "the card money came to the bank", "POS settlement", "QR money reached the bank", "कार्डको पैसा बैंकमा"],
+  "expense-add": ["record an expense", "enter the electricity bill", "pay the rent", "gas cylinder bill", "बिजुलीको बिल"],
+  "supplier-pay": ["pay a supplier", "pay the milk supplier", "give a cheque to the supplier", "clear supplier dues", "सप्लायरलाई भुक्तानी"],
+  "supplier-return-debit-note": ["return goods to the supplier", "debit note", "send back spoiled milk", "wrong delivery returned", "सामान फिर्ता"],
+  "accounting-post-day": ["post a day to the books", "post yesterday", "daily posting", "put the day in the ledger", "पोस्ट गर्ने"],
+  "accounting-close-month": ["close the month", "month end closing", "lock the month", "close Poush", "महिना बन्द"],
+  "report-download": ["download a report", "profit and loss in Excel", "send the accounts as PDF", "trial balance report", "रिपोर्ट"],
+  "school-admit": ["admit a student", "new student for the barista course", "enrol in a batch", "register a student", "विद्यार्थी भर्ना"],
+  "school-fee-payment": ["take a course fee payment", "the student paid the fee", "second instalment", "collect the course fee", "कोर्सको पैसा"],
+  "school-course-batch": ["add a course", "open a new batch", "start the morning class", "new class from Magh", "नयाँ कोर्स"],
+  "school-fees-due": ["which course fees are due", "pending fees", "students owing money", "unpaid course fees", "बाँकी शुल्क"],
+  "school-withdraw": ["withdraw a student", "the student left the course", "cancel the admission", "student wants to stop", "विद्यार्थी छोड्यो"],
+  "school-complete": ["mark the course completed", "give the certificate", "student finished the course", "course done", "प्रमाणपत्र"],
+  "staff-shift-schedule": ["set the shift schedule", "duty roster", "change working hours", "morning shift timing", "सिफ्ट"],
+  "payroll-add-employee": ["add an employee", "new staff joined", "put someone on salary", "add a waiter to payroll", "नयाँ कर्मचारी"],
+  "payroll-prepare": ["prepare the payroll", "make the salary sheet", "monthly salary draft", "payslips for this month", "तलबको हिसाब"],
+  "payroll-approve": ["approve the payroll", "approve the salaries", "sign off the salary sheet", "no payroll this month", "तलब स्वीकृत"],
+  "payroll-pay": ["pay salaries", "staff wants an advance", "salary to the bank", "give salary in cash", "पेश्की"],
+  "users-add-login": ["add a login for a new staff member", "create a user", "make an account for the new waiter", "new user for reception", "लगइन बनाउने"],
+  "users-page-access": ["give a role access to a page", "let the supervisor see expenses", "give permission", "unlock a page for staff", "अनुमति दिने"],
+  "tickets-answer": ["answer a staff question", "reply to the help request", "someone asked a question", "close the question", "प्रश्नको जवाफ"],
+  "loyalty-add-member": ["add a loyalty member", "the guest wants to join loyalty", "make a member", "sign up for points", "लोयल्टी सदस्य"],
+  "reward-give": ["give a loyalty reward", "redeem points for a free coffee", "reward for the reel", "the guest posted on Instagram", "इनाम"],
+  "data-export": ["download the data export", "export the records for IRD", "give the data to the auditor", "export as XML", "डाटा डाउनलोड"],
+  "activity-log": ["read the activity log", "who changed the price", "who did what", "check what staff did yesterday", "कसले के गर्यो"],
+  "sign-in-password": ["change my password", "how do I sign in", "I cannot log in", "new password for myself", "पासवर्ड फेर्ने"],
+  "users-reset-password": ["reset a staff member's password", "staff forgot password", "set a new password for him", "he is locked out", "पासवर्ड बिर्सियो"],
+  "users-disable-login": ["disable a login", "staff left the job", "block his login", "remove the user", "लगइन बन्द"],
+  "print-trouble": ["the bill will not print", "KOT did not come out", "printer not working", "nothing prints", "प्रिन्ट भएन"],
+  "app-slow-offline": ["the app is slow", "no internet", "page will not load", "app stuck", "एप चलेन"],
+  "ask-admin-read-answer": ["how do I ask the admin", "send a question to the admin", "where is my answer", "I do not know how to do this", "एडमिनलाई सोध्ने"],
 };
 
 describe("the task guides", () => {
@@ -87,7 +121,8 @@ describe("the task guides", () => {
     for (const { g } of guides()) {
       for (const k of ["title", "area", "page", "for", "needs", "before"] as const) expect(g[k], `${g.id} ${k}`).not.toBe("");
       // a task no permission key opens is adminOnly, with no keys; every other guide has its keys
-      if (g.adminOnly) expect([...g.permissions, ...g.approval, ...g.approves], g.id).toEqual([]);
+      // a task no permission key opens is the admin's (adminOnly) or anyone's (everyone), with no keys
+      if (g.adminOnly || g.everyone) expect([...g.permissions, ...g.approval, ...g.approves], g.id).toEqual([]);
       else expect(g.permissions.length, g.id).toBeGreaterThan(0);
       if (g.approves.length) expect(g.approvesText, g.id).toMatch(/^You can approve .+\. To enter one, ask admin\.$/);
       expect(g.keywords.length + g.synonyms.length, g.id).toBeGreaterThan(5);
@@ -149,6 +184,11 @@ describe("the task guides", () => {
     expect(guideState(g("order-cancel-paid-bill"), canOf("supervisor"), open, "supervisor")).toBe("do");
     expect(guideState(g("order-reprint"), canOf("supervisor"), open, "supervisor")).toBe("admin");
   });
+  it("a task for everyone: You can do this wherever its page opens", () => {
+    const g = (id: string) => guides().find(x => x.g.id === id)!.g;
+    expect(guideState(g("print-trouble"), canOf("staff"), open, "staff")).toBe("do");
+    expect(guideState(g("sign-in-password"), canOf("reception"), p => p !== "/settings", "reception")).toBe("needs");
+  });
   it("state 3, Needs permission: reception and staff, and any login whose page does not open", () => {
     expect(guideState(bill(), canOf("reception"), open)).toBe("needs");
     expect(guideState(bill(), canOf("staff"), open)).toBe("needs");
@@ -162,6 +202,7 @@ describe("the task guides", () => {
     const gates = readFileSync(join(WEB, "lib/access.ts"), "utf8");
     for (const { g } of guides()) {
       const path = g.page.split("?")[0];
+      if (path === "/help") { expect(g.everyone, `${g.id}: only an everyone guide points at Help`).toBe(true); expect(app).toContain('<Route path="/help"'); continue; } // Help opens for every login
       expect(app, g.id).toContain(`<Route path="${path}"`);
       expect(gates, g.id).toContain(`"${path}": {`);
     }
@@ -183,6 +224,6 @@ describe("the task guides", () => {
     const wrong = Object.entries(said).flatMap(([id, phrases]) => phrases.map(p => [p, id, searchGuides(gs, p)[0]?.id]).filter(([, want, got]) => got !== want)).map(x => x.join(" -> "));
     expect(wrong, "phrase, wanted, found first").toEqual([]);
     expect(searchGuides(gs, "")).toHaveLength(gs.length);
-    expect(searchGuides(gs, "payroll salary")).toEqual([]); // no guide yet: the screen offers Ask admin
+    expect(searchGuides(gs, "zebra unicorn")).toEqual([]); // no guide: the screen offers Ask admin
   });
 });

@@ -4,12 +4,13 @@
 // before (the "Before you start" line), keywords, synonyms (other words staff use, Nepali too), related (guide ids).
 // Optional: approves (keys that let a login approve the task but not do it) with approvesText (what it then reads, e.g. "You can
 // approve bills. To enter one, ask admin."); adminOnly: true for a task no permission key opens (fixed in the app as the admin's),
-// with alsoRoles (roles the code lets do it too, e.g. a supervisor cancels today's paid bills).
+// with alsoRoles (roles the code lets do it too, e.g. a supervisor cancels today's paid bills); everyone: true for a task any
+// login whose page opens can do (no key: signing in, printing, asking the admin; page /help opens for every login).
 // permissions, approval and approves are keys (area:level or area:action): "a+b" or "a, b" means both, "a | b" means either.
 // Parsed and searched in the browser, no server call (lib/guides.ts loads the files). Pure, so api-server's
 // helpGuides.test.ts checks the keys, the routes, the button labels and the search with this same code.
 export type Guide = { id: string; title: string; area: string; page: string; for: string; permissions: string[][]; approval: string[][];
-  approves: string[][]; approvesText: string; adminOnly: boolean; alsoRoles: string[]; needs: string; before: string; keywords: string[]; synonyms: string[]; related: string[]; body: string };
+  approves: string[][]; approvesText: string; adminOnly: boolean; alsoRoles: string[]; everyone: boolean; needs: string; before: string; keywords: string[]; synonyms: string[]; related: string[]; body: string };
 
 const list = (s = "") => s.split(",").map(x => x.trim()).filter(Boolean);
 // "a+b | c" -> [["a","b"],["c"]]: any one group, every key in it
@@ -20,7 +21,7 @@ export function parseGuide(src: string): Guide {
   const h: Record<string, string> = {};
   for (const line of m[1].split("\n")) { const i = line.indexOf(":"); if (i > 0) h[line.slice(0, i).trim()] = line.slice(i + 1).trim(); }
   return { id: h.id ?? "", title: h.title ?? "", area: h.area ?? "", page: h.page ?? "", for: h.for ?? "", permissions: alts(h.permissions), approval: alts(h.approval),
-    approves: alts(h.approves), approvesText: h.approvesText ?? "", adminOnly: h.adminOnly === "true", alsoRoles: list(h.alsoRoles), needs: h.needs ?? "", before: h.before ?? "",
+    approves: alts(h.approves), approvesText: h.approvesText ?? "", adminOnly: h.adminOnly === "true", alsoRoles: list(h.alsoRoles), everyone: h.everyone === "true", needs: h.needs ?? "", before: h.before ?? "",
     keywords: list(h.keywords), synonyms: list(h.synonyms), related: list(h.related), body: m[2].trim() };
 }
 
@@ -30,13 +31,14 @@ export function parseGuide(src: string): Guide {
 export type GuideState = "do" | "approval" | "approves" | "admin" | "needs";
 export function guideState(g: Guide, can: (area: string, level: string) => boolean, page: (path: string) => boolean, role = ""): GuideState {
   if (g.adminOnly) return role === "admin" || g.alsoRoles.includes(role) ? "do" : "admin";
+  if (g.everyone) return page(g.page) ? "do" : "needs";
   const any = (gs: string[][]) => gs.some(keys => keys.every(k => { const [area, level] = k.split(":"); return can(area, level || "view"); }));
   if (page(g.page)) { if (any(g.permissions)) return "do"; if (any(g.approval)) return "approval"; }
   return any(g.approves) ? "approves" : "needs";
 }
 
-// words that say nothing about the task
-const STOP = new Set("a an the i we to do does how can my our of in on for is it at and or with from this that what where when me you your want wants need please".split(" "));
+// words that say nothing about the task ("in" stays: "sign in", "log in" and "check in" are phrases)
+const STOP = new Set("a an the i we to do does how can my our of on for is it at and or with from this that what where when me you your want wants need please".split(" "));
 const norm = (s: string) => s.toLowerCase().normalize("NFC");
 const stem = (w: string) => /[a-z]/.test(w) && w.length > 4 ? w.replace(/(ing|ed|es|s)$/, "") : w;
 export const words = (s: string) => norm(s).split(/[^\p{L}\p{N}\p{M}]+/u).filter(w => w && !STOP.has(w)).map(stem);
