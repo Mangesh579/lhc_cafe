@@ -4,6 +4,7 @@ const AUDITED = "already in audit_log (sign-ins and changes to users, roles and 
 export const NO_LOG: Record<string, string> = {
   "POST /auth/login": AUDITED,
   "POST /auth/logout": "nothing is stored: the token is dropped by the browser",
+  "POST /help-tickets/seen": "only marks that the asker opened their own answers (help-tickets); no work is changed",
   "POST /auth/change-password": AUDITED,
   "POST /auth/users": AUDITED,
   "PATCH /auth/users/:id": AUDITED,
@@ -26,6 +27,8 @@ export const NO_LOG: Record<string, string> = {
 // (activityCoverage.test.ts checks both)
 export const VIA: Record<string, string> = {
   "POST /purchase-bills/requests": "sendForApproval", // Build 19: shared with the bill and cash voucher routes
+  "POST /help-tickets/:id/answer": "change", // help-tickets: answer and close share one handler
+  "POST /help-tickets/:id/close": "change",
   "POST /inventory/:id/hide": "setHidden", // Build 20: Hide and Show again share one handler
   "POST /inventory/:id/show": "setHidden",
   "POST /hotel/reservations/:id/refund": "outflow",

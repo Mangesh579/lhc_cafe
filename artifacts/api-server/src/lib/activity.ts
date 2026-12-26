@@ -37,7 +37,7 @@ export const PAGE_NAME: Record<string, string> = {
   customer_records: "Customer records", school: "School", school_setup: "School courses", school_reports: "School fee reports",
   staff: "Staff", shifts: "Staff list", payroll: "Payroll", expenses: "Expenses", ledgers: "Ledgers", receivables: "Receivables",
   credit_control: "Credit control", settlements: "Settlements", accounts: "Accounting", reports: "Reports", taxes: "VAT and TDS payments",
-  users: "Users", backups: "Backups",
+  users: "Users", backups: "Backups", tickets: "Help requests",
 };
 export const pageName = (page: string | null | undefined) => (page ? PAGE_NAME[page] ?? AREA.get(page)?.label ?? page : "the app");
 const label = pageName;

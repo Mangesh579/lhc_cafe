@@ -38,13 +38,13 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
   // Sulimha Durbar's reception (owner, 2026-11-26) works only with room stays: every other API answer is refused,
   // so a receptionist never sees prices, costs, orders or reports. Login, logout and password change stay open.
   // Step 10 H1: the Hotel page (/api/hotel/...) replaces Room Stays for reception; the housekeeping role (not used yet) gets
-  // only the housekeeping screen.
-  if (dbUser.role === "reception" && !/^\/api\/(stays(\/|\?|$)|hotel(\/|\?|$)|auth\/(me|change-password))/.test(req.originalUrl)) {
+  // only the housekeeping screen. help-tickets (2026-12-25): both may ask the admin (Ask admin); the board stays a grid area.
+  if (dbUser.role === "reception" && !/^\/api\/(stays(\/|\?|$)|hotel(\/|\?|$)|help-tickets(\/|\?|$)|auth\/(me|change-password))/.test(req.originalUrl)) {
     turnedAway(req, dbUser); // Build 12: logged only; who is refused and the answer are unchanged
     res.status(403).json({ error: "Reception can use the Hotel page only." });
     return;
   }
-  if (dbUser.role === "housekeeping" && !/^\/api\/(hotel\/(housekeeping|setup|rooms\/\d+\/status)(\/|\?|$)|auth\/(me|change-password))/.test(req.originalUrl)) {
+  if (dbUser.role === "housekeeping" && !/^\/api\/(hotel\/(housekeeping|setup|rooms\/\d+\/status)(\/|\?|$)|help-tickets(\/|\?|$)|auth\/(me|change-password))/.test(req.originalUrl)) {
     turnedAway(req, dbUser);
     res.status(403).json({ error: "Housekeeping can use the Housekeeping screen only." });
     return;

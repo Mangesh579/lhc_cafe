@@ -38,7 +38,9 @@ export const PAGE_GATE: Record<string, Gate> = {
   "/purchases/new": { areas: ["purchases"], level: "edit", orRequester: true, orAct: ["purchases", "cash_voucher_add"] },
   "/staff": { areas: ["staff", "shifts"] },
   "/data-export": { roles: ["admin", "accountant", "ird"] }, // Build 3 Part D (fixed in the API too); Build 5 Part D: the IRD officer's read-only login
-  "/settings": { roles: ["admin", "accountant", "supervisor", "staff", "head_chef", "head_barista"], custom: true }, // Build 14: a role of your own too (the password change)
+  "/settings": { roles: ["admin", "accountant", "supervisor", "staff", "head_chef", "head_barista"], custom: true },
+  // help-tickets: every login asks the admin and reads its own answers (not the IRD officer); the board inside follows Help requests
+  "/tickets": { roles: ["admin", "accountant", "supervisor", "staff", "head_chef", "head_barista", "reception", "housekeeping"], custom: true }, // Build 14: a role of your own too (the password change)
 };
 
 // Build 14: a role the admin made in Users > Roles ("custom:<id>"); it has only what its bundles give
