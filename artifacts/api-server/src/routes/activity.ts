@@ -16,8 +16,8 @@ async function rows(q: SQL): Promise<any[]> { const r: any = await db.execute(q)
 const NEPAL = sql`interval '5 hours 45 minutes'`;
 
 // audit_log facts shown here: sign-ins, and changes to users and page access
-const SIGN_INS = ["login", "login_failed", "sulimha ird login", "sulimha ird login failed", "sulimha ird login refused", "password_changed"];
-const ACCESS = ["user_created", "user_changed", "user_disabled", "user_deleted", "password_reset", "page access changed"];
+const SIGN_INS = ["login", "login_failed", "sulimha ird login", "sulimha ird login failed", "sulimha ird login refused", "login refused", "password_changed"];
+const ACCESS = ["user_created", "user_changed", "user_disabled", "user_enabled", "user_deleted", "password_reset", "page access changed"];
 const auditWhat = sql`CASE a.action
     WHEN 'login' THEN 'Signed in'
     WHEN 'sulimha ird login' THEN 'Signed in (IRD officer)'
@@ -29,6 +29,8 @@ const auditWhat = sql`CASE a.action
     WHEN 'user_created' THEN 'Added user ' || COALESCE(a.ref, '') || COALESCE(' (' || a.detail || ')', '')
     WHEN 'user_changed' THEN 'Changed user ' || COALESCE(a.ref, '') || COALESCE(': ' || a.detail, '')
     WHEN 'user_disabled' THEN 'Turned off user ' || COALESCE(a.ref, '')
+    WHEN 'user_enabled' THEN 'Turned on user ' || COALESCE(a.ref, '') || ' again'
+    WHEN 'login refused' THEN 'Was refused at sign-in' || COALESCE(': ' || a.detail, '')
     WHEN 'user_deleted' THEN 'Deleted user ' || COALESCE(a.ref, '')
     ELSE 'Changed page access' || COALESCE(': ' || a.detail, '') END`;
 // the kinds of the filter; every line has one
@@ -36,7 +38,7 @@ const KINDS = ["added", "changed", "deleted", "approved", "exported", "printed",
 const activityKind = sql`CASE WHEN l.outcome = 'refused' THEN 'refused' WHEN l.action = 'view' THEN 'opened' WHEN l.action = 'add' THEN 'added'
     WHEN l.action = 'delete' THEN 'deleted' WHEN l.action = 'approve' THEN 'approved' WHEN l.action = 'export' THEN 'exported'
     WHEN l.action = 'print' THEN 'printed' ELSE 'changed' END`;
-const auditKind = sql`CASE WHEN a.action IN ('login_failed', 'sulimha ird login failed', 'sulimha ird login refused') THEN 'refused'
+const auditKind = sql`CASE WHEN a.action IN ('login_failed', 'sulimha ird login failed', 'sulimha ird login refused', 'login refused') THEN 'refused'
     WHEN a.action IN (${sql.join(SIGN_INS.map(s => sql`${s}`), sql`, `)}) THEN 'signins' ELSE 'access' END`;
 
 type Filter = { from: string; to: string; user?: string; page?: string; kind?: string; q?: string };

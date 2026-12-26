@@ -10,6 +10,7 @@ export const NO_LOG: Record<string, string> = {
   "PATCH /auth/users/:id": AUDITED,
   "DELETE /auth/users/:id": AUDITED,
   "POST /auth/users/:id/reset-password": AUDITED,
+  "POST /auth/users/:id/disable": AUDITED, "POST /auth/users/:id/enable": AUDITED,
   "POST /auth/bundles": AUDITED,
   "PATCH /auth/bundles/:id": AUDITED,
   "DELETE /auth/bundles/:id": AUDITED,

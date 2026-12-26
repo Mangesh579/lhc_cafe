@@ -34,6 +34,7 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
     res.status(401).json({ error: "Session expired. Please log in again." });
     return;
   }
+  if (dbUser.disabledAt) { res.status(401).json({ error: "This login is disabled.", disabled: true }); return; } // user-disable (078)
 
   // Sulimha Durbar's reception (owner, 2026-11-26) works only with room stays: every other API answer is refused,
   // so a receptionist never sees prices, costs, orders or reports. Login, logout and password change stay open.
