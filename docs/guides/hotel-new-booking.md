@@ -8,7 +8,7 @@ permissions: hotel_desk:edit
 needs: Change on "Hotel: bookings, check-in and check-out"
 before: Know the arrival and departure days, how many guests, and the guest's name.
 keywords: booking, reservation, room, guest, hotel, stay, nights, arrival, departure, rate
-synonyms: book a room, reserve a room, new booking, room for tonight, Booking.com, Agoda, Airbnb, कोठा, कोठा बुक, बुकिङ
+synonyms: book a room, room for tomorrow, wants a room, reserve a room, new booking, room for tonight, Booking.com, Agoda, Airbnb, कोठा, कोठा बुक, बुकिङ
 related: pos-take-order, purchase-supplier-bill
 ---
 ## Steps
