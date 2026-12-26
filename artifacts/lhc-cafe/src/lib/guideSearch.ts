@@ -36,16 +36,20 @@ const norm = (s: string) => s.toLowerCase().normalize("NFC");
 const stem = (w: string) => /[a-z]/.test(w) && w.length > 4 ? w.replace(/(ing|ed|es|s)$/, "") : w;
 export const words = (s: string) => norm(s).split(/[^\p{L}\p{N}\p{M}]+/u).filter(w => w && !STOP.has(w)).map(stem);
 
-// a query word scores 3 in the title, keywords or synonyms and 1 in the steps; a word of 3 letters or more also matches
-// the start of a longer word ("book" finds "booking"). Guides with no score, or under a third of the best, are left out; the best first.
+// A query word scores 3 when it is a word of the title, area, keywords or synonyms, 2 when it only starts one ("book" in
+// "booking"; 3 letters or more), and 1 in the steps. A whole title, keyword or synonym of two words or more inside the query, or
+// the query inside one, adds 4 ("take an order" is the POS guide's title). Guides under a third of the best score are left
+// out; the best first.
 export function searchGuides(guides: Guide[], query: string): Guide[] {
   const q = words(query);
   if (!q.length) return guides;
   const scored = guides.map(g => {
+    const phrases = [g.title, ...g.keywords, ...g.synonyms].map(words).filter(p => p.length >= 2);
     const strong = words([g.title, g.area, ...g.keywords, ...g.synonyms].join(" "));
     const weak = words(g.body);
-    const hit = (ws: string[], w: string) => ws.some(x => x === w || (w.length >= 3 && x.startsWith(w)));
-    const score = q.reduce((n, w) => n + (hit(strong, w) ? 3 : hit(weak, w) ? 1 : 0), 0);
+    const starts = (ws: string[], w: string) => w.length >= 3 && ws.some(x => x.startsWith(w));
+    let score = q.reduce((n, w) => n + (strong.includes(w) ? 3 : starts(strong, w) ? 2 : weak.includes(w) || starts(weak, w) ? 1 : 0), 0);
+    if (phrases.some(p => p.every(w => q.includes(w)) || (q.length >= 2 && q.every(w => p.includes(w))))) score += 4;
     return { g, score };
   }).filter(x => x.score > 0);
   const best = Math.max(0, ...scored.map(x => x.score));

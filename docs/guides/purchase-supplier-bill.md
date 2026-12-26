@@ -9,7 +9,7 @@ approval: purchases:edit | stock_kitchen:edit + ingredients_kitchen:edit | stock
 needs: Change on "Purchase bills, supplier payments, debit notes"
 before: Have the paper bill in your hand. The supplier must already be on the Suppliers list.
 keywords: purchase, bill, supplier, vendor, PAN, stock, invoice, bought, buying, delivery, goods
-synonyms: purchase bill, enter a bill, supplier invoice, GRN, goods received, we bought, vegetables, milk delivery, सप्लायर, बिल, सप्लायरको बिल, खरिद
+synonyms: purchase bill, add a purchase, gave me a bill, vegetable man, enter a bill, supplier invoice, GRN, goods received, we bought, vegetables, milk delivery, सप्लायर, बिल, सप्लायरको बिल, खरिद
 related: pos-take-order, hotel-new-booking
 ---
 ## Steps
