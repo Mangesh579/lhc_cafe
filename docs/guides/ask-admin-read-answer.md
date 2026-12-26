@@ -1,7 +1,7 @@
 ---
 id: ask-admin-read-answer
 title: How to ask admin and read the answer
-area: Admin and settings
+area: For everyone
 page: /tickets
 for: Every login (not the IRD officer)
 everyone: true

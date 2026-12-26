@@ -16,11 +16,12 @@ const API = join(ROOT, "artifacts/api-server/src");
 type Guide = { id: string; title: string; area: string; page: string; for: string; permissions: string[][]; approval: string[][]; approves: string[][]; approvesText: string; adminOnly: boolean; alsoRoles: string[]; everyone: boolean; needs: string; before: string; keywords: string[]; synonyms: string[]; related: string[]; body: string };
 type State = "do" | "approval" | "approves" | "admin" | "needs";
 let parseGuide: (src: string) => Guide;
+let AREA_ORDER: string[];
 let searchGuides: (gs: Guide[], q: string) => Guide[];
 let guideState: (g: Guide, can: (area: string, level: string) => boolean, page: (path: string) => boolean, role?: string) => State;
 // the web app's file, loaded by path (it is outside this package's TypeScript project)
 const SEARCH = "../../../lhc-cafe/src/lib/guideSearch";
-beforeAll(async () => { ({ parseGuide, searchGuides, guideState } = await import(/* @vite-ignore */ SEARCH)); });
+beforeAll(async () => { ({ parseGuide, searchGuides, guideState, AREA_ORDER } = await import(/* @vite-ignore */ SEARCH)); });
 
 const files = readdirSync(DIR).filter(f => f.endsWith(".md"));
 const guides = () => files.map(f => ({ file: f, g: parseGuide(readFileSync(join(DIR, f), "utf8")) }));
@@ -183,6 +184,22 @@ describe("the task guides", () => {
     // the code lets a supervisor cancel today's paid bills too (order-log.tsx canCancel)
     expect(guideState(g("order-cancel-paid-bill"), canOf("supervisor"), open, "supervisor")).toBe("do");
     expect(guideState(g("order-reprint"), canOf("supervisor"), open, "supervisor")).toBe("admin");
+  });
+  it("the admin or the accountant: guides the code also lets the accountant do say so", () => {
+    const g = (id: string) => guides().find(x => x.g.id === id)!.g;
+    for (const id of ["accounting-close-month", "school-withdraw", "data-export"]) {
+      expect(g(id).alsoRoles, id).toContain("accountant");
+      expect(g(id).body, id).toMatch(/^## Steps\n\nThe admin or the accountant can do this\./m);
+      expect(guideState(g(id), canOf("accountant"), open, "accountant"), id).toBe("do");
+      expect(guideState(g(id), canOf("reception"), open, "reception"), id).toBe("admin");
+    }
+    expect(readFileSync(join(WEB, "pages/help.tsx"), "utf8")).toContain('"The admin or the accountant can do this."');
+  });
+  it("Help lists the areas in the order staff use them", () => {
+    const order = ["For everyone", "Café", "Stock and buying", "Hotel", "Accounts and VAT", "School", "People and payroll", "Admin and settings"];
+    expect(AREA_ORDER).toEqual(order);
+    for (const { g } of guides()) expect(order, g.id).toContain(g.area);
+    for (const { g } of guides()) if (g.everyone) expect(g.area, g.id).toBe("For everyone");
   });
   it("a task for everyone: You can do this wherever its page opens", () => {
     const g = (id: string) => guides().find(x => x.g.id === id)!.g;

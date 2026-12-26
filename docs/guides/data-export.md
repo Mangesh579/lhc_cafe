@@ -14,6 +14,7 @@ related: report-download, activity-log
 ---
 ## Steps
 
+The admin or the accountant can do this.
 1. Open **Data export** from the menu.
 2. Pick the first day in **From (AD)** and the last in **To (AD)**.
 3. On the set you need, press **Excel** or **XML**.

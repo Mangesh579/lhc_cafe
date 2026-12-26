@@ -31,7 +31,8 @@ function Status({ g, state }: { g: Guide; state: GuideState }) {
   if (state === "do") return <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-sm font-medium text-emerald-800"><CheckCircle2 className="h-4 w-4" aria-hidden="true" />You can do this</span>;
   // the words on the chip, and what Ask admin fills in
   const [chip, ask] = state === "approves" ? [g.approvesText, `${g.approvesText.split(".")[0]}, but I need to do this myself: ${g.title}. I need it because `]
-    : state === "admin" ? ["Only the admin can do this.", `Please do this for me (only the admin can): ${g.title}. The details: `]
+    : state === "admin" ? (g.alsoRoles.includes("accountant") ? ["The admin or the accountant can do this.", `Please do this for me (the admin or the accountant can): ${g.title}. The details: `]
+      : ["Only the admin can do this.", `Please do this for me (only the admin can): ${g.title}. The details: `])
     : [`Needs permission: ${g.needs}`, `I need ${g.needs} to do this: ${g.title}. I need it because `];
   return (
     <span className="inline-flex flex-wrap items-center gap-2">

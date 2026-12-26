@@ -14,6 +14,7 @@ related: accounting-post-day, report-download
 ---
 ## Steps
 
+The admin or the accountant can do this.
 1. Open **Accounting** from the menu.
 2. Open the **Month close** tab.
 3. Tap the month marked **Ready to close**.

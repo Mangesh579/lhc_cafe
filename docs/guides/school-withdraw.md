@@ -14,6 +14,7 @@ related: school-admit, school-fee-payment
 ---
 ## Steps
 
+The admin or the accountant can do this.
 1. Open **School**, then tap the student on **Students**.
 2. Press **Withdraw**.
 3. Pick the **Last day taught** and type the **Reason for the withdrawal**.

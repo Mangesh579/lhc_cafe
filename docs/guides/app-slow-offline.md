@@ -1,7 +1,7 @@
 ---
 id: app-slow-offline
 title: The app is slow or offline
-area: Admin and settings
+area: For everyone
 page: /help
 for: Everyone
 everyone: true

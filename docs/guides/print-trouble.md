@@ -1,7 +1,7 @@
 ---
 id: print-trouble
 title: A bill or KOT will not print
-area: Admin and settings
+area: For everyone
 page: /help
 for: Everyone who prints bills or KOTs
 everyone: true

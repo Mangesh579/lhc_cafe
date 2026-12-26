@@ -1,7 +1,7 @@
 ---
 id: sign-in-password
 title: Sign in and change your password
-area: Admin and settings
+area: For everyone
 page: /settings
 for: Everyone (reception and housekeeping ask the admin to change theirs)
 everyone: true

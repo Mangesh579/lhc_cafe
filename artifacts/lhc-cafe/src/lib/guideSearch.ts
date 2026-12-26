@@ -28,6 +28,9 @@ export function parseGuide(src: string): Guide {
 // What a login can do with a guide: "do" it, send it for "approval", only approve it ("approves"), "admin" (only the admin does
 // it), or it "needs" a permission. can(area, level-or-action), page(route) and role are the login's own (lib/access.ts
 // useAccess), so this stays pure.
+// The areas in the order staff use them (owner, 2026-12-26); Help lists them so. A new area must be added here.
+export const AREA_ORDER = ["For everyone", "Café", "Stock and buying", "Hotel", "Accounts and VAT", "School", "People and payroll", "Admin and settings"];
+
 export type GuideState = "do" | "approval" | "approves" | "admin" | "needs";
 export function guideState(g: Guide, can: (area: string, level: string) => boolean, page: (path: string) => boolean, role = ""): GuideState {
   if (g.adminOnly) return role === "admin" || g.alsoRoles.includes(role) ? "do" : "admin";
