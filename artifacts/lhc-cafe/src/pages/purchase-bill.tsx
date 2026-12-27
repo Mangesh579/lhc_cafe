@@ -270,7 +270,7 @@ export default function PurchaseBill() {
           <Input id="pb-paper" type="number" min="0" step="0.01" value={paperTotal} onChange={e => setPaperTotal(e.target.value)} />
           {withThese != null && <p className="text-sm text-muted-foreground">With these items: {rs(withThese)}{paper > 0 && Math.abs(withThese - paper) > 0.004 ? ` (the paper says ${rs(paper)})` : ""}.</p>}</div>}
       </CardContent></Card>}
-      {requestMode && <p className="text-sm rounded-md border border-amber-300 bg-amber-50 px-3 py-2">You enter {myDepts.map(d => d === "kitchen" ? "kitchen" : "drinks").join(" or ")} bills for approval{myDepts.length > 1 ? " (one department per bill)" : ""}. Nothing changes (stock, supplier, expenses) until the admin, the accountant or a supervisor approves it.</p>}
+      {requestMode && <p className="text-sm rounded-md border border-amber-300 bg-amber-50 px-3 py-2">You enter {myDepts.map(d => d === "kitchen" ? "kitchen" : "drinks").join(" or ")} bills for approval{myDepts.length > 1 ? " (kitchen and drinks ingredients may be on one bill)" : ""}. Nothing changes (stock, supplier, expenses) until the admin, the accountant or a supervisor approves it.</p>}
 
       {fixMode !== "add" && <Card><CardContent className="p-4 grid grid-cols-1 md:grid-cols-3 gap-3">
         <div className="space-y-1 md:col-span-2"><Label>Supplier *</Label>

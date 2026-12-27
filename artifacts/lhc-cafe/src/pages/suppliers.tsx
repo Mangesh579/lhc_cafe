@@ -455,7 +455,7 @@ export default function Suppliers() {
               {billDetail.kind !== "opening" && <p><StockLabel addsToStock={billDetail.addsToStock} items={billDetail.items.length} /></p>}
               <table className="w-full text-xs border rounded"><tbody className="divide-y">
                 {billDetail.items.map((i: any) => (
-                  <tr key={i.id}><td className="px-2 py-1">{i.itemName}</td><td className="px-2 py-1 text-right">{i.quantity} {i.unit}{i.pack && <span className="block text-muted-foreground">{i.pack}</span>}</td><td className="px-2 py-1 text-right">@ {i.rate.toFixed(2)}</td>
+                  <tr key={i.id}><td className="px-2 py-1">{i.itemName}<span className="block text-muted-foreground">{i.department === "kitchen" ? "Kitchen" : "Drinks"}</span></td><td className="px-2 py-1 text-right">{i.quantity} {i.unit}{i.pack && <span className="block text-muted-foreground">{i.pack}</span>}</td><td className="px-2 py-1 text-right">@ {i.rate.toFixed(2)}</td>
                     <td className="px-2 py-1 text-right">{i.vatAmount > 0 ? `VAT ${rs(i.vatAmount)}` : ""}</td><td className="px-2 py-1 text-right font-medium">{rs(i.lineTotal)}</td></tr>
                 ))}
               </tbody></table>

@@ -70,7 +70,7 @@ export function CashVouchersTab() {
           <tbody className="divide-y">
             {!d.vouchers.length && <tr><td colSpan={9} className="px-3 py-4 text-muted-foreground">No purchases without a bill in {d.month.label}.</td></tr>}
             {d.vouchers.map((v: any) => <tr key={v.id} className={v.status === "void" ? "opacity-60" : ""}>
-              <td className="px-3 py-2 whitespace-nowrap"><span className="font-medium">{v.voucherNo}</span><div className="text-xs text-muted-foreground">{v.items.map((i: any) => i.name).join(", ")}</div><div className="mt-1"><StockLabel addsToStock={v.addsToStock} items={v.items.length} /></div></td>
+              <td className="px-3 py-2 whitespace-nowrap"><span className="font-medium">{v.voucherNo}</span><div className="text-xs text-muted-foreground">{/* mixed-dept-bills: a voucher with kitchen and drinks lines names each line's department */}{v.items.map((i: any) => new Set(v.items.map((x: any) => x.department)).size > 1 ? `${i.name} (${i.department === "kitchen" ? "kitchen" : "drinks"})` : i.name).join(", ")}</div><div className="mt-1"><StockLabel addsToStock={v.addsToStock} items={v.items.length} /></div></td>
               <td className="px-2 py-2 whitespace-nowrap">{v.bsDay}</td>
               <td className="px-2 py-2">{v.boughtBy}</td>
               <td className="px-2 py-2">{v.from}</td>
