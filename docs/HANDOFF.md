@@ -491,3 +491,8 @@ Then steps 4 to 9. Each task ends with a docs/CHANGELOG.md entry.
 
 ## mixed-dept-bills
 - **mixed-dept-bills** (branch mixed-dept-bills, pushed, not merged, 2026-12-27; no migration, no app_role.sql change): kitchen and drinks ingredients on one purchase bill, cash voucher or Add missing items; a mixed request is stored as department "both" and needs an approver of both departments (or the admin). Server: after the merge, `git pull` and `./deploy.sh` only. An older web against the new API shows a mixed request as "drinks" (it reads only "kitchen"); approving still follows the server's rule.
+
+## security-speed-audit (merged to main 2026-12-27, not deployed)
+- No migration, no SQL. deploy.sh changed: the first deploy.sh after this merge already writes .git/cafe-deploy-previous, so `bash /mnt/e/lhc_cafe/scripts/server/rollback.sh` can go back one deploy from then on (before that it uses git's reflog). Only the API rolls back; the web is rolled back on Vercel (Instant Rollback).
+- The database now stops one statement after 60 s and a transaction left idle after 60 s; a long report that ever hits it shows "Something went wrong" and the log says "canceling statement due to statement timeout".
+- Open (reported, not built): Order Log "All history" and /waste/monthly-report load every row; uploads are not compressed; the POS grid's photos are not lazy.

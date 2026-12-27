@@ -20,7 +20,8 @@ router.get("/system/health", authenticate, requireAdmin, async (_req, res): Prom
       if (cloudName && apiKey && apiSecret) {
         const auth = Buffer.from(`${apiKey}:${apiSecret}`).toString("base64");
         const r = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/usage`, {
-          headers: { Authorization: `Basic ${auth}` }
+          headers: { Authorization: `Basic ${auth}` },
+          signal: AbortSignal.timeout(10000), // security-speed-audit: a slow Cloudinary never holds the Dashboard's health card
         });
         if (r.ok) {
           const d = await r.json() as any;
