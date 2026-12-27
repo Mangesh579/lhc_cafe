@@ -164,3 +164,14 @@ pack-status.json: app_role_on_production, wal_archive_on, drive_copies_encrypted
 Before the final rebuild: retake the screenshots (3.1 Users shows no Disable, 3.5 Help shows the manual before the task guides),
 regenerate samples 1 to 23 from the final release on the demo, replace the real-PostgreSQL result (real-postgres-tests.md) with the
 final run, and refresh the counts (the schema overview at the newest migration).
+
+## 11. Confirm before signing (added 2026-12-28)
+
+Not brackets: these statements are printed as they stand, so the owner checks each one is true before signing, and changes the
+pack (scripts/ird/build_pack.py, then rebuild) where it is not.
+
+| Statement | Where | What to check |
+|---|---|---|
+| "Backup checked by ...: a restore of a backup on a spare copy every week" | Part 2.4, table row "Backup checked by" | Confirm a restore on a spare copy really happens every week. If it does not, reword the row to "planned weekly" before printing |
+| The administrator and the second contact named with their phone numbers | Part 2.5 (row "Administrator") and Part 3.7 (who to call when the software is unreachable); the names and phones come from scripts/ird/private-facts.json | Each person named must agree to be named, with their phone number, in a document filed with IRD |
+| "Back in service within 30 minutes" | Part 2.4, table row "Recovery target" | Needs the server restore timing from the restore rehearsal (the bracket `[server restore timing, from the restore rehearsal]`): if the rehearsal takes longer than 30 minutes, change the target to match it |

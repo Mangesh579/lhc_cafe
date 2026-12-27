@@ -127,7 +127,7 @@
   },
   {
    "clause": "8 घ",
-   "explanation": "The database is backed up twice a day, the log archive runs all the time, and a fiscal-year archive is kept on the server and on Google Drive and never deleted. How long the month-end copies are kept is still to be confirmed."
+   "explanation": "The database is backed up twice a day, the log archive runs while the server is on, and a fiscal-year archive is kept on the server and on Google Drive and never deleted. How long the month-end copies are kept is still to be confirmed."
   },
   {
    "clause": "9 क",
