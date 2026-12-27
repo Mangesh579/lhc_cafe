@@ -749,3 +749,67 @@ this branch: nothing under the limit.
 
 Contrast check after the fixes: dark 0 screens, 0 places; light 12 screens, 12 places, unchanged (Orders' pulsing
 refresh icon caught at its faintest, and the empty-cart drawing, a decoration, left as it is in light).
+
+## 7. The guests' QR page audit (branch qr-readability)
+
+Guests said the QR pages (the menu and ordering, Loyalty, Events) were hard to read. The new look was dark espresso
+with a 12 px small print, 9 px on the welcome popup, a thin serif for names and prices, and amber text that fell to
+about 2.3:1 on a phone in sunlight. It is now light (as guests always get), with one main thing per screen.
+
+### How it is measured
+`artifacts/lhc-cafe/tests/ui/guest-audit.mjs` (not in any normal test run). It needs only the web: every
+/api/public/* call is answered from fictional sample data (a table, a menu with photos and Nepali names, a member, an
+event), so the same screens are measured every time. For each screen (welcome popup, menu, a category, the order
+sheet, my order, loyalty signed out and in, events), each width (360, 390, 430) and both staff themes, it fails on:
+- text under 4.5:1 (3:1 for 24 px+) against the worst pixel behind each line, read from a screenshot with the text
+  hidden at every scroll step, so a photo, glow or glass panel behind text is caught;
+- the same under 3:1 in sunlight (each luminance L becomes 0.5 L + 0.05: half brightness plus glare);
+- text under 14 px, body sentences under 16 px; tap targets under 44 x 44 px;
+- sideways scroll, layout shift above 0.02, photos below the first screen not lazy, photos without a size;
+- the page turning dark for a guest; Devanagari in capitals or letter-spaced.
+
+```
+cd artifacts/lhc-cafe
+PLAYWRIGHT_CORE=<playwright-core> UI_WEB=http://localhost:5173 UI_SHOTS=<folder> node tests/ui/guest-audit.mjs
+# UI_HERO=stress (black and white stripes behind the hero) or missing; UI_LOOK=old; UI_THEMES=light
+```
+`tests/ui/contrast.mjs` gained `textBoxes()`, which the audit uses (the old `contrast()` is unchanged). The page audit
+gained `UI_ALLOW` (a regular expression of writes let through, e.g. `/api/public/session/start$`, so
+`UI_ROUTES=order/<table token>` opens a table session on the demo copy).
+
+### Results (2026-12-27, 48 screens: 3 widths x 2 staff themes)
+| Check | Before | After |
+|---|---|---|
+| Text under contrast (worst pixel) | 58 | 0 |
+| Under 3:1 in sunlight | 330 | 0 |
+| Text under 14 px | 528 | 0 |
+| Body text under 16 px | 78 | 0 |
+| Tap targets under 44 px | 18 | 0 |
+| Sideways scroll, layout shift, lazy, sizes, dark, Devanagari | 0 | 0 |
+| Fonts downloaded | 325 kB | 106 kB |
+
+At 390 px (light; the full tables in docs/ui-shots/qr-readability/before-table.md and after-table.md):
+
+| Screen | Smallest text before / after | Lowest contrast before / after | Lowest in sunlight before / after |
+|---|---|---|---|
+| Welcome popup | 9 / 14 px | 2.49 / 8.91 | 1.40 / 4.16 |
+| Menu | 12 / 14 px | 6.25 / 7.45 | 2.42 / 4.13 |
+| Category | 12 / 14 px | 5.17 / 6.31 | 2.29 / 3.57 |
+| Order sheet | 12 / 14 px | 6.25 / 10.53 | 2.42 / 4.81 |
+| Loyalty | 12 / 14 px | 6.25 / 7.45 | 2.42 / 4.13 |
+| Events | 12 / 14 px | 5.17 / 8.91 | 2.29 / 4.16 |
+
+With the stress hero (black and white stripes) and with the hero missing: 0 on every check. Shots:
+docs/ui-shots/qr-readability/ (before-/after- menu, loyalty, events, welcome at 390). The page audit (order page,
+events, loyalty; 360, 390, 430; light and dark) and the popup check on the demo copy: 0 everywhere.
+
+### Rules for the guests' page (components/qr/NewQrPage.tsx)
+- Type in rem: 14 / 16 / 20 / 24 / 32 / 40; body 16, secondary 14, line height 1.5; no text under 14 px.
+- Spacing on an 8 pt grid (--s-1 0.5rem ... --s-8); taps 44 px (--tap), steppers 48 px.
+- Text sits on solid panels (the espresso band, white cards, the hero's solid panel under a scrim). Glow, the glass
+  panel and the lattice are decoration only, behind no text.
+- Brass (#B87A2E) is decoration only; brass as text is --brass-ink #7A4A14.
+- The hero is public/qr/hero-800.webp and hero-1600.webp (19 kB and 45 kB, drawn by scripts/make-qr-hero.mjs;
+  `node scripts/make-qr-hero.mjs <photo.jpg>` makes them from a real photo). Images below the first screen are lazy.
+- Fonts load with display=optional, so a late font never moves the text (on a slow first visit the system font
+  shows instead).

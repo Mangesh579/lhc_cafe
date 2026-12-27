@@ -78,6 +78,8 @@ async function mock(page, { withOrders, signedIn }) {
     if (p === "/events") return answer(route, events);
     return answer(route, { ok: true }); // any write: answered here, never sent
   });
+  // the demo copy's own "SAMPLE – TEST DATA" banner (a running demo API) is not part of the guests' page: answer as production
+  await page.route("**/api/healthz", route => route.fulfill({ contentType: "application/json", body: '{"status":"ok"}' }));
   await page.route("**/audit-photo/*", route => { const n = route.request().url().match(/(\d+)\.svg/)[1]; return route.fulfill({ contentType: "image/svg+xml", body: PHOTOS[n] }); });
   if (HERO !== "real") await page.route("**/qr/hero*", route => HERO === "missing" ? route.fulfill({ status: 404, body: "" }) : route.fulfill({ contentType: "image/svg+xml", body: STRESS }));
 }
