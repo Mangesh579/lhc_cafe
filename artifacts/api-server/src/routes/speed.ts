@@ -6,7 +6,7 @@ import type { Response } from "express";
 import { sql } from "drizzle-orm";
 import { db } from "@workspace/db";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
-import { slowestEndpoints } from "../lib/slowLog";
+import { slowestEndpoints, latencyPercentiles } from "../lib/slowLog";
 
 const router = Router();
 
@@ -46,6 +46,7 @@ router.get("/speed/server", authenticate, async (req: AuthRequest, res: Response
     localMs: await medianOf(`http://127.0.0.1:${req.socket.localPort}/api/speed/ping`),
     tunnelMs: await medianOf(`${pub}/api/speed/ping`),
     slow: slowestEndpoints(),
+    latency: latencyPercentiles(), // security-speed-audit: p95 / p99 of the last 24 hours (since the restart when sooner)
   });
 });
 
