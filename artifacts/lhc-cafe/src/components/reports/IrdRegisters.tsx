@@ -104,3 +104,54 @@ export function AuditTrailTab() {
     </div>
   );
 }
+
+// item-discounts (docs/design/item-discounts.md): Reports > Discounts. Every discount given in the dates (taken-back ones
+// too), who gave how much and why, and item sales with Gross, Discount and Net. Excel and PDF from the same function.
+export function DiscountsTab() {
+  const range = useRange();
+  const q = range.ok ? `from=${range.from}&to=${range.to}` : null;
+  const { r, err } = useReport(q ? `/reports/discounts?${q}` : null);
+  const sums = (title: string, list: any[]) => (
+    <Card><CardContent className="p-0 overflow-x-auto">
+      <table className="w-full text-sm"><thead className="text-xs text-muted-foreground bg-muted/40"><tr><th className={th}>{title}</th><th className={thr}>Discounts</th><th className={thr}>Rupees</th></tr></thead>
+        <tbody className="divide-y">
+          {list.length === 0 && <tr><td colSpan={3} className="px-3 py-3 text-xs text-muted-foreground">No discounts on paid bills in these dates.</td></tr>}
+          {list.map((x: any) => <tr key={x.name}><td className={td}>{x.name}</td><td className={tdr}>{x.count}</td><td className={tdr}>{amt(x.amount)}</td></tr>)}
+        </tbody></table>
+    </CardContent></Card>
+  );
+  return (
+    <div className="space-y-3 mt-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">{range.picker}<DownloadButtons path={q ? `/reports/export/discounts?${q}` : null} /></div>
+      {err && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{err}</p>}
+      {!r && !err && <p className="text-sm text-muted-foreground">Loading…</p>}
+      {r && <>
+        <p className="text-sm"><strong>{r.fromBs}</strong> to <strong>{r.toBs}</strong> · {r.discounts.length} discount line(s) · on paid bills {amt(r.total)}</p>
+        <h3 className="text-sm font-semibold">Discounts given</h3>
+        <Card><CardContent className="p-0 overflow-x-auto">
+          <table className="w-full text-sm min-w-[980px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr>
+            <th className={th}>When (Nepal time)</th><th className={th}>Bill</th><th className={th}>On</th><th className={th}>Kind</th><th className={thr}>Given</th><th className={thr}>Rupees</th><th className={th}>Reason</th><th className={th}>By</th><th className={th}>State</th></tr></thead>
+            <tbody className="divide-y">
+              {r.discounts.length === 0 && <tr><td colSpan={9} className="px-3 py-3 text-xs text-muted-foreground">No discount was given in these dates. Discounts are given at Active Orders &gt; Pay.</td></tr>}
+              {r.discounts.map((d: any) => <tr key={d.id} className={d.amount < 0 || d.state === "taken off later" ? "text-muted-foreground" : ""}>
+                <td className={`${td} whitespace-nowrap`}>{d.dayBs} {d.time}<span className="block text-xs text-muted-foreground">{d.day}</span></td>
+                <td className={`${td} font-medium`}>{d.bill}</td><td className={td}>{d.item}</td><td className={td}>{d.kind}</td><td className={tdr}>{d.given}</td><td className={tdr}>{amt(d.amount)}</td>
+                <td className={`${td} max-w-[260px] break-words`}>{d.reason}</td><td className={td}>{d.by}</td><td className={td}>{d.state}</td></tr>)}
+            </tbody></table>
+        </CardContent></Card>
+        <div className="grid gap-3 md:grid-cols-2">{sums("By person", r.byPerson)}{sums("By reason", r.byReason)}</div>
+        <h3 className="text-sm font-semibold">Item sales (paid bills, not complimentary)</h3>
+        <Card><CardContent className="p-0 overflow-x-auto">
+          <table className="w-full text-sm min-w-[640px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr>
+            <th className={th}>Item</th><th className={th}>Category</th><th className={thr}>Quantity</th><th className={thr}>Gross</th><th className={thr}>Discount</th><th className={thr}>Net</th></tr></thead>
+            <tbody className="divide-y">
+              {r.items.length === 0 && <tr><td colSpan={6} className="px-3 py-3 text-xs text-muted-foreground">No paid bill in these dates.</td></tr>}
+              {r.items.map((i: any) => <tr key={i.item + i.category}><td className={td}>{i.item}{i.estimated ? " *" : ""}</td><td className={td}>{i.category}</td><td className={tdr}>{i.quantity}</td><td className={tdr}>{amt(i.gross)}</td><td className={tdr}>{amt(i.discount)}</td><td className={tdr}>{amt(i.net)}</td></tr>)}
+              {r.items.length > 0 && <tr className="font-semibold"><td className={td} colSpan={2}>Total</td><td className={tdr}>{r.itemTotals.quantity}</td><td className={tdr}>{amt(r.itemTotals.gross)}</td><td className={tdr}>{amt(r.itemTotals.discount)}</td><td className={tdr}>{amt(r.itemTotals.net)}</td></tr>}
+            </tbody></table>
+        </CardContent></Card>
+        <p className="text-sm text-muted-foreground">Net is before VAT. {r.estimatedLines > 0 ? `* ${r.estimatedLines} line(s) are from bills paid before item discounts: their discount is shared over the bill's items in proportion.` : ""}</p>
+      </>}
+    </div>
+  );
+}

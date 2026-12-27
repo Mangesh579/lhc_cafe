@@ -31,6 +31,8 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
   override: { label: "Override", description: "Go past the page's usual checks, with a reason." },
   // page-specific (Build 11, stage 3)
   stock_direct_adjust: { label: "Change stock directly", description: "Set the stock without sending a request for approval (otherwise a change waits for approval)." },
+  pos_item_discount: { label: "Give item discounts", description: "Give a discount on one item of a bill when it is paid (Rs or %), with a reason." },
+  pos_bill_discount: { label: "Give bill discounts", description: "Give a discount on the whole bill when it is paid (Rs or %), with a reason. Before 2026-12-27 every login that could change orders could do it." },
   pos_remove_item: { label: "Remove items from an unpaid bill", description: "Take an item (or part of its quantity) off an unpaid bill, with a reason; it says whether the item was already made." },
   pos_last_item: { label: "Take the last item off a KOT", description: "Remove the last item of a KOT (otherwise the KOT is cancelled as a whole)." },
   pos_cancel_kot: { label: "Cancel a KOT", description: "Cancel a whole KOT of an unpaid bill with more than one KOT; its stock goes back." },
@@ -90,7 +92,7 @@ const CAFE = [AC, S, ST, HC, HB];
 export const AREAS: AreaDef[] = [
   { key: "owner", label: "Owner page", group: "Today", levels: ["view"], view: [AC, S, HB], edit: [], hint: "The backup and the removals of the day stay the admin's. The hotel calendar-sync reminders follow Override on Hotel bookings.", acts: { owner_money: [AC], owner_school: [AC, HB], owner_reminders: [AC, S] }, since: { owner_money: "2026-12-20", owner_school: "2026-12-20", owner_reminders: "2026-12-21" } },
   { key: "dashboard", label: "Dashboard", group: "Today", levels: ["view"], view: CAFE, edit: [] },
-  { key: "pos", label: "POS and Active Orders", group: "Today", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB], acts: { pos_remove_item: [S, HB], pos_last_item: [], pos_cancel_kot: [] }, since: { pos_remove_item: "2026-12-20", pos_last_item: "2026-12-20", pos_cancel_kot: "2026-12-20" } },
+  { key: "pos", label: "POS and Active Orders", group: "Today", levels: ["view", "edit"], view: [S, ST, HC, HB], edit: [S, ST, HC, HB], acts: { pos_remove_item: [S, HB], pos_last_item: [], pos_cancel_kot: [], pos_item_discount: [S], pos_bill_discount: [S, ST, HC, HB] }, since: { pos_remove_item: "2026-12-20", pos_last_item: "2026-12-20", pos_cancel_kot: "2026-12-20", pos_item_discount: "2026-12-27", pos_bill_discount: "2026-12-27" } },
   { key: "order_log", label: "Order Log", group: "Today", levels: ["view"], view: CAFE, edit: [], acts: { see_costs: [AC], profit_daily: [], profit_recalc: [] }, since: { see_costs: "2026-12-20", profit_daily: "2026-12-20", profit_recalc: "2026-12-20" } },
   // Build 13 A3: closing the day was Change; it is its own action, held by the same roles (migration 064 gives it to custom bundles that had Edit or Change)
   { key: "cash_drawer", label: "Cash Drawer", group: "Today", levels: ["view", "edit"], view: [AC, S, HB], edit: [AC, S, HB], acts: { drawer_close: [AC, S, HB] }, since: { drawer_close: "2026-12-21" } },
@@ -201,7 +203,7 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /data-export/sets": "fixed", "GET /data-export/:set": "fixed",
   "GET /dashboard/stats": v("dashboard"), "GET /dashboard/activity": v("dashboard"), "GET /dashboard/sales-by-day": v("dashboard"), "GET /dashboard/top-items": v("dashboard"),
   "GET /orders": v("pos", "order_log"), "GET /orders/:id": v("pos", "order_log"), "GET /orders/:id/corrections": v("pos", "order_log"), "GET /orders/:id/vat-preview": v("pos", "order_log", "school"), "GET /orders-signal": v("pos", "order_log"), "GET /live-signal": v("pos", "order_log"),
-  "POST /orders": a("pos"), "PATCH /orders/:id/customer": c("pos"), "PATCH /orders/:id/discount": c("pos"), "PATCH /orders/:id/notes": c("pos"), "PATCH /orders/:id/payment": c("pos"),
+  "POST /orders": a("pos"), "PATCH /orders/:id/customer": c("pos"), "PATCH /orders/:id/discount": c("pos"), "POST /orders/:id/discounts/:did/reverse": c("pos"), "GET /order-discount-settings": v("pos", "order_log"), "PATCH /orders/:id/notes": c("pos"), "PATCH /orders/:id/payment": c("pos"),
   "PATCH /orders/:id/status": c("pos"), "PATCH /orders/:id/table": c("pos"),
   "PATCH /orders/:id/cancel": "fixed", "POST /orders/:id/corrections": "fixed", "POST /orders/:id/kots/:kot/cancel": act("pos_cancel_kot")("pos"), "POST /orders/:id/print-log": "fixed", "POST /orders/:id/items/:itemId/remove": act("pos_remove_item")("pos"),
   "GET /order-corrections": "fixed", "GET /bill-print-logs": "fixed",
@@ -651,6 +653,8 @@ export function recommendationsFor(role: string, e: Effective): Recommendation[]
 
 // Actions checked inside a handler instead of by the route table ("area.action"; the route-list test counts them as used)
 export const HANDLER_ACTIONS: string[] = [
+  // item-discounts: giving an item or a bill discount (PATCH /orders/:id/payment, PATCH /orders/:id/discount, the reverse route)
+  "pos.pos_item_discount", "pos.pos_bill_discount",
   // Build 11: a stock change without a request (POST /inventory/:id/adjust, the stock field of PATCH /inventory/:id)
   "stock_kitchen.stock_direct_adjust", "stock_drinks.stock_direct_adjust",
   // moving an ingredient to the other department (PATCH /inventory/:id with a new department)

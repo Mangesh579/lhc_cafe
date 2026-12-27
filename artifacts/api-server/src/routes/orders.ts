@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { Router } from "express";
 import { checkOrderItems } from "../lib/orderItems";
-import { db, orderPaymentsTable, ordersTable, orderItemsTable, menuItemsTable, inventoryItemsTable, inventoryLogsTable, recipesTable, loyaltyCustomersTable, cafeTablesTable, tableSessionsTable, loyaltyRedemptionsTable, orderCorrectionsTable, billPrintLogsTable, invoiceSequencesTable, wasteLogsTable, orderKotCancellationsTable, roomStaysTable, creditNotesTable } from "@workspace/db";
+import { db, orderPaymentsTable, ordersTable, orderItemsTable, orderDiscountsTable, menuItemsTable, inventoryItemsTable, inventoryLogsTable, recipesTable, loyaltyCustomersTable, cafeTablesTable, tableSessionsTable, loyaltyRedemptionsTable, orderCorrectionsTable, billPrintLogsTable, invoiceSequencesTable, wasteLogsTable, orderKotCancellationsTable, roomStaysTable, creditNotesTable } from "@workspace/db";
 import { eq, and, gte, lte, desc, sql, inArray, notInArray, isNull } from "drizzle-orm";
 import { pendingTableRequests } from "./tableRequests";
 import { authenticate, requireAdmin, requireAdminOrSupervisor } from "../middlewares/auth";
@@ -34,6 +34,7 @@ import { hotelSettings } from "./stays";
 import { saleVat, saleVatOn, nextTaxInvoiceNumber, SaleVatError, taxInvoiceKind } from "../lib/salesVat";
 import { bsLabel } from "../lib/fiscal";
 import { logger } from "../lib/logger";
+import { applyDiscounts, parseDiscount, activeDiscounts, allDiscounts, reverseDiscounts, sumRows, freezeLines, cleanReason, DISCOUNT_REASONS, type NewDiscount, type Applied } from "../lib/discounts";
 
 const router = Router();
 // QA 2026-12-02: /orders/abc reached the database as NaN and answered 500
@@ -165,6 +166,7 @@ async function getOrderWithItems(orderId: number) {
       unitCost: orderItemsTable.unitCost,
       costComplete: orderItemsTable.costComplete,
       costEstimated: orderItemsTable.costEstimated,
+      itemDiscount: orderItemsTable.itemDiscount, billDiscountShare: orderItemsTable.billDiscountShare, netAmount: orderItemsTable.netAmount, // item-discounts
     })
     .from(orderItemsTable)
     .leftJoin(menuItemsTable, eq(orderItemsTable.menuItemId, menuItemsTable.id))
@@ -173,7 +175,8 @@ async function getOrderWithItems(orderId: number) {
   const corrections = await db.select().from(orderCorrectionsTable).where(eq(orderCorrectionsTable.originalOrderId, orderId)).orderBy(desc(orderCorrectionsTable.createdAt));
   const kotCancellations = await db.select().from(orderKotCancellationsTable).where(eq(orderKotCancellationsTable.orderId, orderId)).orderBy(orderKotCancellationsTable.cancelledAt);
   const pay = (await paymentInfo([order])).get(order.id);
-  return { ...order, ...pay, items: order.isNc ? items.map((i: any) => ({ ...i, ncCost: i.unitCost != null ? Math.round(parseFloat(String(i.unitCost)) * i.quantity * 100) / 100 : null, ncCostComplete: !!i.costComplete })) : items, corrections, kotCancellations };
+  const discounts = await allDiscounts(db, [orderId]); // item-discounts: every discount row, reversals included
+  return { ...order, ...pay, discounts, items: order.isNc ? items.map((i: any) => ({ ...i, ncCost: i.unitCost != null ? Math.round(parseFloat(String(i.unitCost)) * i.quantity * 100) / 100 : null, ncCostComplete: !!i.costComplete })) : items, corrections, kotCancellations };
 }
 
 // speed (fix-speed-2): the list GET /orders sends, built once here so the live signal can fingerprint exactly what the Orders page shows
@@ -229,7 +232,7 @@ async function buildOrderList(conditions: any[], viewerRole: string | undefined)
   const payInfo = new Map<number, any>();
   for (const part of chunks(ordersList)) for (const [k, v] of await paymentInfo(part)) payInfo.set(k, v);
   const group = <T extends Record<string, any>>(rows: T[], key: keyof T) => { const m = new Map<number, T[]>(); for (const r of rows) { const k = Number(r[key]); const a = m.get(k); if (a) a.push(r); else m.set(k, [r]); } return m; };
-  const allItems: any[] = [], allCorrections: any[] = [], allKotCancels: any[] = [];
+  const allItems: any[] = [], allCorrections: any[] = [], allKotCancels: any[] = [], allDiscountRows: any[] = [];
   for (const part of chunks(ids)) {
     allItems.push(...await db
         .select({
@@ -250,19 +253,21 @@ async function buildOrderList(conditions: any[], viewerRole: string | undefined)
           unitCost: orderItemsTable.unitCost,
           costComplete: orderItemsTable.costComplete,
           costEstimated: orderItemsTable.costEstimated,
+          itemDiscount: orderItemsTable.itemDiscount, billDiscountShare: orderItemsTable.billDiscountShare, netAmount: orderItemsTable.netAmount, // item-discounts
         })
         .from(orderItemsTable)
         .leftJoin(menuItemsTable, eq(orderItemsTable.menuItemId, menuItemsTable.id))
         .where(inArray(orderItemsTable.orderId, part)).orderBy(orderItemsTable.id));
     allCorrections.push(...await db.select().from(orderCorrectionsTable).where(inArray(orderCorrectionsTable.originalOrderId, part)).orderBy(desc(orderCorrectionsTable.createdAt)));
     allKotCancels.push(...await db.select().from(orderKotCancellationsTable).where(inArray(orderKotCancellationsTable.orderId, part)).orderBy(orderKotCancellationsTable.cancelledAt));
+    allDiscountRows.push(...await allDiscounts(db, part));
   }
-  const itemsOf = group(allItems, "orderId"), correctionsOf = group(allCorrections, "originalOrderId"), kotCancelsOf = group(allKotCancels, "orderId");
+  const itemsOf = group(allItems, "orderId"), correctionsOf = group(allCorrections, "originalOrderId"), kotCancelsOf = group(allKotCancels, "orderId"), discountsOf = group(allDiscountRows, "orderId");
   const ordersWithItems = ordersList.map((order) => {
       const items = itemsOf.get(order.id) ?? [];
       const corrections = correctionsOf.get(order.id) ?? [];
       const kotCancellations = kotCancelsOf.get(order.id) ?? [];
-      return { ...order, ...payInfo.get(order.id), items: order.isNc ? items.map((i: any) => ({ ...i, ncCost: i.unitCost != null ? Math.round(parseFloat(String(i.unitCost)) * i.quantity * 100) / 100 : null, ncCostComplete: !!i.costComplete })) : items, corrections, kotCancellations };
+      return { ...order, ...payInfo.get(order.id), discounts: discountsOf.get(order.id) ?? [], items: order.isNc ? items.map((i: any) => ({ ...i, ncCost: i.unitCost != null ? Math.round(parseFloat(String(i.unitCost)) * i.quantity * 100) / 100 : null, ncCostComplete: !!i.costComplete })) : items, corrections, kotCancellations };
     });
 
   // owner, 2026-12-13 (Order log): a possible duplicate of another order of the list, and whether the bill's day is closed to a cancel
@@ -372,6 +377,8 @@ router.post("/orders", authenticate, async (req, res): Promise<void> => {
   // QA 2026-12-02: a negative discount raised the bill and "abc" gave NaN; same rule as PATCH /discount
   const discountValue = discountAmount ? Number(discountAmount) : 0;
   if (!Number.isFinite(discountValue) || discountValue < 0 || discountValue > totalAmount) { res.status(400).json({ error: `A discount is a number from 0 to the bill (Rs. ${totalAmount}).` }); return; }
+  // item-discounts: a discount keeps who, when and why, so it is given when the bill is paid, never with a new order
+  if (discountValue > 0) { res.status(400).json({ error: "Give discounts when the bill is paid (Active Orders > Pay), with a reason." }); return; }
   const finalTotal = Math.max(0, totalAmount - discountValue);
 
   // NC (Not Chargeable) orders are marked paid immediately — no payment is
@@ -499,6 +506,15 @@ router.get("/orders/:id/vat-preview", authenticate, async (req, res): Promise<vo
   catch (e) { if (e instanceof SaleVatError) { res.json({ active: false, day, error: e.message }); return; } throw e; }
 });
 
+class PaymentRefused extends Error { constructor(public status: number, msg: string) { super(msg); } }
+// item-discounts: the activity line's words for the discounts given with a payment
+function discountWords(rows: { scope: string; source: string; orderItemId?: number | null; amount: string; reason: string; method: string; value: string }[], o: any): string {
+  const given = rows.filter(r => r.source === "staff" || r.source === "loyalty_reward");
+  if (!given.length) return "";
+  const nameOf = (itemId: number | null | undefined) => (o?.items ?? []).find((i: any) => i.id === itemId)?.menuItemName ?? "item";
+  return `, with discounts: ${given.map(r => `${r.scope === "item" ? nameOf(r.orderItemId) : `bill${r.method === "percent" ? ` ${Number(r.value)}%` : ""}`} -${rs(Number(r.amount))} (${r.reason})`).join(", ")}`;
+}
+
 router.patch("/orders/:id/payment", authenticate, async (req, res): Promise<void> => {
   try {
   const id = parseId(req.params.id);
@@ -512,7 +528,6 @@ router.patch("/orders/:id/payment", authenticate, async (req, res): Promise<void
   if (paymentStatus) updateData.paymentStatus = paymentStatus;
   if (billType) updateData.billType = billType;
   if (vatAmount !== undefined) updateData.vatAmount = String(vatAmount);
-  if (finalTotal !== undefined) updateData.totalAmount = String(finalTotal);
   if (otherPartyName !== undefined) updateData.otherPartyName = otherPartyName || null;
   if (otherPartyPan !== undefined) updateData.otherPartyPan = otherPartyPan || null;
   if (nonTaxableAmount !== undefined) updateData.nonTaxableAmount = String(nonTaxableAmount);
@@ -545,7 +560,8 @@ router.patch("/orders/:id/payment", authenticate, async (req, res): Promise<void
   if (order.paymentStatus === "cancelled") { res.status(400).json({ error: "This order was cancelled." }); return; }
   if (order.paymentStatus === "converted") { res.status(400).json({ error: CONVERTED_MSG }); return; }
 
-  let billTotal = round2(parseFloat(String(finalTotal !== undefined && !vatNow.active ? finalTotal : order.totalAmount)));
+  // item-discounts: the server works out the total itself (below); the till's finalTotal is only compared with it
+  let billTotal = round2(parseFloat(String(order.totalAmount)));
   let customerId: number | null = loyaltyCustomerId ? Number(loyaltyCustomerId) : order.loyaltyCustomerId;
   const nc = isNc !== undefined ? !!isNc : order.isNc;
 
@@ -602,12 +618,96 @@ router.patch("/orders/:id/payment", authenticate, async (req, res): Promise<void
       paymentMethod: "nc", totalAmount: String(cost), discountAmount: "0", vatAmount: "0", billType: "pan", nonTaxableAmount: "0" });
   }
 
+  // item-discounts (docs/design/item-discounts.md): item discounts first, then the bill discounts on the rest, shared over the
+  // lines; worked out here from the lines and the discount rows, saved in the payment's transaction below
+  const disc = req.body?.discounts;
+  const breakfast = roomCharge?.kind === "breakfast";
+  const role = String((req as any).user?.role ?? "");
+  const by = (req as any).user?.username ?? "staff";
+  let applied: Applied | null = null;
+  const newRows: (typeof orderDiscountsTable.$inferInsert)[] = [];
+  const activeNow = await activeDiscounts(db, [id]);
+  if (disc != null && (nc || breakfast)) {
+    res.status(400).json({ error: nc ? "A complimentary bill has no discount. Take the discounts off, or do not make it complimentary." : "A hotel breakfast bill has a fixed price, so it takes no discount." }); return;
+  }
+  const lineCount = (await db.select({ n: sql<number>`count(*)` }).from(orderItemsTable).where(eq(orderItemsTable.orderId, id)))[0]?.n ?? 0;
+  if (disc != null && !nc && !breakfast && !Number(lineCount)) { res.status(400).json({ error: "This bill has no items to discount." }); return; }
+  if (!nc && !breakfast && Number(lineCount) > 0) {
+    const lines = (await db.select({ id: orderItemsTable.id, subtotal: orderItemsTable.subtotal, unitPrice: orderItemsTable.unitPrice, name: menuItemsTable.name })
+      .from(orderItemsTable).leftJoin(menuItemsTable, eq(menuItemsTable.id, orderItemsTable.menuItemId)).where(eq(orderItemsTable.orderId, id)))
+      .map(l => ({ id: l.id, subtotal: round2(parseFloat(String(l.subtotal))), unitPrice: round2(parseFloat(String(l.unitPrice))), name: l.name ?? "item" }));
+    if (disc != null && (typeof disc !== "object" || Array.isArray(disc))) { res.status(400).json({ error: "The discounts are not in the right form." }); return; }
+    const sums = sumRows(activeNow);
+    // a discount given before item discounts existed has no row: kept as a bill discount
+    const legacy = round2(parseFloat(String(order.discountAmount ?? 0)) - sums.total);
+    const existingItem = new Map(sums.item);
+    // the loyalty reward item: one unit of a line, an item discount (before any staff discount), as PATCH /discount gives it
+    if (disc?.rewardItemId != null) {
+      const l = lines.find(x => x.id === Number(disc.rewardItemId));
+      if (!l) { res.status(400).json({ error: "The reward item must be an item on this bill." }); return; }
+      existingItem.set(l.id, round2((existingItem.get(l.id) ?? 0) + l.unitPrice));
+      const why = cleanReason(disc.rewardReason);
+      newRows.push({ orderId: id, orderItemId: l.id, scope: "item", source: "loyalty_reward", method: "amount", value: l.unitPrice.toFixed(2), amount: l.unitPrice.toFixed(2),
+        reason: `Loyalty reward: 1 x ${l.name} (Rs. ${l.unitPrice.toFixed(2)})${why ? ` — ${why}` : ""}`.slice(0, 300), createdBy: by });
+    }
+    const newItems: { orderItemId: number; d: NewDiscount }[] = [];
+    for (const raw of Array.isArray(disc?.items) ? disc.items : []) {
+      const d = parseDiscount(raw, "item discount");
+      if ("error" in d) { res.status(400).json({ error: d.error }); return; }
+      newItems.push({ orderItemId: Number(raw?.orderItemId), d });
+    }
+    let newBill: NewDiscount | null = null;
+    if (disc?.bill != null) {
+      const d = parseDiscount(disc.bill, "bill discount");
+      if ("error" in d) { res.status(400).json({ error: d.error }); return; }
+      newBill = d;
+    }
+    const a = applyDiscounts({ lines, existingItem, existingBill: round2(sums.bill + Math.max(0, legacy)), newItems, newBill });
+    if ("error" in a) { res.status(400).json({ error: a.error }); return; }
+    // the permissions, and the staff limit (a percent of the line, or of the bill) for a login without them
+    const limitRaw = (await ledgerSettings(db) as any).discountStaffLimitPct;
+    const limit = limitRaw == null ? null : Number(limitRaw);
+    const refuse = (what: string, perm: string, pct: number) => {
+      res.status(403).json({ error: limit == null
+        ? `Needs permission: ${perm}. Ask a supervisor or the admin.`
+        : `Up to ${limit}% of the ${what} without the permission "${perm}" (this is ${pct.toFixed(1)}%). Ask a supervisor or the admin.` });
+    };
+    if (newItems.length && !(await can(role, "pos", "pos_item_discount"))) {
+      for (const n of newItems) {
+        const l = a.lines.find(x => x.id === n.orderItemId)!;
+        const pct = l.gross > 0 ? (l.newItem / l.gross) * 100 : 100;
+        if (limit == null || pct > limit + 1e-9) { refuse("item", "Give item discounts", pct); return; }
+      }
+    }
+    if (newBill && !(await can(role, "pos", "pos_bill_discount"))) {
+      const base = round2(a.total + a.newBill);
+      const pct = base > 0 ? (a.newBill / base) * 100 : 100;
+      if (limit == null || pct > limit + 1e-9) { refuse("bill", "Give bill discounts", pct); return; }
+    }
+    for (const n of newItems) {
+      const l = a.lines.find(x => x.id === n.orderItemId)!;
+      newRows.push({ orderId: id, orderItemId: l.id, scope: "item", source: "staff", method: n.d.method, value: n.d.value.toFixed(2), amount: l.newItem.toFixed(2), reason: n.d.reason, createdBy: by });
+    }
+    if (newBill) newRows.push({ orderId: id, scope: "bill", source: "staff", method: newBill.method, value: newBill.value.toFixed(2), amount: a.newBill.toFixed(2), reason: newBill.reason, createdBy: by });
+    if (legacy > 0.004) newRows.push({ orderId: id, scope: "bill", source: "legacy", method: "amount", value: legacy.toFixed(2), amount: legacy.toFixed(2), reason: "Given before item discounts existed", createdBy: by });
+    applied = a;
+    billTotal = a.total;
+    Object.assign(updateData, { totalAmount: a.total.toFixed(2), discountAmount: a.discount.toFixed(2) });
+    if (roomCharge?.kind === "extra") payments = [{ mode: "credit", amount: billTotal }];
+  }
+
   // 5e: VAT on top of the bill after every discount, frozen on the order (NC never carries VAT)
   if (vatNow.active && !nc) {
     const v = saleVat(billTotal, vatNow.rate);
     billTotal = v.total;
     Object.assign(updateData, { totalAmount: String(v.total), vatAmount: String(v.vat), vatRate: String(vatNow.rate), taxableAmount: String(v.taxable), billType: "vat", nonTaxableAmount: "0" });
     if (roomCharge) payments = [{ mode: "credit", amount: billTotal }];
+  }
+
+  // item-discounts: the till's total, when sent, must be the server's (a stale screen); while VAT is in force the screen's
+  // figures are ignored as before (5e), and the parts must add up to the server's total
+  if (finalTotal !== undefined && !vatNow.active && !nc && !breakfast && Math.abs(round2(Number(finalTotal)) - billTotal) >= 0.005) {
+    res.status(409).json({ error: `The bill changed: it is Rs. ${billTotal.toFixed(2)}, not Rs. ${round2(Number(finalTotal)).toFixed(2)}. Open it again.` }); return;
   }
 
   // Work out the payment parts
@@ -649,6 +749,16 @@ router.patch("/orders/:id/payment", authenticate, async (req, res): Promise<void
     const locked = await tx.execute(sql`SELECT payment_status FROM orders WHERE id = ${id} FOR UPDATE`);
     const status = ((locked as any).rows ?? locked)[0]?.payment_status;
     if (status === "paid") { alreadyPaid = true; return; }
+    // item-discounts: the discounts read above are still the bill's (an event reward or a reward undone meanwhile: refuse)
+    const activeTx = await activeDiscounts(tx, [id]);
+    if (activeTx.map(r => r.id).join(",") !== activeNow.map(r => r.id).join(",")) throw new PaymentRefused(409, "The bill's discounts changed. Open it again.");
+    if (applied) {
+      for (const r of newRows) await tx.insert(orderDiscountsTable).values(r);
+      await freezeLines(tx, applied);
+    } else if (activeTx.length) {
+      // a bill made complimentary or a hotel breakfast at the fixed price: its discounts come off
+      await reverseDiscounts(tx, activeTx, nc ? "Bill made complimentary" : "Hotel breakfast at the fixed price", username ?? "staff");
+    }
 
     const set: Record<string, unknown> = { ...updateData, paymentStatus: "paid", paidAt, paidBy: username };
     if (writeRows) set.paymentMethod = summaryMethod(parts);
@@ -674,7 +784,7 @@ router.patch("/orders/:id/payment", authenticate, async (req, res): Promise<void
     if (order.tableId) await tx.delete(tableSessionsTable).where(eq(tableSessionsTable.tableId, order.tableId));
 
     await tx.update(ordersTable).set(set).where(eq(ordersTable.id, id));
-    for (const p of itemPrices) await tx.update(orderItemsTable).set({ unitPrice: String(p.unitPrice), subtotal: String(p.subtotal) }).where(eq(orderItemsTable.id, p.id));
+    for (const p of itemPrices) await tx.update(orderItemsTable).set({ unitPrice: String(p.unitPrice), subtotal: String(p.subtotal), itemDiscount: "0", billDiscountShare: "0", netAmount: String(p.subtotal) }).where(eq(orderItemsTable.id, p.id));
     if (writeRows) {
       for (const p of parts) {
         await tx.insert(orderPaymentsTable).values({ orderId: id, mode: p.mode, amount: String(p.amount), reference: p.reference ?? null, paidAt, createdBy: username });
@@ -688,17 +798,22 @@ router.patch("/orders/:id/payment", authenticate, async (req, res): Promise<void
   const result = await getOrderWithItems(id);
   if (!result) { res.status(404).json({ error: "Order not found" }); return; }
   if (!alreadyPaid) logActivity(req, { refType: "order", refId: id, what: nc ? `Settled order #${id} at ${atOf(result)} as complimentary${result.ncPersonName ? ` for ${result.ncPersonName}` : ""}`
-    : parts.length ? `Took payment for ${billOf(result)} at ${atOf(result)}: ${parts.map(p => `${modeName(p.mode)} ${rs(p.amount)}`).join(" + ")}`
-    : `Settled ${billOf(result)} at ${atOf(result)} at Rs 0` });
+    : parts.length ? `Took payment for ${billOf(result)} at ${atOf(result)}: ${parts.map(p => `${modeName(p.mode)} ${rs(p.amount)}`).join(" + ")}${discountWords(newRows, result)}`
+    : `Settled ${billOf(result)} at ${atOf(result)} at Rs 0${discountWords(newRows, result)}` });
   res.json(alreadyPaid ? result : { ...result, creditWarning, noRecipeCost, breakfastWarning: overGuests });
   } catch (err: any) {
+    if (err instanceof PaymentRefused) { res.status(err.status).json({ error: err.message }); return; }
     // Build 20 sweep: the database's own error text stays in the server log, never in the answer
     logger.error({ err, orderId: req.params.id }, "payment route error");
     res.status(500).json({ error: "The payment could not be finished. Check the bill in the Order log before trying again (it may already be paid), and tell the admin if it happens again." });
   }
 });
 
+const OLDER_TILL_NO_REASON = "No reason given (older till)";
 router.patch("/orders/:id/discount", authenticate, async (req, res): Promise<void> => {
+  // Kept for tills on an older build (item-discounts: the new Pay dialog sends its discounts with the payment). Every
+  // discount it gives is now a row (who, when, why); a staff % needs "Give bill discounts" (or the staff limit). The older
+  // dialog's reason box was optional, so a % without one is still taken (the row says so) and that till keeps working.
   const id = parseId(req.params.id);
   const { discountPercent, comment, rewardItemId } = req.body;
   if (discountPercent === undefined && !rewardItemId) { res.status(400).json({ error: "discountPercent required" }); return; }
@@ -712,31 +827,93 @@ router.patch("/orders/:id/discount", authenticate, async (req, res): Promise<voi
   }
 
   // Reward item (owner, 2026-11-26): one unit of an item on this bill, free as a loyalty reward
-  let reward: { name: string; price: number } | null = null;
+  let reward: { id: number; name: string; price: number } | null = null;
   if (rewardItemId) {
-    const [it] = await db.select({ price: orderItemsTable.unitPrice, name: menuItemsTable.name }).from(orderItemsTable)
+    const [it] = await db.select({ id: orderItemsTable.id, price: orderItemsTable.unitPrice, name: menuItemsTable.name }).from(orderItemsTable)
       .leftJoin(menuItemsTable, eq(menuItemsTable.id, orderItemsTable.menuItemId))
       .where(and(eq(orderItemsTable.id, Number(rewardItemId)), eq(orderItemsTable.orderId, id)));
     if (!it) { res.status(400).json({ error: "The reward item must be an item on this bill." }); return; }
-    reward = { name: it.name ?? "item", price: round2(parseFloat(String(it.price))) };
+    reward = { id: it.id, name: it.name ?? "item", price: round2(parseFloat(String(it.price))) };
   }
   const pct = parseFloat(String(discountPercent ?? 0)) || 0;
+  const why = cleanReason(comment);
   const base = parseFloat(String(order.totalAmount));
   const d = billDiscount(base, pct, reward?.price ?? 0);
   if ("error" in d) { res.status(400).json({ error: d.error }); return; }
-  const why = comment?.trim() ? ` — ${comment.trim()}` : "";
-  const noteText = [reward ? `Loyalty reward: 1 x ${reward.name} (Rs. ${reward.price.toFixed(2)})${why}` : null, pct > 0 ? `Staff discount: ${pct}%${reward ? "" : why}` : null].filter(Boolean).join(" | ");
+  const pctAmount = round2(d.discount - Math.min(reward?.price ?? 0, round2(base)));
+  if (pct > 0 && !(await can(String((req as any).user?.role ?? ""), "pos", "pos_bill_discount"))) {
+    const limitRaw = (await ledgerSettings(db) as any).discountStaffLimitPct;
+    if (limitRaw == null || pct > Number(limitRaw) + 1e-9) {
+      res.status(403).json({ error: limitRaw == null ? "Needs permission: Give bill discounts. Ask a supervisor or the admin." : `Up to ${Number(limitRaw)}% of the bill without the permission "Give bill discounts". Ask a supervisor or the admin.` }); return;
+      return;
+    }
+  }
+  const whyText = why ? ` — ${why}` : "";
+  const rewardText = reward ? `Loyalty reward: 1 x ${reward.name} (Rs. ${reward.price.toFixed(2)})${whyText}` : null;
+  const noteText = [rewardText, pct > 0 ? `Staff discount: ${pct}%${reward ? "" : whyText}` : null].filter(Boolean).join(" | ");
+  const by = (req as any).user?.username ?? "staff";
 
-  await db.update(ordersTable).set({
-    // add to any discount already on the bill (e.g. from the POS), so the bill's total discount stays right
-    discountAmount: String(round2(parseFloat(String(order.discountAmount ?? 0)) + d.discount)),
-    totalAmount: String(d.total),
-    notes: [order.notes, noteText || null].filter(Boolean).join(" | "),
-  }).where(eq(ordersTable.id, id));
+  await db.transaction(async (tx) => {
+    await tx.update(ordersTable).set({
+      // add to any discount already on the bill (e.g. from the POS), so the bill's total discount stays right
+      discountAmount: String(round2(parseFloat(String(order.discountAmount ?? 0)) + d.discount)),
+      totalAmount: String(d.total),
+      notes: [order.notes, noteText || null].filter(Boolean).join(" | "),
+    }).where(eq(ordersTable.id, id));
+    const rewardAmount = round2(d.discount - pctAmount);
+    if (reward && rewardAmount > 0) await tx.insert(orderDiscountsTable).values({ orderId: id, orderItemId: reward.id, scope: "item", source: "loyalty_reward", method: "amount",
+      value: rewardAmount.toFixed(2), amount: rewardAmount.toFixed(2), reason: rewardText!.slice(0, 300), createdBy: by });
+    if (pct > 0 && pctAmount > 0) await tx.insert(orderDiscountsTable).values({ orderId: id, scope: "bill", source: "staff", method: "percent",
+      value: pct.toFixed(2), amount: pctAmount.toFixed(2), reason: why || OLDER_TILL_NO_REASON, createdBy: by });
+  });
 
   const result = await getOrderWithItems(id);
-  logActivity(req, { refType: "order", refId: id, what: `Gave a discount on order #${id} at ${atOf(result)}: ${[reward ? `1 x ${reward.name} free (loyalty reward)` : "", pct > 0 ? `${pct}% staff discount` : ""].filter(Boolean).join(" and ")}, ${rs(d.discount)} off${comment?.trim() ? ` (${comment.trim()})` : ""}` });
+  logActivity(req, { refType: "order", refId: id, what: `Gave a discount on order #${id} at ${atOf(result)}: ${[reward ? `1 x ${reward.name} free (loyalty reward)` : "", pct > 0 ? `${pct}% staff discount` : ""].filter(Boolean).join(" and ")}, ${rs(d.discount)} off${why ? ` (${why})` : ""}` });
   res.json(result);
+});
+
+// item-discounts: what the Pay dialog needs to show item discounts. An older API has no such route (404), so a newer till
+// then keeps today's dialog and never sends a discount the API would ignore.
+router.get("/order-discount-settings", authenticate, async (req: any, res): Promise<void> => {
+  const role = String(req.user?.role ?? "");
+  const limitRaw = (await ledgerSettings(db) as any).discountStaffLimitPct;
+  res.json({
+    itemDiscounts: true, version: 1,
+    canItem: await can(role, "pos", "pos_item_discount"), canBill: await can(role, "pos", "pos_bill_discount"),
+    staffLimitPct: limitRaw == null ? null : Number(limitRaw), reasons: DISCOUNT_REASONS,
+  });
+});
+
+// item-discounts: take a discount off an open bill (the loyalty reward undone, a discount an older till gave by mistake), with
+// a reason. Insert-only: a reversing row. Event rewards come off by voiding their claim (Events).
+router.post("/orders/:id/discounts/:did/reverse", authenticate, async (req: any, res): Promise<void> => {
+  const id = parseId(req.params.id), did = Number(req.params.did);
+  const reason = cleanReason(req.body?.reason);
+  if (!reason) { res.status(400).json({ error: "Give a reason." }); return; }
+  const role = String(req.user?.role ?? ""), by = req.user?.username ?? "staff";
+  try {
+    const out = await db.transaction(async (tx) => {
+      const [o] = await tx.select().from(ordersTable).where(eq(ordersTable.id, id)).for("update");
+      if (!o) throw new PaymentRefused(404, "Order not found");
+      if (o.paymentStatus !== "pending" || o.orderStatus === "cancelled") throw new PaymentRefused(400, "Only a discount on an unpaid bill can be taken off. A paid bill is put right with a credit note.");
+      const row = (await activeDiscounts(tx, [id])).find(r => r.id === did);
+      if (!row) throw new PaymentRefused(400, "That discount is not on this bill any more.");
+      if (row.source === "event_reward") throw new PaymentRefused(400, "An event reward comes off by voiding its claim (Events).");
+      const perm = row.source === "loyalty_reward" ? null : row.scope === "item" ? "pos_item_discount" : "pos_bill_discount";
+      if (perm && !(await can(role, "pos", perm))) throw new PaymentRefused(403, `Needs permission: ${perm === "pos_item_discount" ? "Give item discounts" : "Give bill discounts"}. Ask a supervisor or the admin.`);
+      await reverseDiscounts(tx, [row], reason, by);
+      const amt = Number(row.amount);
+      await tx.update(ordersTable).set({ discountAmount: String(round2(Math.max(0, Number(o.discountAmount ?? 0) - amt))), totalAmount: String(round2(Number(o.totalAmount) + amt)),
+        notes: [o.notes, `Discount taken off (${row.reason}): ${reason}`].filter(Boolean).join(" | ") }).where(eq(ordersTable.id, id));
+      return row;
+    });
+    const result = await getOrderWithItems(id);
+    logActivity(req, { refType: "order", refId: id, what: `Took a discount off order #${id} at ${atOf(result)}: ${out.reason}, ${rs(Number(out.amount))} back on the bill (${reason})` });
+    res.json(result);
+  } catch (e: any) {
+    if (e instanceof PaymentRefused) { res.status(e.status).json({ error: e.message }); return; }
+    throw e;
+  }
 });
 
 router.patch("/orders/:id/cancel", authenticate, requireAdminOrSupervisor, async (req: any, res): Promise<void> => {
@@ -1151,6 +1328,11 @@ router.patch("/orders/:id/table", authenticate, async (req: any, res): Promise<v
       await tx.update(orderKotCancellationsTable).set({ orderId: target.id, kotNumber: offset + c.kotNumber }).where(eq(orderKotCancellationsTable.id, c.id));
     }
     await tx.update(loyaltyRedemptionsTable).set({ orderId: target.id }).where(eq(loyaltyRedemptionsTable.orderId, id));
+    // item-discounts: the rows are insert-only, so a move is a reversing row here and a copy on the target
+    const moving = await activeDiscounts(tx, [id]);
+    await reverseDiscounts(tx, moving, `Moved to order #${target.id}`, username);
+    for (const r of moving) await tx.insert(orderDiscountsTable).values({ orderId: target.id, orderItemId: r.orderItemId, scope: r.scope, source: r.source, method: r.method,
+      value: r.value, amount: r.amount, reason: `${r.reason} (moved from order #${id})`.slice(0, 300), createdBy: r.createdBy });
 
     await tx.update(ordersTable).set({
       totalAmount: String(parseFloat(String(target.totalAmount)) + parseFloat(String(order.totalAmount))),

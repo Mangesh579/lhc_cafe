@@ -28,4 +28,5 @@ related: order-log-find, orders-remove-item, order-reprint
 - **"A supervisor cancels only bills of today's business day. Ask the admin."** Only the admin cancels an older bill.
 - **Only one item was wrong.** Do not cancel the whole bill on an unpaid order: take the item off instead (guide: Take an item off a bill or cancel a KOT).
 - **The bill is on credit.** A credit invoice is cancelled from Receivables by the admin or the accountant.
+- **The bill had discounts.** The refund is what the guest paid, after the discounts. A part credit note later takes each item at its own price after its discount, not one average for the bill.
 - **A cancelled bill cannot be brought back.** Enter the order again if it was cancelled by mistake.

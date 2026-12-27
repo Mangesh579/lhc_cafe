@@ -77,3 +77,16 @@ and the history is on the card. Changes are written to the audit log and the act
 | VAT return due how many BS months after | 1 | the same |
 | VAT that cannot be claimed goes to | the cost of the purchase (only value) | shown; the posting already does this |
 | An old bill recorded only (stock already counted) is debited to | 5150 Stock adjustment (or "Inventory 1400 / 1410, as before") | the ledger posting of recorded-only bills and their debit notes, by the day the bill was entered |
+
+## discount-design: the answers of 2026-12-27 (item discounts)
+
+The accountant answered yes to (a) and (b) on 2026-12-27 (the owner's brief, branch discount-design), and Q6 and Q7 the
+same day, both "as recommended". Working decisions, not legal advice, as above. Built on branch item-discounts
+(docs/design/item-discounts.md, migration 079_item_discounts.sql).
+
+| # | Question | Decision | What the app will do (design) |
+|---|---|---|---|
+| (a) | May the invoice show a discount on one item's line, with VAT charged on the discounted amount? | Yes. | Each tax invoice line shows gross, discount and net; VAT is charged once per invoice on the total of the nets (the taxable amount), as step 5e. |
+| (b) | With a bill discount as well, which comes first? | Item discounts first, then the bill discount on the rest. | The bill discount is worked out on the total after item discounts and shared over the lines in proportion to each line's value after its item discount, with largest-remainder rounding so the lines add up to the total to the paisa. |
+| Q6 | How many 4950 Discounts allowed lines per invoice? | One line per invoice (food and beverage discounts together), as today. | The sale's journal entry is unchanged: 4000/4010 credited with the lines' gross, 4950 debited with the whole discount. The lines' discounts are kept (order_items), so a split by food and beverage can be added later without a migration. |
+| Q7 | What does each tax invoice line show? | One discount figure per line, and the bill discount total in the footer. | Each line shows its gross, one discount (its item discount plus its share of the bill discount) and its net; the footer shows Item discounts and Bill discount, then the taxable amount and VAT once on it. |

@@ -1,6 +1,6 @@
 # SulimhaDesk database: table list
 
-Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 078), PostgreSQL 18.4. 161 tables.
+Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 079), PostgreSQL 18.4. 162 tables.
 Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. 'history kept': every UPDATE and DELETE writes the old and new row to row_history, with the user and the time; nothing is refused. 'TRUNCATE refused': a trigger refuses TRUNCATE, for every user. A superuser or the table's owner can still switch triggers off; the API is meant to connect as its own role, which owns nothing (docs/ird/db-role.md).
 
 | Table | Purpose | Database protection |
@@ -116,7 +116,8 @@ Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the 
 | [operating_profiles](#operating_profiles) | Operating cost profiles (gas, electricity per item) |  |
 | [operating_resources](#operating_resources) | Operating cost resources and unit costs |  |
 | [order_corrections](#order_corrections) | Item removals and corrections on bills, with reason and user |  |
-| [order_items](#order_items) | Items on a bill with price and quantity |  |
+| [order_discounts](#order_discounts) | Every discount on a bill (079, insert-only for the app role): the item or the whole bill, Rs or %, the rupees, the reason, who and when; taken back by a reversing row | TRUNCATE refused; history kept |
+| [order_items](#order_items) | Items on a bill with price and quantity; from 079 each paid line keeps its item discount, its share of the bill discount and its net |  |
 | [order_kot_cancellations](#order_kot_cancellations) | Kitchen ticket cancellations, with reason and user |  |
 | [order_payments](#order_payments) | Payment parts of a bill by mode (cash, QR, card machine, credit) |  |
 | [order_requests](#order_requests) | Orders placed by guests from the table QR page, before staff accept |  |
@@ -2234,6 +2235,7 @@ Unique: btree (book)
 | chart_approved_by | text | yes |  |
 | chart_approved_at | timestamp without time zone | yes |  |
 | abbreviated_invoice_limit | numeric | no | '10000'::numeric |
+| discount_staff_limit_pct | numeric | yes |  |
 | updated_by | text | yes |  |
 | updated_at | timestamp without time zone | yes |  |
 
@@ -2489,9 +2491,31 @@ Foreign keys: (original_order_id) REFERENCES orders(id)
 | created_by | text | no | 'admin'::text |
 | created_at | timestamp without time zone | no | now() |
 
+## order_discounts
+
+Every discount on a bill (079, insert-only for the app role): the item or the whole bill, Rs or %, the rupees, the reason, who and when; taken back by a reversing row Truncate refused; history kept.
+
+Primary key: (id)
+Unique: btree (reverses_id) WHERE (reverses_id IS NOT NULL)
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| id | integer | no | nextval('order_discounts_id_seq'::regclass) |
+| order_id | integer | no |  |
+| order_item_id | integer | yes |  |
+| scope | text | no |  |
+| source | text | no |  |
+| method | text | no |  |
+| value | numeric | no |  |
+| amount | numeric | no |  |
+| reason | text | no |  |
+| reverses_id | integer | yes |  |
+| created_by | text | no |  |
+| created_at | timestamp with time zone | no | now() |
+
 ## order_items
 
-Items on a bill with price and quantity
+Items on a bill with price and quantity; from 079 each paid line keeps its item discount, its share of the bill discount and its net
 
 Primary key: (id)
 
@@ -2512,6 +2536,9 @@ Primary key: (id)
 | unit_cost | numeric | yes |  |
 | cost_complete | boolean | no | false |
 | cost_estimated | boolean | no | false |
+| item_discount | numeric | no | '0'::numeric |
+| bill_discount_share | numeric | yes |  |
+| net_amount | numeric | yes |  |
 
 ## order_kot_cancellations
 

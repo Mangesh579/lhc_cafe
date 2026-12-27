@@ -49,7 +49,8 @@ DECLARE
     'sulimha_purchase_lines','sulimha_vat_filings','sulimha_vat_checklist',  -- 070
     'accounting_choices',  -- 074: the accountant's choices are a dated history, never changed
     'purchase_bill_corrections',  -- 076: the history of purchase bill corrections and additions
-    'help_ticket_events'];  -- 077: the history of every question to the admin and its answers
+    'help_ticket_events',  -- 077: the history of every question to the admin and its answers
+    'order_discounts'];  -- 079: every discount given on a bill (who, when, why); a reversal is a new row
   locked text[] := ARRAY['hotel_credit_notes','hotel_platform_settlement_lines'];  -- SELECT ... FOR UPDATE in the API
   no_delete text[] := ARRAY['hotel_payments','hotel_platform_settlements','hotel_commissions','hotel_device_settlements','hotel_cash_counts',
     'account_change_requests','hotel_reservations','sulimha_paper_invoices',  -- 069: paper invoices are voided, never deleted
