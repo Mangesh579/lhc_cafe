@@ -77,3 +77,14 @@ and the history is on the card. Changes are written to the audit log and the act
 | VAT return due how many BS months after | 1 | the same |
 | VAT that cannot be claimed goes to | the cost of the purchase (only value) | shown; the posting already does this |
 | An old bill recorded only (stock already counted) is debited to | 5150 Stock adjustment (or "Inventory 1400 / 1410, as before") | the ledger posting of recorded-only bills and their debit notes, by the day the bill was entered |
+
+## discount-design: the answers of 2026-12-27 (item discounts)
+
+The accountant answered yes to both questions on 2026-12-27 (the owner's brief, branch discount-design). Working
+decisions, not legal advice, as above. Nothing is built yet: the design is docs/design/item-discounts.md, waiting for the
+owner's approval.
+
+| # | Question | Decision | What the app will do (design) |
+|---|---|---|---|
+| (a) | May the invoice show a discount on one item's line, with VAT charged on the discounted amount? | Yes. | Each tax invoice line shows gross, discount and net; VAT is charged once per invoice on the total of the nets (the taxable amount), as step 5e. |
+| (b) | With a bill discount as well, which comes first? | Item discounts first, then the bill discount on the rest. | The bill discount is worked out on the total after item discounts and shared over the lines in proportion to each line's value after its item discount, with largest-remainder rounding so the lines add up to the total to the paisa. |

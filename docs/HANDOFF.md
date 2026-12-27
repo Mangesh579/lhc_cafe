@@ -456,6 +456,9 @@
 - **API docs:** the OpenAPI spec and generated client still list only cash and nabil_qr as payment methods.
 
 # Next work
+
+## discount-design (branch, 2026-12-27)
+- Design only, no code: docs/design/item-discounts.md (item discounts and the bill discount on the Pay dialog). Waiting for the owner's approval and answers Q1 to Q7. Proposed migration 079_item_discounts.sql (number at build time): app_role 28 -> 29 protected tables, the pack 28 / 31 -> 29 / 32.
 - Production and the demo run main at 33e1233 (the owner's word, recorded 2026-12-25): 6ce4312 (fix-small-items with fix-failed-loads), fd062ca (fix-qr-redeem-transaction), 0823a60 (fix-made-cost), a01f865 (fix-loyalty-lock) and 33e1233 (bill-corrections, with migration 076 run on both, app_role.sql re-run: 26 protected tables, owner check 28|31) are deployed on both.
 - Correcting purchase bills (branch bill-corrections, merged to main as 33e1233 on 2026-12-25; deployed on production and the demo 2026-12-25; migration 076 run on both): Correct bill or voucher (the admin's "Correct purchase bills"), the history on the bill, Add missing items, fixing a request waiting for approval.
 - Made-in-house cost (branch fix-made-cost, merged to main as 0823a60 on 2026-12-25; deployed on production and the demo 2026-12-25; no migration): an ingredient with a recipe shows and uses its cost calculated from its parts (list, edit popup read-only, export, stock summary, waste posting, stock checks); "Cost incomplete: missing cost for X" when a part has none; a typed cost for it is refused; hand changes and counts store the calculated cost on the Stock Log row; purchase lines for it are refused. API and web both change; either order works (an older screen's save still passes: the value it loaded is ignored).

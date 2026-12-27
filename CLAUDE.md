@@ -145,6 +145,9 @@ The accountant's answers (owner's accountant, 2026-12-22: "follow the recommenda
 - Settings > Accountant's choices (admin changes, accountant sees): retention years (VAT, income tax), the cash voucher limit, the VAT due day and months after, where non-claimable VAT goes (only "the cost of the purchase" is built), the account for old bills recorded only. accounting_choices is insert-only for the app role (app_role.sql insert_only, 25 protected tables), with row history and the TRUNCATE guard; it is listed in docs/ird/non-tax-tables.json (settings, not a tax record), so the pack's 27 / 30 stay. A history (accounting_choices): a change applies from today and no row is changed, so a locked day or a filed VAT month keeps its value; a filed month's due day follows the rule of its filing day. Claude's reading of "until the period is locked or the return is filed, then read-only", to confirm.
 - The café is to move under Sulimha's PAN and VAT (same owner): plan only, docs/ird/lhc-under-sulimha.md, with the owner's open questions (the date, the numbering series).
 
+discount-design (the accountant's answers of 2026-12-27; design docs/design/item-discounts.md, not built, waiting for the owner's approval)
+- (a) A tax invoice may show a discount on one item's line, with VAT charged on the discounted amount. (b) With a bill discount as well, item discounts come first, then the bill discount on the rest. docs/ird/accountant-answers.md.
+
 Vouchers and period lock
 - Vouchers: RV (receipt voucher, money received from customers), CV (cash voucher, for cash and petty-cash expenses), JV (journal voucher), PV (payment voucher). Purchases and payments have separate series (purchase journal PJ and PV). Prefixes are editable.
 - Period lock: a posted day locks 2 to 3 days later (configurable). Each Nepali month is closed at its end.
