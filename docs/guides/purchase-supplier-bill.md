@@ -28,6 +28,7 @@ related: pos-take-order, hotel-new-booking
    - Only if paid now: choose **Paid from**: **Cash drawer**, **Cheque** or **Online transfer**. For a cheque or a transfer, type its number and choose the bank in **Paid from account**.
 10. For each line on the bill, choose the **Ingredient** and type the quantity and the amount. Press **Add item** for the next line.
     - Only if the ingredient is bought in packets: type the number of packets. The small link under it switches to its own unit.
+    - Only if the bill has kitchen and drinks items: enter them all on this one bill, with the supplier's one bill number and total. Each line goes to its own department's stock. The ingredient list shows each one's department.
 11. Under **VAT on the bill**, choose **None** for a bill with only a PAN.
     - Only if it is a VAT bill: choose **One amount for the bill** or **Per line**, and type the VAT.
 12. Check that **Total** is the same as the paper bill.
@@ -43,4 +44,6 @@ related: pos-take-order, hotel-new-booking
 - **"This ingredient is made in-house from its parts."** You cannot buy it as one item. Enter its parts, or ask the admin.
 - **Pieces counted** is asked for. That ingredient loses weight when it arrives (trimming). Count the pieces and type the number.
 - **The button says Send for approval.** Your login sends bills for approval: nothing changes in stock until the admin, the accountant or a supervisor approves it.
+- **"Each department enters its own bills."** An item is from a department your login does not enter. Leave it off: that department enters it on its own bill. Or ask the admin.
+- **A bill with kitchen and drinks items waits for approval.** Only a login that approves both departments, or the admin, can approve it. The review shows the **Department** of each line.
 - **You find a mistake after saving.** Do not enter the bill again. Tell the admin: they correct it from the bill, with a reason, while its day is open.

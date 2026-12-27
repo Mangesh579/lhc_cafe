@@ -53,6 +53,17 @@ const entersPurchases = async (role: string) => (await can(role, "purchases", "a
 const stockWords = (body: any) => body?.addsToStock === false ? "; old bill recorded only, stock not changed" : "";
 const APPROVE_WORDS = "Your role cannot approve purchase-bill requests. Ask the admin.";
 const deptRefused = (d: Dept) => `Your role cannot approve ${d} purchase-bill requests. Ask the admin.`;
+// mixed-dept-bills (owner, 2026-12-27): one supplier bill may hold kitchen and drinks ingredients; its request is stored with
+// department "both" (the column is free text, no migration) and needs an approver of both departments (or the admin)
+const BOTH = "both";
+const MIXED_REFUSED = "This bill has kitchen and drinks ingredients, so only a login that approves both kitchen and drinks purchase-bill requests (or the admin) can approve or reject it. Ask the admin.";
+const deptsOf = (department: string): Dept[] => department === BOTH ? [...DEPTS] : [deptOf(department)];
+const pageOf = (department: string) => `stock_${deptsOf(department)[0]}`;
+async function approvesRequest(role: string, department: string) {
+  for (const d of deptsOf(department)) if (!(await approves(role, d))) return false;
+  return true;
+}
+const requestRefused = (department: string) => department === BOTH ? MIXED_REFUSED : deptRefused(deptOf(department));
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
 const userOf = (req: AuthRequest) => req.user?.username ?? "user";
 const idOf = (raw: string | string[]) => parseInt(Array.isArray(raw) ? raw[0] : raw, 10);
@@ -95,9 +106,10 @@ async function view(rows: any[]) {
   const sameDay = await Promise.all(rows.map(sameDayOf));
   const sup = new Map((await db.select({ id: suppliersTable.id, name: suppliersTable.name }).from(suppliersTable)).map(s => [s.id, s.name]));
   const itemIds = [...new Set(rows.flatMap(r => (r.body?.lines ?? []).map((l: any) => Number(l.inventoryItemId))))] as number[];
-  const items = new Map(itemIds.length ? (await db.select({ id: inventoryItemsTable.id, name: inventoryItemsTable.name, unit: inventoryItemsTable.unit, packName: inventoryItemsTable.packName, packSize: inventoryItemsTable.packSize }).from(inventoryItemsTable).where(inArray(inventoryItemsTable.id, itemIds))).map(i => [i.id, i]) : []);
+  const items = new Map(itemIds.length ? (await db.select({ id: inventoryItemsTable.id, name: inventoryItemsTable.name, unit: inventoryItemsTable.unit, department: inventoryItemsTable.department, packName: inventoryItemsTable.packName, packSize: inventoryItemsTable.packSize }).from(inventoryItemsTable).where(inArray(inventoryItemsTable.id, itemIds))).map(i => [i.id, i]) : []);
   return rows.map((r, i) => ({ ...r, sameDay: sameDay[i], total: Number(r.total), kind: isCv(r.body) ? "cash_voucher" : "bill", addsToStock: r.body?.addsToStock !== false, supplierName: isCv(r.body) ? (r.body?.from || sup.get(r.supplierId) || "") : sup.get(r.supplierId) ?? `#${r.supplierId}`,
     lines: (r.body?.lines ?? []).map((l: any) => ({ ...l, name: items.get(Number(l.inventoryItemId))?.name ?? `#${l.inventoryItemId}`, unit: items.get(Number(l.inventoryItemId))?.unit ?? "",
+      department: deptOf(items.get(Number(l.inventoryItemId))?.department), // mixed-dept-bills: shown per line
       // Build 18: a line typed in packs shows "3 packets x 4 pcs"
       packWords: l.packQty != null && items.get(Number(l.inventoryItemId))?.packName ? packWords(Number(l.packQty), Number(items.get(Number(l.inventoryItemId))!.packSize), items.get(Number(l.inventoryItemId))!.packName!, items.get(Number(l.inventoryItemId))!.unit) : null })) }));
 }
@@ -123,8 +135,8 @@ async function checkRequest(req: AuthRequest, body: any, depts: Dept[]) {
     const other = lineItems.filter(i => !depts.includes(deptOf(i.department)));
     if (other.length) throw new ReqError(`${other.map(i => i.name).join(", ")} ${other.length === 1 ? "is" : "are"} not ${depts.join(" or ")} stock. Each department enters its own bills.`, 403);
     const billDepts = [...new Set(lineItems.map(i => deptOf(i.department)))];
-    if (billDepts.length > 1) throw new ReqError("This bill has kitchen and drinks ingredients. Send one bill for each department.");
-    const dept = (billDepts[0] ?? depts[0]) === "kitchen" ? "kitchen" : "bar";
+    // mixed-dept-bills: every line is in a department the person may enter, so one bill holds both (posted per line)
+    const dept = billDepts.length > 1 ? BOTH : (billDepts[0] ?? depts[0]) === "kitchen" ? "kitchen" : "bar";
     // Build 18: the pack and unit-mismatch checks as the bill would get them (checked again at approval)
     const claimed = cv ? false : await claimsInputVat({ billType: v.billType, vatAmount: v.vatAmount, day: v.billDate }, db);
     const priceConfirmed = await checkBillLines(db, v.lines, claimed, false, v.addsToStock !== false);
@@ -144,7 +156,7 @@ export async function sendForApproval(req: AuthRequest, body: any, depts: Dept[]
       billNumber: cv ? "" : v.billNumber, billNumberKey: key, billDate: v.billDate,
       total: String(v.total), department: dept, submittedBy: userOf(req) }).returning();
     await log(req, cv ? "purchase without a bill sent for approval" : "purchase bill sent for approval", r.id, { supplierId: v.supplierId, billNumber: cv ? null : v.billNumber, billDate: v.billDate, total: v.total, lines: v.lines.length });
-    logActivity(req, { page: `stock_${deptOf(dept)}`, action: "add", refType: "purchase_request", refId: r.id,
+    logActivity(req, { page: pageOf(dept), action: "add", refType: "purchase_request", refId: r.id,
       what: (cv ? `Sent a purchase without a bill (${rs(v.total)} from petty cash, bought from ${v.from ?? "a supplier"}) for approval` : `Sent purchase bill no. ${v.billNumber} (PAN ${v.pan}, ${rs(v.total)}) for approval`) + stockWords(v) + confirmedWords(priceConfirmed) });
     return (await view([r]))[0];
 }
@@ -167,7 +179,8 @@ router.get("/purchase-bills/requests", authenticate, async (req: AuthRequest, re
     conds.push(eq(purchaseBillRequestsTable.submittedBy, userOf(req)));
   } else if (mine.length === 1) {
     // an approver of one department sees that department's bills (and its own, if it sends the other's)
-    conds.push(or(mine[0] === "kitchen" ? eq(purchaseBillRequestsTable.department, "kitchen") : ne(purchaseBillRequestsTable.department, "kitchen"), eq(purchaseBillRequestsTable.submittedBy, userOf(req))));
+    // (a bill of both departments is listed to either, so it is seen; approving it needs both)
+    conds.push(or(mine[0] === "kitchen" ? inArray(purchaseBillRequestsTable.department, ["kitchen", BOTH]) : ne(purchaseBillRequestsTable.department, "kitchen"), eq(purchaseBillRequestsTable.submittedBy, userOf(req))));
   }
   if (req.query.status !== "all") conds.push(eq(purchaseBillRequestsTable.status, String(req.query.status ?? "pending")));
   const rows = await db.select().from(purchaseBillRequestsTable).where(conds.length ? and(...conds) : undefined).orderBy(desc(purchaseBillRequestsTable.id)).limit(200);
@@ -182,7 +195,7 @@ router.post("/purchase-bills/requests/:id/approve", authenticate, async (req: Au
     if (!(await approvedDepts(roleOf(req))).length) throw new ReqError(APPROVE_WORDS, 403);
     const [cur] = await db.select().from(purchaseBillRequestsTable).where(eq(purchaseBillRequestsTable.id, id));
     if (!cur) throw new ReqError("Request not found.", 404);
-    if (!(await approves(roleOf(req), deptOf(cur.department)))) throw new ReqError(deptRefused(deptOf(cur.department)), 403);
+    if (!(await approvesRequest(roleOf(req), cur.department))) throw new ReqError(requestRefused(cur.department), 403);
     if (cur.status !== "pending") throw new ReqError(`This bill is already ${cur.status}.`, 409);
     // bill-corrections: items added to a saved bill are dated at approval (the bill's day, or today once that is locked)
     if ((cur.body as any)?.parentBillId == null && !(await lockGuard(res, cur.billDate, "This purchase bill"))) return;
@@ -212,7 +225,7 @@ router.post("/purchase-bills/requests/:id/approve", authenticate, async (req: Au
     });
     await log(req, cv ? "purchase without a bill approved" : "purchase bill approved", id, { billId: out.billId, pjNumber: out.pjNumber, enteredBy: cur.submittedBy });
     const itemName = new Map((await db.select({ id: inventoryItemsTable.id, name: inventoryItemsTable.name }).from(inventoryItemsTable).where(inArray(inventoryItemsTable.id, v.lines.map((l: any) => l.inventoryItemId)))).map(i => [i.id, i.name]));
-    logActivity(req, { page: `stock_${deptOf(cur.department)}`, action: "purchase_approve", refType: "purchase_bill", refId: out.billId,
+    logActivity(req, { page: pageOf(cur.department), action: "purchase_approve", refType: "purchase_bill", refId: out.billId,
       what: (cv ? `Approved a purchase without a bill sent by ${cur.submittedBy}. ${cvSentence(out.pjNumber, v.lines.map((l: any) => itemName.get(l.inventoryItemId) ?? "an ingredient"), v.total, v.from ?? "a supplier", cvReasonText({ cvReason: v.reason, cvReasonNote: v.reasonNote }), cvPaidWords((v as any).paidFrom ?? "petty_cash", (v as any).bankAccount))}`
         : `Approved purchase bill no. ${cur.billNumber} (${rs(cur.total)}) sent by ${cur.submittedBy}; entered as ${out.pjNumber}`) + stockWords(v) + confirmedWords(out.priceConfirmed) });
     const [bill] = await db.select({ id: purchaseBillsTable.id, pjNumber: purchaseBillsTable.pjNumber, total: purchaseBillsTable.total }).from(purchaseBillsTable).where(eq(purchaseBillsTable.id, out.billId));
@@ -227,7 +240,7 @@ router.patch("/purchase-bills/requests/:id", authenticate, async (req: AuthReque
   await run(res, async () => {
     const [cur] = await db.select().from(purchaseBillRequestsTable).where(eq(purchaseBillRequestsTable.id, id));
     if (!cur) throw new ReqError("Request not found.", 404);
-    const mine = cur.submittedBy === user, approver = await approves(role, deptOf(cur.department));
+    const mine = cur.submittedBy === user, approver = await approvesRequest(role, cur.department);
     if (!mine && !approver) throw new ReqError("Only the person who sent this bill, or an approver of its department, can fix it.", 403);
     if (cur.status !== "pending") throw new ReqError(`This bill is already ${cur.status}; only a bill waiting for approval is fixed here.`, 409);
     // the kind and, for items missing from a saved bill, the bill they go to stay as sent
@@ -243,7 +256,7 @@ router.patch("/purchase-bills/requests/:id", authenticate, async (req: AuthReque
     if (!u) throw new ReqError("This bill was decided a moment ago.", 409);
     await log(req, "purchase bill request fixed", id, { before: { billNumber: cur.billNumber, billDate: cur.billDate, total: Number(cur.total), lines: (old?.lines ?? []).length },
       after: { billNumber: u.billNumber, billDate: u.billDate, total: Number(u.total), lines: v.lines.length } });
-    logActivity(req, { page: `stock_${deptOf(dept)}`, action: "change", refType: "purchase_request", refId: id,
+    logActivity(req, { page: pageOf(dept), action: "change", refType: "purchase_request", refId: id,
       what: `Fixed the ${what(cur)} waiting for approval (sent by ${cur.submittedBy}): total ${rs(cur.total)} to ${rs(v.total)}, ${(old?.lines ?? []).length} to ${v.lines.length} lines${confirmedWords(priceConfirmed)}` });
     return (await view([u]))[0];
   });
@@ -257,13 +270,13 @@ async function close(req: AuthRequest, res: Response, action: "reject" | "cancel
     if (action === "reject" && !(await approvedDepts(roleOf(req))).length) throw new ReqError(APPROVE_WORDS, 403);
     const [r] = await db.select().from(purchaseBillRequestsTable).where(eq(purchaseBillRequestsTable.id, id));
     if (!r) throw new ReqError("Request not found.", 404);
-    if (action === "reject" && !(await approves(roleOf(req), deptOf(r.department)))) throw new ReqError(deptRefused(deptOf(r.department)), 403);
+    if (action === "reject" && !(await approvesRequest(roleOf(req), r.department))) throw new ReqError(requestRefused(r.department), 403);
     if (action === "cancel" && r.submittedBy !== user) throw new ReqError("Only the person who entered the bill cancels it.", 403);
     const [u] = await db.update(purchaseBillRequestsTable).set({ status: action === "reject" ? "rejected" : "cancelled", decidedBy: user, decidedAt: new Date(), decisionReason: reason })
       .where(and(eq(purchaseBillRequestsTable.id, id), eq(purchaseBillRequestsTable.status, "pending"))).returning();
     if (!u) throw new ReqError(`This bill is already ${r.status}.`, 409);
     await log(req, action === "reject" ? "purchase bill rejected" : "purchase bill cancelled", id, { reason, billNumber: r.billNumber });
-    logActivity(req, { page: `stock_${deptOf(r.department)}`, action: action === "reject" ? "purchase_approve" : "change", refType: "purchase_request", refId: id,
+    logActivity(req, { page: pageOf(r.department), action: action === "reject" ? "purchase_approve" : "change", refType: "purchase_request", refId: id,
       what: action === "reject" ? `Rejected ${what(r)} sent by ${r.submittedBy}: ${reason}` : `Took back their ${what(r)}: ${reason}` });
     return (await view([u]))[0];
   });

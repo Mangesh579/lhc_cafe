@@ -23,6 +23,7 @@ related: purchase-supplier-bill, cash-drawer-petty-cash
 5. Type **Where or from whom**.
 6. Choose **Why there is no bill**.
 7. For each thing bought, choose the **Ingredient** and type the quantity and the amount. Press **Add a line** for the next one.
+   - Only if you bought kitchen and drinks items together: put them all on this one voucher. Each line goes to its own department's stock.
 8. Press **Save cash voucher**, then confirm.
    - Only if your login sends it for approval: the button says **Send for approval**.
 
@@ -32,3 +33,4 @@ related: purchase-supplier-bill, cash-drawer-petty-cash
 - **"Same seller, same day"** Vouchers to one seller on one day are added up. Check it is not entered twice.
 - **The seller gave a bill.** Use **I have the seller's bill** instead (guide: Record a supplier bill).
 - **The drawer day is closed.** Petty cash needs an open drawer day.
+- **A voucher with kitchen and drinks items waits for approval.** Only a login that approves both departments, or the admin, can approve it.
