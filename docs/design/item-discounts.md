@@ -73,7 +73,7 @@ can give any percentage up to 100% (a Rs 0 bill) with the reason optional. No li
 | db/roles/app_role.sql | `order_discounts` insert-only for the app role (protected tables 28 -> 29). |
 | api-server lib/payments.ts | New pure `applyDiscounts(lines, itemDiscounts, billAmounts, billPct)` -> per-line item discount, bill share, net, the totals; `billDiscount` kept and reused for the bill part. Largest-remainder allocation (section 3.3). |
 | api-server routes/orders.ts `PATCH /orders/:id/payment` | Accepts `discounts: { items: [{ orderItemId, method, value, reason }], bill: { percent, reason } | null }`; checks the permission and the limit; writes the rows, the line columns and the order totals **in the payment's transaction**; recomputes the total on the server (VAT on or off) and refuses a till total that differs (409 "The bill changed. Open it again."). |
-| routes/orders.ts `PATCH /orders/:id/discount` | Kept for older tills (speed rule: old routes stay). Writes `order_discounts` rows for what it gives (the reward as an item row, the % as a bill row) and now refuses a % without a reason. |
+| routes/orders.ts `PATCH /orders/:id/discount` | Kept for older tills (speed rule: old routes stay). Writes `order_discounts` rows for what it gives (the reward as an item row, the % as a bill row) and takes a % without a reason, as the older dialog's optional box allowed; the row then says "No reason given (older till)" (owner, 2026-12-28). |
 | routes/orders.ts `POST /orders` | A `discountAmount` above 0 is refused ("Give discounts when the bill is paid"); no screen sends it. |
 | routes/orders.ts item remove, KOT cancel, table merge | Item remove and KOT cancel keep refusing while a discount row is active on the bill. Merge moves the source's active rows by a reversing row on the source and a copy on the target ("Moved from order #n"). |
 | routes/orders.ts NC at payment | Refuses discounts sent together with NC; an open bill's reward or event rows are reversed ("Bill made complimentary") as `discount_amount = 0` does today. |
@@ -187,7 +187,8 @@ transaction, with the bill locked: check the rules and permission, write the row
 `discount_amount` / `total_amount`, then VAT, invoice numbers, payment parts and loyalty exactly as now. The server always
 computes the total itself (VAT on or off); the till's `finalTotal`, when sent, must agree within half a paisa or the
 payment is refused with "The bill changed. Open it again." (fixes weak points 1 and 3 for new tills). An older till
-keeps working through `PATCH /discount` + `PATCH /payment` (bill discount only).
+keeps working through `PATCH /discount` + `PATCH /payment` (bill discount only, no reason needed there; proved for cash, split,
+credit, NC, the room charge and the breakfast, VAT off and on, by __tests__/oldTillPay.test.ts).
 
 ### 3.5 VAT and the invoice
 
@@ -330,7 +331,9 @@ Routes (vitest with mocks, and in pnpm test:pg against real PostgreSQL):
 
 The owner:
 - **Q1.** "Give bill discounts" goes by default to everyone who can give a bill discount today: the supervisor, staff, the
-  head chef, the head barista (and the admin). "Give item discounts" goes to the admin and the supervisor.
+  head chef, the head barista (and the admin). "Give item discounts" goes to the admin and the supervisor. Recorded as the
+  default (owner, 2026-12-28): the bill discount permission is on for everyone who had it, custom bundles with POS Change
+  included (079); the admin can untick a role in Users > Page access.
 - **Q2.** A reason is required for both, picked from a short list: Regular guest, Complaint, Promotion, Manager approved,
   or Other with a text box.
 - **Q3.** The optional staff limit is a percent of the line (and of the bill for a bill discount), off by default.

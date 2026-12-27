@@ -276,11 +276,10 @@ describe("paying with discounts", () => {
     expect([ok1.status, ok2.status, (await rows(b.id)).length]).toEqual([200, 200, 1]);
   });
 
-  it("a reason is required for both kinds", async () => {
+  it("a reason is required for both kinds in the new dialog (the older till's route takes none: oldTillPay.test.ts)", async () => {
     const b = await bill();
     expect((await pay("super", b.id, { discounts: { bill: { method: "percent", value: 10, reason: "" } }, payments: [{ mode: "cash", amount: 450 }] })).body.error).toBe("Give a reason for the bill discount.");
     expect((await pay("super", b.id, { discounts: { items: [{ ...latte50(b.items[0]), reason: " " }] }, payments: [{ mode: "cash", amount: 450 }] })).body.error).toBe("Give a reason for the item discount.");
-    expect((await api("super", "PATCH", `/orders/${b.id}/discount`, { discountPercent: 10 })).body.error).toBe("Give a reason for the bill discount.");
   });
 });
 

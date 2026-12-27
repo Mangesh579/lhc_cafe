@@ -809,9 +809,11 @@ router.patch("/orders/:id/payment", authenticate, async (req, res): Promise<void
   }
 });
 
+const OLDER_TILL_NO_REASON = "No reason given (older till)";
 router.patch("/orders/:id/discount", authenticate, async (req, res): Promise<void> => {
   // Kept for tills on an older build (item-discounts: the new Pay dialog sends its discounts with the payment). Every
-  // discount it gives is now a row (who, when, why); a staff % needs a reason and "Give bill discounts" (or the staff limit).
+  // discount it gives is now a row (who, when, why); a staff % needs "Give bill discounts" (or the staff limit). The older
+  // dialog's reason box was optional, so a % without one is still taken (the row says so) and that till keeps working.
   const id = parseId(req.params.id);
   const { discountPercent, comment, rewardItemId } = req.body;
   if (discountPercent === undefined && !rewardItemId) { res.status(400).json({ error: "discountPercent required" }); return; }
@@ -835,7 +837,6 @@ router.patch("/orders/:id/discount", authenticate, async (req, res): Promise<voi
   }
   const pct = parseFloat(String(discountPercent ?? 0)) || 0;
   const why = cleanReason(comment);
-  if (pct > 0 && !why) { res.status(400).json({ error: "Give a reason for the bill discount." }); return; }
   const base = parseFloat(String(order.totalAmount));
   const d = billDiscount(base, pct, reward?.price ?? 0);
   if ("error" in d) { res.status(400).json({ error: d.error }); return; }
@@ -844,6 +845,7 @@ router.patch("/orders/:id/discount", authenticate, async (req, res): Promise<voi
     const limitRaw = (await ledgerSettings(db) as any).discountStaffLimitPct;
     if (limitRaw == null || pct > Number(limitRaw) + 1e-9) {
       res.status(403).json({ error: limitRaw == null ? "Needs permission: Give bill discounts. Ask a supervisor or the admin." : `Up to ${Number(limitRaw)}% of the bill without the permission "Give bill discounts". Ask a supervisor or the admin.` }); return;
+      return;
     }
   }
   const whyText = why ? ` — ${why}` : "";
@@ -862,7 +864,7 @@ router.patch("/orders/:id/discount", authenticate, async (req, res): Promise<voi
     if (reward && rewardAmount > 0) await tx.insert(orderDiscountsTable).values({ orderId: id, orderItemId: reward.id, scope: "item", source: "loyalty_reward", method: "amount",
       value: rewardAmount.toFixed(2), amount: rewardAmount.toFixed(2), reason: rewardText!.slice(0, 300), createdBy: by });
     if (pct > 0 && pctAmount > 0) await tx.insert(orderDiscountsTable).values({ orderId: id, scope: "bill", source: "staff", method: "percent",
-      value: pct.toFixed(2), amount: pctAmount.toFixed(2), reason: why!, createdBy: by });
+      value: pct.toFixed(2), amount: pctAmount.toFixed(2), reason: why || OLDER_TILL_NO_REASON, createdBy: by });
   });
 
   const result = await getOrderWithItems(id);
