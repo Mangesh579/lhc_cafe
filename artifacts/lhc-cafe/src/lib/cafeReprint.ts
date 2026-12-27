@@ -1,6 +1,7 @@
 // A café bill's reprint (IRD: "Copy of Original (n)"), moved out of the Order log on 2026-12-13 so the hotel's Bills panel
 // prints a café bill charged to a room exactly as the Order log does. The caller logs the reprint first
 // (POST /orders/:id/print-log, admin) and passes the copy number it got back; this only builds and prints the HTML.
+import { billItemsHtml, billDiscountTotalsHtml, paidFigures } from "@/lib/billDiscounts";
 import { buildTaxInvoiceHtml, copyLabel, cancelledLine } from "@/lib/taxInvoice";
 import { wrapReceipt } from "@/lib/kot";
 
@@ -30,6 +31,8 @@ export function printCafeReprint(order: any, copyNo: number, printBillType: stri
   const taxable = preVatTotal - nonTaxable;
 
   const isNcOrder = (order as any).isNc;
+  // item-discounts: a bill paid with the line figures frozen reprints its item discounts (a bill from before has none)
+  const fig = isNcOrder ? null : paidFigures(order);
 
   // 5e: a bill paid while VAT was in force reprints as its tax invoice, from the frozen figures
   const receiptHtml = (order as any).taxInvoiceNo && !isNcOrder ? buildTaxInvoiceHtml(order, { reprint: true, copyNo: copyNo, cancelledBy: cancelNote }) : isNcOrder ? `
@@ -75,8 +78,9 @@ export function printCafeReprint(order: any, copyNo: number, printBillType: stri
       ${stayBillLines(order)}
       ${(order as any).otherPartyPan ? `<p>PAN: ${(order as any).otherPartyPan}</p>` : ""}
       <div style="border-top:1px dashed #999;border-bottom:1px dashed #999;padding:8px 0;margin:8px 0;">
-        ${order.items?.map((i: any) => `<div style="display:flex;justify-content:space-between;"><span>${i.quantity}× ${i.menuItemName}</span><span>Rs. ${parseFloat(i.subtotal).toFixed(0)}</span></div>`).join("")}
+        ${fig ? billItemsHtml(order.items ?? [], fig.item) : order.items?.map((i: any) => `<div style="display:flex;justify-content:space-between;"><span>${i.quantity}× ${i.menuItemName}</span><span>Rs. ${parseFloat(i.subtotal).toFixed(0)}</span></div>`).join("")}
       </div>
+      ${fig ? billDiscountTotalsHtml((order.items ?? []).reduce((s: number, i: any) => s + Number(i.subtotal), 0), fig.itemTotal, fig.billTotal) : ""}
       ${billTypeToUse === "vat" ? `
         ${nonTaxable > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Non-Taxable Sales</span><span>Rs. ${nonTaxable.toFixed(2)}</span></div>` : ""}
         <div style="display:flex;justify-content:space-between;"><span>Taxable Sales</span><span>Rs. ${taxable.toFixed(2)}</span></div>

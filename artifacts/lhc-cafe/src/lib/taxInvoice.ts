@@ -1,8 +1,10 @@
 import { rupeesInWords } from "../../../api-server/src/lib/words";
+import { paidFigures } from "./billDiscounts";
 // Step 5e: the tax invoice print (docs/specs/step5-vat-tds.md 17.5), for a bill paid while VAT was in force. Every
 // figure comes from what the server froze on the order: the tax invoice number, its date (BS and AD), the taxable
 // amount, the VAT rate and amount, and the total. Used by Active Orders after payment and by the Order Log reprint.
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const round2 = (n: number) => Math.round(n * 100) / 100;
 const rs = (v: unknown) => `Rs. ${(Number(v) || 0).toFixed(2)}`;
 const row = (l: string, r: string, extra = "") => `<div style="display:flex;justify-content:space-between;gap:8px;${extra}"><span>${l}</span><span>${r}</span></div>`;
 
@@ -16,8 +18,17 @@ export function buildTaxInvoiceHtml(o: any, opts: { reprint?: boolean; copyNo?: 
   const buyer = abbreviated ? "" : o.otherPartyName || o.loyaltyCustomerName || "";
   const pan = abbreviated ? "" : o.otherPartyPan || o.loyaltyCustomerPan || "";
   // Schedule 6 (IRD build 1, 2026-12-15): a serial number per line and the amount in words; numbering and posting unchanged
-  const items = (o.items ?? []).map((i: any, n: number) => row(`${n + 1}. ${i.quantity}× ${esc(i.menuItemName ?? "")}`, rs(i.subtotal))).join("");
+  // item-discounts (the accountant's Q7, 2026-12-27): one discount figure per line (its item discount and its share of the
+  // bill discount) with the line's net, and the bill discount total in the footer; a bill from before keeps one Discount line
+  const fig = paidFigures(o);
+  const items = (o.items ?? []).map((i: any, n: number) => {
+    const d = fig ? round2((fig.item.get(i.id) ?? 0) + (fig.share.get(i.id) ?? 0)) : 0;
+    return row(`${n + 1}. ${i.quantity}× ${esc(i.menuItemName ?? "")}`, rs(i.subtotal))
+      + (d > 0 ? row(`<span style="padding-left:14px;font-size:11px;">Discount −${rs(d)}</span>`, `<span style="font-size:11px;">Net ${rs(fig!.net.get(i.id))}</span>`) : "");
+  }).join("");
   const discount = Number(o.discountAmount) || 0;
+  const footer = fig ? (fig.itemTotal > 0 ? row("Item discounts", `−${rs(fig.itemTotal)}`) : "") + (fig.billTotal > 0 ? row("Bill discount", `−${rs(fig.billTotal)}`) : "")
+    : discount > 0 ? row("Discount", `−${rs(discount)}`) : "";
   return `
     <div style="font-family:monospace;font-size:12px;padding:20px;color:black;background:white;">
       <div style="text-align:center;margin-bottom:10px;border-bottom:2px solid #1a1a1a;padding-bottom:10px;">
@@ -35,7 +46,7 @@ export function buildTaxInvoiceHtml(o: any, opts: { reprint?: boolean; copyNo?: 
       ${pan ? `<p style="margin:2px 0;">Buyer's PAN: ${esc(pan)}</p>` : ""}
       ${opts.payLabel ? `<p style="margin:2px 0;">Payment: ${esc(opts.payLabel)}</p>` : ""}
       <div style="border-top:1px dashed #999;border-bottom:1px dashed #999;padding:8px 0;margin:8px 0;">${items}</div>
-      ${discount > 0 ? row("Discount", `−${rs(discount)}`) : ""}
+      ${footer}
       ${row("Taxable amount", rs(o.taxableAmount))}
       ${row(`VAT @ ${Number(o.vatRate) || 13}%`, rs(o.vatAmount))}
       ${row(abbreviated ? "TOTAL (VAT included)" : "TOTAL", rs(o.totalAmount), "font-weight:bold;font-size:14px;border-top:2px solid #1a1a1a;margin-top:6px;padding-top:6px;")}

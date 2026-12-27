@@ -108,9 +108,13 @@ function SettingsCard({ settings, isAdmin, onSaved }: { settings: any; isAdmin: 
   const [edit, setEdit] = useState(false);
   const [start, setStart] = useState(settings.startDate);
   const [lock, setLock] = useState(String(settings.lockAfterDays));
+  // item-discounts (owner, Q3): a login without "Give item/bill discounts" may still give up to this % of the line or the bill; empty = off
+  const limitWas = settings.discountStaffLimitPct == null ? "" : String(Number(settings.discountStaffLimitPct));
+  const [limit, setLimit] = useState(limitWas);
   const save = async () => {
     try {
-      await apiJson("/gl/settings", "PATCH", { lockAfterDays: Number(lock), ...(isAdmin && start !== settings.startDate ? { startDate: start } : {}) });
+      await apiJson("/gl/settings", "PATCH", { lockAfterDays: Number(lock), ...(isAdmin && start !== settings.startDate ? { startDate: start } : {}),
+        ...(isAdmin && limit.trim() !== limitWas ? { discountStaffLimitPct: limit.trim() === "" ? null : Number(limit) } : {}) });
       toast({ title: "Ledger settings saved" }); setEdit(false); onSaved();
     } catch (e: any) { toast({ title: "Not saved", description: e?.error, variant: "destructive" }); }
   };
@@ -119,6 +123,7 @@ function SettingsCard({ settings, isAdmin, onSaved }: { settings: any; isAdmin: 
       <p className="text-xs uppercase tracking-wider text-muted-foreground">Ledger start date</p>
       <p className="text-lg font-bold">{settings.startDateBs} <span className="text-sm font-normal text-muted-foreground">({settings.startDate})</span></p>
       <p className="text-sm text-muted-foreground">Nothing before it is posted. A posted day locks after {dayCount(settings.lockAfterDays)}. Today: {settings.todayBs}.</p>
+      <p className="text-sm">Staff discount limit: {limitWas === "" ? "off (only logins with the discount permissions give discounts)" : `up to ${limitWas}% of an item or the bill without the permission`}</p>
       <p className="text-sm">VAT: {settings.vatEnabled ? <strong className="text-green-700">on</strong> : <strong>off</strong>} · its switch, dates and rates are in the Taxes tab</p>
       {!edit ? <button type="button" className="text-xs underline text-primary-text" onClick={() => setEdit(true)}>Change</button> : (
         <div className="space-y-2 pt-1">
@@ -126,6 +131,9 @@ function SettingsCard({ settings, isAdmin, onSaved }: { settings: any; isAdmin: 
             {settings.entries > 0 && <p className="text-sm text-muted-foreground">Fixed: entries are already posted.</p>}</div>}
           <div className="space-y-1"><Label className="text-xs">Lock a posted day after</Label>
             <select className={SELECT} value={lock} onChange={e => setLock(e.target.value)}><option value="3">3 days</option><option value="2">2 days</option></select></div>
+          {isAdmin && <div className="space-y-1"><Label htmlFor="disc-limit" className="text-xs">Staff discount limit</Label>
+            <div className="flex items-center gap-2"><Input id="disc-limit" type="number" min="0.01" max="100" step="0.01" inputMode="decimal" placeholder="off" value={limit} onChange={e => setLimit(e.target.value)} className="h-8 w-24" /><span className="text-sm text-muted-foreground">% of the item or the bill</span></div>
+            <p className="text-sm text-muted-foreground">Leave empty to switch it off. A login without "Give item discounts" or "Give bill discounts" may give up to this much.</p></div>}
           <div className="flex gap-2"><Button size="sm" onClick={save}>Save</Button><Button size="sm" variant="outline" onClick={() => setEdit(false)}>Cancel</Button></div>
         </div>
       )}

@@ -48,6 +48,7 @@ const said: Record<string, string[]> = {
   "hotel-new-booking": ["book a room", "a guest wants a room for tomorrow", "new reservation", "booking from Booking.com", "कोठा बुक गर्ने"],
   "pos-missed-order": ["I forgot to enter an order", "missed order", "enter yesterday's order", "order served earlier not punched", "बिर्सिएको अर्डर"],
   "orders-take-payment": ["guest wants to pay", "take payment", "mark the bill paid", "pay by QR", "बिल तिर्ने"],
+  "orders-give-discount": ["give a discount on one item", "10% off the bill", "the guest complained, take money off", "discount for a regular guest", "छुट दिने"],
   "orders-split-or-credit": ["split the bill", "half cash half card", "customer will pay later", "put it on credit", "उधारो"],
   "orders-remove-item": ["remove an item from the bill", "void an item", "guest changed their mind", "cancel a KOT", "गलत अर्डर"],
   "orders-nc": ["free meal for the owner's guest", "complimentary", "staff meal", "on the house", "फ्री खाना"],

@@ -20,6 +20,7 @@ import { useToast } from "@/hooks/use-toast";
 import { printCafeReprint } from "@/lib/cafeReprint";
 import { useAccess } from "@/lib/access";
 import { LoadError } from "@/components/ui/load-error";
+import { discountSplit } from "@/lib/billDiscounts";
 
 // A moment as its Nepal day in BS, and with the Nepal time (the shared helper: Nepal day first, then BS)
 function toNepaliDate(dateStr: string): string { return bsDay(dateStr); }
@@ -210,6 +211,26 @@ function ProfitBreakdown({ order }: { order: any }) {
   );
 }
 
+// item-discounts: every discount on the bill with who gave it, when and why (a taken-back one is struck through)
+function DiscountLines({ order }: { order: any }) {
+  const rows: any[] = order.discounts ?? [];
+  const d = discountSplit(order);
+  if (!rows.length) return d.bill > 0 ? <p className="text-xs text-blue-700 dark:text-blue-400">Discount: −Rs. {d.bill.toFixed(0)}</p> : null;
+  const reversed = new Set(rows.filter(r => r.reversesId != null).map(r => r.reversesId));
+  const itemName = (id: number | null) => order.items?.find((i: any) => i.id === id)?.menuItemName ?? "an item";
+  return (
+    <div className="space-y-0.5 mt-1">
+      {(d.item > 0 || d.bill > 0) && <p className="text-xs font-medium text-blue-700 dark:text-blue-400">{[d.item > 0 ? `Item discounts −Rs. ${d.item.toFixed(2)}` : "", d.bill > 0 ? `Bill discount −Rs. ${d.bill.toFixed(2)}` : ""].filter(Boolean).join(" · ")}</p>}
+      {rows.filter(r => r.reversesId == null).map(r => (
+        <p key={r.id} className={`text-xs ${reversed.has(r.id) ? "line-through text-muted-foreground" : "text-blue-700 dark:text-blue-400"}`}>
+          {r.scope === "item" ? itemName(r.orderItemId) : "Whole bill"}: {r.method === "percent" ? `${Number(r.value)}%` : `Rs. ${Number(r.value).toFixed(2)}`} (−Rs. {Number(r.amount).toFixed(2)}) · {r.reason} · {r.createdBy}, {format(nepalWall(r.createdAt), "MMM d, h:mm a")}
+          {reversed.has(r.id) ? ` · taken back: ${rows.find(x => x.reversesId === r.id)?.reason ?? ""}` : ""}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 export default function OrderLog() {
   const [useNepaliDate, setUseNepaliDate] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
@@ -346,7 +367,7 @@ export default function OrderLog() {
       return true;
     });
 
-    const headers = ["Order ID", "Date", "Table", "Staff", "Customer", "Status", "Payment", "Payment mode", "Credit outstanding", "Total", "Discount", "Credit notes", "Net after credit notes", "Note", ...(canSeeProfit ? ["Net Sales", "Ingredient Cost", "Operating Cost", "Overhead Share", "Total Cost", "Net Profit", "Costing"] : [])];
+    const headers = ["Order ID", "Date", "Table", "Staff", "Customer", "Status", "Payment", "Payment mode", "Credit outstanding", "Total", "Discount", "Item discounts", "Bill discount", "Credit notes", "Net after credit notes", "Note", ...(canSeeProfit ? ["Net Sales", "Ingredient Cost", "Operating Cost", "Overhead Share", "Total Cost", "Net Profit", "Costing"] : [])];
     const rows = ordersToExport.map(o => [
       o.id,
       new Date((o as any).backdatedAt ?? o.createdAt).toLocaleString("en-US", { timeZone: "Asia/Kathmandu" }),
@@ -359,6 +380,8 @@ export default function OrderLog() {
       (o as any).creditOutstanding ? Number((o as any).creditOutstanding).toFixed(2) : "",
       parseFloat(String(o.totalAmount)).toFixed(0),
       parseFloat(String((o as any).discountAmount ?? 0)).toFixed(0),
+      discountSplit(o).item.toFixed(2),
+      discountSplit(o).bill.toFixed(2),
       creditNotesOf(o).toFixed(2),
       isReissue(o) ? "0.00" : netAfterNotes(o).toFixed(2),
       moveNote(o),
@@ -398,6 +421,8 @@ export default function OrderLog() {
       "Credit outstanding": (o as any).creditOutstanding ? Number((o as any).creditOutstanding) : "",
       "Total": parseFloat(String(o.totalAmount)).toFixed(0),
       "Discount": parseFloat(String((o as any).discountAmount ?? 0)).toFixed(0),
+      "Item discounts": discountSplit(o).item,
+      "Bill discount": discountSplit(o).bill,
       "Credit notes": creditNotesOf(o),
       "Net after credit notes": isReissue(o) ? 0 : netAfterNotes(o),
       "Note": moveNote(o),
@@ -921,9 +946,7 @@ export default function OrderLog() {
                     {(order as any).loyaltyCustomerEmail && <p>{(order as any).loyaltyCustomerEmail}</p>}
                   </div>
                 )}
-                {parseFloat(String((order as any).discountAmount ?? 0)) > 0 && (
-                  <p className="text-xs text-blue-600">Discount: −Rs. {parseFloat(String((order as any).discountAmount)).toFixed(0)}</p>
-                )}
+                <DiscountLines order={order} />
                 {(order as any).corrections?.length > 0 && (
                   <div className="space-y-1 mt-1">
                     {(order as any).corrections.map((c: any) => (
@@ -1053,6 +1076,7 @@ export default function OrderLog() {
                                   <span>{item.quantity}× {item.menuItemName}</span>
                                   <span>Rs. {parseFloat(String(item.subtotal)).toFixed(0)}</span>
                                 </div>
+                                {item.netAmount != null && Number(item.netAmount) < Number(item.subtotal) && <p className="text-xs ml-4">Discount −Rs. {(Number(item.subtotal) - Number(item.netAmount)).toFixed(2)} (item −Rs. {Number(item.itemDiscount ?? 0).toFixed(2)}, bill share −Rs. {Number(item.billDiscountShare ?? 0).toFixed(2)}) · net Rs. {Number(item.netAmount).toFixed(2)}</p>}
                                 {item.notes && <p className="text-xs text-amber-700 dark:text-amber-600 italic ml-4 mt-0.5">↳ {item.notes}</p>}
                               </div>
                             ))}
@@ -1066,9 +1090,7 @@ export default function OrderLog() {
                               </div>
                             )}
                             {order.notes && <p className="text-xs mt-1 text-amber-700 italic">Note: {order.notes}</p>}
-                            {parseFloat(String((order as any).discountAmount ?? 0)) > 0 && (
-                              <p className="text-xs text-blue-600">Discount: −Rs. {parseFloat(String((order as any).discountAmount)).toFixed(0)}</p>
-                            )}
+                            <DiscountLines order={order} />
                             {(order as any).corrections?.length > 0 && (
                               <div className="space-y-1 mt-1">
                                 {(order as any).corrections.map((c: any) => (

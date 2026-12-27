@@ -1,8 +1,10 @@
 # Item discounts and the bill discount (design, branch discount-design)
 
-Status: **design only, no code.** Written 2026-12-27 for the owner's approval of the build. The accountant's two answers of
-2026-12-27 are in docs/ird/accountant-answers.md; the owner's defaults of the same day are taken as given unless this
-document says why it changes one (section 3.6 does, for the bill discount's permission).
+Status: **built on branch item-discounts (2026-12-27), migration 079_item_discounts.sql.** Written 2026-12-27 on branch
+discount-design; the owner approved the build with the answers in section 7, and the accountant's four answers of 2026-12-27
+((a), (b), Q6, Q7) are in docs/ird/accountant-answers.md. Where an answer differs from the text below, the answer wins:
+the bill discount may be an amount as well as a percent (Q5), and the staff limit applies to the bill discount as a
+percent of the bill as well as to an item (Q3).
 
 The ask: when a bill is paid from Active Orders, give a discount on any single item, and also, as today, a discount on
 the whole bill, on the same screen. Every discount keeps who, when and why, and shows in the Order Log, the reports and
@@ -67,7 +69,7 @@ can give any percentage up to 100% (a Rs 0 bill) with the reason optional. No li
 | File | Change |
 |---|---|
 | lib/db/src/schema/orders.ts | New table `order_discounts`; on `order_items`: `item_discount`, `bill_discount_share`, `net_amount`. |
-| db/migrations/079_item_discounts.sql | The table, columns, checks, triggers, the setting (section 4). Number taken at build time (other branches may take 079). |
+| db/migrations/079_item_discounts.sql | The table, columns, checks, triggers, the setting (section 4). |
 | db/roles/app_role.sql | `order_discounts` insert-only for the app role (protected tables 28 -> 29). |
 | api-server lib/payments.ts | New pure `applyDiscounts(lines, itemDiscounts, billAmounts, billPct)` -> per-line item discount, bill share, net, the totals; `billDiscount` kept and reused for the bill part. Largest-remainder allocation (section 3.3). |
 | api-server routes/orders.ts `PATCH /orders/:id/payment` | Accepts `discounts: { items: [{ orderItemId, method, value, reason }], bill: { percent, reason } | null }`; checks the permission and the limit; writes the rows, the line columns and the order totals **in the payment's transaction**; recomputes the total on the server (VAT on or off) and refuses a till total that differs (409 "The bill changed. Open it again."). |
@@ -246,7 +248,7 @@ supervisor's PIN at the till* (no PIN feature exists; the action plus the limit 
 
 ---
 
-## 4. Migration outline (079_item_discounts.sql, number at build time)
+## 4. Migration outline (079_item_discounts.sql)
 
 Idempotent, IF NOT EXISTS, needs 056/057 (stops with a clear error without them), run by the owner after a backup:
 
@@ -324,25 +326,21 @@ Routes (vitest with mocks, and in pnpm test:pg against real PostgreSQL):
 
 ---
 
-## 7. Questions
+## 7. Answers (2026-12-27)
 
-For the owner:
-- **Q1.** Today **any** POS login (staff, head chef, head barista as well as the admin and supervisor) can give a bill
-  discount of any percent, with the reason optional. Keep that for the bill discount (the design's default, a new
-  action "Give bill discounts" given to the same roles) or narrow it to the admin and supervisor from this build?
-- **Q2.** The reason becomes required for the bill discount too (you said every discount keeps why). Confirm.
-- **Q3.** The staff limit is a percent of the line (off by default). Is a percent right, or do you want rupees?
-- **Q4.** On the printed (PAN) bill, a discounted line gets one small "Discount −Rs. 50" line under it. Acceptable, or only
-  the totals as today?
-- **Q5.** Should the bill discount also be possible as an amount (Rs 100 off the bill), not only a percent? Not in this
-  design unless you say so.
+The owner:
+- **Q1.** "Give bill discounts" goes by default to everyone who can give a bill discount today: the supervisor, staff, the
+  head chef, the head barista (and the admin). "Give item discounts" goes to the admin and the supervisor.
+- **Q2.** A reason is required for both, picked from a short list: Regular guest, Complaint, Promotion, Manager approved,
+  or Other with a text box.
+- **Q3.** The optional staff limit is a percent of the line (and of the bill for a bill discount), off by default.
+- **Q4.** Yes: the printed bill shows a small "Discount −Rs. X" line under a discounted item.
+- **Q5.** Both item and bill discounts can be an amount (Rs) or a percent.
 
-For the accountant:
-- **Q6.** One 4950 Discounts allowed line per invoice (food and beverage discounts together), as today? The alternative
-  is splitting it by Food/Beverage from the lines' discounts; the data will be there.
-- **Q7.** The tax invoice shows per line gross, discount (item discount plus its share of the bill discount) and net, and
-  VAT once on the total of the nets. Is one discount figure per line enough, or must the line show the item discount and
-  the bill share apart?
+The accountant (both "as recommended"):
+- **Q6.** One 4950 Discounts allowed line per invoice (food and beverage discounts together), as today.
+- **Q7.** One discount figure per invoice line (the item discount plus its share of the bill discount), with the bill
+  discount total shown in the footer.
 
 Not included (say if wanted): discounts after payment (a credit note does that), a supervisor PIN at the till, the owner
 page's discounts per person, discount on a hotel breakfast bill.

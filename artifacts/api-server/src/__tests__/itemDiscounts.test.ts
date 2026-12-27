@@ -19,6 +19,8 @@ import { eq } from "drizzle-orm";
 import { usersTable, ordersTable, orderItemsTable, orderDiscountsTable, menuItemsTable, menuCategoriesTable, loyaltyCustomersTable, cafeTablesTable, ledgerSettingsTable } from "@workspace/db";
 import { freshDb } from "./pgliteDb";
 import { applyDiscounts, largestRemainder, parseDiscount } from "../lib/discounts";
+import * as web from "../../../lhc-cafe/src/lib/billDiscounts";
+import { buildTaxInvoiceHtml } from "../../../lhc-cafe/src/lib/taxInvoice";
 import { billDiscount } from "../lib/payments";
 import { saleVat } from "../lib/salesVat";
 import { saleEntry } from "../lib/postingRules";
@@ -75,6 +77,41 @@ describe("the rule (pure)", () => {
       expect(Math.round(a.lines.reduce((s, l) => s + l.itemDiscount + l.billShare, 0) * 100)).toBe(Math.round(a.discount * 100));
       expect(applyDiscounts(input)).toEqual(a);
     }
+  });
+
+  it("the Pay dialog's preview (lhc-cafe lib/billDiscounts.ts) works every bill out as the server does", () => {
+    let seed = 11;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let n = 0; n < 5000; n++) {
+      const lines = Array.from({ length: 1 + Math.floor(rnd() * 6) }, (_, i) => ({ id: i + 1, subtotal: Math.round(rnd() * 200000) / 100 }));
+      const existingItem = new Map(lines.filter(() => rnd() < 0.2).map(l => [l.id, Math.round(rnd() * l.subtotal * 50) / 100] as [number, number]));
+      const newItems = lines.filter(() => rnd() < 0.4).map(l => ({ orderItemId: l.id, d: rnd() < 0.5 ? d("percent", 1 + Math.floor(rnd() * 100)) : d("amount", Math.max(0.01, Math.round(rnd() * l.subtotal * 100) / 100)) }));
+      const newBill = rnd() < 0.7 ? (rnd() < 0.5 ? d("percent", Math.round(rnd() * 10000) / 100 || 1) : d("amount", Math.round(rnd() * 50000) / 100 || 1)) : null;
+      const input = { lines, existingItem, existingBill: rnd() < 0.2 ? Math.round(rnd() * 5000) / 100 : 0, newItems, newBill };
+      const a = applyDiscounts(input), b = web.applyDiscounts(input);
+      if ("error" in a) { expect("error" in b).toBe(true); continue; }
+      expect(b).toEqual(a);
+    }
+    expect(web.DISCOUNT_REASONS).toEqual(["Regular guest", "Complaint", "Promotion", "Manager approved"]);
+    expect(web.largestRemainder(100, [1, 1, 1])).toEqual(largestRemainder(100, [1, 1, 1]));
+  });
+
+  it("prints: a line's discount and net on the tax invoice with the bill discount total (Q7); 'Discount -Rs. X' under an item on the bill (Q4)", () => {
+    const paid = { taxInvoiceNo: "TI-1", totalAmount: "457.65", taxableAmount: "405", vatRate: 13, vatAmount: "52.65", discountAmount: "95",
+      items: [{ id: 1, quantity: 1, menuItemName: "Latte", subtotal: "300", itemDiscount: "50", billDiscountShare: "25", netAmount: "225" },
+              { id: 2, quantity: 1, menuItemName: "Cake", subtotal: "200", itemDiscount: "0", billDiscountShare: "20", netAmount: "180" }] };
+    const html = buildTaxInvoiceHtml(paid);
+    expect(html).toContain("Discount −Rs. 75.00"); expect(html).toContain("Net Rs. 225.00");
+    expect(html).toContain("Discount −Rs. 20.00"); expect(html).toContain("Net Rs. 180.00");
+    expect(html).toContain("Item discounts"); expect(html).toContain("Bill discount</span><span>−Rs. 45.00");
+    // a bill paid before item discounts keeps its one Discount line
+    const old = buildTaxInvoiceHtml({ ...paid, items: paid.items.map(({ itemDiscount, billDiscountShare, netAmount, ...i }) => i) });
+    expect(old).toContain("<span>Discount</span><span>−Rs. 95.00"); expect(old).not.toContain("Net Rs.");
+    const bill = web.billItemsHtml(paid.items, new Map([[1, 50], [2, 0]]));
+    expect(bill.match(/Discount/g)?.length).toBe(1); expect(bill).toContain("−Rs. 50");
+    expect(web.billDiscountTotalsHtml(500, 50, 45)).toContain("Item discounts");
+    expect(web.discountSplit(paid)).toEqual({ item: 50, bill: 45 });
+    expect(web.discountSplit({ discountAmount: "30", items: [{ id: 1, subtotal: "100" }] })).toEqual({ item: 0, bill: 30 });
   });
 
   it("a 100% bill discount comes to Rs 0 with Rs 0 VAT; VAT is on the discounted amount, once per invoice (answer a)", () => {
