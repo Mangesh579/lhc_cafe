@@ -1,9 +1,9 @@
 {
  "switches": {
   "cbms_connected": "not yet",
-  "app_role_on_production": "not yet",
-  "wal_archive_on": "not yet",
-  "drive_copies_encrypted": "not yet",
+  "app_role_on_production": "done",
+  "wal_archive_on": "done",
+  "drive_copies_encrypted": "done",
   "backup_watcher_on_production": "done",
   "server_schedule_confirmed": "not yet",
   "ird_login_created_for_dept": "not yet"
@@ -21,14 +21,14 @@
   ],
   "app_role_on_production": [
    {
-    "done": "The API connects to the database as its own role, sulimhadesk_app, which owns no table: the app's own login cannot switch a trigger off, drop it or remove rows from an insert-only table.",
-    "not yet": "The API's own database role, sulimhadesk_app, which owns no table and so cannot switch a trigger off, is written and tested but not in use on the server yet: today the API connects with the database owner's role. Moving it is the owner's next step (docs/ird/db-role.md)."
+    "done": "Since [date the API moved to sulimhadesk_app] the API connects to the database as its own role, sulimhadesk_app, which owns no table: the app's own login cannot switch a trigger off, drop it or remove rows from an insert-only table.",
+    "not yet": "The API's own database role, sulimhadesk_app, which owns no table and so cannot switch a trigger off, is written and tested but not in use on the server yet: today the API connects with the database owner's role. Moving it is the owner's next step."
    }
   ],
   "wal_archive_on": [
    {
-    "done": "PostgreSQL's log archive (WAL archiving) is on: it started on 18 December 2026, a base backup was taken, and the archived segments are copied to Google Drive every hour with rclone copy. These copies are not encrypted yet.",
-    "not yet": "PostgreSQL's log archive (WAL archiving) is not switched on yet. The steps are written (docs/ird/backup-now.md part 5) and the owner switches it on at a quiet hour. Until then a restore returns to the last backup."
+    "done": "PostgreSQL's log archive (WAL archiving) is on: it started on 18 December 2026, a base backup was taken, and the archived segments are copied to Google Drive every hour with rclone copy. On 27 December 2026 at 15:48 UTC it had archived 43 segments, with 0 failures. These hourly copies are not encrypted yet.",
+    "not yet": "PostgreSQL's log archive (WAL archiving) is not switched on yet. The steps are written and the owner switches it on at a quiet hour. Until then a restore returns to the last backup."
    },
    {
     "done": "The log archive and its base backups are in the same disk file.",
@@ -37,14 +37,14 @@
   ],
   "drive_copies_encrypted": [
    {
-    "done": "The copies on Google Drive are encrypted on the server before they are sent (rclone crypt).",
-    "not yet": "The copies on Google Drive are not encrypted yet; encrypting them before they leave the server (the CRYPT_REMOTE option of backups.sh) is the owner's next step."
+    "done": "Since 22 December 2026 each database dump and the copy of the uploaded files are encrypted on the server before they are sent (rclone crypt), so the copies on Google Drive are encrypted from that day; copies made before that date, and the hourly copies of the log archive, are not encrypted yet.",
+    "not yet": "The copies on Google Drive are not encrypted yet; encrypting them before they leave the server (an option of the backup script) is the owner's next step."
    }
   ],
   "backup_watcher_on_production": [
    {
     "done": "On the server the buttons are in use: the server checks for a request every minute. Back up now was tested on production on 16 December 2026: it wrote the dump cafenexus_20261216_2217.dump and the card said Done.",
-    "not yet": "The buttons need a watcher on the server (docs/ird/backup-now.md parts 1 to 4); until the owner installs it, the card says backups from the app are not set up, and the twice-daily backups run as before."
+    "not yet": "The buttons need a watcher on the server; until the owner installs it, the card says backups from the app are not set up, and the twice-daily backups run as before."
    }
   ],
   "server_schedule_confirmed": [
@@ -116,6 +116,20 @@
    ]
   },
   {
+   "part": "Part 0a",
+   "text": "[one sentence: how Mangesh Shrestha is related to Sulimha Durbar, and whether any fee passes between them]",
+   "sources": [
+    "owner's declaration"
+   ]
+  },
+  {
+   "part": "Part 0b",
+   "text": "Invoice series from the date of IRD's permission: [invoice series at go-live: continue the SD-TI- series or start a new one].",
+   "sources": [
+    "owner's declaration"
+   ]
+  },
+  {
    "part": "Part 0c",
    "text": "I, Mangesh Shrestha (PAN 148521788), the producer of the billing software \"SulimhaDesk 1.0\", consent to Sulimha Durbar (PAN/VAT 108826304) using it to issue its bills. I will not change how it numbers, stores or prints bills without notifying the Inland Revenue Department first, and I will give IRD access to it for inspection.",
    "sources": [
@@ -145,7 +159,7 @@
   },
   {
    "part": "Part 0d",
-   "text": "The PostgreSQL database is inside WSL's Ubuntu disk file on the SSD (C:); the application folder is on the hard disk (E:). The log archive and its base backups will be kept in the same disk file once the archive is switched on.",
+   "text": "The PostgreSQL database is inside WSL's Ubuntu disk file on the SSD (C:); the application folder is on the hard disk (E:). The log archive and its base backups are in the same disk file.",
    "sources": [
     "owner:2026-12-18",
     "switch:wal_archive_on"
@@ -190,14 +204,14 @@
   },
   {
    "part": "Part 0d",
-   "text": "The copies on Google Drive are not encrypted yet; encrypting them before they leave the server (the CRYPT_REMOTE option of backups.sh) is the owner's next step.",
+   "text": "Since 22 December 2026 each database dump and the copy of the uploaded files are encrypted on the server before they are sent (rclone crypt), so the copies on Google Drive are encrypted from that day; copies made before that date, and the hourly copies of the log archive, are not encrypted yet.",
    "sources": [
     "switch:drive_copies_encrypted"
    ]
   },
   {
    "part": "Part 0d",
-   "text": "IRD officers sign in at https://lhc-cafe-lhc-cafe.vercel.app/ with a read-only IRD officer login, which Sulimha's admin creates on the Users screen with an optional last day; after that day the sign-in is refused.",
+   "text": "IRD officers sign in at [a Sulimha-named sign-in address for the IRD officer login] with a read-only IRD officer login, which Sulimha's admin creates on the Users screen with an optional last day; after that day the sign-in is refused.",
    "sources": [
     "test:irdRole.test.ts > role ird with an optional last day",
     "test:irdRole.test.ts > after it the sign-in is refused",
@@ -241,7 +255,21 @@
   },
   {
    "part": "Part 1",
-   "text": "SulimhaDesk and its source code are owned by Mangesh Shrestha (PAN 148521788), who developed it and is its producer (Schedule 1); the producer is that person, not Sulimha Durbar. Sulimha Durbar is its user, with the related business Legendary House Cafe & Barista Coffee School (PAN 194139113) [owner to confirm: LHC has the same owner as Sulimha Durbar]. It is not licensed, sold, rented or offered to any other person or business.",
+   "text": "SulimhaDesk and its source code are owned by Mangesh Shrestha (PAN 148521788), who developed it and is its producer (Schedule 1); the producer is that person, not Sulimha Durbar. Sulimha Durbar is its user, with the related business Legendary House Cafe & Barista Coffee School (PAN 194139113). It is not licensed, sold, rented or offered to any other person or business.",
+   "sources": [
+    "owner's declaration"
+   ]
+  },
+  {
+   "part": "Part 1",
+   "text": "Legendary House Cafe & Barista Coffee School has the same owner as Sulimha Durbar.",
+   "sources": [
+    "owner:2026-12-27"
+   ]
+  },
+  {
+   "part": "Part 1",
+   "text": "[one sentence: how Mangesh Shrestha is related to Sulimha Durbar, and whether any fee passes between them]",
    "sources": [
     "owner's declaration"
    ]
@@ -273,7 +301,7 @@
   },
   {
    "part": "Part 1",
-   "text": "The API's own database role, sulimhadesk_app, which owns no table and so cannot switch a trigger off, is written and tested but not in use on the server yet: today the API connects with the database owner's role. Moving it is the owner's next step (docs/ird/db-role.md).",
+   "text": "Since [date the API moved to sulimhadesk_app] the API connects to the database as its own role, sulimhadesk_app, which owns no table: the app's own login cannot switch a trigger off, drop it or remove rows from an insert-only table.",
    "sources": [
     "switch:app_role_on_production",
     "test:dbProtectionPg.test.ts > as sulimhadesk_app every way round the protection is refused"
@@ -395,7 +423,7 @@
   },
   {
    "part": "Part 2",
-   "text": "Backup copies are kept on the owner's Google Drive, stored outside Nepal. The copies on Google Drive are not encrypted yet; encrypting them before they leave the server (the CRYPT_REMOTE option of backups.sh) is the owner's next step.",
+   "text": "Backup copies are kept on the owner's Google Drive, stored outside Nepal. Since 22 December 2026 each database dump and the copy of the uploaded files are encrypted on the server before they are sent (rclone crypt), so the copies on Google Drive are encrypted from that day; copies made before that date, and the hourly copies of the log archive, are not encrypted yet.",
    "sources": [
     "switch:drive_copies_encrypted",
     "doc:docs/help/backups.md > Google Drive"
@@ -448,6 +476,13 @@
   },
   {
    "part": "Part 2",
+   "text": "Every migration 001 to 078 is run on the production server and on the demo copy (27 December 2026).",
+   "sources": [
+    "owner:2026-12-27"
+   ]
+  },
+  {
+   "part": "Part 2",
    "text": "The journal is append-only, enforced by a database trigger; a second trigger refuses an unbalanced entry. A correction is a reversal plus a new entry.",
    "sources": [
     "test:gl.test.ts > the database itself refuses edits, deletes, unbalanced entries and header lines",
@@ -471,6 +506,13 @@
     "mig:059_ledger_history.sql",
     "test:rowHistory.test.ts > every tracked table: an update keeps the old and the new row, a delete the old row, each with the user of the transaction",
     "test:ledgerHistory.test.ts > adds history and the TRUNCATE guard to the three ledger tables"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "On the production server and on the demo copy the check of these triggers gives 28 tables with history and 31 TRUNCATE guards (27 December 2026).",
+   "sources": [
+    "owner:2026-12-27"
    ]
   },
   {
@@ -502,7 +544,7 @@
   },
   {
    "part": "Part 2",
-   "text": "The API's own database role, sulimhadesk_app, which owns no table and so cannot switch a trigger off, is written and tested but not in use on the server yet: today the API connects with the database owner's role. Moving it is the owner's next step (docs/ird/db-role.md). A database superuser can still switch triggers off; PostgreSQL has no setting against it, so the superuser is used only by the owner for backups, migrations and restore tests.",
+   "text": "Since [date the API moved to sulimhadesk_app] the API connects to the database as its own role, sulimhadesk_app, which owns no table: the app's own login cannot switch a trigger off, drop it or remove rows from an insert-only table. A database superuser can still switch triggers off; PostgreSQL has no setting against it, so the superuser is used only by the owner for backups, migrations and restore tests.",
    "sources": [
     "switch:app_role_on_production",
     "test:dbProtectionPg.test.ts > for the record: what a table owner and a superuser can still do"
@@ -510,7 +552,7 @@
   },
   {
    "part": "Part 2",
-   "text": "The app role's grant function (db/roles/app_role.sql) holds the list of protected tables it keeps to their allowed changes: 28 today, those above and the guarded tables that are not tax records. A test fails when a table the schema marks protected is missing from it.",
+   "text": "The app role's grant function holds the list of protected tables it keeps to their allowed changes: 28 today, those above and the guarded tables that are not tax records. A test fails when a table the schema marks protected is missing from it.",
    "sources": [
     "test:appRoleList.test.ts > the protected-table count the docs give is the one the function prints",
     "test:appRoleList.test.ts > every insert-only table is in insert_only",
@@ -566,7 +608,7 @@
   },
   {
    "part": "Part 2",
-   "text": "PostgreSQL's log archive (WAL archiving) is not switched on yet. The steps are written (docs/ird/backup-now.md part 5) and the owner switches it on at a quiet hour. Until then a restore returns to the last backup.",
+   "text": "PostgreSQL's log archive (WAL archiving) is on: it started on 18 December 2026, a base backup was taken, and the archived segments are copied to Google Drive every hour with rclone copy. On 27 December 2026 at 15:48 UTC it had archived 43 segments, with 0 failures. These hourly copies are not encrypted yet.",
    "sources": [
     "switch:wal_archive_on",
     "doc:docs/ird/backup-now.md > ## 5. The log archive"
@@ -604,7 +646,7 @@
   },
   {
    "part": "Part 2",
-   "text": "Google Drive, copied after every run (copy, never sync: every dump stays), checked by size. The copies on Google Drive are not encrypted yet; encrypting them before they leave the server (the CRYPT_REMOTE option of backups.sh) is the owner's next step.",
+   "text": "Google Drive, copied after every run (copy, never sync: every dump stays), checked by size. Since 22 December 2026 each database dump and the copy of the uploaded files are encrypted on the server before they are sent (rclone crypt), so the copies on Google Drive are encrypted from that day; copies made before that date, and the hourly copies of the log archive, are not encrypted yet.",
    "sources": [
     "code:scripts/server/backups.sh > rclone copy",
     "switch:drive_copies_encrypted"
@@ -637,16 +679,23 @@
   },
   {
    "part": "Part 2",
-   "text": "PostgreSQL's log archive (WAL archiving) is not switched on yet. The steps are written (docs/ird/backup-now.md part 5) and the owner switches it on at a quiet hour. Until then a restore returns to the last backup.",
+   "text": "PostgreSQL's log archive (WAL archiving) is on: it started on 18 December 2026, a base backup was taken, and the archived segments are copied to Google Drive every hour with rclone copy. On 27 December 2026 at 15:48 UTC it had archived 43 segments, with 0 failures. These hourly copies are not encrypted yet.",
    "sources": [
     "switch:wal_archive_on"
    ]
   },
   {
    "part": "Part 2",
-   "text": "Receipt pictures and event screenshots are copied to Google Drive with each backup (copy, never sync) and checked; installed on [date the uploads copy was installed, and its file count]",
+   "text": "Receipt pictures and event screenshots are copied to Google Drive with each backup (copy, never sync) and checked.",
    "sources": [
     "owner's declaration"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "The copy was installed on 15 December 2026, with 2 files; it is encrypted since 22 December 2026, as the dumps are.",
+   "sources": [
+    "owner:2026-12-27"
    ]
   },
   {
@@ -679,7 +728,7 @@
   },
   {
    "part": "Part 2",
-   "text": "The PostgreSQL database is inside WSL's Ubuntu disk file on the SSD (C:); the application folder is on the hard disk (E:). The log archive and its base backups will be kept in the same disk file once the archive is switched on.",
+   "text": "The PostgreSQL database is inside WSL's Ubuntu disk file on the SSD (C:); the application folder is on the hard disk (E:). The log archive and its base backups are in the same disk file.",
    "sources": [
     "owner:2026-12-18",
     "switch:wal_archive_on"
@@ -895,6 +944,13 @@
   },
   {
    "part": "Part 3",
+   "text": "Invoice series from the date of IRD's permission: [invoice series at go-live: continue the SD-TI- series or start a new one].",
+   "sources": [
+    "owner's declaration"
+   ]
+  },
+  {
+   "part": "Part 3",
    "text": "Books > Registers has the Sales register (the Sales Book), the Master bill (IRD, Schedule 5), Corrected and cancelled, Payments by mode, Deposits held, Platform receivables and the Commission register, each for a range of dates, in Excel and PDF.",
    "sources": [
     "doc:docs/help/registers.md > ## The other tabs",
@@ -929,7 +985,7 @@
   },
   {
    "part": "Part 3",
-   "text": "IRD's sales book and purchase book upload templates (sheets \"Nepali SB\" and \"Nepali PB\") are kept in docs/ird/source. They are a public copy and are not verified: they count as unverified until the owner's own download from the Taxpayer Portal has been compared with them. Until then the sales book upload file for a month is marked DRAFT and is not to be uploaded.",
+   "text": "IRD's sales book and purchase book upload templates (sheets \"Nepali SB\" and \"Nepali PB\") are kept with the software's documents. They are a public copy and are not verified: they count as unverified until the owner's own download from the Taxpayer Portal has been compared with them. Until then the sales book upload file for a month is marked DRAFT and is not to be uploaded.",
    "sources": [
     "test:irdUpload.test.ts > our sales upload headings are the saved sales template's, cell for cell",
     "code:artifacts/api-server/src/lib/reports/irdTemplates.ts > UPLOAD_DRAFT = true"

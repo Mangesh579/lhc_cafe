@@ -1,0 +1,185 @@
+{
+ "_note": "The officer edition of Appendix B (owner, 2026-12-27): one plain explanation per row of docs/ird/procedure-compliance.md Task 1, in its order. The status comes from that audit (HAVE met, PARTLY partly, GAP not yet, N/A not applicable); {guarded}, {history} and {truncate} are filled from the schema overview, so Appendix B and Part 2 give the same counts. The internal notes the pack used to print are in docs/ird/appendix-b-internal.md, written by build_pack.py. check_pack.py fails when the clauses differ from the audit.",
+ "rows": [
+  {
+   "clause": "4 क",
+   "explanation": "Until the office's permission every document made in the software is a test document, and Sulimha Durbar issues its bills on its paper bill books. The test invoices issued since 11 December 2026 stay in the records, and the invoice series at go-live is still to be decided."
+  },
+  {
+   "clause": "4 ख",
+   "explanation": "Sulimha Durbar has one place of business, at Pimbahal, Patan, and no branches."
+  },
+  {
+   "clause": "4 ङ",
+   "explanation": "The software does not send bills to CBMS yet. It will send each bill through IRD's CBMS web API once IRD provides the API document and test credentials."
+  },
+  {
+   "clause": "5 क",
+   "explanation": "Every screen saves through the server to the central database; nothing is kept on the devices except the sign-in. IRD's access is described under 7 क (2)."
+  },
+  {
+   "clause": "5 ख",
+   "explanation": "The software runs in a browser on ordinary computers and phones. No equipment label with the producer's and distributor's names, the date of manufacture and the period of use has been made yet."
+  },
+  {
+   "clause": "5 ग",
+   "explanation": "Part 3 is the user manual of the software. There is no separate equipment sheet; Part 2.5 lists the computers, devices and printers in use."
+  },
+  {
+   "clause": "5 घ",
+   "explanation": "The software meets section 6 as far as the rows of section 6 below show."
+  },
+  {
+   "clause": "5 ङ",
+   "explanation": "This is IRD's right. Parts 2.1 and 2.2 and Appendix A describe the architecture and the database; more detail is given on request."
+  },
+  {
+   "clause": "6 क",
+   "explanation": "The software keeps its data in PostgreSQL, a database that runs SQL."
+  },
+  {
+   "clause": "6 ख",
+   "explanation": "Issued invoices, credit notes, receipts, the journal and the logs cannot be changed or deleted: the database itself refuses it on {guarded} tables, keeps the old row of every change on {history} tables and refuses emptying {truncate} tables, and the software connects as its own role, which cannot switch these guards off. A database superuser still can, and the café's tables are protected by the software only."
+  },
+  {
+   "clause": "6 ग",
+   "explanation": "The log archive (WAL archiving) has been on since 18 December 2026 and is copied to Google Drive every hour; the database is also backed up twice a day, and a restore has been tested. Every change to the protected records is kept in a row history, but not every table of the database is tracked row by row yet."
+  },
+  {
+   "clause": "6 घ",
+   "explanation": "Each billing record carries the date and time it was entered and the user who entered it. An invoice stays valid until a credit note ends it, which the master bill shows."
+  },
+  {
+   "clause": "6 ङ",
+   "explanation": "The master bill (Schedule 5) is a read-only view with the 20 attributes, one row per invoice and per credit note, numbered per fiscal year, with a report to view and print in PDF and Excel (sample 19)."
+  },
+  {
+   "clause": "6 च",
+   "explanation": "A bill prints once as the original. Every later print is made by the admin with a reason, is marked \"Copy of Original (n)\", and is stored in an insert-only print log."
+  },
+  {
+   "clause": "6 छ",
+   "explanation": "The hotel tax invoice carries every field of the Schedule 6 format (samples 13 to 16); the accountant is confirming the format."
+  },
+  {
+   "clause": "6 ज",
+   "explanation": "A hotel invoice is never cancelled: a credit note with its reason corrects it. An invoice credited in full prints \"CANCELLED BY CREDIT NOTE\" and shows as inactive in the master bill, and the Corrected and cancelled report lists every correction (sample 20)."
+  },
+  {
+   "clause": "6 झ",
+   "explanation": "The invoice and the Sales Book are viewed and printed in the Schedule 6 format, in PDF and Excel (samples 13 to 17)."
+  },
+  {
+   "clause": "6 ञ",
+   "explanation": "Sulimha's audit trail lists documents, prints, voids, booking events, renames and reopens by user, in PDF and Excel. Some setup changes (rate edits, room blocks, charge items, the channel and room map) are not shown in it."
+  },
+  {
+   "clause": "6 ट",
+   "explanation": "Documents are never deleted: invoices are corrected by credit notes, payments by a void and folio lines by reversing lines, and the Corrected and cancelled report lists them. Bookings, rates and settings are still corrected in place; their old rows are kept in the row history, which the report does not show."
+  },
+  {
+   "clause": "6 ठ",
+   "explanation": "The data export gives eight data sets (invoices with lines, credit notes, payments, the print log, the audit log, the master bill, corrections and Sulimha's journal) in Excel and XML, and the report sets in PDF (sample 21)."
+  },
+  {
+   "clause": "6 ड",
+   "explanation": "The admin starts a database backup or a fiscal-year archive from the Owner page. The log archive is copied on the server every hour by itself and is not started from the screens."
+  },
+  {
+   "clause": "6 ढ",
+   "explanation": "The manual is printed (Part 3) and is inside the software as Help, with the task guides and the technical documents."
+  },
+  {
+   "clause": "6 ण",
+   "explanation": "The CBMS link is not built yet; it waits for IRD's API document (4 ङ)."
+  },
+  {
+   "clause": "6 त",
+   "explanation": "Nothing is sent to a payment operator for the VAT refund on electronic payments; the card machines and QR codes are the banks' own devices."
+  },
+  {
+   "clause": "6 थ",
+   "explanation": "Payments keep the mode, bank, day, amount, receipt number, an optional reference and the user. There is no VAT per payment, no VAT refund amount and no required transaction ID."
+  },
+  {
+   "clause": "7 क (1)",
+   "explanation": "The central server is the owner's own computer at Sulimha Durbar, Patan, in Nepal; its location, hours and IRD's access are given in the notice of Part 0d. The backup copies are kept on Google Drive, outside Nepal."
+  },
+  {
+   "clause": "7 क (2)",
+   "explanation": "IRD officers sign in with a read-only IRD officer login, with an optional last day, that reaches the registers, Sulimha's audit trail, the data export and Help; every sign-in and export is logged. Access is through the software, not to the server or the database itself, and the login cannot print."
+  },
+  {
+   "clause": "7 ख",
+   "explanation": "The server is not rented: the software runs on the owner's own computer. Vercel serves only the screens and Cloudflare only passes traffic; if IRD treats them or Google Drive as someone else's server, 7 ख would apply."
+  },
+  {
+   "clause": "8 क",
+   "explanation": "Every hotel sale (rooms, extras and counter sales) is billed by a hotel invoice in the software. Café bills are issued by LHC under its own PAN."
+  },
+  {
+   "clause": "8 ख",
+   "explanation": "Bills are issued any other way only with the tax office's prior approval (Part 2.4)."
+  },
+  {
+   "clause": "8 ग",
+   "explanation": "As 4 ङ: the CBMS link is not built yet."
+  },
+  {
+   "clause": "8 घ",
+   "explanation": "The database is backed up twice a day, the log archive runs all the time, and a fiscal-year archive is kept on the server and on Google Drive and never deleted. How long the month-end copies are kept is still to be confirmed."
+  },
+  {
+   "clause": "9 क",
+   "explanation": "The IRD officer login lets an officer watch the registers and the audit trail at any time, but there is no CBMS link yet, which is what this clause names."
+  },
+  {
+   "clause": "9 ख",
+   "explanation": "IRD may inspect the server and the software on site at Sulimha Durbar during its hours; there is no remote access to the server itself."
+  },
+  {
+   "clause": "9 ग",
+   "explanation": "The documents exist (these packs, the table list, the configuration), and the technical contacts are named in Part 2.5; the inspection is promised in the signed notice of Part 0d."
+  },
+  {
+   "clause": "9 घ",
+   "explanation": "A consequence under the law, not a requirement on the software."
+  },
+  {
+   "clause": "Sch 1",
+   "explanation": "The producer's listing letter, signed by the producer with his PAN and tax clearance certificates, goes to the Director General first."
+  },
+  {
+   "clause": "Sch 2",
+   "explanation": "The producer's consent letter goes with Sulimha Durbar's application, signed by the producer."
+  },
+  {
+   "clause": "Sch 3",
+   "explanation": "Sulimha Durbar applies to its tax office after the listing. Still to come: the listing reference, the number of terminals, the equipment specification, the server table and the CBMS test-server report."
+  },
+  {
+   "clause": "Sch 4",
+   "explanation": "The office writes the permission letter."
+  },
+  {
+   "clause": "Sch 5",
+   "explanation": "The master bill has all 20 attributes. Four stay at a fixed value until CBMS and Schedule 8 are connected: Sync with IRD reads \"Not sent\", Is_realtime false, VAT_Refund_Amount 0, and Transaction Id holds the payment references."
+  },
+  {
+   "clause": "Sch 6 (invoice)",
+   "explanation": "The hotel tax invoice has every field of the format (samples 13 to 16)."
+  },
+  {
+   "clause": "Sch 6 (sales book)",
+   "explanation": "The Sales Book has the format's title, the month heading and the Export sales and Discount columns, in PDF and Excel (sample 17)."
+  },
+  {
+   "clause": "Sch 7",
+   "explanation": "Only under 7 ख, which does not apply."
+  },
+  {
+   "clause": "Sch 8",
+   "explanation": "No data is sent to a payment operator yet (6 त)."
+  }
+ ]
+}

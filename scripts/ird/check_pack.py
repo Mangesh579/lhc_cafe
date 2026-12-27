@@ -18,6 +18,10 @@ ird-two-packs (owner, 2026-12-27): build_pack.py writes two packs from the same 
 Each pack gets every document check above, plus: it has exactly its own parts (the producer's: Cover 1, 0a, 0d, 2, 3, 4, A, B;
 Sulimha's: Cover 2, 0b, 0c, 0d, 1, 2, 3, 4, A, B), its checklist lists only its own attachments, it never says one pack serves
 both filings, it keeps the test-document sentence, and every sample file Part 4 names is in docs/ird/samples.
+Officer edition (owner, 2026-12-27): a printed pack fails on a repository path or file name, a branch name (hyphenated, from git),
+"Task <n>", "Build <n>", "claims audit", "Next: ", "owner's word" or the bracket note; Appendix B's statuses must be the audit's in
+its words (met, partly, not yet, not applicable), its clauses those of docs/ird/appendix-b-officer.json, and its history and
+TRUNCATE counts those of Part 2.
 """
 import argparse, json, re, subprocess, sys
 from pathlib import Path
@@ -73,6 +77,12 @@ def section_text(d, start):  # the text of a Heading 1 section, its tables inclu
         elif on and el.tag == qn("w:tbl"): out.append(" ".join(x.text or "" for x in el.iter(qn("w:t"))))
     return "\n".join(out)
 REPORT = []
+INTERNAL = [(r"\b(?:docs|scripts|artifacts|db|lib|samples)/[\w./<>-]*", "a repository path"),
+            (r"\b[\w-]+\.(?:md|ts|tsx|js|cjs|mjs|sql|json|py|sh|svg)\b", "a repository file"),
+            (r"\bTask \d", "an audit task"), (r"\bBuild \d", "a build number"), (r"(?i)claims audit", "the claims audit"),
+            (r"\bNext: ", "an internal next step"), (r"(?i)owner's word", "an internal note")]
+BRANCHES = sorted({r.split("/", 1)[1] for r in subprocess.run(["git", "for-each-ref", "--format=%(refname:short)", "refs/remotes/origin"],
+                   cwd=ROOT, capture_output=True, text=True, check=True).stdout.split() if "-" in r} - {"HEAD", "main"})  # one-word names are ordinary words
 def check_doc(PACK, who):
     global rows, want, hist, trunc, ov_mig, newest  # the same for both packs; the audit file reports them once
     d = docx.Document(PACK)
@@ -134,7 +144,7 @@ def check_doc(PACK, who):
     statuses = [l.strip("|").split("|")[2].strip() for l in rows]
     want = {k: statuses.count(k) for k in ("HAVE", "PARTLY", "GAP", "N/A")}
     if len(rows) != DATA["rows"] or want != {k: DATA["counts"].get(k, 0) for k in want}: fail(f"counts differ: audit {len(rows)} {want}, pack {DATA['rows']} {DATA['counts']}")
-    counts_line = re.search(r"HAVE (\d+), PARTLY (\d+), GAP (\d+), N/A (\d+)", text)
+    counts_line = re.search(r"met (\d+), partly (\d+), not yet (\d+), not applicable (\d+)", text)  # the officer edition's words
     if not counts_line or [int(x) for x in counts_line.groups()] != [want[k] for k in ("HAVE", "PARTLY", "GAP", "N/A")]: fail("Appendix B counts line differs from the audit")
     if f"{len(rows)} rows" not in text: fail(f"'{len(rows)} rows' not in the pack")
     sch = (IRD / "schema-overview.md").read_text(encoding="utf-8")
@@ -155,6 +165,16 @@ def check_doc(PACK, who):
     if f"{ov_tables} tables, generated from a database built from the code with all migrations 001 to {ov_mig}." not in text: fail(f"the pack does not say '{ov_tables} tables ... 001 to {ov_mig}'")
     appb = next(t for t in d.tables if t.rows[0].cells[0].text == "Clause")
     if len(appb.rows) - 1 != len(rows): fail(f"Appendix B has {len(appb.rows) - 1} rows, the audit {len(rows)}")
+    word = {"HAVE": "met", "PARTLY": "partly", "GAP": "not yet", "N/A": "not applicable"}
+    audit_rows = [[c.strip() for c in l.strip().strip("|").split("|")] for l in rows]
+    for tr, c in zip(appb.rows[1:], audit_rows):
+        if tr.cells[0].text != c[0] or tr.cells[2].text != word[c[2]]: fail(f"Appendix B row {tr.cells[0].text}: {tr.cells[2].text}, the audit {c[0]}: {c[2]}")
+    officer = [o["clause"] for o in json.loads((IRD / "appendix-b-officer.json").read_text(encoding="utf-8"))["rows"]]
+    if officer != [c[0] for c in audit_rows]: fail("docs/ird/appendix-b-officer.json does not list the audit's clauses in order")
+    appb_text = " ".join(tr.cells[3].text for tr in appb.rows[1:])
+    for want_n, pat in [(hist, r"old row of every change on (\d+) tables"), (trunc, r"refuses emptying (\d+) tables")]:
+        m = re.search(pat, appb_text)
+        if not m or int(m.group(1)) != want_n: fail(f"Appendix B's count ({pat}) differs from Part 2: {m and m.group(1)} vs {want_n}")
 
     # ird-two-packs: its own parts only, its own checklist and attachments
     for h in OWN[who]:
@@ -180,6 +200,12 @@ def check_doc(PACK, who):
         for e in filter(None, [ext, ext2]):
             if not (samples / (name + e)).exists(): fail(f"Part 4 names a sample file that is not in docs/ird/samples: {name + e}")
         if name.endswith("-") and not list(samples.glob(name + "*")): fail(f"Part 4 names a sample that is not in docs/ird/samples: {name}")
+    # officer edition (2026-12-27): no internal notes in a printed pack
+    for pat, what in INTERNAL:
+        for m in sorted(set(x.group(0) for x in re.finditer(pat, text)) - {"Node.js"}): fail(f"internal text in the printed pack ({what}): {m}")
+    for b in BRANCHES:
+        if re.search(rf"(?<![\w-]){re.escape(b)}(?![\w-])", text): fail(f"branch name in the printed pack: {b}")
+    if "Items in square brackets are filled in by the owner" in text: fail("the owner's bracket note is in the printed pack")
     REPORT.append((who, PACK, headings, len(d.tables), images, breaks, brackets))
     return d, text
 
@@ -259,8 +285,19 @@ out += ["", "## Removed or reworded (Build 6)", "",
         "when received, purchase-bill corrections (3.4); Ask admin and the task guides, with 3.8 listing every guide by area (3.5, 3.8); "
         "pages and export libraries loaded on use (2.1); samples 13 to 23 from the demo. 0a no longer points to Part 0b; the "
         "Appendix B rows Sch 1 to Sch 3 and 7 क (2) name each pack's letters (procedure-compliance.md).",
-        "- Not changed, because the repository cannot prove them (the owner confirms): the switches in pack-status.json, the owner's "
-        "server facts of 2026-12-18, the café's move date, the real-PostgreSQL run of real-postgres-tests.md, the screenshots' dates.",
+        "- Not changed then, because the repository cannot prove them: the switches in pack-status.json, the owner's server facts of "
+        "2026-12-18, the café's move date, the real-PostgreSQL run of real-postgres-tests.md, the screenshots' dates.",
+        "", "## Changed on 2026-12-27 (the owner's facts; the officer edition)", "",
+        "- The owner's word of 2026-12-27 (source owner:2026-12-27): the API connects as sulimhadesk_app (the day is a bracket), "
+        "every migration to 078 is run on production and the demo, the trigger check gives 28|31 on both, LHC has the same owner as "
+        "Sulimha Durbar, the log archive is on since 18 December 2026 (43 segments, 0 failures at 27 December 15:48 UTC), the uploads "
+        "copy was installed on 15 December 2026 (2 files), dumps and the uploads copy are encrypted since 22 December 2026 (older "
+        "copies and the hourly log-archive copy are not). Switches app_role_on_production, wal_archive_on, drive_copies_encrypted true.",
+        "- Appendix B is the officer edition: clause, requirement, status (met, partly, not yet, not applicable) and a plain "
+        "explanation (docs/ird/appendix-b-officer.json); the internal columns are in docs/ird/appendix-b-internal.md. No repository "
+        "path, branch name, build number, task number or the bracket note is printed; the change log is \"available on request\".",
+        "- New brackets for the owner's decisions: the producer's relation to Sulimha Durbar and any fee, the invoice series at go-live, "
+        "a Sulimha-named sign-in address for the IRD officer login, and the day the API moved to its own role.",
         "", "## The checks of the document (Part D)", "",
         *[f"- The {w} pack: headings {len(h)}; tables {nt}; pictures {im}; page breaks {br}; brackets left for the owner {len(bk)}, "
           "every one listed in docs/ird/owner-fill-in.md; only its own parts and its own attachments; every sample file it names exists."

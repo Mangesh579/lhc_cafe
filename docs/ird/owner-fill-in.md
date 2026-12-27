@@ -1,4 +1,9 @@
-# SulimhaDesk IRD pack: what the owner fills in
+# SulimhaDesk IRD pack: what the owner fills in (the owner's checklist)
+
+**Items in square brackets are filled in by the owner before printing.** (Since 2026-12-27 this sentence is no longer printed in
+the packs: it lives here only.) The final packs are rebuilt once, after every build is deployed and the release is tagged; at that
+point also retake the screenshots, regenerate samples 1 to 23 from the final release on the demo, replace the real-PostgreSQL test
+result with the final run, and bring the table, protected-table and pack counts up to date (section 10).
 
 Every [square bracket] left in the two packs (ird-two-packs, 2026-12-27: SulimhaDesk_IRD_Pack_1_Producer_Listing_Schedule1.docx, 11
 brackets, and SulimhaDesk_IRD_Pack_2_Sulimha_Permission_Schedule3.docx, 14; the same 14 as Build 8, the producer's pack holds
@@ -77,8 +82,7 @@ If the server changes, read the facts again with these and rebuild:
 
 | Bracket | Where | How to find it |
 |---|---|---|
-| `[server restore timing: rehearsal.sh step 10]` | 2.4 | Run `scripts/server/rehearsal.sh` (step 10) and copy the dump and restore seconds |
-| `[date the uploads copy was installed, and its file count]` | 2.4 | Install the uploads copy once: (1) `grep UPLOAD_DIR /mnt/e/lhc_cafe/artifacts/api-server/.env` (unset means `uploads/receipts` under the API's folder); (2) add `UPLOAD_DIR=<that folder>` to `/home/lhc_cafe/backups.env`; (3) `cp /home/lhc_cafe/backups.sh /home/lhc_cafe/backups.sh.old && cp /mnt/e/lhc_cafe/scripts/server/backups.sh /home/lhc_cafe/backups.sh`; (4) `sudo bash /home/lhc_cafe/backups.sh` prints "uploads copied to …/uploads (n files)"; (5) `rclone ls gdrive:CafeNexusBackups/uploads \| head` |
+| `[server restore timing, from the restore rehearsal]` | 2.4 | Run `scripts/server/rehearsal.sh` (step 10) and copy the dump and restore seconds |
 
 **Backup alerts (2026-12-22, docs/ird/backup-now.md part 6).** After installing the new backups.sh, run
 `ALERT_TEST=1 bash /home/lhc_cafe/backups.sh` once: it must end with `alert test: sent (HTTP 200)` and the email must arrive.
@@ -90,7 +94,6 @@ unless the editor keeps LF line endings (`grep -c $'\r' .env` must print 0).
 
 | Bracket | Where | What to decide |
 |---|---|---|
-| `[owner to confirm: LHC has the same owner as Sulimha Durbar]` | Part 1, clause 1 | Confirm the exact ownership sentence, or strike it |
 | `[date the café moves under Sulimha's PAN]` | "What to send" step 3, the scope paragraph (0b, Part 4) | The planned date. Before it, send the notice of change with the café samples |
 
 Not a bracket, but still open: **retention period: confirm with the accountant.** Part 1, clause 4 says records, the yearly
@@ -140,3 +143,25 @@ After a migration, when the app role is in use: **re-run db/roles/app_role.sql w
 The pack counts the tables that hold tax records: bills, payments, purchases, the journal, the number series and their logs. The six tables left out above also refuse to be emptied, and three of them keep a history, but they hold the app's settings and its use, not tax records, so the pack does not count them. Their list is kept in one place, [non-tax-tables.json](non-tax-tables.json); a test runs this query on a test database and expects 28 and 31, so these numbers and the code cannot drift apart.
 
 If the numbers differ, the server is missing a migration: do not print the pack until they match.
+
+## 9. The owner's decisions (added 2026-12-27)
+
+| Bracket | Where | Guiding note |
+|---|---|---|
+| `[one sentence: how Mangesh Shrestha is related to Sulimha Durbar, and whether any fee passes between them]` | 0a, Part 1 clause 1 | One plain sentence, for example whether the producer is Sulimha Durbar's proprietor, a partner, a relative or an outside developer, and whether Sulimha Durbar pays him anything for the software (a licence fee, a service fee, or nothing). IRD reads it to see that the producer and the user are not hiding a sale |
+| `[invoice series at go-live: continue the SD-TI- series or start a new one]` | 0b, Part 3.2 | Decide with the accountant and the tax office (procedure-compliance.md, "Series at go-live"): continuing SD-TI- keeps the test invoices of December 2026 in the same series; a new series starts clean from the permission date but cannot be switched by a setting today, so it is a change to the software |
+| `[a Sulimha-named sign-in address for the IRD officer login]` | 0d | The current address is lhc-cafe-lhc-cafe.vercel.app, which names LHC, not Sulimha Durbar. Choose an address under Sulimha's name (for example a subdomain of sulimhadurbar.com pointed at the Vercel site), set it up, check that it opens the sign-in page, then write it in |
+| `[date the API moved to sulimhadesk_app]` | 2.3, 2.5, Part 1 | The owner said on 2026-12-27 that production connects as sulimhadesk_app; the day of the change is not recorded in HANDOFF or the CHANGELOG. Write the day the DATABASE_URL was changed |
+
+## 10. Facts given by the owner on 2026-12-27 (in the packs as given)
+
+The API connects as sulimhadesk_app in production; the owner check (section 8) gave 28|31 on production and on the demo;
+migrations 056, 057, 059, 060, 077 and 078 are run on production and the demo; LHC has the same owner as Sulimha Durbar; the log
+archive is on and has run since 18 December 2026 (43 segments archived, 0 failures, at 27 December 2026 15:48 UTC); the uploads copy
+was installed on 15 December 2026 with 2 files; since 22 December 2026 each dump and the uploads copy are encrypted before they
+leave the server, while copies made before that date and the hourly log-archive copy are not encrypted yet. Switches set true in
+pack-status.json: app_role_on_production, wal_archive_on, drive_copies_encrypted.
+
+Before the final rebuild: retake the screenshots (3.1 Users shows no Disable, 3.5 Help shows the manual before the task guides),
+regenerate samples 1 to 23 from the final release on the demo, replace the real-PostgreSQL result (real-postgres-tests.md) with the
+final run, and refresh the counts (the schema overview at the newest migration).

@@ -126,7 +126,12 @@ RELEASE = "[release day and commit, from the About screen once the release is ta
 SERVER_ADDR = "the ground-floor lobby reception of Sulimha Durbar, Sulimha-16, Pimbahal, Patan"
 APP_ADDR = "https://lhc-cafe-lhc-cafe.vercel.app/"
 IRD_LOGIN = "[the IRD login's username and last day]"
-SAME_OWNER = "[owner to confirm: LHC has the same owner as Sulimha Durbar]"
+# 2026-12-27 (owner): LHC has the same owner as Sulimha Durbar (the bracket went); three decisions are brackets (owner-fill-in.md section 9)
+RELATION = "[one sentence: how Mangesh Shrestha is related to Sulimha Durbar, and whether any fee passes between them]"
+SERIES = "[invoice series at go-live: continue the SD-TI- series or start a new one]"
+IRD_ADDR = "[a Sulimha-named sign-in address for the IRD officer login]"  # today APP_ADDR, which names LHC
+APPROLE_DATE = "[date the API moved to sulimhadesk_app]"  # not recorded in HANDOFF or CHANGELOG
+def O27(text, *src): return C(text, "owner:2026-12-27", *src)  # the owner's facts of 2026-12-27
 CAFE_DATE = "[date the café moves under Sulimha's PAN]"
 PEN = "[owner to confirm with the office what each pen drive must hold]"
 ADMIN = (f"{PRODUCER} (administrator), {PRIV['admin_phone']}; if the administrator cannot be reached, {PRIV['second_name']}, "
@@ -154,7 +159,7 @@ SHUTDOWN = ("It is switched off with Windows \"Shut down\"; nothing is stopped f
 
 VATCERT = O(VATCERT_TEXT, "code:artifacts/lhc-cafe/src/lib/bsDate.ts > nepali-date-converter")
 ABOUT = f"SulimhaDesk 1.0 · release {RELEASE} · database migration {MIG}"
-RELREF = ("Changes after the release are listed in docs/CHANGELOG.md; any change to billing, numbering, the audit trail or "
+RELREF = ("Changes after the release are listed in the software's change log, available on request; any change to billing, numbering, the audit trail or "
           "backups will be notified to IRD first.")
 TEST = ("Until IRD's permission, every document made in SulimhaDesk (including the SD- and SD-TI- numbers issued since "
         "December 2026) is a test document, not an official tax invoice, and Sulimha Durbar issues its bills on its paper bill "
@@ -167,25 +172,27 @@ CBMS = C(sw("cbms_connected",
             "before it is used. Until then the Master bill's \"Sync with IRD\" column reads \"Not sent\"."),
          "switch:cbms_connected", "mig:055_ird_master_bill_payment.sql > 'Not sent'::text", "test:helpTopics.test.ts > never says CBMS is connected")
 APPROLE = sw("app_role_on_production",
-             "The API connects to the database as its own role, sulimhadesk_app, which owns no table: the app's own login cannot "
-             "switch a trigger off, drop it or remove rows from an insert-only table.",
+             f"Since {APPROLE_DATE} the API connects to the database as its own role, sulimhadesk_app, which owns no table: the "
+             "app's own login cannot switch a trigger off, drop it or remove rows from an insert-only table.",
              "The API's own database role, sulimhadesk_app, which owns no table and so cannot switch a trigger off, is written and "
              "tested but not in use on the server yet: today the API connects with the database owner's role. Moving it is the "
-             "owner's next step (docs/ird/db-role.md).")
+             "owner's next step.")
 WAL = sw("wal_archive_on",
          "PostgreSQL's log archive (WAL archiving) is on: it started on 18 December 2026, a base backup was taken, and the archived "
-         "segments are copied to Google Drive every hour with rclone copy. " +
-         ("They are encrypted before they leave the server." if STATUS["drive_copies_encrypted"] else "These copies are not encrypted yet."),
-         "PostgreSQL's log archive (WAL archiving) is not switched on yet. The steps are written (docs/ird/backup-now.md part 5) "
+         "segments are copied to Google Drive every hour with rclone copy. On 27 December 2026 at 15:48 UTC it had archived 43 "
+         "segments, with 0 failures. These hourly copies are not encrypted yet.",
+         "PostgreSQL's log archive (WAL archiving) is not switched on yet. The steps are written "
          "and the owner switches it on at a quiet hour. Until then a restore returns to the last backup.")
 DRIVE = sw("drive_copies_encrypted",
-           "The copies on Google Drive are encrypted on the server before they are sent (rclone crypt).",
-           "The copies on Google Drive are not encrypted yet; encrypting them before they leave the server (the CRYPT_REMOTE "
-           "option of backups.sh) is the owner's next step.")
+           "Since 22 December 2026 each database dump and the copy of the uploaded files are encrypted on the server before they "
+           "are sent (rclone crypt), so the copies on Google Drive are encrypted from that day; copies made before that date, and "
+           "the hourly copies of the log archive, are not encrypted yet.",
+           "The copies on Google Drive are not encrypted yet; encrypting them before they leave the server (an option of the "
+           "backup script) is the owner's next step.")
 WATCHER = sw("backup_watcher_on_production",
              "On the server the buttons are in use: the server checks for a request every minute. Back up now was tested on "
              "production on 16 December 2026: it wrote the dump cafenexus_20261216_2217.dump and the card said Done.",
-             "The buttons need a watcher on the server (docs/ird/backup-now.md parts 1 to 4); until the owner installs it, the "
+             "The buttons need a watcher on the server; until the owner installs it, the "
              "card says backups from the app are not set up, and the twice-daily backups run as before.")
 SCHED = sw("server_schedule_confirmed",
            "The shutdown at about 23:00 and the start at about 07:00 are scheduled on the server (Windows Task Scheduler and BIOS power-on).",
@@ -308,9 +315,9 @@ BACKUP_TIMES = C("The database is backed up twice a day, at 14:00 and 22:00 Nepa
 
 # ════════════════════ front matter: each pack its own title page and checklist ════════════════════
 PREPARED = ("Prepared 3 Poush 2083 (18 December 2026); refreshed 12 Poush 2083 (27 December 2026) from the code at database "
-            f"migration {MIG}. Items in square brackets are filled in by the owner before printing (docs/ird/owner-fill-in.md).")
+            f"migration {MIG}.")  # the bracket note is in owner-fill-in.md (the owner's checklist), never printed
 SAME_CLAIMS = ("Both packs (the producer's listing and Sulimha Durbar's permission) are built in one run from the same statements "
-               "(docs/ird/pack-claims.json): the parts they share are word for word the same.")
+               ": the parts they share are word for word the same.")
 COUNTS = (f"Counts used throughout: the procedure has {NROWS} rows in Appendix B; for the hotel and Sulimha's books {COUNT['HAVE']} are met in full, "
           f"{COUNT['PARTLY']} in part, {COUNT['GAP']} not yet, and {COUNT['N/A']} do not apply. The database has {NTABLES} tables.")
 SHARED_ROWS = [
@@ -341,7 +348,7 @@ H1("Checklist: the producer's listing (Schedule 1)")
 P(f"This pack is the producer's application to list SulimhaDesk. {PRODUCER} files it with the Director General first; Sulimha "
   "Durbar's own permission filing (Schedule 3) follows once the software is listed.")
 table(["Step", "What to do", "Who"], [
-    ["1", "Fill in every square bracket of this pack (docs/ird/owner-fill-in.md) and rebuild it", PRODUCER],
+    ["1", "Complete every item still open in square brackets", PRODUCER],
     ["2", "Sign Part 0a (listing letter)", f"{PRODUCER} (producer)"],
     ["3", "Have Part 0d (the server notice) signed and stamped on Sulimha Durbar's letterhead", "Sulimha Durbar"],
     ["4", "Sign and stamp the bottom of every page of Part 3 (user manual)", "As the footer asks"],
@@ -381,8 +388,8 @@ H1("Checklist: Sulimha Durbar's permission (Schedule 3)")
 P("This pack is Sulimha Durbar's application to its own tax office for permission to issue its bills from SulimhaDesk. It is "
   f"sent after the producer's listing (Schedule 1) is granted, so that Part 0b can name the listing.")
 table(["Step", "What to do", "Who"], [
-    ["1", f"Wait for the listing; fill in its date and reference, {LISTING}, and every other square bracket of this pack "
-          "(docs/ird/owner-fill-in.md), and rebuild it", "The owner"],
+    ["1", f"Wait for the listing; complete its date and reference, {LISTING}, and every other item still open in square brackets",
+          "The owner"],
     ["2", "Print Part 0b (permission letter) and Part 1 (self-declaration) on Sulimha's letterhead; sign and stamp them", "Sulimha Durbar"],
     ["3", "Have Part 0c (the producer's consent) signed", f"{PRODUCER} (producer)"],
     ["4", "Sign and stamp Part 0d (the server notice)", "Sulimha Durbar"],
@@ -434,7 +441,7 @@ P(f"I, {PRODUCER} (PAN {PRODUCER_PAN}), of {PRODUCER_ADDR}, am the producer of t
   "and samples (Part 4).")
 P(f"Software release: {ABOUT}. {RELREF}")
 P(D("The software is made for its first user, Sulimha Durbar (PAN/VAT 108826304), which applies separately to its own tax office "
-    "for permission to issue bills from it (Schedule 3). It is not offered for sale."))
+    "for permission to issue bills from it (Schedule 3). It is not offered for sale.") + " " + D(RELATION))
 P(f"The software meets {COUNT['HAVE']} of the procedure's {NROWS} rows in full and {COUNT['PARTLY']} in part; {COUNT['GAP']} are not met "
   f"yet and {COUNT['N/A']} do not apply. Appendix B lists every row with what is still open and who acts on it.")
 P(CBMS)
@@ -451,6 +458,7 @@ P('Sulimha Durbar (PAN/VAT 108826304) applies for permission to issue its bills 
   f"{PRODUCER} (PAN {PRODUCER_PAN}) and listed by the Inland Revenue Department on {LISTING}.")
 P(f"Software release: {ABOUT}. {RELREF}")
 P(TEST)
+P(D(f"Invoice series from the date of IRD's permission: {SERIES}."))
 P(SCOPE)
 P(NO_ABBR)
 P(CBMS)
@@ -485,7 +493,7 @@ rich(("Power and internet. ", True), (O(POWER) + " Internet: " + O(INTERNET), Fa
 rich(("Backups. ", True), (BACKUP_TIMES + " " + C("Each backup is checked and copied to Google Drive; a failed backup emails the owner at once.",
      "doc:docs/help/backups.md > is checked", "doc:docs/help/backups.md > A failed backup emails the admin") + " " + C(DRIVE, "switch:drive_copies_encrypted"), False))
 rich(("Access for the Department and the office. ", True), (C(
-     f"IRD officers sign in at {APP_ADDR} with a read-only IRD officer login, which Sulimha's admin creates on the Users screen with an "
+     f"IRD officers sign in at {IRD_ADDR} with a read-only IRD officer login, which Sulimha's admin creates on the Users screen with an "
      "optional last day; after that day the sign-in is refused.",
      "test:irdRole.test.ts > role ird with an optional last day", "test:irdRole.test.ts > after it the sign-in is refused", "shot:3.6-users-ird-create") + " " + C(
      "The login opens Sulimha's Sales register, its Master bill (Schedule 5), the Corrected and cancelled report and its audit trail, "
@@ -511,7 +519,8 @@ P(f'I, {SIGNER}, {DESIG} of Sulimha Durbar (PAN/VAT 108826304), declare and guar
 numbered([
     D(f"SulimhaDesk and its source code are owned by {PRODUCER} (PAN {PRODUCER_PAN}), who developed it and is its producer (Schedule 1); "
       "the producer is that person, not Sulimha Durbar. Sulimha Durbar is its user, with the related business Legendary House Cafe & "
-      f"Barista Coffee School (PAN 194139113) {SAME_OWNER}. It is not licensed, sold, rented or offered to any other person or business."),
+      "Barista Coffee School (PAN 194139113). It is not licensed, sold, rented or offered to any other person or business.") + " " +
+    O27("Legendary House Cafe & Barista Coffee School has the same owner as Sulimha Durbar.") + " " + D(RELATION),
     C("No screen or function of the software edits or deletes an issued hotel invoice, credit note or receipt, or a journal entry.",
       "test:hotel2a.test.ts > the database refuses changing or deleting invoices, lines, credit notes, folio lines and the print log",
       "test:gl.test.ts > the database itself refuses edits, deletes, unbalanced entries and header lines") + " " +
@@ -584,7 +593,7 @@ table(["Service", "Used for", "What it sees", "What it keeps"], [
     ["Vercel", "Serving the screens", "Requests for the app's files from staff browsers; no business data", "The app's code only"],
     ["Cloudflare", "The https tunnel to the server", "All API traffic: Cloudflare ends the https connection, so every request and answer passes through its network decrypted", "No records"],
     ["Resend", "Sending emails", "The daily summary (sales totals) and alerts sent to the owner", "The sent emails"],
-    ["Google Drive (owner's account)", "Off-site backup copy", "The database dumps (" + ("encrypted" if STATUS["drive_copies_encrypted"] else "not encrypted yet") + ")", "Every dump"],
+    ["Google Drive (owner's account)", "Off-site backup copy", "The database dumps and the uploaded files (" + ("encrypted since 22 December 2026; earlier copies are not" if STATUS["drive_copies_encrypted"] else "not encrypted yet") + ")" + (", and the hourly log archive copies (not encrypted yet)" if STATUS["wal_archive_on"] else ""), "Every dump"],
     ["Nepal Rastra Bank", "USD exchange rate", "Nothing is sent; the rate is read", "Nothing"],
     ["Booking platforms", "Room calendars (iCal)", "Each room's link shows its booked nights as \"Not available\", no guest data", "The calendar they read"]],
     [1.4, 1.5, 2.4, 1.5])
@@ -593,7 +602,8 @@ P(D("No data-centre (hosting or co-location) agreement is needed: the API and th
 
 H2("2.2 Database overview")
 P(C(f"{NTABLES} tables, generated from a database built from the code with all migrations 001 to {MIG}.", f"doc:docs/ird/schema-overview.md > (all migrations to {MIG})", f"doc:docs/ird/schema-overview.md > {NTABLES} tables.") + " " +
-  C("Schema changes are numbered SQL migrations that the owner runs on the server after a backup; they never run by themselves.", "doc:CLAUDE.md > Migrations are NOT automatic") +
+  C("Schema changes are numbered SQL migrations that the owner runs on the server after a backup; they never run by themselves.", "doc:CLAUDE.md > Migrations are NOT automatic") + " " +
+  O27(f"Every migration 001 to {MIG} is run on the production server and on the demo copy (27 December 2026).") +
   " The complete list with every column, key and purpose is the attached file schema-overview; Appendix A gives each table, its purpose and its database protection.")
 
 H2("2.3 How financial data is protected")
@@ -608,7 +618,9 @@ bullets([
       f"row_history, with the time and the user of the change: {', '.join(HISTORY)}. Nothing is refused by it, and row_history itself "
       "cannot be changed.", "mig:056_row_history.sql", "mig:059_ledger_history.sql",
       "test:rowHistory.test.ts > every tracked table: an update keeps the old and the new row, a delete the old row, each with the user of the transaction",
-      "test:ledgerHistory.test.ts > adds history and the TRUNCATE guard to the three ledger tables"),
+      "test:ledgerHistory.test.ts > adds history and the TRUNCATE guard to the three ledger tables") + " " +
+    O27(f"On the production server and on the demo copy the check of these triggers gives {len(HISTORY)} tables with history and "
+        f"{len(TRUNC)} TRUNCATE guards (27 December 2026)."),
     C(f"TRUNCATE (emptying a table at once) is refused by a trigger, for every user, on {len(TRUNC)} tables: the documents, the payments, "
       "the journal, the audit and print logs, the number series, row_history and the ledger masters.", "mig:057_truncate_guard.sql", "mig:059_ledger_history.sql",
       "test:rowHistory.test.ts > is refused on every protected table", "test:ledgerHistory.test.ts > TRUNCATE is refused on each"),
@@ -622,7 +634,7 @@ bullets([
     C(APPROLE + " A database superuser can still switch triggers off; PostgreSQL has no setting against it, so the superuser is used "
       "only by the owner for backups, migrations and restore tests.", "switch:app_role_on_production",
       "test:dbProtectionPg.test.ts > for the record: what a table owner and a superuser can still do"),
-    C("The app role's grant function (db/roles/app_role.sql) holds the list of protected tables it keeps to their allowed "
+    C("The app role's grant function holds the list of protected tables it keeps to their allowed "
       "changes: 28 today, those above and the guarded tables that are not tax records. A test fails when a table the schema marks "
       "protected is missing from it.", "test:appRoleList.test.ts > the protected-table count the docs give is the one the function prints",
       "test:appRoleList.test.ts > every insert-only table is in insert_only", "doc:docs/ird/db-role.md > The count today is **28**"),
@@ -664,10 +676,11 @@ table(["Item", "Setting"], [
                       "test:backups.test.ts > a fiscal-year request carries the FY label", "test:backups.test.ts > a second is refused while it waits; an audit line",
                       "shot:3.5-owner-backups", "shot:3.5-owner-backups-accountant") + C(WATCHER, "switch:backup_watcher_on_production")],
     ["Log archive", C(WAL, "switch:wal_archive_on")],
-    ["Uploaded files", D("Receipt pictures and event screenshots are copied to Google Drive with each backup (copy, never sync) and checked; installed on [date the uploads copy was installed, and its file count]")],
+    ["Uploaded files", D("Receipt pictures and event screenshots are copied to Google Drive with each backup (copy, never sync) and checked.") + " " +
+     O27("The copy was installed on 15 December 2026, with 2 files; it is encrypted since 22 December 2026, as the dumps are.")],
     ["Backup checked by", O(f"{PRODUCER}, the administrator, or {PRIV['second_name']}: a restore of a backup on a spare copy every week")],
     ["Recovery target", D("Back in service within 30 minutes. At most the bills since the last backup are lost: with backups at 14:00 and 22:00 and the server off from 23:00 to 07:00, that is at most 8 hours of opening time")],
-    ["Restore test on record", C("Test copy: dump of the seeded demo restored into an empty database in 1.8 s, every trigger back and TRUNCATE refused in the copy", "doc:docs/ird/procedure-compliance.md > restored with `pg_restore --no-owner` into an empty database in 1.8 s") + ". Server timing: [server restore timing: rehearsal.sh step 10]"]],
+    ["Restore test on record", C("Test copy: dump of the seeded demo restored into an empty database in 1.8 s, every trigger back and TRUNCATE refused in the copy", "doc:docs/ird/procedure-compliance.md > restored with `pg_restore --no-owner` into an empty database in 1.8 s") + ". Server timing: [server restore timing, from the restore rehearsal]"]],
     [1.8, 5.0])
 numbered(["Stop the server (pm2 stop).", "Restore the latest good backup into a fresh PostgreSQL database.",
           "Start the server against it and check the health page.",
@@ -697,10 +710,10 @@ table(["Part", "Runs on", "Settings (names)"], [
      "DATABASE_URL, PORT, SESSION_SECRET, NODE_ENV, LOG_LEVEL, ALLOWED_ORIGINS, PUBLIC_API_URL, CAFE_WIFI_IPS, UPLOAD_DIR, RESEND_API_KEY, "
      "RESEND_FROM_EMAIL, ADMIN_ALERT_EMAIL, BACKUP_STAMP_PATH, BACKUP_REQUEST_DIR, OWNER_STALE_DAYS, FX_JOB, ICAL_JOB, CLOUDINARY_* (optional)"],
     ["Database", "The same server", "Database cafenexus"],
-    ["Backups and health", "The same server, cron", "backups.sh at 08:15 and 16:15 UTC; backup-requests.sh every minute (Back up now); healthcheck.sh every 5 minutes"]], [1.2, 2.2, 3.4])
+    ["Backups and health", "The same server, cron", "The backup script at 08:15 and 16:15 UTC; the Back up now request check every minute; the health check every 5 minutes"]], [1.2, 2.2, 3.4])
 numbered(["The tested commit is pushed to GitHub.",
           "Database changes first: the owner takes a backup and runs each new numbered migration on the server by hand.",
-          "On the server, deploy.sh pulls the code, installs the locked packages, builds the API, restarts it under pm2 and waits for the health check.",
+          "On the server, the deploy script pulls the code, installs the locked packages, builds the API, restarts it under pm2 and waits for the health check.",
           "Vercel builds and publishes the screens from the main branch."])
 P(C("Health check: https://api.sulimhadurbar.com/api/healthz answers only when the API runs and reaches the database. The server calls it "
     "every 5 minutes; after two failures in a row it restarts the API once and logs it.", "doc:docs/ird/configuration.md > after two failures in a row"))
@@ -793,7 +806,7 @@ rich(("USD. ", True), ("A foreign guest can be quoted in USD at the Nepal Rastra
 rich(("VAT and numbers. ", True), ("Until IRD's permission every number below is a test document, not an official tax invoice. "
      "Sulimha's VAT is on from 11 December 2026 (Hotel > Settings, admin only). Invoices before that day are SD-2083/84-00001 onward; "
      "from it, tax invoices are SD-TI-2083/84-00001 onward, credit notes SD-CN-, receipts SD-RC-, each series without gaps. Reprints are "
-     "the admin's, with a reason, and print \"Copy of Original (n)\".", False))
+     "the admin's, with a reason, and print \"Copy of Original (n)\". " + D(f"Invoice series from the date of IRD's permission: {SERIES}."), False))
 rich(("Registers. ", True), (C("Books > Registers has the Sales register (the Sales Book), the Master bill (IRD, Schedule 5), Corrected and "
      "cancelled, Payments by mode, Deposits held, Platform receivables and the Commission register, each for a range of dates, in Excel and PDF.",
      "doc:docs/help/registers.md > ## The other tabs", "shot:3.2-hotel-registers") + " " +
@@ -809,7 +822,7 @@ rich(("Registers. ", True), (C("Books > Registers has the Sales register (the Sa
        "corrected and a booking's channel changed.", "doc:docs/help/registers.md > ## Corrected and cancelled",
        "test:hotelExtras.test.ts > the corrected-and-cancelled report lists the credit notes with who and why"), False))
 rich(("IRD upload files (DRAFT). ", True), (C("IRD's sales book and purchase book upload templates (sheets \"Nepali SB\" and \"Nepali PB\") "
-     "are kept in docs/ird/source. They are a public copy and are not verified: they count as unverified until the owner's own download "
+     "are kept with the software's documents. They are a public copy and are not verified: they count as unverified until the owner's own download "
      "from the Taxpayer Portal has been compared with them. Until then the sales book upload file for a month is marked DRAFT and is not "
      "to be uploaded.", "test:irdUpload.test.ts > our sales upload headings are the saved sales template's, cell for cell",
      "code:artifacts/api-server/src/lib/reports/irdTemplates.ts > UPLOAD_DRAFT = true") + " " +
@@ -990,7 +1003,7 @@ H1("Part 4: Sample bills and reports")
 P("Samples 1 to 12 were made on a test copy of the database (the server's backup of 14 December 2026, migrations to 053) with test "
   "data: buyers and guests are named \"Sample ...\". Samples 13 to 23 were made on the demo copy (its own database, fictional buyers) "
   "in the Schedule 6 format, and every page carries \"SAMPLE – NOT A TAX DOCUMENT\"; where they overlap, 13 to 23 replace 1 to 12. "
-  "Print each file and attach it behind this page. Each file's source is in samples-log.")
+  "Print each file and attach it behind this page. How each file was made is recorded in a log, available on request.")
 table(["#", "Sample", "File"], [
     ["1", "Room tax invoice", "1-hotel-room-tax-invoice-SD-TI-2083-84-00008.pdf"],
     ["2a", "Extras tax invoice, 13% VAT added on top", "2a-hotel-extras-tax-invoice-vat-on-top-SD-TI-2083-84-00009.pdf"],
@@ -1040,12 +1053,28 @@ def open_part(r):
     who = plain(r["input"])
     return f"{text} Next: {who}" if who and who != "None" else text
 part("B")
-H1("Appendix B: The procedure, clause by clause", landscape=True)
-P(f"From the audit of the software against the procedure (docs/ird/procedure-compliance.md, {NROWS} rows). Status for the hotel and "
-  f"Sulimha's books: HAVE {COUNT['HAVE']}, PARTLY {COUNT['PARTLY']}, GAP {COUNT['GAP']}, N/A {COUNT['N/A']}. The café column is filled only where "
-  "the café differs. A PARTLY or GAP row is not met yet; the last column says what is open and who acts.", italic=True)
-table(["Clause", "Requirement", "Hotel", "Café", "What is open, and next"],
-      [[r["clause"], plain(r["req"]), r["hotel"], r["cafe"], open_part(r)] for r in ROWS], [0.75, 2.85, 0.65, 0.65, 5.4], size=8)  # landscape: 10.3 in
+H1("Appendix B: The procedure, clause by clause")
+# officer edition (owner, 2026-12-27): clause, requirement, status and a plain explanation (docs/ird/appendix-b-officer.json); the
+# internal columns this table used to print (proof, café, what is open and who acts) go to docs/ird/appendix-b-internal.md
+WORD = {"HAVE": "met", "PARTLY": "partly", "GAP": "not yet", "N/A": "not applicable"}
+OFFICER = json.loads((IRD / "appendix-b-officer.json").read_text(encoding="utf-8"))["rows"]
+assert [o["clause"] for o in OFFICER] == [r["clause"] for r in ROWS], "appendix-b-officer.json must list the audit's clauses in order"
+FACTS = {"guarded": len(INSERT_ONLY + VOID_ONLY + STATUS_ONLY), "history": len(HISTORY), "truncate": len(TRUNC)}
+P(f"The software checked against the Electronic Billing Procedure, clause by clause ({NROWS} rows). Status for the hotel and "
+  f"Sulimha's books: met {COUNT['HAVE']}, partly {COUNT['PARTLY']}, not yet {COUNT['GAP']}, not applicable {COUNT['N/A']}. "
+  "A row that is met in part or not yet says what is still open.", italic=True)
+table(["Clause", "Requirement", "Status", "Explanation"],
+      [[r["clause"], plain(r["req"]), WORD[r["hotel"]], O["explanation"].format(**FACTS)] for r, O in zip(ROWS, OFFICER)],
+      [0.8, 2.3, 0.75, 3.0], size=8.5)
+(IRD / "appendix-b-internal.md").write_text("\n".join([
+    "# Appendix B, internal notes (not printed)", "",
+    "Written by scripts/ird/build_pack.py from docs/ird/procedure-compliance.md (Task 1). These are the columns the printed "
+    "Appendix B carried until 2026-12-27: the café's status, what is still open and who acts next, with the build, task and file "
+    "references. The printed packs now carry the officer edition (docs/ird/appendix-b-officer.json). Nothing here is lost: the "
+    "full proof of each row stays in procedure-compliance.md.", "",
+    f"Counts: HAVE {COUNT['HAVE']}, PARTLY {COUNT['PARTLY']}, GAP {COUNT['GAP']}, N/A {COUNT['N/A']} ({NROWS} rows).", "",
+    "| Clause | Requirement | Hotel | Café | What is open, and next |", "|---|---|---|---|---|"] +
+    [f"| {r['clause']} | {plain(r['req'])} | {r['hotel']} | {r['cafe']} | {open_part(r).replace('|', '/')} |" for r in ROWS]) + "\n", encoding="utf-8")
 
 # ── the two packs: the whole document with the other pack's parts taken out ──
 buf = io.BytesIO(); d.save(buf)
