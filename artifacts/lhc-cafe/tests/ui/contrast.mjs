@@ -61,3 +61,49 @@ export const contrast = (rootSel) => {
   }
   return out.sort((a, b) => a.ratio - b.ratio).slice(0, 40);
 };
+
+// Every visible text on the screen now, for the guests' QR page audit (tests/ui/guest-audit.mjs): its size, weight,
+// colour and the boxes of its lines (from the text itself, so a button's rounded corners are not "behind the text"). The
+// audit reads the real pixels under those boxes from a screenshot with all text hidden, so photos, gradients, glows and
+// see-through panels behind the text are all measured. A line hidden under something else (a sticky bar, a popup) is
+// marked covered and measured at another scroll position. SVG <text> is included. Each element gets a data-ga id.
+export const textBoxes = (rootSel) => {
+  const root = document.querySelector(rootSel || "body");
+  if (!root) return [];
+  const cv = document.createElement("canvas"); cv.width = cv.height = 1;
+  const cx = cv.getContext("2d", { willReadFrequently: true });
+  const rgba = c => { cx.clearRect(0, 0, 1, 1); cx.fillStyle = "#000"; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); const d = cx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+  const opacity = el => { let o = 1; for (let e = el; e && e.nodeType === 1; e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity); return o; };
+  window.__gaN = window.__gaN || 0;
+  const out = [];
+  for (const el of root.querySelectorAll("*")) {
+    const tag = el.tagName.toLowerCase();
+    if (["script", "style", "noscript", "title", "option"].includes(tag)) continue;
+    if (el.closest("svg") && tag !== "text" && tag !== "tspan") continue;
+    const nodes = [...el.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim());
+    if (!nodes.length) continue;
+    const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+    if (r.width <= 1 || r.height <= 1 || cs.visibility === "hidden" || el.closest("[aria-hidden=true]:not(svg)")) continue;
+    const op = opacity(el); if (op < 0.05) continue;
+    if (!el.dataset.ga) el.dataset.ga = String(++window.__gaN);
+    let fg = rgba(tag === "text" || tag === "tspan" ? (cs.fill && cs.fill !== "none" ? cs.fill : cs.color) : cs.color); fg = [fg[0], fg[1], fg[2], fg[3] * op];
+    const lines = [];
+    for (const n of nodes) { const rg = document.createRange(); rg.selectNodeContents(n); for (const q of rg.getClientRects()) if (q.width > 1 && q.height > 1) lines.push(q); }
+    if (!lines.length) lines.push(r);
+    // what of each line shows: inside the screen and inside every ancestor that clips or scrolls
+    let box = { l: 0, t: 0, r: innerWidth, b: innerHeight };
+    for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
+      const ec = getComputedStyle(e);
+      if (ec.overflowX !== "visible" || ec.overflowY !== "visible") { const q = e.getBoundingClientRect(); box = { l: Math.max(box.l, q.left), t: Math.max(box.t, q.top), r: Math.min(box.r, q.right), b: Math.min(box.b, q.bottom) }; }
+    }
+    const rects = lines.filter(q => q.bottom > box.t + 1 && q.top < box.b - 1 && q.right > box.l + 1 && q.left < box.r - 1).map(q => {
+      const x = Math.max(box.l, q.left), y = Math.max(box.t, q.top), w = Math.min(box.r, q.right) - x, h = Math.min(box.b, q.bottom) - y;
+      const hit = document.elementFromPoint(x + w / 2, y + h / 2);
+      const covered = !hit || !(hit === el || el.contains(hit) || hit.contains(el) || hit.closest("svg") === el.closest("svg") && !!el.closest("svg"));
+      return { x, y, w, h, covered };
+    });
+    out.push({ id: el.dataset.ga, text: nodes.map(n => n.textContent).join(" ").trim().replace(/\s+/g, " ").slice(0, 60), tag, px: parseFloat(cs.fontSize), weight: parseInt(cs.fontWeight) || 400, fg,
+      disabled: !!el.closest(":disabled, [aria-disabled=true], [data-disabled]"), rects, upper: cs.textTransform === "uppercase", tracking: cs.letterSpacing, lineHeight: cs.lineHeight, font: cs.fontFamily });
+  }
+  return out;
+};

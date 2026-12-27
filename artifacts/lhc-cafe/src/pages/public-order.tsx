@@ -277,6 +277,10 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
   const [tableName, setTableName] = useState<string|null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [menuLoading, setMenuLoading] = useState(false);
+  // qr-readability, presentation only: the new look shows its loading screen until the menu has been asked for once (no
+  // flash of "the menu is being updated"), and draws its tabs once the events answer came (no Events tab popping in)
+  const [menuTried, setMenuTried] = useState(false);
+  const [eventsReady, setEventsReady] = useState(false);
   const [vatInfo, setVatInfo] = useState<{ active: boolean; rate?: number }>({ active: false }); // 5e: "VAT 13% extra"
 
   const [selectedItem, setSelectedItem] = useState<MenuItem|null>(null);
@@ -383,7 +387,7 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
         }
       })
       .catch(()=>setSessionState("offline"))
-      .finally(()=>setMenuLoading(false));
+      .finally(()=>{ setMenuLoading(false); setMenuTried(true); });
   }, [sessionState, sessionToken]);
 
   useEffect(() => {
@@ -536,7 +540,7 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
   }, []);
   // Events rewards (owner, 2026-12-13): the rewards and the rules come from the server (Events page), nothing hard-coded
   const [events, setEvents] = useState<{ rules: string; steps?: string[]; rewards: { kind: string; threshold: number; name: string; drinkMaxPrice: number | null }[] }>({ rules: "", steps: [], rewards: [] });
-  useEffect(() => { fetch(`${API_BASE}/api/public/events`, { cache: "no-store" }).then(r => (r.ok ? r.json() : null)).then(j => j && setEvents(j)).catch(() => {}); }, []);
+  useEffect(() => { fetch(`${API_BASE}/api/public/events`, { cache: "no-store" }).then(r => (r.ok ? r.json() : null)).then(j => j && setEvents(j)).catch(() => {}).finally(() => setEventsReady(true)); }, []);
   const rewardReady = (points: number) => LOYALTY_TIERS.some(t => points >= t.pointsRequired); // the Loyalty tab's "!" badge
 
   const [redeemedLevels, setRedeemedLevels] = useState<number[]>([]);
@@ -634,7 +638,8 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
       <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
       <link rel="preconnect" href="https://fonts.googleapis.com"/>
       <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin=""/>
-      <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+      {/* qr-readability: the new look loads its own smaller font set (components/qr/NewQrPage.tsx) */}
+      {!newLook && <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>}
       <style>{`
         *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
         html,body{background:${BG};overscroll-behavior-y:contain;width:100%;}
@@ -683,7 +688,7 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
     </>
   );
 
-  // the welcome carousel (Loyalty, Events), the same in both looks
+  // the welcome carousel (Loyalty, Events) of the old look; the new look has its own (NewQrPage Welcome)
   const welcomeEl = showLoyaltyWelcome ? (
 
         <WelcomeCarousel onClose={() => setShowLoyaltyWelcome(false)} slides={[
@@ -729,8 +734,11 @@ export default function PublicOrder({ params }: { params: { token: string } }) {
       
   ) : null;
 
-  if (newLook) return <NewQrPage head={G} welcome={welcomeEl} toast={toast} onToast={setToast} q={{
-    sessionState, retry: () => setAttempt(a => a + 1), tableLabel: tableName || `Table ${tableNumber ?? ""}`, menuLoading, categories, vatInfo,
+  // the new look draws the welcome popup itself (qr-readability), from the same data and the same two actions
+  const welcomeInfo = { open: showLoyaltyWelcome, close: () => setShowLoyaltyWelcome(false), tiers: LOYALTY_TIERS, rsPerPoint, events,
+    goLoyalty: () => { setShowLoyaltyWelcome(false); switchTab("loyalty"); }, goEvents: () => { setShowLoyaltyWelcome(false); switchTab("events"); } };
+  if (newLook) return <NewQrPage head={G} welcome={welcomeInfo} toast={toast} onToast={setToast} q={{
+    sessionState, retry: () => setAttempt(a => a + 1), tableLabel: tableName || `Table ${tableNumber ?? ""}`, menuLoading: menuLoading || !menuTried, eventsReady, categories, vatInfo,
     cart, addToCart, updateQty, cartQty, subtotal, totalItems, notes, setNotes, orderNoteDraft, setOrderNoteDraft, attachOrderNote,
     placeOrder, isSubmitting, isSuccess, setIsSuccess, orderId, myOrders, sendRequest, requestSending,
     // qr-modern-2: the old look's per-dish notes, the dish details and video, the same state and handlers
