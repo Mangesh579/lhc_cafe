@@ -276,6 +276,9 @@
   - **The Dashboard** uses the Nepal day.
   - **Hardening:** customer search limited by role; QR loyalty tokens in headers; redemptions only for the signed-in member; a soft warning for TDS above the default rate.
 
+## ird-two-packs
+- **IRD pack as two files** (branch ird-two-packs, 2026-12-27; docs and scripts only, no migration, nothing on the server, not merged): `python scripts/ird/build_pack.py <old Cafe_Nexus pack.docx> <folder>` writes SulimhaDesk_IRD_Pack_1_Producer_Listing_Schedule1.docx (Schedule 1, the producer to the Director General) and SulimhaDesk_IRD_Pack_2_Sulimha_Permission_Schedule3.docx (Schedule 3, Sulimha Durbar to its tax office) from the same statements; `python scripts/ird/check_pack.py --audience both <producer> <sulimha>` checks both. Both are in Downloads, not signed: the owner fills the brackets (owner-fill-in.md: 11 in the producer's pack, 14 in Sulimha's), confirms the switches and the unverified statements listed in the CHANGELOG entry, retakes the 3.1 Users and 3.5 Help screenshots if wanted, then rebuilds.
+
 # Applied on the server
 - 001_payments_credit.sql (2026-11-22, by the owner).
 - 002_credit_rules_billno.sql (2026-11-24, by the owner): credit_settings, credit_notes, credit_note_items, orders.loyalty_paid_basis, expenses.bill_number.

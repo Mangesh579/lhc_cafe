@@ -1,7 +1,8 @@
 # SulimhaDesk IRD pack: what the owner fills in
 
-Every [square bracket] left in SulimhaDesk_IRD_Submission_Pack_b8.docx (Build 8, 2026-12-18; the same 14 as Build 7 after addendum 4) is listed here, word for word, grouped
-by who finds it: 14 in all. `scripts/ird/check_pack.py` fails if the pack has a bracket this file does not list. Fill each in on the
+Every [square bracket] left in the two packs (ird-two-packs, 2026-12-27: SulimhaDesk_IRD_Pack_1_Producer_Listing_Schedule1.docx, 11
+brackets, and SulimhaDesk_IRD_Pack_2_Sulimha_Permission_Schedule3.docx, 14; the same 14 as Build 8, the producer's pack holds
+fewer because Parts 0b, 0c and 1 are only in Sulimha's) is listed here, word for word, grouped by who finds it: 14 in all. `scripts/ird/check_pack.py` fails if the pack has a bracket this file does not list. Fill each in on the
 printed pack (or in `scripts/ird/build_pack.py` and rebuild), or strike the line.
 
 Filled in by Build 6 from the owner's facts: the producer, the applicant (Sulimha Durbar, Sulimha-16, Pimbahal, Patan, PAN/VAT
@@ -35,7 +36,7 @@ contact, whose name comes from `scripts/ird/private-facts.json`), and the retent
 
 | Bracket | Where | Where the owner finds it |
 |---|---|---|
-| `[release day and commit, from the About screen once the release is tagged]` | Title page, 0a, 0b, Part 1, Part 3.1 | The owner tags the release (not done by any build), deploys, and copies the About line (Settings > About). The migration number (060) is already filled in |
+| `[release day and commit, from the About screen once the release is tagged]` | Title page, 0a, 0b, Part 1, Part 3.1 | The owner tags the release (not done by any build), deploys, and copies the About line (Settings > About). The migration number (078 on 2026-12-27) is filled in from docs/ird/schema-overview.md at every build |
 
 ## 4. The server: filled in (Build 7), and how to check it again
 
@@ -101,12 +102,13 @@ deleted, which is what makes six years true for the backups.
 
 `backup_watcher_on_production` is `true` (Build 7: Back up now tested on production on 16 Dec 2026, it wrote
 cafenexus_20261216_2217.dump and the card said Done). The other six are `false`. Change one to `true` only after its check, then
-rebuild (`python scripts/ird/build_pack.py <old pack.docx> <new pack.docx>`) and run `python scripts/ird/check_pack.py <new pack.docx>`.
+rebuild (`python scripts/ird/build_pack.py <old pack.docx> <output folder>`, which writes both packs) and run
+`python scripts/ird/check_pack.py --audience both <producer pack.docx> <sulimha pack.docx>`.
 
 | Switch | The check |
 |---|---|
 | `wal_archive_on` | Started 18 Dec 2026; after a full day of archiving: `sudo -u postgres psql -XAtc 'show archive_mode'` gives `on` and `pg_stat_archiver` shows no failures (docs/ird/backup-now.md part 5) |
-| `app_role_on_production` | The user in `DATABASE_URL` is `sulimhadesk_app` (docs/ird/db-role.md); never copy the password. And `SELECT sulimhadesk_app_grants();` prints **26 protected tables** (since 076): a lower number means the database holds an older copy of the function, so re-run db/roles/app_role.sql (without `-v app_password`), then the function |
+| `app_role_on_production` | The user in `DATABASE_URL` is `sulimhadesk_app` (docs/ird/db-role.md); never copy the password. And `SELECT sulimhadesk_app_grants();` prints **28 protected tables** (since 077 and its app_role.sql; 26 while only 076 is run): a lower number means the database holds an older copy of the function, so re-run db/roles/app_role.sql (without `-v app_password`), then the function |
 | `drive_copies_encrypted` | `CRYPT_REMOTE` is set in `/home/lhc_cafe/backups.env` |
 | `cbms_connected` | IRD's test server report is in hand and the link is live |
 | `server_schedule_confirmed` | Both the 23:00 shutdown (Task Scheduler) and the 07:00 start (BIOS power-on) are scheduled |

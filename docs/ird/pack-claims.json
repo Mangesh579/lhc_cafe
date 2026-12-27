@@ -110,7 +110,7 @@
   },
   {
    "part": "Part 0a",
-   "text": "The software is made for its first user, Sulimha Durbar (PAN/VAT 108826304), which applies separately to its own tax office for permission to issue bills from it (Schedule 3, Part 0b). It is not offered for sale.",
+   "text": "The software is made for its first user, Sulimha Durbar (PAN/VAT 108826304), which applies separately to its own tax office for permission to issue bills from it (Schedule 3). It is not offered for sale.",
    "sources": [
     "owner's declaration"
    ]
@@ -417,6 +417,15 @@
   },
   {
    "part": "Part 2",
+   "text": "The screens load each page's code when it is first opened, and the Excel and PDF libraries only when an export runs; a device still on an older build after a release reloads the page once. The server's answers did not change for this, so an older screen keeps working against a newer server.",
+   "sources": [
+    "doc:docs/speed-audit.md > **1. Pages load on first use**",
+    "doc:CLAUDE.md > A page file missing after a deploy reloads the page once",
+    "doc:CLAUDE.md > a new web works against the older API"
+   ]
+  },
+  {
+   "part": "Part 2",
    "text": "No data-centre (hosting or co-location) agreement is needed: the API and the database run on the owner's own server. No cloud service above keeps accounting records apart from the backup copies on the owner's Google Drive, which are outside Nepal.",
    "sources": [
     "owner's declaration"
@@ -424,9 +433,9 @@
   },
   {
    "part": "Part 2",
-   "text": "161 tables, generated from a database built from the code with all migrations 001 to 077.",
+   "text": "161 tables, generated from a database built from the code with all migrations 001 to 078.",
    "sources": [
-    "doc:docs/ird/schema-overview.md > (all migrations to 077)",
+    "doc:docs/ird/schema-overview.md > (all migrations to 078)",
     "doc:docs/ird/schema-overview.md > 161 tables."
    ]
   },
@@ -497,6 +506,15 @@
    "sources": [
     "switch:app_role_on_production",
     "test:dbProtectionPg.test.ts > for the record: what a table owner and a superuser can still do"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "The app role's grant function (db/roles/app_role.sql) holds the list of protected tables it keeps to their allowed changes: 28 today, those above and the guarded tables that are not tax records. A test fails when a table the schema marks protected is missing from it.",
+   "sources": [
+    "test:appRoleList.test.ts > the protected-table count the docs give is the one the function prints",
+    "test:appRoleList.test.ts > every insert-only table is in insert_only",
+    "doc:docs/ird/db-role.md > The count today is **28**"
    ]
   },
   {
@@ -771,8 +789,10 @@
   },
   {
    "part": "Part 3",
-   "text": "The same manual is inside the software: Help (top right of every page) has one topic per task, a filter, and Print these topics.",
+   "text": "The same manual is inside the software: Help (top right of every page) opens on 63 task guides (3.8), and the manual of 3.5 is under Help > Technical documents.",
    "sources": [
+    "test:helpGuides.test.ts > are there: one file each",
+    "code:artifacts/lhc-cafe/src/pages/help.tsx > Technical documents",
     "test:helpTopics.test.ts > every topic file is listed once",
     "shot:3.5-help",
     "shot:3.5-help-filter"
@@ -800,6 +820,34 @@
    "sources": [
     "doc:docs/help/signing-in.md > signed out on every device",
     "test:irdRole.test.ts > five wrong passwords lock the login for 15 minutes"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "The admin may also make roles with the café's own names (Users > Roles): such a role opens exactly the pages its bundles give, never the fixed rules above, and a role switched off is refused at sign-in and on the next request.",
+   "sources": [
+    "test:customRoles.test.ts > opens the pages its bundles give, nothing else, and nothing from the locked list",
+    "test:customRoles.test.ts > a switched-off role's login is refused with its own message"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "The admin disables a login with Users > Disable when a person leaves or must not use the software for a time: it cannot sign in, and its open sessions stop at their next request; its role, password and every record of it stay. Enable lets it sign in again with the same password, and an old session never comes back. The admin cannot disable their own login or the last enabled admin. Who disabled or enabled whom, and when, is written to the audit log.",
+   "sources": [
+    "test:userDisable.test.ts > the routes are the admin's (fixed in code)",
+    "test:userDisable.test.ts > a disabled login cannot sign in, its session stops at the next request, and nothing else changes",
+    "test:userDisable.test.ts > Enable lets it sign in again with the same password; the old session stays stopped",
+    "test:userDisable.test.ts > refusals: your own login, the last enabled admin",
+    "test:userDisable.test.ts > the activity log records who disabled whom and when",
+    "mig:078_user_disable.sql > disabled_at"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Every change made in the software also writes one line in plain words to an insert-only activity log, which the admin reads in Users > Activity (\"Who did what\").",
+   "sources": [
+    "test:activityLog.test.ts > success writes one 'done' line with the route's sentence",
+    "test:activityLog.test.ts > no UPDATE, DELETE or TRUNCATE; INSERT and SELECT work"
    ]
   },
   {
@@ -949,13 +997,70 @@
   },
   {
    "part": "Part 3",
-   "text": "Help (top right) opens the manual in the software: one topic per task (signing in, bookings and check-in, the bills, charges, payments, the tax invoice and its two copies, counter sales, credit notes, reprints, day and month close, the registers, the audit trail, backups, exporting data, when the server is down, who to call). A filter finds every topic that mentions a word; Print these topics prints them.",
+   "text": "Settings > Accountant's choices holds the accountant's dated choices: how many years records are kept for VAT and for income tax, the cash voucher limit, the VAT return's due day, where VAT that cannot be claimed goes, and the account for an old bill recorded only. The admin changes them and the accountant sees them; a change is a new row from its day and the old rows stay, so a closed day or a filed month keeps the value it had.",
+   "sources": [
+    "test:accountingChoices.test.ts > 074 seeds the six choices once",
+    "test:accountingChoices.test.ts > the admin and the accountant see them; others are refused; only the admin changes them",
+    "test:accountingChoices.test.ts > a change is a new row from today; an unchanged value adds none; the old rows stay"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "An ingredient may have a buying pack (packets, boxes, crates): a line typed in packs is stored in the ingredient's own unit, and a line whose cost per unit is twice or half the last cost is stopped until it is confirmed.",
+   "sources": [
+    "test:buyingPacks.test.ts > 3 packets x 4 pcs: 12 pcs to stock",
+    "test:buyingPacks.test.ts > the mismatch check: 1 packet typed as 1 pc stops the line"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "A bill adds to stock at once only from a role that approves purchases for that department; anyone else's becomes a request. A bill dated before today either adds to stock or is only recorded (the stock was already counted), which moves no stock.",
+   "sources": [
+    "test:build19StockApproval.test.ts > a role without it posting a bill gets a request, not stock",
+    "test:build19StockApproval.test.ts > changes no stock, no cost, no last purchase and writes no Stock Log row"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "An ingredient that anything uses is never deleted: it is hidden, and can be shown again. Waste on receiving (a percent, or per piece) is kept apart, and only the usable quantity goes to stock.",
+   "sources": [
+    "test:build20IngredientWaste.test.ts > an ingredient with history answers 409 with what uses it, never a 500",
+    "test:build20IngredientWaste.test.ts > a hidden ingredient leaves the lists",
+    "test:build20IngredientWaste.test.ts > percent: the bill keeps 5000 g"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "A saved bill or cash voucher is corrected in place only by the admin (Correct bill), with a reason, while its day is open, its VAT month not filed and no payment or debit note is against it; the bill as it was and as it became is kept in an insert-only history with who, when and why. Items left off a bill are added as their own row linked to it (Add missing items), and the paper total must match.",
+   "sources": [
+    "test:billCorrections.test.ts > only the admin holds Correct purchase bills; a reason is required",
+    "test:billCorrections.test.ts > a payment allocated to the bill blocks a correction",
+    "test:billCorrections.test.ts > a debit note against the bill blocks it",
+    "test:billCorrections.test.ts > a filed VAT month: refused the same way",
+    "test:billCorrections.test.ts > the history table insert-only with row history and no TRUNCATE",
+    "test:billCorrections.test.ts > the paper total must match"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Help (top right) opens on the task guides (3.8); its Technical documents tab has the manual: one topic per task (signing in, bookings and check-in, the bills, charges, payments, the tax invoice and its two copies, counter sales, credit notes, reprints, day and month close, the registers, the audit trail, backups, exporting data, when the server is down, who to call). A filter finds every topic that mentions a word; Print these topics prints them.",
    "sources": [
     "test:helpTopics.test.ts > covers the topics of the brief",
     "doc:docs/help/topics.json > \"slug\": \"contacts\"",
     "shot:3.5-help",
     "shot:3.5-help-topic-credit-notes",
     "shot:3.5-help-filter"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Every login but the IRD officer can ask the admin a question from any page (Ask admin, at the top), or from a page it may not open (Ask admin for access). The question keeps who asked, the role, the page, the words and the time; the admin answers on Questions to the admin, and the asker sees only their own questions. An answer is words only: it never changes what a role may do, and a changed answer keeps the old one in its history. A phone number is refused, so no customer or guest data goes in.",
+   "sources": [
+    "test:helpTickets.test.ts > every login but the IRD officer asks",
+    "test:helpTickets.test.ts > a person sees only their own questions",
+    "test:helpTickets.test.ts > answering with access words, or extra fields, changes no role",
+    "test:helpTickets.test.ts > changing the answer keeps the old one in the history",
+    "test:helpTickets.test.ts > refused without words or with a phone number"
    ]
   },
   {
@@ -1047,6 +1152,19 @@
    "sources": [
     "owner's declaration"
    ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Help opens on 63 task guides, one for each task staff do, in 8 areas in the order staff use them. Each guide names who it is for and the permission it needs, gives numbered steps of one action each and says what can go wrong; at the top it tells the reader whether they can do the task, whether it goes for approval, or whom to ask. A search finds a guide from the words staff use, Nepali too. Every button, field and message a guide names is checked against the code.",
+   "sources": [
+    "test:helpGuides.test.ts > are there: one file each",
+    "test:helpGuides.test.ts > each has its header and its parts",
+    "test:helpGuides.test.ts > one step is one action",
+    "test:helpGuides.test.ts > Help lists the areas in the order staff use them",
+    "test:helpGuides.test.ts > the search finds each guide first from five things staff say, Nepali too",
+    "test:helpGuides.test.ts > every button, field and message it names is in the code",
+    "code:artifacts/lhc-cafe/src/lib/guideSearch.ts > export const AREA_ORDER"
+   ]
   }
  ],
  "counts": {
@@ -1057,7 +1175,39 @@
  },
  "rows": 45,
  "tables": 161,
- "migration": "077",
+ "migration": "078",
+ "packs": {
+  "producer": "SulimhaDesk_IRD_Pack_1_Producer_Listing_Schedule1.docx",
+  "sulimha": "SulimhaDesk_IRD_Pack_2_Sulimha_Permission_Schedule3.docx"
+ },
+ "parts": {
+  "producer": [
+   "0a",
+   "0d",
+   "2",
+   "3",
+   "4",
+   "A",
+   "B",
+   "check-producer",
+   "cover1",
+   "front-producer"
+  ],
+  "sulimha": [
+   "0b",
+   "0c",
+   "0d",
+   "1",
+   "2",
+   "3",
+   "4",
+   "A",
+   "B",
+   "check-sulimha",
+   "cover2",
+   "front-sulimha"
+  ]
+ },
  "history": 28,
  "truncate": 31,
  "guarded": 27

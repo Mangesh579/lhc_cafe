@@ -18,8 +18,14 @@ them redacted. Each switch's two texts go to pack-claims.json, so check_pack.py 
 Build 8 (owner, 2026-12-18): A4 with 19 mm sides; Appendix B in its own landscape section, full text, no commit hashes; each
 letter's enclosures and signature kept with its last paragraph; screenshots cropped below their content (cached in
 docs/ird/screenshots/_fill.json), and four that show only an empty list dropped.
+ird-two-packs (owner, 2026-12-27): two Word files from one build, so they never disagree: the PRODUCER pack (Schedule 1 listing,
+Mangesh Shrestha to the Director General: Cover 1, Parts 0a, 0d, 2, 3, 4 and the appendices) and the SULIMHA pack (Schedule 3
+permission, Sulimha Durbar to its tax office: Cover 2, Parts 0b, 0c, 0d, 1, 2, 3, 4 and the appendices), each with its own
+title page, checklist and attachments. Every part is written once into one document (so every statement goes to
+pack-claims.json once, whichever pack prints it); each pack is that document with the other pack's parts taken out.
+Usage: python scripts/ird/build_pack.py <old pack.docx> <output folder> [--audience producer|sulimha|both]   (default both)
 """
-import hashlib, json, re, sys
+import argparse, hashlib, io, json, re, sys
 from collections import Counter
 from pathlib import Path
 import docx
@@ -30,11 +36,29 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Mm, Pt
 sys.path.insert(0, str(Path(__file__).parent)); from png_fill import fill
 
-OLD, NEW = sys.argv[1:3]
+ap = argparse.ArgumentParser(description="Build the IRD packs (docs/ird/README.md)")
+ap.add_argument("old", help="the old pack .docx, used as the template (styles, footer)")
+ap.add_argument("out", help="the folder the packs are written to")
+ap.add_argument("--audience", choices=["producer", "sulimha", "both"], default="both")
+ARGS = ap.parse_args()
+OLD = ARGS.old
+FILES = {"producer": "SulimhaDesk_IRD_Pack_1_Producer_Listing_Schedule1.docx",
+         "sulimha": "SulimhaDesk_IRD_Pack_2_Sulimha_Permission_Schedule3.docx"}
+# the parts of each pack, in the order written below; "front-*" and "check-*" are each pack's own title page and checklist
+PARTS = {"producer": {"front-producer", "check-producer", "cover1", "0a", "0d", "2", "3", "4", "A", "B"},
+         "sulimha": {"front-sulimha", "check-sulimha", "cover2", "0b", "0c", "0d", "1", "2", "3", "4", "A", "B"}}
 ROOT = Path(__file__).resolve().parents[2]
 IRD = ROOT / "docs" / "ird"
 STATUS = json.loads((IRD / "pack-status.json").read_text(encoding="utf-8"))
 CAPTIONS = json.loads((IRD / "screenshots" / "_captions.json").read_text(encoding="utf-8"))["captions"]
+def guides():  # docs/guides/*.md, by area in Help's order (lib/guideSearch.ts AREA_ORDER)
+    order = json.loads(re.search(r"AREA_ORDER = (\[[^\]]*\])", (ROOT / "artifacts/lhc-cafe/src/lib/guideSearch.ts").read_text(encoding="utf-8")).group(1))
+    by = {a: [] for a in order}
+    for f in sorted((ROOT / "docs" / "guides").glob("*.md")):
+        g = f.read_text(encoding="utf-8")
+        by[re.search(r"^area: (.+)$", g, re.M).group(1).strip()].append(re.search(r"^title: (.+)$", g, re.M).group(1).strip())
+    return by
+GUIDES = guides(); GUIDE_AREAS = [a for a in GUIDES if GUIDES[a]]; NGUIDES = sum(map(len, GUIDES.values()))
 PRIVF = Path(__file__).with_name("private-facts.json")
 if not PRIVF.exists():
     sys.exit("build_pack: scripts/ird/private-facts.json is missing. It holds the administrator's phone and the second contact "
@@ -85,6 +109,8 @@ def D(text):
     CLAIMS.append({"part": SECTION[0], "text": red(text), "sources": ["owner's declaration"]}); return text
 def O(text, *src): return C(text, "owner:2026-12-18", *src)
 T = "test:sulimhaVat.test.ts > "  # Build 17: the sources of Sulimha's VAT books  # Build 7: a fact the owner gave on 2026-12-18
+U, G, K, BC = ("test:userDisable.test.ts > ", "test:helpGuides.test.ts > ", "test:helpTickets.test.ts > ",
+               "test:billCorrections.test.ts > ")  # ird-two-packs: the sources of the features added since 18 December
 def sw(key, done, notyet):
     v = bool(STATUS[key]); USED[key] = "done" if v else "not yet"; SWTEXT.setdefault(key, []).append({"done": done, "not yet": notyet})
     return done if v else notyet
@@ -190,6 +216,9 @@ for end in list(d.sections[0].footer._element.iter(qn("w:fldChar"))):  # PAGE/NU
         sep = OxmlElement("w:fldChar"); sep.set(qn("w:fldCharType"), "separate"); run.insert(list(run).index(end), sep)
         t = OxmlElement("w:t"); t.text = "1"; run.insert(list(run).index(end), t)
 
+MARKS = []  # (part key, index of the first body element of the part)
+def part(key): MARKS.append((key, len(body) - 1))  # the body's last child is its sectPr; new elements go before it
+
 HASH = r"(?=[0-9a-f]{7,40}\b)(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}"  # a git commit id; kept only in pack-claims.json
 def nohash(s):
     s = re.sub(rf"\(\s*(?:commit )?\b{HASH}\b\s*[,;]\s*", "(", s); s = re.sub(rf"\s*[,;]\s*(?:commit )?\b{HASH}\b\s*\)", ")", s)
@@ -277,43 +306,101 @@ SERVER_HOURS = D("The server is switched on at about 07:00 and off at about 23:0
 BACKUP_TIMES = C("The database is backed up twice a day, at 14:00 and 22:00 Nepal time (08:15 and 16:15 UTC), while the server is on.",
                  "doc:docs/help/backups.md > at 14:00 and 22:00 Nepal time", "code:scripts/server/backups.sh > 15 16 * * *")
 
-# ════════════════════ front matter ════════════════════
+# ════════════════════ front matter: each pack its own title page and checklist ════════════════════
+PREPARED = ("Prepared 3 Poush 2083 (18 December 2026); refreshed 12 Poush 2083 (27 December 2026) from the code at database "
+            f"migration {MIG}. Items in square brackets are filled in by the owner before printing (docs/ird/owner-fill-in.md).")
+SAME_CLAIMS = ("Both packs (the producer's listing and Sulimha Durbar's permission) are built in one run from the same statements "
+               "(docs/ird/pack-claims.json): the parts they share are word for word the same.")
+COUNTS = (f"Counts used throughout: the procedure has {NROWS} rows in Appendix B; for the hotel and Sulimha's books {COUNT['HAVE']} are met in full, "
+          f"{COUNT['PARTLY']} in part, {COUNT['GAP']} not yet, and {COUNT['N/A']} do not apply. The database has {NTABLES} tables.")
+SHARED_ROWS = [
+    ["0d", "Notice of the server's location and hours, and IRD's access (procedure 7 क)", "Sulimha Durbar signs and stamps"],
+    ["2", "Technical and system documentation", "Fill in the bracketed server details"],
+    ["3", "User manual (English), with the task guides", "Sign and stamp every page"],
+    ["4", "Sample bills and reports (hotel)", "Print the sample files and attach"],
+    ["A", "Appendix A: database table list", "None"],
+    ["B", "Appendix B: the procedure, clause by clause, with this software's status", "None"]]
+
+part("front-producer")
 P(); d.add_heading("SulimhaDesk", 0)
-P("Software submission pack for the Inland Revenue Department", bold=True)
-P(f"Producer (Schedule 1): {PRODUCER}, PAN {PRODUCER_PAN}, {PRODUCER_ADDR}, who owns SulimhaDesk and its source code")
-P(f"User and applicant for permission (Schedule 3): {SULIMHA}. PAN/VAT 108826304, {VATCERT}")
+P("Pack 1 of 2: listing of the software (Schedule 1), for the Inland Revenue Department", bold=True)
+P(f"Applicant (producer, Schedule 1): {PRODUCER}, PAN {PRODUCER_PAN}, {PRODUCER_ADDR}, who owns SulimhaDesk and its source code")
+P("To: The Director General, Inland Revenue Department, Lazimpat, Kathmandu")
+P(f"First user of the software: {SULIMHA}. PAN/VAT 108826304, {VATCERT}. It applies separately to its own tax office for "
+  "permission to bill from the listed software (Schedule 3).")
+P(TEST, italic=True)
+P(f"Software release: {ABOUT}.")
+P(PREPARED + " " + SAME_CLAIMS, italic=True)
+table(["Part", "Contents", "Owner action"], [
+    ["-", "Checklist: what to sign, attach and send", "Read first"],
+    ["Cover 1", "Schedule 1 listing: the producer to the Director General", "The producer signs and sends"],
+    ["0a", "Schedule 1: listing letter", "The producer signs"]] + SHARED_ROWS, [0.8, 4.0, 2.0], gap=False)
+
+part("check-producer")
+H1("Checklist: the producer's listing (Schedule 1)")
+P(f"This pack is the producer's application to list SulimhaDesk. {PRODUCER} files it with the Director General first; Sulimha "
+  "Durbar's own permission filing (Schedule 3) follows once the software is listed.")
+table(["Step", "What to do", "Who"], [
+    ["1", "Fill in every square bracket of this pack (docs/ird/owner-fill-in.md) and rebuild it", PRODUCER],
+    ["2", "Sign Part 0a (listing letter)", f"{PRODUCER} (producer)"],
+    ["3", "Have Part 0d (the server notice) signed and stamped on Sulimha Durbar's letterhead", "Sulimha Durbar"],
+    ["4", "Sign and stamp the bottom of every page of Part 3 (user manual)", "As the footer asks"],
+    ["5", "Print the sample files of Part 4 and put them behind its page", PRODUCER],
+    ["6", "Attach the copies listed below", PRODUCER],
+    ["7", "Send Cover 1, Part 0a, Parts 0d, 2, 3, 4 and the appendices, with the attachments, to the Director General, "
+          "Inland Revenue Department, Lazimpat", PRODUCER],
+    ["8", "When IRD lists the software, give its date and reference to Sulimha Durbar for its permission letter, and sign "
+          "the producer's consent (Schedule 2) in Sulimha Durbar's pack", PRODUCER]], [0.5, 4.8, 1.5])
+P("Attachments with this pack", bold=True).paragraph_format.keep_with_next = True
+numbered(["Copy of the producer's PAN certificate [attach]", "Copy of the producer's tax clearance certificate [attach]"])
+P("Part 0d is also in Sulimha Durbar's filing, because procedure 7 क (1) asks for the server's location to be notified to the "
+  "Department and to the office.")
+P(COUNTS, italic=True)
+
+part("front-sulimha")
+P(); d.add_heading("SulimhaDesk", 0)
+P("Pack 2 of 2: permission to issue bills from the listed software (Schedule 3)", bold=True)
+P(f"Applicant (user, Schedule 3): {SULIMHA}. PAN/VAT 108826304, {VATCERT}")
+P(f"To: The Chief Tax Administrator, {OFFICE}")
+P(f"Producer of the software: {PRODUCER}, PAN {PRODUCER_PAN}, {PRODUCER_ADDR}, who owns SulimhaDesk and its source code; the "
+  f"software is listed by the Inland Revenue Department on {LISTING}.")
 P(TEST, italic=True)
 P("Related business (not the applicant): Legendary House Cafe & Barista Coffee School (LHC), Sulimha Durbar, Patan. PAN 194139113, not VAT registered")
 P(f"Software release: {ABOUT}.")
-P("Prepared 3 Poush 2083 (18 December 2026). Items in square brackets are filled in by the owner before printing (docs/ird/owner-fill-in.md).", italic=True)
-P()
+P(PREPARED + " " + SAME_CLAIMS, italic=True)
 table(["Part", "Contents", "Owner action"], [
-    ["-", "What to send to whom, in what order", "Read first"],
-    ["Cover 1", "Schedule 1 listing: the producer to the Director General (Part 0a with Parts 0d, 2, 3, 4)", "The producer signs and sends"],
-    ["Cover 2", "Schedule 3 permission: Sulimha Durbar to its tax office (Part 0b with Parts 1 to 4, 0c, 0d)", "Sign, stamp and send after Cover 1"],
-    ["0a", "Schedule 1: listing letter", "The producer signs"],
+    ["-", "Checklist: what to sign, attach and send", "Read first"],
+    ["Cover 2", "Schedule 3 permission: Sulimha Durbar to its tax office", "Sign, stamp and send after the listing"],
     ["0b", "Schedule 3: permission letter", "Print on Sulimha's letterhead, sign and stamp"],
-    ["0c", "Schedule 2: the producer's consent letter (template)", "The producer signs"],
-    ["0d", "Notice of the server's location and hours, and IRD's access (procedure 7 क)", "Sign and stamp"],
-    ["1", "Self-declaration and guarantee letter", "Print on Sulimha's letterhead, sign and stamp"],
-    ["2", "Technical and system documentation", "Fill in the bracketed server details"],
-    ["3", "User manual (English)", "Sign and stamp every page"],
-    ["4", "Sample bills and reports (hotel)", "Print the sample files and attach"],
-    ["A", "Appendix A: database table list", "None"],
-    ["B", "Appendix B: the procedure, clause by clause, with this software's status", "None"]], [0.8, 4.0, 2.0], gap=False)
+    ["0c", "Schedule 2: the producer's consent letter", "The producer signs"],
+    SHARED_ROWS[0],
+    ["1", "Self-declaration and guarantee letter", "Print on Sulimha's letterhead, sign and stamp"]] + SHARED_ROWS[1:], [0.8, 4.0, 2.0], gap=False)
 
-H1("What to send to whom, in what order")
-P("One pack serves both filings. The software is listed first (Schedule 1, by the producer), then Sulimha Durbar asks its own tax "
-  "office for permission to bill from it (Schedule 3). Send in this order:")
-table(["Step", "From and to", "What goes in it", "When"], [
-    ["1", f"{PRODUCER} (producer) to the Director General, IRD, Lazimpat", "Cover 1 and Part 0a, with Parts 0d, 2, 3 and 4, a copy of the producer's PAN certificate and tax clearance certificate", "First"],
-    ["2", f"Sulimha Durbar to {OFFICE}", "Cover 2 and Part 0b, with Parts 1, 2, 3, 4, 0c (signed by the producer) and 0d, a copy of the PAN/VAT certificate, the two pen drives and the printed samples. The CBMS test-server report follows when IRD gives the test server", "After the listing (step 1) is granted"],
-    ["3", "Sulimha Durbar to its tax office", "A notice of change with the café samples", f"Before the café moves under Sulimha's PAN ({CAFE_DATE})"],
-    ["4", "Sulimha Durbar to the Department and its tax office", "A new Part 0d", "Before the server moves or its hours change"]], [0.5, 2.0, 3.2, 1.1])
-P("Part 0d goes with both filings because procedure 7 क (1) asks for the server's location to be notified to the Department and to the office.")
-P(f"Counts used throughout: the procedure has {NROWS} rows in Appendix B; for the hotel and Sulimha's books {COUNT['HAVE']} are met in full, "
-  f"{COUNT['PARTLY']} in part, {COUNT['GAP']} not yet, and {COUNT['N/A']} do not apply. The database has {NTABLES} tables.", italic=True)
+part("check-sulimha")
+H1("Checklist: Sulimha Durbar's permission (Schedule 3)")
+P("This pack is Sulimha Durbar's application to its own tax office for permission to issue its bills from SulimhaDesk. It is "
+  f"sent after the producer's listing (Schedule 1) is granted, so that Part 0b can name the listing.")
+table(["Step", "What to do", "Who"], [
+    ["1", f"Wait for the listing; fill in its date and reference, {LISTING}, and every other square bracket of this pack "
+          "(docs/ird/owner-fill-in.md), and rebuild it", "The owner"],
+    ["2", "Print Part 0b (permission letter) and Part 1 (self-declaration) on Sulimha's letterhead; sign and stamp them", "Sulimha Durbar"],
+    ["3", "Have Part 0c (the producer's consent) signed", f"{PRODUCER} (producer)"],
+    ["4", "Sign and stamp Part 0d (the server notice)", "Sulimha Durbar"],
+    ["5", "Sign and stamp the bottom of every page of Part 3 (user manual)", "Sulimha Durbar"],
+    ["6", "Prepare the attachments listed below", "Sulimha Durbar"],
+    ["7", f"Send Cover 2, Parts 0b, 0c, 0d, 1, 2, 3, 4 and the appendices, with the attachments, to {OFFICE}", "Sulimha Durbar"],
+    ["8", f"Before the café moves under Sulimha's PAN ({CAFE_DATE}): a notice of change with the café samples, to the tax office", "Sulimha Durbar"],
+    ["9", "Before the server moves or its hours change: a new Part 0d, to the Department and the tax office", "Sulimha Durbar"]], [0.5, 4.8, 1.5])
+P("Attachments with this pack", bold=True).paragraph_format.keep_with_next = True
+numbered([f"Copy of the PAN/VAT registration certificate, {VATCERT} [attach]",
+          f"Two pen drives, each with the sample files of Part 4 and the sample invoices in Excel {PEN}",
+          "The sample bills and reports of Part 4, printed",
+          "CBMS test-server report: to follow when IRD gives the test server"])
+P("Part 0d is also in the producer's listing filing, because procedure 7 क (1) asks for the server's location to be notified to "
+  "the Department and to the office.")
+P(COUNTS, italic=True)
 
+part("cover1")
 H1("Cover 1: Schedule 1 listing")
 P(f"From: {PRODUCER}, producer of SulimhaDesk. PAN {PRODUCER_PAN}. {PRODUCER_ADDR}")
 P("To: The Director General, Inland Revenue Department, Lazimpat, Kathmandu")
@@ -323,20 +410,22 @@ numbered(["Part 0a: listing letter (Schedule 1)", "Part 0d: notice of the server
           "Part 2: technical and system documentation", "Part 3: user manual", "Part 4: sample bills and reports",
           "Appendices A and B", "Copy of the producer's PAN certificate [attach]", "Copy of the producer's tax clearance certificate [attach]"])
 
+part("cover2")
 H1("Cover 2: Schedule 3 permission")
 P("From: Sulimha Durbar, Sulimha-16, Pimbahal, Patan. PAN/VAT 108826304")
 P(f"To: The Chief Tax Administrator, {OFFICE}")
 P('Subject: Permission to issue bills from the listed software "SulimhaDesk" (Schedule 3)', bold=True)
 P("Contents, in this order:")
-numbered(["Part 0b: permission letter (Schedule 3)", "Part 1: self-declaration and guarantee",
+numbered(["Part 0b: permission letter (Schedule 3)", "Part 0c: the producer's consent (Schedule 2), signed by the producer",
+          "Part 0d: notice of the server's location and hours, and IRD's access", "Part 1: self-declaration and guarantee",
           "Part 2: technical and system documentation", "Part 3: user manual", "Part 4: sample bills and reports (printed)",
-          "Part 0c: the producer's consent (Schedule 2), signed by the producer",
-          "Part 0d: notice of the server's location and hours, and IRD's access",
+          "Appendices A and B",
           f"Copy of the PAN/VAT registration certificate, {VATCERT} [attach]",
           f"Two pen drives, each with the sample files of Part 4 and the sample invoices in Excel {PEN}",
           "CBMS test-server report: to follow when IRD gives the test server"])
 
 # ════════════════════ Part 0 ════════════════════
+part("0a")
 H1("Part 0a: Listing letter (Schedule 1)")
 letter_head('Application for listing of the billing software "SulimhaDesk 1.0" (Schedule 1)', head=PRODUCER_HEAD)
 P(f"I, {PRODUCER} (PAN {PRODUCER_PAN}), of {PRODUCER_ADDR}, am the producer of the billing and accounting software \"SulimhaDesk\" "
@@ -345,7 +434,7 @@ P(f"I, {PRODUCER} (PAN {PRODUCER_PAN}), of {PRODUCER_ADDR}, am the producer of t
   "and samples (Part 4).")
 P(f"Software release: {ABOUT}. {RELREF}")
 P(D("The software is made for its first user, Sulimha Durbar (PAN/VAT 108826304), which applies separately to its own tax office "
-    "for permission to issue bills from it (Schedule 3, Part 0b). It is not offered for sale."))
+    "for permission to issue bills from it (Schedule 3). It is not offered for sale."))
 P(f"The software meets {COUNT['HAVE']} of the procedure's {NROWS} rows in full and {COUNT['PARTLY']} in part; {COUNT['GAP']} are not met "
   f"yet and {COUNT['N/A']} do not apply. Appendix B lists every row with what is still open and who acts on it.")
 P(CBMS)
@@ -355,6 +444,7 @@ numbered(["Notice of the server's location and hours, and IRD's access (Part 0d)
           "Copy of the producer's PAN certificate [attach]", "Copy of the producer's tax clearance certificate [attach]"])
 producer_sign()
 
+part("0b")
 H1("Part 0b: Permission letter (Schedule 3)")
 letter_head('Application for permission to issue bills from the listed software "SulimhaDesk" (Schedule 3)', to=TO_OFFICE)
 P('Sulimha Durbar (PAN/VAT 108826304) applies for permission to issue its bills from the billing software "SulimhaDesk", produced by '
@@ -373,13 +463,15 @@ numbered(["Self-declaration and guarantee (Part 1)", "Technical and system docum
           "CBMS test-server report: to follow when IRD gives the test server"])
 sign_block()
 
-H1("Part 0c: Producer's consent (Schedule 2), template")
+part("0c")
+H1("Part 0c: Producer's consent (Schedule 2)")
 letter_head('Consent for Sulimha Durbar to use the billing software "SulimhaDesk" (Schedule 2)', head=PRODUCER_HEAD, to=TO_OFFICE)
 P(D(f'I, {PRODUCER} (PAN {PRODUCER_PAN}), the producer of the billing software "SulimhaDesk 1.0", consent to Sulimha Durbar '
     "(PAN/VAT 108826304) using it to issue its bills. I will not change how it numbers, stores or prints bills without notifying "
     "the Inland Revenue Department first, and I will give IRD access to it for inspection."))
 producer_sign()
 
+part("0d")
 H1("Part 0d: Notice of the server's location and hours, and IRD's access (procedure 7 क)")
 letter_head('Notice of the location of the central server of "SulimhaDesk" and of the access of the Department and the office', to=DG + f"\nand\n{OFFICE}")
 P(D(f"Sulimha Durbar (PAN/VAT 108826304) gives notice, under section 7 क of the Electronic Billing Procedure, of where the central "
@@ -411,6 +503,7 @@ rich(("Inspection. ", True), (D("IRD may inspect the server, the software and th
 sign_block()
 
 # ════════════════════ Part 1 ════════════════════
+part("1")
 H1("Part 1: Self-declaration and guarantee letter")
 letter_head('Self-declaration and guarantee for the billing and accounting software "SulimhaDesk"')
 P(f'I, {SIGNER}, {DESIG} of Sulimha Durbar (PAN/VAT 108826304), declare and guarantee the following about the billing and '
@@ -459,6 +552,7 @@ P("If any of this is found to be untrue, I accept the consequences under the pre
 sign_block()
 
 # ════════════════════ Part 2 ════════════════════
+part("2")
 H1("Part 2: Technical and system documentation")
 H2("2.1 System architecture")
 P(C("This is a cloud-based system under section 7 of the procedure: staff open the software in a browser, and bills are issued and "
@@ -481,6 +575,10 @@ table(["Layer", "What it is", "Where it runs"], [
     [1.2, 3.6, 2.0])
 P(C("Every request carries a signed login token. The server checks the user's role against a list of pages and actions on every call, "
     "so hiding a button is never the only protection.", "test:accessMatrix.test.ts > every route refuses exactly the roles it refused before the grid"))
+P(C("The screens load each page's code when it is first opened, and the Excel and PDF libraries only when an export runs; a "
+    "device still on an older build after a release reloads the page once. The server's answers did not change for this, so "
+    "an older screen keeps working against a newer server.", "doc:docs/speed-audit.md > **1. Pages load on first use**",
+    "doc:CLAUDE.md > A page file missing after a deploy reloads the page once", "doc:CLAUDE.md > a new web works against the older API"))
 P("Cloud services and what data each sees", bold=True).paragraph_format.keep_with_next = True
 table(["Service", "Used for", "What it sees", "What it keeps"], [
     ["Vercel", "Serving the screens", "Requests for the app's files from staff browsers; no business data", "The app's code only"],
@@ -524,6 +622,10 @@ bullets([
     C(APPROLE + " A database superuser can still switch triggers off; PostgreSQL has no setting against it, so the superuser is used "
       "only by the owner for backups, migrations and restore tests.", "switch:app_role_on_production",
       "test:dbProtectionPg.test.ts > for the record: what a table owner and a superuser can still do"),
+    C("The app role's grant function (db/roles/app_role.sql) holds the list of protected tables it keeps to their allowed "
+      "changes: 28 today, those above and the guarded tables that are not tax records. A test fails when a table the schema marks "
+      "protected is missing from it.", "test:appRoleList.test.ts > the protected-table count the docs give is the one the function prints",
+      "test:appRoleList.test.ts > every insert-only table is in insert_only", "doc:docs/ird/db-role.md > The count today is **28**"),
     C("Invoice, credit note and receipt numbers come from gap-free series, taken in the same transaction as the document, and each number "
       "has a unique index. Reprints are admin only, with a reason, and numbered \"Copy of Original (n)\".",
       "test:hotel2a.test.ts > the refusal takes no number", "test:hotel2a.test.ts > numbered 1, 2, ... even at the same moment"),
@@ -621,11 +723,15 @@ bullets([
 ])
 
 # ════════════════════ Part 3 ════════════════════
+part("3")
 H1("Part 3: User manual")
 P("Sign and stamp the bottom of every page by hand (the footer has the lines). The login, Users and Page access screens "
   "(3.1), 3.5 and 3.6 were taken on the demo copy, which holds only fictional data; the other screens of 3.1 to 3.4 on a test copy, "
-  "with real customer details masked. Screens that showed only an empty list are left out, and each picture is cut below its content. Each shows the role named under it.")
-P(C("The same manual is inside the software: Help (top right of every page) has one topic per task, a filter, and Print these topics.",
+  "with real customer details masked. Screens that showed only an empty list are left out, and each picture is cut below its content. Each shows the role named under it. "
+  "The screens were taken from 3 to 18 December 2026; what was added later (Disable on Users, the task guides and Ask admin in "
+  "Help, the purchase-bill corrections) is described in words and not pictured.")
+P(C(f"The same manual is inside the software: Help (top right of every page) opens on {NGUIDES} task guides (3.8), and the "
+    "manual of 3.5 is under Help > Technical documents.", G+"are there: one file each", "code:artifacts/lhc-cafe/src/pages/help.tsx > Technical documents",
     "test:helpTopics.test.ts > every topic file is listed once", "shot:3.5-help", "shot:3.5-help-filter"))
 H2("3.1 Signing in and roles")
 P(C("Each person has their own username and password (at least 8 characters). The admin creates logins in Users and gives each a role: "
@@ -636,7 +742,21 @@ P(C("Each person has their own username and password (at least 8 characters). Th
     "switches, reprints, cost and profit figures, and the IRD officer's reach.", "test:accessMatrix.test.ts > every route refuses exactly the roles",
     "test:irdRole.test.ts > also routes the grid would open") + " " +
   C("Changing or resetting a password signs the person out of every device; five wrong passwords lock a login for 15 minutes.",
-    "doc:docs/help/signing-in.md > signed out on every device", "test:irdRole.test.ts > five wrong passwords lock the login for 15 minutes"))
+    "doc:docs/help/signing-in.md > signed out on every device", "test:irdRole.test.ts > five wrong passwords lock the login for 15 minutes") + " " +
+  C("The admin may also make roles with the café's own names (Users > Roles): such a role opens exactly the pages its bundles give, "
+    "never the fixed rules above, and a role switched off is refused at sign-in and on the next request.",
+    "test:customRoles.test.ts > opens the pages its bundles give, nothing else, and nothing from the locked list",
+    "test:customRoles.test.ts > a switched-off role's login is refused with its own message"))
+P(C("The admin disables a login with Users > Disable when a person leaves or must not use the software for a time: it cannot sign "
+    "in, and its open sessions stop at their next request; its role, password and every record of it stay. Enable lets it sign in "
+    "again with the same password, and an old session never comes back. The admin cannot disable their own login or the last "
+    "enabled admin. Who disabled or enabled whom, and when, is written to the audit log.",
+    U+"the routes are the admin's (fixed in code)", U+"a disabled login cannot sign in, its session stops at the next request, and nothing else changes",
+    U+"Enable lets it sign in again with the same password; the old session stays stopped", U+"refusals: your own login, the last enabled admin",
+    U+"the activity log records who disabled whom and when", "mig:078_user_disable.sql > disabled_at") + " " +
+  C("Every change made in the software also writes one line in plain words to an insert-only activity log, which the admin reads "
+    "in Users > Activity (\"Who did what\").", "test:activityLog.test.ts > success writes one 'done' line with the route's sentence",
+    "test:activityLog.test.ts > no UPDATE, DELETE or TRUNCATE; INSERT and SELECT work"))
 P(f"The login page and Settings > About show the release: {ABOUT}.")
 for n, t in [("3.1-login", "Login, with the release line"), ("3.1-users", "Users"), ("3.1-page-access", "Page access"), ("3.1-settings-about", "Settings, About")]: shot(n, t)
 
@@ -748,6 +868,12 @@ rich(("Reports. ", True), ("Four sections with their tabs: Books (Day Book, Gene
 rich(("Cash drawer. ", True), ("Open the day with the starting cash, record cash in and out, count and close. The admin may change a "
      "day's opening cash (\"Change\" beside it) with a required note, never once the day is posted or locked; the old and new amounts, "
      "who and the note go to the audit log.", False))
+rich(("Accountant's choices. ", True), (C("Settings > Accountant's choices holds the accountant's dated choices: how many years "
+     "records are kept for VAT and for income tax, the cash voucher limit, the VAT return's due day, where VAT that cannot be claimed "
+     "goes, and the account for an old bill recorded only. The admin changes them and the accountant sees them; a change is a new "
+     "row from its day and the old rows stay, so a closed day or a filed month keeps the value it had.",
+     "test:accountingChoices.test.ts > 074 seeds the six choices once", "test:accountingChoices.test.ts > the admin and the accountant see them; others are refused; only the admin changes them",
+     "test:accountingChoices.test.ts > a change is a new row from today; an unchanged value adds none; the old rows stay"), False))
 rich(("Expenses and payroll. ", True), ("Expenses with category, payment and bill. Payroll (admin and accountant): employees, salary "
      "rows, monthly runs, payslips, advances and payments. A mistyped salary row is corrected by the admin (\"Correct\", with a reason, "
      "written to the audit log) only while no approved payroll used it; otherwise a new salary is set from a later date and the difference "
@@ -768,6 +894,22 @@ rich(("POS and Active Orders. ", True), ("Pick a table or take-away, add items, 
 rich(("Order Log. ", True), ("All past bills with filters; open one to see its items, corrections and print history.", False))
 rich(("Menu, Inventory, Suppliers and Settlements. ", True), ("Menu items, categories and recipes; stock, waste and equipment; suppliers "
      "with purchase bills, payments, returns (debit notes) and aging; card and QR money matched to the bank.", False))
+rich(("Purchase bills since 18 December 2026. ", True), (C("An ingredient may have a buying pack (packets, boxes, crates): a line "
+     "typed in packs is stored in the ingredient's own unit, and a line whose cost per unit is twice or half the last cost is stopped "
+     "until it is confirmed.", "test:buyingPacks.test.ts > 3 packets x 4 pcs: 12 pcs to stock", "test:buyingPacks.test.ts > the mismatch check: 1 packet typed as 1 pc stops the line") + " " +
+     C("A bill adds to stock at once only from a role that approves purchases for that department; anyone else's becomes a request. "
+       "A bill dated before today either adds to stock or is only recorded (the stock was already counted), which moves no stock.",
+       "test:build19StockApproval.test.ts > a role without it posting a bill gets a request, not stock",
+       "test:build19StockApproval.test.ts > changes no stock, no cost, no last purchase and writes no Stock Log row") + " " +
+     C("An ingredient that anything uses is never deleted: it is hidden, and can be shown again. Waste on receiving (a percent, or "
+       "per piece) is kept apart, and only the usable quantity goes to stock.", "test:build20IngredientWaste.test.ts > an ingredient with history answers 409 with what uses it, never a 500",
+       "test:build20IngredientWaste.test.ts > a hidden ingredient leaves the lists", "test:build20IngredientWaste.test.ts > percent: the bill keeps 5000 g") + " " +
+     C("A saved bill or cash voucher is corrected in place only by the admin (Correct bill), with a reason, while its day is open, its "
+       "VAT month not filed and no payment or debit note is against it; the bill as it was and as it became is kept in an insert-only "
+       "history with who, when and why. Items left off a bill are added as their own row linked to it (Add missing items), and the "
+       "paper total must match.", BC+"only the admin holds Correct purchase bills; a reason is required",
+       BC+"a payment allocated to the bill blocks a correction", BC+"a debit note against the bill blocks it", BC+"a filed VAT month: refused the same way",
+       BC+"the history table insert-only with row history and no TRUNCATE", BC+"the paper total must match"), False))
 rich(("School, Staff, Loyalty and the Owner page. ", True), ("Courses, batches, admissions and fees; attendance and shifts; loyalty "
      "members and points; the Owner page with each role's sections.", False))
 P("Guests can also order from the table QR page on the café Wi-Fi, members earn loyalty rewards, and events rewards give a free item for a tagged post.")
@@ -777,11 +919,18 @@ for n, t in [("3.4-pos", "POS"), ("3.4-active-orders", "Active orders"), ("3.4-o
              ("3.4-owner", "Owner page")]: shot(n, t)
 
 H2("3.5 Help, backups and data export")
-rich(("Help. ", True), (C("Help (top right) opens the manual in the software: one topic per task (signing in, bookings and check-in, the bills, "
+rich(("Help. ", True), (C("Help (top right) opens on the task guides (3.8); its Technical documents tab has the manual: one topic per task (signing in, bookings and check-in, the bills, "
      "charges, payments, the tax invoice and its two copies, counter sales, credit notes, reprints, day and month close, the registers, the "
      "audit trail, backups, exporting data, when the server is down, who to call). A filter finds every topic that mentions a word; "
      "Print these topics prints them.", "test:helpTopics.test.ts > covers the topics of the brief", "doc:docs/help/topics.json > \"slug\": \"contacts\"",
      "shot:3.5-help", "shot:3.5-help-topic-credit-notes", "shot:3.5-help-filter"), False))
+rich(("Ask admin. ", True), (C("Every login but the IRD officer can ask the admin a question from any page (Ask admin, at the top), "
+     "or from a page it may not open (Ask admin for access). The question keeps who asked, the role, the page, the words and the "
+     "time; the admin answers on Questions to the admin, and the asker sees only their own questions. An answer is words only: it "
+     "never changes what a role may do, and a changed answer keeps the old one in its history. A phone number is refused, so no "
+     "customer or guest data goes in.", K+"every login but the IRD officer asks", K+"a person sees only their own questions",
+     K+"answering with access words, or extra fields, changes no role", K+"changing the answer keeps the old one in the history",
+     K+"refused without words or with a phone number"), False))
 rich(("Backups. ", True), (C("The Owner page's Backups card shows the last backup's time and size and the last result. The admin has Back up "
      "now and Fiscal-year archive; the accountant sees the card without the buttons.", "test:backups.test.ts > access: only the admin requests",
      "shot:3.5-owner-backups", "shot:3.5-owner-backups-accountant") + " " + C(WATCHER, "switch:backup_watcher_on_production"), False))
@@ -793,7 +942,8 @@ rich(("Data export. ", True), (C("Data export (admin, accountant and the IRD off
      C("Passwords, tokens and guest ID numbers are never exported, and every export is written to the audit log with who, which set, "
        "the dates and the number of rows.", "test:dataExport.test.ts > no set has a column named like password, token, secret, hash or id_no",
        "test:hotelCounter.test.ts > one audit line per export: who, which set, the range, the rows"), False))
-for n, t in [("3.5-help", "Help"), ("3.5-help-topic-credit-notes", "Help, the credit notes topic"), ("3.5-help-filter", "Help, filtered on \"reprint\""),
+for n, t in [("3.5-help", "Help, the manual (now under Technical documents)"), ("3.5-help-topic-credit-notes", "Help, the credit notes topic"),
+             ("3.5-help-filter", "Help, the manual filtered on \"reprint\""),
              ("3.5-owner-backups", "Owner page, the Backups card"), ("3.5-owner-backups-accountant", "Owner page, the Backups card without the buttons"),
              ("3.5-data-export", "Data export")]: shot(n, t)
 
@@ -824,11 +974,22 @@ P(D("If the SulimhaDesk server cannot be reached, no bill is issued until it is 
     "so nothing is renumbered. Issuing bills any other way needs the tax office's prior approval (procedure section 8 ख). Report "
     f"problems to {ADMIN}."))
 
+H2("3.8 Task guides")
+P(C(f"Help opens on {NGUIDES} task guides, one for each task staff do, in {len(GUIDE_AREAS)} areas in the order staff use them. Each "
+    "guide names who it is for and the permission it needs, gives numbered steps of one action each and says what can go wrong; "
+    "at the top it tells the reader whether they can do the task, whether it goes for approval, or whom to ask. A search finds "
+    "a guide from the words staff use, Nepali too. Every button, field and message a guide names is checked against the code.",
+    G+"are there: one file each", G+"each has its header and its parts", G+"one step is one action", G+"Help lists the areas in the order staff use them",
+    G+"the search finds each guide first from five things staff say, Nepali too", G+"every button, field and message it names is in the code",
+    "code:artifacts/lhc-cafe/src/lib/guideSearch.ts > export const AREA_ORDER"))
+table(["Area", "Guides"], [[a, "; ".join(GUIDES[a])] for a in GUIDE_AREAS], [1.6, 5.2], size=9)
+
 # ════════════════════ Part 4 ════════════════════
+part("4")
 H1("Part 4: Sample bills and reports")
 P("Samples 1 to 12 were made on a test copy of the database (the server's backup of 14 December 2026, migrations to 053) with test "
-  "data: buyers and guests are named \"Sample ...\". Samples 13 to 21 were made on the demo copy (its own database, fictional buyers) "
-  "in the Schedule 6 format, and every page carries \"SAMPLE – NOT A TAX DOCUMENT\"; where they overlap, 13 to 21 replace 1 to 12. "
+  "data: buyers and guests are named \"Sample ...\". Samples 13 to 23 were made on the demo copy (its own database, fictional buyers) "
+  "in the Schedule 6 format, and every page carries \"SAMPLE – NOT A TAX DOCUMENT\"; where they overlap, 13 to 23 replace 1 to 12. "
   "Print each file and attach it behind this page. Each file's source is in samples-log.")
 table(["#", "Sample", "File"], [
     ["1", "Room tax invoice", "1-hotel-room-tax-invoice-SD-TI-2083-84-00008.pdf"],
@@ -860,6 +1021,7 @@ P(SCOPE)
 P(NO_ABBR)
 
 # ════════════════════ Appendices ════════════════════
+part("A")
 H1("Appendix A: SulimhaDesk database: table list")
 P(f"{NTABLES} tables. Database protection: \"yes\" refuses UPDATE and DELETE; \"void flag only\" and \"status only\" allow just that change; "
   "\"history kept\" writes every change to row_history; \"TRUNCATE refused\" refuses emptying the table.", italic=True)
@@ -877,6 +1039,7 @@ def open_part(r):
     text = plain(m.group(2)) if m else plain(r["proof"])
     who = plain(r["input"])
     return f"{text} Next: {who}" if who and who != "None" else text
+part("B")
 H1("Appendix B: The procedure, clause by clause", landscape=True)
 P(f"From the audit of the software against the procedure (docs/ird/procedure-compliance.md, {NROWS} rows). Status for the hotel and "
   f"Sulimha's books: HAVE {COUNT['HAVE']}, PARTLY {COUNT['PARTLY']}, GAP {COUNT['GAP']}, N/A {COUNT['N/A']}. The café column is filled only where "
@@ -884,9 +1047,19 @@ P(f"From the audit of the software against the procedure (docs/ird/procedure-com
 table(["Clause", "Requirement", "Hotel", "Café", "What is open, and next"],
       [[r["clause"], plain(r["req"]), r["hotel"], r["cafe"], open_part(r)] for r in ROWS], [0.75, 2.85, 0.65, 0.65, 5.4], size=8)  # landscape: 10.3 in
 
-d.save(NEW)
+# ── the two packs: the whole document with the other pack's parts taken out ──
+buf = io.BytesIO(); d.save(buf)
+assert [k for k, _ in MARKS] == ["front-producer", "check-producer", "front-sulimha", "check-sulimha", "cover1", "cover2",
+                                 "0a", "0b", "0c", "0d", "1", "2", "3", "4", "A", "B"], MARKS
+out = Path(ARGS.out); out.mkdir(parents=True, exist_ok=True)
+for who in (["producer", "sulimha"] if ARGS.audience == "both" else [ARGS.audience]):
+    doc = docx.Document(io.BytesIO(buf.getvalue())); kids = list(doc.element.body)
+    for (key, start), nxt in zip(MARKS, MARKS[1:] + [(None, len(kids) - 1)]):
+        if key not in PARTS[who]:
+            for el in kids[start:nxt[1]]: doc.element.body.remove(el)
+    doc.save(out / FILES[who]); print("saved", out / FILES[who])
 FILLF.write_text(json.dumps(FILL, indent=1, sort_keys=True) + "\n", encoding="utf-8")
 (IRD / "pack-claims.json").write_text(json.dumps({"switches": USED, "switch_texts": SWTEXT, "claims": CLAIMS, "counts": dict(COUNT), "rows": NROWS,
-    "tables": NTABLES, "migration": MIG, "history": len(HISTORY), "truncate": len(TRUNC), "guarded": len(INSERT_ONLY + VOID_ONLY + STATUS_ONLY)}, ensure_ascii=False, indent=1), encoding="utf-8")
-print("saved", NEW, f"{NTABLES} tables, {NROWS} rows", dict(COUNT), f"history {len(HISTORY)}, truncate {len(TRUNC)}, {len(CLAIMS)} claims")
+    "tables": NTABLES, "migration": MIG, "packs": FILES, "parts": {k: sorted(v) for k, v in PARTS.items()}, "history": len(HISTORY), "truncate": len(TRUNC), "guarded": len(INSERT_ONLY + VOID_ONLY + STATUS_ONLY)}, ensure_ascii=False, indent=1), encoding="utf-8")
+print("built", f"{NTABLES} tables, {NROWS} rows", dict(COUNT), f"history {len(HISTORY)}, truncate {len(TRUNC)}, {len(CLAIMS)} claims")
 for k, v in USED.items(): print(f"switch {k}: {v}")

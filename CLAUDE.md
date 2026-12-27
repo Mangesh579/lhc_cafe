@@ -421,6 +421,9 @@ QR page and app updates (owner, 2026-11-28)
   - a successful sign-in starts the count again.
 - **App updates:** every build writes its id to /version.json. An open page checks it when the person comes back to the tab and every 5 minutes, then shows "A new version of the app is ready" with Refresh and Later. It never reloads by itself.
 
+## ird-two-packs
+- The IRD pack is two files built together (owner, 2026-12-27): the producer's Schedule 1 listing (Cover 1, 0a, 0d, 2, 3, 4, A, B) and Sulimha Durbar's Schedule 3 permission (Cover 2, 0b, 0c, 0d, 1, 2, 3, 4, A, B). Write a pack statement once in scripts/ird/build_pack.py inside its part (part("key") before its H1); never write a second copy for the other pack. A new part goes in PARTS (build_pack.py) and OWN (check_pack.py). Check with `check_pack.py --audience both`.
+
 ## Roadmap, in order
 Done so far: cash drawer and payment-mode ledgers; payment modes, split payment, credit sales, receipt vouchers, credit rules and credit notes (migrations 001, 002); card and QR settlements (003); monthly-account conversion (004). See docs/CHANGELOG.md.
 1. Monthly accounts retired (2026-11-24): all open monthly bills converted into credit invoices; "Make monthly account", the Add-customer merge into an account bill and the QR "charge to my account" option removed (the API answers with a clear error); the Monthly Accounts page replaced by Receivables (conversion history under Receivables > Converted monthly bills). No migration. Old data stays readable.
