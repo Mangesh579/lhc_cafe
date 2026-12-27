@@ -5,7 +5,7 @@
 // Every request that would change data is blocked, as in popup-fit.mjs.
 //
 //   PLAYWRIGHT_CORE=<path to playwright-core>  UI_TOKENS=<json file {"admin": "<token>", "reception": "<token>", ...}>
-//   [UI_WEB=http://localhost:5173] [UI_SHOTS=<folder>] [UI_SIZES=1366x768,1920x1080,768x1024,390x844] [UI_ROUTES=hotel?tab=today,...]
+//   [UI_WEB=http://localhost:5173] [UI_SHOTS=<folder>] [UI_SIZES=1366x768,1920x1080,768x1024,390x844] [UI_ROUTES=hotel?tab=today,...] [UI_ALLOW=<regex>]
 //   node tests/ui/page-audit.mjs        -> UI_SHOTS/page-audit.json and one PNG per page, size and sign-in
 import { createRequire } from "node:module";
 import fs from "node:fs";
@@ -19,6 +19,9 @@ const THEME = process.env.UI_THEME || "light"; // UI_THEME=dark checks the dark 
 const SIZES = (process.env.UI_SIZES || "1366x768,1920x1080,768x1024,390x844").split(",").map(s => s.split("x").map(Number));
 const TOKENS = JSON.parse(fs.readFileSync(process.env.UI_TOKENS, "utf8"));
 const ROUTES = (process.env.UI_ROUTES || "owner").split(",").map(r => "/" + r.replace(/^\/+/, ""));
+// UI_ALLOW: a regular expression of write addresses let through, e.g. /api/public/session/start so the guests' QR page
+// (UI_ROUTES=order/<table token>) opens a table session on the demo copy instead of showing "Reconnecting…"
+const ALLOW = process.env.UI_ALLOW ? new RegExp(process.env.UI_ALLOW) : null;
 const slug = s => s.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase().slice(0, 50);
 
 // measured in the page
@@ -61,7 +64,7 @@ const audit = (touch) => {
       // a tablet reports a coarse pointer; Playwright's hasTouch alone does not, so set it through the devtools protocol
       if (touch) await (await page.context().newCDPSession(page)).send("Emulation.setEmulatedMedia", { features: [{ name: "pointer", value: "coarse" }, { name: "hover", value: "none" }] });
       page.on("dialog", d => d.dismiss());
-      await page.route("**/*", r => ["GET", "HEAD", "OPTIONS"].includes(r.request().method()) ? r.continue() : r.abort());
+      await page.route("**/*", r => ["GET", "HEAD", "OPTIONS"].includes(r.request().method()) || (ALLOW && ALLOW.test(r.request().url())) ? r.continue() : r.abort());
       await page.goto(`${WEB}/login`);
       await page.evaluate(t => { localStorage.setItem("lhc_token", t.tok); localStorage.setItem("lhc_update_dismissed", "1"); localStorage.setItem("sulimhadesk-theme", t.theme); }, { tok, theme: THEME });
       for (const route of ROUTES) {

@@ -90,6 +90,10 @@ export const QR_TEXT = {
     name: "Your name",
     joinNow: "Join",
     noRewards: "Rewards are being set up. Your points are saved.",
+    readyTitle: "Ready to claim",
+    allTitle: "All rewards",
+    rewardsTitle: "What you can earn",
+    levelPoints: (name: string, n: number) => `${name} · ${n} points`,
   },
   events: {
     title: "Events",
@@ -101,6 +105,19 @@ export const QR_TEXT = {
     likes: "likes",
     rules: "The rules",
     none: "No event is running right now. Ask our staff about the next one.",
+    headline: "Post about us, eat free",
+    top: (name: string, n: number, unit: string) => `Top reward: ${name} (${n.toLocaleString("en-IN")} ${unit})`,
+  },
+  // the welcome popup after the menu loads (the same words as the old look's)
+  welcome: {
+    label: "Welcome",
+    loyaltyTitle: "Earn rewards on every visit",
+    loyaltyRule: (rs: number) => `Every Rs. ${rs * 10} you spend earns 10 points.`,
+    loyaltyMore: "Unlock rewards as you level up.",
+    loyaltyGo: "Check my points",
+    eventsGo: "See the rewards",
+    later: "Maybe later",
+    show: (name: string) => `Show ${name}`,
   },
   status: {
     loading: "Preparing your menu…",
