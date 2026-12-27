@@ -439,3 +439,9 @@ Done so far: cash drawer and payment-mode ledgers; payment modes, split payment,
     - **H2c:** the Sulimha Accounts page.
     - **H3:** reports and commissions.
     - **H4:** iCal calendar sync. Approved 2026-12-03 (spec v4, section 10a) and built (branch hotel-h4-ical, merged to main 2026-12-03); migration 038 run (recorded 2026-12-03).
+
+## security-speed-audit (2026-12-27)
+- Rollback: `bash /mnt/e/lhc_cafe/scripts/server/rollback.sh` (asks first; `--yes`; or a commit) goes back to the commit deploy.sh ran before (.git/cafe-deploy-previous), rebuilds, restarts and checks health; it never touches the database. deploy.sh returns to main after a rollback. Test: scripts/server/test-rollback.sh.
+- Every outgoing call has a timeout (fetch with AbortSignal.timeout, Resend 15 s in lib/mail.ts) and the database pool has 10 s connect / 60 s statement / 60 s idle-in-transaction (POOL_TIMEOUTS); __tests__/outgoingTimeouts.test.ts fails on a fetch without a signal.
+- A search box never calls the server per key: wait for a pause (setTimeout 250 ms); __tests__/searchDebounce.test.ts.
+- The Speed card shows p95 / p99 of the last 24 hours from lib/slowLog.ts (in memory, since the restart; chime polls left out).

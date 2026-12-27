@@ -154,6 +154,16 @@ function Batches({ canSetup, isAdmin }: { canSetup: boolean; isAdmin: boolean })
   );
 }
 
+// security-speed-audit: the search waits until typing pauses (250 ms, as the other customer searches), not one call per key;
+// an answer that comes back after a newer search started is dropped
+function useCustomerSearch(text: string, set: (x: any[]) => void) {
+  useEffect(() => {
+    let live = true;
+    const t = setTimeout(() => { if (text.trim()) apiJson(`/accounts/customers?search=${encodeURIComponent(text.trim())}`).then(r => { if (live) set(r); }).catch(() => { if (live) set([]); }); }, 250);
+    return () => { live = false; clearTimeout(t); };
+  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 function Admit({ isAdmin, onDone }: { isAdmin: boolean; onDone: () => void }) {
   const { toast } = useToast();
   const [batches, setBatches] = useState<any[]>([]);
@@ -175,7 +185,8 @@ function Admit({ isAdmin, onDone }: { isAdmin: boolean; onDone: () => void }) {
     apiJson("/school/courses").then(setCourses).catch(() => setFailed(true));
     apiJson("/orders/0/vat-preview").then(setVat).catch(() => {}); // optional: without it the form shows no VAT line
   }, [again]);
-  const search = async (text: string, set: (x: any[]) => void) => { try { set(await apiJson(`/accounts/customers?search=${encodeURIComponent(text)}`)); } catch { set([]); } };
+  useCustomerSearch(q, setFound);
+  useCustomerSearch(sponsorQ, setSponsors);
   const batch = batches.find(b => String(b.id) === batchId);
   const course = courses.find(c => c.id === batch?.courseId);
   useEffect(() => { setChargeIds((course?.charges ?? []).map((c: any) => c.id)); }, [course?.id]);
@@ -205,7 +216,7 @@ function Admit({ isAdmin, onDone }: { isAdmin: boolean; onDone: () => void }) {
       <div className="grid sm:grid-cols-2 gap-3">
         <div className="space-y-1"><Label className="text-xs">Student</Label>
           {student ? <p>{student.name} <span className="text-muted-foreground">{student.phone}</span> <button type="button" className="text-xs underline text-primary-text" onClick={() => setStudent(null)}>change</button></p> : <>
-            <Input className="h-8" placeholder="Search a customer by name or phone" value={q} onChange={e => { setQ(e.target.value); search(e.target.value, setFound); }} />
+            <Input className="h-8" placeholder="Search a customer by name or phone" value={q} onChange={e => setQ(e.target.value)} />
             {q && found.slice(0, 6).map(c => <button key={c.id} type="button" className="block text-left text-xs underline text-primary-text" onClick={() => { setStudent(c); setQ(""); }}>{c.name} {c.phone ?? ""}</button>)}
             <p className="text-sm text-muted-foreground pt-1">or a new student:</p>
             <div className="grid grid-cols-3 gap-1"><Input className="h-8" placeholder="Name *" value={fresh.name} onChange={e => setFresh({ ...fresh, name: e.target.value })} /><Input className="h-8" placeholder="Phone" value={fresh.phone} onChange={e => setFresh({ ...fresh, phone: e.target.value })} /><Input className="h-8" placeholder="Email" value={fresh.email} onChange={e => setFresh({ ...fresh, email: e.target.value })} /></div>
@@ -214,7 +225,7 @@ function Admit({ isAdmin, onDone }: { isAdmin: boolean; onDone: () => void }) {
         <div className="space-y-1"><Label className="text-xs">Batch</Label><select className={SEL} value={batchId} onChange={e => setBatchId(e.target.value)}><option value="">Choose…</option>{batches.map(b => <option key={b.id} value={b.id}>{b.course} · {b.name} ({b.startDate} to {b.endDate}){b.capacity ? ` · ${b.students}/${b.capacity}` : ""}</option>)}</select></div>
         <div className="space-y-1"><Label className="text-xs">Billed to a sponsor (optional, e.g. a hotel paying for its staff)</Label>
           {sponsor ? <p>{sponsor.name} <button type="button" className="text-xs underline text-primary-text" onClick={() => setSponsor(null)}>remove</button></p> : <>
-            <Input className="h-8" placeholder="Search a customer" value={sponsorQ} onChange={e => { setSponsorQ(e.target.value); search(e.target.value, setSponsors); }} />
+            <Input className="h-8" placeholder="Search a customer" value={sponsorQ} onChange={e => setSponsorQ(e.target.value)} />
             {sponsorQ && sponsors.slice(0, 5).map(c => <button key={c.id} type="button" className="block text-left text-xs underline text-primary-text" onClick={() => { setSponsor(c); setSponsorQ(""); }}>{c.name}</button>)}</>}</div>
         {course && <div className="space-y-1"><Label className="text-xs">Extra charges</Label>
           {(course.charges ?? []).length === 0 && <p className="text-sm text-muted-foreground">None for this course.</p>}
