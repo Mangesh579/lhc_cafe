@@ -97,7 +97,7 @@ def check_doc(PACK, who):
     # forbidden claims (each only when its switch is false)
     FORBID = {
         "cbms_connected": [r"CBMS is connected", r"\bis connected to (IRD's )?CBMS", r"sends each bill to IRD's Central Billing Monitoring System \(CBMS\) through IRD's web API at the time", r"If IRD's CBMS cannot be reached, billing continues"],
-        "app_role_on_production": [r"connects to the database as its own role", r"app role is (live|in use)"],
+        "app_role_on_production": [r"connects? to the database as its own role", r"app role is (live|in use)"],
         "wal_archive_on": [r"log archive \(WAL archiving\) is on", r"WAL archiving (runs|is on)", r"log archive and its base backups are in"],
         "drive_copies_encrypted": [r"copies on Google Drive are encrypted", r"\(encrypted\)"],
     }

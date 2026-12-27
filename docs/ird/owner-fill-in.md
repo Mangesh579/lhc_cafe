@@ -5,9 +5,9 @@ the packs: it lives here only.) The final packs are rebuilt once, after every bu
 point also retake the screenshots, regenerate samples 1 to 23 from the final release on the demo, replace the real-PostgreSQL test
 result with the final run, and bring the table, protected-table and pack counts up to date (section 10).
 
-Every [square bracket] left in the two packs (ird-two-packs, 2026-12-27: SulimhaDesk_IRD_Pack_1_Producer_Listing_Schedule1.docx, 11
-brackets, and SulimhaDesk_IRD_Pack_2_Sulimha_Permission_Schedule3.docx, 14; the same 14 as Build 8, the producer's pack holds
-fewer because Parts 0b, 0c and 1 are only in Sulimha's) is listed here, word for word, grouped by who finds it: 14 in all. `scripts/ird/check_pack.py` fails if the pack has a bracket this file does not list. Fill each in on the
+Every [square bracket] left in the two packs (ird-two-packs, 2026-12-27: SulimhaDesk_IRD_Pack_1_Producer_Listing_Schedule1.docx, 13
+brackets, and SulimhaDesk_IRD_Pack_2_Sulimha_Permission_Schedule3.docx, 15, after the API role's date was filled in on 2026-12-27; the producer's pack holds
+fewer because Parts 0b, 0c and 1 are only in Sulimha's) is listed here, word for word, grouped by who finds it. `scripts/ird/check_pack.py` fails if the pack has a bracket this file does not list. Fill each in on the
 printed pack (or in `scripts/ird/build_pack.py` and rebuild), or strike the line.
 
 Filled in by Build 6 from the owner's facts: the producer, the applicant (Sulimha Durbar, Sulimha-16, Pimbahal, Patan, PAN/VAT
@@ -151,11 +151,10 @@ If the numbers differ, the server is missing a migration: do not print the pack 
 | `[one sentence: how Mangesh Shrestha is related to Sulimha Durbar, and whether any fee passes between them]` | 0a, Part 1 clause 1 | One plain sentence, for example whether the producer is Sulimha Durbar's proprietor, a partner, a relative or an outside developer, and whether Sulimha Durbar pays him anything for the software (a licence fee, a service fee, or nothing). IRD reads it to see that the producer and the user are not hiding a sale |
 | `[invoice series at go-live: continue the SD-TI- series or start a new one]` | 0b, Part 3.2 | Decide with the accountant and the tax office (procedure-compliance.md, "Series at go-live"): continuing SD-TI- keeps the test invoices of December 2026 in the same series; a new series starts clean from the permission date but cannot be switched by a setting today, so it is a change to the software |
 | `[a Sulimha-named sign-in address for the IRD officer login]` | 0d | The current address is lhc-cafe-lhc-cafe.vercel.app, which names LHC, not Sulimha Durbar. Choose an address under Sulimha's name (for example a subdomain of sulimhadurbar.com pointed at the Vercel site), set it up, check that it opens the sign-in page, then write it in |
-| `[date the API moved to sulimhadesk_app]` | 2.3, 2.5, Part 1 | The owner said on 2026-12-27 that production connects as sulimhadesk_app; the day of the change is not recorded in HANDOFF or the CHANGELOG. Write the day the DATABASE_URL was changed |
 
 ## 10. Facts given by the owner on 2026-12-27 (in the packs as given)
 
-The API connects as sulimhadesk_app in production; the owner check (section 8) gave 28|31 on production and on the demo;
+The API connects as sulimhadesk_app in production (confirmed on 23 December 2026, after a server restart); the owner check (section 8) gave 28|31 on production and on the demo;
 migrations 056, 057, 059, 060, 077 and 078 are run on production and the demo; LHC has the same owner as Sulimha Durbar; the log
 archive is on and has run since 18 December 2026 (43 segments archived, 0 failures, at 27 December 2026 15:48 UTC); the uploads copy
 was installed on 15 December 2026 with 2 files; since 22 December 2026 each dump and the uploads copy are encrypted before they

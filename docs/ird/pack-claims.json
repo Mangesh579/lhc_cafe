@@ -21,7 +21,7 @@
   ],
   "app_role_on_production": [
    {
-    "done": "Since [date the API moved to sulimhadesk_app] the API connects to the database as its own role, sulimhadesk_app, which owns no table: the app's own login cannot switch a trigger off, drop it or remove rows from an insert-only table.",
+    "done": "On 23 December 2026, after a server restart, the API was confirmed to connect to the database as its own role, sulimhadesk_app, which owns no table: the app's own login cannot switch a trigger off, drop it or remove rows from an insert-only table.",
     "not yet": "The API's own database role, sulimhadesk_app, which owns no table and so cannot switch a trigger off, is written and tested but not in use on the server yet: today the API connects with the database owner's role. Moving it is the owner's next step."
    }
   ],
@@ -301,7 +301,7 @@
   },
   {
    "part": "Part 1",
-   "text": "Since [date the API moved to sulimhadesk_app] the API connects to the database as its own role, sulimhadesk_app, which owns no table: the app's own login cannot switch a trigger off, drop it or remove rows from an insert-only table.",
+   "text": "On 23 December 2026, after a server restart, the API was confirmed to connect to the database as its own role, sulimhadesk_app, which owns no table: the app's own login cannot switch a trigger off, drop it or remove rows from an insert-only table.",
    "sources": [
     "switch:app_role_on_production",
     "test:dbProtectionPg.test.ts > as sulimhadesk_app every way round the protection is refused"
@@ -544,7 +544,7 @@
   },
   {
    "part": "Part 2",
-   "text": "Since [date the API moved to sulimhadesk_app] the API connects to the database as its own role, sulimhadesk_app, which owns no table: the app's own login cannot switch a trigger off, drop it or remove rows from an insert-only table. A database superuser can still switch triggers off; PostgreSQL has no setting against it, so the superuser is used only by the owner for backups, migrations and restore tests.",
+   "text": "On 23 December 2026, after a server restart, the API was confirmed to connect to the database as its own role, sulimhadesk_app, which owns no table: the app's own login cannot switch a trigger off, drop it or remove rows from an insert-only table. A database superuser can still switch triggers off; PostgreSQL has no setting against it, so the superuser is used only by the owner for backups, migrations and restore tests.",
    "sources": [
     "switch:app_role_on_production",
     "test:dbProtectionPg.test.ts > for the record: what a table owner and a superuser can still do"

@@ -130,7 +130,6 @@ IRD_LOGIN = "[the IRD login's username and last day]"
 RELATION = "[one sentence: how Mangesh Shrestha is related to Sulimha Durbar, and whether any fee passes between them]"
 SERIES = "[invoice series at go-live: continue the SD-TI- series or start a new one]"
 IRD_ADDR = "[a Sulimha-named sign-in address for the IRD officer login]"  # today APP_ADDR, which names LHC
-APPROLE_DATE = "[date the API moved to sulimhadesk_app]"  # not recorded in HANDOFF or CHANGELOG
 def O27(text, *src): return C(text, "owner:2026-12-27", *src)  # the owner's facts of 2026-12-27
 CAFE_DATE = "[date the café moves under Sulimha's PAN]"
 PEN = "[owner to confirm with the office what each pen drive must hold]"
@@ -172,7 +171,8 @@ CBMS = C(sw("cbms_connected",
             "before it is used. Until then the Master bill's \"Sync with IRD\" column reads \"Not sent\"."),
          "switch:cbms_connected", "mig:055_ird_master_bill_payment.sql > 'Not sent'::text", "test:helpTopics.test.ts > never says CBMS is connected")
 APPROLE = sw("app_role_on_production",
-             f"Since {APPROLE_DATE} the API connects to the database as its own role, sulimhadesk_app, which owns no table: the "
+             "On 23 December 2026, after a server restart, the API was confirmed to connect to the database as its own role, "
+             "sulimhadesk_app, which owns no table: the "
              "app's own login cannot switch a trigger off, drop it or remove rows from an insert-only table.",
              "The API's own database role, sulimhadesk_app, which owns no table and so cannot switch a trigger off, is written and "
              "tested but not in use on the server yet: today the API connects with the database owner's role. Moving it is the "
