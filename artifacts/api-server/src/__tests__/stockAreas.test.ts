@@ -187,7 +187,9 @@ describe("a head barista given the kitchen's areas", () => {
     expect(k.body.department).toBe("kitchen");
     expect((await api("head_barista", "POST", "/purchase-bills/requests", bill("FM-2", item.drinks))).body.department).toBe("bar");
     const mixed = await api("head_barista", "POST", "/purchase-bills/requests", { ...bill("FM-3", item.kitchen), lines: [{ inventoryItemId: item.kitchen, quantity: 1, amount: 100 }, { inventoryItemId: item.drinks, quantity: 1, amount: 100 }] });
-    expect(mixed.body.error).toMatch(/one bill for each department/);
+    // mixed-dept-bills: a sender of both departments sends one bill with both (department "both")
+    expect(mixed.status, JSON.stringify(mixed.body)).toBe(201);
+    expect(mixed.body.department).toBe("both");
     // the admin's actions stay the admin's
     expect((await api("head_barista", "DELETE", `/inventory/${add.body.id}`)).status).toBe(403);
     expect((await api("head_barista", "POST", `/inventory/requests/${req.body.request.id}/approve`)).status).toBe(403);

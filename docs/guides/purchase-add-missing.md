@@ -26,4 +26,5 @@ related: purchase-correct-bill, purchase-supplier-bill
 - **The total does not match.** The bill with these items must equal the paper total. Check the amounts.
 - **Add missing items is not shown.** The bill is voided, or it is itself an addition. Open the first bill.
 - **The bill's day is closed.** The items are dated today and their VAT goes to this month: the screen says so.
+- **The missing items are from both kitchen and drinks.** Add them together on the same bill. Sent for approval, only a login that approves both departments, or the admin, can approve them.
 - **A line is wrong, not missing.** Correct the bill instead (guide: Correct a saved bill).

@@ -118,10 +118,11 @@ describe("rule 1: adding to stock needs the approve action", () => {
     expect((await api("acct", "POST", `/purchase-bills/requests/${r.body.request.id}/approve`, {})).status).toBe(200);
     expect(Number((await item(rice)).current_stock)).toBe(before + 2);
   });
-  it("a bill of both departments from a role without the approve action is refused: one bill per department", async () => {
+  it("a bill of both departments from a role without the approve action is one request (mixed-dept-bills: department both)", async () => {
     const r = await api("clerk", "POST", "/purchase-bills", bill({ lines: [{ inventoryItemId: rice, quantity: 1, amount: 120 }, { inventoryItemId: milk, quantity: 1, amount: 100 }] }));
-    expect(r.status).toBe(400);
-    expect(r.body.error).toMatch(/one bill for each department/);
+    expect(r.status, JSON.stringify(r.body)).toBe(202);
+    expect(r.body.request).toMatchObject({ department: "both", total: 220 });
+    expect((await api("clerk", "POST", `/purchase-bills/requests/${r.body.request.id}/cancel`, { reason: "test" })).status).toBe(200);
   });
   it("the approver (the accountant, the admin) posting adds stock at once", async () => {
     for (const who of ["acct", "admin"]) {

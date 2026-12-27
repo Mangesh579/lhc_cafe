@@ -25,4 +25,5 @@ related: purchase-add-missing, purchase-supplier-bill
 - **Correct bill is grey.** The reason is next to it: the day is locked, the VAT month is filed, a payment is allocated or a debit note is active. Do what it says, or use a debit note.
 - **You are not the admin.** Tell the admin what is wrong: use Ask admin with the bill number.
 - **The payment was wrong.** A correction keeps the payment as saved. Ask the accountant.
+- **The bill has kitchen and drinks items.** Correct it the same way: each line's stock moves in its own department.
 - **Lines are missing, not wrong.** Use Add missing items (guide: Add items that were left off a saved bill).

@@ -86,6 +86,7 @@ export default function ConnectionSpeedCard() {
               <p>Database: <strong className={tone(srv.dbMs * 4)}>{fmt(srv.dbMs)}</strong> <span className="text-xs text-muted-foreground">· order count {fmt(srv.ordersCountMs)}</span></p>
               <p>Server → itself: <strong>{fmt(srv.localMs)}</strong></p>
               <p>Server → internet → tunnel → server: <strong className={tone(srv.tunnelMs)}>{fmt(srv.tunnelMs)}</strong></p>
+              {srv.latency && <p>Server calls, last 24 hours: {srv.latency.calls ? <>95% within <strong className={tone(srv.latency.p95Ms)}>{fmt(srv.latency.p95Ms)}</strong>, 99% within <strong className={tone(srv.latency.p99Ms)}>{fmt(srv.latency.p99Ms)}</strong> <span className="text-xs text-muted-foreground">· {srv.latency.calls.toLocaleString("en-IN")} calls{new Date(srv.latency.since).getTime() > Date.now() - 23.9 * 3600e3 ? ` since the restart at ${new Date(srv.latency.since).toLocaleString("en-GB", { timeZone: "Asia/Kathmandu", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}; the 5-second chime checks left out</span></> : <span className="text-xs text-muted-foreground">no calls yet</span>}</p>}
             </>) : <p className="text-xs text-muted-foreground">{busy ? "Measuring…" : tested ? "Not available" : "Not tested"}</p>}
           </div>
         </div>
