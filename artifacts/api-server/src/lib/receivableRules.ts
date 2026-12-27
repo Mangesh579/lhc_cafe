@@ -32,7 +32,12 @@ export function loyaltyBasis(total: number, vat: number, paid: number, adjusted:
 export const RS_PER_POINT = 10; // one point per Rs. 10 paid before VAT; the QR page shows it from /public/loyalty/points-rule
 export const pointsFor = (basis: number) => Math.floor(round2(basis) / RS_PER_POINT);
 
-export type InvoiceItem = { id: number; name: string; quantity: number; unitPrice: number; creditedQty: number };
+// netAmount (item-discounts, migration 079): the line's own value after its item discount and its share of the bill discount,
+// frozen at payment; NULL on bills paid before, which keep the bill's one factor
+export type InvoiceItem = { id: number; name: string; quantity: number; unitPrice: number; creditedQty: number; netAmount?: number | null };
+// What `quantity` units of a line were sold for, before VAT
+export const lineNet = (i: InvoiceItem, quantity: number, factor: number) =>
+  i.netAmount != null && i.quantity > 0 ? i.netAmount * quantity / i.quantity : quantity * i.unitPrice * factor;
 export type NoteLine = { orderItemId: number; description: string; quantity: number; unitPrice: number; amount: number };
 
 // Lines of an item-wise credit note, checked against the invoice.
@@ -58,7 +63,7 @@ export function buildCreditNote(
     const left = item.quantity - item.creditedQty;
     if (used > left) return { error: `Only ${left} x ${item.name} can still be credited.` };
     usedQty.set(item.id, used);
-    const full = round2(quantity * item.unitPrice * factor);
+    const full = round2(lineNet(item, quantity, factor));
     const amount = raw?.amount == null || raw?.amount === "" ? full : round2(parseFloat(String(raw.amount)));
     if (!(amount > 0)) return { error: `Enter an amount above 0 for ${item.name}.` };
     if (amount - full >= 0.005) return { error: `${quantity} x ${item.name} was sold for Rs. ${full.toFixed(2)}; the credit cannot be more.` };
@@ -87,7 +92,7 @@ export function fullCreditNote(invoice: { items: InvoiceItem[]; netPreVat: numbe
   let rest = subtotal;
   const lines = left.map((i, n) => {
     const quantity = i.quantity - i.creditedQty;
-    const amount = n === left.length - 1 ? round2(rest) : round2(quantity * i.unitPrice * factor);
+    const amount = n === left.length - 1 ? round2(rest) : round2(lineNet(i, quantity, factor));
     rest = round2(rest - amount);
     return { orderItemId: i.id, description: i.name, quantity, unitPrice: round2(amount / quantity), amount };
   });

@@ -41,10 +41,10 @@ describe("discount sent with a new order", () => {
     const r = await call("POST", "/orders", { tableId, discountAmount, items: [{ menuItemId: latte, quantity: 1 }] });
     expect(r.status).toBe(400);
   });
-  it("keeps a valid discount", async () => {
+  it("refuses a discount with a new order (item-discounts: given at payment, with a reason)", async () => {
     const r = await call("POST", "/orders", { tableId, discountAmount: 50, items: [{ menuItemId: latte, quantity: 1 }] });
-    expect(r.status).toBe(201);
-    expect([Number(r.body.totalAmount), Number(r.body.discountAmount)]).toEqual([200, 50]);
+    expect(r.status).toBe(400);
+    expect(r.body.error).toMatch(/Give discounts when the bill is paid/);
   });
 });
 

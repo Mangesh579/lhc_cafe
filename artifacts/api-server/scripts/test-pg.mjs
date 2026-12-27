@@ -37,6 +37,8 @@ export const PG_FILES = [
   "build20IngredientWaste",
   // fix-qr-redeem-transaction: 8 QR reward redemptions at once on separate connections (the member's row lock)
   "qrRedeemTx",
+  // item-discounts: the payment transaction, the insert-only discount rows (with TEST_PG_APP=1 written as sulimhadesk_app), migration 079
+  "itemDiscounts",
   // fix-made-cost: the calculated cost of made ingredients, the Stock Log cost, the purchase refusal, the waste posting
   "madeCost", "loyaltyLock", "billCorrections", "helpTickets",
   // user-disable: migration 078 on a real database, sign-in refused and sessions stopped

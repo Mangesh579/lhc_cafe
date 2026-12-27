@@ -8,7 +8,7 @@ import express from "express";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { db, eventRewardsTable, eventSettingsTable, eventClaimsTable, eventClaimEntriesTable, loyaltyCustomersTable, menuItemsTable, menuCategoriesTable, ordersTable, orderItemsTable } from "@workspace/db";
+import { db, eventRewardsTable, eventSettingsTable, eventClaimsTable, eventClaimEntriesTable, loyaltyCustomersTable, menuItemsTable, menuCategoriesTable, ordersTable, orderItemsTable, orderDiscountsTable } from "@workspace/db";
 import { and, eq, desc, inArray, sql } from "drizzle-orm";
 import { authenticate, requireAdmin, type AuthRequest } from "../middlewares/auth";
 import { audit } from "../lib/audit";
@@ -22,6 +22,7 @@ async function claimOf(id: number) {
 }
 import { nepalDay } from "../lib/ledgerData";
 import { billDiscount } from "../lib/payments";
+import { activeDiscounts, reverseDiscounts } from "../lib/discounts";
 import { linkKey, sumCounts, highestReward, claimProblems, type Entry, type Kind } from "../lib/eventRules";
 
 const router = Router();
@@ -260,6 +261,8 @@ router.post("/events/claims/:id/give", authenticate, async (req: AuthRequest, re
       if ("error" in d) throw new Refused(400, d.error);
       const note = `Event reward (claim #${c.id}, ${r.name}): ${text} (Rs. ${d.discount.toFixed(2)})`;
       await tx.update(ordersTable).set({ discountAmount: String(round2(Number(o.discountAmount ?? 0) + d.discount)), totalAmount: String(d.total), notes: [o.notes, note].filter(Boolean).join(" | ") }).where(eq(ordersTable.id, orderId));
+      // item-discounts: the reward is a bill discount row (who, when, why), shared over the lines when the bill is paid
+      await tx.insert(orderDiscountsTable).values({ orderId, scope: "bill", source: "event_reward", method: "amount", value: d.discount.toFixed(2), amount: d.discount.toFixed(2), reason: note.slice(0, 300), createdBy: userOf(req) });
       await tx.update(eventClaimsTable).set({ orderId, rewardAmount: String(d.discount), givenBy: userOf(req), givenAt: new Date() }).where(eq(eventClaimsTable.id, id));
       return { claimId: id, orderId, amount: d.discount, total: d.total, note };
     });
@@ -285,6 +288,8 @@ router.post("/events/claims/:id/void", authenticate, requireAdmin, async (req: A
           const amt = Number(c.rewardAmount);
           await tx.update(ordersTable).set({ discountAmount: String(round2(Math.max(0, Number(o.discountAmount ?? 0) - amt))), totalAmount: String(round2(Number(o.totalAmount) + amt)),
             notes: [o.notes, `Event reward voided (claim #${id}): ${reason}`].filter(Boolean).join(" | ") }).where(eq(ordersTable.id, o.id));
+          const rows = (await activeDiscounts(tx, [o.id])).filter(r => r.source === "event_reward" && r.reason.startsWith(`Event reward (claim #${id},`));
+          await reverseDiscounts(tx, rows, `Event reward voided: ${reason}`.slice(0, 300), userOf(req));
           reversed = true;
         }
       }

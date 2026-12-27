@@ -257,6 +257,8 @@ router.get("/reports/hotel-payments", authenticate, irdRoute(async r => (await i
 router.get("/reports/hotel-receivables", authenticate, async (_req: AuthRequest, res: Response): Promise<void> => { res.json(await (await import("../lib/reports/hotelRegisters")).hotelReceivables()); });
 router.get("/reports/hotel-commissions", authenticate, async (req: AuthRequest, res: Response): Promise<void> => { res.json(await (await import("../lib/reports/hotelRegisters")).hotelCommissions(req.query.status ? String(req.query.status) : undefined)); });
 router.get("/reports/hotel-deposits", authenticate, async (_req: AuthRequest, res: Response): Promise<void> => { res.json(await (await import("../lib/reports/hotelRegisters")).hotelDepositsHeld()); });
+// item-discounts: every discount given, by person and by reason, and item sales with gross, discount and net (?from=&to=)
+router.get("/reports/discounts", authenticate, irdRoute(async r => (await import("../lib/reports/discounts")).discountsReport(r.from, r.to)));
 router.get("/reports/audit-trail", authenticate, irdRoute((r, req) => auditTrail(r.from, r.to, { user: req.query.user ? String(req.query.user).slice(0, 40) : undefined })));
 
 export default router;

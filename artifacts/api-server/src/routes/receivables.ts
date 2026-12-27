@@ -4,13 +4,14 @@ import { feeAllocationsTable, feeInvoicesTable, feeCreditNotesTable, feeRefundsT
 import { feeInvoices, validateFeeAllocations } from "../lib/school";
 import type { Response } from "express";
 import { logActivity, rs, bsDay } from "../lib/activity";
-import { db, customerReceiptsTable, receiptAllocationsTable, loyaltyCustomersTable, ordersTable, orderItemsTable, menuItemsTable, creditNotesTable, creditNoteItemsTable, creditSettingsTable, orderPaymentsTable, roomStaysTable, hotelSettingsTable } from "@workspace/db";
+import { db, customerReceiptsTable, receiptAllocationsTable, loyaltyCustomersTable, ordersTable, orderItemsTable, menuItemsTable, creditNotesTable, creditNoteItemsTable, creditSettingsTable, orderPaymentsTable, roomStaysTable, hotelSettingsTable, orderDiscountsTable } from "@workspace/db";
 import { and, eq, gte, lte, desc, inArray, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { mayReq } from "../lib/access";
 import { isDay, nepalDay, isDrawerClosed } from "../lib/ledgerData";
 import { creditInvoices, customerBalances, creditDefaults, syncLoyaltyForOrder } from "../lib/receivables";
-import { validateAllocations, buildCreditNote, fullCreditNote, RECEIPT_MODES, RECEIPT_MODE_LABEL, receiptTdsError } from "../lib/receivableRules";
+import { validateAllocations, buildCreditNote, fullCreditNote, RECEIPT_MODES, RECEIPT_MODE_LABEL, receiptTdsError, lineNet } from "../lib/receivableRules";
+import { activeDiscounts } from "../lib/discounts";
 import { bsYearMonthOf, bsMonthRange, bsLabel } from "../lib/fiscal";
 import { nextTaxInvoiceNumber } from "../lib/salesVat";
 import { nextVoucherNumber, nextInvoiceNumber } from "../lib/fiscal";
@@ -393,7 +394,7 @@ async function invoiceForNotes(ex: any, orderId: number) {
   const [inv] = await creditInvoices({ orderIds: [orderId] }, ex);
   if (!inv) return null;
   const [o] = await ex.select().from(ordersTable).where(eq(ordersTable.id, orderId));
-  const items = await ex.select({ id: orderItemsTable.id, name: menuItemsTable.name, quantity: orderItemsTable.quantity, unitPrice: orderItemsTable.unitPrice, subtotal: orderItemsTable.subtotal })
+  const items = await ex.select({ id: orderItemsTable.id, name: menuItemsTable.name, quantity: orderItemsTable.quantity, unitPrice: orderItemsTable.unitPrice, subtotal: orderItemsTable.subtotal, netAmount: orderItemsTable.netAmount })
     .from(orderItemsTable).leftJoin(menuItemsTable, eq(orderItemsTable.menuItemId, menuItemsTable.id)).where(eq(orderItemsTable.orderId, orderId)).orderBy(orderItemsTable.id);
   const credited = await ex.select({ orderItemId: creditNoteItemsTable.orderItemId, qty: sql<string>`SUM(${creditNoteItemsTable.quantity})` })
     .from(creditNoteItemsTable).innerJoin(creditNotesTable, eq(creditNotesTable.id, creditNoteItemsTable.noteId))
@@ -403,7 +404,7 @@ async function invoiceForNotes(ex: any, orderId: number) {
   const total = round2(num(o.totalAmount)), vat = round2(num(o.vatAmount));
   return {
     invoice: inv,
-    items: items.map((i: any) => ({ id: i.id, name: i.name ?? `Item #${i.id}`, quantity: i.quantity, unitPrice: round2(num(i.unitPrice)), creditedQty: creditedBy.get(i.id) ?? 0 })),
+    items: items.map((i: any) => ({ id: i.id, name: i.name ?? `Item #${i.id}`, quantity: i.quantity, unitPrice: round2(num(i.unitPrice)), creditedQty: creditedBy.get(i.id) ?? 0, netAmount: i.netAmount == null ? null : round2(num(i.netAmount)) })),
     itemsSubtotal: round2(items.reduce((s: number, i: any) => s + num(i.subtotal), 0)),
     netPreVat: round2(total - vat), vatAmount: vat,
   };
@@ -416,7 +417,7 @@ router.get("/receivables/invoices/:orderId", authenticate, async (req: AuthReque
   const factor = data.itemsSubtotal > 0 ? data.netPreVat / data.itemsSubtotal : 1;
   res.json({
     ...data.invoice, vatAmount: data.vatAmount, vatRate: data.netPreVat > 0 ? data.vatAmount / data.netPreVat : 0,
-    items: data.items.map((i: any) => ({ ...i, netUnitPrice: round2(i.unitPrice * factor) })),
+    items: data.items.map((i: any) => ({ ...i, netUnitPrice: round2(lineNet(i, 1, factor)) })),
     notes: await notesWithItems(eq(creditNotesTable.orderId, orderId)),
   });
 });
@@ -632,12 +633,19 @@ export async function reissueInvoice(tx: any, orderId: number, toId: number, rea
       }).returning();
       // Items keep their KOTs and cost snapshot. Stock is not touched: the food was served once.
       const items = await tx.select().from(orderItemsTable).where(eq(orderItemsTable.orderId, orderId)).orderBy(orderItemsTable.id);
+      const idMap = new Map<number, number>();
       for (const it of items) {
         await tx.insert(orderItemsTable).values({
           orderId: n.id, menuItemId: it.menuItemId, quantity: it.quantity, unitPrice: it.unitPrice, subtotal: it.subtotal, notes: it.notes,
           kotNumber: it.kotNumber, kotAt: it.kotAt, kotNote: it.kotNote, kotBy: it.kotBy, kotTable: it.kotTable,
           unitCost: it.unitCost, costComplete: it.costComplete, costEstimated: it.costEstimated,
-        });
+          itemDiscount: it.itemDiscount, billDiscountShare: it.billDiscountShare, netAmount: it.netAmount, // item-discounts: the same amounts
+        }).returning().then(([c]: any[]) => { idMap.set(it.id, c.id); });
+      }
+      // item-discounts: the new invoice carries the same discounts (insert-only rows: a copy, the original who and why kept)
+      for (const r of await activeDiscounts(tx, [orderId])) {
+        await tx.insert(orderDiscountsTable).values({ orderId: n.id, orderItemId: r.orderItemId == null ? null : idMap.get(r.orderItemId) ?? null, scope: r.scope, source: r.source,
+          method: r.method, value: r.value, amount: r.amount, reason: `${r.reason} (re-issued from ${inv.invoiceNumber})`.slice(0, 300), createdBy: r.createdBy });
       }
       await tx.insert(orderPaymentsTable).values({ orderId: n.id, mode: "credit", amount: String(inv.creditAmount), paidAt: visitAt, createdBy: user });
       const row = await insertNote(tx, { orderId, customerId: o.loyaltyCustomerId, reason: `Wrong customer, moved to ${to.name} as invoice ${invoiceNumber}: ${reason}`, user, kind: "reissue", reissuedOrderId: n.id, v });

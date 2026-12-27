@@ -1301,6 +1301,11 @@
   "housekeeping",
   "ird"
  ],
+ "GET /order-discount-settings": [
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "GET /orders": [
   "reception",
   "housekeeping",
@@ -1649,6 +1654,15 @@
   "ird"
  ],
  "GET /reports/day-book": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "GET /reports/discounts": [
   "supervisor",
   "staff",
   "head_chef",
@@ -2732,6 +2746,26 @@
   "ird"
  ],
  "POST /auth/users": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /auth/users/:id/disable": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /auth/users/:id/enable": [
   "accountant",
   "supervisor",
   "staff",
@@ -4079,6 +4113,12 @@
   "staff",
   "head_chef",
   "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /orders/:id/discounts/:did/reverse": [
+  "accountant",
   "reception",
   "housekeeping",
   "ird"
