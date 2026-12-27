@@ -19,8 +19,13 @@ import { eq } from "drizzle-orm";
 import { usersTable, ordersTable, orderItemsTable, orderDiscountsTable, menuItemsTable, menuCategoriesTable, loyaltyCustomersTable, cafeTablesTable, ledgerSettingsTable } from "@workspace/db";
 import { freshDb } from "./pgliteDb";
 import { applyDiscounts, largestRemainder, parseDiscount } from "../lib/discounts";
-import * as web from "../../../lhc-cafe/src/lib/billDiscounts";
-import { buildTaxInvoiceHtml } from "../../../lhc-cafe/src/lib/taxInvoice";
+// the web app's files, loaded by path (outside this package's TypeScript project, as helpGuides.test.ts does)
+const WEB_DISC = "../../../lhc-cafe/src/lib/billDiscounts", WEB_TI = "../../../lhc-cafe/src/lib/taxInvoice";
+let web: any, buildTaxInvoiceHtml: (o: any) => string;
+beforeAll(async () => {
+  web = await import(/* @vite-ignore */ WEB_DISC);
+  ({ buildTaxInvoiceHtml } = await import(/* @vite-ignore */ WEB_TI));
+});
 import { billDiscount } from "../lib/payments";
 import { saleVat } from "../lib/salesVat";
 import { saleEntry } from "../lib/postingRules";
@@ -176,7 +181,7 @@ async function bill(o: Record<string, unknown> = {}, items: [number, number, num
   return { id: r.id as number, items: ids };
 }
 const order = async (id: number) => (await ctx.db.select().from(ordersTable).where(eq(ordersTable.id, id)))[0];
-const lines = async (id: number) => (await ctx.db.select().from(orderItemsTable).where(eq(orderItemsTable.orderId, id)).orderBy(orderItemsTable.id))
+const lines = async (id: number): Promise<(number | null)[][]> => (await ctx.db.select().from(orderItemsTable).where(eq(orderItemsTable.orderId, id)).orderBy(orderItemsTable.id))
   .map((l: any) => [Number(l.subtotal), Number(l.itemDiscount), l.billDiscountShare == null ? null : Number(l.billDiscountShare), l.netAmount == null ? null : Number(l.netAmount)]);
 const rows = async (id: number) => ctx.db.select().from(orderDiscountsTable).where(eq(orderDiscountsTable.orderId, id)).orderBy(orderDiscountsTable.id);
 const latte50 = (itemId: number) => ({ orderItemId: itemId, method: "amount", value: 50, reason: "Complaint" });

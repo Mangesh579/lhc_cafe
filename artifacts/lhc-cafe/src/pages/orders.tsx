@@ -798,7 +798,7 @@ export default function Orders() {
                       {(order as any).isNc ? (
                         <Badge variant="outline" className="text-xs text-purple-700 border-purple-300 bg-purple-50">NC — {(order as any).ncPersonName}</Badge>
                       ) : (
-                        <Badge variant="outline" className={`text-xs ${isPaymentPending ? "text-amber-700 dark:text-amber-600 border-amber-300" : "text-green-600 border-green-300"}`}>
+                        <Badge variant="outline" className={`text-xs ${isPaymentPending ? "text-amber-700 dark:text-amber-600 border-amber-300" : "text-green-700 dark:text-green-600 border-green-300"}`}>
                           {isPaymentPending ? "UNPAID" : "PAID"}
                         </Badge>
                       )}
