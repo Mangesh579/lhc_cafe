@@ -53,5 +53,8 @@ describe("speed", () => {
     expect(s.localMs).toEqual(expect.any(Number));
     expect(s.tunnelMs).toBeNull();
     expect(s.slow.map((x: any) => x.endpoint)).toContain("GET /api/orders/:id"); // ids folded, so one row per route
+    // security-speed-audit: p95 / p99 of the last 24 hours, from the same request log
+    expect(s.latency).toEqual({ calls: expect.any(Number), p95Ms: expect.any(Number), p99Ms: expect.any(Number), since: expect.any(String) });
+    expect(s.latency.calls).toBeGreaterThanOrEqual(3);
   });
 });

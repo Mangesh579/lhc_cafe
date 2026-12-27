@@ -36,7 +36,7 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
   pos_remove_item: { label: "Remove items from an unpaid bill", description: "Take an item (or part of its quantity) off an unpaid bill, with a reason; it says whether the item was already made." },
   pos_last_item: { label: "Take the last item off a KOT", description: "Remove the last item of a KOT (otherwise the KOT is cancelled as a whole)." },
   pos_cancel_kot: { label: "Cancel a KOT", description: "Cancel a whole KOT of an unpaid bill with more than one KOT; its stock goes back." },
-  purchase_approve: { label: "Approve purchase-bill requests", description: "Approve or reject a purchase bill a kitchen or drinks role sent for approval (one department per bill). Separate from Approve, which is for stock requests and counts." },
+  purchase_approve: { label: "Approve purchase-bill requests", description: "Approve or reject a purchase bill a kitchen or drinks role sent for approval (a bill with kitchen and drinks ingredients needs this on both). Separate from Approve, which is for stock requests and counts." },
   gl_reverse: { label: "Reverse a journal entry", description: "Post a reversing entry for a posted journal entry, with a reason; the original stays." },
   costing_setup: { label: "Set up costing", description: "Change operating-cost resources, profiles and settings (the Operating costs tab)." },
   payroll_approve: { label: "Approve the payroll", description: "Approve or reopen a month's payroll, or mark a month with no payroll. Flagged: it decides what every employee is paid; given to no one by default." },
