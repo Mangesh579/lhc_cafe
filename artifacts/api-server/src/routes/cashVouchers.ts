@@ -9,7 +9,7 @@ import { db, purchaseBillsTable, purchaseBillItemsTable, payablesSettingsTable }
 import { and, eq, gte, inArray, lte, isNull } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { lockGuard } from "../lib/periodLock";
-import { mayReq, DEPTS } from "../lib/access";
+import { mayReq, DEPTS, deptOf } from "../lib/access";
 import { approvesLines, sendForApproval, runRequest } from "./purchaseRequests";
 const userRole = (req: AuthRequest) => String(req.user?.role ?? "");
 import { purchaseErrorJson, confirmedWords, packWords } from "../lib/purchasePacks";
@@ -83,7 +83,7 @@ async function load(fromDay: string, toDay: string, costLimit: number) {
     supplierId: b.supplierId, reason: b.cvReason, reasonLabel: CV_REASONS[b.cvReason ?? ""] ?? "", reasonNote: b.cvReasonNote, bigReason: b.cvBigReason, amount: round2(num(b.total)),
     status: b.status, voidReason: b.voidReason, reviewedBy: b.cvReviewedBy, reviewedAt: b.cvReviewedAt, addsToStock: b.addsToStock,
     paidFrom: cvPaidFromOf(b.paidVia), paidFromLabel: CV_PAID_FROM[cvPaidFromOf(b.paidVia)], paidWords: cvPaidWords(cvPaidFromOf(b.paidVia), b.paidFromAccount), bankAccount: b.paidFromAccount,
-    items: items.filter(i => i.billId === b.id).map(i => ({ name: i.itemName, quantity: num(i.quantity), unit: i.unit, amount: num(i.amount),
+    items: items.filter(i => i.billId === b.id).map(i => ({ name: i.itemName, department: deptOf(i.department), quantity: num(i.quantity), unit: i.unit, amount: num(i.amount),
       pack: i.packQty != null && i.packName ? packWords(num(i.packQty), num(i.packSize), i.packName, i.unit) : null })),
   }));
   const active = vouchers.filter(v => v.status === "active");

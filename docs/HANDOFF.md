@@ -492,3 +492,6 @@ Then steps 4 to 9. Each task ends with a docs/CHANGELOG.md entry.
   - The receivables check compares every customer as at the day; the machine check counts unsettled sales from the settlement start date. Both differ until the opening balances include them, so the accountant should type the unsettled machine amounts at the start date.
   - Consumption (3c) credits stock by today's recipe split between kitchen and drink (the cost amount itself is the sale's snapshot). A late NC bill on a day already posted with no consumption entry is not picked up (only late sales add a consumption entry).
   - The stock check compares with stock x cost per unit now, not as at the day; it is information only.
+
+## mixed-dept-bills
+- **mixed-dept-bills** (branch mixed-dept-bills, pushed, not merged, 2026-12-27; no migration, no app_role.sql change): kitchen and drinks ingredients on one purchase bill, cash voucher or Add missing items; a mixed request is stored as department "both" and needs an approver of both departments (or the admin). Server: after the merge, `git pull` and `./deploy.sh` only. An older web against the new API shows a mixed request as "drinks" (it reads only "kitchen"); approving still follows the server's rule.
