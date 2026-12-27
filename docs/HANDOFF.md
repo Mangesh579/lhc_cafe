@@ -276,6 +276,9 @@
   - **The Dashboard** uses the Nepal day.
   - **Hardening:** customer search limited by role; QR loyalty tokens in headers; redemptions only for the signed-in member; a soft warning for TDS above the default rate.
 
+## qr-readability (branch pushed, not merged, 2026-12-27; no migration)
+- The guests' QR page (new look, the default) redesigned for reading: light, one main thing per screen, text 14 px and up (body 16), contrast 4.5:1 on the worst pixel and 3:1 in sunlight, 44 px taps, no layout shift; a drawn hero (public/qr/hero-*.webp, replace with a real photo by scripts/make-qr-hero.mjs). Same logic and API; ?ui=old unchanged. Checked by tests/ui/guest-audit.mjs (docs/ui-audit.md section 7).
+
 # Applied on the server
 - 001_payments_credit.sql (2026-11-22, by the owner).
 - 002_credit_rules_billno.sql (2026-11-24, by the owner): credit_settings, credit_notes, credit_note_items, orders.loyalty_paid_basis, expenses.bill_number.
