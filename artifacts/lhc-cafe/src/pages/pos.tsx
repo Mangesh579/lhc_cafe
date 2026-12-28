@@ -52,7 +52,7 @@ function ItemInfoDialog({ itemId, open, onClose }: { itemId: number | null; open
         </DialogHeader>
         <div className="space-y-4">
           <div className="w-full h-40 bg-muted rounded-lg flex items-center justify-center text-muted-foreground">
-            <Coffee className="w-16 h-16 opacity-20" />
+            <Coffee className="w-16 h-16" aria-hidden="true" />
             <span className="ml-2 text-sm">No image</span>
           </div>
           {item.description && <p className="text-sm text-muted-foreground">{item.description}</p>}

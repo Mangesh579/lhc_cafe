@@ -805,7 +805,7 @@ export default function OrderLog() {
               )}
               {!dateFilter && (
                 <p className="text-sm text-muted-foreground">
-                  {allHistory ? `Showing all history: ${matchingTotal ?? orders?.length ?? 0} matching bills, ${orders?.length ?? 0} loaded${lastPageFull ? " (Load more at the end of the list)" : ""}.` : "Showing the last 30 days."}{" "}
+                  {allHistory ? (isLoading ? "Showing all history: counting the matching bills..." : `Showing all history: ${matchingTotal ?? orders?.length ?? 0} matching bills, ${orders?.length ?? 0} loaded${lastPageFull ? " (Load more at the end of the list)" : ""}.`) : "Showing the last 30 days."}{" "}
                   <button type="button" className="underline" onClick={() => setAllHistory(v => !v)}>{allHistory ? "Last 30 days only" : "Show all history"}</button>
                 </p>
               )}
