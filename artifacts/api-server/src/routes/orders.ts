@@ -180,8 +180,8 @@ async function getOrderWithItems(orderId: number) {
 }
 
 // speed (fix-speed-2): the list GET /orders sends, built once here so the live signal can fingerprint exactly what the Orders page shows
-async function buildOrderList(conditions: any[], viewerRole: string | undefined) {
-  const ordersList = await db
+async function buildOrderList(conditions: any[], viewerRole: string | undefined, page?: { limit: number; offset: number }) {
+  const ordersQ = db
     .select({
       id: ordersTable.id,
       tableId: ordersTable.tableId,
@@ -221,7 +221,11 @@ async function buildOrderList(conditions: any[], viewerRole: string | undefined)
     .leftJoin(cafeTablesTable, eq(ordersTable.tableId, cafeTablesTable.id))
     .leftJoin(loyaltyCustomersTable, eq(ordersTable.loyaltyCustomerId, loyaltyCustomersTable.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(desc(sql`COALESCE(${ordersTable.backdatedAt}, ${ordersTable.createdAt})`));
+    .orderBy(desc(sql`COALESCE(${ordersTable.backdatedAt}, ${ordersTable.createdAt})`), desc(ordersTable.id)) // id: pages never skip or repeat a tie
+    .$dynamic();
+  // small-hardening-2: the Order Log's All history comes in pages (Load more); without a limit the whole list, as before
+  // shortcut: "possible duplicate" is worked out within the page, so a pair split across two pages is not flagged; fine while pages are 100+
+  const ordersList = page ? await ordersQ.limit(page.limit).offset(page.offset) : await ordersQ;
 
   // 5e: the tax invoice's Nepal day, in AD and BS, for the reprint
   for (const o of ordersList as any[]) if (o.taxInvoiceAt) { o.taxInvoiceDay = nepalDay(new Date(o.taxInvoiceAt)); o.taxInvoiceDayBs = bsLabel(o.taxInvoiceDay); }
@@ -279,7 +283,7 @@ async function buildOrderList(conditions: any[], viewerRole: string | undefined)
 }
 
 router.get("/orders", authenticate, async (req, res): Promise<void> => {
-  const { status, date, paymentMethod, active, from } = req.query;
+  const { status, date, paymentMethod, active, from, limit, offset } = req.query;
   // fix-pack 2026-12-01: a date that is given but is not a real YYYY-MM-DD day is refused, never silently ignored
   const realDay = (v: unknown) => { if (!isDay(v)) return false; const t = Date.parse(`${v}T00:00:00Z`); return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v; };
   for (const v of [date, from]) if (v !== undefined && v !== "" && !realDay(v)) { res.status(400).json({ error: "Enter the date as YYYY-MM-DD" }); return; }
@@ -297,7 +301,14 @@ router.get("/orders", authenticate, async (req, res): Promise<void> => {
   // ?from=: from that Nepal day on (the Order Log opens on the last 30 days instead of the whole history)
   if (isDay(from) && !isDay(date)) conditions.push(gte(ordersTable.createdAt, dayRangeUtc(from as string).from));
 
-  res.json(await buildOrderList(conditions, (req as any).user?.role));
+  // small-hardening-2: ?limit= (1 to 1000) and ?offset= give one page, newest first; no limit is the whole list, as before
+  let page: { limit: number; offset: number } | undefined;
+  if (limit !== undefined) {
+    const l = Number(limit), o = offset === undefined ? 0 : Number(offset);
+    if (!Number.isInteger(l) || l < 1 || l > 1000 || !Number.isInteger(o) || o < 0) { res.status(400).json({ error: "limit must be 1 to 1000 and offset 0 or more" }); return; }
+    page = { limit: l, offset: o };
+  }
+  res.json(await buildOrderList(conditions, (req as any).user?.role, page));
 });
 
 async function recentDuplicate(tableId: unknown, customerId: unknown, items: { menuItemId: number; quantity: number }[]) {

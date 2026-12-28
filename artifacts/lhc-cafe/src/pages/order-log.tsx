@@ -1,7 +1,7 @@
 import { askConfirm } from "@/components/ui/ask";
 import { useState, useEffect, Fragment } from "react";
 import { paymentSummary, orderHasMode, rs } from "@/lib/payments";
-import { useListOrders, useListMenuCategories, useListMenuItems } from "@workspace/api-client-react";
+import { useListOrders, useListMenuCategories, useListMenuItems, listOrders, type ListOrdersParams } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
@@ -231,6 +231,9 @@ function DiscountLines({ order }: { order: any }) {
   );
 }
 
+// small-hardening-2: bills per page of All history
+const ORDER_LOG_PAGE = 100;
+
 export default function OrderLog() {
   const [useNepaliDate, setUseNepaliDate] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
@@ -317,7 +320,32 @@ export default function OrderLog() {
       ).slice(0, 6)
     : [];
 
-  const { data: orders, isLoading, refetch: refetchOrders } = useListOrders(dateFilter ? { date: dateFilter } : allHistory ? {} : { from: since30 });
+  // small-hardening-2: All history comes from the server in pages of 100 (Load more); the day view and the last 30 days load whole.
+  // Filters work on the bills loaded; the exports fetch the whole history again, so they hold everything
+  const paged = allHistory && !dateFilter;
+  const pageParams = (offset: number) => ({ limit: String(ORDER_LOG_PAGE), offset: String(offset) }) as ListOrdersParams;
+  const { data: firstPage, isLoading, refetch: refetchOrders } = useListOrders(dateFilter ? { date: dateFilter } : paged ? pageParams(0) : { from: since30 });
+  const [morePages, setMorePages] = useState<NonNullable<typeof firstPage>>([]);
+  const [lastPageFull, setLastPageFull] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  useEffect(() => { setMorePages([]); setLastPageFull(paged && (firstPage?.length ?? 0) === ORDER_LOG_PAGE); }, [firstPage, paged]);
+  // a refresh brings page 1 again; newer bills can push an older one into a later page, so each bill is kept once
+  const orders = !paged ? firstPage : firstPage && [...firstPage, ...morePages.filter(o => !firstPage.some(f => f.id === o.id))];
+  const loadMore = async () => {
+    setLoadingMore(true);
+    try {
+      const next = await listOrders(pageParams((firstPage?.length ?? 0) + morePages.length));
+      setMorePages(m => [...m, ...next]);
+      setLastPageFull(next.length === ORDER_LOG_PAGE);
+    } catch { toast({ title: "Could not load more bills. Try again.", variant: "destructive" }); }
+    finally { setLoadingMore(false); }
+  };
+  // what an export works on: the bills loaded, or in All history the whole history (from the export's first day)
+  const ordersForExport = async () => {
+    if (!paged) return orders ?? [];
+    try { return await listOrders(exportFrom ? { from: exportFrom } : {}); }
+    catch (e) { toast({ title: "Could not load the bills for the export. Try again.", variant: "destructive" }); throw e; }
+  };
 
   
 
@@ -355,12 +383,12 @@ export default function OrderLog() {
     return true;
   }) ?? [];
 
-  const exportCSV = () => {
+  const exportCSV = async () => {
     const from = exportFrom ? new Date(exportFrom) : null;
     const to = exportTo ? new Date(exportTo) : null;
     if (to) to.setHours(23, 59, 59, 999);
 
-    const ordersToExport = (orders ?? []).filter(o => {
+    const ordersToExport = (await ordersForExport()).filter(o => {
       const orderDate = new Date((o as any).backdatedAt ?? o.createdAt);
       if (from && orderDate < from) return false;
       if (to && orderDate > to) return false;
@@ -403,7 +431,7 @@ export default function OrderLog() {
     const from = exportFrom ? new Date(exportFrom) : null;
     const to = exportTo ? new Date(exportTo) : null;
     if (to) to.setHours(23, 59, 59, 999);
-    const ordersToExport = (orders ?? []).filter(o => {
+    const ordersToExport = (await ordersForExport()).filter(o => {
       const orderDate = new Date((o as any).backdatedAt ?? o.createdAt);
       if (from && orderDate < from) return false;
       if (to && orderDate > to) return false;
@@ -469,7 +497,7 @@ export default function OrderLog() {
     const from = exportFrom ? new Date(exportFrom) : null;
     const to = exportTo ? new Date(exportTo) : null;
     if (to) to.setHours(23, 59, 59, 999);
-    const ordersToExport = (orders ?? []).filter(o => {
+    const ordersToExport = (await ordersForExport()).filter(o => {
       const orderDate = new Date((o as any).backdatedAt ?? o.createdAt);
       if (from && orderDate < from) return false;
       if (to && orderDate > to) return false;
@@ -734,7 +762,7 @@ export default function OrderLog() {
               )}
               {!dateFilter && (
                 <p className="text-sm text-muted-foreground">
-                  {allHistory ? "Showing all history." : "Showing the last 30 days."}{" "}
+                  {allHistory ? `Showing all history (${orders?.length ?? 0} bills loaded${lastPageFull ? "; Load more at the end of the list" : ""}).` : "Showing the last 30 days."}{" "}
                   <button type="button" className="underline" onClick={() => setAllHistory(v => !v)}>{allHistory ? "Last 30 days only" : "Show all history"}</button>
                 </p>
               )}
@@ -1111,6 +1139,11 @@ export default function OrderLog() {
           </div>
         </CardContent>
       </Card>
+      {paged && lastPageFull && (
+        <div className="flex justify-center">
+          <Button variant="outline" className="min-h-10" disabled={loadingMore} onClick={loadMore}>{loadingMore ? "Loading..." : `Load more (next ${ORDER_LOG_PAGE} bills)`}</Button>
+        </div>
+      )}
 
       <Dialog open={exportDialogOpen} onOpenChange={setExportDialogOpen}>
         <DialogContent className="sm:max-w-sm">

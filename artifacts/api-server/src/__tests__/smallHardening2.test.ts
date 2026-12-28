@@ -20,7 +20,8 @@ describe("POS item photos", () => {
 });
 
 describe("pictures are shrunk before upload", async () => {
-  const { shrinkPlan, SHRINK_MAX_SIDE, SHRINK_QUALITY } = await import("../../../lhc-cafe/src/lib/shrinkImage");
+  const SHRINK = "../../../lhc-cafe/src/lib/shrinkImage"; // a variable, so the API's typecheck does not pull in the web file
+  const { shrinkPlan, SHRINK_MAX_SIDE, SHRINK_QUALITY } = await import(/* @vite-ignore */ SHRINK);
   it("only an image larger than 1600 px, to a longest side of 1600, quality 0.8", () => {
     expect([SHRINK_MAX_SIDE, SHRINK_QUALITY]).toEqual([1600, 0.8]);
     expect(shrinkPlan("image/jpeg", 4032, 3024)).toEqual({ w: 1600, h: 1200, type: "image/jpeg" });
@@ -38,5 +39,17 @@ describe("pictures are shrunk before upload", async () => {
     expect(lib).toMatch(/imageOrientation: "from-image"/);
     expect(lib).toMatch(/blob\.size >= file\.size\) return file/);
     expect(lib).toMatch(/catch \{ return file; \}/);
+  });
+});
+
+describe("Order Log All history", () => {
+  it("loads pages of 100 with Load more; the day view is whole; every export works on the full history", () => {
+    const src = read("pages/order-log.tsx");
+    expect(src).toMatch(/const ORDER_LOG_PAGE = 100;/);
+    expect(src).toMatch(/useListOrders\(dateFilter \? \{ date: dateFilter \} : paged \? pageParams\(0\) : \{ from: since30 \}\)/);
+    expect(src).toMatch(/Load more \(next \$\{ORDER_LOG_PAGE\} bills\)/);
+    expect(src.match(/const ordersToExport = \(await ordersForExport\(\)\)/g)).toHaveLength(3); // CSV, Excel, PDF
+    expect(src).not.toMatch(/const ordersToExport = \(orders \?\? \[\]\)/);
+    expect(src).toMatch(/if \(!paged\) return orders \?\? \[\];\s*try \{ return await listOrders\(exportFrom \? \{ from: exportFrom \} : \{\}\); \}/);
   });
 });
