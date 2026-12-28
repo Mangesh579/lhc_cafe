@@ -182,7 +182,7 @@ describe("the previous Pay flow, VAT off", () => {
 
 describe("the previous Pay flow, VAT on", () => {
   beforeAll(async () => {
-    expect((await api("admin", "PATCH", "/gl/settings", { vatNumber: "194139113", vatStartDate: "2026-12-28" })).status).toBe(200);
+    expect((await api("admin", "PATCH", "/gl/settings", { vatNumber: "194139113", vatRegistration: { number: "194139113", registeredOn: "2026-12-01" }, vatStartDate: "2026-12-28" })).status).toBe(200);
     const rate = (await api("acct", "GET", "/gl/tax-rates")).body.find((r: any) => r.tax === "vat");
     expect((await api("acct", "POST", `/gl/tax-rates/${rate.id}/confirm`)).status).toBe(200);
     expect((await api("admin", "PATCH", "/gl/settings", { vatEnabled: true, confirmText: "SWITCH ON VAT" })).status).toBe(200);

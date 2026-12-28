@@ -3,7 +3,8 @@
 import { Router } from "express";
 import type { Response } from "express";
 import { db, accountsTable, expenseAccountMapTable, expensesTable, journalEntriesTable, journalLinesTable, ledgerSettingsTable, loyaltyCustomersTable, suppliersTable, menuCategoriesTable, taxRatesTable, tdsTypesTable } from "@workspace/db";
-import { validateTaxRate, validateTdsType } from "../lib/taxes";
+import { validateTaxRate, validateTdsType, vatRegistration, recordVatRegistration, type VatRegistration } from "../lib/taxes";
+import { BUSINESS_HEADER } from "./stays";
 import { audit } from "../lib/audit";
 import { logActivity, rs, bsDay, changes, type ChangeRow } from "../lib/activity";
 import { BS_MONTHS } from "../lib/bsCore";
@@ -16,10 +17,13 @@ import { txAs } from "../lib/actor"; // B5 Part C: names the user in row_history
 // 5e: what must be true before VAT is switched on (shown as a checklist; all must pass)
 export const VAT_ON_WORDS = "SWITCH ON VAT", VAT_OFF_WORDS = "SWITCH OFF VAT";
 async function vatChecklist(s: any, today: string) {
+  const reg = await vatRegistration(db), regOk = !!reg && reg.number === BUSINESS_HEADER.pan && reg.number === s.vatNumber; // the PAN every café bill prints
   const start = s.vatStartDate as string | null;
   const rates = start ? await db.select().from(taxRatesTable).where(eq(taxRatesTable.tax, "vat")).orderBy(asc(taxRatesTable.id)) : [];
   const rate = rates.filter(r => (!r.effectiveFrom || r.effectiveFrom <= start!) && (!r.effectiveTo || r.effectiveTo >= start!)).pop();
   return [
+    { key: "registration", ok: regOk, label: regOk ? `LHC's VAT registration is recorded (number ${reg!.number}, registered on ${bsDay(reg!.registeredOn)})`
+      : `LHC's VAT registration is recorded: the number and date on its VAT certificate, under LHC's PAN ${BUSINESS_HEADER.pan}. Until LHC is registered its bills must not be tax invoices` },
     { key: "number", label: "LHC's VAT number (9-digit PAN) is set", ok: /^\d{9}$/.test(String(s.vatNumber ?? "")) },
     { key: "start", label: "The VAT start date is set, today or later", ok: !!start && start >= today },
     { key: "rate", label: rate ? `A VAT rate is in force on the start date (${Number(rate.rate)}%)` : "A VAT rate is in force on the start date", ok: !!rate },
@@ -78,7 +82,7 @@ router.get("/gl/settings", authenticate, async (req: AuthRequest, res: Response)
   const s = await ledgerSettings(db);
   const [{ n }] = await db.select({ n: sql<number>`COUNT(*)` }).from(journalEntriesTable).where(eq(journalEntriesTable.book, LHC));
   res.json({ ...s, startDateBs: bsLabel(s.startDate), today: nepalDay(new Date()), todayBs: bsLabel(nepalDay(new Date())), entries: Number(n),
-    vatChecklist: await vatChecklist(s, nepalDay(new Date())), vatOnWords: VAT_ON_WORDS, vatOffWords: VAT_OFF_WORDS });
+    vatChecklist: await vatChecklist(s, nepalDay(new Date())), vatOnWords: VAT_ON_WORDS, vatOffWords: VAT_OFF_WORDS, vatRegistration: await vatRegistration(db) });
 });
 
 router.patch("/gl/settings", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -91,6 +95,20 @@ router.patch("/gl/settings", authenticate, async (req: AuthRequest, res: Respons
     const [{ n }] = await db.select({ n: sql<number>`COUNT(*)` }).from(journalEntriesTable).where(eq(journalEntriesTable.book, LHC));
     if (Number(n) > 0) { res.status(400).json({ error: "Journal entries are already posted; the start date can no longer change." }); return; }
     set.startDate = b.startDate;
+  }
+  // ird-guards: the registration on LHC's VAT certificate, recorded before the switch (null clears one entered by mistake)
+  let reg: VatRegistration | null | undefined;
+  if (b.vatRegistration !== undefined) {
+    if (roleOf(req) !== "admin") { res.status(403).json({ error: "Only the admin records LHC's VAT registration." }); return; }
+    if (b.vatRegistration === null) {
+      if ((await ledgerSettings(db) as any).vatEnabled) { res.status(400).json({ error: "VAT is on: switch it off before clearing the VAT registration." }); return; }
+      reg = null;
+    } else {
+      const number = String(b.vatRegistration?.number ?? "").replace(/[\s-]/g, ""), registeredOn = b.vatRegistration?.registeredOn;
+      if (number !== BUSINESS_HEADER.pan) { res.status(400).json({ error: `The VAT registration must be LHC's own: the number on its certificate is its PAN, ${BUSINESS_HEADER.pan}, which every café bill prints.` }); return; }
+      if (!isDay(registeredOn) || registeredOn > nepalDay(new Date())) { res.status(400).json({ error: "Enter the registration date on the VAT certificate (today or earlier)." }); return; }
+      reg = { number, registeredOn };
+    }
   }
   if (b.vatEnabled !== undefined) {
     if (roleOf(req) !== "admin") { res.status(403).json({ error: "Only the admin switches VAT on (after VAT registration)." }); return; }
@@ -166,11 +184,16 @@ router.patch("/gl/settings", authenticate, async (req: AuthRequest, res: Respons
     }
   }
   const s = await ledgerSettings(db);
-  await db.insert(ledgerSettingsTable).values({ ...s, id: 1, book: LHC, ...set } as any).onConflictDoUpdate({ target: ledgerSettingsTable.id, set });
+  const regWas = reg === undefined ? null : await vatRegistration(db);
+  await db.transaction(async tx => {
+    await tx.insert(ledgerSettingsTable).values({ ...s, id: 1, book: LHC, ...set } as any).onConflictDoUpdate({ target: ledgerSettingsTable.id, set });
+    if (reg !== undefined) await recordVatRegistration(tx, reg, { username: userOf(req), ip: req.ip });
+  });
   const after = await ledgerSettings(db);
   const sa = s as any, aa = after as any;
   const said = changes([["ledger start", sa.startDate, aa.startDate, bsDay], ["VAT", sa.vatEnabled ? "on" : "off", aa.vatEnabled ? "on" : "off"], ["VAT date", sa.vatStartDate, aa.vatStartDate, bsDay],
-    ["VAT number", sa.vatNumber, aa.vatNumber], ["TDS base", sa.tdsBase, aa.tdsBase, (v: unknown) => (v === "incl_vat" ? "the whole amount" : "the amount before VAT")],
+    ["VAT number", sa.vatNumber, aa.vatNumber],
+    ...(reg === undefined ? [] : [["LHC's VAT registration date", regWas?.registeredOn ?? null, reg?.registeredOn ?? null, bsDay]]), ["TDS base", sa.tdsBase, aa.tdsBase, (v: unknown) => (v === "incl_vat" ? "the whole amount" : "the amount before VAT")],
     ["default TDS customers withhold", sa.tdsReceivableRate, aa.tdsReceivableRate, (v: unknown) => `${Number(v)}%`], ["days before a posted day locks", sa.lockAfterDays, aa.lockAfterDays],
     ["abbreviated invoice limit", sa.abbreviatedInvoiceLimit, aa.abbreviatedInvoiceLimit, rs],
     ["staff discount limit", sa.discountStaffLimitPct, aa.discountStaffLimitPct, (v: unknown) => (v == null ? "off" : `${Number(v)}%`)]] as ChangeRow[]);

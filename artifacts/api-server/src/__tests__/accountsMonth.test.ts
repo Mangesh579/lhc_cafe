@@ -222,7 +222,7 @@ describe("Poush 2083 on the real routes", { timeout: 600000 }, () => {
     await postUpTo(D(4));
     // a late change: the internet bill of Poush 3 (already posted) was entered twice; voided today, reversed today
     await ok("accountant", "POST", `/expenses/${ids.phone}/void`, { reason: "entered twice" });
-    await ok("admin", "PATCH", "/gl/settings", { vatNumber: "194139113", vatStartDate: D(6) });
+    await ok("admin", "PATCH", "/gl/settings", { vatNumber: "194139113", vatRegistration: { number: "194139113", registeredOn: "2026-12-01" }, vatStartDate: D(6) });
     const rate = (await call("accountant", "GET", "/gl/tax-rates")).body.find((r: any) => r.tax === "vat");
     await ok("accountant", "POST", `/gl/tax-rates/${rate?.id}/confirm`);
     await ok("admin", "PATCH", "/gl/settings", { vatEnabled: true, confirmText: "SWITCH ON VAT" });

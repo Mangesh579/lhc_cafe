@@ -166,7 +166,7 @@ describe("D6: a month closes only after every earlier month in the book is close
 describe("VAT on: a part refund on a card bill posts 4900 and its VAT share and is a negative line in the VAT sales book", () => {
   it("a credit of Rs 113 on a Rs 452 card bill: 4900 100, 2200 13, the machine 113; the book's VAT equals 2200", async () => {
     setNow("2027-02-21", "05:00");
-    await ok("admin", "PATCH", "/gl/settings", { vatNumber: "194139113", vatStartDate: "2027-02-22" });
+    await ok("admin", "PATCH", "/gl/settings", { vatNumber: "194139113", vatRegistration: { number: "194139113", registeredOn: "2026-12-01" }, vatStartDate: "2027-02-22" });
     const rate = (await ok("accountant", "GET", "/gl/tax-rates")).find((r: any) => r.tax === "vat");
     await ok("accountant", "POST", `/gl/tax-rates/${rate.id}/confirm`);
     await ok("admin", "PATCH", "/gl/settings", { vatEnabled: true, confirmText: "SWITCH ON VAT" });
