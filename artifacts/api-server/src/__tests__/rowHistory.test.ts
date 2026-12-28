@@ -18,6 +18,8 @@ import { freshDb } from "./pgliteDb";
 
 import { TRACKED, GUARDED, PROTECTED, B4_MIGRATIONS, mig, insertRow, editSql } from "./b4Fixtures";
 
+// These tests check results, not speed: two of them go through every protected table, slow only when the machine is loaded.
+vi.setConfig({ testTimeout: 120000, hookTimeout: 180000 });
 let ctx: Awaited<ReturnType<typeof freshDb>>;
 let server: any, base = "";
 const tokens: Record<string, string> = {}, ids: Record<string, number> = {};

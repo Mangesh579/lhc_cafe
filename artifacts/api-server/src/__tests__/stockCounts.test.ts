@@ -79,7 +79,7 @@ describe("every Stock Log writer sets the movement type", () => {
       }
       for (const m of s.matchAll(/INSERT INTO inventory_logs\s*\(([^)]*)\)/g)) { writers.push(`${f.slice(SRC.length)} (SQL)`); if (!/movement_type/.test(m[1])) missing.push(`${f.slice(SRC.length)} (SQL)`); }
     }
-    expect(writers.length).toBeGreaterThanOrEqual(19);
+    expect(writers.length).toBeGreaterThanOrEqual(17); // 19 until fix-cancel-twice: the two cancels now use moveStockForSold
     expect(missing).toEqual([]);
   });
   it("the database refuses a type outside the list and defaults to 'other'", async () => {
