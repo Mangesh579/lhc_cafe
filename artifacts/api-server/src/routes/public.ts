@@ -576,7 +576,7 @@ router.post("/loyalty/request-otp", requireCafeWifi, publicOrderRateLimiter, asy
       lastRequestedAt: new Date(),
     });
 
-    await sendMail({
+    const mail = await sendMail({
       from: FROM_EMAIL,
       to: email,
       subject: "Your LHC Cafe loyalty verification code",
@@ -594,6 +594,8 @@ router.post("/loyalty/request-otp", requireCafeWifi, publicOrderRateLimiter, asy
       `,
     });
 
+    // small-hardening-2: the code row stays (it counts against the limit), but the guest is told it was not sent
+    if (!mail.sent) { res.status(502).json({ sent: false, error: "The code could not be emailed just now. Please try again in a minute, or ask staff." }); return; }
     res.json({ success: true, message: "OTP sent to your email" });
   } catch (err) {
     serverError(res, err, "QR sign-in code email", "The sign-in code email could not be sent. Please try again in a minute.");

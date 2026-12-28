@@ -32,9 +32,8 @@ describe("outgoing calls have timeouts", () => {
     vi.useFakeTimers();
     vi.spyOn(mailDeps, "send").mockImplementation(() => new Promise(() => {})); // never answers
     const p = sendMail({ to: "a@example.com", subject: "s", html: "h" });
-    const caught = p.catch(e => e);
     await vi.advanceTimersByTimeAsync(MAIL_TIMEOUT_MS + 1);
-    expect(String(await caught)).toMatch(/did not answer within 15 seconds/);
+    expect(await p).toEqual({ sent: false, reason: "timeout", detail: "Resend did not answer within 15 seconds" }); // small-hardening-2: a result, not a throw
   });
 
   it("a send that answers in time still works (and leaves no timer running)", async () => {
