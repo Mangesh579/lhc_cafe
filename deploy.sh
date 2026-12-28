@@ -24,10 +24,14 @@ echo "🔄 Restarting server..."
 pm2 restart cafe-nexus-api
 
 echo "✅ Deploy complete. Checking health..."
-# the API can take several seconds to start listening, so try for up to 30 s before calling it failed
-for i in $(seq 1 15); do
-  sleep "${HEALTH_WAIT:-2}"
-  curl -fsS http://localhost:3000/api/healthz && break
-  [ "$i" = 15 ] && { echo "❌ Health check failed (API or database). Check: pm2 logs cafe-nexus-api --lines 50"; echo "   To go back to the version that ran before: bash $APP_DIR/scripts/server/rollback.sh"; trap - ERR; exit 1; }
+# backup-watch (2026-12-28): the API takes several seconds to start listening, so ask quietly every 2 s for up to 60 s and
+# print one line (it used to print each failed curl and "Health check failed" while the app came up healthy seconds later)
+STEP="${HEALTH_WAIT:-2}" MAXS="${HEALTH_MAX:-60}" SECONDS=0
+until curl -fs -m 5 -o /dev/null http://localhost:3000/api/healthz 2> /dev/null; do
+  if [ "$SECONDS" -ge "$MAXS" ]; then
+    echo "❌ Health check failed: no healthy answer from the API (or its database) within $MAXS s. Check: pm2 logs cafe-nexus-api --lines 50"
+    echo "   To go back to the version that ran before: bash $APP_DIR/scripts/server/rollback.sh"; trap - ERR; exit 1
+  fi
+  sleep "$STEP"
 done
-echo ""
+echo "✅ healthy after $SECONDS s"

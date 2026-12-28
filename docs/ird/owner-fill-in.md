@@ -83,7 +83,7 @@ If the server changes, read the facts again with these and rebuild:
 
 | Bracket | Where | How to find it |
 |---|---|---|
-| `[server restore timing, from the restore rehearsal]` | 2.4 | **Filled in (the owner's word), one rehearsal, 28 Dec 2026**: the encrypted Drive copy of the live database (a 2.5 MB dump) took 4 s to download and 9 s to restore, and the counts of orders, the audit log, bill prints and reservations matched live. In `scripts/ird/build_pack.py` already; on the printed b8 pack, write it in by hand. To measure again: `scripts/server/rehearsal.sh` (step 10) |
+| `[server restore timing, from the restore rehearsal]` | 2.4 | **Filled in (the owner's word), 28 Dec 2026**: the weekly rehearsal (`rehearsal.sh weekly`), run once by hand, PASSED: cafenexus_20261228_1546.dump (2.5 MB) from the encrypted Drive copy took 5 s to download and 9 s to restore, 17 s in all; the six key tables restored non-empty and none above live; the scratch database dropped. (An earlier rehearsal that day: 4 s and 9 s.) The Saturday run was set up on 28 Dec 2026; its first scheduled run is 2 Jan 2027. In `scripts/ird/build_pack.py` already; on the printed b8 pack, write it in by hand. To measure again: `scripts/server/rehearsal.sh` (step 10) |
 
 **The owner's word, 28 Dec 2026 (backups):**
 1. All backups (the live database, the uploads and the demo) now go to a dedicated Google account, with its own Google Cloud
@@ -95,12 +95,30 @@ If the server changes, read the facts again with these and rebuild:
 4. The log archive's hourly Drive copy (the write-ahead log, docs/ird/backup-now.md part 5) failed on 22 runs between
    19 Dec 2026 05:06 UTC and 22 Dec 2026 10:05 UTC: the Drive login had stopped working. It was repaired on 22 Dec. On 28 Dec the
    Drive copy matched the server's archive: 170 of 170 files, 63 MiB. The server's own archive was not affected. The Drive copy of
-   the log archive is still not encrypted.
+   the log archive was still not encrypted then (see the next block).
+
+**The owner's word, 28 Dec 2026 (the log archive and the restore rehearsal, after backup-watch, docs/server/backup-watch.md):**
+1. The log archive's copy now goes every hour to the encrypted remote (`gdrive-crypt:wal_archive`, scripts/server/wal-copy.sh,
+   cron at :05 UTC). A one-time copy of the existing archive was made first: 172 files, 65.6 MiB; `rclone cryptcheck` reported
+   0 differences, 172 matching. Counted from the files, the archive holds segments 31 onward with no gap (170 segments at
+   16:03 Nepal time, 172 at 17:30). PostgreSQL's own archiver counter (`pg_stat_archiver`) was reset on 25 Dec 2026 04:59 UTC
+   and so shows lower numbers; the files are the count to use.
+2. The weekly restore rehearsal (`rehearsal.sh weekly`) was run by hand and PASSED: dump cafenexus_20261228_1546.dump, 2.5 MB,
+   download 5 s, restore 9 s, total 17 s; the six key tables non-empty and none above live; the scratch database dropped. Its
+   cron line (Saturday 10:15 Nepal = 04:30 UTC) was added on 28 Dec 2026; the first scheduled run is Saturday 2 Jan 2027. Until
+   at least two scheduled runs have passed, the pack says "set up on 28 Dec 2026, first scheduled run 2 Jan 2027", not "every
+   week".
+3. The server's health check now emails each warning and each recovery (Resend, to ADMIN_ALERT_EMAIL), once per problem.
+4. The earlier, unencrypted log archive copy in the new account (`gdrive:CafeNexusBackups/wal_archive`) is **kept** (the owner's
+   decision). It is no longer added to.
 
 Still open:
 - The old unencrypted copies are full copies of the data outside Nepal until they are deleted or encrypted (decide with the
   accountant, against the six-year retention below).
-- The log archive's Drive copy is not encrypted.
+- The log archive's earlier Drive copy (`gdrive:CafeNexusBackups/wal_archive`, 18 to 28 Dec 2026) is kept unencrypted, by the
+  owner's decision; the pack says so. The hourly copy since 28 Dec is encrypted.
+- `wal_archive_on` (section 7) is `true` on this branch, so the next rebuild prints its new "done" text (the encrypted copy,
+  counted from the files, segments 31 onward). The packs are not rebuilt for this.
 - `drive_copies_encrypted` (section 7) stays `false` until its check is read on the server, and the pack never says the log
   archive's Drive copy ran without a break. The pack is not rebuilt for this.
 
@@ -177,9 +195,9 @@ If the numbers differ, the server is missing a migration: do not print the pack 
 
 The API connects as sulimhadesk_app in production (confirmed on 23 December 2026, after a server restart); the owner check (section 8) gave 28|31 on production and on the demo;
 migrations 056, 057, 059, 060, 077 and 078 are run on production and the demo; LHC has the same owner as Sulimha Durbar; the log
-archive is on and has run since 18 December 2026 (43 segments archived, 0 failures, at 27 December 2026 15:48 UTC); the uploads copy
+archive is on and has run since 18 December 2026 (the archiver's own count, 43 segments and 0 failures at 27 December 2026 15:48 UTC, started again on 25 December 2026 04:59 UTC; counted from the files, segments 31 onward with no gap, 172 at 28 December 17:30 Nepal); the uploads copy
 was installed on 15 December 2026 with 2 files; since 22 December 2026 each dump and the uploads copy are encrypted before they
-leave the server, while copies made before that date and the hourly log-archive copy are not encrypted yet. Switches set true in
+leave the server, while copies made before that date are not; the hourly log-archive copy is encrypted since 28 December 2026 (its earlier unencrypted copy is kept). Switches set true in
 pack-status.json: app_role_on_production, wal_archive_on, drive_copies_encrypted.
 
 Before the final rebuild: retake the screenshots (3.1 Users shows no Disable, 3.5 Help shows the manual before the task guides),

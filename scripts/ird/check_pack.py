@@ -290,7 +290,7 @@ out += ["", "## Removed or reworded (Build 6)", "",
         "", "## Changed on 2026-12-27 (the owner's facts; the officer edition)", "",
         "- The owner's word of 2026-12-27 (source owner:2026-12-27): the API connects as sulimhadesk_app (the day is a bracket), "
         "every migration to 078 is run on production and the demo, the trigger check gives 28|31 on both, LHC has the same owner as "
-        "Sulimha Durbar, the log archive is on since 18 December 2026 (43 segments, 0 failures at 27 December 15:48 UTC), the uploads "
+        "Sulimha Durbar, the log archive is on since 18 December 2026 (43 segments, 0 failures at 27 December 15:48 UTC, by the archiver's count, reset on 25 December), the uploads "
         "copy was installed on 15 December 2026 (2 files), dumps and the uploads copy are encrypted since 22 December 2026 (older "
         "copies and the hourly log-archive copy are not). Switches app_role_on_production, wal_archive_on, drive_copies_encrypted true.",
         "- Appendix B is the officer edition: clause, requirement, status (met, partly, not yet, not applicable) and a plain "

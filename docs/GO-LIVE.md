@@ -250,7 +250,7 @@ Reception keeps using the hotel folio and payments, and **Sulimha's money stays 
 | 9 am daily | Owner page: backup age, posting lines (A1, A2, A12, A13), hotel lines | Owner |
 | Daily | Post yesterday; clear its problems the same day | Accountant |
 | Daily | `pm2 logs cafe-nexus-api --err --lines 100` and `tail /home/lhc_cafe/health.log` and `grep -E 'OK\|FAILED' /home/lhc_cafe/backups.log \| tail -2` | Owner |
-| Every 5 min | Uptime checker plus the server health check (emails on failure) | automatic |
+| Every 5 min | The external uptime checker emails the owner when `/api/healthz` fails (it sees nothing else). The server health check restarts the API after two failed checks and writes that to `health.log` only (no email). From the backup-watch deploy on, it also emails ADMIN_ALERT_EMAIL (through Resend, as backups.sh does) once when a log-archive-copy, archiver or restore-rehearsal warning starts and once when it clears (docs/server/backup-watch.md) | automatic |
 | Daily, stock email time | Daily summary email arrives | Owner checks |
 | Daily | Errors and screenshots sent to the developer the same day; blockers only | Owner, developer |
 

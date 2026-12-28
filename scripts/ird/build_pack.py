@@ -178,11 +178,13 @@ APPROLE = sw("app_role_on_production",
              "tested but not in use on the server yet: today the API connects with the database owner's role. Moving it is the "
              "owner's next step.")
 WAL = sw("wal_archive_on",
-         "PostgreSQL's log archive (WAL archiving) is on: it started on 18 December 2026 and a base backup was taken. On "
-         "27 December 2026 at 15:48 UTC the server had archived 43 segments, with 0 failures. A copy of the archive is sent to "
-         "Google Drive every hour with rclone copy. That copy failed on 22 runs between 19 and 22 December 2026 (the Drive login "
-         "had stopped working; the server's own archive was not affected), was repaired on 22 December, and on 28 December matched "
-         "the server's archive, 170 of 170 files. The Drive copy of the log archive is not encrypted yet.",  # the owner, 2026-12-27 and 2026-12-28
+         "PostgreSQL's log archive (WAL archiving) is on: it started on 18 December 2026 and a base backup was taken. Since 28 "
+         "December 2026 a copy of the archive is sent to Google Drive every hour, encrypted on the server (rclone crypt); each run "
+         "is logged, and the server's health check emails the owner when a copy fails or none has worked for 3 hours. On 28 "
+         "December the encrypted copy matched the archive, 172 of 172 files (rclone cryptcheck: 0 differences). Counted from the "
+         "files, the archive holds segments 31 onward with no gap; PostgreSQL's own archive counter was reset on 25 December 2026 "
+         "and shows lower numbers. The earlier hourly copy, not encrypted, failed on 22 runs between 19 and 22 December 2026 (the "
+         "Drive login had stopped working; the server's own archive was not affected); the owner keeps it in the same Google account.",  # the owner, 2026-12-28 (backup-watch)
          "PostgreSQL's log archive (WAL archiving) is not switched on yet. The steps are written "
          "and the owner switches it on at a quiet hour. Until then a restore returns to the last backup.")
 DRIVE = sw("drive_copies_encrypted",
@@ -595,7 +597,7 @@ table(["Service", "Used for", "What it sees", "What it keeps"], [
     ["Vercel", "Serving the screens", "Requests for the app's files from staff browsers; no business data", "The app's code only"],
     ["Cloudflare", "The https tunnel to the server", "All API traffic: Cloudflare ends the https connection, so every request and answer passes through its network decrypted", "No records"],
     ["Resend", "Sending emails", "The daily summary (sales totals) and alerts sent to the owner", "The sent emails"],
-    ["Google Drive (owner's account)", "Off-site backup copy", "The database dumps and the uploaded files (" + ("encrypted since 22 December 2026; earlier copies are not" if STATUS["drive_copies_encrypted"] else "not encrypted yet") + ")" + (", and the hourly log archive copies (not encrypted yet)" if STATUS["wal_archive_on"] else ""), "Every dump"],
+    ["Google Drive (owner's account)", "Off-site backup copy", "The database dumps and the uploaded files (" + ("encrypted since 22 December 2026; earlier copies are not" if STATUS["drive_copies_encrypted"] else "not encrypted yet") + ")" + (", and the hourly log archive copies (encrypted since 28 December 2026; an earlier unencrypted copy is kept)" if STATUS["wal_archive_on"] else ""), "Every dump"],
     ["Nepal Rastra Bank", "USD exchange rate", "Nothing is sent; the rate is read", "Nothing"],
     ["Booking platforms", "Room calendars (iCal)", "Each room's link shows its booked nights as \"Not available\", no guest data", "The calendar they read"]],
     [1.4, 1.5, 2.4, 1.5])
@@ -680,9 +682,13 @@ table(["Item", "Setting"], [
     ["Log archive", C(WAL, "switch:wal_archive_on")],
     ["Uploaded files", D("Receipt pictures and event screenshots are copied to Google Drive with each backup (copy, never sync) and checked.") + " " +
      O27("The copy was installed on 15 December 2026, with 2 files; it is encrypted since 22 December 2026, as the dumps are.")],
-    ["Backup checked by", O(f"{PRODUCER}, the administrator, or {PRIV['second_name']}: a restore of a backup on a spare copy every week")],
+    ["Backup checked by", O(f"{PRODUCER}, the administrator, or {PRIV['second_name']}") + ". " +
+     C("An automatic restore rehearsal was set up on 28 Dec 2026, first scheduled run 2 Jan 2027 (Saturdays, 10:15): it restores the "
+       "newest encrypted Drive backup into a scratch database, times it, checks the key tables' row counts against live, drops the "
+       "copy and logs the result; a failure is emailed. Run once by hand on 28 Dec 2026, it passed",  # say "every week" only after two scheduled runs pass
+       "owner:2026-12-28", "code:scripts/server/rehearsal.sh > weekly)")],
     ["Recovery target", D("Back in service within 30 minutes. At most the bills since the last backup are lost: with backups at 14:00 and 22:00 and the server off from 23:00 to 07:00, that is at most 8 hours of opening time")],
-    ["Restore test on record", C("Test copy: dump of the seeded demo restored into an empty database in 1.8 s, every trigger back and TRUNCATE refused in the copy", "doc:docs/ird/procedure-compliance.md > restored with `pg_restore --no-owner` into an empty database in 1.8 s") + ". " + C("Server timing, one rehearsal, 28 Dec 2026: the encrypted Drive copy of the live database (a 2.5 MB dump) took 4 s to download and 9 s to restore; the counts of orders, the audit log, bill prints and reservations matched live", "owner:2026-12-28")]],
+    ["Restore test on record", C("Test copy: dump of the seeded demo restored into an empty database in 1.8 s, every trigger back and TRUNCATE refused in the copy", "doc:docs/ird/procedure-compliance.md > restored with `pg_restore --no-owner` into an empty database in 1.8 s") + ". " + C("Server timing, the weekly rehearsal run by hand, 28 Dec 2026, PASS: the encrypted Drive copy of the live database (cafenexus_20261228_1546.dump, 2.5 MB) took 5 s to download and 9 s to restore, 17 s in all; the six key tables restored non-empty and none above live; the scratch database dropped", "owner:2026-12-28")]],
     [1.8, 5.0])
 numbered(["Stop the server (pm2 stop).", "Restore the latest good backup into a fresh PostgreSQL database.",
           "Start the server against it and check the health page.",
