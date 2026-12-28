@@ -4930,3 +4930,10 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - Found: the return cannot post until Sulimha's purchases post (S1450 is never used) and the sales before the go-live date are settled in the ledger. LHC's posting refuses a filed month whose VAT nets below zero (checked by running taxPaymentEntry); LHC's text "The difference goes into the next return" has no code behind it; voiding a paper invoice can race a filing. None fixed.
 - Open questions: 19 for the accountant and 4 for the owner, in section 7. Sulimha's first return (Mangsir 2083) is due 9 January 2027.
 - Files: docs/design/vat-return-and-fees.md, docs/CHANGELOG.md. No table changed. No tests run (docs only); IRD's site and the VAT Act were not consulted.
+
+## 2026-12-29: design of posting Sulimha's purchases to its ledger (branch design-sulimha-purchases, docs only)
+- New: docs/design/sulimha-purchases-posting.md, step 4 of docs/design/vat-return-and-fees.md. Design only: no code, no migration, nothing on the server, not merged.
+- Proposed, not decided: an account per line apart from IRD's kind; every bill through S2100 with its payment as its own entry; suppliers shared with LHC's table; late bills post on the next day posted; a correction replaces the bill and the purchase book leaves the old one out; seven build steps.
+- Found, none fixed: a bill voided in a later month before its own month is filed is still claimed in that month, so "void and re-enter" gives a wrong return (check Mangsir before 9 January 2027); a typed opening line on S2100 cannot be confirmed (no supplier); Sulimha has no general journal voucher; its posting never picks up a document entered after its day.
+- Open questions: 19 for the accountant and 5 for the owner, in section 11.
+- Files: docs/design/sulimha-purchases-posting.md, docs/CHANGELOG.md. No table changed. No tests run (docs only).
