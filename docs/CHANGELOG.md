@@ -4923,3 +4923,10 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - Recommended, not decided: the café as a second outlet with its own series and accounts and one VAT return; not on 15 Jan 2027 but on the first day of a BS month after IRD's permission (1 Falgun 2083 = 2027-02-13 at the earliest).
 - Found while reading, nothing changed: LHC's VAT switch would print tax invoices with LHC's PAN; the pack (build_pack.py 3.4) says a cancelled paid café bill makes a credit note, but orders.ts makes none for it; Sulimha's posting (sulimhaBooks.ts) does not check the go-live date, so hotel test invoices dated from 15 Jan 2027 would post.
 - Open questions: section 5 of the document. No code, no tests run, nothing on the server.
+
+## 2026-12-28 (c): design of the VAT return, its fees and correcting a filing (branch design-vat-return, docs only)
+- New: docs/design/vat-return-and-fees.md. The held items (S7300 to S7320, voiding or correcting a filing) are Sulimha Durbar's return; LHC's already posts and can be voided. Design only: no code, no migration, nothing on the server, not merged.
+- Proposed, not decided: filings become void-only with one active filing a month, totals by rate frozen at filing, "Correct the record" (any month) apart from "Void" and "Amended return" (latest month only), fees typed and never calculated, eight build steps.
+- Found: the return cannot post until Sulimha's purchases post (S1450 is never used) and the sales before the go-live date are settled in the ledger. LHC's posting refuses a filed month whose VAT nets below zero (checked by running taxPaymentEntry); LHC's text "The difference goes into the next return" has no code behind it; voiding a paper invoice can race a filing. None fixed.
+- Open questions: 19 for the accountant and 4 for the owner, in section 7. Sulimha's first return (Mangsir 2083) is due 9 January 2027.
+- Files: docs/design/vat-return-and-fees.md, docs/CHANGELOG.md. No table changed. No tests run (docs only); IRD's site and the VAT Act were not consulted.
