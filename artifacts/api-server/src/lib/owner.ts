@@ -28,7 +28,7 @@ export const OWNER_ROLES: OwnerRole[] = ["admin", "accountant", "supervisor", "h
 // head barista). Build 15: the reminders follow page access too (before: the role class): drawer = Owner "Drawer and stock
 // reminders" + View on the Cash Drawer, stock = that action + View on a stock page, calendar sync = Override on Hotel bookings.
 // The role class decides only the backup and the removals (the admin's).
-export type OwnerSee = { money: boolean; school: boolean; drawer?: boolean; stock?: boolean; calendar?: boolean };
+export type OwnerSee = { money: boolean; school: boolean; drawer?: boolean; stock?: boolean; calendar?: boolean; sulimhaVat?: boolean };
 
 const rows = async (q: SQL): Promise<any[]> => ((await db.execute(q)) as any).rows;
 const num = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
@@ -229,6 +229,10 @@ async function attention(role: OwnerRole, see: OwnerSee, today: string, failed: 
       if (st.sulimha > 0) out.push({ code: "A17", level: "amber", text: `Sulimha Durbar has not transferred ${st.sulimha} day(s) of card money (older than 7 days)`, link: "/settlements" });
     });
   }
+  if (see.sulimhaVat) await item("Sulimha's VAT return", async () => { // H7 (080): the due day and the days before it are the admin's choices
+    const { vatReminders } = await import("./reports/sulimhaVatReturn");
+    for (const r of await vatReminders(today)) out.push({ code: "H7", level: r.left <= 0 ? "red" : "amber", text: r.text, link: "/hotel?tab=accounts&books=vat" });
+  });
   if (see.school) await item("fees overdue", async () => { // A10
     const f = await cached(slowCache, "fees", 600000, () => feesDue(today));
     if (f.overdue > 0.004) out.push({ code: "A10", level: "amber", text: `Course fees overdue: Rs. ${f.overdue.toFixed(2)}`, link: "/school" });
@@ -331,7 +335,7 @@ async function build(role: OwnerRole, see: OwnerSee) {
 }
 
 export async function ownerSummary(role: OwnerRole, see: OwnerSee) {
-  return cached(summaryCache, `${role}:${+see.money}${+see.school}${+!!see.drawer}${+!!see.stock}${+!!see.calendar}`, 45000, () => build(role, see));
+  return cached(summaryCache, `${role}:${+see.money}${+see.school}${+!!see.drawer}${+!!see.stock}${+!!see.calendar}${+!!see.sulimhaVat}`, 45000, () => build(role, see));
 }
 
 // The daily summary email (answer 4): the admin's figures as plain HTML, with no salary detail (none is in the summary)

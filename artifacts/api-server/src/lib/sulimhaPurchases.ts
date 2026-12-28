@@ -84,9 +84,9 @@ export async function registeredOn(ex: Ex): Promise<string> {
   return r[0]?.d ?? "2026-12-09"; // shortcut: 070 sets it; the fallback is the owner's fact until the column exists
 }
 
-// The filed months, as y*100+m keys
+// The filed months, as y*100+m keys (a voided filing no longer files its month, 080)
 export async function filedKeys(ex: Ex): Promise<Set<number>> {
-  return new Set(rowsOf(await ex.execute(sql`SELECT bs_year, bs_month FROM sulimha_vat_filings`)).map(x => key(Number(x.bs_year), Number(x.bs_month))));
+  return new Set(rowsOf(await ex.execute(sql`SELECT bs_year, bs_month FROM sulimha_vat_filings WHERE status = 'active'`)).map(x => key(Number(x.bs_year), Number(x.bs_month))));
 }
 // "After filing the month is read-only": the filed month a day falls in, or null
 export async function filedMonthOf(ex: Ex, day: string): Promise<string | null> {
@@ -208,7 +208,9 @@ export async function purchaseBookMonth(ex: Ex, year: number, month: number) {
   const rows = [...claimed.map(d => bookRow(d, { sign: docSign(d), day: d.day, what: docWhat(d) + late(d) })),
     ...voided.map(d => bookRow(d, { sign: (-docSign(d)) as 1 | -1, day: d.voidDay!, what: voidWhat(d) }))]
     .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.id - b.id));
-  return { rows, totals: totalsOf(rows) };
+  // the documents with their sign, for the totals by kind and rate the return keeps when it is filed (080)
+  const docs = [...claimed.map(d => ({ d, sign: docSign(d) as number })), ...voided.map(d => ({ d, sign: -docSign(d) }))];
+  return { rows, totals: totalsOf(rows), docs };
 }
 export function totalsOf(rows: BookRow[]) {
   const t = (k: keyof BookRow) => r2(rows.reduce((s, r) => s + (r[k] as number), 0));

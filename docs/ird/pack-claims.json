@@ -424,9 +424,9 @@
   },
   {
    "part": "Part 2",
-   "text": "162 tables, generated from a database built from the code with all migrations 001 to 079.",
+   "text": "162 tables, generated from a database built from the code with all migrations 001 to 080.",
    "sources": [
-    "doc:docs/ird/schema-overview.md > (all migrations to 079)",
+    "doc:docs/ird/schema-overview.md > (all migrations to 080)",
     "doc:docs/ird/schema-overview.md > 162 tables."
    ]
   },
@@ -447,7 +447,7 @@
   },
   {
    "part": "Part 2",
-   "text": "These 19 tables refuse UPDATE and DELETE in the database itself: audit_log, bill_print_logs, card_refunds, hotel_credit_note_lines, hotel_credit_notes, hotel_folio_lines, hotel_invoice_lines, hotel_invoices, hotel_platform_settlement_lines, hotel_print_log, hotel_reservation_events, hotel_room_status_log, journal_entries, journal_lines, row_history, stay_events, sulimha_purchase_lines, sulimha_vat_checklist, sulimha_vat_filings. On 6 only the void fields may change, once, from active to void: hotel_cash_counts, hotel_device_settlements, hotel_payments, hotel_platform_settlements, sulimha_paper_invoices, sulimha_purchase_bills. On 2 a status may only move forward: account_change_requests, hotel_commissions.",
+   "text": "These 18 tables refuse UPDATE and DELETE in the database itself: audit_log, bill_print_logs, card_refunds, hotel_credit_note_lines, hotel_credit_notes, hotel_folio_lines, hotel_invoice_lines, hotel_invoices, hotel_platform_settlement_lines, hotel_print_log, hotel_reservation_events, hotel_room_status_log, journal_entries, journal_lines, row_history, stay_events, sulimha_purchase_lines, sulimha_vat_checklist. On 7 only the void fields may change, once, from active to void: hotel_cash_counts, hotel_device_settlements, hotel_payments, hotel_platform_settlements, sulimha_paper_invoices, sulimha_purchase_bills, sulimha_vat_filings. On 2 a status may only move forward: account_change_requests, hotel_commissions.",
    "sources": [
     "doc:docs/ird/schema-overview.md > Database protection",
     "test:hotel2a.test.ts > the database refuses changing or deleting invoices",
@@ -796,7 +796,7 @@
   },
   {
    "part": "Part 3",
-   "text": "What a role may open or change is set by the admin in Users > Page access, as bundles of pages with View or Edit level; some rules are fixed in the software and cannot be switched: voids and reversals, credit notes, month close and reopen, salaries, the VAT switches, reprints, cost and profit figures, and the IRD officer's reach.",
+   "text": "What a role may open or change is set by the admin in Users > Page access, as bundles of pages with View or Edit level; some rules are fixed in the software and cannot be switched: voids and reversals of documents, credit notes, month close and reopen, salaries, the VAT switches, reprints, cost and profit figures, and the IRD officer's reach.",
    "sources": [
     "test:accessMatrix.test.ts > every route refuses exactly the roles",
     "test:irdRole.test.ts > also routes the grid would open"
@@ -938,12 +938,15 @@
   },
   {
    "part": "Part 3",
-   "text": "A return filed after its due day also records the late fee, interest and penalty as the IRD portal shows them (the software does not calculate them), with the day paid and the payment reference; the amount paid must equal the VAT payable plus those, which are shown apart from the VAT and are never in the sales or purchase book or the IRD upload files, and nothing posts. A filing without them is exactly as before.",
+   "text": "A return filed after its due day also records the late fee, interest and penalty as the IRD portal shows them (the software does not calculate them), with the day paid and the payment reference; the amount paid must equal the VAT payable plus those, which are shown apart from the VAT and are never in the sales or purchase book or the IRD upload files, and nothing posts. A filing without them is exactly as before. A filing is never edited or deleted. Its latest one can be voided (by default the admin only), which opens the month again, and a wrong day, number, fee or payment in a filing's record is corrected (by default the admin and the accountant) by a new row beside the voided one, with the filed VAT figures unchanged; both need a reason and keep who, when and why. The totals by kind and rate are frozen when the return is filed.",
    "sources": [
     "test:sulimhaVat.test.ts > refuses an amount paid that is not the sum",
     "test:sulimhaVat.test.ts > files with the fees: shown apart from the VAT",
     "test:sulimhaVat.test.ts > the return, the filings, the exports, the upload files and the stored figures",
-    "mig:075_sulimha_vat_late_fees.sql > sulimha_vat_filings_paid_chk"
+    "mig:075_sulimha_vat_late_fees.sql > sulimha_vat_filings_paid_chk",
+    "test:vatFilingStatus.test.ts > only the latest filing is voided, with a reason",
+    "test:vatFilingStatus.test.ts > correcting a record: a reason, the exact amount",
+    "test:vatFilingStatus.test.ts > by default only the admin voids"
    ]
   },
   {
@@ -1065,7 +1068,7 @@
  },
  "rows": 45,
  "tables": 162,
- "migration": "079",
+ "migration": "080",
  "history": 29,
  "truncate": 32,
  "guarded": 27

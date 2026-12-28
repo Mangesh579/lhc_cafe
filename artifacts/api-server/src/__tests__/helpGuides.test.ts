@@ -83,6 +83,7 @@ const said: Record<string, string[]> = {
   "supplier-return-debit-note": ["return goods to the supplier", "debit note", "send back spoiled milk", "wrong delivery returned", "सामान फिर्ता"],
   "accounting-post-day": ["post a day to the books", "post yesterday", "daily posting", "put the day in the ledger", "पोस्ट गर्ने"],
   "accounting-close-month": ["close the month", "month end closing", "lock the month", "close Poush", "महिना बन्द"],
+  "hotel-vat-return": ["file the VAT return", "wrong acknowledgement number", "void a VAT filing", "when is Sulimha VAT due", "भ्याट विवरण"],
   "report-download": ["download a report", "profit and loss in Excel", "send the accounts as PDF", "trial balance report", "रिपोर्ट"],
   "school-admit": ["admit a student", "new student for the barista course", "enrol in a batch", "register a student", "विद्यार्थी भर्ना"],
   "school-fee-payment": ["take a course fee payment", "the student paid the fee", "second instalment", "collect the course fee", "कोर्सको पैसा"],

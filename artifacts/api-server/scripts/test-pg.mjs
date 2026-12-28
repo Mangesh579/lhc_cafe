@@ -44,6 +44,8 @@ export const PG_FILES = [
   "madeCost", "loyaltyLock", "billCorrections", "helpTickets",
   // user-disable: migration 078 on a real database, sign-in refused and sessions stopped
   "userDisable", "mixedDeptBills",
+  // 080: VAT filings void-only (as sulimhadesk_app too), a paper void waiting for a filing on another connection
+  "vatFilingStatus",
 ].map(f => `src/__tests__/${f}.test.ts`);
 
 if (!process.env.TEST_PG_URL) {

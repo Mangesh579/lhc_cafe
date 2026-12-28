@@ -921,7 +921,7 @@ router.patch("/hotel/settings", authenticate, async (req: AuthRequest, res: Resp
         if (x) throw new HotelError(400, `Paper invoice ${x.paper_no} is dated ${bsDay(x.day)}, on or after that day. The go-live date must come after every paper invoice; void it first if it was entered by mistake.`);
       }
       // a filed VAT return is final: the go-live date may not move into or before a filed month (from either side)
-      const [f]: any[] = ((await db.execute(sql`SELECT bs_year, bs_month FROM sulimha_vat_filings ORDER BY bs_year DESC, bs_month DESC LIMIT 1`)) as any).rows ?? [];
+      const [f]: any[] = ((await db.execute(sql`SELECT bs_year, bs_month FROM sulimha_vat_filings WHERE status = 'active' ORDER BY bs_year DESC, bs_month DESC LIMIT 1`)) as any).rows ?? [];
       if (f) {
         const { bsMonthRange } = await import("../lib/fiscal");
         const end = bsMonthRange(Number(f.bs_year), Number(f.bs_month));
@@ -937,7 +937,7 @@ router.patch("/hotel/settings", authenticate, async (req: AuthRequest, res: Resp
       if (roleOf(req) !== "admin") throw new HotelError(403, "Only the admin sets Sulimha's VAT registration day.");
       const d = b.sulimhaVatRegisteredOn;
       if (!realDay(d)) throw new HotelError(400, "Enter Sulimha's VAT registration day.");
-      const r = await db.execute(sql`SELECT (SELECT count(*)::int FROM sulimha_vat_filings) AS f,
+      const r = await db.execute(sql`SELECT (SELECT count(*)::int FROM sulimha_vat_filings WHERE status = 'active') AS f,
         (SELECT min(bill_date)::text FROM sulimha_purchase_bills WHERE status = 'active') AS p, (SELECT min(invoice_date)::text FROM sulimha_paper_invoices WHERE status = 'active') AS q`);
       const x: any = ((r as any).rows ?? r)[0];
       if (Number(x?.f)) throw new HotelError(400, "A Sulimha VAT return is filed: the registration day can no longer change.");

@@ -58,12 +58,12 @@ describe.skipIf(!real)("database protection on a real PostgreSQL", () => {
     expect(await attempt(app, A, "INSERT INTO row_history (forge a history row)", "INSERT INTO row_history (table_name, row_key, operation, old_row) VALUES ('x', '1', 'DELETE', '{}')")).toBe("refused");
     expect(await attempt(app, A, "DELETE FROM hotel_payments (void-only)", "DELETE FROM hotel_payments")).toBe("refused");
     // Build 17 (070): Sulimha's VAT books by the role's grants alone (the triggers come on top)
-    for (const t of ["sulimha_purchase_lines", "sulimha_vat_filings", "sulimha_vat_checklist"]) {
+    for (const t of ["sulimha_purchase_lines", "sulimha_vat_checklist"]) {
       expect(await attempt(app, A, `UPDATE ${t} (insert-only)`, `UPDATE ${t} SET id = id`), t).toBe("refused");
       expect(await attempt(app, A, `DELETE FROM ${t} (insert-only)`, `DELETE FROM ${t}`), t).toBe("refused");
     }
-    // Build 21 (075): the late fee, interest, penalty and the payment's notes are insert-only too (no correction in place)
-    expect(await attempt(app, A, "UPDATE sulimha_vat_filings late fee (insert-only)", "UPDATE sulimha_vat_filings SET late_fee = 0, note = 'x'")).toBe("refused");
+    // 080: a VAT filing is void-only: never deleted by the grants, and its trigger (made by the migration) refuses a changed figure
+    expect(await attempt(app, A, "DELETE FROM sulimha_vat_filings (void-only)", "DELETE FROM sulimha_vat_filings")).toBe("refused");
     expect(await attempt(app, A, "DELETE FROM sulimha_purchase_bills (void-only)", "DELETE FROM sulimha_purchase_bills")).toBe("refused");
     expect(await attempt(app, A, "DELETE FROM sulimha_paper_invoices (void-only)", "DELETE FROM sulimha_paper_invoices")).toBe("refused");
     expect(await attempt(app, A, "DROP TABLE", "DROP TABLE hotel_rates")).toBe("refused");

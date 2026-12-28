@@ -1,8 +1,9 @@
 // Build 17 parts 1, 2 and 4 (owner's brief 2026-12-21; migration 070): Hotel > Accounts > Purchases and VAT return.
 // Sulimha's purchase bills, imports and debit notes (lib/sulimhaPurchases.ts), the Purchase Register, the purchase book upload
 // file, and the VAT return with its filing and checklist (lib/reports/sulimhaVatReturn.ts). Nothing here posts to any ledger.
-// Access: viewing is View on Sulimha's accounts, entering Add, the upload file Export; voids, filing and the checklist are on
-// the locked list (the admin and the accountant, fixed).
+// Access: viewing is View on Sulimha's accounts, entering Add, the upload file Export; purchase voids, filing and the checklist
+// are on the locked list (the admin and the accountant, fixed). 080: voiding a filing and correcting its record are the page
+// actions vat_filing_void (the admin) and vat_filing_correct (the admin and the accountant), checked by lib/access.ts.
 import { Router } from "express";
 import type { Response } from "express";
 import { db } from "@workspace/db";
@@ -14,6 +15,7 @@ import { logActivity, rs, bsDay, plain } from "../lib/activity";
 import { validatePurchase, addPurchase, voidPurchase, purchaseDocs, purchaseRegister, bookRow, registeredOn, LEDGER_START, LINE_KINDS } from "../lib/sulimhaPurchases";
 import { sql } from "drizzle-orm";
 import { bsMonthRange } from "../lib/fiscal";
+import { mayReq } from "../lib/access";
 
 const router = Router();
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
@@ -89,23 +91,69 @@ router.get("/hotel/books/ird-upload/purchases", authenticate, async (req: AuthRe
 router.get("/hotel/books/vat-return", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const m = monthOf(req);
   if (!m) { res.status(400).json({ error: "Choose the BS month." }); return; }
-  const { sulimhaVatReturn } = await import("../lib/reports/sulimhaVatReturn");
-  await run(res, async () => ({ ...(await sulimhaVatReturn(m.year, m.month)), canFile: LOCKED_ROLES.includes(roleOf(req)) }));
+  const { sulimhaVatReturn, PAID_FROM, booksStart } = await import("../lib/reports/sulimhaVatReturn");
+  await run(res, async () => ({ ...(await sulimhaVatReturn(m.year, m.month)), canFile: LOCKED_ROLES.includes(roleOf(req)), ...mayChange(req), paidFromChoices: PAID_FROM, booksStart: await booksStart() }));
+});
+const mayChange = (req: AuthRequest) => ({ canVoid: mayReq(req, "hotel_books", "vat_filing_void"), canCorrect: mayReq(req, "hotel_books", "vat_filing_correct") });
+
+// 080: every month from the registration, newest first, with its filing and the voided ones (the filing register)
+router.get("/hotel/books/vat-return/periods", authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
+  const { sulimhaPeriods } = await import("../lib/reports/sulimhaVatReturn");
+  await run(res, () => sulimhaPeriods());
+});
+
+// The filing form, checked: the same for filing a return and for correcting a filing's record
+async function readFiling(req: AuthRequest) {
+  const { readLateFees, readPaidFrom } = await import("../lib/reports/sulimhaVatReturn");
+  const today = nepalDay(new Date()), b = req.body ?? {};
+  const filedOn = String(b.filedOn ?? ""), ackNo = String(b.ackNo ?? "").trim().replace(/\s+/g, " ").slice(0, 60), amountPaid = b.amountPaid == null || b.amountPaid === "" ? NaN : Number(b.amountPaid);
+  if (!isDay(filedOn) || filedOn > today) return { error: "Enter the day it was filed on IRD's portal (today or earlier)." };
+  if (!ackNo) return { error: "Enter IRD's acknowledgement number." };
+  if (!(Number.isFinite(amountPaid) && amountPaid >= 0)) return { error: "Enter the amount paid (0 for a nil or credit month)." };
+  const late = readLateFees(b, today); // Build 21: late fee, interest, penalty and the payment's notes
+  if ("error" in late) return late;
+  const paidFrom = readPaidFrom(b.paidFrom);
+  if (paidFrom && typeof paidFrom === "object") return paidFrom;
+  return { filedOn, ackNo, amountPaid, late, paidFrom };
+}
+const reasonOf = (req: AuthRequest) => String(req.body?.reason ?? "").trim().replace(/\s+/g, " ").slice(0, 300);
+
+router.post("/hotel/books/vat-return/filings/:id/correct", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const reason = reasonOf(req);
+  if (!reason) { res.status(400).json({ error: "Say why the filing's record is corrected." }); return; }
+  const b = await readFiling(req);
+  if ("error" in b) { res.status(400).json({ error: b.error }); return; }
+  const { correctFiling } = await import("../lib/reports/sulimhaVatReturn");
+  await run(res, async () => {
+    const r = await correctFiling(Number(req.params.id), b, reason, userOf(req));
+    logActivity(req, { page: PAGE, action: "vat_filing_correct", refType: "sulimha_vat_filing", refId: Number(req.params.id),
+      what: `Corrected the record of Sulimha's VAT filing for ${r.label}: ${plain(r.changes.join("; "))}. Reason: ${plain(reason)}` });
+    return { success: true, ...r };
+  });
+});
+
+router.post("/hotel/books/vat-return/filings/:id/void", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const reason = reasonOf(req);
+  if (!reason) { res.status(400).json({ error: "Give the reason for voiding this filing." }); return; }
+  const { voidFiling } = await import("../lib/reports/sulimhaVatReturn");
+  await run(res, async () => {
+    const r = await voidFiling(Number(req.params.id), reason, userOf(req));
+    logActivity(req, { page: PAGE, action: "vat_filing_void", refType: "sulimha_vat_filing", refId: Number(req.params.id),
+      what: `Voided Sulimha's VAT filing for ${r.label}, acknowledgement ${plain(r.ackNo)}; the month is open again. Reason: ${plain(reason)}` });
+    return { success: true, label: r.label };
+  });
 });
 
 router.post("/hotel/books/vat-return/file", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!LOCKED_ROLES.includes(roleOf(req))) { res.status(403).json({ error: "Only the admin or the accountant files Sulimha's VAT return." }); return; }
   const m = monthOf(req);
   if (!m) { res.status(400).json({ error: "Choose the BS month." }); return; }
-  const filedOn = String(req.body?.filedOn ?? ""), ackNo = String(req.body?.ackNo ?? "").trim().replace(/\s+/g, " ").slice(0, 60), amountPaid = Number(req.body?.amountPaid);
-  if (!isDay(filedOn) || filedOn > nepalDay(new Date())) { res.status(400).json({ error: "Enter the day it was filed on IRD's portal (today or earlier)." }); return; }
-  if (!ackNo) { res.status(400).json({ error: "Enter IRD's acknowledgement number." }); return; }
-  if (!(Number.isFinite(amountPaid) && amountPaid >= 0)) { res.status(400).json({ error: "Enter the amount paid (0 for a nil or credit month)." }); return; }
-  const { fileSulimhaReturn, readLateFees } = await import("../lib/reports/sulimhaVatReturn");
-  const late = readLateFees(req.body, nepalDay(new Date())); // Build 21: late fee, interest, penalty and the payment's notes
-  if ("error" in late) { res.status(400).json({ error: late.error }); return; }
+  const b = await readFiling(req);
+  if ("error" in b) { res.status(400).json({ error: b.error }); return; }
+  const { filedOn, ackNo, amountPaid, late } = b;
+  const { fileSulimhaReturn } = await import("../lib/reports/sulimhaVatReturn");
   await run(res, async () => {
-    const r = await fileSulimhaReturn(m.year, m.month, { filedOn, ackNo, amountPaid, late }, userOf(req));
+    const r = await fileSulimhaReturn(m.year, m.month, b, userOf(req));
     // a filing without fees keeps the line it always had
     const fees = r.fees ? `, VAT payable ${rs(r.summary.payable)}${([["late fee", late.lateFee], ["interest", late.interest], ["penalty", late.penalty]] as const)
       .filter(([, v]) => v > 0).map(([k, v]) => `, ${k} ${rs(v)}`).join("")}${r.daysLate ? ` (${r.daysLate} day${r.daysLate === 1 ? "" : "s"} late)` : ""}` : "";

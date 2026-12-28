@@ -4,13 +4,12 @@
 import { Router } from "express";
 import type { Response } from "express";
 import { db } from "@workspace/db";
-import { sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { HotelError } from "../lib/hotel";
 import { nepalDay, isDay } from "../lib/ledgerData";
 import { vatRateOn } from "../lib/taxes";
 import { logActivity, rs, bsDay, plain } from "../lib/activity";
-import { validatePaper, addPaper, paperLines, goLiveDate } from "../lib/sulimhaPaper";
+import { validatePaper, addPaper, voidPaper, paperLines, goLiveDate } from "../lib/sulimhaPaper";
 
 const router = Router();
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
@@ -53,14 +52,7 @@ router.post("/hotel/books/paper-invoices/:id/void", authenticate, async (req: Au
   const reason = String(req.body?.reason ?? "").trim().slice(0, 300);
   if (!reason) { res.status(400).json({ error: "Give the reason for voiding it." }); return; }
   await run(res, async () => {
-    const { filedMonthOf } = await import("../lib/sulimhaPurchases");
-    const [p]: any[] = ((await db.execute(sql`SELECT to_char(invoice_date, 'YYYY-MM-DD') AS day FROM sulimha_paper_invoices WHERE id = ${Number(req.params.id)}`)) as any).rows ?? [];
-    const filed = p ? await filedMonthOf(db, p.day) : null;
-    if (filed) throw new HotelError(400, `Sulimha's VAT return for ${filed} is filed: that month is read-only (enter a paper credit note in an open month instead).`);
-    const r = await db.execute(sql`UPDATE sulimha_paper_invoices SET status = 'void', void_reason = ${reason}, voided_by = ${userOf(req)}, voided_at = ${new Date()}
-      WHERE id = ${Number(req.params.id)} AND status = 'active' RETURNING id, kind, paper_no, to_char(invoice_date, 'YYYY-MM-DD') AS day, total`);
-    const x: any = ((r as any).rows ?? r)[0];
-    if (!x) throw new HotelError(400, "That paper invoice is not active.");
+    const x = await voidPaper(Number(req.params.id), reason, userOf(req));
     logActivity(req, { page: PAGE, action: "change", refType: "sulimha_paper_invoice", refId: x.id, what: `Voided ${words(x.kind)} ${x.paper_no} of ${bsDay(x.day)} (${rs(x.total)}): ${reason}` });
     return { success: true };
   });

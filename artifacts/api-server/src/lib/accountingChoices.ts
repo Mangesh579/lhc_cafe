@@ -7,8 +7,8 @@ import { asc } from "drizzle-orm";
 import { nepalDay } from "./ledgerData";
 
 type Ex = any;
-export type ChoiceKey = "vat_retention_years" | "income_tax_retention_years" | "cv_cost_limit" | "vat_due_day" | "vat_due_months_after" | "nonclaimable_vat" | "recorded_only_account";
-export type Choices = { vatRetentionYears: number; incomeTaxRetentionYears: number; cvCostLimit: number; vatDueDay: number; vatDueMonthsAfter: number; nonclaimableVat: "cost"; recordedOnlyAccount: RecordedOnlyAccount };
+export type ChoiceKey = "vat_retention_years" | "income_tax_retention_years" | "cv_cost_limit" | "vat_due_day" | "vat_due_months_after" | "vat_reminder_days" | "nonclaimable_vat" | "recorded_only_account";
+export type Choices = { vatRetentionYears: number; incomeTaxRetentionYears: number; cvCostLimit: number; vatDueDay: number; vatDueMonthsAfter: number; vatReminderDays: number; nonclaimableVat: "cost"; recordedOnlyAccount: RecordedOnlyAccount };
 // Answer 8 (owner, 2026-12-22): where an old bill recorded only (stock already counted) is debited
 export type RecordedOnlyAccount = "5150" | "inventory";
 
@@ -19,6 +19,8 @@ export const CHOICES: Record<ChoiceKey, { field: keyof Choices; label: string; a
   cv_cost_limit: { field: "cvCostLimit", label: "Single cash payment limit on a cash voucher (Rs)", answer: "Answer 9: the Rs 25,000 limit stays (a warning, never a block).", min: 1, max: 10000000, def: "25000" },
   vat_due_day: { field: "vatDueDay", label: "VAT return due on day (of the BS month)", answer: "Answer 5: due the 25th of the next Nepali month.", min: 1, max: 32, def: "25" },
   vat_due_months_after: { field: "vatDueMonthsAfter", label: "VAT return due how many BS months after the month", answer: "Answer 5: the next month.", min: 1, max: 3, def: "1" },
+  // 080: Sulimha's reminder on the Owner page (lib/reports/sulimhaVatReturn.ts vatReminders)
+  vat_reminder_days: { field: "vatReminderDays", label: "Remind of Sulimha's VAT return this many days before it is due", answer: "On the Owner page, until the return is filed. 25 days: as soon as the month has ended. Not from the accountant's answers.", min: 1, max: 60, def: "25" },
   nonclaimable_vat: { field: "nonclaimableVat", label: "VAT that cannot be claimed goes to", answer: "Answer 3: added to the cost of the purchase.", values: ["cost"], def: "cost" },
   recorded_only_account: { field: "recordedOnlyAccount", label: "An old bill recorded only (stock already counted) is debited to",
     answer: "Answer 8: 5150 Stock adjustment, so the stock count's gain for the same goods is cancelled and nothing is counted twice. Applies to bills entered from the day it changes.",

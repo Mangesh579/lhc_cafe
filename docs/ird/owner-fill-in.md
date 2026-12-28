@@ -145,7 +145,7 @@ rebuild (`python scripts/ird/build_pack.py <old pack.docx> <new pack.docx>`) and
 | Switch | The check |
 |---|---|
 | `wal_archive_on` | Started 18 Dec 2026; after a full day of archiving: `sudo -u postgres psql -XAtc 'show archive_mode'` gives `on` and `pg_stat_archiver` shows no failures (docs/ird/backup-now.md part 5). The owner, 28 Dec 2026: the server's archive was not affected by the Drive copy's 22 failed runs (19 to 22 Dec); its "done" text in build_pack.py says so and does not claim an unbroken Drive copy |
-| `app_role_on_production` | The user in `DATABASE_URL` is `sulimhadesk_app` (docs/ird/db-role.md); never copy the password. And `SELECT sulimhadesk_app_grants();` prints **29 protected tables** (since 079): a lower number means the database holds an older copy of the function, so re-run db/roles/app_role.sql (without `-v app_password`), then the function |
+| `app_role_on_production` | The user in `DATABASE_URL` is `sulimhadesk_app` (docs/ird/db-role.md); never copy the password. And `SELECT sulimhadesk_app_grants();` prints **29 protected tables** (since 079; 080 moved one table to another group and keeps the 29): a lower number means the database holds an older copy of the function, so re-run db/roles/app_role.sql (without `-v app_password`), then the function |
 | `drive_copies_encrypted` | `CRYPT_REMOTE` is set in `/home/lhc_cafe/backups.env` |
 | `cbms_connected` | IRD's test server report is in hand and the link is live |
 | `server_schedule_confirmed` | Both the 23:00 shutdown (Task Scheduler) and the 07:00 start (BIOS power-on) are scheduled |
@@ -159,7 +159,8 @@ and 19 tested by the owner. 074 gives accounting_choices row history and the TRU
 tables left out below (settings, not a tax record), so the expected numbers stay.
 
 ```sql
--- 29 tables keep history, 32 refuse TRUNCATE (the pack's numbers; every migration to 079 must have been run).
+-- 29 tables keep history, 32 refuse TRUNCATE (the pack's numbers; every migration to 080 must have been run;
+-- 080 changes neither number).
 -- After 078 only (079 not run yet) the answer is history 28, truncate_guards 31.
 -- After 075 only (076 not run yet) the answer is history 27, truncate_guards 30.
 -- After 069 only (070 not run yet) the answer is history 23, truncate_guards 26.
