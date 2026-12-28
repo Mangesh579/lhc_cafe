@@ -5,6 +5,7 @@
 import { askText } from "@/components/ui/ask";
 import { useState, useEffect, useMemo } from "react";
 import { rs as money } from "@/lib/payments";
+import { shrinkImage } from "@/lib/shrinkImage";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -86,7 +87,8 @@ function Verify({ rewards, onDone }: { rewards: Reward[]; onDone: () => void }) 
     if (!file) return;
     setBusy(true);
     try {
-      const up = await fetch(`${API_BASE}/api/events/proofs?name=${encodeURIComponent(file.name)}`, { method: "POST", headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}`, "Content-Type": file.type || "application/octet-stream" }, body: file });
+      const pic = await shrinkImage(file); // small-hardening-2: a large screenshot goes at 1600 px
+      const up = await fetch(`${API_BASE}/api/events/proofs?name=${encodeURIComponent(pic.name)}`, { method: "POST", headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}`, "Content-Type": pic.type || "application/octet-stream" }, body: pic });
       const proof = await up.json().catch(() => null);
       if (!up.ok) throw proof ?? { error: "The screenshot was not uploaded." };
       const c = await apiJson("/events/claims", "POST", { ...body(), proof });
