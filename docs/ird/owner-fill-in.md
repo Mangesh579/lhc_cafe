@@ -76,8 +76,19 @@ If the server changes, read the facts again with these and rebuild:
 
 | Bracket | Where | How to find it |
 |---|---|---|
-| `[server restore timing: rehearsal.sh step 10]` | 2.4 | Run `scripts/server/rehearsal.sh` (step 10) and copy the dump and restore seconds |
+| `[server restore timing: rehearsal.sh step 10]` | 2.4 | **Answered by the owner, 28 Dec 2026:** a restore from the encrypted Drive copy of the live database (a 2.5 MB dump) took 4 s to download and 9 s to restore; the counts of orders, the audit log, bill prints and reservations matched live. Write it on the printed pack, or put it in `scripts/ird/build_pack.py` at the next rebuild (this pack is not rebuilt). To measure again: `scripts/server/rehearsal.sh` (step 10) |
 | `[date the uploads copy was installed, and its file count]` | 2.4 | Install the uploads copy once: (1) `grep UPLOAD_DIR /mnt/e/lhc_cafe/artifacts/api-server/.env` (unset means `uploads/receipts` under the API's folder); (2) add `UPLOAD_DIR=<that folder>` to `/home/lhc_cafe/backups.env`; (3) `cp /home/lhc_cafe/backups.sh /home/lhc_cafe/backups.sh.old && cp /mnt/e/lhc_cafe/scripts/server/backups.sh /home/lhc_cafe/backups.sh`; (4) `sudo bash /home/lhc_cafe/backups.sh` prints "uploads copied to …/uploads (n files)"; (5) `rclone ls gdrive:CafeNexusBackups/uploads \| head` |
+
+**The owner's word, 28 Dec 2026 (backups):**
+1. All backups (the database, the uploads and the demo) now go to a dedicated Google account, with its own Google Cloud project
+   and a fresh client secret. They no longer go to the owner's personal Drive.
+2. A restore from the encrypted Drive copy of the live database (a 2.5 MB dump) took 4 s to download and 9 s to restore. The
+   counts of orders, the audit log, bill prints and reservations matched live.
+3. The earlier, unencrypted copies are still in the old personal Drive. The server no longer has access to that Drive.
+
+Still open: the old unencrypted copies are full copies of the data outside Nepal until they are deleted or encrypted (decide with
+the accountant, against the six-year retention below). `drive_copies_encrypted` (section 7) stays `false` until its check is
+read on the server; the pack is not rebuilt for this.
 
 **Backup alerts (2026-12-22, docs/ird/backup-now.md part 6).** After installing the new backups.sh, run
 `ALERT_TEST=1 bash /home/lhc_cafe/backups.sh` once: it must end with `alert test: sent (HTTP 200)` and the email must arrive.
