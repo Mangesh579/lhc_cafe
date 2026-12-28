@@ -122,16 +122,26 @@ ls -la /var/lib/postgresql/wal_archive | tail -3                                
 sudo -u postgres pg_basebackup -D /var/lib/postgresql/base_$(date +%Y%m%d) -Ft -z -P
 ```
 
-Copy the archive to Drive with `rclone copy` (never `sync`), for example from root's crontab once an hour:
+The archive is copied to Drive once an hour, encrypted, by `scripts/server/wal-copy.sh` (`rclone copy`, never `sync`; a lock,
+retries, one OK or FAILED line per run in `/home/lhc_cafe/wal-copy.log`; docs/server/backup-watch.md). Root's crontab:
 
 ```
-5 * * * * rclone copy /var/lib/postgresql/wal_archive gdrive:CafeNexusBackups/wal_archive --exclude "*.tmp" >> /home/lhc_cafe/wal-copy.log 2>&1
+5 * * * * bash /mnt/e/lhc_cafe/scripts/server/wal-copy.sh >> /home/lhc_cafe/wal-copy.log 2>&1
 ```
+
+Until 28 Dec 2026 the line was the bare, unencrypted
+`5 * * * * rclone copy /var/lib/postgresql/wal_archive gdrive:CafeNexusBackups/wal_archive --exclude "*.tmp" >> /home/lhc_cafe/wal-copy.log 2>&1`.
 
 **The Drive copy so far (the owner's word, recorded 28 Dec 2026):** it failed on 22 runs between 19 Dec 2026 05:06 UTC and
 22 Dec 2026 10:05 UTC, because the Drive login had stopped working; it was repaired on 22 Dec. On 28 Dec the Drive copy matched the
-server's archive: 170 of 170 files, 63 MiB. The server's own archive was not affected. This copy goes to `gdrive:` and is **not
-encrypted**. Read `/home/lhc_cafe/wal-copy.log` after any Drive login change; the cron line writes no alert of its own.
+server's archive: 170 of 170 files, 63 MiB. The server's own archive was not affected. That copy went to `gdrive:` and is **not
+encrypted**; the owner keeps it (decision of 28 Dec 2026), and it is no longer added to.
+
+**Encrypted since 28 Dec 2026 (the owner's word):** the copy goes hourly to `gdrive-crypt:wal_archive` by wal-copy.sh. A one-time
+copy of 172 files (65.6 MiB) was made first, and `rclone cryptcheck` reported 0 differences, 172 matching. Counted from the
+files, the archive holds segments 31 onward with no gap (170 segments at 16:03 Nepal time, 172 at 17:30). `pg_stat_archiver`'s
+counter was reset on 25 Dec 2026 04:59 UTC, so it shows lower numbers than the files; count the files. A failed copy, or none
+in 3 hours of server time, is a warning in `/home/lhc_cafe/health.log` and an email (once when it starts, once when it clears).
 
 A recovery uses `restore_command = 'gunzip -c /var/lib/postgresql/wal_archive/%f.gz > %p'`. Rehearse it once on a test copy before relying on it. Keep the archive back to the oldest base backup that is kept.
 

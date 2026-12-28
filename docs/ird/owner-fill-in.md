@@ -78,7 +78,7 @@ If the server changes, read the facts again with these and rebuild:
 
 | Bracket | Where | How to find it |
 |---|---|---|
-| `[server restore timing: rehearsal.sh step 10]` | 2.4 | **Filled in (the owner's word), one rehearsal, 28 Dec 2026**: the encrypted Drive copy of the live database (a 2.5 MB dump) took 4 s to download and 9 s to restore, and the counts of orders, the audit log, bill prints and reservations matched live. In `scripts/ird/build_pack.py` already; on the printed b8 pack, write it in by hand. To measure again: `scripts/server/rehearsal.sh` (step 10) |
+| `[server restore timing: rehearsal.sh step 10]` | 2.4 | **Filled in (the owner's word), 28 Dec 2026**: the weekly rehearsal (`rehearsal.sh weekly`), run once by hand, PASSED: cafenexus_20261228_1546.dump (2.5 MB) from the encrypted Drive copy took 5 s to download and 9 s to restore, 17 s in all; the six key tables restored non-empty and none above live; the scratch database dropped. (An earlier rehearsal that day: 4 s and 9 s.) The Saturday run was set up on 28 Dec 2026; its first scheduled run is 2 Jan 2027. In `scripts/ird/build_pack.py` already; on the printed b8 pack, write it in by hand. To measure again: `scripts/server/rehearsal.sh` (step 10) |
 | `[date the uploads copy was installed, and its file count]` | 2.4 | Install the uploads copy once: (1) `grep UPLOAD_DIR /mnt/e/lhc_cafe/artifacts/api-server/.env` (unset means `uploads/receipts` under the API's folder); (2) add `UPLOAD_DIR=<that folder>` to `/home/lhc_cafe/backups.env`; (3) `cp /home/lhc_cafe/backups.sh /home/lhc_cafe/backups.sh.old && cp /mnt/e/lhc_cafe/scripts/server/backups.sh /home/lhc_cafe/backups.sh`; (4) `sudo bash /home/lhc_cafe/backups.sh` prints "uploads copied to …/uploads (n files)"; (5) `rclone ls gdrive:CafeNexusBackups/uploads \| head` |
 
 **The owner's word, 28 Dec 2026 (backups):**
@@ -91,12 +91,30 @@ If the server changes, read the facts again with these and rebuild:
 4. The log archive's hourly Drive copy (the write-ahead log, docs/ird/backup-now.md part 5) failed on 22 runs between
    19 Dec 2026 05:06 UTC and 22 Dec 2026 10:05 UTC: the Drive login had stopped working. It was repaired on 22 Dec. On 28 Dec the
    Drive copy matched the server's archive: 170 of 170 files, 63 MiB. The server's own archive was not affected. The Drive copy of
-   the log archive is still not encrypted.
+   the log archive was still not encrypted then (see the next block).
+
+**The owner's word, 28 Dec 2026 (the log archive and the restore rehearsal, after backup-watch, docs/server/backup-watch.md):**
+1. The log archive's copy now goes every hour to the encrypted remote (`gdrive-crypt:wal_archive`, scripts/server/wal-copy.sh,
+   cron at :05 UTC). A one-time copy of the existing archive was made first: 172 files, 65.6 MiB; `rclone cryptcheck` reported
+   0 differences, 172 matching. Counted from the files, the archive holds segments 31 onward with no gap (170 segments at
+   16:03 Nepal time, 172 at 17:30). PostgreSQL's own archiver counter (`pg_stat_archiver`) was reset on 25 Dec 2026 04:59 UTC
+   and so shows lower numbers; the files are the count to use.
+2. The weekly restore rehearsal (`rehearsal.sh weekly`) was run by hand and PASSED: dump cafenexus_20261228_1546.dump, 2.5 MB,
+   download 5 s, restore 9 s, total 17 s; the six key tables non-empty and none above live; the scratch database dropped. Its
+   cron line (Saturday 10:15 Nepal = 04:30 UTC) was added on 28 Dec 2026; the first scheduled run is Saturday 2 Jan 2027. Until
+   at least two scheduled runs have passed, the pack says "set up on 28 Dec 2026, first scheduled run 2 Jan 2027", not "every
+   week".
+3. The server's health check now emails each warning and each recovery (Resend, to ADMIN_ALERT_EMAIL), once per problem.
+4. The earlier, unencrypted log archive copy in the new account (`gdrive:CafeNexusBackups/wal_archive`) is **kept** (the owner's
+   decision). It is no longer added to.
 
 Still open:
 - The old unencrypted copies are full copies of the data outside Nepal until they are deleted or encrypted (decide with the
   accountant, against the six-year retention below).
-- The log archive's Drive copy is not encrypted.
+- The log archive's earlier Drive copy (`gdrive:CafeNexusBackups/wal_archive`, 18 to 28 Dec 2026) is kept unencrypted, by the
+  owner's decision; the pack says so. The hourly copy since 28 Dec is encrypted.
+- `wal_archive_on` (section 7) is still `false` in pack-status.json, so a rebuild still prints its "not yet" text until the owner
+  sets it; its "done" text now names the encrypted copy and counts from the files.
 - `drive_copies_encrypted` (section 7) stays `false` until its check is read on the server, and the pack never says the log
   archive's Drive copy ran without a break. The pack is not rebuilt for this.
 

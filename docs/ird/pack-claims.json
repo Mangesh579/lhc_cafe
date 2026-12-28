@@ -27,7 +27,7 @@
   ],
   "wal_archive_on": [
    {
-    "done": "PostgreSQL's log archive (WAL archiving) is on: it started on 18 December 2026 and a base backup was taken. A copy of the archive is sent to Google Drive every hour with rclone copy. That copy failed on 22 runs between 19 and 22 December 2026 (the Drive login had stopped working; the server's own archive was not affected), was repaired on 22 December, and on 28 December matched the server's archive, 170 of 170 files. The Drive copy of the log archive is not encrypted yet.",
+    "done": "PostgreSQL's log archive (WAL archiving) is on: it started on 18 December 2026 and a base backup was taken. Since 28 December 2026 a copy of the archive is sent to Google Drive every hour, encrypted on the server (rclone crypt); each run is logged, and the server's health check emails the owner when a copy fails or none has worked for 3 hours. On 28 December the encrypted copy matched the archive, 172 of 172 files (rclone cryptcheck: 0 differences). Counted from the files, the archive holds segments 31 onward with no gap; PostgreSQL's own archive counter was reset on 25 December 2026 and shows lower numbers. The earlier hourly copy, not encrypted, failed on 22 runs between 19 and 22 December 2026 (the Drive login had stopped working; the server's own archive was not affected); the owner keeps it in the same Google account.",
     "not yet": "PostgreSQL's log archive (WAL archiving) is not switched on yet. The steps are written (docs/ird/backup-now.md part 5) and the owner switches it on at a quiet hour. Until then a restore returns to the last backup."
    },
    {
@@ -633,9 +633,17 @@
   },
   {
    "part": "Part 2",
-   "text": "Mangesh Shrestha, the administrator, or [private: private-facts.json]: a restore of a backup on a spare copy every week",
+   "text": "Mangesh Shrestha, the administrator, or [private: private-facts.json]",
    "sources": [
     "owner:2026-12-18"
+   ]
+  },
+  {
+   "part": "Part 2",
+   "text": "An automatic restore rehearsal was set up on 28 Dec 2026, first scheduled run 2 Jan 2027 (Saturdays, 10:15): it restores the newest encrypted Drive backup into a scratch database, times it, checks the key tables' row counts against live, drops the copy and logs the result; a failure is emailed. Run once by hand on 28 Dec 2026, it passed",
+   "sources": [
+    "owner:2026-12-28",
+    "code:scripts/server/rehearsal.sh > weekly)"
    ]
   },
   {
