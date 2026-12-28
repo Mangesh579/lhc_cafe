@@ -9,7 +9,7 @@ this on the server. Every command below is run as root on the server, in this or
 |---|---|
 | `scripts/server/wal-copy.sh` (new) | The hourly copy of `/var/lib/postgresql/wal_archive` to **`gdrive-crypt:wal_archive`** (encrypted), with a lock, retries and one line per run in `/home/lhc_cafe/wal-copy.log`. Replaces the bare `rclone copy … gdrive:CafeNexusBackups/wal_archive` cron line, which was unencrypted and printed nothing, so 22 failed runs (19-22 Dec 2026) went unseen. |
 | `scripts/server/rehearsal.sh weekly` (new mode) | Runs the existing `restore-drive` from `gdrive-crypt:`, judges it PASS / WARN / FAIL, writes one line to `/home/lhc_cafe/rehearsal.log`, then drops `cafenexus_restore_test`. |
-| `scripts/server/healthcheck.sh` (extended) | Also watches the copy, PostgreSQL's archiver and the rehearsal, and writes a warning line to `health.log` once per problem. |
+| `scripts/server/healthcheck.sh` (extended) | Also watches the copy, PostgreSQL's archiver and the rehearsal, writes a warning line to `health.log` once per problem, and emails it (once when it starts, once when it clears). |
 | `deploy.sh` | The health check waits quietly up to 60 s and prints one line. |
 
 ### The three new cron lines (root's crontab; the server clock is UTC)
@@ -31,16 +31,34 @@ with the deploy, so that line does not change. `:05 UTC` is `:50` Nepal time.
 | `/home/lhc_cafe/wal-copy.status` | wal-copy.sh, only on OK | the time of the last good copy |
 | `/home/lhc_cafe/rehearsal.log` | rehearsal.sh weekly | the restore's own lines, then one result line: `<time> PASS dump=<name> size=<bytes> download_s=<s> restore_s=<s> total_s=<s> reason="…"` (PASS, WARN or FAIL) |
 | `/home/lhc_cafe/rehearsal.status` | rehearsal.sh weekly, on PASS or WARN | line 1 the time, line 2 the dump's name |
-| `/home/lhc_cafe/health-state/` | healthcheck.sh | one small file per problem that is warned about now (its start time). Empty when all is well. |
+| `/home/lhc_cafe/health-state/` | healthcheck.sh | one small file per problem that is warned about now (its start time), and `alert-email-failed` while the alert email does not go through. Empty when all is well. |
 
 No script prints or logs the rclone config, a token or a key; rclone's error lines are cut to 300 characters with anything
 that looks like a token or password replaced by `<hidden>`.
 
 ### What each warning in health.log means
 
-The alert is the one `healthcheck.sh` already had: **a line in `/home/lhc_cafe/health.log`**. Nothing is emailed, and nothing
-shows in the app. Read it with `grep -E 'WARNING|recovered' /home/lhc_cafe/health.log | tail`. Each problem writes one
-`WARNING:` line when it starts and one `recovered: <name>` line when it clears; nothing in between.
+Each problem writes one `WARNING:` line to `/home/lhc_cafe/health.log` when it starts and one `recovered: <name>` line when it
+clears; nothing in between. Read them with `grep -E 'WARNING|recovered|alert email' /home/lhc_cafe/health.log | tail`.
+
+**The email.** Each of those two lines is also emailed, once, to the address backups.sh's failure email goes to: Resend, with
+`RESEND_API_KEY`, `RESEND_FROM_EMAIL` and `ADMIN_ALERT_EMAIL` from the app's `.env` (`APP_ENV`, which `/home/lhc_cafe/backups.env`
+may name; by default `/mnt/e/lhc_cafe/.env`), read line by line as backups.sh reads them. Neither the key nor the address is
+printed, logged or put in the email.
+- Subjects: `SulimhaDesk server warning: <name>` and `SulimhaDesk server recovered: <name>`, where `<name>` is
+  `wal-copy-failed`, `wal-copy-stale`, `wal-archiver-failing`, `rehearsal-failed` or `rehearsal-stale`.
+- Body: the same line as in health.log, the server time in UTC and Nepal time, and "What to check: docs/server/backup-watch.md,
+  "What each warning in health.log means" (on the server: /mnt/e/lhc_cafe/docs/server/backup-watch.md), and
+  /home/lhc_cafe/health.log."
+- Never every 5 minutes: the mail goes with the line, and the line is written once per problem (the `health-state/` files).
+  The night the PC is off sends nothing: the 3-hour clock starts at boot, so there is no warning in the morning and so no
+  "recovered" mail; a problem still open at shutdown keeps its state file (on disk, not in /tmp) and is not mailed again.
+- If the email fails (no key or address, Resend not answering within 10 s, or an HTTP error), the WARNING or recovered line is
+  still in health.log, the check carries on, and one line says so: `alert email: not sent (<why>); the lines above stay in
+  health.log`. It is written once until a mail goes through again. A mail that failed is not sent again later.
+- The API's own lines (`healthz failed once`, `healthz failed twice: pm2 restart …`) are not emailed; the external uptime
+  checker covers the API.
+- To see it work once: the optional drill in step (e) sends a warning mail and a recovered mail.
 
 | Line | Meaning | What to do |
 |---|---|---|
@@ -126,10 +144,10 @@ ls /home/lhc_cafe/health-state 2>/dev/null   # expected: nothing (no problem bei
 Optional, to see the warning work once (it writes one FAILED line to the real log on purpose):
 ```bash
 WAL_DEST=no-such-remote:wal_archive bash /mnt/e/lhc_cafe/scripts/server/wal-copy.sh; tail -1 /home/lhc_cafe/wal-copy.log   # FAILED … didn't find section in config file
-bash /mnt/e/lhc_cafe/scripts/server/healthcheck.sh         # expected: [time] WARNING: the log archive's Drive copy FAILED: …
+bash /mnt/e/lhc_cafe/scripts/server/healthcheck.sh         # expected: [time] WARNING: the log archive's Drive copy FAILED: …, and the mail "SulimhaDesk server warning: wal-copy-failed" arrives
 bash /mnt/e/lhc_cafe/scripts/server/healthcheck.sh         # expected: nothing (once per problem)
 bash /mnt/e/lhc_cafe/scripts/server/wal-copy.sh            # OK …
-bash /mnt/e/lhc_cafe/scripts/server/healthcheck.sh         # expected: [time] recovered: wal-copy-failed (warned since …)
+bash /mnt/e/lhc_cafe/scripts/server/healthcheck.sh         # expected: [time] recovered: wal-copy-failed (warned since …), and the mail "SulimhaDesk server recovered: wal-copy-failed"
 ```
 (Run by hand like this the lines go to the screen, not to health.log; cron's run writes them to health.log.)
 
@@ -183,8 +201,9 @@ failure (and its email); press it again afterwards.
   6 MiB a day, so about **120 files and 44 MiB a week** (about 2.3 GB a year), with `archive_timeout = 1h` making at least one
   file an hour while the PC is on. Drive grows the same (copy, never sync). Measure it on the server:
   `find /var/lib/postgresql/wal_archive -name '*.gz' -mtime -7 -printf '%s\n' | awk '{n++; s+=$1} END {printf "%d files, %.1f MiB in 7 days\n", n, s/1048576}'`.
-- **GO-LIVE.md part 8** says "Uptime checker plus the server health check (emails on failure)". The server health check never
-  emailed: it only writes health.log. Only the external uptime checker emails, and it sees nothing but `/api/healthz`.
+- **GO-LIVE.md part 8** said "Uptime checker plus the server health check (emails on failure)". The server health check never
+  emailed before this branch: it only wrote health.log. Corrected: the uptime checker emails on `/api/healthz`; the health
+  check's API restart is logged only; its backup-watch warnings are emailed from this deploy on.
 
 ## Pack wording once this runs (docs/ird and the packs are not changed by this branch)
 - `scripts/ird/build_pack.py` line 567, "Backup checked by": "… a restore of a backup on a spare copy every week" becomes true
@@ -204,6 +223,8 @@ failure (and its email); press it again afterwards.
 
 ## Tests (on a PC, never on the server)
 - `bash scripts/server/test-wal-copy.sh`: real rclone, a local folder with a crypt remote over it (18 checks).
-- `bash scripts/server/test-healthcheck.sh`: fake curl, pm2 and psql (28 checks).
+- `bash scripts/server/test-healthcheck.sh`: fake curl (the API and Resend), pm2 and psql; needs python3 (48 checks: the 28 of
+  the warnings, then the email: sent once at a warning and once at recovery, no repeat on the next runs, none from the
+  nightly shutdown, the key only in the request's header file, a failed mail written once without stopping the check).
 - `TEST_PG_PORT=<port> bash scripts/server/test-rehearsal.sh`: a throwaway PostgreSQL and the real rclone with a crypt remote
   (18 checks). It refuses to run where a `cafenexus` database exists.
