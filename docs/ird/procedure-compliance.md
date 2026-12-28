@@ -466,7 +466,7 @@ Only IRD's document settles which. In both cases an invoice that is credited in 
 | Cloudflare tunnel (`api.sulimhadurbar.com`) | https in, tunnel to the PC | Not stored, but Cloudflare terminates TLS, so every request and answer passes through its network decrypted |
 | Owner's PC in Patan (WSL2 Ubuntu): API under PM2, PostgreSQL `cafenexus`, uploaded files | the central server | **Yes: all of it** |
 | Resend | sends the email | Messages only: the backup-failure alert, the 10 pm daily summary (LHC's figures), calendar-sync alerts (room, platform, dates), loyalty sign-in codes. Resend keeps its sending logs |
-| Google Drive (`gdrive:CafeNexusBackups`) | backup copies (dumps, uploads) | **Yes: full copies of the database**, outside Nepal, unencrypted unless `CRYPT_REMOTE` is set in backups.env |
+| Google Drive (`gdrive:CafeNexusBackups`) | backup copies (dumps, uploads, the log archive) | **Yes: full copies of the database**, outside Nepal. The owner, 28 Dec 2026: a dedicated Google account since then, the dumps encrypted before they leave; the log archive's copy is not encrypted, and the earlier unencrypted copies are still in the old personal Drive (out of the server's reach) |
 | Nepal Rastra Bank API | the daily USD rate | No (read only) |
 | Cloudinary (optional, `CLOUDINARY_*`) | picture upload for the menu | menu pictures only, if set |
 
@@ -476,7 +476,7 @@ Only IRD's document settles which. In both cases an invoice that is credited in 
 
 Nothing else: there is no Schedule 7 agreement under 7 क.
 - **Risks to raise with the office:**
-  - the Drive copies are full copies of the data outside Nepal: encrypt them (`CRYPT_REMOTE`), or keep a copy in Nepal and ask;
+  - the Drive copies are full copies of the data outside Nepal: encrypt them (`CRYPT_REMOTE`; the owner says the dumps are, since 28 Dec 2026, but not the log archive's copy or the old copies in the personal Drive), or keep a copy in Nepal and ask;
   - Cloudflare terminates TLS;
   - if the office treats either as "someone else's server", 7 ख applies: the operator registered in Nepal, the server in Nepal, multi-tenancy, and a Schedule 7 agreement. Neither Google nor Cloudflare meets that, so the answer matters before filing.
 - **The café** is on the same server and database. 7 ख (4) multi-tenancy concerns other people's servers, but expect the office to ask how LHC's and Sulimha's data are kept apart. The answer: two books, every ledger query names its book (`ledgerBookLint.test.ts`), and separate document series.

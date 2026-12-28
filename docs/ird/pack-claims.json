@@ -27,7 +27,7 @@
   ],
   "wal_archive_on": [
    {
-    "done": "PostgreSQL's log archive (WAL archiving) is on: it started on 18 December 2026, a base backup was taken, and the archived segments are copied to Google Drive every hour with rclone copy. On 27 December 2026 at 15:48 UTC it had archived 43 segments, with 0 failures. These hourly copies are not encrypted yet.",
+    "done": "PostgreSQL's log archive (WAL archiving) is on: it started on 18 December 2026 and a base backup was taken. On 27 December 2026 at 15:48 UTC the server had archived 43 segments, with 0 failures. A copy of the archive is sent to Google Drive every hour with rclone copy. That copy failed on 22 runs between 19 and 22 December 2026 (the Drive login had stopped working; the server's own archive was not affected), was repaired on 22 December, and on 28 December matched the server's archive, 170 of 170 files. The Drive copy of the log archive is not encrypted yet.",
     "not yet": "PostgreSQL's log archive (WAL archiving) is not switched on yet. The steps are written and the owner switches it on at a quiet hour. Until then a restore returns to the last backup."
    },
    {
@@ -292,10 +292,10 @@
   },
   {
    "part": "Part 1",
-   "text": "The database itself refuses UPDATE and DELETE on these records, the journal, the audit log and the print logs (27 tables in all, listed in Part 2.3), keeps the old row of every change on 28 tables with the user and the time, and refuses TRUNCATE on 31 tables.",
+   "text": "The database itself refuses UPDATE and DELETE on these records, the journal, the audit log and the print logs (27 tables in all, listed in Part 2.3), keeps the old row of every change on 29 tables with the user and the time, and refuses TRUNCATE on 32 tables.",
    "sources": [
     "doc:docs/ird/schema-overview.md > Database protection",
-    "test:ledgerHistory.test.ts > 28 tables with history, 31 guards",
+    "test:ledgerHistory.test.ts > 29 tables with history, 32 guards",
     "test:rowHistory.test.ts > every tracked table: an update keeps the old and the new row"
    ]
   },
@@ -500,7 +500,7 @@
   },
   {
    "part": "Part 2",
-   "text": "History of every change: an UPDATE or DELETE on any of these 28 tables writes the old row (and the new one) to row_history, with the time and the user of the change: account_change_requests, accounts, fx_rates, hotel_cash_counts, hotel_channel_room_map, hotel_channels, hotel_charge_items, hotel_commissions, hotel_device_settlements, hotel_payments, hotel_platform_settlements, hotel_rates, hotel_reservations, hotel_room_blocks, hotel_room_nights, hotel_room_types, hotel_rooms, hotel_seasons, hotel_service_requests, hotel_settings, ledger_settings, opening_balance_lines, purchase_bill_corrections, sulimha_paper_invoices, sulimha_purchase_bills, sulimha_purchase_lines, sulimha_vat_checklist, sulimha_vat_filings. Nothing is refused by it, and row_history itself cannot be changed.",
+   "text": "History of every change: an UPDATE or DELETE on any of these 29 tables writes the old row (and the new one) to row_history, with the time and the user of the change: account_change_requests, accounts, fx_rates, hotel_cash_counts, hotel_channel_room_map, hotel_channels, hotel_charge_items, hotel_commissions, hotel_device_settlements, hotel_payments, hotel_platform_settlements, hotel_rates, hotel_reservations, hotel_room_blocks, hotel_room_nights, hotel_room_types, hotel_rooms, hotel_seasons, hotel_service_requests, hotel_settings, ledger_settings, opening_balance_lines, order_discounts, purchase_bill_corrections, sulimha_paper_invoices, sulimha_purchase_bills, sulimha_purchase_lines, sulimha_vat_checklist, sulimha_vat_filings. Nothing is refused by it, and row_history itself cannot be changed.",
    "sources": [
     "mig:056_row_history.sql",
     "mig:059_ledger_history.sql",
@@ -530,7 +530,7 @@
    "text": "6 more tables carry the same guards but are not tax records (who may do what in the app, how it was used, the accountant's dated choices, and questions staff ask the admin), so these counts leave them out; Appendix A shows their guards: access_bundle_actions, accounting_choices, activity_log, help_ticket_events, help_tickets, roles.",
    "sources": [
     "doc:docs/ird/non-tax-tables.json > not tax records",
-    "test:ledgerHistory.test.ts > 28 tables with history, 31 guards"
+    "test:ledgerHistory.test.ts > 29 tables with history, 32 guards"
    ]
   },
   {

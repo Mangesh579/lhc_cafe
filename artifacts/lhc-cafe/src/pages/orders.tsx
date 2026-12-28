@@ -29,6 +29,14 @@ import { buildTaxInvoiceHtml } from "@/lib/taxInvoice";
 import { InvoiceFixButtons } from "@/components/InvoiceFix";
 import { PAY_MODES, modeLabel, round2, rs, paymentSummary } from "@/lib/payments";
 import { PaidBillCancel, refundBody } from "@/components/PaidBillCancel";
+import { Why } from "@/components/ui/why";
+import { applyDiscounts, activeRows, existingOf, billItemsHtml, billDiscountTotalsHtml, type Method } from "@/lib/billDiscounts";
+
+// item-discounts: one discount being typed (Rs or %, a reason from the list or "Other" with words)
+type DiscForm = { method: Method; value: string; reason: string; other: string };
+const BLANK_DISC: DiscForm = { method: "percent", value: "", reason: "", other: "" };
+const discReason = (f: DiscForm) => (f.reason === "Other" ? f.other.trim() : f.reason);
+const discOn = (f: DiscForm | undefined) => !!f && (parseFloat(f.value) || 0) > 0;
 
 const POLL_INTERVAL = 5_000; // an API without the live signal (older than fix-speed-2): the list every 5 s, as before
 const SAFETY_REFRESH = 30_000; // with the signal: the list reloads when it changes, and every 30 s to be safe (owner, 2026-12-23)
@@ -56,6 +64,10 @@ export default function Orders() {
   const [ncWhy, setNcWhy] = useState("");
   // Reward item (loyalty reward): one unit of an item on the bill comes off before the staff % (owner, 2026-11-26)
   const [rewardItemId, setRewardItemId] = useState<number | null>(null);
+  // item-discounts: the API says whether it takes item discounts (GET /order-discount-settings); an older API gets today's dialog
+  const [discSet, setDiscSet] = useState<{ canItem: boolean; canBill: boolean; staffLimitPct: number | null; reasons: string[] } | null>(null);
+  const [itemDisc, setItemDisc] = useState<Record<number, DiscForm>>({});
+  const [billDisc, setBillDisc] = useState<DiscForm>(BLANK_DISC);
   // VAT bills are refused until LHC is VAT registered (owner and accountant, 2026-11-27)
   const [vatEnabled, setVatEnabled] = useState(false);
   // 5e: whether VAT is in force today (the server works out the figures; this only shows them)
@@ -166,6 +178,9 @@ export default function Orders() {
     setDiscount("");
     setDiscountComment("");
     setNcOn(false); setNcName(""); setNcWhy(""); setRewardItemId(null);
+    setItemDisc({}); setBillDisc(BLANK_DISC); setDiscSet(null);
+    fetch(`${API_BASE}/api/order-discount-settings`, { headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}` } })
+      .then(r => r.ok ? r.json() : null).then(d => setDiscSet(d?.itemDiscounts ? d : null)).catch(() => setDiscSet(null));
     setRoomKind(""); setRoomStayId(null); setOpenStays([]);
     fetch(`${API_BASE}/api/stays/rooms`, { headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}` } })
       .then(r => r.ok ? r.json() : null).then(d => {
@@ -229,12 +244,32 @@ export default function Orders() {
     const it = itemId ? o?.items?.find((i: any) => i.id === itemId) : null;
     return it ? round2(parseFloat(String(it.unitPrice))) : 0;
   };
+  // item-discounts: the bill as the server will work it out (lib/billDiscounts.ts, the server's rule; itemDiscounts.test.ts)
+  const discPreview = () => {
+    const o = paymentModalOrder;
+    if (!discSet || !o?.items?.length) return null;
+    const ex = existingOf(o);
+    const it = rewardItemId ? o.items.find((i: any) => i.id === rewardItemId) : null;
+    if (it) ex.item.set(it.id, round2((ex.item.get(it.id) ?? 0) + round2(parseFloat(String(it.unitPrice)))));
+    const newItems = Object.entries(itemDisc).filter(([, f]) => discOn(f)).map(([id, f]) => ({ orderItemId: Number(id), d: { method: f.method, value: parseFloat(f.value) } }));
+    const newBill = discOn(billDisc) ? { method: billDisc.method, value: parseFloat(billDisc.value) } : null;
+    return applyDiscounts({ lines: o.items.map((i: any) => ({ id: i.id, subtotal: round2(parseFloat(String(i.subtotal))) })), existingItem: ex.item, existingBill: ex.bill, newItems, newBill });
+  };
+  // what stops the payment in the new dialog: a discount without its reason, or one the rule refuses
+  const discProblem = (): string | null => {
+    if (!discSet) return null;
+    const forms = [...Object.values(itemDisc), billDisc].filter(discOn);
+    if (forms.some(f => !discReason(f))) return "Choose a reason for each discount (or type one under Other).";
+    const p = discPreview();
+    return p && "error" in p ? p.error : null;
+  };
   const computeBill = () => {
     const o = paymentModalOrder;
     const discountValue = parseFloat(discount) || 0;
     const base = parseFloat(String(o?.totalAmount ?? 0));
     const reward = Math.min(rewardPriceOf(o, rewardItemId), base);
-    const alreadyDiscounted = round2((base - reward) * (1 - discountValue / 100));
+    const p = discPreview();
+    const alreadyDiscounted = p && !("error" in p) ? p.total : p ? base : round2((base - reward) * (1 - discountValue / 100));
     if (billType !== "vat") return { discountValue, total: round2(alreadyDiscounted), vatAmount: undefined as number | undefined, finalTotal: undefined as number | undefined };
     const nonTaxable = Math.min(parseFloat(nonTaxableAmount) || 0, alreadyDiscounted);
     const vat = round2((alreadyDiscounted - nonTaxable) * vatPct / 100);
@@ -334,9 +369,16 @@ export default function Orders() {
       if (!creditCustomer) { toast({ title: "Choose the customer", description: "Credit needs a customer from the loyalty list.", variant: "destructive" }); return; }
       if (creditLimitNote && !(await askConfirm({ title: "Over the credit limit", body: creditLimitNote, confirm: "Record credit sale", cancel: "Go back" }))) return;
     }
+    const problem = discProblem();
+    if (problem) { toast({ title: "Check the discounts", description: problem, variant: "destructive" }); return; }
+    const discounts = discSet ? {
+      items: Object.entries(itemDisc).filter(([, f]) => discOn(f)).map(([id, f]) => ({ orderItemId: Number(id), method: f.method, value: parseFloat(f.value), reason: discReason(f) })),
+      bill: discOn(billDisc) ? { method: billDisc.method, value: parseFloat(billDisc.value), reason: discReason(billDisc) } : undefined,
+      rewardItemId: rewardItemId ?? undefined, rewardReason: rewardItemId ? discountComment.trim() || undefined : undefined,
+    } : undefined;
     setPaying(true);
     try {
-      if (discountValue > 0 || rewardItemId) {
+      if (!discSet && (discountValue > 0 || rewardItemId)) {
         const dr = await fetch(`${API_BASE}/api/orders/${paymentModalOrder.id}/discount`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` },
@@ -355,7 +397,9 @@ export default function Orders() {
           loyaltyCustomerId: creditCustomer?.id ?? paymentModalOrder.loyaltyCustomerId,
           billType,
           vatAmount,
-          finalTotal,
+          // item-discounts: the total this screen showed; the server refuses the payment when its own differs
+          finalTotal: billType === "vat" || !discSet ? finalTotal : total,
+          ...(discounts && (discounts.items.length || discounts.bill || discounts.rewardItemId) ? { discounts } : {}),
           otherPartyName: otherPartyName || undefined,
           otherPartyPan: otherPartyPan || undefined,
           nonTaxableAmount: billType === "vat" ? (parseFloat(nonTaxableAmount) || 0) : undefined,
@@ -375,6 +419,21 @@ export default function Orders() {
     } catch (err: any) {
       toast({ title: "Failed to record payment", description: err?.message, variant: "destructive" });
     } finally { setPaying(false); }
+  };
+
+  // item-discounts: a discount given before payment (the older till's, a loyalty reward) comes off the open bill with a reason
+  const takeBackDiscount = async (orderId: number, r: any) => {
+    const reason = await askText({ title: `Take back this discount (−Rs. ${Number(r.amount).toFixed(0)})?`, body: "The amount goes back on the bill. The discount stays in the history as taken back.", label: "Reason", confirm: "Take back discount", cancel: "Keep discount" });
+    if (reason === null) return;
+    try {
+      const res = await fetch(`${API_BASE}/api/orders/${orderId}/discounts/${r.id}/reverse`, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` }, body: JSON.stringify({ reason }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) { toast({ title: "The discount was not taken back", description: d?.error, variant: "destructive" }); return; }
+      queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+      toast({ title: "Discount taken back", description: `Rs. ${Number(r.amount).toFixed(0)} is back on the bill.` });
+    } catch { toast({ title: "The discount was not taken back", variant: "destructive" }); }
   };
 
   const [tableDialog, setTableDialog] = useState<{ order: any } | null>(null);
@@ -557,12 +616,17 @@ export default function Orders() {
       `<div style="display:flex;justify-content:space-between;${extra}"><span>${l}</span><span>${r}</span></div>`;
 
     let totals = "";
-    if (existingDiscount > 0) {
+    // item-discounts (owner, Q4): "Discount -Rs. X" under a discounted item; Subtotal, Item discounts, Bill discount above the total
+    const dp = discPreview();
+    const dOk = dp && !("error" in dp) ? dp : null;
+    const finalNow = dOk ? dOk.total : final;
+    if (dOk) totals += billDiscountTotalsHtml(round2(dOk.lines.reduce((s2, l) => s2 + l.gross, 0)), dOk.itemTotal, dOk.billTotal);
+    else if (existingDiscount > 0) {
       totals += row("Subtotal", `Rs. ${originalSubtotal.toFixed(0)}`);
       totals += row("Loyalty discount", `−Rs. ${existingDiscount.toFixed(0)}`, "color:#555;");
     }
-    if (rewardAmt > 0) totals += row(`Loyalty reward (1 x ${esc(rewardName)})`, `−Rs. ${rewardAmt.toFixed(0)}`, "color:#555;");
-    if (additionalDiscAmt > 0) {
+    if (!dOk && rewardAmt > 0) totals += row(`Loyalty reward (1 x ${esc(rewardName)})`, `−Rs. ${rewardAmt.toFixed(0)}`, "color:#555;");
+    if (!dOk && additionalDiscAmt > 0) {
       totals += row(`Staff discount (${pct}%)`, `−Rs. ${additionalDiscAmt.toFixed(0)}`, "color:#555;");
       if (discountComment.trim()) {
         totals += `<p style="margin:2px 0 4px 8px;font-size:11px;font-style:italic;color:#555;">Reason: ${esc(discountComment.trim())}</p>`;
@@ -570,10 +634,10 @@ export default function Orders() {
     }
 
     if (isVat) {
-      const nonTaxable = Math.min(parseFloat(nonTaxableAmount) || 0, final);
-      const taxable = final - nonTaxable;
+      const nonTaxable = Math.min(parseFloat(nonTaxableAmount) || 0, finalNow);
+      const taxable = finalNow - nonTaxable;
       const vat = round2(taxable * vatPct / 100);
-      const grand = final + vat;
+      const grand = finalNow + vat;
       totals += `<div style="border-top:1px dashed #999;margin-top:6px;padding-top:6px;">`;
       if (nonTaxable > 0) totals += row("Non-Taxable Sales", `Rs. ${nonTaxable.toFixed(2)}`);
       totals += row("Taxable Sales", `Rs. ${taxable.toFixed(2)}`);
@@ -581,10 +645,10 @@ export default function Orders() {
       totals += `</div>`;
       totals += row("GRAND TOTAL", `Rs. ${grand.toFixed(2)}`, "font-weight:bold;font-size:14px;border-top:2px solid #1a1a1a;margin-top:6px;padding-top:6px;");
     } else {
-      totals += row("TOTAL", `Rs. ${final.toFixed(0)}`, "font-weight:bold;font-size:14px;border-top:2px solid #1a1a1a;margin-top:6px;padding-top:6px;");
+      totals += row("TOTAL", `Rs. ${Number.isInteger(round2(finalNow)) ? finalNow.toFixed(0) : finalNow.toFixed(2)}`, "font-weight:bold;font-size:14px;border-top:2px solid #1a1a1a;margin-top:6px;padding-top:6px;");
     }
 
-    const itemsHtml = (o.items ?? []).map((i: any) =>
+    const itemsHtml = dOk ? billItemsHtml(o.items ?? [], new Map(dOk.lines.map(l => [l.id, l.itemDiscount]))) : (o.items ?? []).map((i: any) =>
       `<div style="margin-bottom:3px;">${row(`${i.quantity}× ${esc(i.menuItemName ?? "")}`, `Rs. ${parseFloat(String(i.subtotal)).toFixed(0)}`)}${i.notes ? `<p style="margin:0 0 0 14px;font-size:11px;font-style:italic;color:#555;">↳ ${esc(i.notes)}</p>` : ""}</div>`
     ).join("");
 
@@ -734,7 +798,7 @@ export default function Orders() {
                       {(order as any).isNc ? (
                         <Badge variant="outline" className="text-xs text-purple-700 border-purple-300 bg-purple-50">NC — {(order as any).ncPersonName}</Badge>
                       ) : (
-                        <Badge variant="outline" className={`text-xs ${isPaymentPending ? "text-amber-700 dark:text-amber-600 border-amber-300" : "text-green-600 border-green-300"}`}>
+                        <Badge variant="outline" className={`text-xs ${isPaymentPending ? "text-amber-700 dark:text-amber-600 border-amber-300" : "text-green-700 dark:text-green-600 border-green-300"}`}>
                           {isPaymentPending ? "UNPAID" : "PAID"}
                         </Badge>
                       )}
@@ -941,7 +1005,12 @@ export default function Orders() {
                   {(parseFloat(String((order as any).discountAmount ?? 0)) > 0 || order.loyaltyCustomerName) && (
                     <div className="text-xs text-muted-foreground space-y-0.5">
                       {order.loyaltyCustomerName && <p>Customer: {order.loyaltyCustomerName}</p>}
-                      {parseFloat(String((order as any).discountAmount ?? 0)) > 0 && (
+                      {activeRows((order as any).discounts).length ? activeRows((order as any).discounts).map((r: any) => (
+                        <div key={r.id} className="flex items-center justify-between gap-2">
+                          <p className="text-blue-700 dark:text-blue-400">{r.scope === "item" ? (order.items?.find((i: any) => i.id === r.orderItemId) as any)?.menuItemName ?? "Item" : "Bill"} discount −Rs. {Number(r.amount).toFixed(0)} · {r.reason}</p>
+                          {r.source !== "event_reward" && <Button type="button" variant="ghost" size="sm" onClick={() => takeBackDiscount(order.id, r)}>Take back</Button>}
+                        </div>
+                      )) : parseFloat(String((order as any).discountAmount ?? 0)) > 0 && (
                         <p className="text-blue-600">Loyalty discount: −Rs. {parseFloat(String((order as any).discountAmount)).toFixed(0)}</p>
                       )}
                     </div>
@@ -975,6 +1044,20 @@ export default function Orders() {
                 const rewardAmt = Math.min(rewardPriceOf(paymentModalOrder, rewardItemId), alreadyDiscounted);
                 const additionalDiscAmt = round2((alreadyDiscounted - rewardAmt) * (pct / 100));
                 const final = round2(alreadyDiscounted - rewardAmt - additionalDiscAmt);
+                const p = discPreview();
+                if (p && !("error" in p)) {
+                  const gross = round2(p.lines.reduce((s2, l) => s2 + l.gross, 0));
+                  return (
+                    <>
+                      {p.discount > 0 && <p className="text-sm line-through text-muted-foreground">Rs. {gross.toFixed(0)}</p>}
+                      <p className="text-4xl font-bold text-primary-text">Rs. {Number.isInteger(round2(p.total)) ? p.total.toFixed(0) : p.total.toFixed(2)}</p>
+                      {p.itemTotal > 0 && <p className="text-sm text-green-700 dark:text-green-400 font-medium">Item discounts: −{rs(p.itemTotal)}</p>}
+                      {p.billTotal > 0 && <p className="text-sm text-green-700 dark:text-green-400 font-medium">Bill discount: −{rs(p.billTotal)}</p>}
+                      {paymentModalOrder?.loyaltyCustomerName && <p className="text-sm text-muted-foreground mt-1">Customer: {paymentModalOrder.loyaltyCustomerName}</p>}
+                      {(paymentModalOrder as any)?.createdBy && <p className="text-xs text-muted-foreground mt-0.5">Taken by: {(paymentModalOrder as any).createdBy}</p>}
+                    </>
+                  );
+                }
                 return (
                   <>
                     {existingDiscount > 0 && (
@@ -1057,12 +1140,81 @@ export default function Orders() {
                 <select className="h-9 rounded-md border border-input bg-background px-2 text-sm w-full" value={rewardItemId ?? ""}
                   onChange={e => setRewardItemId(e.target.value ? Number(e.target.value) : null)}>
                   <option value="">No reward</option>
-                  {paymentModalOrder!.items!.map((it: any) => <option key={it.id} value={it.id}>1 x {it.menuItemName}: free (Rs. {parseFloat(String(it.unitPrice)).toFixed(0)})</option>)}
+                  {(paymentModalOrder?.items ?? []).map((it: any) => <option key={it.id} value={it.id}>1 x {it.menuItemName}: free (Rs. {parseFloat(String(it.unitPrice)).toFixed(0)})</option>)}
                 </select>
                 {rewardItemId && <p className="text-sm text-muted-foreground">One unit comes off the bill as the customer's loyalty reward. Add the level in the reason below.</p>}
               </div>
             )}
 
+            {discSet ? (() => {
+              const p = discPreview();
+              const ok = p && !("error" in p) ? p : null;
+              const limit = discSet.staffLimitPct;
+              const itemWhy = discSet.canItem ? null : limit == null ? "Needs permission: Give item discounts. Ask a supervisor or the admin." : `Up to ${limit}% of an item without the permission "Give item discounts".`;
+              const billWhy = discSet.canBill ? null : limit == null ? "Needs permission: Give bill discounts. Ask a supervisor or the admin." : `Up to ${limit}% of the bill without the permission "Give bill discounts".`;
+              const ex = existingOf(paymentModalOrder);
+              const form = (f: DiscForm, set: (f: DiscForm) => void, what: string, disabled: boolean) => (
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <div className="inline-flex rounded-md border" role="group" aria-label={`${what}: rupees or percent`}>
+                      {(["amount", "percent"] as const).map(m => (
+                        <button key={m} type="button" disabled={disabled} aria-pressed={f.method === m} onClick={() => set({ ...f, method: m })}
+                          className={`h-9 px-3 text-sm ${f.method === m ? "bg-primary text-primary-foreground" : "bg-background text-foreground"} first:rounded-l-md last:rounded-r-md disabled:opacity-50`}>{m === "amount" ? "Rs" : "%"}</button>
+                      ))}
+                    </div>
+                    <Input type="number" min="0" max={f.method === "percent" ? 100 : undefined} step="0.01" inputMode="decimal" disabled={disabled} aria-label={`${what} (${f.method === "amount" ? "Rs" : "%"})`}
+                      placeholder="0" value={f.value} onChange={e => set({ ...f, value: e.target.value })} className="h-9 w-28 text-center font-semibold" />
+                    <span className="text-sm text-muted-foreground">{f.method === "amount" ? "rupees off" : "% off"}</span>
+                  </div>
+                  {discOn(f) && (
+                    <div className="space-y-1.5">
+                      <select aria-label={`Reason for the ${what}`} className="h-9 rounded-md border border-input bg-background px-2 text-sm w-full" value={f.reason} onChange={e => set({ ...f, reason: e.target.value })}>
+                        <option value="">Choose a reason…</option>
+                        {(discSet.reasons?.length ? discSet.reasons : ["Regular guest", "Complaint", "Promotion", "Manager approved"]).map(r => <option key={r} value={r}>{r}</option>)}
+                        <option value="Other">Other</option>
+                      </select>
+                      {f.reason === "Other" && <Input aria-label={`Reason for the ${what} (in words)`} placeholder="Type the reason" maxLength={200} value={f.other} onChange={e => set({ ...f, other: e.target.value })} className="h-9 text-sm" />}
+                      {!discReason(f) && <p className="text-sm text-destructive">Choose a reason for the {what}.</p>}
+                    </div>
+                  )}
+                </div>
+              );
+              return (
+                <div className="space-y-3">
+                  <div className="space-y-2">
+                    <Label className="text-xs font-semibold text-muted-foreground uppercase">Item discounts</Label>
+                    <p className="text-sm text-muted-foreground">Take money off one item. These come first; a bill discount is on what is left.</p>
+                    {/* the dialog stays on screen while it closes, after the order is cleared: never read a null order */}
+                    {(paymentModalOrder?.items ?? []).map((it: any) => {
+                      const f = itemDisc[it.id];
+                      const line = ok?.lines.find(l => l.id === it.id);
+                      const before = ex.item.get(it.id) ?? 0;
+                      return (
+                        <div key={it.id} className="rounded-md border p-2 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 text-sm">
+                            <span>{it.quantity}× {it.menuItemName} · Rs. {parseFloat(String(it.subtotal)).toFixed(0)}</span>
+                            {f ? <Button type="button" variant="ghost" size="sm" onClick={() => setItemDisc(({ [it.id]: _, ...rest }) => rest)}>Remove discount</Button>
+                              : <Button type="button" variant="outline" size="sm" disabled={!!itemWhy && limit == null} onClick={() => setItemDisc(d => ({ ...d, [it.id]: BLANK_DISC }))}>Discount this item</Button>}
+                          </div>
+                          {before > 0 && <p className="text-sm text-muted-foreground">Already off: −{rs(before)}</p>}
+                          {f && form(f, nf => setItemDisc(d => ({ ...d, [it.id]: nf })), "item discount", false)}
+                          {f && line && line.newItem > 0 && <p className="text-sm text-green-700 dark:text-green-400">Discount −{rs(line.newItem)} · the item comes to {rs(round2(line.gross - line.itemDiscount))}</p>}
+                        </div>
+                      );
+                    })}
+                    <Why text={itemWhy} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs font-semibold text-muted-foreground uppercase">Bill discount</Label>
+                    {ex.bill > 0 && <p className="text-sm text-muted-foreground">Already on this bill: −{rs(ex.bill)}</p>}
+                    {form(billDisc, setBillDisc, "bill discount", !!billWhy && limit == null)}
+                    <Why text={billWhy} />
+                  </div>
+                  {rewardItemId && <Input aria-label="Note for the loyalty reward" placeholder="Note for the reward (optional), e.g. the reward level" value={discountComment} onChange={e => setDiscountComment(e.target.value)} className="h-9 text-sm" />}
+                  {p && "error" in p && <p className="text-sm text-destructive" role="alert">{p.error}</p>}
+                </div>
+              );
+            })() : (
             <div className="space-y-2">
               <Label className="text-xs font-semibold text-muted-foreground uppercase">Additional Staff Discount %</Label>
               <div className="flex items-center gap-2">
@@ -1073,6 +1225,7 @@ export default function Orders() {
                 <Input placeholder="Reason (optional) — e.g. loyal customer, manager approved" value={discountComment} onChange={e => setDiscountComment(e.target.value)} className="h-8 text-sm" />
               )}
             </div>
+            )}
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
@@ -1228,7 +1381,8 @@ export default function Orders() {
             }} className="gap-2" disabled={!paymentModalOrder}>
               <Printer className="w-4 h-4" /> Print Bill
             </Button>
-            <Button onClick={handlePayment} disabled={paying || (roomKind ? !roomStayId || (roomKind === "breakfast" && !(parseInt(breakfasts) >= 1)) : ncOn ? !ncName.trim() : (usesCredit && !creditCustomer))}>{paying ? "Saving…" : roomKind === "extra" ? "Charge to room" : roomKind === "breakfast" ? "Bill breakfast to Sulimha" : ncOn ? "Record Complimentary (NC)" : usesCredit ? "Record Credit Sale" : computeBill().total < 0.005 ? "Settle Rs 0 bill" : "Mark Paid"}</Button>
+            {!roomKind && !ncOn && <Why text={discProblem()} className="text-right" />}
+            <Button onClick={handlePayment} disabled={paying || (!roomKind && !ncOn && !!discProblem()) || (roomKind ? !roomStayId || (roomKind === "breakfast" && !(parseInt(breakfasts) >= 1)) : ncOn ? !ncName.trim() : (usesCredit && !creditCustomer))}>{paying ? "Saving…" : roomKind === "extra" ? "Charge to room" : roomKind === "breakfast" ? "Bill breakfast to Sulimha" : ncOn ? "Record Complimentary (NC)" : usesCredit ? "Record Credit Sale" : computeBill().total < 0.005 ? "Settle Rs 0 bill" : "Mark Paid"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -7,7 +7,8 @@ result with the final run, and bring the table, protected-table and pack counts 
 
 Every [square bracket] left in the two packs (ird-two-packs, 2026-12-27: SulimhaDesk_IRD_Pack_1_Producer_Listing_Schedule1.docx, 13
 brackets, and SulimhaDesk_IRD_Pack_2_Sulimha_Permission_Schedule3.docx, 15, after the API role's date was filled in on 2026-12-27; the producer's pack holds
-fewer because Parts 0b, 0c and 1 are only in Sulimha's) is listed here, word for word, grouped by who finds it. `scripts/ird/check_pack.py` fails if the pack has a bracket this file does not list. Fill each in on the
+fewer because Parts 0b, 0c and 1 are only in Sulimha's) is listed here, word for word, grouped by who finds it. `scripts/ird/check_pack.py` fails if the pack has a bracket this file does not list. (28 Dec 2026: the restore timing in 2.4 is now filled in `scripts/ird/build_pack.py`, so the next rebuild leaves one
+bracket fewer in each pack; the packs are not rebuilt and still show it, so its row stays below.) Fill each in on the
 printed pack (or in `scripts/ird/build_pack.py` and rebuild), or strike the line.
 
 Filled in by Build 6 from the owner's facts: the producer, the applicant (Sulimha Durbar, Sulimha-16, Pimbahal, Patan, PAN/VAT
@@ -82,7 +83,26 @@ If the server changes, read the facts again with these and rebuild:
 
 | Bracket | Where | How to find it |
 |---|---|---|
-| `[server restore timing, from the restore rehearsal]` | 2.4 | Run `scripts/server/rehearsal.sh` (step 10) and copy the dump and restore seconds |
+| `[server restore timing, from the restore rehearsal]` | 2.4 | **Filled in (the owner's word), one rehearsal, 28 Dec 2026**: the encrypted Drive copy of the live database (a 2.5 MB dump) took 4 s to download and 9 s to restore, and the counts of orders, the audit log, bill prints and reservations matched live. In `scripts/ird/build_pack.py` already; on the printed b8 pack, write it in by hand. To measure again: `scripts/server/rehearsal.sh` (step 10) |
+
+**The owner's word, 28 Dec 2026 (backups):**
+1. All backups (the live database, the uploads and the demo) now go to a dedicated Google account, with its own Google Cloud
+   project and a new client secret. The earlier client secret and login, which had been exposed, were replaced, and the old
+   personal account's access was removed.
+2. Restore timing, one rehearsal, 28 Dec 2026: a restore from the encrypted Drive copy of the live database (a 2.5 MB dump) took
+   4 s to download and 9 s to restore. The counts of orders, the audit log, bill prints and reservations matched live.
+3. The earlier, unencrypted copies still exist in the old personal Drive. The server can no longer reach them.
+4. The log archive's hourly Drive copy (the write-ahead log, docs/ird/backup-now.md part 5) failed on 22 runs between
+   19 Dec 2026 05:06 UTC and 22 Dec 2026 10:05 UTC: the Drive login had stopped working. It was repaired on 22 Dec. On 28 Dec the
+   Drive copy matched the server's archive: 170 of 170 files, 63 MiB. The server's own archive was not affected. The Drive copy of
+   the log archive is still not encrypted.
+
+Still open:
+- The old unencrypted copies are full copies of the data outside Nepal until they are deleted or encrypted (decide with the
+  accountant, against the six-year retention below).
+- The log archive's Drive copy is not encrypted.
+- `drive_copies_encrypted` (section 7) stays `false` until its check is read on the server, and the pack never says the log
+  archive's Drive copy ran without a break. The pack is not rebuilt for this.
 
 **Backup alerts (2026-12-22, docs/ird/backup-now.md part 6).** After installing the new backups.sh, run
 `ALERT_TEST=1 bash /home/lhc_cafe/backups.sh` once: it must end with `alert test: sent (HTTP 200)` and the email must arrive.
@@ -110,8 +130,8 @@ rebuild (`python scripts/ird/build_pack.py <old pack.docx> <output folder>`, whi
 
 | Switch | The check |
 |---|---|
-| `wal_archive_on` | Started 18 Dec 2026; after a full day of archiving: `sudo -u postgres psql -XAtc 'show archive_mode'` gives `on` and `pg_stat_archiver` shows no failures (docs/ird/backup-now.md part 5) |
-| `app_role_on_production` | The user in `DATABASE_URL` is `sulimhadesk_app` (docs/ird/db-role.md); never copy the password. And `SELECT sulimhadesk_app_grants();` prints **28 protected tables** (since 077 and its app_role.sql; 26 while only 076 is run): a lower number means the database holds an older copy of the function, so re-run db/roles/app_role.sql (without `-v app_password`), then the function |
+| `wal_archive_on` | Started 18 Dec 2026; after a full day of archiving: `sudo -u postgres psql -XAtc 'show archive_mode'` gives `on` and `pg_stat_archiver` shows no failures (docs/ird/backup-now.md part 5). The owner, 28 Dec 2026: the server's archive was not affected by the Drive copy's 22 failed runs (19 to 22 Dec); its "done" text in build_pack.py says so and does not claim an unbroken Drive copy |
+| `app_role_on_production` | The user in `DATABASE_URL` is `sulimhadesk_app` (docs/ird/db-role.md); never copy the password. And `SELECT sulimhadesk_app_grants();` prints **29 protected tables** (since 079): a lower number means the database holds an older copy of the function, so re-run db/roles/app_role.sql (without `-v app_password`), then the function |
 | `drive_copies_encrypted` | `CRYPT_REMOTE` is set in `/home/lhc_cafe/backups.env` |
 | `cbms_connected` | IRD's test server report is in hand and the link is live |
 | `server_schedule_confirmed` | Both the 23:00 shutdown (Task Scheduler) and the 07:00 start (BIOS power-on) are scheduled |
@@ -125,7 +145,8 @@ and 19 tested by the owner. 074 gives accounting_choices row history and the TRU
 tables left out below (settings, not a tax record), so the expected numbers stay.
 
 ```sql
--- 28 tables keep history, 31 refuse TRUNCATE (the pack's numbers; every migration to 076 must have been run).
+-- 29 tables keep history, 32 refuse TRUNCATE (the pack's numbers; every migration to 079 must have been run).
+-- After 078 only (079 not run yet) the answer is history 28, truncate_guards 31.
 -- After 075 only (076 not run yet) the answer is history 27, truncate_guards 30.
 -- After 069 only (070 not run yet) the answer is history 23, truncate_guards 26.
 -- Six newer tables have the same guards but are not tax records, so they are left out of the count:
@@ -135,7 +156,7 @@ SELECT count(*) FILTER (WHERE tgfoid = 'row_history_write'::regproc) AS history,
        count(*) FILTER (WHERE tgfoid = 'no_truncate'::regproc)       AS truncate_guards
 FROM pg_trigger
 WHERE NOT tgisinternal AND tgrelid::regclass::text NOT IN ('access_bundle_actions', 'activity_log', 'roles', 'accounting_choices', 'help_tickets', 'help_ticket_events');
--- expected: history 28, truncate_guards 31
+-- expected: history 29, truncate_guards 32
 ```
 
 After a migration, when the app role is in use: **re-run db/roles/app_role.sql when the file changed in this build, then the function** (`SELECT sulimhadesk_app_grants();`, which must print the count the build gives: 24 until 074, 25 after 074 and its app_role.sql, 26 after 076 and its app_role.sql, 28 after 077 and its app_role.sql). The function is stored in the database as it was when the file last ran, so running only the function keeps its old table list (db-role.md, "After every later migration").

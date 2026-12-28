@@ -80,7 +80,7 @@ bash scripts/server/rehearsal.sh api          # second API on port 3001, no emai
 | 7 | **Reversal:** void a receipt and make a credit note for a sale on a posted day that is not locked yet (a locked day refuses both until the admin reopens it) | The reversal and the corrected entry land on today; the posted day's entries are unchanged | Accountant | ☐ |
 | 8 | **Month close** of Mangsir (after its days lock) | No blockers; trial balance, P&L and Balance Sheet balance | Accountant | ☐ |
 | 9 | Download every report as Excel and PDF | Same totals as the screen | Accountant | ☐ |
-| 10 | **Backup and restore drill, timed:** `bash scripts/server/rehearsal.sh restore-drill` (a fresh dump restored), then `bash scripts/server/rehearsal.sh restore-drive` (the latest file on Google Drive downloaded and restored) | Each under **30 minutes**; row counts match. Write both times here: local ____ min, from Drive ____ min | Owner | ☐ |
+| 10 | **Backup and restore drill, timed:** `bash scripts/server/rehearsal.sh restore-drill` (a fresh dump restored), then `bash scripts/server/rehearsal.sh restore-drive` (the latest file on Google Drive downloaded and restored) | Each under **30 minutes**; row counts match. Write both times here: local ____ min, from Drive: **4 s to download and 9 s to restore** (one rehearsal, 28 Dec 2026, the owner's word: the encrypted Drive copy of the live database, a 2.5 MB dump; the counts of orders, the audit log, bill prints and reservations matched live) | Owner | ☐ |
 | 11 | `bash scripts/server/rehearsal.sh cleanup` | Both copies dropped; port 3001 free | Owner | ☐ |
 
 **After each rehearsal:** send the developer the log file and the list of problems. Each problem must be **fixed**, or **decided**, before Dec 10.
@@ -241,7 +241,7 @@ Reception keeps using the hotel folio and payments, and **Sulimha's money stays 
   - Vercel follows main by itself.
 - **Database:**
   - migrations only add, and are never undone;
-  - restore from the backup taken before the deploy only if data is damaged, and only on the owner's decision. It takes about the time measured in rehearsal step 10.
+  - restore from the backup taken before the deploy only if data is damaged, and only on the owner's decision. It takes about the time measured in rehearsal step 10: from Drive, 4 s to download and 9 s to restore a 2.5 MB dump (one rehearsal, 28 Dec 2026, the owner's word).
 
 ## 8. First week (Dec 16–23)
 

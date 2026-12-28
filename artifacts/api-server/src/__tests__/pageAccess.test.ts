@@ -280,7 +280,7 @@ describe("previews say what changes, or why nothing does (fix 2026-12-03)", () =
     expect(p.lines).toEqual(["Head chef: Expenses none → view"]);
     expect(p.roleAccess.label).toBe("Head chef");
     expect(p.roleAccess.areas).toContainEqual({ area: "expenses", label: "Expenses", before: "none", after: "view" });
-    expect(p.roleAccess.areas).toContainEqual(expect.objectContaining({ area: "pos", before: "edit", after: "edit" }));
+    expect(p.roleAccess.areas).toContainEqual(expect.objectContaining({ area: "pos", before: "edit + pos_bill_discount", after: "edit + pos_bill_discount" })); // item-discounts: staff give bill discounts (079)
     expect(p.roleAccess.areas.some((x: any) => x.area === "accounts")).toBe(false); // none before and after: left out
     const same = (await api("admin", "PUT", "/auth/roles/head_chef/bundles", { bundleIds: [await bundleId("Head chef (standard)")], preview: true })).body;
     expect(same.lines).toEqual([]);

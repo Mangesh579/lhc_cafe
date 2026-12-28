@@ -66,9 +66,33 @@ export const orderItemsTable = pgTable("order_items", {
   unitCost: numeric("unit_cost", { precision: 12, scale: 4 }),
   costComplete: boolean("cost_complete").notNull().default(false),
   costEstimated: boolean("cost_estimated").notNull().default(false),
+  // item-discounts (migration 079): frozen when the bill is paid (NULL on bills paid before): the item discounts of the line,
+  // its share of the bill discounts, and net = subtotal - item_discount - bill_discount_share (pre-VAT)
+  itemDiscount: numeric("item_discount", { precision: 12, scale: 2 }).notNull().default("0"),
+  billDiscountShare: numeric("bill_discount_share", { precision: 12, scale: 2 }),
+  netAmount: numeric("net_amount", { precision: 12, scale: 2 }),
+});
+
+// item-discounts (migration 079): every discount given on a bill, insert-only (a mistake or a move is a reversing row,
+// reverses_id). scope item (order_item_id set) or bill; source staff | loyalty_reward | event_reward | legacy;
+// method amount | percent with the value typed; amount = the rupees taken off
+export const orderDiscountsTable = pgTable("order_discounts", {
+  id: serial("id").primaryKey(),
+  orderId: integer("order_id").notNull(),
+  orderItemId: integer("order_item_id"),
+  scope: text("scope").notNull(),
+  source: text("source").notNull(),
+  method: text("method").notNull(),
+  value: numeric("value", { precision: 12, scale: 2 }).notNull(),
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  reason: text("reason").notNull(),
+  reversesId: integer("reverses_id"),
+  createdBy: text("created_by").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const insertOrderSchema = createInsertSchema(ordersTable).omit({ id: true, createdAt: true, updatedAt: true });
 export type InsertOrder = z.infer<typeof insertOrderSchema>;
 export type Order = typeof ordersTable.$inferSelect;
 export type OrderItem = typeof orderItemsTable.$inferSelect;
+export type OrderDiscount = typeof orderDiscountsTable.$inferSelect;

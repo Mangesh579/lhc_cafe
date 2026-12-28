@@ -183,6 +183,8 @@ describe("migration 062", () => {
       expect(kept).toEqual([{ name: "Head barista: kept from before Build 11", role: "head_barista", area: "pos", action: "pos_remove_item" }]);
       expect(n2).toBe(n1);
       expect((await db.client.query<any>(`SELECT a.area, a.level FROM access_bundles b JOIN access_bundle_areas a ON a.bundle_id = b.id WHERE b.name = 'Accountant: kept from before Build 11' ORDER BY a.area`)).rows).toEqual([{ area: "customer_phones", level: "view" }, { area: "payroll", level: "edit" }]);
+      // item-discounts (079): "Give bill discounts" left Edit on the POS; a custom bundle that could change orders keeps it
+      await db.client.exec(readFileSync(dir + "079_item_discounts.sql", "utf8"));
       const state = await loadState(db.db);
       for (const role of GRID_ROLES) expect([role, effectiveFrom(state, role)]).toEqual([role, before[role]]);
       const trg = (await db.client.query<any>(`SELECT tgname FROM pg_trigger WHERE tgrelid = 'access_bundle_actions'::regclass AND NOT tgisinternal ORDER BY 1`)).rows.map(r => r.tgname);

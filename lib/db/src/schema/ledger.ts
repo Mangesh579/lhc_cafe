@@ -103,6 +103,9 @@ export const ledgerSettingsTable = pgTable("ledger_settings", {
   chartApprovedBy: text("chart_approved_by"), // migration 047: the accountant approved this book's chart (Sulimha's posting waits)
   chartApprovedAt: timestamp("chart_approved_at"),
   abbreviatedInvoiceLimit: numeric("abbreviated_invoice_limit", { precision: 12, scale: 2 }).notNull().default("10000"), // IRD (migration 033)
+  // item-discounts (migration 079): a login without "Give item discounts" / "Give bill discounts" may give up to this % of the
+  // line / of the bill; NULL = off (only holders discount)
+  discountStaffLimitPct: numeric("discount_staff_limit_pct", { precision: 5, scale: 2 }),
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at"),
 });

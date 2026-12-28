@@ -155,6 +155,16 @@ router.patch("/gl/settings", authenticate, async (req: AuthRequest, res: Respons
     if (b.abbreviatedInvoiceLimit === null || b.abbreviatedInvoiceLimit === "" || !Number.isFinite(n) || n < 0 || n > 1000000) { res.status(400).json({ error: "The abbreviated invoice limit is an amount from 0 to 10,00,000." }); return; }
     set.abbreviatedInvoiceLimit = (Math.round(n * 100) / 100).toFixed(2);
   }
+  // item-discounts (migration 079): the staff discount limit, admin only; empty = off (only "Give item / bill discounts" discount)
+  if (b.discountStaffLimitPct !== undefined) {
+    if (roleOf(req) !== "admin") { res.status(403).json({ error: "Only the admin changes the staff discount limit." }); return; }
+    if (b.discountStaffLimitPct === null || b.discountStaffLimitPct === "") set.discountStaffLimitPct = null;
+    else {
+      const n = Number(b.discountStaffLimitPct);
+      if (!Number.isFinite(n) || n <= 0 || n > 100) { res.status(400).json({ error: "The staff discount limit is a percentage above 0 and up to 100, or empty for off." }); return; }
+      set.discountStaffLimitPct = (Math.round(n * 100) / 100).toFixed(2);
+    }
+  }
   const s = await ledgerSettings(db);
   await db.insert(ledgerSettingsTable).values({ ...s, id: 1, book: LHC, ...set } as any).onConflictDoUpdate({ target: ledgerSettingsTable.id, set });
   const after = await ledgerSettings(db);
@@ -162,7 +172,8 @@ router.patch("/gl/settings", authenticate, async (req: AuthRequest, res: Respons
   const said = changes([["ledger start", sa.startDate, aa.startDate, bsDay], ["VAT", sa.vatEnabled ? "on" : "off", aa.vatEnabled ? "on" : "off"], ["VAT date", sa.vatStartDate, aa.vatStartDate, bsDay],
     ["VAT number", sa.vatNumber, aa.vatNumber], ["TDS base", sa.tdsBase, aa.tdsBase, (v: unknown) => (v === "incl_vat" ? "the whole amount" : "the amount before VAT")],
     ["default TDS customers withhold", sa.tdsReceivableRate, aa.tdsReceivableRate, (v: unknown) => `${Number(v)}%`], ["days before a posted day locks", sa.lockAfterDays, aa.lockAfterDays],
-    ["abbreviated invoice limit", sa.abbreviatedInvoiceLimit, aa.abbreviatedInvoiceLimit, rs]] as ChangeRow[]);
+    ["abbreviated invoice limit", sa.abbreviatedInvoiceLimit, aa.abbreviatedInvoiceLimit, rs],
+    ["staff discount limit", sa.discountStaffLimitPct, aa.discountStaffLimitPct, (v: unknown) => (v == null ? "off" : `${Number(v)}%`)]] as ChangeRow[]);
   logActivity(req, { page: "accounts", action: "change", what: set.vatEnabled !== undefined && !!set.vatEnabled !== !!sa.vatEnabled
     ? `Switched VAT ${set.vatEnabled ? `on from ${bsDay(aa.vatStartDate)} (VAT number ${aa.vatNumber ?? "none"})` : "off"}` : `Changed the ledger settings${said ? `: ${said}` : " (no changes)"}` });
   if (set.vatEnabled !== undefined && !!set.vatEnabled !== !!(s as any).vatEnabled) await audit({ username: userOf(req), action: set.vatEnabled ? "vat_switched_on" : "vat_switched_off", detail: `VAT number ${(after as any).vatNumber ?? "-"}, from ${(after as any).vatStartDate ?? "-"}`, ip: req.ip });

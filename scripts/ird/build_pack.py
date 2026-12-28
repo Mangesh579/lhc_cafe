@@ -178,9 +178,11 @@ APPROLE = sw("app_role_on_production",
              "tested but not in use on the server yet: today the API connects with the database owner's role. Moving it is the "
              "owner's next step.")
 WAL = sw("wal_archive_on",
-         "PostgreSQL's log archive (WAL archiving) is on: it started on 18 December 2026, a base backup was taken, and the archived "
-         "segments are copied to Google Drive every hour with rclone copy. On 27 December 2026 at 15:48 UTC it had archived 43 "
-         "segments, with 0 failures. These hourly copies are not encrypted yet.",
+         "PostgreSQL's log archive (WAL archiving) is on: it started on 18 December 2026 and a base backup was taken. On "
+         "27 December 2026 at 15:48 UTC the server had archived 43 segments, with 0 failures. A copy of the archive is sent to "
+         "Google Drive every hour with rclone copy. That copy failed on 22 runs between 19 and 22 December 2026 (the Drive login "
+         "had stopped working; the server's own archive was not affected), was repaired on 22 December, and on 28 December matched "
+         "the server's archive, 170 of 170 files. The Drive copy of the log archive is not encrypted yet.",  # the owner, 2026-12-27 and 2026-12-28
          "PostgreSQL's log archive (WAL archiving) is not switched on yet. The steps are written "
          "and the owner switches it on at a quiet hour. Until then a restore returns to the last backup.")
 DRIVE = sw("drive_copies_encrypted",
@@ -530,7 +532,7 @@ numbered([
     C(f"The database itself refuses UPDATE and DELETE on these records, the journal, the audit log and the print logs ({len(INSERT_ONLY + VOID_ONLY + STATUS_ONLY)} "
       f"tables in all, listed in Part 2.3), keeps the old row of every change on {len(HISTORY)} tables with the user and the time, and refuses "
       f"TRUNCATE on {len(TRUNC)} tables.", "doc:docs/ird/schema-overview.md > Database protection",
-      "test:ledgerHistory.test.ts > 28 tables with history, 31 guards", "test:rowHistory.test.ts > every tracked table: an update keeps the old and the new row") + " " +
+      "test:ledgerHistory.test.ts > 29 tables with history, 32 guards", "test:rowHistory.test.ts > every tracked table: an update keeps the old and the new row") + " " +
     C(APPROLE, "switch:app_role_on_production", "test:dbProtectionPg.test.ts > as sulimhadesk_app every way round the protection is refused") + " " +
     C("Sulimha's books in the software start on 1 Magh 2083 (15 January 2027): from then each document posts one journal entry, and a "
       "correction is a reversing entry plus a new entry.", "test:gl.test.ts > a reversal mirrors the entry once", "doc:CLAUDE.md > They start on **1 Magh 2083 (2027-01-15)**") + " " +
@@ -626,7 +628,7 @@ bullets([
       "test:rowHistory.test.ts > is refused on every protected table", "test:ledgerHistory.test.ts > TRUNCATE is refused on each"),
     C(f"{len(NON_TAX)} more tables carry the same guards but are not tax records (who may do what in the app, how it was used, the accountant's dated choices, and questions staff ask the admin), so "
       f"these counts leave them out; Appendix A shows their guards: {', '.join(sorted(NON_TAX))}.",
-      "doc:docs/ird/non-tax-tables.json > not tax records", "test:ledgerHistory.test.ts > 28 tables with history, 31 guards"),
+      "doc:docs/ird/non-tax-tables.json > not tax records", "test:ledgerHistory.test.ts > 29 tables with history, 32 guards"),
     C("A booking with a folio line, an invoice or a payment is never deleted (a database trigger). Rates and channel room codes are "
       "deactivated, not deleted; only the admin removes one for good, with a reason, kept in the history and the audit log.",
       "test:rowHistory.test.ts > a booking with a folio line, an invoice or a payment is never deleted",
@@ -680,7 +682,7 @@ table(["Item", "Setting"], [
      O27("The copy was installed on 15 December 2026, with 2 files; it is encrypted since 22 December 2026, as the dumps are.")],
     ["Backup checked by", O(f"{PRODUCER}, the administrator, or {PRIV['second_name']}: a restore of a backup on a spare copy every week")],
     ["Recovery target", D("Back in service within 30 minutes. At most the bills since the last backup are lost: with backups at 14:00 and 22:00 and the server off from 23:00 to 07:00, that is at most 8 hours of opening time")],
-    ["Restore test on record", C("Test copy: dump of the seeded demo restored into an empty database in 1.8 s, every trigger back and TRUNCATE refused in the copy", "doc:docs/ird/procedure-compliance.md > restored with `pg_restore --no-owner` into an empty database in 1.8 s") + ". Server timing: [server restore timing, from the restore rehearsal]"]],
+    ["Restore test on record", C("Test copy: dump of the seeded demo restored into an empty database in 1.8 s, every trigger back and TRUNCATE refused in the copy", "doc:docs/ird/procedure-compliance.md > restored with `pg_restore --no-owner` into an empty database in 1.8 s") + ". " + C("Server timing, one rehearsal, 28 Dec 2026: the encrypted Drive copy of the live database (a 2.5 MB dump) took 4 s to download and 9 s to restore; the counts of orders, the audit log, bill prints and reservations matched live", "owner:2026-12-28")]],
     [1.8, 5.0])
 numbered(["Stop the server (pm2 stop).", "Restore the latest good backup into a fresh PostgreSQL database.",
           "Start the server against it and check the health page.",

@@ -780,6 +780,34 @@ async function sulimhaVatReturnDoc(q: Record<string, any>): Promise<ReportDoc> {
     ] };
 }
 
+// item-discounts: the Discounts report (the same function as the screen)
+async function discountsDoc(q: Record<string, any>): Promise<ReportDoc> {
+  const { discountsReport } = await import("./discounts");
+  const range = irdRange(q);
+  const r = await discountsReport(range.from, range.to);
+  const list: XRow[] = [...r.discounts.map(d => ({ cells: { date: d.dayBs, ad: d.day, time: d.time, bill: d.bill, item: nameCell(d.item, "item", null), kind: d.kind, given: d.given, amount: d.amount,
+    reason: nameCell(d.reason, "reason", d.id), by: d.by, state: d.state } })), { style: "total" as const, cells: { date: "In force on paid bills", amount: r.total } }];
+  const sums = (xs: { name: string; count: number; amount: number }[], label: string): XRow[] => [...xs.map(x => ({ cells: { name: nameCell(x.name, label, null), count: x.count, amount: x.amount } })),
+    { style: "total" as const, cells: { name: "Total", amount: r.total } }];
+  const byPerson = sums(r.byPerson, "person"), byReason = sums(r.byReason, "reason");
+  const items: XRow[] = [...r.items.map(i => ({ cells: { item: nameCell(i.item, "item", null), category: i.category, quantity: i.quantity, gross: i.gross, discount: i.discount, net: i.net, note: i.estimated ? "estimated" : "" } })),
+    { style: "total" as const, cells: { item: "Total", quantity: r.itemTotals.quantity, gross: r.itemTotals.gross, discount: r.itemTotals.discount, net: r.itemTotals.net } }];
+  const sumCols: Col[] = [{ key: "name", label: "", type: "text", width: 30 }, { key: "count", label: "Discounts", type: "text", width: 10 }, { key: "amount", label: "Rs", type: "money" }];
+  return { ...irdBase("Discounts", "Discounts", r, list.length + byPerson.length + byReason.length + items.length + 4), postedText: "Every discount as given (figures frozen on the bill; not the ledger)", signature: false,
+    extraLines: ["Item discounts come first, then the bill discount on the rest, shared over the lines (the accountant's answers of 2026-12-27)."],
+    sections: [
+      { title: "Discounts given", rows: list, columns: [DATE_COL, { key: "time", label: "Time", type: "text", width: 7 }, { key: "bill", label: "Bill", type: "text", width: 18 }, { key: "item", label: "Item", type: "text", width: 22 },
+        { key: "kind", label: "Kind", type: "text", width: 14 }, { key: "given", label: "Given as", type: "text", width: 11 }, { key: "amount", label: "Rs", type: "money" },
+        { key: "reason", label: "Reason", type: "text", width: 26 }, { key: "by", label: "By", type: "text", width: 12 }, { key: "state", label: "State", type: "text", width: 15 }],
+        notes: ["A discount taken off an open bill (a reward undone, a bill moved to another table or made complimentary) is a negative line; the bill's own line stays."] },
+      { title: "By person", rows: byPerson, columns: sumCols.map(c => (c.key === "name" ? { ...c, label: "Given by" } : c)) },
+      { title: "By reason", rows: byReason, columns: sumCols.map(c => (c.key === "name" ? { ...c, label: "Reason" } : c)) },
+      { title: "Item sales", rows: items, columns: [{ key: "item", label: "Item", type: "text", width: 26 }, { key: "category", label: "Category", type: "text", width: 16 }, { key: "quantity", label: "Qty", type: "text", width: 7 },
+        { key: "gross", label: "Gross", type: "money" }, { key: "discount", label: "Discount", type: "money" }, { key: "net", label: "Net", type: "money" }, { key: "note", label: "", type: "text", width: 10 }],
+        notes: [r.estimatedLines ? `${r.estimatedLines} line(s) are from bills paid before item discounts: their net is estimated by the bill's discount spread evenly ("estimated").` : "Every line's net is the one frozen on its bill.", "Before VAT; complimentary and cancelled bills left out."] },
+    ] };
+}
+
 export const EXPORTS: Record<string, (q: Record<string, any>) => Promise<ReportDoc>> = {
   "sulimha-purchase-register": sulimhaPurchaseRegisterDoc, "sulimha-vat-return": sulimhaVatReturnDoc,
   "sulimha-trial-balance": sulimhaTrialBalanceDoc, "sulimha-audit-trail": sulimhaAuditTrailDoc, "sulimha-profit-loss": q => sulimhaStatementDocs(q, "pl"), "sulimha-balance-sheet": q => sulimhaStatementDocs(q, "bs"),
@@ -789,6 +817,7 @@ export const EXPORTS: Record<string, (q: Record<string, any>) => Promise<ReportD
   "payroll-register": payrollRegisterDoc, "salary-tds": salaryTdsDoc, ssf: ssfDoc,
   "fees-due": feesDueDoc, "fees-collected": feesCollectedDoc, "batch-fees": batchFeesDoc,
   "tds-payable": tdsPayableDoc,
+  discounts: discountsDoc,
   "advance-course-fees": advanceFeesDoc,
   "vat-return": vatReturnDoc,
   "tds-receivable": tdsReceivableDoc,
