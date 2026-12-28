@@ -3,6 +3,8 @@
 // row by row (a full-year Day Book never sits in memory). A PDF is laid out on the main thread, so it is refused above
 // PDF_LIMIT table rows (ReportDoc.pdfRows) before it is built.
 import type { Writable } from "node:stream";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import ExcelJS from "exceljs";
 import PdfPrinter from "pdfmake";
 import type { ReportDoc, Section, XRow, Col, Cell } from "./reports/exportDocs";
@@ -36,7 +38,8 @@ export async function toXlsx(doc: ReportDoc, out: Writable, by: { user: string; 
     // a date column becomes two: the BS date as text and the AD date as a real date
     const cols: (Col & { part?: "bs" | "ad" })[] = s.columns.flatMap(c => c.type === "date" ? [{ ...c, label: `${c.label} (BS)`, part: "bs" as const, width: 16 }, { ...c, label: `${c.label} (AD)`, part: "ad" as const, width: 12 }] : [c]);
     const headerRow = head.length + 3; // the header block, the section title, a blank row, then the column headings
-    const ws = wb.addWorksheet(sheetName(s.title, used), { views: [{ state: "frozen", ySplit: headerRow }], properties: { defaultRowHeight: 15 } as any });
+    const ws = wb.addWorksheet(sheetName(s.title, used), { views: [{ state: "frozen", ySplit: headerRow }], properties: { defaultRowHeight: 15 } as any,
+      ...(doc.fitPage ? { pageSetup: { paperSize: 9, orientation: doc.orientation, fitToPage: true, fitToWidth: 1, fitToHeight: 1, margins: { left: 0.4, right: 0.4, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 } } } : {}) });
     ws.columns = cols.map(c => ({ width: c.width ?? (c.type === "money" ? 15 : c.type === "pct" ? 10 : 18) }));
     head.forEach((t, i) => { const r = ws.addRow([t]); r.font = { bold: i === 0 || i === 2, size: i === 0 ? 13 : 10 }; r.commit(); });
     const t = ws.addRow([s.title]); t.font = { bold: true }; t.commit();
@@ -79,6 +82,14 @@ export async function toXlsx(doc: ReportDoc, out: Writable, by: { user: string; 
 
 // ── PDF ──
 export const FONTS = { Helvetica: { normal: "Helvetica", bold: "Helvetica-Bold", italics: "Helvetica-Oblique", bolditalics: "Helvetica-BoldOblique" } };
+// Nepali text (columns marked nepali): Noto Sans Devanagari (SIL Open Font License, assets/fonts/OFL.txt), embedded in the file.
+// pdfmake shapes its conjuncts and vowel signs. The folder is beside dist/ on the server and two levels up from src/lib here.
+const NEPALI_FONT = ["../assets/fonts/", "../../assets/fonts/"].map(d => fileURLToPath(new URL(`${d}NotoSansDevanagari-Regular.ttf`, import.meta.url))).find(existsSync);
+const PDF_FONTS = { ...FONTS, ...(NEPALI_FONT ? { Nepali: { normal: NEPALI_FONT, bold: NEPALI_FONT, italics: NEPALI_FONT, bolditalics: NEPALI_FONT } } : {}) };
+const answerSpace = (c: { boxes?: string[]; lines?: string[] }) => ({ stack: [
+  ...(c.boxes?.length ? [{ columns: c.boxes.flatMap(b => [{ canvas: [{ type: "rect", x: 0, y: 0, w: 9, h: 9, lineWidth: 0.8 }], width: 13 }, { text: b, width: 30 }]) }] : []),
+  ...(c.lines ?? []).map((l, i) => ({ columns: [{ text: `${l}:`, width: "auto" }, { canvas: [{ type: "line", x1: 3, y1: 9, x2: 60, y2: 9, lineWidth: 0.5 }], width: "*" }], margin: [0, i || c.boxes?.length ? 6 : 0, 0, 0] })),
+] });
 // the standard font draws Latin text only; anything else was given a PDF stand-in by the adapter, the rest becomes "?"
 const pdfText = (s: string) => (pdfDrawable(s) ? s : s.replace(/[^\x00-\xFF]+/g, "?"));
 
@@ -103,6 +114,8 @@ export async function toPdf(doc: ReportDoc, by: { user: string; at: Date }, opts
           if (c.type === "money") text = typeof v === "number" ? money(v, doc.zero) : "";
           else if (c.type === "pct") text = typeof v === "number" ? percent(v) : "";
           else if (c.type === "date") text = r.style === "heading" ? "" : `${bsWithAd(String(v)).replace(/ \((.*)\)$/, "\n$1")}`;
+          else if (typeof v === "object" && (v.boxes?.length || v.lines?.length)) return answerSpace(v);
+          else if (c.nepali && NEPALI_FONT) return { text: textOf(v), font: "Nepali", bold: false };
           else text = pdfText(textOf(v, true));
         }
         if (r.style === "heading" && c.type === "date") text = "";
@@ -118,7 +131,7 @@ export async function toPdf(doc: ReportDoc, by: { user: string; at: Date }, opts
     }
     content.push({ text: s.title, style: "section", pageBreak: si > 0 ? "before" : undefined });
     content.push({
-      table: { headerRows: 1, dontBreakRows: true, widths: s.columns.map(c => c.type === "text" && (c.width ?? 0) >= 26 ? "*" : "auto"), body },
+      table: { headerRows: 1, dontBreakRows: true, widths: s.columns.map(c => c.pdfWidth ?? (c.type === "text" && (c.width ?? 0) >= 26 ? "*" : "auto")), body },
       layout: { hLineWidth: (i: number, node: any) => (i === 0 || i === 1 || i === node.table.body.length ? 0.6 : 0.2), vLineWidth: () => 0, hLineColor: () => "#cbd5e1", paddingTop: () => 2, paddingBottom: () => 2 },
       fontSize: wide ? 7.5 : 8.5,
     });
@@ -137,7 +150,7 @@ export async function toPdf(doc: ReportDoc, by: { user: string; at: Date }, opts
       section: { fontSize: 10, bold: true, margin: [0, 10, 0, 4] }, th: { bold: true, fillColor: "#f1f5f9" }, note: { fontSize: 7.5, italics: true, color: "#475569", margin: [0, 3, 0, 0] } },
     content, watermark: pdfWatermark(),
   };
-  const printer = new (PdfPrinter as any)(FONTS);
+  const printer = new (PdfPrinter as any)(PDF_FONTS);
   const pdf = printer.createPdfKitDocument(def);
   const chunks: Buffer[] = [];
   return new Promise((resolve, reject) => {

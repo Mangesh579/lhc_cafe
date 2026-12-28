@@ -1,6 +1,6 @@
 # SulimhaDesk database: table list
 
-Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 079), PostgreSQL 18.4. 162 tables.
+Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 081), PostgreSQL 18.4. 163 tables.
 Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. 'history kept': every UPDATE and DELETE writes the old and new row to row_history, with the user and the time; nothing is refused. 'TRUNCATE refused': a trigger refuses TRUNCATE, for every user. A superuser or the table's owner can still switch triggers off; the API is meant to connect as its own role, which owns nothing (docs/ird/db-role.md).
 
 | Table | Purpose | Database protection |
@@ -12,6 +12,7 @@ Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the 
 | [account_change_requests](#account_change_requests) | Requests to move a ledger account, decided once by the admin or accountant | status only; TRUNCATE refused; history kept |
 | [account_conversion_invoices](#account_conversion_invoices) | The invoices made by each conversion |  |
 | [account_conversions](#account_conversions) | Monthly-bill customers converted to invoices (step 5) |  |
+| [accountant_questions](#accountant_questions) | Questions for the accountant in English and Nepali (081): why, the kinds of answer, the day needed, the next sheet, status and answer; retired, never deleted; not a tax record | TRUNCATE refused; history kept |
 | [accounting_choices](#accounting_choices) | The accountant's choices (074): retention years, cash voucher limit, VAT due day, the account for old bills recorded only; a history, a change applies from its day (insert-only for the app role) | TRUNCATE refused; history kept |
 | [accounts](#accounts) | Chart of accounts: code, name, type and normal side | TRUNCATE refused; history kept |
 | [activity_log](#activity_log) | How people used the app, one plain line per change (insert-only; 063; not a tax record) | yes; TRUNCATE refused |
@@ -298,6 +299,42 @@ Unique: btree (old_order_id)
 | checks | jsonb | yes |  |
 | converted_by | text | no |  |
 | converted_at | timestamp with time zone | no | now() |
+
+## accountant_questions
+
+Questions for the accountant in English and Nepali (081): why, the kinds of answer, the day needed, the next sheet, status and answer; retired, never deleted; not a tax record Truncate refused; history kept.
+
+Primary key: (id)
+Unique: (code)
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| id | integer | no | nextval('accountant_questions_id_seq'::regclass) |
+| code | text | no |  |
+| area | text | no |  |
+| question_en | text | no |  |
+| question_ne | text | no | ''::text |
+| why_en | text | no | ''::text |
+| why_ne | text | no | ''::text |
+| answer_options | ARRAY | no |  |
+| needed_by | date | yes |  |
+| grp | text | no |  |
+| sort_order | integer | no |  |
+| next_sheet | boolean | no | false |
+| status | text | no | 'open'::text |
+| asked_on | date | yes |  |
+| answered_on | date | yes |  |
+| answer | text | yes |  |
+| answer_by | text | yes |  |
+| if_no_answer | text | no | ''::text |
+| source_doc | text | no | ''::text |
+| source_section | text | no | ''::text |
+| retired_at | timestamp with time zone | yes |  |
+| retired_by | text | yes |  |
+| created_by | text | no |  |
+| created_at | timestamp with time zone | no | now() |
+| updated_by | text | no |  |
+| updated_at | timestamp with time zone | no | now() |
 
 ## accounting_choices
 

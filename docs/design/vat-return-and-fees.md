@@ -443,6 +443,9 @@ month with data needs backdated entries (allowed from 23 Mangsir).
 
 ## 7. Questions
 
+**These questions are kept on the board now** (Accountant questions in the app, migration 081, 2026-12-29), with the same numbers (VAT-Q1 to VAT-Q19, VAT-O1 to VAT-O4).
+Answer, change and print them there; this list is the wording they started from.
+
 ### 7.1 For the accountant (yes / no, or a number)
 
 "If no answer" is what the build does meanwhile.

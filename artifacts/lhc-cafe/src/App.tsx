@@ -33,6 +33,7 @@ const Settlements = lazyPage(() => import("@/pages/settlements"));
 const Hotel = lazyPage(() => import("@/pages/hotel"));
 const StayFolio = lazyPage(() => import("@/pages/stay-folio"));
 const ChartOfAccounts = lazyPage(() => import("@/pages/chart-of-accounts"));
+const AccountantQuestions = lazyPage(() => import("@/pages/accountant-questions"));
 const Reports = lazyPage(() => import("@/pages/reports"));
 const Suppliers = lazyPage(() => import("@/pages/suppliers"));
 const PurchaseBill = lazyPage(() => import("@/pages/purchase-bill"));
@@ -164,6 +165,7 @@ function Router() {
         <Route path="/stays"><Redirect to="/hotel" /></Route>
         <Route path="/stays/:id" component={StayFolio} />
         <Route path="/chart-of-accounts" component={ChartOfAccounts} />
+        <Route path="/accountant-questions" component={AccountantQuestions} />
         <Route path="/reports" component={Reports} />
         <Route path="/suppliers" component={Suppliers} />
         <Route path="/purchases/new" component={PurchaseBill} />

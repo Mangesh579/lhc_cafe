@@ -41,3 +41,4 @@ export * from "./access";
 export * from "./events";
 export * from "./activity-log";
 export * from "./help-tickets";
+export * from "./accountant-questions";

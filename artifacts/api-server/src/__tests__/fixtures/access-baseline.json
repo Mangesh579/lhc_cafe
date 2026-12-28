@@ -193,6 +193,33 @@
   "housekeeping",
   "ird"
  ],
+ "GET /accountant-questions": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "GET /accountant-questions/:id/history": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "GET /accountant-questions/export/:what": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "GET /accounting-choices": [
   "supervisor",
   "staff",
@@ -1311,12 +1338,12 @@
   "housekeeping",
   "ird"
  ],
- "GET /orders-staff": [
+ "GET /orders-signal": [
   "reception",
   "housekeeping",
   "ird"
  ],
- "GET /orders-signal": [
+ "GET /orders-staff": [
   "reception",
   "housekeeping",
   "ird"
@@ -2135,6 +2162,16 @@
   "housekeeping",
   "ird"
  ],
+ "PATCH /accountant-questions/:id": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "PATCH /accounts/:id": [
   "reception",
   "housekeeping",
@@ -2693,6 +2730,56 @@
  ],
  "PATCH /tables/:id/rename": [
   "accountant",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /accountant-questions": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /accountant-questions/:id/answer": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /accountant-questions/:id/move": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /accountant-questions/:id/restore": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /accountant-questions/:id/retire": [
+  "accountant",
+  "supervisor",
   "staff",
   "head_chef",
   "head_barista",

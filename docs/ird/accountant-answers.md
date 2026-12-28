@@ -90,3 +90,16 @@ same day, both "as recommended". Working decisions, not legal advice, as above. 
 | (b) | With a bill discount as well, which comes first? | Item discounts first, then the bill discount on the rest. | The bill discount is worked out on the total after item discounts and shared over the lines in proportion to each line's value after its item discount, with largest-remainder rounding so the lines add up to the total to the paisa. |
 | Q6 | How many 4950 Discounts allowed lines per invoice? | One line per invoice (food and beverage discounts together), as today. | The sale's journal entry is unchanged: 4000/4010 credited with the lines' gross, 4950 debited with the whole discount. The lines' discounts are kept (order_items), so a split by food and beverage can be added later without a migration. |
 | Q7 | What does each tax invoice line show? | One discount figure per line, and the bill discount total in the footer. | Each line shows its gross, one discount (its item discount plus its share of the bill discount) and its net; the footer shows Item discounts and Bill discount, then the taxable amount and VAT once on it. |
+
+## New questions and answers: the Accountant questions board (2026-12-29)
+
+The open questions are kept in the app from migration 081: **Accountant questions** (group Money), with their code, the
+wording in English and Nepali, the day the answer is needed, the status and the answer. The admin prints the next sheet
+there. The answers above were given before the board and are not on it.
+
+To bring this document up to date: Accountant questions > **Download everything (Excel)**, then copy each row whose Status
+is Answered here (Code, Question, Answer, Answered on, Answer entered by) with what the app does because of it. The Excel
+is the board's own record; this document stays the place that says how the app follows an answer. An answer typed on the
+board changes no setting and posts nothing.
+
+The Nepali wording was written by Claude and has not been read by a native reader.

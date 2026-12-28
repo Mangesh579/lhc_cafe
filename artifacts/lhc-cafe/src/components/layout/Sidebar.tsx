@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { UserRole } from "@workspace/api-client-react";
 import { allows, gateFor, type Access } from "@/lib/access";
 
-import { PartyPopper, Wallet, Receipt, Banknote, BookOpen, HandCoins, Landmark, Truck, BedDouble, Library, ScrollText, GraduationCap, IdCard, Gauge, Download, MessageCircleQuestion } from "lucide-react";
+import { ClipboardPen, PartyPopper, Wallet, Receipt, Banknote, BookOpen, HandCoins, Landmark, Truck, BedDouble, Library, ScrollText, GraduationCap, IdCard, Gauge, Download, MessageCircleQuestion } from "lucide-react";
 import { SOFTWARE_NAME } from "@/lib/release";
 
 const navItems = [
@@ -42,6 +42,7 @@ const navItems = [
   { group: "People & school", href: "/school", label: "School", icon: GraduationCap, roles: ["admin", "accountant", "supervisor", "head_barista"] },
   { group: "People & school", href: "/payroll", label: "Payroll", icon: IdCard, roles: ["admin", "accountant"] },
   { group: "Money", href: "/chart-of-accounts", label: "Accounting", icon: Library, roles: ["admin", "accountant"] },
+  { group: "Money", href: "/accountant-questions", label: "Accountant questions", icon: ClipboardPen, roles: ["admin", "accountant"] },
   { group: "Money", href: "/reports", label: "Reports", icon: ScrollText, roles: ["admin", "accountant"] },
   { group: "Today", href: "/hotel", label: "Hotel", icon: BedDouble, roles: ["admin", "supervisor", "reception", "accountant", "head_barista", "staff", "head_chef", "housekeeping", "ird"] },
   { group: "Money", href: "/settlements", label: "Settlements", icon: Landmark, roles: ["admin", "accountant", "supervisor"] },

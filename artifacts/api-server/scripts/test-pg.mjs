@@ -41,7 +41,7 @@ export const PG_FILES = [
   "itemDiscounts",
   "oldTillPay",
   // fix-made-cost: the calculated cost of made ingredients, the Stock Log cost, the purchase refusal, the waste posting
-  "madeCost", "loyaltyLock", "billCorrections", "helpTickets",
+  "madeCost", "loyaltyLock", "billCorrections", "helpTickets", "accountantQuestions",
   // user-disable: migration 078 on a real database, sign-in refused and sessions stopped
   "userDisable", "mixedDeptBills",
 ].map(f => `src/__tests__/${f}.test.ts`);
