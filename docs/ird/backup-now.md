@@ -128,6 +128,11 @@ Copy the archive to Drive with `rclone copy` (never `sync`), for example from ro
 5 * * * * rclone copy /var/lib/postgresql/wal_archive gdrive:CafeNexusBackups/wal_archive --exclude "*.tmp" >> /home/lhc_cafe/wal-copy.log 2>&1
 ```
 
+**The Drive copy so far (the owner's word, recorded 28 Dec 2026):** it failed on 22 runs between 19 Dec 2026 05:06 UTC and
+22 Dec 2026 10:05 UTC, because the Drive login had stopped working; it was repaired on 22 Dec. On 28 Dec the Drive copy matched the
+server's archive: 170 of 170 files, 63 MiB. The server's own archive was not affected. This copy goes to `gdrive:` and is **not
+encrypted**. Read `/home/lhc_cafe/wal-copy.log` after any Drive login change; the cron line writes no alert of its own.
+
 A recovery uses `restore_command = 'gunzip -c /var/lib/postgresql/wal_archive/%f.gz > %p'`. Rehearse it once on a test copy before relying on it. Keep the archive back to the oldest base backup that is kept.
 
 The demo database is in the same PostgreSQL cluster. Its changes are in the same WAL, so nothing is added for it.
@@ -192,6 +197,16 @@ limit), 3 tries ... Google's last message: ...". The dump itself is fine and sta
    WAL copy at minute 5), and look at `rclone about gdrive:` to see that the account still works.
 3. If the rate limit keeps coming back, give rclone its own Google API client id (`rclone config`, the remote's `client_id` and
    `client_secret`): the shared default id is the usual cause of rate limits.
+
+## 7. The Google account (the owner's word, recorded 28 Dec 2026)
+
+- Every backup (the live database, the uploads, the demo) goes to a dedicated Google account with its own Google Cloud project
+  and a new client secret. The earlier client secret and login, which had been exposed, were replaced; the old personal
+  account's access was removed.
+- Restore timing, one rehearsal, 28 Dec 2026: the encrypted Drive copy of the live database (a 2.5 MB dump) took 4 s to download
+  and 9 s to restore; the counts of orders, the audit log, bill prints and reservations matched live.
+- The earlier unencrypted copies still exist in the old personal Drive; the server can no longer reach them.
+- The log archive's Drive copy (part 5) is still not encrypted.
 
 ### The rule for the .env
 

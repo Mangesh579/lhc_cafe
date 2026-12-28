@@ -1,7 +1,9 @@
 # SulimhaDesk IRD pack: what the owner fills in
 
 Every [square bracket] left in SulimhaDesk_IRD_Submission_Pack_b8.docx (Build 8, 2026-12-18; the same 14 as Build 7 after addendum 4) is listed here, word for word, grouped
-by who finds it: 14 in all. `scripts/ird/check_pack.py` fails if the pack has a bracket this file does not list. Fill each in on the
+by who finds it: 14 in all. `scripts/ird/check_pack.py` fails if the pack has a bracket this file does not list. (28 Dec 2026: the
+restore timing in 2.4 is now filled in `scripts/ird/build_pack.py`, so the next rebuild leaves 13; the b8 pack is not rebuilt and
+still shows it, so its row stays below.) Fill each in on the
 printed pack (or in `scripts/ird/build_pack.py` and rebuild), or strike the line.
 
 Filled in by Build 6 from the owner's facts: the producer, the applicant (Sulimha Durbar, Sulimha-16, Pimbahal, Patan, PAN/VAT
@@ -76,19 +78,27 @@ If the server changes, read the facts again with these and rebuild:
 
 | Bracket | Where | How to find it |
 |---|---|---|
-| `[server restore timing: rehearsal.sh step 10]` | 2.4 | **Answered by the owner, 28 Dec 2026:** a restore from the encrypted Drive copy of the live database (a 2.5 MB dump) took 4 s to download and 9 s to restore; the counts of orders, the audit log, bill prints and reservations matched live. Write it on the printed pack, or put it in `scripts/ird/build_pack.py` at the next rebuild (this pack is not rebuilt). To measure again: `scripts/server/rehearsal.sh` (step 10) |
+| `[server restore timing: rehearsal.sh step 10]` | 2.4 | **Filled in (the owner's word), one rehearsal, 28 Dec 2026**: the encrypted Drive copy of the live database (a 2.5 MB dump) took 4 s to download and 9 s to restore, and the counts of orders, the audit log, bill prints and reservations matched live. In `scripts/ird/build_pack.py` already; on the printed b8 pack, write it in by hand. To measure again: `scripts/server/rehearsal.sh` (step 10) |
 | `[date the uploads copy was installed, and its file count]` | 2.4 | Install the uploads copy once: (1) `grep UPLOAD_DIR /mnt/e/lhc_cafe/artifacts/api-server/.env` (unset means `uploads/receipts` under the API's folder); (2) add `UPLOAD_DIR=<that folder>` to `/home/lhc_cafe/backups.env`; (3) `cp /home/lhc_cafe/backups.sh /home/lhc_cafe/backups.sh.old && cp /mnt/e/lhc_cafe/scripts/server/backups.sh /home/lhc_cafe/backups.sh`; (4) `sudo bash /home/lhc_cafe/backups.sh` prints "uploads copied to …/uploads (n files)"; (5) `rclone ls gdrive:CafeNexusBackups/uploads \| head` |
 
 **The owner's word, 28 Dec 2026 (backups):**
-1. All backups (the database, the uploads and the demo) now go to a dedicated Google account, with its own Google Cloud project
-   and a fresh client secret. They no longer go to the owner's personal Drive.
-2. A restore from the encrypted Drive copy of the live database (a 2.5 MB dump) took 4 s to download and 9 s to restore. The
-   counts of orders, the audit log, bill prints and reservations matched live.
-3. The earlier, unencrypted copies are still in the old personal Drive. The server no longer has access to that Drive.
+1. All backups (the live database, the uploads and the demo) now go to a dedicated Google account, with its own Google Cloud
+   project and a new client secret. The earlier client secret and login, which had been exposed, were replaced, and the old
+   personal account's access was removed.
+2. Restore timing, one rehearsal, 28 Dec 2026: a restore from the encrypted Drive copy of the live database (a 2.5 MB dump) took
+   4 s to download and 9 s to restore. The counts of orders, the audit log, bill prints and reservations matched live.
+3. The earlier, unencrypted copies still exist in the old personal Drive. The server can no longer reach them.
+4. The log archive's hourly Drive copy (the write-ahead log, docs/ird/backup-now.md part 5) failed on 22 runs between
+   19 Dec 2026 05:06 UTC and 22 Dec 2026 10:05 UTC: the Drive login had stopped working. It was repaired on 22 Dec. On 28 Dec the
+   Drive copy matched the server's archive: 170 of 170 files, 63 MiB. The server's own archive was not affected. The Drive copy of
+   the log archive is still not encrypted.
 
-Still open: the old unencrypted copies are full copies of the data outside Nepal until they are deleted or encrypted (decide with
-the accountant, against the six-year retention below). `drive_copies_encrypted` (section 7) stays `false` until its check is
-read on the server; the pack is not rebuilt for this.
+Still open:
+- The old unencrypted copies are full copies of the data outside Nepal until they are deleted or encrypted (decide with the
+  accountant, against the six-year retention below).
+- The log archive's Drive copy is not encrypted.
+- `drive_copies_encrypted` (section 7) stays `false` until its check is read on the server, and the pack never says the log
+  archive's Drive copy ran without a break. The pack is not rebuilt for this.
 
 **Backup alerts (2026-12-22, docs/ird/backup-now.md part 6).** After installing the new backups.sh, run
 `ALERT_TEST=1 bash /home/lhc_cafe/backups.sh` once: it must end with `alert test: sent (HTTP 200)` and the email must arrive.
@@ -116,7 +126,7 @@ rebuild (`python scripts/ird/build_pack.py <old pack.docx> <new pack.docx>`) and
 
 | Switch | The check |
 |---|---|
-| `wal_archive_on` | Started 18 Dec 2026; after a full day of archiving: `sudo -u postgres psql -XAtc 'show archive_mode'` gives `on` and `pg_stat_archiver` shows no failures (docs/ird/backup-now.md part 5) |
+| `wal_archive_on` | Started 18 Dec 2026; after a full day of archiving: `sudo -u postgres psql -XAtc 'show archive_mode'` gives `on` and `pg_stat_archiver` shows no failures (docs/ird/backup-now.md part 5). The owner, 28 Dec 2026: the server's archive was not affected by the Drive copy's 22 failed runs (19 to 22 Dec); its "done" text in build_pack.py says so and does not claim an unbroken Drive copy |
 | `app_role_on_production` | The user in `DATABASE_URL` is `sulimhadesk_app` (docs/ird/db-role.md); never copy the password. And `SELECT sulimhadesk_app_grants();` prints **29 protected tables** (since 079): a lower number means the database holds an older copy of the function, so re-run db/roles/app_role.sql (without `-v app_password`), then the function |
 | `drive_copies_encrypted` | `CRYPT_REMOTE` is set in `/home/lhc_cafe/backups.env` |
 | `cbms_connected` | IRD's test server report is in hand and the link is live |

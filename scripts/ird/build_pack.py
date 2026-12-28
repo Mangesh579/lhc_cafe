@@ -147,9 +147,10 @@ APPROLE = sw("app_role_on_production",
              "tested but not in use on the server yet: today the API connects with the database owner's role. Moving it is the "
              "owner's next step (docs/ird/db-role.md).")
 WAL = sw("wal_archive_on",
-         "PostgreSQL's log archive (WAL archiving) is on: it started on 18 December 2026, a base backup was taken, and the archived "
-         "segments are copied to Google Drive every hour with rclone copy. " +
-         ("They are encrypted before they leave the server." if STATUS["drive_copies_encrypted"] else "These copies are not encrypted yet."),
+         "PostgreSQL's log archive (WAL archiving) is on: it started on 18 December 2026 and a base backup was taken. A copy of the "
+         "archive is sent to Google Drive every hour with rclone copy. That copy failed on 22 runs between 19 and 22 December 2026 "
+         "(the Drive login had stopped working; the server's own archive was not affected), was repaired on 22 December, and on "
+         "28 December matched the server's archive, 170 of 170 files. The Drive copy of the log archive is not encrypted yet.",  # the owner, 2026-12-28
          "PostgreSQL's log archive (WAL archiving) is not switched on yet. The steps are written (docs/ird/backup-now.md part 5) "
          "and the owner switches it on at a quiet hour. Until then a restore returns to the last backup.")
 DRIVE = sw("drive_copies_encrypted",
@@ -565,7 +566,7 @@ table(["Item", "Setting"], [
     ["Uploaded files", D("Receipt pictures and event screenshots are copied to Google Drive with each backup (copy, never sync) and checked; installed on [date the uploads copy was installed, and its file count]")],
     ["Backup checked by", O(f"{PRODUCER}, the administrator, or {PRIV['second_name']}: a restore of a backup on a spare copy every week")],
     ["Recovery target", D("Back in service within 30 minutes. At most the bills since the last backup are lost: with backups at 14:00 and 22:00 and the server off from 23:00 to 07:00, that is at most 8 hours of opening time")],
-    ["Restore test on record", C("Test copy: dump of the seeded demo restored into an empty database in 1.8 s, every trigger back and TRUNCATE refused in the copy", "doc:docs/ird/procedure-compliance.md > restored with `pg_restore --no-owner` into an empty database in 1.8 s") + ". Server timing: [server restore timing: rehearsal.sh step 10]"]],
+    ["Restore test on record", C("Test copy: dump of the seeded demo restored into an empty database in 1.8 s, every trigger back and TRUNCATE refused in the copy", "doc:docs/ird/procedure-compliance.md > restored with `pg_restore --no-owner` into an empty database in 1.8 s") + ". " + C("Server timing, one rehearsal, 28 Dec 2026: the encrypted Drive copy of the live database (a 2.5 MB dump) took 4 s to download and 9 s to restore; the counts of orders, the audit log, bill prints and reservations matched live", "owner:2026-12-28")]],
     [1.8, 5.0])
 numbered(["Stop the server (pm2 stop).", "Restore the latest good backup into a fresh PostgreSQL database.",
           "Start the server against it and check the health page.",

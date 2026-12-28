@@ -27,7 +27,7 @@
   ],
   "wal_archive_on": [
    {
-    "done": "PostgreSQL's log archive (WAL archiving) is on: it started on 18 December 2026, a base backup was taken, and the archived segments are copied to Google Drive every hour with rclone copy. These copies are not encrypted yet.",
+    "done": "PostgreSQL's log archive (WAL archiving) is on: it started on 18 December 2026 and a base backup was taken. A copy of the archive is sent to Google Drive every hour with rclone copy. That copy failed on 22 runs between 19 and 22 December 2026 (the Drive login had stopped working; the server's own archive was not affected), was repaired on 22 December, and on 28 December matched the server's archive, 170 of 170 files. The Drive copy of the log archive is not encrypted yet.",
     "not yet": "PostgreSQL's log archive (WAL archiving) is not switched on yet. The steps are written (docs/ird/backup-now.md part 5) and the owner switches it on at a quiet hour. Until then a restore returns to the last backup."
    },
    {
