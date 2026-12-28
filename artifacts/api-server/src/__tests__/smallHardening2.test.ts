@@ -43,14 +43,19 @@ describe("pictures are shrunk before upload", async () => {
 });
 
 describe("Order Log All history", () => {
-  it("loads pages of 100 with Load more; the day view is whole; every export works on the full history", () => {
+  it("pages of 100 with Load more and the matching count; filters and search go to the server; exports fetch every match", () => {
     const src = read("pages/order-log.tsx");
     expect(src).toMatch(/const ORDER_LOG_PAGE = 100;/);
-    expect(src).toMatch(/useListOrders\(dateFilter \? \{ date: dateFilter \} : paged \? pageParams\(0\) : \{ from: since30 \}\)/);
+    // the day view and the last 30 days load as before
+    expect(src).toMatch(/useListOrders<Order\[\]>\(dateFilter \? \{ date: dateFilter \} : \{ from: since30 \}, \{ query: \{ enabled: !paged \}/);
+    const filters = src.slice(src.indexOf("const serverFilters = new URLSearchParams("), src.indexOf(".toString();", src.indexOf("const serverFilters")));
+    for (const k of ["status", "payment", "paymentStatus", "categoryId", "table", "staff", "customerId", "bill", "dayFrom", "dayTo"]) expect(filters).toMatch(new RegExp(`\\b${k}\\b`));
+    expect(src).toMatch(/setTimeout\(\(\) => setTyped\(/); // the text boxes wait for a pause in typing
+    expect(src).toMatch(/X-Total-Count/);
     expect(src).toMatch(/Load more \(next \$\{ORDER_LOG_PAGE\} bills\)/);
     expect(src.match(/const ordersToExport = \(await ordersForExport\(\)\)/g)).toHaveLength(3); // CSV, Excel, PDF
-    expect(src).not.toMatch(/const ordersToExport = \(orders \?\? \[\]\)/);
-    expect(src).toMatch(/if \(!paged\) return orders \?\? \[\];\s*try \{ return await listOrders\(exportFrom \? \{ from: exportFrom \} : \{\}\); \}/);
+    expect(src).toMatch(/return applyFilters\(\(await fetchOrders\(serverFilters\)\)\.rows\)/);
+    expect(src).toMatch(/const filteredOrders = orders \? applyFilters\(orders\) : \[\];/); // the page's own check still runs
   });
 });
 

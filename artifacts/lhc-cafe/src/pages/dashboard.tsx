@@ -50,7 +50,7 @@ export default function Dashboard() {
   // small-hardening-2: how many top items to show (the server's default is 50)
   const [topLimit, setTopLimit] = useState("50");
   const { data: topItems } = useQuery<TopMenuItem[]>({
-    queryKey: ["/api/dashboard/top-items", topLimit],
+    queryKey: ["dashboard-top-items", topLimit],
     queryFn: async () => {
       const r = await fetch(`${import.meta.env.VITE_API_BASE ?? ""}/api/dashboard/top-items?limit=${topLimit}`, { headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}` } });
       if (!r.ok) throw new Error("top items");

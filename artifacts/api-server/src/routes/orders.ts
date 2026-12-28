@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { Router } from "express";
 import { checkOrderItems } from "../lib/orderItems";
 import { db, orderPaymentsTable, ordersTable, orderItemsTable, orderDiscountsTable, menuItemsTable, inventoryItemsTable, inventoryLogsTable, recipesTable, loyaltyCustomersTable, cafeTablesTable, tableSessionsTable, loyaltyRedemptionsTable, orderCorrectionsTable, billPrintLogsTable, invoiceSequencesTable, wasteLogsTable, orderKotCancellationsTable, roomStaysTable, creditNotesTable } from "@workspace/db";
-import { eq, and, gte, lte, desc, sql, inArray, notInArray, isNull } from "drizzle-orm";
+import { eq, and, or, gte, lte, desc, sql, inArray, notInArray, isNull } from "drizzle-orm";
 import { pendingTableRequests } from "./tableRequests";
 import { authenticate, requireAdmin, requireAdminOrSupervisor } from "../middlewares/auth";
 import { can } from "../lib/access";
@@ -180,6 +180,25 @@ async function getOrderWithItems(orderId: number) {
 }
 
 // speed (fix-speed-2): the list GET /orders sends, built once here so the live signal can fingerprint exactly what the Orders page shows
+// small-hardening-2 (fix round): a page's "possible duplicate" looks at every bill, not only the page: each bill on the page
+// brings the bills on its table (or for its customer, with no table) within 10 minutes either side, whatever the filters,
+// as the day view does. That is every twin possibleDuplicates could pick, so a pair split across two pages is still flagged.
+async function duplicateNeighbours(pageOrders: { id: number; tableId: number | null; tableIsRoom?: boolean | null; loyaltyCustomerId: number | null; orderStatus: string; createdAt: Date | string }[]) {
+  const near = pageOrders.filter(o => o.orderStatus !== "cancelled" && (o.tableId ? !o.tableIsRoom : o.loyaltyCustomerId)).map(o => {
+    const at = new Date(o.createdAt).getTime();
+    const who = o.tableId ? eq(ordersTable.tableId, o.tableId) : and(isNull(ordersTable.tableId), eq(ordersTable.loyaltyCustomerId, o.loyaltyCustomerId!));
+    return and(who, gte(ordersTable.createdAt, new Date(at - DUPLICATE_WINDOW_MS)), lte(ordersTable.createdAt, new Date(at + DUPLICATE_WINDOW_MS)));
+  });
+  if (!near.length) return [];
+  const rows = await db.select({ id: ordersTable.id, tableId: ordersTable.tableId, tableIsRoom: cafeTablesTable.isRoom, loyaltyCustomerId: ordersTable.loyaltyCustomerId, orderStatus: ordersTable.orderStatus, createdAt: ordersTable.createdAt })
+    .from(ordersTable).leftJoin(cafeTablesTable, eq(cafeTablesTable.id, ordersTable.tableId))
+    .where(and(or(...near), notInArray(ordersTable.id, pageOrders.map(o => o.id)), sql`${ordersTable.orderStatus} <> 'cancelled'`));
+  if (!rows.length) return [];
+  const items = await db.select({ orderId: orderItemsTable.orderId, menuItemId: orderItemsTable.menuItemId, quantity: orderItemsTable.quantity })
+    .from(orderItemsTable).where(inArray(orderItemsTable.orderId, rows.map(r => r.id)));
+  return rows.map(r => ({ ...r, items: items.filter(i => i.orderId === r.id) }));
+}
+
 async function buildOrderList(conditions: any[], viewerRole: string | undefined, page?: { limit: number; offset: number }) {
   const ordersQ = db
     .select({
@@ -224,7 +243,6 @@ async function buildOrderList(conditions: any[], viewerRole: string | undefined,
     .orderBy(desc(sql`COALESCE(${ordersTable.backdatedAt}, ${ordersTable.createdAt})`), desc(ordersTable.id)) // id: pages never skip or repeat a tie
     .$dynamic();
   // small-hardening-2: the Order Log's All history comes in pages (Load more); without a limit the whole list, as before
-  // shortcut: "possible duplicate" is worked out within the page, so a pair split across two pages is not flagged; fine while pages are 100+
   const ordersList = page ? await ordersQ.limit(page.limit).offset(page.offset) : await ordersQ;
 
   // 5e: the tax invoice's Nepal day, in AD and BS, for the reprint
@@ -275,12 +293,61 @@ async function buildOrderList(conditions: any[], viewerRole: string | undefined,
     });
 
   // owner, 2026-12-13 (Order log): a possible duplicate of another order of the list, and whether the bill's day is closed to a cancel
-  const dupOf = possibleDuplicates(ordersWithItems as any[]);
+  const dupOf = possibleDuplicates(page ? [...ordersWithItems, ...(await duplicateNeighbours(ordersWithItems as any[]))] : ordersWithItems as any[]);
   const closed = await closedDays(ordersWithItems.filter(o => o.paymentStatus === "paid").map(o => orderDay(o as any)));
   for (const o of ordersWithItems as any[]) { o.possibleDuplicateOf = dupOf.get(o.id) ?? null; o.dayClosed = o.paymentStatus === "paid" && closed.has(orderDay(o)); o.billToday = orderDay(o) === nepalDay(new Date()); }
   if (viewerRole === "admin" || viewerRole === "accountant") await attachOperatingCosts(ordersWithItems as any[]);
   return ordersWithItems;
 }
+
+// small-hardening-2 (fix round): the Order Log's filters as SQL, so All history searches every bill and not only a page.
+// Each mirrors the page's own check (pages/order-log.tsx filteredOrders and lib/payments.ts orderHasMode), which still runs
+// on the rows, so an older API that ignores these parameters still shows the right bills.
+const PAYMENT_FILTERS = ["cash", "nabil_qr", "card", "card_nabil", "card_hbl", "card_sulimha_nabil", "card_sulimha_hbl", "card_legacy", "credit", "credit_open", "split"];
+// the modes the page sees: the payment rows of a settled (paid, not NC) bill, else the bill's payment_method
+const settledWithRows = sql`(${ordersTable.paymentStatus} = 'paid' AND NOT ${ordersTable.isNc} AND EXISTS (SELECT 1 FROM order_payments p WHERE p.order_id = ${ordersTable.id}))`;
+function modeIs(filter: string) {
+  const test = (m: any) => filter === "card" ? sql`(${m} IN ('card', 'esewa') OR left(${m}, 5) = 'card_')` : filter === "card_legacy" ? sql`${m} IN ('card', 'esewa')` : sql`${m} = ${filter}`;
+  if (filter === "split") return sql`(${settledWithRows} AND (SELECT count(*) FROM order_payments p WHERE p.order_id = ${ordersTable.id}) > 1)`;
+  return sql`(CASE WHEN ${settledWithRows} THEN EXISTS (SELECT 1 FROM order_payments p WHERE p.order_id = ${ordersTable.id} AND ${test(sql`p.mode`)}) ELSE COALESCE(${test(ordersTable.paymentMethod)}, false) END)`;
+}
+const billDay = sql`COALESCE(${ordersTable.backdatedAt}, ${ordersTable.createdAt})`;
+export async function orderLogFilters(q: Record<string, unknown>): Promise<{ error: string } | { conditions: any[] }> {
+  const s = (k: string) => (typeof q[k] === "string" ? (q[k] as string).trim() : "");
+  const conditions: any[] = [];
+  const pay = s("payment"), paid = s("paymentStatus"), cat = s("categoryId"), table = s("table").toLowerCase(), staff = s("staff"), cust = s("customerId"), bill = s("bill"), dFrom = s("dayFrom"), dTo = s("dayTo");
+  if (pay && !PAYMENT_FILTERS.includes(pay)) return { error: "Unknown payment filter" };
+  for (const d of [dFrom, dTo]) if (d) { const t = isDay(d) ? Date.parse(`${d}T00:00:00Z`) : NaN; if (Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== d) return { error: "Enter the date as YYYY-MM-DD" }; }
+  if ((cat && !/^\d+$/.test(cat)) || (cust && !/^\d+$/.test(cust))) return { error: "categoryId and customerId are numbers" };
+  if (paid) conditions.push(eq(ordersTable.paymentStatus, paid));
+  if (pay && pay !== "credit_open") conditions.push(modeIs(pay));
+  if (pay === "credit_open") {
+    // "Credit, still owed": the server's own outstanding (credit part less credit notes and receipts) on the credit bills
+    const credit = await db.select({ id: ordersTable.id, totalAmount: ordersTable.totalAmount, paymentMethod: ordersTable.paymentMethod, paymentStatus: ordersTable.paymentStatus, isNc: ordersTable.isNc })
+      .from(ordersTable).where(and(eq(ordersTable.paymentStatus, "paid"), eq(ordersTable.isNc, false), modeIs("credit")));
+    const owed: number[] = [];
+    for (let i = 0; i < credit.length; i += 5000) for (const [id, v] of await paymentInfo(credit.slice(i, i + 5000))) if (v.creditOutstanding > 0) owed.push(id);
+    conditions.push(owed.length ? inArray(ordersTable.id, owed) : sql`false`);
+  }
+  if (cat) conditions.push(sql`EXISTS (SELECT 1 FROM order_items oi JOIN menu_items mi ON mi.id = oi.menu_item_id WHERE oi.order_id = ${ordersTable.id} AND mi.category_id = ${Number(cat)})`);
+  if (table) conditions.push(sql`EXISTS (SELECT 1 FROM cafe_tables t WHERE t.id = ${ordersTable.tableId} AND (t.table_number::text = ${table} OR lower(t.name) = ${table} OR strpos('table ' || t.table_number, ${table}) > 0))`);
+  if (staff) conditions.push(eq(ordersTable.createdBy, staff));
+  if (cust) conditions.push(eq(ordersTable.loyaltyCustomerId, Number(cust)));
+  if (bill) {
+    // the order number (#123 or 123), or part of the invoice number or the tax invoice number
+    const n = /^#?\d{1,9}$/.test(bill) ? Number(bill.replace("#", "")) : null, low = bill.toLowerCase();
+    conditions.push(sql`(${n != null ? sql`${ordersTable.id} = ${n} OR ` : sql``}strpos(lower(COALESCE(${ordersTable.invoiceNumber}, '')), ${low}) > 0 OR strpos(lower(COALESCE(${ordersTable.taxInvoiceNo}, '')), ${low}) > 0)`);
+  }
+  if (dFrom) conditions.push(sql`${billDay} >= ${dayRangeUtc(dFrom).from.toISOString()}::timestamptz`);
+  if (dTo) conditions.push(sql`${billDay} <= ${dayRangeUtc(dTo).to.toISOString()}::timestamptz`);
+  return { conditions };
+}
+
+// small-hardening-2 (fix round): every name that entered a bill, for the Order Log's Staff filter over all history
+router.get("/orders-staff", authenticate, async (_req, res): Promise<void> => {
+  const rows = await db.selectDistinct({ name: ordersTable.createdBy }).from(ordersTable).where(sql`${ordersTable.createdBy} IS NOT NULL AND ${ordersTable.createdBy} <> ''`).orderBy(ordersTable.createdBy);
+  res.json(rows.map(r => r.name));
+});
 
 router.get("/orders", authenticate, async (req, res): Promise<void> => {
   const { status, date, paymentMethod, active, from, limit, offset } = req.query;
@@ -301,12 +368,20 @@ router.get("/orders", authenticate, async (req, res): Promise<void> => {
   // ?from=: from that Nepal day on (the Order Log opens on the last 30 days instead of the whole history)
   if (isDay(from) && !isDay(date)) conditions.push(gte(ordersTable.createdAt, dayRangeUtc(from as string).from));
 
-  // small-hardening-2: ?limit= (1 to 1000) and ?offset= give one page, newest first; no limit is the whole list, as before
+  const f = await orderLogFilters(req.query as Record<string, unknown>);
+  if ("error" in f) { res.status(400).json({ error: f.error }); return; }
+  conditions.push(...f.conditions);
+
+  // small-hardening-2: ?limit= (1 to 1000) and ?offset= give one page, newest first; no limit is the whole list, as before.
+  // A page also says how many bills match in X-Total-Count (the body stays the list, for older builds)
   let page: { limit: number; offset: number } | undefined;
   if (limit !== undefined) {
     const l = Number(limit), o = offset === undefined ? 0 : Number(offset);
     if (!Number.isInteger(l) || l < 1 || l > 1000 || !Number.isInteger(o) || o < 0) { res.status(400).json({ error: "limit must be 1 to 1000 and offset 0 or more" }); return; }
     page = { limit: l, offset: o };
+    const [c] = await db.select({ n: sql<number>`count(*)::int` }).from(ordersTable).where(conditions.length ? and(...conditions) : undefined);
+    res.set("X-Total-Count", String(c?.n ?? 0));
+    res.set("Access-Control-Expose-Headers", "X-Total-Count");
   }
   res.json(await buildOrderList(conditions, (req as any).user?.role, page));
 });
