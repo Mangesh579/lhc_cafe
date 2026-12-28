@@ -94,7 +94,10 @@ router.get("/dashboard/sales-by-day", authenticate, async (req, res): Promise<vo
   res.json(results);
 });
 
-router.get("/dashboard/top-items", authenticate, async (_req, res): Promise<void> => {
+router.get("/dashboard/top-items", authenticate, async (req, res): Promise<void> => {
+  // small-hardening-2: ?limit= 1 to 200, 50 by default (was a fixed 10)
+  const limit = req.query.limit === undefined ? 50 : Number(req.query.limit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 200) { res.status(400).json({ error: "limit must be 1 to 200" }); return; }
   const reissued = [...(await reissuedOrderIds())];
   const topItems = await db
     .select({
@@ -123,7 +126,7 @@ router.get("/dashboard/top-items", authenticate, async (_req, res): Promise<void
     const c = less.get(i.menuItemId);
     return { ...i, totalSold: Number(i.totalSold) - Number(c?.qty ?? 0), totalRevenue: Math.round((Number(i.totalRevenue) - Number(c?.amount ?? 0)) * 100) / 100 };
   });
-  res.json(rows.sort((a, b) => b.totalSold - a.totalSold).slice(0, 10));
+  res.json(rows.sort((a, b) => b.totalSold - a.totalSold || a.menuItemId - b.menuItemId).slice(0, limit));
 });
 
 export default router;
