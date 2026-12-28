@@ -1140,7 +1140,7 @@ export default function Orders() {
                 <select className="h-9 rounded-md border border-input bg-background px-2 text-sm w-full" value={rewardItemId ?? ""}
                   onChange={e => setRewardItemId(e.target.value ? Number(e.target.value) : null)}>
                   <option value="">No reward</option>
-                  {paymentModalOrder!.items!.map((it: any) => <option key={it.id} value={it.id}>1 x {it.menuItemName}: free (Rs. {parseFloat(String(it.unitPrice)).toFixed(0)})</option>)}
+                  {(paymentModalOrder?.items ?? []).map((it: any) => <option key={it.id} value={it.id}>1 x {it.menuItemName}: free (Rs. {parseFloat(String(it.unitPrice)).toFixed(0)})</option>)}
                 </select>
                 {rewardItemId && <p className="text-sm text-muted-foreground">One unit comes off the bill as the customer's loyalty reward. Add the level in the reason below.</p>}
               </div>
@@ -1184,7 +1184,8 @@ export default function Orders() {
                   <div className="space-y-2">
                     <Label className="text-xs font-semibold text-muted-foreground uppercase">Item discounts</Label>
                     <p className="text-sm text-muted-foreground">Take money off one item. These come first; a bill discount is on what is left.</p>
-                    {paymentModalOrder!.items!.map((it: any) => {
+                    {/* the dialog stays on screen while it closes, after the order is cleared: never read a null order */}
+                    {(paymentModalOrder?.items ?? []).map((it: any) => {
                       const f = itemDisc[it.id];
                       const line = ok?.lines.find(l => l.id === it.id);
                       const before = ex.item.get(it.id) ?? 0;
