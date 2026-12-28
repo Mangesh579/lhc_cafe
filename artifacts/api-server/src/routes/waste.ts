@@ -12,10 +12,14 @@ import { deptOf } from "../lib/access";
 const router = Router();
 
 router.get("/waste", authenticate, async (req: AuthRequest, res): Promise<void> => {
-  const { department } = req.query;
-  const logs = await db.select().from(wasteLogsTable).where(and(department ? eq(wasteLogsTable.department, department as string) : undefined, deptSql(wasteLogsTable.department, await scopeOf(req))))
-    .orderBy(desc(wasteLogsTable.createdAt)).limit(200);
-  res.json(logs);
+  const { department, limit, offset, all } = req.query;
+  // small-hardening-2: ?limit=&offset= is one page of the Waste Log (Load more), ?all=1 everything (the exports); with neither,
+  // the newest 200, as before, for older builds
+  const l = limit === undefined ? 200 : Number(limit), o = offset === undefined ? 0 : Number(offset);
+  if (!Number.isInteger(l) || l < 1 || l > 1000 || !Number.isInteger(o) || o < 0) { res.status(400).json({ error: "limit must be 1 to 1000 and offset 0 or more" }); return; }
+  const q = db.select().from(wasteLogsTable).where(and(department ? eq(wasteLogsTable.department, department as string) : undefined, deptSql(wasteLogsTable.department, await scopeOf(req))))
+    .orderBy(desc(wasteLogsTable.createdAt), desc(wasteLogsTable.id)).$dynamic();
+  res.json(all === "1" ? await q : await q.limit(l).offset(o));
 });
 
 router.post("/waste", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {

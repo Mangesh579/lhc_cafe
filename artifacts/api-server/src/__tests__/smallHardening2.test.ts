@@ -53,3 +53,15 @@ describe("Order Log All history", () => {
     expect(src).toMatch(/if \(!paged\) return orders \?\? \[\];\s*try \{ return await listOrders\(exportFrom \? \{ from: exportFrom \} : \{\}\); \}/);
   });
 });
+
+describe("Waste Log pages", () => {
+  it("Load more on screen; the three exports fetch every entry of the department", () => {
+    const src = read("pages/inventory.tsx");
+    expect(src).toMatch(/const WASTE_PAGE = 100;/);
+    expect(src).toMatch(/\/waste\?department=\$\{wasteDept\}&limit=\$\{WASTE_PAGE\}`\)/);
+    expect(src).toMatch(/Load more \(next \$\{WASTE_PAGE\} entries\)/);
+    expect(src).toMatch(/\/waste\?department=\$\{wasteDept\}&all=1/);
+    expect(src.match(/onClick=\{\(\) => exportWaste\("(csv|excel|pdf)"\)\}/g)).toHaveLength(3);
+    expect(src).not.toMatch(/exportLogRange\(filteredWasteLogs/);
+  });
+});
