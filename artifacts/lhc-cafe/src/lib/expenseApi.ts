@@ -1,3 +1,4 @@
+import { shrinkImage } from "./shrinkImage";
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const token = () => localStorage.getItem("lhc_token");
 
@@ -48,7 +49,8 @@ export async function apiJson(path: string, method = "GET", body?: unknown) {
   return data;
 }
 
-export async function uploadReceipt(expenseId: number, file: File) {
+export async function uploadReceipt(expenseId: number, original: File) {
+  const file = await shrinkImage(original); // a large photo goes at 1600 px; a PDF as it is
   const r = await fetch(`${API_BASE}/api/expenses/${expenseId}/attachments?name=${encodeURIComponent(file.name)}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token()}`, "Content-Type": file.type || "application/octet-stream" },

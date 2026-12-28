@@ -231,6 +231,15 @@ describe("the daily summary email", () => {
     expect(await (await fetch(`${base}/alerts/daily-summary?secret=s3cret`)).json()).toMatchObject({ skipped: true });
     process.env.ADMIN_ALERT_EMAIL = "owner@example.com";
     expect(await (await fetch(`${base}/alerts/daily-summary?secret=s3cret`)).json()).toMatchObject({ sent: true });
+    // small-hardening-2: Resend refusing it is "not sent" (502), and the answer names neither the address nor the key
+    const { mailDeps } = await import("../lib/mail");
+    const spy = vi.spyOn(mailDeps, "send").mockResolvedValue({ error: { name: "validation_error", statusCode: 403, message: "You can only send testing emails to owner@example.com" } } as any);
+    const refused = await fetch(`${base}/alerts/daily-summary?secret=s3cret`);
+    const rb = await refused.text();
+    expect(refused.status).toBe(502);
+    expect(JSON.parse(rb)).toMatchObject({ sent: false, reason: "refused", error: "The daily summary email was not sent: the email service refused it." });
+    expect(rb).not.toContain("owner@example.com");
+    spy.mockRestore();
     const html = dailySummaryHtml(await summary("admin"));
     const sum = await summary("admin");
     expect(html).toContain(`Rs. ${sum.owedToLhc.total.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`); // today's sales are a new day by now

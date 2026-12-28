@@ -89,4 +89,21 @@ describe("GET /orders on six months of history", { timeout: 300000 }, () => {
     expect(d5.body.some(o => o.notes === "just after midnight")).toBe(true);
     expect(d4.body.some(o => o.notes === "just after midnight")).toBe(false);
   });
+
+  // small-hardening-2: the Order Log's All history asks for pages of 100 (Load more); the pages put together are the whole list
+  it("?limit=&offset= gives one page, newest first; the pages add up to the full list with no gap or repeat", async () => {
+    const all = (await get("/orders")).body.map(o => o.id);
+    const p1 = await get("/orders?limit=100");
+    expect(p1.status).toBe(200);
+    expect(p1.body.map(o => o.id)).toEqual(all.slice(0, 100));
+    expect(p1.body[0].items.length).toBeGreaterThan(0);
+    const p2 = await get("/orders?limit=100&offset=100");
+    expect(p2.body.map(o => o.id)).toEqual(all.slice(100, 200));
+    const last = await get(`/orders?limit=100&offset=${all.length - 9}`);
+    expect(last.body.map(o => o.id)).toEqual(all.slice(-9)); // a short page: Load more goes away
+    expect((await get(`/orders?limit=100&offset=${all.length}`)).body).toEqual([]);
+    console.log(`[speed] GET /orders?limit=100 (page 1 of ${all.length}): ${Math.round(p1.ms)} ms`);
+    expect(p1.ms).toBeLessThan(3000);
+    for (const bad of ["limit=0", "limit=1001", "limit=abc", "limit=10&offset=-1", "limit=10&offset=1.5"]) expect((await get(`/orders?${bad}`)).status).toBe(400);
+  });
 });

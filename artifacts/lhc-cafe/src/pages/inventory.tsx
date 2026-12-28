@@ -38,6 +38,8 @@ const APIJSON = (path: string, method = "GET", body?: object) =>
     method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` }, body: body ? JSON.stringify(body) : undefined }).then(r => r.ok ? r.json() : Promise.reject(r));
 
 type Dept = AccessDept;
+// small-hardening-2: Waste Log entries per page
+const WASTE_PAGE = 100;
 
 // ─── Kitchen / Drink toggle, reused across all four tabs ───────────────────────
 // grams and millilitres: a price per kg or litre typed as a price per g or ml is 1,000 times too high
@@ -837,6 +839,8 @@ export default function Inventory() {
   const [equipment, setEquipment] = useState<any[]>([]);
   const [wasteLogs, setWasteLogs] = useState<any[]>([]);
   const [wasteReport, setWasteReport] = useState<any[]>([]);
+  const [wastePageFull, setWastePageFull] = useState(false); // small-hardening-2: a full page means there may be more (Load more)
+  const [wasteLoadingMore, setWasteLoadingMore] = useState(false);
   const [invLogs, setInvLogs] = useState<any[]>([]);
   const [stockRequests, setStockRequests] = useState<any[]>([]);
   const [eqLogs, setEqLogs] = useState<any[]>([]);
@@ -895,7 +899,9 @@ export default function Inventory() {
       if (tab === "equipment") { const d = await APIJSON("/equipment"); setEquipment(Array.isArray(d) ? d : []); }
       if (tab === "eq-log") { const d = await APIJSON("/equipment/logs"); setEqLogs(Array.isArray(d) ? d : []); }
       if (tab === "waste") {
-        const d = await APIJSON("/waste"); setWasteLogs(Array.isArray(d) ? d : []);
+        // small-hardening-2: the department's newest 100; Load more brings the next 100; the month cards stay whole
+        const d = await APIJSON(`/waste?department=${wasteDept}&limit=${WASTE_PAGE}`); setWasteLogs(Array.isArray(d) ? d : []);
+        setWastePageFull(Array.isArray(d) && d.length === WASTE_PAGE);
         const r = await APIJSON("/waste/monthly-report"); setWasteReport(Array.isArray(r) ? r : []);
       }
       if (tab === "inv-log") {
@@ -992,6 +998,24 @@ export default function Inventory() {
   const canWriteEquipment = equipmentDept === "kitchen" ? canWriteKitchen : canWriteDrink;
 
   const filteredWasteLogs = wasteLogs.filter((w: any) => w.department === wasteDept);
+  useEffect(() => { if (logsLoaded === "waste") loadTab("waste", true); }, [wasteDept]); // eslint-disable-line react-hooks/exhaustive-deps
+  const loadMoreWaste = async () => {
+    setWasteLoadingMore(true);
+    try {
+      const d = await APIJSON(`/waste?department=${wasteDept}&limit=${WASTE_PAGE}&offset=${wasteLogs.length}`);
+      const next = Array.isArray(d) ? d : [];
+      setWasteLogs(w => [...w, ...next.filter((n: any) => !w.some((x: any) => x.id === n.id))]);
+      setWastePageFull(next.length === WASTE_PAGE);
+    } catch { toast({ title: "Could not load more waste entries. Try again.", variant: "destructive" }); }
+    finally { setWasteLoadingMore(false); }
+  };
+  // the exports hold every entry of the department, not only the pages on screen
+  const exportWaste = async (fmt: "csv" | "excel" | "pdf") => {
+    let rows: any[];
+    try { const d = await APIJSON(`/waste?department=${wasteDept}&all=1`); rows = (Array.isArray(d) ? d : []).filter((w: any) => w.department === wasteDept); }
+    catch { toast({ title: "Could not load the waste entries for the export. Try again.", variant: "destructive" }); return; }
+    exportLogRange(rows, wasteExportFrom, wasteExportTo, ["Date", "Item", "Quantity", "Unit", "Reason", "Value"], (w: any) => [format(nepalWall(w.createdAt), "yyyy-MM-dd HH:mm"), w.itemName, w.quantity, w.unit, w.reason, w.wasteValue], "waste-log", fmt);
+  };
   const canWriteWaste = wasteDept === "kitchen" ? canWriteKitchen : canWriteDrink;
 
   const deptIngredientsForLogFilter = (inventory as any[]).filter(i => i.department === logDept && (invLogCategoryFilter === "all" || (invLogCategoryFilter === "none" ? !i.category : i.category === invLogCategoryFilter)));
@@ -1336,6 +1360,11 @@ export default function Inventory() {
               </div>
             </CardContent>
           </Card>
+          {wastePageFull && (
+            <div className="flex justify-center">
+              <Button variant="outline" className="min-h-10" disabled={wasteLoadingMore} onClick={loadMoreWaste}>{wasteLoadingMore ? "Loading..." : `Load more (next ${WASTE_PAGE} entries)`}</Button>
+            </div>
+          )}
         </TabsContent>
 
         {/* ── Stock Log Tab ────────────────────────────────────────────────── */}
@@ -1601,9 +1630,9 @@ export default function Inventory() {
           </div>
           <DialogFooter className="flex-wrap gap-2">
             <Button variant="outline" onClick={() => setWasteExportDialog(false)}>Cancel</Button>
-            <Button variant="outline" onClick={() => exportLogRange(filteredWasteLogs, wasteExportFrom, wasteExportTo, ["Date", "Item", "Quantity", "Unit", "Reason", "Value"], (w: any) => [format(nepalWall(w.createdAt), "yyyy-MM-dd HH:mm"), w.itemName, w.quantity, w.unit, w.reason, w.wasteValue], "waste-log", "csv")}>CSV</Button>
-            <Button variant="outline" onClick={() => exportLogRange(filteredWasteLogs, wasteExportFrom, wasteExportTo, ["Date", "Item", "Quantity", "Unit", "Reason", "Value"], (w: any) => [format(nepalWall(w.createdAt), "yyyy-MM-dd HH:mm"), w.itemName, w.quantity, w.unit, w.reason, w.wasteValue], "waste-log", "excel")}>Excel</Button>
-            <Button onClick={() => exportLogRange(filteredWasteLogs, wasteExportFrom, wasteExportTo, ["Date", "Item", "Quantity", "Unit", "Reason", "Value"], (w: any) => [format(nepalWall(w.createdAt), "yyyy-MM-dd HH:mm"), w.itemName, w.quantity, w.unit, w.reason, w.wasteValue], "waste-log", "pdf")}>PDF</Button>
+            <Button variant="outline" onClick={() => exportWaste("csv")}>CSV</Button>
+            <Button variant="outline" onClick={() => exportWaste("excel")}>Excel</Button>
+            <Button onClick={() => exportWaste("pdf")}>PDF</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

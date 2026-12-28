@@ -4,7 +4,7 @@
 import { Router } from "express";
 import type { Response } from "express";
 import { createHash } from "node:crypto";
-import { sendMail } from "../lib/mail";
+import { sendMail, MAIL_FAILURE_TEXT } from "../lib/mail";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { ownerSummary, dailySummaryHtml, OWNER_ROLES, type OwnerRole, type OwnerSee } from "../lib/owner";
 import { mayReq } from "../lib/access";
@@ -40,11 +40,11 @@ router.get("/alerts/daily-summary", async (req, res): Promise<void> => {
   const to = process.env.ADMIN_ALERT_EMAIL;
   if (!to) { res.json({ skipped: true, reason: "No ADMIN_ALERT_EMAIL configured" }); return; }
   const s: any = await ownerSummary("admin", { money: true, school: true, drawer: true, stock: true, calendar: true });
-  try {
-    await sendMail({ to,
-      subject: `LHC daily summary · ${s.dayBs} · Rs. ${Number(s.today.sales).toFixed(2)}`, html: dailySummaryHtml(s) });
-    res.json({ sent: true });
-  } catch (e: any) { res.status(502).json({ error: "The email could not be sent.", detail: String(e?.message ?? e) }); }
+  const mail = await sendMail({ to,
+    subject: `LHC daily summary · ${s.dayBs} · Rs. ${Number(s.today.sales).toFixed(2)}`, html: dailySummaryHtml(s) });
+  // small-hardening-2: a refused send is a failure; the answer names its class, never the address (detail was the raw error)
+  if (!mail.sent) { res.status(502).json({ sent: false, reason: mail.reason, error: `The daily summary email was not sent: ${MAIL_FAILURE_TEXT[mail.reason]}.` }); return; }
+  res.json({ sent: true });
 });
 
 export default router;

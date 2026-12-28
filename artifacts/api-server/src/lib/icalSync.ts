@@ -259,12 +259,15 @@ export async function alertRecipients(ex: any = db): Promise<string[]> {
   const all = [process.env.ADMIN_ALERT_EMAIL ?? "", ...String(s?.list ?? "").split(/[,;\s]+/)].map(x => x.trim()).filter(x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x));
   return [...new Set(all)];
 }
-async function alert(subject: string, lines: string[]) {
+// true only when the email went (small-hardening-2: a refused or unsent alert no longer marks the conflict as emailed)
+async function alert(subject: string, lines: string[]): Promise<boolean> {
   try {
     const to = await alertRecipients();
-    if (!to.length) return;
-    await icalDeps.mail(to, subject, `<div style="font-family:sans-serif;max-width:560px;padding:20px;"><h3 style="margin:0 0 8px;">${esc(subject)}</h3><ul>${lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul><p style="color:#666;font-size:13px;">Sulimha Durbar · Hotel → Today in the app.</p></div>`);
-  } catch (err) { logger.warn({ err }, "calendar sync: the alert email could not be sent"); }
+    if (!to.length) return false;
+    const sent = await icalDeps.mail(to, subject, `<div style="font-family:sans-serif;max-width:560px;padding:20px;"><h3 style="margin:0 0 8px;">${esc(subject)}</h3><ul>${lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul><p style="color:#666;font-size:13px;">Sulimha Durbar · Hotel → Today in the app.</p></div>`);
+    if (sent === false) logger.warn("calendar sync: the alert email was not sent");
+    return sent !== false;
+  } catch (err) { logger.warn({ err }, "calendar sync: the alert email could not be sent"); return false; }
 }
 async function emailConflicts(ids: number[]) {
   if (!ids.length) return;
@@ -272,7 +275,7 @@ async function emailConflicts(ids: number[]) {
     .leftJoin(cafeTablesTable, eq(cafeTablesTable.id, hotelIcalConflictsTable.tableId)).leftJoin(hotelIcalEventsTable, eq(hotelIcalEventsTable.id, hotelIcalConflictsTable.eventId))
     .leftJoin(hotelIcalFeedsTable, eq(hotelIcalFeedsTable.id, hotelIcalEventsTable.feedId)).leftJoin(hotelChannelsTable, eq(hotelChannelsTable.id, hotelIcalFeedsTable.channelId))
     .where(inArray(hotelIcalConflictsTable.id, ids)).orderBy(asc(hotelIcalConflictsTable.night));
-  await alert(`Double booking: ${rows.length} night(s) sold twice`, rows.map(r => `Room ${r.room}, night of ${r.c.night}: ${r.channel} sold it, but it is already held by ${r.c.heldBy}.`));
+  if (!(await alert(`Double booking: ${rows.length} night(s) sold twice`, rows.map(r => `Room ${r.room}, night of ${r.c.night}: ${r.channel} sold it, but it is already held by ${r.c.heldBy}.`)))) return;
   await db.update(hotelIcalConflictsTable).set({ emailedAt: new Date() }).where(inArray(hotelIcalConflictsTable.id, ids));
 }
 

@@ -246,3 +246,27 @@ describe("suggestions name the department", () => {
     expect(recs.map(r => r.area)).not.toContain("ingredients_drinks");
   });
 });
+
+// small-hardening-2: the Waste Log is paged (Load more) and the exports get every entry; the old call keeps its newest 200
+describe("the Waste Log in pages", () => {
+  it("?limit=&offset= pages one department, ?all=1 is everything, no parameters the newest 200 as before", async () => {
+    await ctx.client.exec(`
+      INSERT INTO waste_logs (item_name, quantity, unit, reason, department, created_at)
+        SELECT 'K page ' || g, 1, 'kg', 'test', 'kitchen', TIMESTAMPTZ '2026-12-01 00:00+00' + g * INTERVAL '1 minute' FROM generate_series(1, 250) g;
+      INSERT INTO waste_logs (item_name, quantity, unit, reason, department, created_at)
+        SELECT 'D page ' || g, 1, 'L', 'test', 'drink', TIMESTAMPTZ '2026-12-01 00:00+00' + g * INTERVAL '1 minute' FROM generate_series(1, 30) g;`);
+    const kitchenAll = (await q(`SELECT id FROM waste_logs WHERE department = 'kitchen' ORDER BY created_at DESC, id DESC`)).map(r => r.id);
+    expect((await api("admin", "GET", "/waste")).body).toHaveLength(200);
+    const p1 = await api("admin", "GET", "/waste?department=kitchen&limit=100");
+    const p2 = await api("admin", "GET", "/waste?department=kitchen&limit=100&offset=100");
+    const p3 = await api("admin", "GET", "/waste?department=kitchen&limit=100&offset=200");
+    expect([...p1.body, ...p2.body, ...p3.body].map((w: any) => w.id)).toEqual(kitchenAll);
+    expect(p3.body.length).toBeLessThan(100); // the last page is short, so Load more goes away
+    const all = await api("admin", "GET", "/waste?department=kitchen&all=1");
+    expect(all.body.map((w: any) => w.id)).toEqual(kitchenAll);
+    expect(all.body.length).toBeGreaterThan(200); // more than the old cap: the export is complete
+    expect((await api("admin", "GET", "/waste?department=drink&all=1")).body.every((w: any) => w.department === "drink")).toBe(true);
+    expect((await api("admin", "GET", "/waste?limit=0")).status).toBe(400);
+    expect((await api("admin", "GET", "/waste?limit=10&offset=-1")).status).toBe(400);
+  });
+});

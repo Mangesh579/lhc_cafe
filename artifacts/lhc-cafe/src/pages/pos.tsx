@@ -38,6 +38,9 @@ interface CartItem extends MenuItem {
   cartNotes?: string;
 }
 
+// small-hardening-2: photos of the first two rows (4 columns at most) load eagerly, the rest lazily
+const POS_EAGER_PHOTOS = 8;
+
 function ItemInfoDialog({ itemId, open, onClose }: { itemId: number | null; open: boolean; onClose: () => void }) {
   const { data: item } = useGetMenuItem(itemId ?? 0, { query: { queryKey: getGetMenuItemQueryKey(itemId ?? 0), enabled: !!itemId && open } });
   if (!itemId || !item) return null;
@@ -49,7 +52,7 @@ function ItemInfoDialog({ itemId, open, onClose }: { itemId: number | null; open
         </DialogHeader>
         <div className="space-y-4">
           <div className="w-full h-40 bg-muted rounded-lg flex items-center justify-center text-muted-foreground">
-            <Coffee className="w-16 h-16 opacity-20" />
+            <Coffee className="w-16 h-16" aria-hidden="true" />
             <span className="ml-2 text-sm">No image</span>
           </div>
           {item.description && <p className="text-sm text-muted-foreground">{item.description}</p>}
@@ -273,7 +276,7 @@ export default function POS() {
 
       <ScrollArea className="flex-1 min-h-0 bg-muted/20 border rounded-lg p-4">
         <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-          {filteredItems.map(item => (
+          {filteredItems.map((item, idx) => (
             // audit 2026-11-29: with no photo the card is compact (twice as many items fit on a phone) and every card works
             // from the keyboard too
             <Card key={item.id} role="button" tabIndex={0} aria-label={`Add ${item.name}, Rs. ${item.price}`}
@@ -281,7 +284,10 @@ export default function POS() {
               onClick={() => addToCart(item)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); addToCart(item); } }}>
               {item.imageUrl && (
                 <div className="h-28 w-full bg-muted/60 flex items-center justify-center">
-                  <img src={item.imageUrl} alt="" className="w-full h-full object-cover" />
+                  {/* small-hardening-2: the first two rows (above the fold) load at once, the rest as they scroll in; width and
+                      height only give the ratio, the h-28 box already fixes the size, so nothing moves */}
+                  <img src={item.imageUrl} alt="" width={320} height={112} loading={idx < POS_EAGER_PHOTOS ? "eager" : "lazy"} decoding="async"
+                    className="w-full h-full object-cover" />
                 </div>
               )}
               <CardContent className="p-3">
