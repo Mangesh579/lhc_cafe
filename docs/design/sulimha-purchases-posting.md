@@ -297,7 +297,7 @@ WHERE status = 'void' AND claim_year = 2083 AND claim_month = 8
   AND (voided_at + interval '345 minutes')::date >= DATE '2026-12-16';
 ```
 
-### 6.2 The Correct action [Proposal]
+### 6.2 The Correct action [Built 2026-12-29, migration 082, branch sulimha-purchase-correct]
 
 "Correct this bill" opens the bill filled in. Saving does three things in one transaction:
 

@@ -3342,6 +3342,15 @@
   "housekeeping",
   "ird"
  ],
+ "POST /hotel/books/purchases/:id/correct": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "POST /hotel/books/purchases/:id/void": [
   "supervisor",
   "staff",
