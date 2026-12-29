@@ -102,6 +102,7 @@ Rules: nothing dated before 2027-01-15 is posted; a document changed after its d
 - **S2360** equals the deposits held (Sulimha registers > Deposits held).
 - **S2150** equals the open commission lines (Hotel > Commissions).
 - **S1100** equals the last cash box count.
+- **A journal by hand** (sulimha-journal, 2026-12-29): Hotel > Accounts > Journal posts balanced lines (S-JV, kind manual) on any postable account, on an open day from the start date; one on a compared account shows in the day's checks as a difference.
 - **S125x / S127x** equal the device takings not yet settled.
 
 ## 4. The accountant's answers (2026-12-07, the recommended defaults; the accountant may override later by a journal)

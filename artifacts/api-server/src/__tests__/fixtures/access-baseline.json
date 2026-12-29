@@ -4729,5 +4729,50 @@
   "reception",
   "housekeeping",
   "ird"
+ ],
+ "GET /hotel/books/journal-options": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "GET /hotel/books/journals": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /hotel/books/journals": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /hotel/books/journals/:id/reverse": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "GET /hotel/books/paper-summary": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
  ]
 }

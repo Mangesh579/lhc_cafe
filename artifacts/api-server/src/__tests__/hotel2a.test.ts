@@ -190,6 +190,7 @@ describe("an invoice is never edited", () => {
 
 describe("credit notes by line", () => {
   it("only the admin or the accountant; a part credit of one night; never more than is left", async () => {
+    await ctx.client.exec("UPDATE hotel_settings SET sulimha_go_live_date = '2026-12-05'"); // a test invoice takes no credit note
     const inv = (await api("acct", "GET", `/hotel/invoices/${ids.ti}`)).body;
     const night = inv.lines[0];
     expect((await api("rec", "POST", `/hotel/invoices/${ids.ti}/credit-notes`, { reason: "x", lines: [{ lineId: night.id, amount: 1130 }] })).status).toBe(403);

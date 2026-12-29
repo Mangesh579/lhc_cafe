@@ -20,11 +20,14 @@ export { UPLOAD_DRAFT };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
+// what counts in the sales book: a paper line, or an app document of an invoice from the go-live date (a credit note follows its
+// invoice: one made after the go-live on a test invoice is a test too). A void is left out.
+export const inSalesBook = (l: any, goLive: string | null) => !/void/.test(l.status) && (l.source === "paper" || (!!goLive && (l.invoiceDay ?? l.day) >= goLive));
 export async function salesUploadLines(year: number, month: number, ex: any = db) {
   const m = bsMonthRange(year, month);
   const goLive = await goLiveDate(ex), regOn = await registeredOn(ex);
   const reg = await hotelSalesRegister(m.fromDay < regOn ? regOn : m.fromDay, m.toDay, ex); // the book starts at Sulimha's VAT registration
-  const lines = reg.lines.filter((l: any) => !/void/.test(l.status) && (l.source === "paper" || (!!goLive && l.day >= goLive)));
+  const lines = reg.lines.filter((l: any) => inSalesBook(l, goLive));
   // an app invoice's items: one item gives its name, quantity and unit ("night" for room nights, "nos" otherwise), more than one "विविध सामान"; credit notes and paper lines
   // carry no items here (description and quantity are optional for e-invoice taxpayers)
   const nos = lines.filter((l: any) => l.source !== "paper" && !l.against).map((l: any) => l.billNo);

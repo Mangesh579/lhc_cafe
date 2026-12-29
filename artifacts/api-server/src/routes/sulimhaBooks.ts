@@ -16,6 +16,7 @@ import { chartList, addAccount, editAccount, deleteAccount, requestChange, decid
 import { audit } from "../lib/audit";
 import { reopenOpening } from "../lib/openingReopen";
 import { unmirrorable, postLinkedJournal } from "../lib/sulimhaMirror";
+import { journalOptions, postJournal, reverseJournal, listJournals } from "../lib/sulimhaJournal";
 // a chart change: the transaction first, then its audit rows (written only when the change committed)
 async function audited<T>(fn: (tx: any, log: AuditRow[]) => Promise<T>): Promise<T> {
   const log: AuditRow[] = [];
@@ -78,6 +79,24 @@ router.get("/hotel/books/days/:day", authenticate, async (req: AuthRequest, res:
 router.post("/hotel/books/days/:day/post", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   await run(res, () => txAs(async tx => { const out = await postDay(tx, dayParam(req), today(), userOf(req));
     logActivity(req, { what: `Posted Sulimha's day ${bsDay(out.day)} to its books (${out.entries} entr${out.entries === 1 ? "y" : "ies"})` }); return out; }), 201);
+});
+
+// ── the general journal (owner's brief 2026-12-29; lib/sulimhaJournal.ts): "Post a Sulimha journal" posts and reverses ──
+router.get("/hotel/books/journal-options", authenticate, async (_req: AuthRequest, res: Response): Promise<void> => { await run(res, () => journalOptions(db)); });
+router.get("/hotel/books/journals", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  await run(res, async () => { const { from, to } = range(req); return { from, to, journals: await listJournals(db, from, to) }; });
+});
+router.post("/hotel/books/journals", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  await run(res, () => txAs(async tx => { const e = await postJournal(tx, req.body ?? {}, userOf(req), today());
+    logActivity(req, { page: "hotel_books", action: "add", what: `Posted Sulimha journal ${e.entryNo} of ${rs(e.total)} on ${bsDay(e.day)}${e.billNo ? ` about purchase bill ${e.billNo}` : ""}: ${e.reason}`, refType: "journal", refId: e.id });
+    return e; }), 201);
+});
+router.post("/hotel/books/journals/:id/reverse", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) { res.status(400).json({ error: "Choose the journal." }); return; }
+  await run(res, () => txAs(async tx => { const e = await reverseJournal(tx, id, req.body ?? {}, userOf(req), today());
+    logActivity(req, { page: "hotel_books", action: "change", what: `Reversed Sulimha journal ${e.of} with ${e.entryNo} on ${bsDay(e.day)}: ${String(req.body?.reason ?? "").trim().slice(0, 300)}`, refType: "journal", refId: e.id });
+    return e; }), 201);
 });
 
 // ── reports: the sulimha book only ──

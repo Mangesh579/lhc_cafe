@@ -48,6 +48,8 @@ export const PG_FILES = [
   "userDisable", "mixedDeptBills",
   // fix-cancel-twice: two cancels, two KOT cancels and two credit note voids (café, school) at once on separate connections
   "cancelTwice", "school6c",
+  // sulimha-journal: the general journal, migration 084 on a real database, no credit note on a test invoice
+  "sulimhaJournal",
 ].map(f => `src/__tests__/${f}.test.ts`);
 
 if (!process.env.TEST_PG_URL) {

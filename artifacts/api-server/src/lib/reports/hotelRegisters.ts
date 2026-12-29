@@ -24,7 +24,7 @@ export async function hotelSalesRegister(from: string, to: string, ex: any = db)
   const inv = await rows(sql`SELECT i.invoice_no, i.kind, i.reservation_id, i.invoice_date::text AS day, i.buyer_name, i.buyer_pan, i.channel_name, i.booking_ref, i.net, i.vat, i.total,
       COALESCE((SELECT -SUM(l.amount) FROM hotel_invoice_lines l WHERE l.invoice_id = i.id AND l.amount < 0), 0) AS discount
     FROM hotel_invoices i WHERE i.invoice_date BETWEEN ${from} AND ${to}`, ex);
-  const notes = await rows(sql`SELECT n.note_no, n.kind, n.note_date::text AS day, n.net, n.vat, n.total, i.invoice_no, i.kind AS inv_kind, i.buyer_name, i.buyer_pan
+  const notes = await rows(sql`SELECT n.note_no, n.kind, n.note_date::text AS day, n.net, n.vat, n.total, i.invoice_no, i.invoice_date::text AS inv_day, i.kind AS inv_kind, i.buyer_name, i.buyer_pan
     FROM hotel_credit_notes n JOIN hotel_invoices i ON i.id = n.invoice_id WHERE n.note_date BETWEEN ${from} AND ${to}`, ex);
   const lines: any[] = [];
   for (const i of inv) {
@@ -35,7 +35,7 @@ export async function hotelSalesRegister(from: string, to: string, ex: any = db)
   for (const n of notes) {
     const tax = n.inv_kind === "tax_invoice";
     lines.push({ day: n.day, dayBs: bsLabel(n.day), billNo: n.note_no, ref: n.invoice_no, party: n.buyer_name, pan: n.buyer_pan,
-      total: -num(n.total), nonTaxable: tax ? 0 : -num(n.total), taxable: tax ? -num(n.net) : 0, vat: tax ? -num(n.vat) : 0, exports: 0, discount: 0, status: n.kind === "cancel" ? "credit note (rest of the invoice)" : "credit note (part)", against: n.invoice_no });
+      total: -num(n.total), nonTaxable: tax ? 0 : -num(n.total), taxable: tax ? -num(n.net) : 0, vat: tax ? -num(n.vat) : 0, exports: 0, discount: 0, status: n.kind === "cancel" ? "credit note (rest of the invoice)" : "credit note (part)", against: n.invoice_no, invoiceDay: n.inv_day });
   }
   // Build 17 part 3: Sulimha's paper tax invoices and credit notes (before the go-live date), source "paper"; a void stays with no amount
   const { paperLines } = await import("../sulimhaPaper");

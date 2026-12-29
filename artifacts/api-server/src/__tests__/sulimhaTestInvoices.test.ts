@@ -101,10 +101,13 @@ describe("test invoices never reach Sulimha's ledger", () => {
     expect((await goLive("2027-01-17")).status).toBe(200);
   });
 
-  it("from the go-live date invoices post; a credit note on a test invoice still does not", async () => {
+  it("from the go-live date invoices post; a test invoice takes no credit note, and one made before that rule still does not", async () => {
     await at("2027-01-17");
     const real = await invoice(ids.coming);
-    const note = await ok("acct", "POST", `/hotel/invoices/${ids.afterInv}/credit-notes`, { all: true, reason: "test invoice" });
+    const refused = await api("acct", "POST", `/hotel/invoices/${ids.afterInv}/credit-notes`, { all: true, reason: "test invoice" });
+    expect(refused.status).toBe(400); expect(refused.body.error).toMatch(/is a test invoice/);
+    const note = { noteNo: "SD-CN-OLD" };
+    await q(`INSERT INTO hotel_credit_notes (invoice_id, note_no, note_date, kind, reason, net, vat, total, created_by) VALUES (${ids.afterInv}, '${note.noteNo}', '2027-01-17', 'full', 'test invoice', 5000, 650, 5650, 'acct')`);
     await at("2027-01-18");
     await post("2027-01-16"); await post("2027-01-17");
     expect(await documents()).toEqual([real.invoiceNo]);

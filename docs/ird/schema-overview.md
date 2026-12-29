@@ -1,6 +1,6 @@
 # SulimhaDesk database: table list
 
-Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 079), PostgreSQL 18.4. 162 tables.
+Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 084), PostgreSQL 18.4. 162 tables.
 Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. 'history kept': every UPDATE and DELETE writes the old and new row to row_history, with the user and the time; nothing is refused. 'TRUNCATE refused': a trigger refuses TRUNCATE, for every user. A superuser or the table's owner can still switch triggers off; the API is meant to connect as its own role, which owns nothing (docs/ird/db-role.md).
 
 | Table | Purpose | Database protection |
@@ -151,7 +151,7 @@ Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the 
 | [stay_events](#stay_events) | History of each stay (insert-only) | yes |
 | [stock_count_settings](#stock_count_settings) | Stock count cycle and gap days per department (064) |  |
 | [stock_counts](#stock_counts) | Stock counts with the difference and its approval |  |
-| [sulimha_paper_invoices](#sulimha_paper_invoices) | Sulimha tax invoices and credit notes written on paper before the go-live date (only a void may change; 069) | void flag only; TRUNCATE refused; history kept |
+| [sulimha_paper_invoices](#sulimha_paper_invoices) | Sulimha tax invoices and credit notes written on paper before the go-live date, with how each was paid (084) (only a void may change; 069) | void flag only; TRUNCATE refused; history kept |
 | [sulimha_purchase_bills](#sulimha_purchase_bills) | Sulimha purchase bills, imports (customs notice) and debit notes for its VAT books, with the claim month (only a void may change; 070) | void flag only; TRUNCATE refused; history kept |
 | [sulimha_purchase_lines](#sulimha_purchase_lines) | Lines of each Sulimha purchase bill: description, quantity and unit, goods / services / capital / exempt / not claimable, value and VAT (insert-only; 070) | yes; TRUNCATE refused; history kept |
 | [sulimha_vat_checklist](#sulimha_vat_checklist) | IRD circular checklist per month: sales book and purchase book uploaded, with the day (insert-only; 070) | yes; TRUNCATE refused; history kept |
@@ -3258,7 +3258,7 @@ Primary key: (id)
 
 ## sulimha_paper_invoices
 
-Sulimha tax invoices and credit notes written on paper before the go-live date (only a void may change; 069)  **Only the void flag may change** (trigger function hotel_settlement_void_only). Truncate refused; history kept.
+Sulimha tax invoices and credit notes written on paper before the go-live date, with how each was paid (084) (only a void may change; 069)  **Only the void flag may change** (trigger function hotel_settlement_void_only). Truncate refused; history kept.
 
 Primary key: (id)
 Unique: btree (kind, paper_no_key) WHERE (status = 'active'::text)
@@ -3284,6 +3284,7 @@ Unique: btree (kind, paper_no_key) WHERE (status = 'active'::text)
 | voided_at | timestamp without time zone | yes |  |
 | created_by | text | no |  |
 | created_at | timestamp without time zone | no | now() |
+| payment_method | text | yes |  |
 
 ## sulimha_purchase_bills
 

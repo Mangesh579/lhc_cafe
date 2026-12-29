@@ -19,6 +19,7 @@ import { openPdf } from "@/components/hotel/Folio";
 import { SulimhaPaperInvoices } from "@/components/hotel/SulimhaPaperInvoices";
 import { SulimhaPurchases } from "@/components/hotel/SulimhaPurchases";
 import { SulimhaVatReturn } from "@/components/hotel/SulimhaVatReturn";
+import { SulimhaJournal } from "@/components/hotel/SulimhaJournal";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm";
@@ -33,15 +34,16 @@ const When = ({ day }: { day: string }) => <>{bsDay(day)} <span className="text-
 const th = "px-3 py-1.5 text-left", thr = "px-3 py-1.5 text-right", td = "px-3 py-1.5", tdr = "px-3 py-1.5 text-right tabular-nums";
 
 export function SulimhaAccounts({ role }: { role: string }) {
-  const [view, setView] = useState<"days" | "tb" | "pl" | "bs" | "chart" | "opening" | "audit" | "paper" | "purchases" | "vat">("days");
-  const tabs: [typeof view, string][] = [["days", "Days"], ["tb", "Trial Balance"], ["pl", "P&L"], ["bs", "Balance Sheet"], ["chart", "Chart"], ["opening", "Opening"], ["audit", "Audit trail"], ["paper", "Paper invoices"], ["purchases", "Purchases"], ["vat", "VAT return"]];
+  const [view, setView] = useState<"days" | "tb" | "pl" | "bs" | "chart" | "opening" | "audit" | "paper" | "purchases" | "vat" | "journal">("days");
+  const tabs: [typeof view, string][] = [["days", "Days"], ["journal", "Journal"], ["tb", "Trial Balance"], ["pl", "P&L"], ["bs", "Balance Sheet"], ["chart", "Chart"], ["opening", "Opening"], ["audit", "Audit trail"], ["paper", "Paper invoices"], ["purchases", "Purchases"], ["vat", "VAT return"]];
   return (
     <div className="space-y-3 mt-3">
       <p className="text-sm text-muted-foreground">Sulimha Durbar's own books (PAN 108826304), kept apart from LHC's. Nothing here is added to LHC's figures.</p>
-      <PageHelp><p>Sulimha Durbar&apos;s accounts: post each day, read the Trial Balance, P&amp;L and Balance Sheet, keep the chart of accounts and the opening balances, and keep the VAT books (paper invoices, purchases, the VAT return). Pick a tab below.</p></PageHelp>
+      <PageHelp><p>Sulimha Durbar&apos;s accounts: post each day, type a journal, read the Trial Balance, P&amp;L and Balance Sheet, keep the chart of accounts and the opening balances, and keep the VAT books (paper invoices, purchases, the VAT return). Pick a tab below.</p></PageHelp>
       <div className="flex flex-wrap gap-1.5" role="tablist">{tabs.map(([v, l]) => <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}
         className={`rounded-md border px-3 py-1.5 text-sm ${view === v ? "bg-primary text-primary-foreground border-primary" : "bg-background"}`}>{l}</button>)}</div>
       {view === "days" && <Days />}
+      {view === "journal" && <SulimhaJournal />}
       {view === "tb" && <Statement kind="tb" />}
       {view === "pl" && <Statement kind="pl" />}
       {view === "bs" && <Statement kind="bs" />}

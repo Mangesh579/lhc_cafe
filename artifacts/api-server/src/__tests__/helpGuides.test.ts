@@ -107,6 +107,7 @@ const said: Record<string, string[]> = {
   "activity-log": ["read the activity log", "who changed the price", "who did what", "check what staff did yesterday", "कसले के गर्यो"],
   "sign-in-password": ["change my password", "how do I sign in", "I cannot log in", "new password for myself", "पासवर्ड फेर्ने"],
   "users-reset-password": ["reset a staff member's password", "staff forgot password", "set a new password for him", "he is locked out", "पासवर्ड बिर्सियो"],
+  "sulimha-journal": ["post a journal for sulimha", "monthly entry for paper invoices", "reverse a sulimha journal", "journal voucher in the hotel books", "सुलिम्हा जर्नल"],
   "users-disable-login": ["disable a login", "staff left the job", "block his login", "let him sign in again", "लगइन बन्द"],
   "print-trouble": ["the bill will not print", "KOT did not come out", "printer not working", "nothing prints", "प्रिन्ट भएन"],
   "app-slow-offline": ["the app is slow", "no internet", "page will not load", "app stuck", "एप चलेन"],

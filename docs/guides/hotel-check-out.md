@@ -29,4 +29,5 @@ related: hotel-check-in, hotel-housekeeping, hotel-change-stay
 - **Check out is not shown.** The screen names what blocks it: a bill not issued, or money still to pay. Do that first.
 - **The guest cannot pay everything.** Nobody checks out with a balance. Ask the admin: they record who owes it.
 - **A mistake on an issued bill.** An invoice is never edited. Ask the admin or the accountant for a credit note.
+- **Credit note is grey.** The invoice was made before Sulimha's go-live date, so it is a test invoice and takes no credit note. The guest's real invoice is the paper one: correct that with a paper credit note.
 - **Café bills on the room.** They are LHC's bills, paid at the café, not on Sulimha's invoice.

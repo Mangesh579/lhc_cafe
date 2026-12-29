@@ -10,6 +10,7 @@ import { HotelError } from "./hotel";
 import { nextVoucherNumber } from "./fiscal";
 import { storedRate, fetchNrb, usdToNpr } from "./fx";
 import { creditInvoices } from "./receivables";
+import { goLiveDate } from "./sulimhaPaper";
 
 // ── pure rules ──
 // rounded to the paisa, half away from zero (never -0)
@@ -143,11 +144,12 @@ export async function folioOf(ex: any, reservationId: number, opts: { nightsBefo
 
   const invoices = await ex.select().from(hotelInvoicesTable).where(eq(hotelInvoicesTable.reservationId, reservationId)).orderBy(asc(hotelInvoicesTable.id));
   const notes = invoices.length ? await ex.select().from(hotelCreditNotesTable).where(inArray(hotelCreditNotesTable.invoiceId, invoices.map((i: any) => i.id))).orderBy(asc(hotelCreditNotesTable.id)) : [];
+  const goLive = invoices.length ? await goLiveDate(ex) : null;
   const invList = invoices.map((i: any) => {
     const credited = r2(notes.filter((n: any) => n.invoiceId === i.id).reduce((t: number, n: any) => t + num(n.total), 0));
     // owner, 2026-12-11: an invoice with no room night is an extras invoice (the room invoice holds the nights only)
     const extras = !invLines.some((l: any) => l.invoiceId === i.id && l.kind === "night");
-    return { id: i.id, invoiceNo: i.invoiceNo, kind: i.kind, invoiceDate: i.invoiceDate, total: num(i.total), vat: num(i.vat), credited, open: r2(num(i.total) - credited), extras };
+    return { id: i.id, invoiceNo: i.invoiceNo, kind: i.kind, invoiceDate: i.invoiceDate, total: num(i.total), vat: num(i.vat), credited, open: r2(num(i.total) - credited), extras, test: isTestInvoice(i.invoiceDate, goLive) };
   });
   const invoicedOpen = r2(invList.reduce((t: number, i: any) => t + i.open, 0));
 
@@ -309,12 +311,18 @@ export async function invoiceView(ex: any, id: number) {
     usdCarriedFrom: i.usdRateDay && i.usdRateDay < i.invoiceDate ? i.usdRateDay : null, lines, creditNotes: notes, credited, open: r2(num(i.total) - credited), prints: Number(prints[0]?.n ?? 0) };
 }
 
+// An app invoice dated before Sulimha's go-live date is a test, and every one is while that date is empty (Build 17, ird-guards)
+export const isTestInvoice = (day: string, goLive: string | null) => !goLive || day < goLive;
+export const TEST_CREDIT = "Invoices made in the app before Sulimha's go-live date are tests: they count in no VAT return, so they take no credit note. To correct a real paper invoice, enter a paper credit note in Hotel > Accounts > Paper invoices.";
 // ── credit notes by line (spec 6.3; owner, 2026-12-02: part credits by line) ──
 export async function createCreditNote(tx: any, invoiceId: number, b: any, user: string, today: string) {
   const reason = String(b?.reason ?? "").trim().slice(0, 300);
   if (!reason) throw new HotelError(400, "Give the reason for the credit note.");
+  await tx.execute(sql`SELECT 1 FROM hotel_settings WHERE id = 1 FOR SHARE`); // the go-live date cannot move under us
   const [inv] = await tx.select().from(hotelInvoicesTable).where(eq(hotelInvoicesTable.id, invoiceId)).for("update");
   if (!inv) throw new HotelError(404, "Invoice not found.");
+  // owner, 2026-12-29: a test invoice counts nowhere, so a credit note on it would only lower a real VAT return and upload file
+  if (isTestInvoice(inv.invoiceDate, await goLiveDate(tx))) throw new HotelError(400, `${inv.invoiceNo} is a test invoice. ${TEST_CREDIT}`);
   const view = await invoiceView(tx, invoiceId);
   // the cap is what is left on the invoice after its discounts and earlier notes (Build 2: a full note used to skip the
   // discount lines, so it credited the charges in full and came to more than the invoice)

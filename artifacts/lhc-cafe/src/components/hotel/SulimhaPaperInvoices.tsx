@@ -32,7 +32,10 @@ async function downloadSalesUpload(year: number, month: number) {
   a.href = url; a.download = r.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "Sulimha_SalesBook.xlsx";
   document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
 }
-const blank = { kind: "invoice", paperNo: "", invoiceDate: nepalToday(), againstNo: "", buyerName: "", buyerPan: "", taxable: "", nonTaxable: "", vat: "", note: "" };
+// how it was paid: the same keys as PAPER_METHODS in the API's lib/sulimhaPaper.ts (sulimhaJournal.test.ts keeps them equal)
+const PAID: [string, string][] = [["cash", "Cash"], ["nabil_pos", "Nabil POS"], ["hbl_pos", "HBL POS"], ["nabil_qr", "Nabil QR"], ["hbl_qr", "HBL QR"], ["bank_nabil", "Bank transfer, Nabil"], ["bank_hbl", "Bank transfer, HBL"], ["platform", "Paid to the OTA or agency"], ["unpaid", "Not paid yet"], ["mixed", "More than one way"]];
+const paidLabel = (k: string | null) => (k ? PAID.find(p => p[0] === k)?.[1] ?? k : "");
+const blank = { kind: "invoice", paperNo: "", invoiceDate: nepalToday(), againstNo: "", buyerName: "", buyerPan: "", taxable: "", nonTaxable: "", vat: "", note: "", paymentMethod: "" };
 
 export function SulimhaPaperInvoices({ role }: { role: string }) {
   const { toast } = useToast();
@@ -106,14 +109,15 @@ export function SulimhaPaperInvoices({ role }: { role: string }) {
         {credit ? <div className="space-y-1"><Label htmlFor="pi-against">Corrects invoice *</Label><Input id="pi-against" value={f.againstNo} onChange={e => set({ againstNo: e.target.value })} /></div> : <div />}
         <div className="space-y-1 md:col-span-2"><Label htmlFor="pi-buyer">Buyer&apos;s name *</Label><Input id="pi-buyer" value={f.buyerName} onChange={e => set({ buyerName: e.target.value })} /></div>
         <div className="space-y-1"><Label htmlFor="pi-pan">Buyer&apos;s PAN (optional)</Label><Input id="pi-pan" inputMode="numeric" value={f.buyerPan} onChange={e => set({ buyerPan: e.target.value })} /></div>
-        <div />
+        <div className="space-y-1"><Label htmlFor="pi-paid">{credit ? "Paid back by *" : "Paid by *"}</Label>
+          <select id="pi-paid" className={SELECT} value={f.paymentMethod} onChange={e => set({ paymentMethod: e.target.value })}><option value="">Choose</option>{PAID.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
         <div className="space-y-1"><Label htmlFor="pi-tax">Taxable amount</Label><Input id="pi-tax" inputMode="decimal" value={f.taxable} onChange={e => set({ taxable: e.target.value })} /></div>
         <div className="space-y-1"><Label htmlFor="pi-non">Non-taxable amount</Label><Input id="pi-non" inputMode="decimal" value={f.nonTaxable} onChange={e => set({ nonTaxable: e.target.value })} /></div>
         <div className="space-y-1"><Label htmlFor="pi-vat">VAT</Label><Input id="pi-vat" inputMode="decimal" value={f.vat} onChange={e => set({ vat: e.target.value })} /></div>
         <div className="space-y-1"><Label>Total</Label><p className="h-9 flex items-center font-semibold tabular-nums">{rs(total)}</p></div>
         <div className="space-y-1 md:col-span-3"><Label htmlFor="pi-note">Note (optional)</Label><Input id="pi-note" value={f.note} onChange={e => set({ note: e.target.value })} /></div>
-        <div className="flex items-end justify-end"><Button disabled={busy || !f.paperNo.trim() || !f.buyerName.trim() || !(total > 0) || (credit && !f.againstNo.trim())} onClick={save}>Enter it</Button>
-              <Why text={!busy && (!f.paperNo.trim() ? "Type the paper invoice number first." : !f.buyerName.trim() ? "Type the buyer's name first." : !(total > 0) ? "Type the amounts first." : credit && !f.againstNo.trim() && "Type the invoice this credit note is against first.")} /></div>
+        <div className="flex items-end justify-end"><Button disabled={busy || !f.paperNo.trim() || !f.buyerName.trim() || !(total > 0) || (credit && !f.againstNo.trim()) || !f.paymentMethod} onClick={save}>Enter it</Button>
+              <Why text={!busy && (!f.paperNo.trim() ? "Type the paper invoice number first." : !f.buyerName.trim() ? "Type the buyer's name first." : !(total > 0) ? "Type the amounts first." : credit && !f.againstNo.trim() ? "Type the invoice this credit note is against first." : !f.paymentMethod && "Choose how it was paid first.")} /></div>
       </CardContent></Card>}
 
       <div className="flex flex-wrap items-end gap-2">
@@ -129,7 +133,7 @@ export function SulimhaPaperInvoices({ role }: { role: string }) {
           {d?.lines.map((l: any) => { const sg = l.kind === "credit_note" ? -1 : 1, off = l.status === "void";
             return <tr key={l.id} className={`border-t ${off ? "text-muted-foreground" : ""}`}>
               <td className="px-3 py-2 whitespace-nowrap"><span className="font-medium">{l.paperNo}</span>{l.kind === "credit_note" && <div className="text-xs">credit note on {l.againstNo}</div>}{off && <div className="text-xs">Void: {l.voidReason}</div>}</td>
-              <td className="px-2 py-2 whitespace-nowrap">{bsDay(l.day)}</td><td className="px-2 py-2">{l.buyerName}{l.note ? <div className="text-xs text-muted-foreground">{l.note}</div> : null}</td><td className="px-2 py-2">{l.buyerPan ?? ""}</td>
+              <td className="px-2 py-2 whitespace-nowrap">{bsDay(l.day)}</td><td className="px-2 py-2">{l.buyerName}{l.note ? <div className="text-xs text-muted-foreground">{l.note}</div> : null}{l.paymentMethod ? <div className="text-xs text-muted-foreground">{l.kind === "credit_note" ? "Paid back by" : "Paid by"}: {paidLabel(l.paymentMethod)}</div> : null}</td><td className="px-2 py-2">{l.buyerPan ?? ""}</td>
               <td className="px-2 py-2 text-right tabular-nums">{rs(sg * l.taxable)}</td><td className="px-2 py-2 text-right tabular-nums">{rs(sg * l.nonTaxable)}</td><td className="px-2 py-2 text-right tabular-nums">{rs(sg * l.vat)}</td><td className="px-2 py-2 text-right tabular-nums">{rs(sg * l.total)}</td>
               <td className="px-2 py-2">{l.createdBy}</td>
               <td className="px-3 py-2 text-right">{d.canVoid && !off && <Button size="sm" variant="ghost" onClick={() => voidIt(l)}>Void</Button>}</td>

@@ -73,6 +73,8 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
   cash_voucher_add: { label: "Record a purchase without a bill", description: "Enter a purchase paid from petty cash where the seller gave no bill (a cash voucher, CV). It adds stock like a bill but is not a tax document: no PAN, no VAT." },
   // bill-corrections (owner, 2026-12-25): no built-in role holds it, so by default only the admin corrects a saved bill
   bill_correct: { label: "Correct purchase bills", description: "Correct a saved purchase bill or cash voucher (its items, quantities, prices, supplier and date) with a reason, while its day is not locked and its VAT month is not filed. Stock, cost, price history and the ledger follow; the bill keeps a history of every correction." },
+  // sulimha-journal (owner, 2026-12-29): the admin and the accountant by default
+  sulimha_journal: { label: "Post a Sulimha journal", description: "Type a journal voucher into Sulimha's own books, and reverse one typed there, with a reason. A posted journal is never edited or deleted." },
   cash_voucher_review: { label: "Review purchases without a bill", description: "Tick a cash voucher as reviewed by the accountant in the monthly list of purchases without a bill." },
   // Build 15 (owner, 2026-12-21): the last hotel and Owner page rules that tested a role's name
   housekeeping_update: { label: "Start, finish and mark rooms ready", description: "Press Start, Done and Ready on a room's cleaning (Dirty, Cleaning, Cleaned, Ready)." },
@@ -82,7 +84,7 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
 };
 export const ACTION_ORDER = Object.keys(ACTIONS);
 // the actions Page access and the access list mark "sensitive" (Build 15: one list, was the web's)
-export const SENSITIVE_ACTIONS = ["delete", "approve", "see_costs", "override", "payroll_approve", "purchase_approve", "gl_reverse", "checkout_open_requests", "bill_correct"];
+export const SENSITIVE_ACTIONS = ["delete", "approve", "see_costs", "override", "payroll_approve", "purchase_approve", "gl_reverse", "checkout_open_requests", "bill_correct", "sulimha_journal"];
 
 // roles other than the admin; the admin always has everything
 export const GRID_ROLES = ["accountant", "supervisor", "staff", "head_chef", "head_barista", "reception", "housekeeping"] as const;
@@ -101,7 +103,7 @@ export const AREAS: AreaDef[] = [
   { key: "housekeeping", label: "Hotel: housekeeping", group: "Hotel", levels: ["view"], view: [AC, S, R, HK], edit: [], acts: { housekeeping_update: [S, R, HK] }, since: { housekeeping_update: "2026-12-21" } },
   { key: "hotel_money", label: "Hotel: folio, payments and invoices", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC, S, R], same: ["print"], acts: { hotel_discount: [AC, S], late_charge: [], owed_by: [], counter_sale: [R] }, since: { hotel_discount: "2026-12-20", late_charge: "2026-12-20", owed_by: "2026-12-20", counter_sale: "2026-12-20" } },
   { key: "hotel_platform", label: "Hotel: platform receivables, settlements and commissions", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC], hint: "Voids stay with the admin and the accountant.", same: ["print"], acts: { commission_manual: [AC] }, since: { commission_manual: "2026-12-20" } },
-  { key: "hotel_books", label: "Hotel: Accounts (Sulimha's books)", group: "Hotel", levels: ["view", "edit"], view: [AC], edit: [AC], hint: "Sulimha Durbar's own books, separate from LHC's. Voids, the chart approval and chart decisions stay fixed rules. Sulimha's VAT return filing and its checklist are the admin's and the accountant's (locked).", same: ["delete"], acts: { export: [AC], print: [AC] }, since: { export: "2026-12-21", print: "2026-12-21" } },
+  { key: "hotel_books", label: "Hotel: Accounts (Sulimha's books)", group: "Hotel", levels: ["view", "edit"], view: [AC], edit: [AC], hint: "Sulimha Durbar's own books, separate from LHC's. Voids, the chart approval and chart decisions stay fixed rules. Sulimha's VAT return filing and its checklist are the admin's and the accountant's (locked).", same: ["delete"], acts: { export: [AC], print: [AC], sulimha_journal: [AC] }, since: { export: "2026-12-21", print: "2026-12-21", sulimha_journal: "2026-12-29" } },
   { key: "hotel_refunds", label: "Hotel: refunds and kept deposits", group: "Hotel", levels: ["edit"], view: [], edit: [S] },
   { key: "hotel_setup", label: "Hotel: settings, rates, channels, charges, blocks", group: "Hotel", levels: ["edit"], view: [], edit: [], hint: "Sulimha's VAT switch stays the admin's.", same: ["delete"], acts: { charge_vat_mark: [], sheet_import: [], setup_remove: [], room_out_of_order: [] }, since: { charge_vat_mark: "2026-12-20", sheet_import: "2026-12-20", setup_remove: "2026-12-20", room_out_of_order: "2026-12-20" } },
   { key: "usd_rate", label: "Hotel: USD rate", group: "Hotel", levels: ["view", "edit"], view: [AC, S, R], edit: [AC] },
@@ -260,7 +262,8 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /hotel/device-settlements": v("hotel_money", "hotel_books"), "POST /hotel/device-settlements": a("hotel_money"), "POST /hotel/device-settlements/:id/void": "fixed", "POST /hotel/device-settlements/:id/print": p("hotel_money"),
   "GET /hotel/cash-counts": v("hotel_money", "hotel_books"), "POST /hotel/cash-counts": a("hotel_money"), "POST /hotel/cash-counts/:id/void": "fixed",
   // Build 17 part 3: Sulimha's paper invoices before the go-live date (adding is Add on its accounts; voiding is locked, fixed)
-  "GET /hotel/books/paper-invoices": v("hotel_books"), "POST /hotel/books/paper-invoices": a("hotel_books"), "POST /hotel/books/paper-invoices/:id/void": "fixed", "GET /hotel/books/ird-upload/sales": act("export")("hotel_books"),
+  "GET /hotel/books/journal-options": v("hotel_books"), "GET /hotel/books/journals": v("hotel_books"), "POST /hotel/books/journals": act("sulimha_journal")("hotel_books"), "POST /hotel/books/journals/:id/reverse": act("sulimha_journal")("hotel_books"),
+  "GET /hotel/books/paper-summary": v("hotel_books"), "GET /hotel/books/paper-invoices": v("hotel_books"), "POST /hotel/books/paper-invoices": a("hotel_books"), "POST /hotel/books/paper-invoices/:id/void": "fixed", "GET /hotel/books/ird-upload/sales": act("export")("hotel_books"),
   // Build 17 parts 1, 2, 4 (migration 070): Sulimha's purchases, Purchase Register, VAT return; voids, filing and the checklist are locked
   "GET /hotel/books/purchases": v("hotel_books"), "POST /hotel/books/purchases": a("hotel_books"), "POST /hotel/books/purchases/:id/void": "fixed",
   "GET /hotel/books/purchase-register": v("hotel_books"), "GET /hotel/books/ird-upload/purchases": act("export")("hotel_books"),
