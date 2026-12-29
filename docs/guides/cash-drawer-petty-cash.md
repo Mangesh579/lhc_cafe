@@ -28,3 +28,4 @@ related: cash-drawer-day, purchase-cash-voucher
 - **"No bill: enter who was paid or what it was for."** Without a bill, fill Paid to or what it was for.
 - **It is stock for the kitchen or the bar.** Enter it as a purchase without a bill instead, so the stock goes up (guide: Record a purchase without a bill).
 - **The day is closed.** Open today's day first, or ask the admin.
+- **The screen gave no answer and you do not know if it saved.** Press the button again without changing anything: it is saved once. If you see "This form was already saved once, with other details. Check the list before you enter it again.", it was saved the first time.

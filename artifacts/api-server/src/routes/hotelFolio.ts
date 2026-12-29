@@ -12,6 +12,7 @@ import { logActivity, rs, qty as fmtQty, changes, type ChangeRow } from "../lib/
 import { bookingName } from "../lib/activityHotel";
 const modeWords = (mode: unknown, bank?: unknown) => `${MODE_LABEL[String(mode)] ?? mode}${bank ? ` (${bank === "hbl" ? "HBL" : "Nabil"})` : ""}`;
 import { authenticate, type AuthRequest } from "../middlewares/auth";
+import { once, claimRequest } from "../lib/requestOnce";
 import { mayReq } from "../lib/access";
 import { nepalDay, addDays } from "../lib/ledgerData";
 import { nextVoucherNumber } from "../lib/fiscal";
@@ -128,9 +129,10 @@ router.post("/hotel/folio-lines/:id/reverse", authenticate, async (req: AuthRequ
 
 // ── money in ──
 // A deposit or a payment. OTA collect / agency credit: the platform's share, owed by that channel (no receipt number).
-router.post("/hotel/reservations/:id/payments", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/hotel/reservations/:id/payments", authenticate, once("hotel_payment"), async (req: AuthRequest, res: Response): Promise<void> => {
   const b = req.body ?? {};
   await run(res, async () => txAs(async (tx) => {
+    await claimRequest(tx, req);
     const r = await lockRes(tx, idOf(req.params.id));
     const kind = b.kind === "deposit" ? "deposit" : "payment";
     if (!["confirmed", "checked_in", "checked_out"].includes(r.status)) throw new HotelError(400, "Payments go on a confirmed, in-house or checked-out booking.");
@@ -177,6 +179,7 @@ router.post("/hotel/reservations/:id/owed-by", authenticate, async (req: AuthReq
 async function outflow(req: AuthRequest, res: Response, kind: "refund" | "forfeit") {
   const b = req.body ?? {}, reason = clean(b.reason, 300);
   await run(res, async () => txAs(async (tx) => {
+    await claimRequest(tx, req);
     const r = await lockRes(tx, idOf(req.params.id));
     if (!reason) throw new HotelError(400, kind === "refund" ? "Give the reason for the refund." : "Give the reason for keeping the deposit.");
     if (kind === "forfeit" && !["cancelled", "no_show"].includes(r.status)) throw new HotelError(400, "A deposit is kept only on a cancelled booking or a no-show.");
@@ -196,12 +199,12 @@ async function outflow(req: AuthRequest, res: Response, kind: "refund" | "forfei
     return { ...p, amount };
   }), 201);
 }
-router.post("/hotel/reservations/:id/refund", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/hotel/reservations/:id/refund", authenticate, once("hotel_refund"), async (req: AuthRequest, res: Response): Promise<void> => {
   await outflow(req, res, "refund");
 });
 // Owner, 2026-12-02: keeping a deposit (no-show, late cancel) is a manual choice by the admin or a supervisor, with a reason.
 // It becomes income only in Sulimha's books (H2b).
-router.post("/hotel/reservations/:id/forfeit", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/hotel/reservations/:id/forfeit", authenticate, once("hotel_forfeit"), async (req: AuthRequest, res: Response): Promise<void> => {
   await outflow(req, res, "forfeit");
 });
 
@@ -274,9 +277,10 @@ router.get("/hotel/invoices/:id", authenticate, async (req: AuthRequest, res: Re
   await run(res, () => invoiceView(db, idOf(req.params.id)));
 });
 
-router.post("/hotel/invoices/:id/credit-notes", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/hotel/invoices/:id/credit-notes", authenticate, once("hotel_credit_note"), async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, CREDIT, "Only the accountant or the admin can issue a credit note.")) return;
   await run(res, async () => txAs(async (tx) => {
+    await claimRequest(tx, req);
     const note = await createCreditNote(tx, idOf(req.params.id), req.body ?? {}, userOf(req), today());
     const [inv] = await tx.select().from(hotelInvoicesTable).where(eq(hotelInvoicesTable.id, note.invoiceId));
     if (inv.reservationId == null) { // a counter sale: the credit is refunded at once (G1's rules for Sulimha's machines)

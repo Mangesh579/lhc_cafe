@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { useRequestId } from "@/lib/requestId";
 import { useToast } from "@/hooks/use-toast";
 import { SearchableSelect } from "@/components/SearchableSelect";
 import { apiJson } from "@/lib/expenseApi";
@@ -65,6 +66,7 @@ export function PaymentDialog({ open, onClose, suppliers, supplierId: initialSup
   const [openBills, setOpenBills] = useState<any[]>([]);
   const [alloc, setAlloc] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
+  const requestId = useRequestId(open);
   // 5b: TDS withheld (service suppliers, by cheque or online); the type starts from the supplier's default
   const [tdsType, setTdsType] = useState("");
   const [tdsTypes, setTdsTypes] = useState<any[]>([]);
@@ -95,7 +97,7 @@ export function PaymentDialog({ open, onClose, suppliers, supplierId: initialSup
     try {
       const p = allocateFrom
         ? await apiJson(`/supplier-payments/${allocateFrom.id}/allocate`, "POST", { allocations })
-        : await apiJson("/supplier-payments", "POST", { supplierId: Number(supplierId), paymentDate: date, amount: amt, paidVia: via, reference, paidFromAccount: via === "drawer" ? undefined : account, notes, allocations, tdsType: via !== "drawer" ? tdsType || undefined : undefined });
+        : await apiJson("/supplier-payments", "POST", { requestId, supplierId: Number(supplierId), paymentDate: date, amount: amt, paidVia: via, reference, paidFromAccount: via === "drawer" ? undefined : account, notes, allocations, tdsType: via !== "drawer" ? tdsType || undefined : undefined });
       toast({ title: allocateFrom ? "Allocated" : `Payment ${p.voucherNo} recorded`, description: [p.unallocated > 0 ? `${rs(p.unallocated)} stays as an advance to the supplier.` : null, p.tdsWarning].filter(Boolean).join(" ") || undefined });
       onSaved(p); onClose();
     } catch (e: any) { toast({ title: "Not saved", description: e?.error, variant: "destructive" }); }

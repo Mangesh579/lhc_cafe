@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { useRequestId } from "@/lib/requestId";
 import { useToast } from "@/hooks/use-toast";
 import { apiJson } from "@/lib/expenseApi";
 import { round2, rs } from "@/lib/payments";
@@ -58,6 +59,7 @@ export function DebitNoteDialog({ bill, onClose, onSaved }: { bill: any | null; 
   const [date, setDate] = useState(nepalToday());
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const requestId = useRequestId(bill?.id);
 
   useEffect(() => {
     if (!bill) return;
@@ -78,7 +80,7 @@ export function DebitNoteDialog({ bill, onClose, onSaved }: { bill: any | null; 
   const save = async () => {
     setBusy(true);
     try {
-      const body = { billId: bill.id, noteDate: date, reason, lines: lines.filter(l => (parseFloat(qty[l.billItemId] ?? "") || 0) > 0).map(l => ({ billItemId: l.billItemId, quantity: parseFloat(qty[l.billItemId]), reason: why[l.billItemId] ?? "" })) };
+      const body = { requestId, billId: bill.id, noteDate: date, reason, lines: lines.filter(l => (parseFloat(qty[l.billItemId] ?? "") || 0) > 0).map(l => ({ billItemId: l.billItemId, quantity: parseFloat(qty[l.billItemId]), reason: why[l.billItemId] ?? "" })) };
       const n = await apiJson("/debit-notes", "POST", body);
       toast({ title: `Debit note ${n.noteNo} recorded`, description: n.unallocated > 0 ? `${rs(n.unallocated)} is a credit (advance) with ${n.supplierName}.` : `${rs(n.total)} taken off bill ${n.billNumber}.` });
       onSaved(n); onClose();

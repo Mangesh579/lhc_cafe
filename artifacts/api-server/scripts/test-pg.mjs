@@ -23,6 +23,8 @@ export const PG_FILES = [
   "accessActions", "accessStage3",
   // Build 13b: the supplier guard in the database (migration 065), two vouchers saved at once (the duplicate guard, the CV series)
   "cashVoucher",
+  // fix-refund-twice: the same money request twice at once counts once (migration 083)
+  "requestOnce",
   // Build 14: custom roles (migration 066: the unique name index, the triggers)
   "customRoles",
   // Build 14 addendum 1: the owner's IRD trigger checks from the docs, run on a real database

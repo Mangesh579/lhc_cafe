@@ -9,6 +9,7 @@ import { randomUUID } from "crypto";
 import { db, expensesTable, expenseAttachmentsTable, expenseChangesTable, inventoryItemsTable, inventoryLogsTable, ingredientComponentsTable } from "@workspace/db";
 import { eq, and, gte, lte, desc, inArray } from "drizzle-orm";
 import { authenticate, requireAdminOrAccountant, type AuthRequest } from "../middlewares/auth";
+import { once, claimRequest } from "../lib/requestOnce";
 import { drawerCashError } from "./cash";
 import { isDrawerClosed, nepalDay } from "../lib/ledgerData";
 import { nextVoucherNumber } from "../lib/fiscal";
@@ -172,7 +173,7 @@ router.post("/expenses/copy-recurring", authenticate, async (req: AuthRequest, r
 });
 
 // ── Create ──
-router.post("/expenses", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/expenses", authenticate, once("expense"), async (req: AuthRequest, res: Response): Promise<void> => {
   const b = req.body ?? {};
   const amount = num(b.amount);
   if (!TYPES.includes(b.type)) { res.status(400).json({ error: "Choose Direct or Indirect." }); return; }
@@ -201,6 +202,7 @@ router.post("/expenses", authenticate, async (req: AuthRequest, res: Response): 
   catch (e) { if (e instanceof TdsError) { res.status(e.status).json({ error: e.message }); return; } throw e; }
   // Cash out of the drawer is petty cash: it gets a CV number, like a payout on the Cash Drawer page
   const row = await db.transaction(async (tx) => {
+    await claimRequest(tx, req);
     const voucherNo = fromDrawer ? await nextVoucherNumber(tx, "CV", "CV", new Date(`${b.expenseDate}T06:00:00Z`)) : null;
     const [r] = await tx.insert(expensesTable).values({
       expenseDate: b.expenseDate, type: b.type, category: clean(b.category, 80)!, subcategory: clean(b.subcategory, 80),

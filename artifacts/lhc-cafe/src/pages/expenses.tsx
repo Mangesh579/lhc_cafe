@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { newRequestId } from "@/lib/requestId";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
 import { ChevronLeft, ChevronRight, Plus, Paperclip, Download, Repeat } from "lucide-react";
@@ -89,7 +90,7 @@ export default function Expenses() {
 
   const openAdd = () => {
     setEditing(null);
-    setForm({ ...EMPTY, expenseDate: format(nepalWall(), "yyyy-MM-dd") });
+    setForm({ ...EMPTY, requestId: newRequestId(), expenseDate: format(nepalWall(), "yyyy-MM-dd") });
     setFiles([]); setAttachments([]); setHistory([]); setFormOpen(true);
   };
 

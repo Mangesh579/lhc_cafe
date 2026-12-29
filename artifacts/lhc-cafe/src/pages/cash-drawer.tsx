@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { newRequestId } from "@/lib/requestId";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -41,8 +42,8 @@ export default function CashDrawer() {
   const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [openAmt, setOpenAmt] = useState("");
-  const [payout, setPayout] = useState({ type: "direct", category: DIRECT_CATEGORIES[0], vendor: "", billNumber: "", amount: "", description: "" });
-  const [move, setMove] = useState({ kind: "deposit", amount: "", description: "", reference: "", bankAccount: "", accountCode: "" });
+  const [payout, setPayout] = useState({ type: "direct", category: DIRECT_CATEGORIES[0], vendor: "", billNumber: "", amount: "", description: "", requestId: newRequestId() });
+  const [move, setMove] = useState({ kind: "deposit", amount: "", description: "", reference: "", bankAccount: "", accountCode: "", requestId: newRequestId() });
   const [closeOpen, setCloseOpen] = useState(false);
   const [counted, setCounted] = useState("");
   const [closeNote, setCloseNote] = useState("");
@@ -68,7 +69,11 @@ export default function CashDrawer() {
   const act = async (fn: () => Promise<any>, ok: string) => {
     setBusy(true);
     try { await fn(); toast({ title: ok }); await load(); }
-    catch (e: any) { fail(e, "Couldn't save"); }
+    catch (e: any) {
+      fail(e, "Couldn't save");
+      // these two forms never close: once told it was already saved, the person sees the entry in the list and may enter another
+      if (e?.alreadySaved) { setPayout(p => ({ ...p, requestId: newRequestId() })); setMove(m => ({ ...m, requestId: newRequestId() })); await load(); }
+    }
     finally { setBusy(false); }
   };
 
@@ -165,7 +170,7 @@ export default function CashDrawer() {
                 <Input placeholder="What was it for (e.g. coriander)" value={payout.description} onChange={e => setPayout({ ...payout, description: e.target.value })} />
                 <Button size="sm" disabled={busy || !(parseFloat(payout.amount) > 0) || noBillNoWhat} onClick={() => act(async () => {
                   const r = await apiJson("/cash/payout", "POST", { date, ...payout, billNumber: payout.billNumber.trim(), amount: parseFloat(payout.amount) });
-                  setPayout({ ...payout, amount: "", vendor: "", billNumber: "", description: "" });
+                  setPayout({ ...payout, amount: "", vendor: "", billNumber: "", description: "", requestId: newRequestId() });
                   printPettyCashVoucher({ voucherNo: r.voucherNo, date: r.expenseDate, category: r.category, vendor: r.vendor, description: r.description, billNumber: r.billNumber, amount: parseFloat(r.amount), createdBy: r.createdBy });
                 }, "Payout recorded")}>Record payout and print CV</Button>
                 {noBillNoWhat && parseFloat(payout.amount) > 0 && <p className="text-sm text-red-600">No bill: enter who was paid or what it was for.</p>}
@@ -183,7 +188,7 @@ export default function CashDrawer() {
                 <Input type="number" placeholder="Amount (Rs.)" value={move.amount} onChange={e => setMove({ ...move, amount: e.target.value })} />
                 <Input placeholder="Description" value={move.description} onChange={e => setMove({ ...move, description: e.target.value })} />
                 <Input placeholder="Reference (deposit slip no.)" value={move.reference} onChange={e => setMove({ ...move, reference: e.target.value })} />
-                <Button size="sm" disabled={busy || !(parseFloat(move.amount) > 0) || (move.kind === "deposit" && !move.bankAccount) || ((move.kind === "other_in" || move.kind === "other_out") && !move.accountCode)} onClick={() => act(async () => { await apiJson("/cash/movements", "POST", { date, ...move, amount: parseFloat(move.amount) }); setMove({ ...move, amount: "", description: "", reference: "" }); }, "Movement recorded")}>Record movement</Button>
+                <Button size="sm" disabled={busy || !(parseFloat(move.amount) > 0) || (move.kind === "deposit" && !move.bankAccount) || ((move.kind === "other_in" || move.kind === "other_out") && !move.accountCode)} onClick={() => act(async () => { await apiJson("/cash/movements", "POST", { date, ...move, amount: parseFloat(move.amount) }); setMove({ ...move, amount: "", description: "", reference: "", requestId: newRequestId() }); }, "Movement recorded")}>Record movement</Button>
                 <Why text={!busy && (!(parseFloat(move.amount) > 0) ? "Type the amount first." : move.kind === "deposit" && !move.bankAccount ? "Choose the bank first." : (move.kind === "other_in" || move.kind === "other_out") && !move.accountCode ? "Choose the account first." : null)} />
               </CardContent></Card>
             </div>

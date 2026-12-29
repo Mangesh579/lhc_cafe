@@ -7,6 +7,7 @@
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useRequestId } from "@/lib/requestId";
 import { useToast } from "@/hooks/use-toast";
 import { apiJson } from "@/lib/expenseApi";
 import { useAccess } from "@/lib/access";
@@ -86,6 +87,7 @@ export function Corrections({ d, role, onChanged }: { d: any; role: string; onCh
   const [dflt, setDflt] = useState<any>(null);
   const [receipts, setReceipts] = useState<any[]>([]);
   const set = (k: string) => (e: { target: { value: string } }) => setF(x => ({ ...x, [k]: e.target.value }));
+  const requestId = useRequestId(`${d.id} ${mode}`); // a new one each time Discount or Refund is opened
   const acc = useAccess(); // Build 11: completing follows School courses and batches (Edit); corrections stay locked
   const isAdmin = role === "admin", corrector = isAdmin || role === "accountant";
   const started = today() >= String(d.startDate), ended = today() >= String(d.endDate);
@@ -150,7 +152,7 @@ export function Corrections({ d, role, onChanged }: { d: any; role: string; onCh
       {mode === "adjust" && <div className="flex flex-wrap gap-2 items-end rounded border p-2">
         <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">Discount before VAT</span><Input type="number" className="h-9 w-36" value={f.fee ?? ""} onChange={set("fee")} /></label>
         <label className="text-xs space-y-0.5 grow"><span className="block text-muted-foreground">Reason</span><Input className="h-9" value={f.reason ?? ""} onChange={set("reason")} /></label>
-        <Button size="sm" disabled={busy || !(Number(f.fee) > 0) || !f.reason?.trim()} onClick={() => run(`/school/enrolments/${d.id}/adjust`, { fee: Number(f.fee), reason: f.reason }, "Discount credited")}>Credit the discount</Button>
+        <Button size="sm" disabled={busy || !(Number(f.fee) > 0) || !f.reason?.trim()} onClick={() => run(`/school/enrolments/${d.id}/adjust`, { requestId, fee: Number(f.fee), reason: f.reason }, "Discount credited")}>Credit the discount</Button>
         <Why text={!busy && (!(Number(f.fee) > 0) ? "Type the discount first." : !f.reason?.trim() && "Type the reason first.")} />
       </div>}
 
@@ -179,7 +181,7 @@ export function Corrections({ d, role, onChanged }: { d: any; role: string; onCh
         <label className="text-xs space-y-0.5 sm:col-span-2"><span className="block text-muted-foreground">Reason</span><Input className="h-9" value={f.reason ?? ""} onChange={set("reason")} /></label>
         {receipts.length === 0 && <p className="text-sm text-muted-foreground sm:col-span-4">No receipt of this customer has money left unallocated.</p>}
         <Button size="sm" disabled={busy || !f.receiptId || !(Number(f.amount) > 0) || !f.reason?.trim()} onClick={async () => {
-          const r = await run("/school/refunds", { receiptId: Number(f.receiptId), amount: Number(f.amount), paidVia: f.paidVia ?? "drawer", bankAccount: f.bankAccount, reference: f.reference, reason: f.reason }, "Refund recorded");
+          const r = await run("/school/refunds", { requestId, receiptId: Number(f.receiptId), amount: Number(f.amount), paidVia: f.paidVia ?? "drawer", bankAccount: f.bankAccount, reference: f.reference, reason: f.reason }, "Refund recorded");
           if (r && await askConfirm({ title: "Print the refund voucher?", confirm: "Print refund voucher", cancel: "Not now" })) printRefundVoucher(r, d.billTo?.name ?? "");
         }}>Record the refund</Button>
         <Why text={!busy && receipts.length > 0 && (!f.receiptId ? "Choose the receipt to refund from first." : !(Number(f.amount) > 0) ? "Type the amount first." : !f.reason?.trim() && "Type the reason first.")} />

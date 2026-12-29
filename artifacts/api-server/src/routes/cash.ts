@@ -4,6 +4,7 @@ import { logActivity, rs, bsDay } from "../lib/activity";
 import { db, cashDaysTable, cashMovementsTable, expensesTable, expenseChangesTable, auditLogTable } from "@workspace/db";
 import { eq, and, lt, gte, lte, desc, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
+import { once, claimRequest } from "../lib/requestOnce";
 import { validatePayout, drawerShortError } from "../lib/cashRules";
 import { nextVoucherNumber } from "../lib/fiscal";
 import { lockGuard, lockStatusOf } from "../lib/periodLock";
@@ -172,7 +173,7 @@ async function requireOpenDay(day: unknown, res: Response): Promise<string | nul
   return day;
 }
 
-router.post("/cash/movements", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/cash/movements", authenticate, once("cash_movement"), async (req: AuthRequest, res: Response): Promise<void> => {
   const day = await requireOpenDay(req.body?.date, res);
   if (!day) return;
   const amt = num(req.body?.amount);
@@ -184,10 +185,13 @@ router.post("/cash/movements", authenticate, async (req: AuthRequest, res: Respo
   if (kind === "deposit" && !["nabil", "hbl"].includes(bankAccount!)) { res.status(400).json({ error: "Choose the bank the cash was deposited into: Nabil or HBL." }); return; }
   const accountCode = kind === "other_in" || kind === "other_out" ? String(req.body?.accountCode ?? "") : null;
   if (accountCode !== null && !OTHER_CASH_ACCOUNTS.includes(accountCode)) { res.status(400).json({ error: "Choose the account: 4200 Other income, 7100 Other expenses, 3000 Owner's capital or 3100 Drawings." }); return; }
-  const [row] = await db.insert(cashMovementsTable).values({
-    day, kind, amount: String(round2(amt)), description: clean(req.body?.description, 300), reference: clean(req.body?.reference, 80),
-    bankAccount, accountCode, createdBy: req.user?.username ?? "user",
-  }).returning();
+  const [row] = await db.transaction(async (tx) => {
+    await claimRequest(tx, req);
+    return tx.insert(cashMovementsTable).values({
+      day, kind, amount: String(round2(amt)), description: clean(req.body?.description, 300), reference: clean(req.body?.reference, 80),
+      bankAccount, accountCode, createdBy: req.user?.username ?? "user",
+    }).returning();
+  });
   logActivity(req, { what: `Recorded ${MOVE_WORDS[kind]} of ${rs(amt)} on the drawer of ${bsDay(day)}${bankAccount ? ` (to ${bankAccount === "nabil" ? "Nabil" : "HBL"})` : ""}${row.description ? `: ${row.description}` : ""}`, refType: "cash_movement", refId: row.id });
   res.status(201).json(row);
 });
@@ -208,7 +212,7 @@ router.post("/cash/movements/:id/void", authenticate, async (req: AuthRequest, r
 });
 
 // Petty cash: becomes an expense paid from the drawer, with its own CV number (same CV series as suppliers paid in cash)
-router.post("/cash/payout", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/cash/payout", authenticate, once("cash_payout"), async (req: AuthRequest, res: Response): Promise<void> => {
   const day = await requireOpenDay(req.body?.date, res);
   if (!day) return;
   const v = validatePayout(req.body);
@@ -217,6 +221,7 @@ router.post("/cash/payout", authenticate, async (req: AuthRequest, res: Response
   { const short = await drawerCashError(day, v.amount); if (short) { res.status(400).json({ error: short }); return; } }
   const user = req.user?.username ?? "user";
   const row = await db.transaction(async (tx) => {
+    await claimRequest(tx, req);
     const voucherNo = await nextVoucherNumber(tx, "CV", "CV", new Date(`${day}T06:00:00Z`));
     const [r] = await tx.insert(expensesTable).values({
       expenseDate: day, type: v.type, category: v.category, subcategory: null,

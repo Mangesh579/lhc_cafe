@@ -7,8 +7,9 @@ import { logActivity, rs, bsDay } from "../lib/activity";
 const KIND_WORDS: Record<string, string> = { tds_deposit: "TDS deposit", ssf_deposit: "SSF deposit", vat_payment: "VAT return" };
 const paidFrom = (b: unknown) => (b === "hbl" ? "HBL" : b === "nabil" ? "Nabil" : String(b ?? ""));
 import { db, taxPaymentsTable, periodClosesTable } from "@workspace/db";
-import { and, eq, desc } from "drizzle-orm";
+import { and, eq, desc, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
+import { once, claimRequest } from "../lib/requestOnce";
 import { isDay, nepalDay } from "../lib/ledgerData";
 import { nextVoucherNumber, bsMonthRange } from "../lib/fiscal";
 import { lockGuard } from "../lib/periodLock";
@@ -59,7 +60,16 @@ router.get("/tax-payments/vat-suggest", authenticate, async (req: AuthRequest, r
   res.json({ month: `${mm.y}-${String(mm.m).padStart(2, "0")}`, label: r.label, ...r.summary, due: r.due, refusals, canFile: refusals.length === 0 });
 });
 
-router.post("/tax-payments", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+// Two deposits at the same moment both read "still to deposit" before either was saved: read again inside the transaction.
+// status + expose: app.ts answers it as a plain 400 with this message
+class DepositRefused extends Error { status = 400; expose = true; }
+async function depositedNow(tx: any, kind: string, mm: { y: number; m: number }): Promise<number> {
+  const [d] = await tx.select({ n: sql<string>`COALESCE(SUM(${taxPaymentsTable.amount}), 0)` }).from(taxPaymentsTable)
+    .where(and(eq(taxPaymentsTable.kind, kind), eq(taxPaymentsTable.status, "active"), eq(taxPaymentsTable.bsYear, mm.y), eq(taxPaymentsTable.bsMonth, mm.m)));
+  return Number(d?.n ?? 0);
+}
+
+router.post("/tax-payments", authenticate, once("tax_payment"), async (req: AuthRequest, res: Response): Promise<void> => {
   const b = req.body ?? {};
   if ((b.kind ?? "tds_deposit") === "vat_payment") { await fileVat(req, res); return; }
   if (b.kind === "ssf_deposit") { await depositSsf(req, res); return; }
@@ -77,7 +87,10 @@ router.post("/tax-payments", authenticate, async (req: AuthRequest, res: Respons
   if (amount === 0) { res.status(400).json({ error: `Nothing to deposit for ${bsMonthRange(mm.y, mm.m).label} (withheld Rs. ${suggested.withheld.toFixed(2)}, deposited Rs. ${suggested.deposited.toFixed(2)}).` }); return; }
   const user = req.user?.username ?? "user";
   const row = await db.transaction(async (tx) => {
-    const voucherNo = await nextVoucherNumber(tx, "TX", "TX", new Date(`${b.paymentDate}T06:00:00Z`));
+    await claimRequest(tx, req);
+    const voucherNo = await nextVoucherNumber(tx, "TX", "TX", new Date(`${b.paymentDate}T06:00:00Z`)); // holds the TX series: one deposit at a time
+    const left = paisa(suggested.withheld - await depositedNow(tx, "tds_deposit", mm));
+    if (amount - left >= 0.005) throw new DepositRefused(`That is more than the TDS still to deposit (Rs ${Math.max(0, left).toFixed(2)}). Someone just recorded a deposit for this month.`);
     const [r] = await tx.insert(taxPaymentsTable).values({ voucherNo, kind: "tds_deposit", bsYear: mm.y, bsMonth: mm.m, paymentDate: b.paymentDate, amount: String(amount),
       bankAccount: b.bankAccount, reference: String(b.reference ?? "").trim().slice(0, 80) || null, notes: String(b.notes ?? "").trim().slice(0, 300) || null, createdBy: user }).returning();
     return r;
@@ -101,7 +114,10 @@ async function depositSsf(req: AuthRequest, res: Response) {
   if (amount - s.toDeposit >= 0.005) { res.status(400).json({ error: `That is more than the SSF still to deposit (Rs ${s.toDeposit.toFixed(2)}).` }); return; }
   const user = req.user?.username ?? "user";
   const row = await db.transaction(async (tx) => {
+    await claimRequest(tx, req);
     const voucherNo = await nextVoucherNumber(tx, "TX", "TX", new Date(`${b.paymentDate}T06:00:00Z`));
+    const left = paisa(s.owed - await depositedNow(tx, "ssf_deposit", mm));
+    if (amount - left >= 0.005) throw new DepositRefused(`That is more than the SSF still to deposit (Rs ${Math.max(0, left).toFixed(2)}). Someone just recorded a deposit for this month.`);
     const [r] = await tx.insert(taxPaymentsTable).values({ voucherNo, kind: "ssf_deposit", bsYear: mm.y, bsMonth: mm.m, paymentDate: b.paymentDate, amount: String(amount),
       bankAccount: b.bankAccount, reference: String(b.reference ?? "").trim().slice(0, 80) || null, notes: String(b.notes ?? "").trim().slice(0, 300) || null, createdBy: user }).returning();
     return r;
@@ -131,6 +147,7 @@ async function fileVat(req: AuthRequest, res: Response) {
   const user = req.user?.username ?? "user";
   try {
     const row = await db.transaction(async (tx) => {
+      await claimRequest(tx, req);
       const voucherNo = await nextVoucherNumber(tx, "TX", "TX", new Date(`${b.paymentDate}T06:00:00Z`));
       const [x] = await tx.insert(taxPaymentsTable).values({ voucherNo, kind: "vat_payment", bsYear: mm.y, bsMonth: mm.m, paymentDate: b.paymentDate, amount: String(amount),
         vatOutput: String(r.summary.output), vatInput: String(r.summary.input), bankAccount: b.bankAccount,
