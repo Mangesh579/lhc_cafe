@@ -5,6 +5,10 @@
 // posts: the opening balances (as at the day before) are filled from the same figures. Nothing posts until the accountant
 // approves the chart. Never touches LHC's book.
 //
+// Test documents never post (owner, 2026-12-29, ird-guards): an app invoice dated before Sulimha's go-live date, and every one
+// while that date is empty, is a test, and so is any credit note on it whatever its day. Money (deposits, payments, a
+// platform's share, settlements) is not a test: it posts, and waits on S2360 / S1300 for the paper invoice's own entry.
+//
 // One model, used for the postings, the checks and the opening alike: per booking, as at the end of a day,
 //   R  = money Sulimha received (deposits and payments in cash, bank, card or QR) less refunds and kept deposits
 //   I  = invoices less credit notes;  CH = the platform's share (OTA collect, agency credit, on account to an OTA or agency)
@@ -20,6 +24,7 @@ import { addDays } from "./ledgerData";
 import { bsYearMonthOf, bsMonthRange, bsLabel } from "./fiscal";
 import { lockStatusOf } from "./periodLock";
 import { trialBalancePeriod } from "./reports/books";
+import { goLiveDate } from "./sulimhaPaper";
 import { mirrorsFor, lhcLive, lhcPosted, lhcReceivableAt, lhcSplitAt } from "./sulimhaMirror";
 
 type Ex = any;
@@ -42,23 +47,46 @@ const moneyOf = (mode: string, bank: string | null) => mode === "bank_transfer" 
 const OWED_CHANNEL = sql.raw(`(p.mode IN ('ota_collect','agency_credit') OR (p.mode = 'on_account' AND p.channel_id IS NOT NULL))`);
 const REAL_MONEY = sql.raw(`(p.mode IS NULL OR p.mode NOT IN ('ota_collect','agency_credit','on_account'))`);
 
+// ── test invoices ── (an empty go-live date: every app invoice is a test)
+const testBefore = async (ex: Ex) => (await goLiveDate(ex)) ?? "9999-12-31";
+// moving the go-live date turns the invoices between the two dates from test to real or back: refused once that would differ
+// from what is posted (a posted day between them, or a confirmed opening when one of them is before the books' start)
+export async function goLiveMoveError(ex: Ex, was: string | null, to: string | null): Promise<string | null> {
+  const [lo, hi] = [was ?? "9999-12-31", to ?? "9999-12-31"].sort();
+  const [p] = await rows(ex, sql`SELECT max(day)::text AS day FROM posting_days WHERE book = ${B} AND day >= ${lo} AND day < ${hi}`);
+  if (p?.day) return `Sulimha's books are posted up to ${bsLabel(p.day)}: the go-live date cannot change which invoices of a posted day are tests. Choose a day after it.`;
+  const [o] = await rows(ex, sql`SELECT start_date::text AS d FROM ledger_settings WHERE book = ${B} AND opening_status = 'confirmed' AND start_date > ${lo}`);
+  return o ? `Sulimha's opening balances are confirmed with the invoices before ${bsLabel(o.d)} as they are: reopen the opening balances first, or choose a go-live date on or after that day.` : null;
+}
+
 // ── positions as at the end of a day ──
 export type Position = { reservationId: number; customerId: number; R: number; I: number; CH: number; PS: number; A: number; s1300: number; s2360: number };
-export async function positionsAt(ex: Ex, day: string): Promise<Position[]> {
+async function rawAt(ex: Ex, day: string, test: string, start: string) {
   const list = await rows(ex, sql`SELECT r.id, r.customer_id,
       COALESCE((SELECT SUM(CASE WHEN p.kind IN ('deposit','payment') THEN p.amount ELSE -p.amount END) FROM hotel_payments p
         WHERE p.reservation_id = r.id AND p.day <= ${day} AND ${activeAt("p", day, "hotel_payment")} AND ${REAL_MONEY}), 0) AS r_,
       COALESCE((SELECT SUM(p.amount) FROM hotel_payments p WHERE p.reservation_id = r.id AND p.day <= ${day} AND ${activeAt("p", day, "hotel_payment")}
         AND p.kind IN ('deposit','payment') AND ${OWED_CHANNEL}), 0) AS ch,
-      COALESCE((SELECT SUM(i.total) FROM hotel_invoices i WHERE i.reservation_id = r.id AND i.invoice_date <= ${day}), 0)
-        - COALESCE((SELECT SUM(n.total) FROM hotel_credit_notes n JOIN hotel_invoices i ON i.id = n.invoice_id WHERE i.reservation_id = r.id AND n.note_date <= ${day}), 0) AS i_,
+      COALESCE((SELECT SUM(i.total) FROM hotel_invoices i WHERE i.reservation_id = r.id AND i.invoice_date <= ${day} AND i.invoice_date >= ${test}), 0)
+        - COALESCE((SELECT SUM(n.total) FROM hotel_credit_notes n JOIN hotel_invoices i ON i.id = n.invoice_id WHERE i.reservation_id = r.id AND n.note_date <= ${day} AND i.invoice_date >= ${test}), 0) AS i_,
+      COALESCE((SELECT SUM(i.total) FROM hotel_invoices i WHERE i.reservation_id = r.id AND i.invoice_date <= ${day} AND i.invoice_date < ${test} AND i.invoice_date < ${start}), 0)
+        - COALESCE((SELECT SUM(n.total) FROM hotel_credit_notes n JOIN hotel_invoices i ON i.id = n.invoice_id WHERE i.reservation_id = r.id AND n.note_date <= ${day} AND n.note_date < ${start} AND i.invoice_date < ${test} AND i.invoice_date < ${start}), 0) AS t_,
       COALESCE((SELECT SUM(l.booking_amount) FROM hotel_platform_settlement_lines l JOIN hotel_platform_settlements s ON s.id = l.settlement_id
         WHERE l.reservation_id = r.id AND s.channel_id IS NULL AND s.day <= ${day} AND ${activeAt("s", day, "hotel_settlement")}), 0) AS ps
     FROM hotel_reservations r WHERE EXISTS (SELECT 1 FROM hotel_payments p WHERE p.reservation_id = r.id) OR EXISTS (SELECT 1 FROM hotel_invoices i WHERE i.reservation_id = r.id)`);
+  return list.map(x => ({ id: Number(x.id), customerId: x.customer_id as number, R: r2(num(x.r_)), I: r2(num(x.i_)), T: r2(num(x.t_)), CH: r2(num(x.ch)), PS: r2(num(x.ps)) }));
+}
+export async function positionsAt(ex: Ex, day: string): Promise<Position[]> {
+  const test = await testBefore(ex), { startDate } = await bookState(ex), at = addDays(startDate, -1);
+  const list = await rawAt(ex, day, test, startDate);
+  // a stay billed and paid before the books' start is over: its test invoice counts only as far as money covered it by then,
+  // so the opening shows neither a receivable from a test invoice nor its money as a deposit still held
+  const before = day <= at ? list : await rawAt(ex, at, test, startDate);
+  const covered = new Map(before.map(x => [x.id, r2(Math.min(Math.max(0, x.T), Math.max(0, x.R + x.CH + x.PS)))]));
   return list.map(x => {
-    const R = r2(num(x.r_)), I = r2(num(x.i_)), CH = r2(num(x.ch)), PS = r2(num(x.ps));
+    const { R, CH, PS } = x, I = r2(x.I + (covered.get(x.id) ?? 0));
     const A = r2(Math.min(Math.max(R, 0), Math.max(0, I - CH)));
-    return { reservationId: x.id, customerId: x.customer_id, R, I, CH, PS, A, s1300: r2(I - CH - A - PS), s2360: r2(R - A) };
+    return { reservationId: x.id, customerId: x.customerId, R, I, CH, PS, A, s1300: r2(I - CH - A - PS), s2360: r2(R - A) };
   });
 }
 // what each platform still owes (S1310), by channel, as at a day
@@ -78,9 +106,11 @@ export async function commissionOpenAt(ex: Ex, day: string): Promise<Map<number,
 }
 // takings on each device not yet settled to the bank (S1250 ... S1275), as at a day
 export async function devicesOpenAt(ex: Ex, day: string): Promise<Map<string, number>> {
+  const test = await testBefore(ex); // a test counter sale's money is part of its entry, which never posts
   const xs = await rows(ex, sql`SELECT dev, SUM(n) AS n FROM (
       SELECT p.mode AS dev, CASE WHEN p.kind = 'refund' THEN -p.amount ELSE p.amount END AS n FROM hotel_payments p
         WHERE p.mode IN ('nabil_pos','hbl_pos','nabil_qr','hbl_qr') AND p.kind IN ('deposit','payment','refund') AND p.day <= ${day} AND ${activeAt("p", day, "hotel_payment")}
+          AND NOT EXISTS (SELECT 1 FROM hotel_invoices i WHERE i.id = p.invoice_id AND i.invoice_date < ${test})
       UNION ALL SELECT d.device, -d.gross FROM hotel_device_settlements d WHERE d.received_day <= ${day} AND ${activeAt("d", day, "hotel_device_settlement")}
       -- slice 3: café bills paid on Sulimha's machines from the books' start (the bank batch holds them too; mirrored from LHC)
       UNION ALL SELECT CASE p.mode WHEN 'card_sulimha_nabil' THEN 'nabil_pos' ELSE 'hbl_pos' END, p.amount FROM order_payments p JOIN orders o ON o.id = p.order_id
@@ -148,8 +178,12 @@ export async function draftsFor(ex: Ex, day: string): Promise<{ drafts: Draft[];
   }
   for (const p of await rows(ex, sql`SELECT p.id FROM hotel_payments p WHERE ${voidedOn("p", day)} AND p.day < ${day}`)) undo("hotel_payment", p.id, "payment voided");
 
-  // invoices and credit notes
-  for (const i of await rows(ex, sql`SELECT i.*, r.customer_id FROM hotel_invoices i JOIN hotel_reservations r ON r.id = i.reservation_id WHERE i.invoice_date = ${day} ORDER BY i.id`)) {
+  // invoices and credit notes: never a test one (before the go-live date, or while it is empty); the review names those left out
+  const test = await testBefore(ex);
+  const tests = await rows(ex, sql`SELECT invoice_no AS no FROM hotel_invoices WHERE invoice_date = ${day} AND invoice_date < ${test}
+    UNION ALL SELECT n.note_no FROM hotel_credit_notes n JOIN hotel_invoices i ON i.id = n.invoice_id WHERE n.note_date = ${day} AND i.invoice_date < ${test} ORDER BY 1`);
+  if (tests.length) problems.push({ level: "ack", message: `Not posted, test documents (${test === "9999-12-31" ? "Sulimha's go-live date is not set" : `issued before the go-live date ${test}, or a credit note on one`}): ${tests.map(t => t.no).join(", ")}. The paper invoices are not posted by the app.` });
+  for (const i of await rows(ex, sql`SELECT i.*, r.customer_id FROM hotel_invoices i JOIN hotel_reservations r ON r.id = i.reservation_id WHERE i.invoice_date = ${day} AND i.invoice_date >= ${test} ORDER BY i.id`)) {
     const ls = await rows(ex, sql`SELECT kind, net, vat, amount FROM hotel_invoice_lines WHERE invoice_id = ${i.id}`);
     const nights = r2(ls.filter(l => l.kind === "night").reduce((t, l) => t + num(l.net), 0));
     const charges = r2(ls.filter(l => l.kind !== "night" && num(l.net) > 0).reduce((t, l) => t + num(l.net), 0));
@@ -158,21 +192,21 @@ export async function draftsFor(ex: Ex, day: string): Promise<{ drafts: Draft[];
       lines: [dr("S1300", num(i.total), { customerId: i.customer_id }), cr("S4000", nights), cr("S4100", charges), dr("S4950", discounts), cr("S2200", num(i.vat))] });
   }
   for (const n of await rows(ex, sql`SELECT n.*, r.customer_id, i.invoice_no FROM hotel_credit_notes n JOIN hotel_invoices i ON i.id = n.invoice_id JOIN hotel_reservations r ON r.id = i.reservation_id
-      WHERE n.note_date = ${day} ORDER BY n.id`)) {
+      WHERE n.note_date = ${day} AND i.invoice_date >= ${test} ORDER BY n.id`)) {
     post({ voucherType: "SCN", narration: `Credit note ${n.note_no} against ${n.invoice_no}: ${n.reason}`, sourceType: "hotel_credit_note", sourceId: n.id, sourceRef: n.note_no,
       lines: [dr("S4900", num(n.net)), dr("S2200", num(n.vat)), cr("S1300", num(n.total), { customerId: n.customer_id })] });
   }
 
   // counter sales (owner, 2026-12-11; migration 051): no booking, paid in full at the sale, so one entry straight to the money
   // (cash box, card machine or QR) against other hotel income (S4100) and VAT (S2200); its credit note refunds at once
-  for (const i of await rows(ex, sql`SELECT i.* FROM hotel_invoices i WHERE i.reservation_id IS NULL AND i.invoice_date = ${day} ORDER BY i.id`)) {
+  for (const i of await rows(ex, sql`SELECT i.* FROM hotel_invoices i WHERE i.reservation_id IS NULL AND i.invoice_date = ${day} AND i.invoice_date >= ${test} ORDER BY i.id`)) {
     const ps = await rows(ex, sql`SELECT mode, bank, amount FROM hotel_payments WHERE invoice_id = ${i.id} AND kind = 'payment' AND status = 'active' ORDER BY id`);
     post({ voucherType: "SSJ", narration: `Counter sale ${i.invoice_no} (${i.buyer_name})`, sourceType: "hotel_invoice", sourceId: i.id, sourceRef: i.invoice_no,
       lines: [...ps.map(p => dr(moneyOf(p.mode, p.bank), num(p.amount))), cr("S4100", num(i.net)), cr("S2200", num(i.vat))] });
   }
   for (const n of await rows(ex, sql`SELECT n.*, i.invoice_no, p.mode, p.bank FROM hotel_credit_notes n JOIN hotel_invoices i ON i.id = n.invoice_id
       LEFT JOIN hotel_payments p ON p.invoice_id = n.invoice_id AND p.kind = 'refund' AND p.reference = n.note_no
-      WHERE i.reservation_id IS NULL AND n.note_date = ${day} ORDER BY n.id`)) {
+      WHERE i.reservation_id IS NULL AND n.note_date = ${day} AND i.invoice_date >= ${test} ORDER BY n.id`)) {
     const acct = n.mode ? moneyOf(n.mode, n.bank) : undefined;
     if (!acct) { problems.push({ level: "fix", message: `${n.note_no}: the counter sale's refund is missing.` }); continue; }
     post({ voucherType: "SCN", narration: `Credit note ${n.note_no} against counter sale ${n.invoice_no}: ${n.reason}`, sourceType: "hotel_credit_note", sourceId: n.id, sourceRef: n.note_no,

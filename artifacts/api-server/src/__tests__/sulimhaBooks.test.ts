@@ -74,7 +74,7 @@ describe("the chart: approval gate and editing", () => {
     expect(c.accounts.filter((a: any) => !a.isHeader)).toHaveLength(39);
     expect(c.accounts.every((a: any) => a.code.startsWith("S"))).toBe(true);
     expect(c.approvedBy).toBeNull();
-    await ok("admin", "PATCH", "/hotel/settings", { sulimhaBooksStart: "2027-01-11" });
+    await ok("admin", "PATCH", "/hotel/settings", { sulimhaBooksStart: "2027-01-11", sulimhaGoLiveDate: "2027-01-11" });
     expect((await ok("acct", "GET", "/hotel/books/settings")).startDate).toBe("2027-01-11");
     expect((await api("rec", "GET", "/hotel/books/accounts")).status).toBe(403); // the front desk does not see the books
   });
@@ -247,7 +247,7 @@ describe("R3: one audit log, two trails (owner, 2026-12-07)", () => {
     const sul = await ok("acct", "GET", "/hotel/books/audit-trail?from=2026-12-01&to=2027-02-28");
     expect(sul.lines.map((l: any) => l.action)).toContain("sulimha chart approved");
     // F2 (owner, 2026-12-15): the trail also lists the hotel's documents, prints, voids and booking events
-    for (const l of sul.lines) expect(l.action, l.action).toMatch(/^(sulimha |posted day reopened|month closed|(tax )?invoice issued|credit note issued|payment (recorded|voided)|.* (re)?printed|booking: |guest renamed|booking channel changed)/);
+    for (const l of sul.lines) expect(l.action, l.action).toMatch(/^(sulimha |Sulimha go-live date|posted day reopened|month closed|(tax )?invoice issued|credit note issued|payment (recorded|voided)|.* (re)?printed|booking: |guest renamed|booking channel changed)/);
     expect(sul.lines.filter((l: any) => /^sulimha /.test(l.action)).length).toBe(all.length);
     expect((await api("rec", "GET", "/hotel/books/audit-trail")).status).toBe(403); // reception: no hotel_books
   });
