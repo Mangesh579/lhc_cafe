@@ -662,6 +662,13 @@
   },
   {
    "part": "Part 2",
+   "text": "Server timing, the weekly rehearsal run by hand, 28 Dec 2026, PASS: the encrypted Drive copy of the live database (cafenexus_20261228_1546.dump, 2.5 MB) took 5 s to download and 9 s to restore, 17 s in all; the six key tables restored non-empty and none above live; the scratch database dropped",
+   "sources": [
+    "owner:2026-12-28"
+   ]
+  },
+  {
+   "part": "Part 2",
    "text": "A desktop PC (Intel H110 board, 8 GB RAM: 8,107 MB) with Windows 11 Home and WSL (Ubuntu Linux). Two disks: a 128 GB SSD, the system disk (C:), and a 1 TB hard disk (Seagate ST1000DM014, drive E:, 931 GB), which holds the application folder.",
    "sources": [
     "owner:2026-12-18"
@@ -904,12 +911,15 @@
   },
   {
    "part": "Part 3",
-   "text": "Hotel > Accounts > Purchases: each purchase bill is entered as printed, from Sulimha's VAT registration (23 Mangsir 2083): the supplier, PAN (required on a VAT bill), bill number and date, and per line the description, quantity and unit, the kind (goods, services, capital asset, exempt, VAT not claimable), the value and the VAT; an import gives its customs notice number. The same bill from the same supplier is refused. A wrong bill is voided with a reason, never edited or deleted, and a void is a negative line in the month it is done; a purchase return is a debit note, a negative line.",
+   "text": "Hotel > Accounts > Purchases: each purchase bill is entered as printed, from Sulimha's VAT registration (23 Mangsir 2083): the supplier, PAN (required on a VAT bill), bill number and date, and per line the description, quantity and unit, the kind (goods, services, capital asset, exempt, VAT not claimable), the value and the VAT; an import gives its customs notice number. The same bill from the same supplier is refused. A saved bill is never edited or deleted. Until the VAT return that claims it is filed, a wrong bill is replaced by a corrected one, with a reason: the old bill is voided and kept, the new one names it, and only the corrected bill is in the purchase book. A bill voided without a correction is a negative line in the month of the void; a purchase return is a debit note, a negative line.",
    "sources": [
     "test:sulimhaVat.test.ts > enters bills, an import and a debit note; refuses a duplicate",
     "test:sulimhaVat.test.ts > a void is a negative line in the month it is done",
     "test:sulimhaVat.test.ts > the database keeps them: lines never change, a bill only by its void",
-    "mig:070_sulimha_purchases_vat_return.sql > sulimha_purchase_bills"
+    "mig:070_sulimha_purchases_vat_return.sql > sulimha_purchase_bills",
+    "mig:082_sulimha_purchase_correct.sql > replaces_id",
+    "test:sulimhaPurchaseCorrect.test.ts > Mangsir claims only the corrected bill and Poush nothing",
+    "test:sulimhaPurchaseCorrect.test.ts > both stay in the list, each naming the other, with the reason, who and when"
    ]
   },
   {
