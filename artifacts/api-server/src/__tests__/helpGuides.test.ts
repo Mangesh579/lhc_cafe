@@ -101,6 +101,7 @@ const said: Record<string, string[]> = {
   "payroll-pay": ["pay salaries", "staff wants an advance", "salary to the bank", "give salary in cash", "पेश्की"],
   "users-add-login": ["add a login for a new staff member", "create a user", "make an account for the new waiter", "new user for reception", "लगइन बनाउने"],
   "users-page-access": ["give a role access to a page", "let the supervisor see expenses", "give permission", "unlock a page for staff", "अनुमति दिने"],
+  "accountant-questions": ["print the questions for the accountant", "what did the accountant say", "ask the accountant a tax question", "the accountant's question sheet", "लेखापाललाई प्रश्न"],
   "tickets-answer": ["answer a staff question", "reply to the help request", "someone asked a question", "close the question", "प्रश्नको जवाफ"],
   "loyalty-add-member": ["add a loyalty member", "the guest wants to join loyalty", "make a member", "sign up for points", "लोयल्टी सदस्य"],
   "reward-give": ["give a loyalty reward", "redeem points for a free coffee", "reward for the reel", "the guest posted on Instagram", "इनाम"],

@@ -124,7 +124,7 @@ const REF: Record<string, { table: string; key?: string }> = {
   hotel_settlement: { table: "hotel_platform_settlements" }, device_settlement: { table: "hotel_device_settlements" }, cash_count: { table: "hotel_cash_counts" },
   hotel_invoice: { table: "hotel_invoices" }, menu_item: { table: "menu_items" }, ingredient: { table: "inventory_items" }, supplier: { table: "suppliers" },
   purchase_bill: { table: "purchase_bills" }, expense: { table: "expenses" }, customer: { table: "customers" }, order: { table: "orders" }, user: { table: "users" },
-  employee: { table: "employees" }, equipment: { table: "equipment" }, table: { table: "cafe_tables" }, journal: { table: "journal_entries" },
+  employee: { table: "employees" }, equipment: { table: "equipment" }, table: { table: "cafe_tables" }, journal: { table: "journal_entries" }, accountant_question: { table: "accountant_questions" },
 };
 const HIDDEN = /^(id|password_hash|token_version|token_hash|updated_at|updated_by|created_at|created_by)$/;
 const show = (v: unknown) => (v == null || v === "" ? "none" : typeof v === "boolean" ? (v ? "yes" : "no") : typeof v === "object" ? JSON.stringify(v) : String(v));

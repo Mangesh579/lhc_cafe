@@ -267,6 +267,9 @@ and any bills after it must be entered again from the printed copies.
 
 ## 5. Questions
 
+**These questions are kept on the board now** (Accountant questions in the app, migration 081, 2026-12-29), with the same numbers (CAFE-Q1 to CAFE-Q30).
+Answer, change and print them there; this list is the wording they started from.
+
 Please answer yes, no or a date. Where a choice is needed, each part is a yes/no.
 
 ### For the owner

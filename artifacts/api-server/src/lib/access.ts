@@ -147,6 +147,8 @@ export const AREAS: AreaDef[] = [
   // help-tickets (owner, 2026-12-25; migration 077): the board of questions sent with Ask admin. No built-in role: the admin. Asking is
   // open to every login (signedIn); an answer is words only and never changes access.
   { key: "tickets", label: "Help requests (Ask admin): see, answer and close", group: "Today", levels: ["view", "edit"], view: [], edit: [], hint: "Anyone can ask the admin from any page; this is the board where questions are answered. An answer never changes what a role can do: access stays in Users > Page access, the admin's." },
+  // accountant-board (owner, 2026-12-29; migration 081): "See accountant questions" is View, "Edit accountant questions" is Edit
+  { key: "accountant_questions", label: "Accountant questions: see them (View), edit them (Edit)", group: "Money", levels: ["view", "edit"], view: [AC], edit: [], hint: "View: read the questions for the accountant and download the sheet. Edit: add, change, reorder, retire and answer them, and choose the next sheet." },
 ];
 export const AREA = new Map(AREAS.map(a => [a.key, a]));
 
@@ -194,6 +196,10 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /auth/me": "signedIn", "GET /healthz": "signedIn", "GET /speed/ping": "signedIn",
   // help-tickets (077): asking and reading one's own questions is for every login; the board is "Help requests"
   "POST /help-tickets": "signedIn", "GET /help-tickets/mine": "signedIn", "POST /help-tickets/seen": "signedIn", "GET /help-tickets/signal": "signedIn",
+  // accountant-board (081): the questions for the accountant
+  "GET /accountant-questions": v("accountant_questions"), "GET /accountant-questions/:id/history": v("accountant_questions"), "GET /accountant-questions/export/:what": v("accountant_questions"),
+  "POST /accountant-questions": a("accountant_questions"), "PATCH /accountant-questions/:id": c("accountant_questions"), "POST /accountant-questions/:id/answer": c("accountant_questions"),
+  "POST /accountant-questions/:id/move": c("accountant_questions"), "POST /accountant-questions/:id/retire": c("accountant_questions"), "POST /accountant-questions/:id/restore": c("accountant_questions"),
   "GET /help-tickets": v("tickets"), "POST /help-tickets/:id/answer": c("tickets"), "POST /help-tickets/:id/close": c("tickets"),
   // Build 12: Users > Activity, the admin's only (LOCKED below)
   "GET /activity/people": "fixed", "GET /activity/pages": "fixed", "GET /activity/lines": "fixed", "GET /activity/lines/:key": "fixed", "GET /activity/download": "fixed",

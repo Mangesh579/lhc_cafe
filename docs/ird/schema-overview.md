@@ -12,6 +12,7 @@ Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the 
 | [account_change_requests](#account_change_requests) | Requests to move a ledger account, decided once by the admin or accountant | status only; TRUNCATE refused; history kept |
 | [account_conversion_invoices](#account_conversion_invoices) | The invoices made by each conversion |  |
 | [account_conversions](#account_conversions) | Monthly-bill customers converted to invoices (step 5) |  |
+| [accountant_questions](#accountant_questions) | Questions for the accountant in English and Nepali (081): why, the kinds of answer, the day needed, the next sheet, status and answer; retired, never deleted; not a tax record | TRUNCATE refused; history kept |
 | [accounting_choices](#accounting_choices) | The accountant's choices (074): retention years, cash voucher limit, VAT due day, the account for old bills recorded only, the days of the VAT reminder (080); a history, a change applies from its day (insert-only for the app role) | TRUNCATE refused; history kept |
 | [accounts](#accounts) | Chart of accounts: code, name, type and normal side | TRUNCATE refused; history kept |
 | [action_requests](#action_requests) | The number of each money form already saved, with its first answer, so the same request sent twice counts once (083); cleared after 30 days; technical, not a tax record |  |
@@ -299,6 +300,42 @@ Unique: btree (old_order_id)
 | checks | jsonb | yes |  |
 | converted_by | text | no |  |
 | converted_at | timestamp with time zone | no | now() |
+
+## accountant_questions
+
+Questions for the accountant in English and Nepali (081): why, the kinds of answer, the day needed, the next sheet, status and answer; retired, never deleted; not a tax record Truncate refused; history kept.
+
+Primary key: (id)
+Unique: (code)
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| id | integer | no | nextval('accountant_questions_id_seq'::regclass) |
+| code | text | no |  |
+| area | text | no |  |
+| question_en | text | no |  |
+| question_ne | text | no | ''::text |
+| why_en | text | no | ''::text |
+| why_ne | text | no | ''::text |
+| answer_options | ARRAY | no |  |
+| needed_by | date | yes |  |
+| grp | text | no |  |
+| sort_order | integer | no |  |
+| next_sheet | boolean | no | false |
+| status | text | no | 'open'::text |
+| asked_on | date | yes |  |
+| answered_on | date | yes |  |
+| answer | text | yes |  |
+| answer_by | text | yes |  |
+| if_no_answer | text | no | ''::text |
+| source_doc | text | no | ''::text |
+| source_section | text | no | ''::text |
+| retired_at | timestamp with time zone | yes |  |
+| retired_by | text | yes |  |
+| created_by | text | no |  |
+| created_at | timestamp with time zone | no | now() |
+| updated_by | text | no |  |
+| updated_at | timestamp with time zone | no | now() |
 
 ## accounting_choices
 

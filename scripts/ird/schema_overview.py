@@ -71,6 +71,7 @@ PURPOSE = {
  "ird_logins": "The IRD officer login's optional last day and who set it (060)",
  # 061 to 067 (not tax records: docs/ird/non-tax-tables.json)
  "access_bundle_actions": "The actions ticked per page in each bundle (062; access settings, not a tax record)",
+ "accountant_questions": "Questions for the accountant in English and Nepali (081): why, the kinds of answer, the day needed, the next sheet, status and answer; retired, never deleted; not a tax record",
  "help_tickets": "Questions staff ask the admin with Ask admin (077): who, role, page, text, status, the answer; closed, never deleted; not a tax record", "help_ticket_events": "History of every question, answer, answer change and close (077, insert-only for the app role)", "activity_log": "How people used the app, one plain line per change (insert-only; 063; not a tax record)",
  "roles": "The café's own role names, switched on or off (066; access settings, not a tax record)",
  "stock_count_settings": "Stock count cycle and gap days per department (064)",

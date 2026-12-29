@@ -30,6 +30,10 @@ export const VIA: Record<string, string> = {
   "POST /purchase-bills/requests": "sendForApproval", // Build 19: shared with the bill and cash voucher routes
   "POST /help-tickets/:id/answer": "change", // help-tickets: answer and close share one handler
   "POST /help-tickets/:id/close": "change",
+  "PATCH /accountant-questions/:id": "change", // accountant-board: edit, answer, retire and bring back share one handler
+  "POST /accountant-questions/:id/answer": "change",
+  "POST /accountant-questions/:id/retire": "change",
+  "POST /accountant-questions/:id/restore": "change",
   "POST /inventory/:id/hide": "setHidden", // Build 20: Hide and Show again share one handler
   "POST /inventory/:id/show": "setHidden",
   "POST /hotel/reservations/:id/refund": "outflow",

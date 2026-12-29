@@ -507,6 +507,9 @@ Tests each step must add:
 
 ## 11. Questions
 
+**These questions are kept on the board now** (Accountant questions in the app, migration 081, 2026-12-29) as PUR-Q1 to PUR-Q19 and PUR-O1 to PUR-O5.
+Answer, change and print them there; this list is the wording they started from.
+
 ### 11.1 For the accountant (yes / no, or an account code)
 
 | # | Question | Answer | If no answer, the build |

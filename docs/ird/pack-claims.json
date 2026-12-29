@@ -424,10 +424,10 @@
   },
   {
    "part": "Part 2",
-   "text": "162 tables, generated from a database built from the code with all migrations 001 to 080.",
+   "text": "164 tables, generated from a database built from the code with all migrations 001 to 084.",
    "sources": [
-    "doc:docs/ird/schema-overview.md > (all migrations to 080)",
-    "doc:docs/ird/schema-overview.md > 162 tables."
+    "doc:docs/ird/schema-overview.md > (all migrations to 084)",
+    "doc:docs/ird/schema-overview.md > 164 tables."
    ]
   },
   {
@@ -476,7 +476,7 @@
   },
   {
    "part": "Part 2",
-   "text": "6 more tables carry the same guards but are not tax records (who may do what in the app, how it was used, the accountant's dated choices, and questions staff ask the admin), so these counts leave them out; Appendix A shows their guards: access_bundle_actions, accounting_choices, activity_log, help_ticket_events, help_tickets, roles.",
+   "text": "7 more tables carry the same guards but are not tax records (who may do what in the app, how it was used, the accountant's dated choices, questions staff ask the admin, and questions for the accountant), so these counts leave them out; Appendix A shows their guards: access_bundle_actions, accountant_questions, accounting_choices, activity_log, help_ticket_events, help_tickets, roles.",
    "sources": [
     "doc:docs/ird/non-tax-tables.json > not tax records",
     "test:ledgerHistory.test.ts > 29 tables with history, 32 guards"
@@ -1067,8 +1067,8 @@
   "HAVE": 15
  },
  "rows": 45,
- "tables": 162,
- "migration": "080",
+ "tables": 164,
+ "migration": "084",
  "history": 29,
  "truncate": 32,
  "guarded": 27

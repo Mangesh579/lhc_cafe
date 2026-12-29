@@ -56,7 +56,8 @@ DECLARE
     'account_change_requests','hotel_reservations','sulimha_paper_invoices',  -- 069: paper invoices are voided, never deleted
     'sulimha_purchase_bills',  -- 070: Sulimha's purchase bills are voided, never deleted
     'sulimha_vat_filings',  -- 080: a VAT filing is voided (or replaced when its record is corrected), never deleted
-    'help_tickets'];  -- 077: a question to the admin is closed, never deleted
+    'help_tickets',  -- 077: a question to the admin is closed, never deleted
+    'accountant_questions'];  -- 081: a question for the accountant is retired, never deleted
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_roles r ON r.oid = c.relowner WHERE r.rolname = 'sulimhadesk_app') THEN
     RAISE EXCEPTION 'sulimhadesk_app owns a table or sequence here: it must own nothing (REASSIGN OWNED BY sulimhadesk_app TO postgres)';

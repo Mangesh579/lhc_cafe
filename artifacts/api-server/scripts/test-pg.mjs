@@ -45,7 +45,7 @@ export const PG_FILES = [
   "itemDiscounts",
   "oldTillPay",
   // fix-made-cost: the calculated cost of made ingredients, the Stock Log cost, the purchase refusal, the waste posting
-  "madeCost", "loyaltyLock", "billCorrections", "helpTickets",
+  "madeCost", "loyaltyLock", "billCorrections", "helpTickets", "accountantQuestions",
   // user-disable: migration 078 on a real database, sign-in refused and sessions stopped
   "userDisable", "mixedDeptBills",
   // fix-cancel-twice: two cancels, two KOT cancels and two credit note voids (café, school) at once on separate connections

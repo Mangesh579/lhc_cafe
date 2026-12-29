@@ -13,9 +13,11 @@ import { bsLabel as bsLabelOf } from "../fiscal";
 import { dayCount } from "../bsCore";
 
 export type ColType = "text" | "money" | "pct" | "date";
-export type Col = { key: string; label: string; type: ColType; width?: number; toned?: boolean; pdfLabel?: string };
+export type Col = { key: string; label: string; type: ColType; width?: number; toned?: boolean; pdfLabel?: string;
+  nepali?: boolean; pdfWidth?: number }; // nepali: the PDF draws it with the embedded Devanagari font; pdfWidth: a fixed width in points
 // a cell's value; { text, pdf } when the PDF must show something else (a name its font cannot draw)
-export type Cell = string | number | null | { text: string; pdf: string };
+// boxes and lines: the PDF draws an empty tick box before each word, then "word: ______" lines to write on
+export type Cell = string | number | null | { text: string; pdf: string; boxes?: string[]; lines?: string[] };
 export type XRow = { cells: Record<string, Cell>; style?: "line" | "heading" | "subtotal" | "total"; tone?: "good" | "bad" | null };
 export type Section = { title: string; columns: Col[]; rows: XRow[] | (() => AsyncGenerator<XRow>); notes?: string[]; ruleText?: string | null };
 export type ReportDoc = {
@@ -23,6 +25,7 @@ export type ReportDoc = {
   orientation: "portrait" | "landscape"; zero: "dash" | "zero";
   // the table rows the PDF would draw (headings, lines, subtotals and totals): checked against PDF_LIMIT before it is built
   pdfRows: number; sections: Section[]; signature?: boolean;
+  fitPage?: boolean; // Excel prints each sheet on one A4 page
   certify?: string; // Build 17: the taxpayer's certification under the printed book (Sulimha's books for IRD)
   business?: string[]; // the header's two business lines; LHC's when not given (Sulimha's registers give Sulimha's)
   pdfSections?: Section[]; // the PDF's tables when they differ from Excel's (a table too wide for one page is split in two)
