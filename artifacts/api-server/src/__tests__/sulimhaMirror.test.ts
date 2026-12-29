@@ -26,6 +26,9 @@ vi.mock("resend", () => ({ Resend: class { emails = { send: async () => ({ id: "
 import { usersTable, menuItemsTable, menuCategoriesTable, cafeTablesTable, loyaltyCustomersTable } from "@workspace/db";
 import { freshDb } from "./pgliteDb";
 
+// These tests check results, not speed: many real requests each, slow only when the machine is loaded. 20 s (10 s for a hook)
+// failed them under a full run; a real hang still fails, after two or three minutes.
+vi.setConfig({ testTimeout: 120000, hookTimeout: 180000 });
 let ctx: Awaited<ReturnType<typeof freshDb>>;
 let server: any, base = "";
 const tokens: Record<string, string> = {};

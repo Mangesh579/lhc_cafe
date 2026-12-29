@@ -44,6 +44,8 @@ export const PG_FILES = [
   "madeCost", "loyaltyLock", "billCorrections", "helpTickets",
   // user-disable: migration 078 on a real database, sign-in refused and sessions stopped
   "userDisable", "mixedDeptBills",
+  // fix-cancel-twice: two cancels, two KOT cancels and two credit note voids (café, school) at once on separate connections
+  "cancelTwice", "school6c",
 ].map(f => `src/__tests__/${f}.test.ts`);
 
 if (!process.env.TEST_PG_URL) {

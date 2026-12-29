@@ -11,7 +11,7 @@ import { claimOrderRequest, completeOrderRequest, releaseOrderRequest } from "..
 import { itemCostFields } from "../lib/costing";
 import { attachOperatingCosts } from "../lib/opcosting";
 import { hideCosts } from "../middlewares/hideCosts";
-import { takeForSale, splitUse } from "../lib/stockMoves";
+import { takeForSale, splitUse, recipesFor, moveStockForSold } from "../lib/stockMoves";
 import { expandRecipeLines } from "../lib/ingredientUsage";
 import { nextInvoiceNumber } from "../lib/fiscal";
 import { MONTHLY_RETIRED_MSG } from "../lib/monthlyRetired";
@@ -23,7 +23,7 @@ import { creditLimitWarning, outstandingOf } from "../lib/receivableRules";
 import { breakfastBill, breakfastCost, allocateTotal, stayText, breakfastWarning, type StayInfo } from "../lib/stayRules";
 import { stayInfoByOrder } from "../lib/stayInfo";
 import { ledgerSettings } from "../lib/ledger";
-import { lockGuard, orderDay, PAID_ORDER_ALT } from "../lib/periodLock";
+import { lockGuard, assertOpenPeriod, PeriodLockedError, orderDay, PAID_ORDER_ALT } from "../lib/periodLock";
 import { possibleDuplicates, closedDays, recentSameDay, DUPLICATE_WINDOW_MS } from "../lib/orderLogFlags";
 import { cashLeftToRefund, refundFromOf, drawerOpenError, recordRefund } from "../lib/cashRefund";
 import { cardLeftToRefund, cardMethodOf, planCardRefunds, recordCardRefunds } from "../lib/cardRefund";
@@ -835,6 +835,7 @@ router.patch("/orders/:id/payment", authenticate, async (req, res): Promise<void
     const locked = await tx.execute(sql`SELECT payment_status FROM orders WHERE id = ${id} FOR UPDATE`);
     const status = ((locked as any).rows ?? locked)[0]?.payment_status;
     if (status === "paid") { alreadyPaid = true; return; }
+    if (status === "cancelled") throw new PaymentRefused(400, "This order was cancelled."); // cancelled while this waited: its stock is already back
     // item-discounts: the discounts read above are still the bill's (an event reward or a reward undone meanwhile: refuse)
     const activeTx = await activeDiscounts(tx, [id]);
     if (activeTx.map(r => r.id).join(",") !== activeNow.map(r => r.id).join(",")) throw new PaymentRefused(409, "The bill's discounts changed. Open it again.");
@@ -1002,46 +1003,58 @@ router.post("/orders/:id/discounts/:did/reverse", authenticate, async (req: any,
   }
 });
 
+// fix-cancel-twice (2026-12-28): a cancel is one transaction holding the order's row. Two taps, two tabs or a retry: the second
+// waits, then reads "cancelled" and changes nothing; a failure part-way undoes everything (__tests__/cancelTwice.test.ts).
+class CancelRefused extends Error { constructor(public status: number, public body: Record<string, unknown>) { super(String(body.error)); } }
 router.patch("/orders/:id/cancel", authenticate, requireAdminOrSupervisor, async (req: any, res): Promise<void> => {
   const id = parseId(req.params.id);
+  const user = req.user?.username ?? "admin";
+  const reason = String(req.body?.reason ?? "").trim().slice(0, 200);
+  let orderBeforeCancel: typeof ordersTable.$inferSelect;
+  try { orderBeforeCancel = await db.transaction(async (tx) => {
+  // The members' rows first, then the order: the order the QR redeem, the receipts and the credit notes lock in. A paid bill's
+  // customer too, so a receipt or credit note on it at the same moment is seen by the checks below.
+  const [seen] = await tx.select({ status: ordersTable.paymentStatus, customer: ordersTable.loyaltyCustomerId }).from(ordersTable).where(eq(ordersTable.id, id));
+  const members = (await tx.select({ c: loyaltyRedemptionsTable.loyaltyCustomerId }).from(loyaltyRedemptionsTable).where(eq(loyaltyRedemptionsTable.orderId, id))).map(r => r.c);
+  if (seen?.status === "paid" && seen.customer) members.push(seen.customer);
+  if (members.length) await tx.select({ id: loyaltyCustomersTable.id }).from(loyaltyCustomersTable).where(inArray(loyaltyCustomersTable.id, members)).orderBy(loyaltyCustomersTable.id).for("update");
 
   // If this order was already paid, cancelling it is effectively a full
   // refund — record it as a credit correction so the audit trail shows
   // exactly what was reversed, when, and by whom. This never touches the
   // original order row itself.
-  const [orderBeforeCancel] = await db.select().from(ordersTable).where(eq(ordersTable.id, id));
-  if (!orderBeforeCancel) { res.status(404).json({ error: "Order not found" }); return; }
+  const [orderBeforeCancel] = await tx.select().from(ordersTable).where(eq(ordersTable.id, id)).for("update");
+  if (!orderBeforeCancel) throw new CancelRefused(404, { error: "Order not found" });
+  if (orderBeforeCancel.paymentStatus === "cancelled") throw new CancelRefused(400, { error: "This order is already cancelled." });
   // Owner, 2026-12-13: a supervisor cancels only a paid bill of today's business day; an open order stays the admin's. The
   // Order log offers no "Cancel bill" on a posted or locked day (dayClosed); here a locked day is refused as before, and the
   // admin may still cancel on a posted day inside its open window or after a reopen (the posting reverses it on the day)
   if (req.user?.role === "supervisor") {
-    if (orderBeforeCancel.paymentStatus !== "paid") { res.status(403).json({ error: "Only the admin cancels an open order." }); return; }
-    if (orderDay(orderBeforeCancel) !== nepalDay(new Date())) { res.status(403).json({ error: "A supervisor cancels only bills of today's business day. Ask the admin." }); return; }
+    if (orderBeforeCancel.paymentStatus !== "paid") throw new CancelRefused(403, { error: "Only the admin cancels an open order." });
+    if (orderDay(orderBeforeCancel) !== nepalDay(new Date())) throw new CancelRefused(403, { error: "A supervisor cancels only bills of today's business day. Ask the admin." });
   }
   if (orderBeforeCancel.paymentStatus === "paid") {
     const day = orderDay(orderBeforeCancel);
-    if (!(await lockGuard(res, day, "This bill", { alt: PAID_ORDER_ALT }))) return;
+    await assertOpenPeriod(day, "This bill", { alt: PAID_ORDER_ALT, ex: tx });
   }
-  if (orderBeforeCancel.paymentStatus === "cancelled") { res.status(400).json({ error: "This order is already cancelled." }); return; }
-  if (orderBeforeCancel.paymentStatus === "converted") { res.status(400).json({ error: CONVERTED_MSG }); return; }
+  if (orderBeforeCancel.paymentStatus === "converted") throw new CancelRefused(400, { error: CONVERTED_MSG });
   // Owner, 2026-12-10: a paid bill says why it is cancelled (a duplicate, the wrong table…); kept on the correction, the refund and the audit log
-  const reason = String(req.body?.reason ?? "").trim().slice(0, 200);
-  if (orderBeforeCancel.paymentStatus === "paid" && !reason) { res.status(400).json({ error: "Say why this paid bill is cancelled.", needsReason: true }); return; }
+  if (orderBeforeCancel.paymentStatus === "paid" && !reason) throw new CancelRefused(400, { error: "Say why this paid bill is cancelled.", needsReason: true });
   // A credit invoice that has customer receipts allocated to it cannot be cancelled until those receipts are voided
-  const allocated = (await allocatedByOrder([id])).get(id) ?? 0;
-  if (allocated > 0) { res.status(400).json({ error: `Receipts of Rs. ${allocated.toFixed(2)} are allocated to this credit invoice. Void those receipt vouchers first.` }); return; }
-  const cnTotal = (await creditNotesByOrder([id])).get(id) ?? 0;
-  if (cnTotal > 0) { res.status(400).json({ error: "This invoice has credit notes. Void them first." }); return; }
+  const allocated = (await allocatedByOrder([id], tx)).get(id) ?? 0;
+  if (allocated > 0) throw new CancelRefused(400, { error: `Receipts of Rs. ${allocated.toFixed(2)} are allocated to this credit invoice. Void those receipt vouchers first.` });
+  const cnTotal = (await creditNotesByOrder([id], tx)).get(id) ?? 0;
+  if (cnTotal > 0) throw new CancelRefused(400, { error: "This invoice has credit notes. Void them first." });
   // D1: a bill paid in cash says where the refund came from, recorded on today's drawer (lib/cashRefund.ts)
   let refund: { from: "drawer" | "owner"; amount: number; today: string; paidToday: boolean } | null = null;
   if (orderBeforeCancel.paymentStatus === "paid") {
-    const { left } = await cashLeftToRefund(db, id);
+    const { left } = await cashLeftToRefund(tx, id);
     if (left > 0) {
       const from = refundFromOf(req.body?.refundFrom);
-      if (!from) { res.status(400).json({ error: `This bill was paid Rs. ${left.toFixed(2)} in cash. Say where the refund came from: today's drawer or the owner's pocket.`, needsRefundFrom: true, cash: left, cardParts: await cardLeftToRefund(db, id) }); return; }
+      if (!from) throw new CancelRefused(400, { error: `This bill was paid Rs. ${left.toFixed(2)} in cash. Say where the refund came from: today's drawer or the owner's pocket.`, needsRefundFrom: true, cash: left, cardParts: await cardLeftToRefund(tx, id) });
       const today = nepalDay(new Date());
-      const closed = await drawerOpenError(db, today);
-      if (closed) { res.status(400).json({ error: closed }); return; }
+      const closed = await drawerOpenError(tx, today);
+      if (closed) throw new CancelRefused(400, { error: closed });
       refund = { from, amount: left, today, paidToday: orderDay(orderBeforeCancel) === today };
     }
   }
@@ -1049,70 +1062,47 @@ router.patch("/orders/:id/cancel", authenticate, requireAdminOrSupervisor, async
   let card: { day: string; method: NonNullable<ReturnType<typeof cardMethodOf>>; refunds: { mode: string; amount: number }[] } | null = null;
   if (orderBeforeCancel.paymentStatus === "paid") {
     const day = nepalDay(new Date()), method = cardMethodOf(req.body);
-    const p = await planCardRefunds(db, { orderId: id, kind: "cancel", day, method, paidToday: orderDay(orderBeforeCancel) === day });
-    if ("error" in p) { res.status(400).json({ error: p.error, needsRefundMethod: p.needsRefundMethod ?? false, cardParts: p.parts }); return; }
+    const p = await planCardRefunds(tx, { orderId: id, kind: "cancel", day, method, paidToday: orderDay(orderBeforeCancel) === day });
+    if ("error" in p) throw new CancelRefused(400, { error: p.error, needsRefundMethod: p.needsRefundMethod ?? false, cardParts: p.parts });
     if (p.refunds.length) card = { day, method: method!, refunds: p.refunds };
   }
   if (orderBeforeCancel.paymentStatus === "paid") {
-    await db.insert(orderCorrectionsTable).values({
+    await tx.insert(orderCorrectionsTable).values({
       originalOrderId: id,
       correctionType: "credit",
       amount: orderBeforeCancel.totalAmount,
       reason: `${CANCEL_REASON} — full refund — ${reason}`, // the VAT sales book finds the cancel by this prefix (LIKE CANCEL_REASON%, lib/reports/vatReturn.ts)
       createdAt: new Date(), // the cancel day in the VAT sales book: the app's clock, like every other date it stamps
-      createdBy: req.user?.username ?? "admin",
+      createdBy: user,
     });
   }
 
   // Restore inventory before cancelling
-  const items = await db.select().from(orderItemsTable).where(eq(orderItemsTable.orderId, id));
-  for (const item of items) {
-    const recipes = await expandRecipeLines(item.menuItemId);
-    for (const recipe of recipes) {
-      const restore = (parseFloat(String(recipe.quantityRequired)) + parseFloat(String((recipe as any).wasteQuantity ?? 0))) * item.quantity;
-      const [inv] = await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, recipe.inventoryItemId));
-      if (inv) {
-        const stockBefore = parseFloat(String(inv.currentStock));
-        const stockAfter = stockBefore + restore;
-        await db.update(inventoryItemsTable).set({ currentStock: String(stockAfter) }).where(eq(inventoryItemsTable.id, inv.id));
-        await db.insert(inventoryLogsTable).values({
-          inventoryItemId: inv.id,
-          changeAmount: String(restore),
-          stockBefore: String(stockBefore),
-          stockAfter: String(stockAfter),
-          reason: `Order #${id} cancelled — stock restored`,
-          menuItemId: item.menuItemId,
-          orderId: id,
-          movementType: "sale_reversal",
-        });
-      }
-    }
-  }
+  const items = await tx.select().from(orderItemsTable).where(eq(orderItemsTable.orderId, id));
+  await moveStockForSold(tx, items, await recipesFor(items.map(i => i.menuItemId), tx), 1, `Order #${id} cancelled — stock restored`, id, user);
 
   // Prep-waste entries for a cancelled order never actually happened — remove them.
   // The Stock Log keeps the full trail of the deduction and the restoration.
-  await db.delete(wasteLogsTable).where(eq(wasteLogsTable.orderId, id));
+  await tx.delete(wasteLogsTable).where(eq(wasteLogsTable.orderId, id));
 
   // If this order had loyalty redemptions, delete them so levels can be redeemed again. A cycle-ending redemption gives back
   // exactly the points it took off (migration 041: points_deducted; was a fixed 1000 for level 5) and the cycle goes back one.
-  // fix-loyalty-lock (2026-12-25): one transaction locks the member's row first (the QR redeem's order), then the order's
-  // redemptions read again, so the points come back once, a change made at the same time still counts, and a failure
-  // part-way gives nothing back and deletes nothing
-  await db.transaction(async (tx) => {
-    const members = [...new Set((await tx.select({ c: loyaltyRedemptionsTable.loyaltyCustomerId }).from(loyaltyRedemptionsTable)
-      .where(eq(loyaltyRedemptionsTable.orderId, id))).map(r => r.c))].sort((a, b) => a - b);
-    const custs = members.length ? await tx.select().from(loyaltyCustomersTable).where(inArray(loyaltyCustomersTable.id, members)).orderBy(loyaltyCustomersTable.id).for("update") : [];
-    const reds = await tx.select().from(loyaltyRedemptionsTable).where(eq(loyaltyRedemptionsTable.orderId, id)).for("update");
-    const cycleEnd = reds.find(r => (r.pointsDeducted ?? 0) > 0);
-    const cust = cycleEnd && custs.find(c => c.id === cycleEnd.loyaltyCustomerId);
-    if (cycleEnd && cust) await tx.update(loyaltyCustomersTable).set({ totalPoints: cust.totalPoints + (cycleEnd.pointsDeducted ?? 0), loopNumber: Math.max(1, cust.loopNumber - 1) }).where(eq(loyaltyCustomersTable.id, cust.id));
-    // Delete all redemptions tied to this order
-    if (reds.length) await tx.delete(loyaltyRedemptionsTable).where(eq(loyaltyRedemptionsTable.orderId, id));
-  });
+  // fix-loyalty-lock (2026-12-25): the members' rows are locked above, so the points come back once and a change made at the
+  // same time still counts
+  const reds = await tx.select().from(loyaltyRedemptionsTable).where(eq(loyaltyRedemptionsTable.orderId, id)).for("update");
+  const cycleEnd = reds.find(r => (r.pointsDeducted ?? 0) > 0);
+  if (cycleEnd) await tx.update(loyaltyCustomersTable).set({ totalPoints: sql`${loyaltyCustomersTable.totalPoints} + ${cycleEnd.pointsDeducted ?? 0}`, loopNumber: sql`GREATEST(1, ${loyaltyCustomersTable.loopNumber} - 1)` }).where(eq(loyaltyCustomersTable.id, cycleEnd.loyaltyCustomerId));
+  if (reds.length) await tx.delete(loyaltyRedemptionsTable).where(eq(loyaltyRedemptionsTable.orderId, id));
 
-  await db.update(ordersTable).set({ orderStatus: "cancelled", paymentStatus: "cancelled" }).where(eq(ordersTable.id, id));
-  if (refund) await recordRefund(db, { day: refund.today, orderId: id, invoice: orderBeforeCancel.invoiceNumber ?? null, mode: "cancel", from: refund.from, paidToday: refund.paidToday, amount: refund.amount, reason, user: req.user?.username ?? "admin" });
-  if (card) await recordCardRefunds(db, { orderId: id, kind: "cancel", day: card.day, method: card.method, refunds: card.refunds, reason, user: req.user?.username ?? "admin" });
+  await tx.update(ordersTable).set({ orderStatus: "cancelled", paymentStatus: "cancelled" }).where(eq(ordersTable.id, id));
+  if (refund) await recordRefund(tx, { day: refund.today, orderId: id, invoice: orderBeforeCancel.invoiceNumber ?? null, mode: "cancel", from: refund.from, paidToday: refund.paidToday, amount: refund.amount, reason, user });
+  if (card) await recordCardRefunds(tx, { orderId: id, kind: "cancel", day: card.day, method: card.method, refunds: card.refunds, reason, user });
+  return orderBeforeCancel;
+  }); } catch (e) {
+    if (e instanceof CancelRefused) { res.status(e.status).json(e.body); return; }
+    if (e instanceof PeriodLockedError) { res.status(400).json({ error: e.message, locked: true }); return; }
+    throw e;
+  }
   await audit({ username: req.user?.username ?? null, action: "order_cancelled", ref: `order #${id}${orderBeforeCancel.invoiceNumber ? ` (${orderBeforeCancel.invoiceNumber})` : ""}`, detail: `${orderBeforeCancel.paymentStatus === "paid" ? `paid Rs. ${orderBeforeCancel.totalAmount}` : "unpaid"}${reason ? `: ${reason}` : ""}`, ip: req.ip });
   const result = await getOrderWithItems(id);
   if (!result) { res.status(404).json({ error: "Order not found" }); return; }
@@ -1223,43 +1213,27 @@ router.post("/orders/:id/kots/:kot/cancel", authenticate, async (req: any, res):
   const id = parseId(req.params.id);
   const kot = parseInt(Array.isArray(req.params.kot) ? req.params.kot[0] : req.params.kot, 10);
   const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
-  const [order] = await db.select().from(ordersTable).where(eq(ordersTable.id, id));
-  if (!order) { res.status(404).json({ error: "Order not found" }); return; }
-  if (order.paymentStatus !== "pending") { res.status(400).json({ error: "Only unpaid bills can have a KOT cancelled. Use a correction for paid orders." }); return; }
+  const admin = req.user?.username ?? "admin";
+  // fix-cancel-twice: the checks and the stock return are one transaction holding the order's row, so a second request (or a
+  // payment or a whole-order cancel at the same moment) waits and sees what the first one did
+  let kotItems: { menuItemId: number; menuItemName: string | null; quantity: number; subtotal: string; kotNumber: number | null }[] = [], kotAmount = 0;
+  try { await db.transaction(async (tx) => {
+  const [order] = await tx.select().from(ordersTable).where(eq(ordersTable.id, id)).for("update");
+  if (!order) throw new CancelRefused(404, { error: "Order not found" });
+  if (order.paymentStatus !== "pending") throw new CancelRefused(400, { error: "Only unpaid bills can have a KOT cancelled. Use a correction for paid orders." });
 
-  const allItems = await db
+  const allItems = await tx
     .select({ id: orderItemsTable.id, menuItemId: orderItemsTable.menuItemId, menuItemName: menuItemsTable.name, quantity: orderItemsTable.quantity, subtotal: orderItemsTable.subtotal, kotNumber: orderItemsTable.kotNumber })
     .from(orderItemsTable)
     .leftJoin(menuItemsTable, eq(orderItemsTable.menuItemId, menuItemsTable.id))
     .where(eq(orderItemsTable.orderId, id));
-  const kotItems = allItems.filter(i => (i.kotNumber ?? 1) === kot);
-  if (kotItems.length === 0) { res.status(404).json({ error: "That KOT was not found on this bill." }); return; }
-  if (!allItems.some(i => (i.kotNumber ?? 1) !== kot)) { res.status(400).json({ error: "This is the only KOT on the bill. Cancel the whole order instead." }); return; }
+  kotItems = allItems.filter(i => (i.kotNumber ?? 1) === kot);
+  if (kotItems.length === 0) throw new CancelRefused(404, { error: "That KOT was not found on this bill." });
+  if (!allItems.some(i => (i.kotNumber ?? 1) !== kot)) throw new CancelRefused(400, { error: "This is the only KOT on the bill. Cancel the whole order instead." });
 
-  const admin = req.user?.username ?? "admin";
-  const kotAmount = kotItems.reduce((s, i) => s + parseFloat(String(i.subtotal)), 0);
+  kotAmount = kotItems.reduce((s, i) => s + parseFloat(String(i.subtotal)), 0);
 
-  // read before the transaction: expandRecipeLines uses the shared connection, so inside it the cancel waited on itself
-  // whenever only one connection was free (PGlite always; a busy pool on the server)
-  const recipesOf = new Map<number, Awaited<ReturnType<typeof expandRecipeLines>>>();
-  for (const item of kotItems) if (!recipesOf.has(item.menuItemId)) recipesOf.set(item.menuItemId, await expandRecipeLines(item.menuItemId));
-  await db.transaction(async (tx) => {
-    for (const item of kotItems) {
-      const lines = recipesOf.get(item.menuItemId) ?? [];
-      for (const line of lines) {
-        const restore = (line.quantityRequired + line.wasteQuantity) * item.quantity;
-        if (!(restore > 0)) continue;
-        const [inv] = await tx.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, line.inventoryItemId));
-        if (!inv) continue;
-        const before = parseFloat(String(inv.currentStock));
-        const after = before + restore;
-        await tx.update(inventoryItemsTable).set({ currentStock: String(after) }).where(eq(inventoryItemsTable.id, inv.id));
-        await tx.insert(inventoryLogsTable).values({
-          inventoryItemId: inv.id, changeAmount: String(restore), stockBefore: String(before), stockAfter: String(after),
-          reason: `Order #${id} · KOT ${kot} cancelled — stock restored`, orderId: id, menuItemId: item.menuItemId, changedBy: admin, movementType: "sale_reversal",
-        });
-      }
-    }
+  await moveStockForSold(tx, kotItems, await recipesFor(kotItems.map(i => i.menuItemId), tx), 1, `Order #${id} · KOT ${kot} cancelled — stock restored`, id, admin);
     await tx.delete(wasteLogsTable).where(and(eq(wasteLogsTable.orderId, id), eq(wasteLogsTable.kotNumber, kot)));
     await tx.delete(orderItemsTable).where(and(eq(orderItemsTable.orderId, id), eq(orderItemsTable.kotNumber, kot)));
     await tx.insert(orderKotCancellationsTable).values({
@@ -1268,7 +1242,10 @@ router.post("/orders/:id/kots/:kot/cancel", authenticate, async (req: any, res):
       amount: String(kotAmount), reason: reason || null, cancelledBy: admin,
     });
     await tx.update(ordersTable).set({ totalAmount: String(Math.max(0, parseFloat(String(order.totalAmount)) - kotAmount)) }).where(eq(ordersTable.id, id));
-  });
+  }); } catch (e) {
+    if (e instanceof CancelRefused) { res.status(e.status).json(e.body); return; }
+    throw e;
+  }
 
   const result = await getOrderWithItems(id);
   logActivity(req, { refType: "order", refId: id, what: `Cancelled KOT ${kot} on order #${id} at ${atOf(result)}: ${listOf(kotItems)} (${rs(kotAmount)})${reason ? `: ${reason}` : ""}; the stock went back` });

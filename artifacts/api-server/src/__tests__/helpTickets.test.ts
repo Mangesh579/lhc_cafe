@@ -91,7 +91,8 @@ describe("asking", () => {
     expect(t).toMatchObject({ asked_by: "desk", asked_role: "reception", page: "/suppliers?tab=bills", page_title: "Suppliers", text: "How do I do this as desk?", status: "open" });
     expect(t.created_at).toBeTruthy();
     expect(await n("help_ticket_events", "kind = 'asked'")).toBe(6);
-    expect(await n("activity_log", "page = 'tickets' AND what LIKE 'Asked the admin%'")).toBe(6);
+    // the activity line is written after the answer has gone out, so it is waited for, not read at once
+    await vi.waitFor(async () => expect(await n("activity_log", "page = 'tickets' AND what LIKE 'Asked the admin%'")).toBe(6), { timeout: 15000, interval: 50 });
   });
   it("refused without words or with a phone number; nothing is saved", async () => {
     const before = await n("help_tickets");
