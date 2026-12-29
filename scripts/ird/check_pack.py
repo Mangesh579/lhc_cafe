@@ -298,6 +298,13 @@ out += ["", "## Removed or reworded (Build 6)", "",
         "path, branch name, build number, task number or the bracket note is printed; the change log is \"available on request\".",
         "- New brackets for the owner's decisions: the producer's relation to Sulimha Durbar and any fee, the invoice series at go-live, "
         "a Sulimha-named sign-in address for the IRD officer login, and the day the API moved to its own role.",
+        "", "## Changed on 2026-12-29 (cancellations and corrections; the packs not rebuilt)", "",
+        '- Every sentence about cancelling, crediting or correcting was checked against the code (docs/cancellation-report.md). For Sulimha the text was true: a credit note SD-CN- is the only way to cancel or correct an invoice. Reworded without building the packs.',
+        '- "Cancelling a paid bill ... makes a credit note" (3.4) was false: a paid café bill cancelled from the Order Log gets no credit note; a credit invoice cancelled from Receivables does. The pack now says so, and that the credit note is a requirement before the café moves under Sulimha\'s PAN and VAT (3.4, 2.3).',
+        '- "Each document posts one journal entry" (Part 1): now names what posts, and that tests, paper invoices and purchase bills do not.',
+        '- Audit log (Part 1): "voids" now says voids of hotel payments, the ones written there.',
+        '- Fixed rules (3.1): reversing a journal entry, the Payroll page and cost figures left the list; the admin may give them to a role. Salary data (2.3) says the same.',
+        '- Corrected and cancelled (3.2): "every correction" now says the four kinds it lists.',
         "", "## The checks of the document (Part D)", "",
         *[f"- The {w} pack: headings {len(h)}; tables {nt}; pictures {im}; page breaks {br}; brackets left for the owner {len(bk)}, "
           "every one listed in docs/ird/owner-fill-in.md; only its own parts and its own attachments; every sample file it names exists."

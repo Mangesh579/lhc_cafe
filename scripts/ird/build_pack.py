@@ -536,8 +536,14 @@ numbered([
       f"TRUNCATE on {len(TRUNC)} tables.", "doc:docs/ird/schema-overview.md > Database protection",
       "test:ledgerHistory.test.ts > 29 tables with history, 32 guards", "test:rowHistory.test.ts > every tracked table: an update keeps the old and the new row") + " " +
     C(APPROLE, "switch:app_role_on_production", "test:dbProtectionPg.test.ts > as sulimhadesk_app every way round the protection is refused") + " " +
-    C("Sulimha's books in the software start on 1 Magh 2083 (15 January 2027): from then each document posts one journal entry, and a "
-      "correction is a reversing entry plus a new entry.", "test:gl.test.ts > a reversal mirrors the entry once", "doc:CLAUDE.md > They start on **1 Magh 2083 (2027-01-15)**") + " " +
+    C("Sulimha's books in the software start on 1 Magh 2083 (15 January 2027). From then each hotel invoice and each credit note posts one "
+      "journal entry, and payments and settlements post theirs. Invoices issued before the software's go-live date, and credit notes on "
+      "them, are tests and are not posted; paper invoices and purchase bills are kept in the VAT books and are not posted. A posted entry "
+      "is never changed: it is corrected by a reversing entry and, where needed, a new entry.",
+      "test:gl.test.ts > a reversal mirrors the entry once", "doc:CLAUDE.md > They start on **1 Magh 2083 (2027-01-15)**",
+      "test:sulimhaTestInvoices.test.ts > test invoices and paper invoices post nothing, the money does",
+      "test:sulimhaTestInvoices.test.ts > from the go-live date invoices post; a credit note on a test invoice still does not",
+      "doc:CLAUDE.md > Nothing posts to Sulimha's ledger in this build") + " " +
     C("A guest's name or booking channel after an invoice is issued, opening balances and a drawer day's opening cash are changed by "
       "the admin only, with a required reason, written to the audit log; an issued invoice keeps the name it was issued in.",
       "test:hotelBookingEdit.test.ts > after a bill: reception is refused, the admin needs a reason", "test:gl.test.ts > fill from the app, type and change with a log"),
@@ -549,8 +555,9 @@ numbered([
       "test:hotel2a.test.ts > a reprint is the admin's, with a reason, numbered 1, 2", "test:hotelDocs.test.ts > a credit-noted invoice reprinted as Copy of Original (2)") + " " +
     C("An invoice credited in full prints \"CANCELLED BY CREDIT NOTE\" with the note numbers.",
       "test:hotelDocs.test.ts > a partial credit is not cancelled; credit notes covering the total are") + " " +
-    C("Every print and reprint is written to an insert-only print log; logins, voids, reprints, renames, channel changes, month reopens, "
+    C("Every print and reprint is written to an insert-only print log; logins, voids of hotel payments, reprints, renames, channel changes, month reopens, "
       "setting and access changes are written to the insert-only audit log.", "test:irdPack1202.test.ts > records logins and failed logins",
+      "code:artifacts/api-server/src/routes/hotelFolio.ts > hotel_payment_voided",
       "test:irdPack1202.test.ts > lists reprints with their copy number", "test:monthClose.test.ts > only the admin reopens the month, with a reason (logged)",
       "test:pageAccess.test.ts > every change is in the audit log"),
     O("Records, the yearly archive and the backups are kept for at least six years from the end of the fiscal year they belong to, "
@@ -639,9 +646,9 @@ bullets([
       "only by the owner for backups, migrations and restore tests.", "switch:app_role_on_production",
       "test:dbProtectionPg.test.ts > for the record: what a table owner and a superuser can still do"),
     C("The app role's grant function holds the list of protected tables it keeps to their allowed "
-      "changes: 28 today, those above and the guarded tables that are not tax records. A test fails when a table the schema marks "
+      "changes: 29 today, those above and the guarded tables that are not tax records. A test fails when a table the schema marks "
       "protected is missing from it.", "test:appRoleList.test.ts > the protected-table count the docs give is the one the function prints",
-      "test:appRoleList.test.ts > every insert-only table is in insert_only", "doc:docs/ird/db-role.md > The count today is **28**"),
+      "test:appRoleList.test.ts > every insert-only table is in insert_only", "doc:docs/ird/db-role.md > The count today is **29**"),
     C("Invoice, credit note and receipt numbers come from gap-free series, taken in the same transaction as the document, and each number "
       "has a unique index. Reprints are admin only, with a reason, and numbered \"Copy of Original (n)\".",
       "test:hotel2a.test.ts > the refusal takes no number", "test:hotel2a.test.ts > numbered 1, 2, ... even at the same moment"),
@@ -655,7 +662,8 @@ bullets([
       "test:hotelBookingEdit.test.ts > the issued invoice keeps the old name", "test:hotelBookingEdit.test.ts > reception moves a booking to another OTA"),
     C("A closed month cannot take new postings until the admin reopens it, with a reason; every reopening is written to the audit log.",
       "test:monthClose.test.ts > after the close a late edit dated in the month is refused", "test:monthClose.test.ts > only the admin reopens the month, with a reason (logged)"),
-    C("Salary data is seen only by the admin and the accountant.", "test:payroll7.test.ts > other roles never see payroll"),
+    C("Salary data is seen only by the admin and the accountant, unless the admin gives another role the Payroll page.",
+      "test:payroll7.test.ts > other roles never see payroll", "code:artifacts/api-server/src/lib/access.ts > Payroll: employees, payslips, payments"),
     C("The admin sets which pages each role may open or change (Users > Page access); every change is written to the audit log.",
       "test:pageAccess.test.ts > every change is in the audit log"),
     C(WAL, "switch:wal_archive_on", "doc:docs/ird/backup-now.md > ## 5. The log archive"),
@@ -663,7 +671,8 @@ bullets([
       "(pnpm test:pg): the whole test suite passed there, as the API's own role, before this release.",
       "doc:docs/ird/real-postgres-tests.md > **1241 passed, 2 skipped, 0 failed**", "test:dbProtectionPg.test.ts > as sulimhadesk_app every way round the protection is refused"),
     D("Not in this submission: the café's own tables (bills, café credit notes and receipts) are protected by the application, not yet by "
-      "database triggers; the triggers are to be added before the café moves under Sulimha's PAN."),
+      "database triggers, and a paid café bill cancelled from the Order Log gets no credit note (Part 3.4); the triggers and that credit "
+      "note are to be added before the café moves under Sulimha's PAN and VAT."),
 ])
 
 H2("2.4 Backup and recovery")
@@ -759,8 +768,11 @@ P(C("Each person has their own username and password (at least 8 characters). Th
     "admin, accountant, supervisor, staff, head chef, head barista, reception, housekeeping or IRD officer (read only).",
     "test:irdRole.test.ts > role ird with an optional last day", "doc:docs/help/signing-in.md > IRD officer") + " " +
   C("What a role may open or change is set by the admin in Users > Page access, as bundles of pages with View or Edit level; some rules "
-    "are fixed in the software and cannot be switched: voids and reversals, credit notes, month close and reopen, salaries, the VAT "
-    "switches, reprints, cost and profit figures, and the IRD officer's reach.", "test:accessMatrix.test.ts > every route refuses exactly the roles",
+    "are fixed in the software and cannot be switched: voids, credit notes, cancelling a paid bill, month close and reopen, the VAT "
+    "switches, reprints, and the IRD officer's reach. Reversing a journal entry, the Payroll page and cost and profit figures are "
+    "permissions the admin may give to a role.", "code:artifacts/api-server/src/lib/access.ts > Credit notes, voids and reversals, cancelling or moving an invoice, cancelling a paid bill",
+    "test:accessStage3.test.ts > reverse a journal entry: its own action", "test:accessStage3.test.ts > cost figures follow See costs on the page",
+    "test:accessMatrix.test.ts > every route refuses exactly the roles",
     "test:irdRole.test.ts > also routes the grid would open") + " " +
   C("Changing or resetting a password signs the person out of every device; five wrong passwords lock a login for 15 minutes.",
     "doc:docs/help/signing-in.md > signed out on every device", "test:irdRole.test.ts > five wrong passwords lock the login for 15 minutes") + " " +
@@ -826,8 +838,8 @@ rich(("Registers. ", True), (C("Books > Registers has the Sales register (the Sa
        "mig:055_ird_master_bill_payment.sql > false                                                                AS \"Is_realtime\"",
        "mig:055_ird_master_bill_payment.sql > 0::numeric(12,2)                                                     AS \"VAT_Refund_Amount\"",
        "mig:055_ird_master_bill_payment.sql > p.refs") + " " +
-     C("Corrected and cancelled lists every correction in the dates with who, when and why: credit notes issued, payments voided, guest names "
-       "corrected and a booking's channel changed.", "doc:docs/help/registers.md > ## Corrected and cancelled",
+     C("Corrected and cancelled lists four kinds of correction in the dates, with who, when and why: credit notes issued, payments voided, "
+       "guest names corrected and a booking's channel changed.", "doc:docs/help/registers.md > ## Corrected and cancelled",
        "test:hotelExtras.test.ts > the corrected-and-cancelled report lists the credit notes with who and why"), False))
 rich(("IRD upload files (DRAFT). ", True), (C("IRD's sales book and purchase book upload templates (sheets \"Nepali SB\" and \"Nepali PB\") "
      "are kept with the software's documents. They are a public copy and are not verified: they count as unverified until the owner's own download "
@@ -910,8 +922,17 @@ for n, t in [("3.3-accounting-post-a-day", "Accounting, Post a day"),
 H2("3.4 Other modules (currently under LHC; to move under Sulimha)")
 rich(("POS and Active Orders. ", True), ("Pick a table or take-away, add items, send to the kitchen or bar, add a customer, discount, "
      "note or payment, and close the bill. Each bill gets the next invoice number. Removing an item after it was sent needs a reason "
-     "(admin, supervisor or head barista); cancelling a whole kitchen ticket is the admin's. Cancelling a paid bill needs a reason and "
-     "makes a credit note.", False))
+     "(admin, supervisor or head barista); cancelling a whole kitchen ticket is the admin's. " +
+     C("Cancelling a paid café bill from the Order Log needs a reason. Today it makes no credit note: the bill keeps its number and is "
+       "marked cancelled, and the software records the correction, the refund and an audit line.",
+       "code:artifacts/api-server/src/routes/orders.ts > Say why this paid bill is cancelled.",
+       "test:ownerRequests1213.test.ts > a supervisor cancels today's paid bill (reason, refund from the drawer)",
+       "doc:docs/cancellation-report.md > **Café: paid bill, Order Log > Cancel bill** | **No.**") + " " +
+     C("A credit invoice cancelled from Receivables gets a credit note with its own number (CN-), a reason and a reference to the invoice.",
+       "test:guests3f.test.ts > Cancel invoice and an item-wise credit note (and its void)",
+       "doc:docs/cancellation-report.md > **Café: credit invoice (Receivables), cancel, move or by item** | Yes, CN-") + " " +
+     D("A credit note for every cancelled paid café bill is a requirement before the café moves under Sulimha's PAN and VAT: "
+       "the café does not move until it is built."), False))
 rich(("Order Log. ", True), ("All past bills with filters; open one to see its items, corrections and print history.", False))
 rich(("Menu, Inventory, Suppliers and Settlements. ", True), ("Menu items, categories and recipes; stock, waste and equipment; suppliers "
      "with purchase bills, payments, returns (debit notes) and aging; card and QR money matched to the bank.", False))

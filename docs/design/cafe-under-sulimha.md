@@ -70,7 +70,7 @@ office confirm every tax point.
 | **Vouchers** | `RV`, `CV`, `PV`, `JV`, `DN` and others are numbered per type and fiscal year. [CODE] | Use new prefixes from the date, so LHC's and Sulimha's vouchers cannot be confused. No gift-voucher feature was found. |
 | **Loyalty** | One customer list. One point per Rs 10 paid before VAT. The points are not in the ledger as a debt. [CODE: lib/receivableRules.ts] | Points and rewards can carry on unchanged. The owner decides whether Sulimha honours them; the accountant decides whether to record a liability. |
 | **QR menu** | Already shows "VAT 13% extra" when café VAT is on. Shows the café's brand name. [CODE: routes/public.ts, NewQrPage.tsx] | The VAT note appears by itself. QR codes need no reprinting, because the addresses stay the same. The brand can stay if the legal seller is on the bill. |
-| **Cancelled paid bills** | A cancellation records a reason but makes **no numbered credit note**. Only credit bills get `CN-`. [CODE: routes/orders.ts] The pack says it makes a credit note, which is not correct for the café today. [DOC: build_pack.py 3.4] | Every cancelled tax invoice needs a numbered credit note. This must be built first. |
+| **Cancelled paid bills** | A cancellation records a reason but makes **no numbered credit note**. Only credit bills get `CN-`. [CODE: routes/orders.ts] The IRD pack now says so, and that the credit note is a requirement before the move. [DOC: build_pack.py 3.4, corrected 2026-12-29] | Every cancelled tax invoice needs a numbered credit note. **Must be built before the move** (section 6, part 3). |
 | **Card machines and QR** | Separate LHC and Sulimha machines. [CODE: lib/postingRules.ts] | Money for Sulimha's sales should reach Sulimha's bank. In whose name each machine is held is unknown [ASSUMPTION: LHC's are in LHC's name]. |
 | **Staff access** | Set by role and page, not by business. Sulimha's accounts are for the admin and accountant. [CODE: lib/access.ts] | Logins stay the same. The IRD officer login, which sees only the hotel today, must also see the café's registers. |
 | **Reports** | Headed with LHC's name and PAN. [CODE: lib/reportExport.ts] | Headed by the date they cover. A report that crosses the date must be split or show both sellers. |
@@ -199,7 +199,7 @@ Three conditions:
 | D minus 3 weeks | File the notice of change with the samples. Permission must be in hand before D | Owner, accountant |
 | D minus 2 weeks | Tell suppliers to bill Sulimha, PAN 108826304, from D. Ask the banks about the card machines and QR | Owner |
 | D minus 1 week | Rehearse on a copy of the real data (4.3). Decide prices and print menus | Owner, Claude Code |
-| D minus 3 days | **Go or no-go:** permission, answers, rehearsal and backup all done, otherwise move D | Owner |
+| D minus 3 days | **Go or no-go:** the credit note on a cancelled paid bill is live (section 6, part 3), permission, answers, rehearsal and backup all done, otherwise move D | Owner |
 
 ### 4.2 Dry-run on the demo
 
@@ -318,7 +318,7 @@ set.
 |---|---|---|
 | 1 | Record the seller (name, address, PAN) on every café bill, fee invoice, credit note and voucher, and fill LHC's details into the old ones | Old bills are LHC's whatever is decided |
 | 2 | Read the seller from one dated setting instead of the 17 files, with LHC as today's value | Prints exactly what it prints now |
-| 3 | A numbered credit note when a paid café bill is cancelled, saved in one step | Needed for any tax invoice |
+| 3 | **MUST BUILD before the move:** a numbered credit note when a paid café bill is cancelled, saved in one step (details below) | Needed for any tax invoice; the IRD pack states it as a requirement |
 | 4 | Database protection on café bills, items, payments, credit notes and print records | Already promised in the IRD pack |
 | 5 | A master bill, corrections register and data export for the café, in the hotel's format | The format is set by IRD's procedure |
 | 6 | A block on the café's VAT switch while the seller on café bills is not VAT registered | Prevents the mistake named in the summary |
@@ -327,6 +327,25 @@ set.
 | 9 | Café samples for the demo, and automatic tests of the steps in 4.2, including midnight | Demo and tests only |
 
 Filling in the old bills (part 1) and the protection (part 4) need a database change, which the owner runs as usual.
+
+**Part 3 is a must-build (owner, 2026-12-29).** The café does not move under Sulimha's PAN and VAT until it is built, tested and
+on the server. Today (docs/cancellation-report.md):
+
+- A paid bill cancelled from the Order Log makes a correction, the refund and an audit line, but **no credit note**.
+- A credit invoice cancelled from Receivables already gets one (`CN-`). That code is the one to reuse.
+
+Done means:
+
+1. Cancelling a paid café bill, by any route, makes one credit note in the same transaction: the next number of its series with no
+   gap, the original invoice's number and date, the reason, who and when, and the invoice's own VAT.
+2. The cancelled bill can be reprinted and shows it is cancelled, with the credit note's number. Today a cancelled bill cannot be
+   reprinted.
+3. The sales register, the VAT return and the ledger all take the credit note on its own day. Today a bill cancelled in a later
+   month shows at zero on its original day in the register, and as a negative in the later month in the return.
+4. Two cancels at the same moment make one credit note.
+
+A part refund on a paid bill (Order Log correction) also makes no credit note and is not in the Sales register. The accountant
+should confirm that it needs one too.
 
 **Must wait for answers**
 

@@ -4980,3 +4980,17 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
   - stockCounts: at least 17 Stock Log writers in the code (was 19): the two cancels now use the shared one.
 - Runs: both typechecks clean (web not changed, so no web build). Full API suite on PGlite once, on a loaded PC (19.5 minutes): 171 of 176 files passed, 3 skipped, 2 failed: stockCounts (the writer count above) and helpGuides (a 20 s timeout); both fixed and rerun: passed. All six timing files passed in that run. Then pnpm test:pg once with TEST_PG_APP=1 on PostgreSQL 18.4 (57 files): 710 passed, 1 skipped, 3 failed, all in rowHistory (two 20 s timeouts and the test after them); that file alone: 10 of 10, and again after its limit was widened. Neither full run was repeated.
 - Open, for the owner: the refund on a paid bill needs a rule for a bill already refunded in full (today a repeat is still recorded as a correction with no cash moved) and a request id, so that a repeat is told from a second real part refund; the same request id would cover petty cash, cash movements, expenses and advances. The TDS and SSF deposits need the month's check inside a locked transaction.
+
+## 2026-12-29: IRD pack, the cancellation sentences corrected (branch ird-two-packs; docs and scripts only, packs not rebuilt)
+- origin/main (ac4811c) merged into ird-two-packs.
+- Corrected in scripts/ird/build_pack.py, docs/ird/pack-claims.json and docs/ird/pack-claims-audit.md, from docs/cancellation-report.md:
+  - 3.4 said cancelling a paid café bill makes a credit note. False: from the Order Log it makes none; a credit invoice cancelled from Receivables does. The pack says this now, and that the credit note is a requirement before the café moves under Sulimha's PAN and VAT (also in 2.3).
+  - Part 1: which documents post a journal entry (tests, paper invoices and purchase bills do not); the audit log has the voids of hotel payments, not every void.
+  - 3.1: reversing a journal entry is not a fixed rule. Found on the way: the Payroll page and cost figures are not either (since Build 11), so they left the list, and 2.3's sentence on salary data says so.
+  - 3.2: Corrected and cancelled lists four kinds of correction, not every one.
+  - Sulimha's cancellation text was true and is unchanged.
+- scripts/ird/check_pack.py: the audit's "Changed on 2026-12-29" notes, so the next check keeps them. The audit's statement tables were written from pack-claims.json with check_pack.py's own code, which also brought in the wording of 2026-12-28.
+- pack-claims.json was still at migration 078 on this branch, so irdOwnerChecks failed after the merge: its counts now equal the schema overview's (162 tables, 079, history 29, TRUNCATE 32), as on main, and the app role's protected tables read 29. The owner's dated statements (27 December: migrations to 078, 28 | 31) are unchanged.
+- Decision (owner): the credit note on cancelling a paid café bill is a must-build before the café moves: docs/design/cafe-under-sulimha.md (section 6, part 3), docs/HANDOFF.md, CLAUDE.md.
+- No tables, no migration, nothing on the server.
+- Open: Appendix B rows 6 ज and 6 ट still say every correction is listed (docs/ird/appendix-b-officer.json); claims-audit.md 3.3 still says a cancelled café bill prints CANCELLED. Does a part refund on a paid café bill need a credit note too (accountant)?

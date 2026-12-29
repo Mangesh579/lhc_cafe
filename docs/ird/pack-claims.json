@@ -309,10 +309,13 @@
   },
   {
    "part": "Part 1",
-   "text": "Sulimha's books in the software start on 1 Magh 2083 (15 January 2027): from then each document posts one journal entry, and a correction is a reversing entry plus a new entry.",
+   "text": "Sulimha's books in the software start on 1 Magh 2083 (15 January 2027). From then each hotel invoice and each credit note posts one journal entry, and payments and settlements post theirs. Invoices issued before the software's go-live date, and credit notes on them, are tests and are not posted; paper invoices and purchase bills are kept in the VAT books and are not posted. A posted entry is never changed: it is corrected by a reversing entry and, where needed, a new entry.",
    "sources": [
     "test:gl.test.ts > a reversal mirrors the entry once",
-    "doc:CLAUDE.md > They start on **1 Magh 2083 (2027-01-15)**"
+    "doc:CLAUDE.md > They start on **1 Magh 2083 (2027-01-15)**",
+    "test:sulimhaTestInvoices.test.ts > test invoices and paper invoices post nothing, the money does",
+    "test:sulimhaTestInvoices.test.ts > from the go-live date invoices post; a credit note on a test invoice still does not",
+    "doc:CLAUDE.md > Nothing posts to Sulimha's ledger in this build"
    ]
   },
   {
@@ -348,9 +351,10 @@
   },
   {
    "part": "Part 1",
-   "text": "Every print and reprint is written to an insert-only print log; logins, voids, reprints, renames, channel changes, month reopens, setting and access changes are written to the insert-only audit log.",
+   "text": "Every print and reprint is written to an insert-only print log; logins, voids of hotel payments, reprints, renames, channel changes, month reopens, setting and access changes are written to the insert-only audit log.",
    "sources": [
     "test:irdPack1202.test.ts > records logins and failed logins",
+    "code:artifacts/api-server/src/routes/hotelFolio.ts > hotel_payment_voided",
     "test:irdPack1202.test.ts > lists reprints with their copy number",
     "test:monthClose.test.ts > only the admin reopens the month, with a reason (logged)",
     "test:pageAccess.test.ts > every change is in the audit log"
@@ -461,10 +465,10 @@
   },
   {
    "part": "Part 2",
-   "text": "161 tables, generated from a database built from the code with all migrations 001 to 078.",
+   "text": "162 tables, generated from a database built from the code with all migrations 001 to 079.",
    "sources": [
-    "doc:docs/ird/schema-overview.md > (all migrations to 078)",
-    "doc:docs/ird/schema-overview.md > 161 tables."
+    "doc:docs/ird/schema-overview.md > (all migrations to 079)",
+    "doc:docs/ird/schema-overview.md > 162 tables."
    ]
   },
   {
@@ -517,7 +521,7 @@
   },
   {
    "part": "Part 2",
-   "text": "TRUNCATE (emptying a table at once) is refused by a trigger, for every user, on 31 tables: the documents, the payments, the journal, the audit and print logs, the number series, row_history and the ledger masters.",
+   "text": "TRUNCATE (emptying a table at once) is refused by a trigger, for every user, on 32 tables: the documents, the payments, the journal, the audit and print logs, the number series, row_history and the ledger masters.",
    "sources": [
     "mig:057_truncate_guard.sql",
     "mig:059_ledger_history.sql",
@@ -552,11 +556,11 @@
   },
   {
    "part": "Part 2",
-   "text": "The app role's grant function holds the list of protected tables it keeps to their allowed changes: 28 today, those above and the guarded tables that are not tax records. A test fails when a table the schema marks protected is missing from it.",
+   "text": "The app role's grant function holds the list of protected tables it keeps to their allowed changes: 29 today, those above and the guarded tables that are not tax records. A test fails when a table the schema marks protected is missing from it.",
    "sources": [
     "test:appRoleList.test.ts > the protected-table count the docs give is the one the function prints",
     "test:appRoleList.test.ts > every insert-only table is in insert_only",
-    "doc:docs/ird/db-role.md > The count today is **28**"
+    "doc:docs/ird/db-role.md > The count today is **29**"
    ]
   },
   {
@@ -594,9 +598,10 @@
   },
   {
    "part": "Part 2",
-   "text": "Salary data is seen only by the admin and the accountant.",
+   "text": "Salary data is seen only by the admin and the accountant, unless the admin gives another role the Payroll page.",
    "sources": [
-    "test:payroll7.test.ts > other roles never see payroll"
+    "test:payroll7.test.ts > other roles never see payroll",
+    "code:artifacts/api-server/src/lib/access.ts > Payroll: employees, payslips, payments"
    ]
   },
   {
@@ -624,7 +629,7 @@
   },
   {
    "part": "Part 2",
-   "text": "Not in this submission: the café's own tables (bills, café credit notes and receipts) are protected by the application, not yet by database triggers; the triggers are to be added before the café moves under Sulimha's PAN.",
+   "text": "Not in this submission: the café's own tables (bills, café credit notes and receipts) are protected by the application, not yet by database triggers, and a paid café bill cancelled from the Order Log gets no credit note (Part 3.4); the triggers and that credit note are to be added before the café moves under Sulimha's PAN and VAT.",
    "sources": [
     "owner's declaration"
    ]
@@ -865,8 +870,11 @@
   },
   {
    "part": "Part 3",
-   "text": "What a role may open or change is set by the admin in Users > Page access, as bundles of pages with View or Edit level; some rules are fixed in the software and cannot be switched: voids and reversals, credit notes, month close and reopen, salaries, the VAT switches, reprints, cost and profit figures, and the IRD officer's reach.",
+   "text": "What a role may open or change is set by the admin in Users > Page access, as bundles of pages with View or Edit level; some rules are fixed in the software and cannot be switched: voids, credit notes, cancelling a paid bill, month close and reopen, the VAT switches, reprints, and the IRD officer's reach. Reversing a journal entry, the Payroll page and cost and profit figures are permissions the admin may give to a role.",
    "sources": [
+    "code:artifacts/api-server/src/lib/access.ts > Credit notes, voids and reversals, cancelling or moving an invoice, cancelling a paid bill",
+    "test:accessStage3.test.ts > reverse a journal entry: its own action",
+    "test:accessStage3.test.ts > cost figures follow See costs on the page",
     "test:accessMatrix.test.ts > every route refuses exactly the roles",
     "test:irdRole.test.ts > also routes the grid would open"
    ]
@@ -985,7 +993,7 @@
   },
   {
    "part": "Part 3",
-   "text": "Corrected and cancelled lists every correction in the dates with who, when and why: credit notes issued, payments voided, guest names corrected and a booking's channel changed.",
+   "text": "Corrected and cancelled lists four kinds of correction in the dates, with who, when and why: credit notes issued, payments voided, guest names corrected and a booking's channel changed.",
    "sources": [
     "doc:docs/help/registers.md > ## Corrected and cancelled",
     "test:hotelExtras.test.ts > the corrected-and-cancelled report lists the credit notes with who and why"
@@ -1066,6 +1074,30 @@
     "test:accountingChoices.test.ts > 074 seeds the six choices once",
     "test:accountingChoices.test.ts > the admin and the accountant see them; others are refused; only the admin changes them",
     "test:accountingChoices.test.ts > a change is a new row from today; an unchanged value adds none; the old rows stay"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "Cancelling a paid café bill from the Order Log needs a reason. Today it makes no credit note: the bill keeps its number and is marked cancelled, and the software records the correction, the refund and an audit line.",
+   "sources": [
+    "code:artifacts/api-server/src/routes/orders.ts > Say why this paid bill is cancelled.",
+    "test:ownerRequests1213.test.ts > a supervisor cancels today's paid bill (reason, refund from the drawer)",
+    "doc:docs/cancellation-report.md > **Café: paid bill, Order Log > Cancel bill** | **No.**"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "A credit invoice cancelled from Receivables gets a credit note with its own number (CN-), a reason and a reference to the invoice.",
+   "sources": [
+    "test:guests3f.test.ts > Cancel invoice and an item-wise credit note (and its void)",
+    "doc:docs/cancellation-report.md > **Café: credit invoice (Receivables), cancel, move or by item** | Yes, CN-"
+   ]
+  },
+  {
+   "part": "Part 3",
+   "text": "A credit note for every cancelled paid café bill is a requirement before the café moves under Sulimha's PAN and VAT: the café does not move until it is built.",
+   "sources": [
+    "owner's declaration"
    ]
   },
   {
@@ -1238,8 +1270,8 @@
   "HAVE": 15
  },
  "rows": 45,
- "tables": 161,
- "migration": "078",
+ "tables": 162,
+ "migration": "079",
  "packs": {
   "producer": "SulimhaDesk_IRD_Pack_1_Producer_Listing_Schedule1.docx",
   "sulimha": "SulimhaDesk_IRD_Pack_2_Sulimha_Permission_Schedule3.docx"
@@ -1272,7 +1304,7 @@
    "front-sulimha"
   ]
  },
- "history": 28,
- "truncate": 31,
+ "history": 29,
+ "truncate": 32,
  "guarded": 27
 }
