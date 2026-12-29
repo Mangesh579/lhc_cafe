@@ -134,7 +134,7 @@ describe("Settings > Accountant's choices", () => {
     const a = await api("acct", "GET", "/accounting-choices");
     expect(a.status).toBe(200);
     expect(a.body).toMatchObject({ canChange: false, values: { cvCostLimit: 20000, vatRetentionYears: 6, nonclaimableVat: "cost" } });
-    expect(a.body.choices).toHaveLength(7);
+    expect(a.body.choices).toHaveLength(8); // 080: + the VAT reminder's days
     expect((await api("sup", "GET", "/accounting-choices")).status).toBe(403);
     expect((await api("acct", "PUT", "/accounting-choices", { vatRetentionYears: 7 })).status).toBe(403);
     expect((await api("admin", "GET", "/accounting-choices")).body.canChange).toBe(true);

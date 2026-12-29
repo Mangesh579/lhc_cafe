@@ -931,6 +931,15 @@
   "housekeeping",
   "ird"
  ],
+ "GET /hotel/books/vat-return/periods": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "GET /hotel/calendar": [
   "staff",
   "head_chef",
@@ -1311,12 +1320,12 @@
   "housekeeping",
   "ird"
  ],
- "GET /orders-staff": [
+ "GET /orders-signal": [
   "reception",
   "housekeeping",
   "ird"
  ],
- "GET /orders-signal": [
+ "GET /orders-staff": [
   "reception",
   "housekeeping",
   "ird"
@@ -3365,6 +3374,25 @@
   "ird"
  ],
  "POST /hotel/books/vat-return/file": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /hotel/books/vat-return/filings/:id/correct": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /hotel/books/vat-return/filings/:id/void": [
+  "accountant",
   "supervisor",
   "staff",
   "head_chef",

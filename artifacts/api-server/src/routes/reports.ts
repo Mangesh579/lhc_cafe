@@ -14,7 +14,7 @@ import { dayBook, generalLedger, book, trialBalancePeriod, journalParties, BOOKS
 import { entryDetail, sourceDocument, consumptionView, SOURCE_LINKS } from "../lib/reports/drilldown";
 import { bsLabel, bsMonthRange } from "../lib/fiscal";
 import { EXPORTS, ExportError, irdRange } from "../lib/reports/exportDocs";
-const SULIMHA_VAT_EXPORTS = new Set(["sulimha-purchase-register", "sulimha-vat-return"]);
+const SULIMHA_VAT_EXPORTS = new Set(["sulimha-purchase-register", "sulimha-vat-return", "sulimha-vat-filings"]);
 import { salesRegister, purchaseRegister, auditTrail } from "../lib/reports/irdRegisters";
 import { toXlsx, toPdf, PDF_LIMIT, PDF_TOO_BIG } from "../lib/reportExport";
 import { fileName } from "../lib/reportFormat";

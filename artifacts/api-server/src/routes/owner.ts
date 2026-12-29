@@ -17,7 +17,8 @@ export function ownerSee(req: Parameters<typeof mayReq>[0]): OwnerSee {
   return { money: mayReq(req, "owner", "owner_money"), school: mayReq(req, "owner", "owner_school"),
     drawer: reminders && mayReq(req, "cash_drawer", "view"),
     stock: reminders && (mayReq(req, "stock_kitchen", "view") || mayReq(req, "stock_drinks", "view")),
-    calendar: mayReq(req, "hotel_desk", "override") };
+    calendar: mayReq(req, "hotel_desk", "override"),
+    sulimhaVat: mayReq(req, "hotel_books", "view") }; // 080: whoever sees Sulimha's accounts
 }
 
 router.get("/owner/summary", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -39,7 +40,7 @@ router.get("/alerts/daily-summary", async (req, res): Promise<void> => {
   if (!process.env.CRON_SECRET || req.query.secret !== process.env.CRON_SECRET) { res.status(403).json({ error: "Forbidden" }); return; }
   const to = process.env.ADMIN_ALERT_EMAIL;
   if (!to) { res.json({ skipped: true, reason: "No ADMIN_ALERT_EMAIL configured" }); return; }
-  const s: any = await ownerSummary("admin", { money: true, school: true, drawer: true, stock: true, calendar: true });
+  const s: any = await ownerSummary("admin", { money: true, school: true, drawer: true, stock: true, calendar: true, sulimhaVat: true });
   const mail = await sendMail({ to,
     subject: `LHC daily summary · ${s.dayBs} · Rs. ${Number(s.today.sales).toFixed(2)}`, html: dailySummaryHtml(s) });
   // small-hardening-2: a refused send is a failure; the answer names its class, never the address (detail was the raw error)

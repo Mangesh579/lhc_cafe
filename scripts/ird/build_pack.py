@@ -641,7 +641,7 @@ P(C("Each person has their own username and password (at least 8 characters). Th
     "admin, accountant, supervisor, staff, head chef, head barista, reception, housekeeping or IRD officer (read only).",
     "test:irdRole.test.ts > role ird with an optional last day", "doc:docs/help/signing-in.md > IRD officer") + " " +
   C("What a role may open or change is set by the admin in Users > Page access, as bundles of pages with View or Edit level; some rules "
-    "are fixed in the software and cannot be switched: voids and reversals, credit notes, month close and reopen, salaries, the VAT "
+    "are fixed in the software and cannot be switched: voids and reversals of documents, credit notes, month close and reopen, salaries, the VAT "
     "switches, reprints, cost and profit figures, and the IRD officer's reach.", "test:accessMatrix.test.ts > every route refuses exactly the roles",
     "test:irdRole.test.ts > also routes the grid would open") + " " +
   C("Changing or resetting a password signs the person out of every device; five wrong passwords lock a login for 15 minutes.",
@@ -726,8 +726,14 @@ rich(("Purchases and the VAT return (Sulimha). ", True), (C("Hotel > Accounts > 
      C("A return filed after its due day also records the late fee, interest and penalty as the IRD portal shows them (the software "
        "does not calculate them), with the day paid and the payment reference; the amount paid must equal the VAT payable plus those, "
        "which are shown apart from the VAT and are never in the sales or purchase book or the IRD upload files, and nothing posts. A filing "
-       "without them is exactly as before.", T+"refuses an amount paid that is not the sum", T+"files with the fees: shown apart from the VAT",
-       T+"the return, the filings, the exports, the upload files and the stored figures", "mig:075_sulimha_vat_late_fees.sql > sulimha_vat_filings_paid_chk"), False))
+       "without them is exactly as before. A filing is never edited or deleted. "
+       "Its latest one can be voided (by default the admin only), which opens the month again, and a wrong day, number, fee or payment in a filing's record "
+       "is corrected (by default the admin and the accountant) by a new row beside the voided one, with the filed "
+       "VAT figures unchanged; both need a reason and keep who, when and why. "
+       "The totals by kind and rate are frozen when the return is filed.", T+"refuses an amount paid that is not the sum", T+"files with the fees: shown apart from the VAT",
+       T+"the return, the filings, the exports, the upload files and the stored figures", "mig:075_sulimha_vat_late_fees.sql > sulimha_vat_filings_paid_chk",
+       "test:vatFilingStatus.test.ts > only the latest filing is voided, with a reason", "test:vatFilingStatus.test.ts > correcting a record: a reason, the exact amount",
+       "test:vatFilingStatus.test.ts > by default only the admin voids"), False))
 rich(("Housekeeping, Receivables and Accounts. ", True), ("After check-out a room is Dirty; Start, Done and Ready move it through "
      "Cleaning and Cleaned to Ready, with who and when logged. Receivables lists what OTAs, agencies and named payers owe. Accounts: "
      "Sulimha's own books, which start on 1 Magh 2083. " + C("Accounts > Audit trail (the admin and the accountant, and the IRD officer) lists, "

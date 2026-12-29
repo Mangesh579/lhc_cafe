@@ -33,7 +33,7 @@ const When = ({ day }: { day: string }) => <>{bsDay(day)} <span className="text-
 const th = "px-3 py-1.5 text-left", thr = "px-3 py-1.5 text-right", td = "px-3 py-1.5", tdr = "px-3 py-1.5 text-right tabular-nums";
 
 export function SulimhaAccounts({ role }: { role: string }) {
-  const [view, setView] = useState<"days" | "tb" | "pl" | "bs" | "chart" | "opening" | "audit" | "paper" | "purchases" | "vat">("days");
+  const [view, setView] = useState<"days" | "tb" | "pl" | "bs" | "chart" | "opening" | "audit" | "paper" | "purchases" | "vat">(new URLSearchParams(window.location.search).get("books") === "vat" ? "vat" : "days"); // the Owner page's reminder opens the VAT return
   const tabs: [typeof view, string][] = [["days", "Days"], ["tb", "Trial Balance"], ["pl", "P&L"], ["bs", "Balance Sheet"], ["chart", "Chart"], ["opening", "Opening"], ["audit", "Audit trail"], ["paper", "Paper invoices"], ["purchases", "Purchases"], ["vat", "VAT return"]];
   return (
     <div className="space-y-3 mt-3">

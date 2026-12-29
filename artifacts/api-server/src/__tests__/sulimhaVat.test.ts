@@ -59,6 +59,7 @@ beforeAll(async () => {
   await q("INSERT INTO hotel_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING");
   for (let i = 0; i < 2; i++) await ctx.client.exec(mig("070_sulimha_purchases_vat_return.sql"));
   for (let i = 0; i < 2; i++) await ctx.client.exec(mig("075_sulimha_vat_late_fees.sql")); // Build 21, twice (idempotent)
+  for (const f of ["074_accounting_choices.sql", "080_sulimha_vat_filing_status.sql"]) await ctx.client.exec(mig(f));
   holder.db = ctx.db;
   const { signToken } = await import("../lib/auth");
   for (const [username, role] of [["admin", "admin"], ["acct", "accountant"], ["sup", "supervisor"], ["staff", "staff"], ["rec", "reception"]]) {
@@ -78,7 +79,7 @@ describe("migration 070", () => {
     expect(trig).toEqual(["sulimha_purchase_bills_no_truncate", "sulimha_purchase_bills_row_history", "sulimha_purchase_bills_void_only",
       "sulimha_purchase_lines_insert_only", "sulimha_purchase_lines_no_truncate", "sulimha_purchase_lines_row_history",
       "sulimha_vat_checklist_insert_only", "sulimha_vat_checklist_no_truncate", "sulimha_vat_checklist_row_history",
-      "sulimha_vat_filings_insert_only", "sulimha_vat_filings_no_truncate", "sulimha_vat_filings_row_history"]);
+      "sulimha_vat_filings_no_truncate", "sulimha_vat_filings_row_history", "sulimha_vat_filings_void_only"]);
     // the checks: an import needs its customs notice number, an exempt line carries no VAT, a quantity needs its unit
     const ins = (o: string) => ctx.client.query(`INSERT INTO sulimha_purchase_bills (kind, origin, supplier_name, bill_no, bill_no_key, customs_notice_no, bill_date, claim_year, claim_month, created_by) VALUES ${o}`);
     await expect(ins("('bill','import','X','1','1',NULL,'2026-12-10',2083,8,'t')")).rejects.toThrow(/import_chk/);
@@ -191,7 +192,7 @@ describe("part 4: Sulimha's VAT return", () => {
     expect(p.check.input).toMatchObject({ register: 2470, book: 2600, agrees: false }); // the register lists H-502 in Mangsir, by its date
     expect((await ret(2083, 8)).summary.input).toBe(780); // Mangsir stays as filed
     expect((await file(9, { amountPaid: 600 })).body.error).toBe("The amount paid is the VAT payable for Poush 2083 (Rs 650.00).");
-    expect((await file(9, { amountPaid: 650, filedOn: "2027-01-24" })).status).toBe(201);
+    expect((await file(9, { amountPaid: 650, filedOn: "2027-01-24", paidFrom: "nabil" })).status).toBe(201);
   });
 
   it("a void is a negative line in the month it is done; Magh is a nil month; Falgun has not ended", async () => {
@@ -217,7 +218,7 @@ describe("part 4: Sulimha's VAT return", () => {
     expect((await ret(2083, 8)).checklist).toMatchObject({ sales_uploaded: { day: "2027-01-10", by: "acct" }, purchase_uploaded: null, filed: { day: "2027-01-20", by: "acct" } });
     expect((await api("acct", "POST", "/hotel/books/vat-return/checklist", { year: 2083, month: 11, item: "purchase_uploaded", doneOn: "2027-02-20" })).body.error).toMatch(/has not ended yet/);
     await expect(ctx.client.query("UPDATE sulimha_vat_checklist SET done_on = '2027-01-12'")).rejects.toThrow(/insert-only/);
-    await expect(ctx.client.query("DELETE FROM sulimha_vat_filings")).rejects.toThrow(/insert-only/);
+    await expect(ctx.client.query("DELETE FROM sulimha_vat_filings")).rejects.toThrow(/never deleted/);
   });
 
   it("the go-live date cannot move into a filed month; once set after it, the DRAFT banner goes", async () => {
@@ -275,6 +276,8 @@ describe("part 2 and the upload file: IRD's purchase book", () => {
 
 // Build 21 (owner's brief 2026-12-23): a filing with no late fee, interest or penalty (and none of the new notes) gives
 // exactly what it gave before 075. The fixture was written by this test on main before Build 21 (SULIMHA_GOLDEN_WRITE=1).
+// 080: the filings are first made as they were before it (no frozen totals, no "paid from"); the answer's new keys are left out
+// of the comparison, and everything else, the downloads included, is byte-identical.
 describe("Build 21: a filing with nothing late is byte-identical to before", () => {
   it("the return, the filings, the exports, the upload files and the stored figures", async () => {
     const { createHash } = await import("node:crypto");
@@ -282,7 +285,14 @@ describe("Build 21: a filing with nothing late is byte-identical to before", () 
     const file = fileURLToPath(new URL("./fixtures/sulimha-vat-on-time.json", import.meta.url));
     const h = (b: any) => createHash("sha256").update(Buffer.isBuffer(b) ? b : JSON.stringify(b)).digest("hex");
     const got: Record<string, string> = {};
-    for (const m of [8, 9, 10]) got[`return-${m}`] = h(await ret(2083, m));
+    await ctx.client.exec(`ALTER TABLE sulimha_vat_filings DISABLE TRIGGER sulimha_vat_filings_void_only;
+      UPDATE sulimha_vat_filings SET totals = NULL, paid_from = NULL; ALTER TABLE sulimha_vat_filings ENABLE TRIGGER sulimha_vat_filings_void_only`);
+    for (const m of [8, 9, 10]) {
+      const { totals, record, history, latestFiled, canVoid, canCorrect, paidFromChoices, booksStart, ...before } = await ret(2083, m);
+      expect([history, canVoid, canCorrect, booksStart, Object.keys(paidFromChoices)]).toEqual([[], false, true, "2027-01-15", ["nabil", "hbl", "cash"]]);
+      expect([record?.id ?? null, latestFiled, m < 10 ? totals : null]).toEqual([before.filed?.id ?? null, m === 9, null]);
+      got[`return-${m}`] = h(before);
+    }
     for (const m of ["2083-08", "2083-09"]) for (const f of ["xlsx", "pdf"]) {
       const d = await api("acct", "GET", `/reports/export/sulimha-vat-return?month=${m}&format=${f}`);
       expect(d.status).toBe(200);
@@ -323,9 +333,9 @@ describe("Build 21: late fee, interest and penalty on a late filing", () => {
     const ins = (paid: number, fee: number) => ctx.client.query(`INSERT INTO sulimha_vat_filings (bs_year, bs_month, filed_on, ack_no, amount_paid, output_vat, input_vat, credit_in, payable, carry_out, filed_by, late_fee, interest, penalty) VALUES (2090, 1, '2033-05-01', 'X', ${paid}, 0, 0, 0, 100, 0, 't', ${fee}, 0, 0)`);
     await expect(ins(90, -10)).rejects.toThrow(/fees_chk/);
     await expect(ins(100, 50)).rejects.toThrow(/paid_chk/);
-    // insert-only holds for the new columns (the trigger; the app role's grants are checked in dbProtectionPg)
-    await expect(ctx.client.query("UPDATE sulimha_vat_filings SET late_fee = 1 WHERE bs_month = 8")).rejects.toThrow(/insert-only/);
-    await expect(ctx.client.query("UPDATE sulimha_vat_filings SET note = 'fixed' WHERE bs_month = 8")).rejects.toThrow(/insert-only/);
+    // void-only (080; was insert-only) holds for the new columns (the trigger; the app role's grants are checked in dbProtectionPg)
+    await expect(ctx.client.query("UPDATE sulimha_vat_filings SET late_fee = 1 WHERE bs_month = 8")).rejects.toThrow(/only be voided/);
+    await expect(ctx.client.query("UPDATE sulimha_vat_filings SET note = 'fixed' WHERE bs_month = 8")).rejects.toThrow(/only be voided/);
   });
 
   it("reads the form's fields: empty is 0, a negative or a non-paisa amount and a future day are refused; days late", async () => {
@@ -353,7 +363,7 @@ describe("Build 21: late fee, interest and penalty on a late filing", () => {
   });
 
   it("files with the fees: shown apart from the VAT, kept with the payment's notes, posting nothing; the month is then read-only", async () => {
-    const ok = await magh({ amountPaid: 620.5, lateFee: 500, interest: 120.5, penalty: 0, datePaid: "2027-03-21", paymentReference: "IRD-PAY-77", paidFromNote: "Sulimha Nabil", note: "Penalty waived by IRD" });
+    const ok = await magh({ amountPaid: 620.5, paidFrom: "nabil", lateFee: 500, interest: 120.5, penalty: 0, datePaid: "2027-03-21", paymentReference: "IRD-PAY-77", paidFromNote: "Sulimha Nabil", note: "Penalty waived by IRD" });
     expect(ok.status, JSON.stringify(ok.body)).toBe(201);
     const { bsLabel } = await import("../lib/fiscal");
     expect(await lastLine(/Filed Sulimha's VAT return for Magh/)).toMatch(/^Filed Sulimha's VAT return for Magh 2083 on .+, acknowledgement ACK-10: output VAT Rs 0, input VAT Rs 0, VAT payable Rs 0, late fee Rs 500, interest Rs 120\.5?0? \(12 days late\), paid Rs 620\.5?0?$/);

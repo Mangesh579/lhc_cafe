@@ -738,7 +738,7 @@ async function sulimhaPurchaseRegisterDoc(q: Record<string, any>): Promise<Repor
     sections: [{ title: "Purchases", rows, columns: PB_COLS, notes: PB_NOTES }] };
 }
 async function sulimhaVatReturnDoc(q: Record<string, any>): Promise<ReportDoc> {
-  const { sulimhaVatReturn, daysLate } = await import("./sulimhaVatReturn");
+  const { sulimhaVatReturn, daysLate, KIND_WORDS } = await import("./sulimhaVatReturn");
   const [y, m] = String(q.month ?? "").split("-").map(Number);
   if (!(Number.isInteger(y) && Number.isInteger(m) && m >= 1 && m <= 12)) throw new ExportError(400, "Choose the BS month, like 2083-09.");
   let r: Awaited<ReturnType<typeof sulimhaVatReturn>>;
@@ -758,15 +758,21 @@ async function sulimhaVatReturnDoc(q: Record<string, any>): Promise<ReportDoc> {
       ...(late.datePaidBs ? [`Paid on ${late.datePaidBs}.`] : []), ...(late.paymentReference ? [`Payment reference: ${late.paymentReference}.`] : []),
       ...(late.paidFromNote ? [`Paid from (for the books later): ${late.paidFromNote}.`] : []), ...(late.note ? [`Note: ${late.note}`] : []),
       "The late fee, interest and penalty are as the IRD portal showed them. They are not VAT: not in the sales or purchase book, the IRD upload files or the figures above, and nothing posts to the ledger."] }] : [];
+  // 080: only when there is something to show, so a filing made before it downloads exactly as it did
+  const kinds: XRow[] = r.totals ? (["sales", "purchases"] as const).flatMap(side => r.totals![side].map(t => ({ cells: { side: side === "sales" ? "Sales" : "Purchases", kind: KIND_WORDS[t.kind], rate: t.kind === "exempt" ? "" : `${t.rate}%`, value: t.value, vat: t.vat } }))) : [];
+  const kindSection = kinds.length ? [{ title: r.filed ? "Totals by kind and rate, as filed" : "Totals by kind and rate", rows: kinds, columns: [{ key: "side", label: "", type: "text" as const, width: 11 }, { key: "kind", label: "Kind", type: "text" as const, width: 22 },
+    { key: "rate", label: "VAT rate", type: "text" as const, width: 9 }, { key: "value", label: "Value", type: "money" as const }, { key: "vat", label: "VAT", type: "money" as const }],
+    notes: ["VAT is the sum of the VAT on the documents. The rate is the one in force on each document's day. VAT that is not claimable is not in the input VAT."] }] : [];
+  const pf = r.record?.paidFromLabel, voids = r.history.map(voidedText);
   const ticks = (Object.entries({ ...r.checklist }) as [string, any][]).map(([k, v]) => ({ cells: { item: k === "filed" ? "Return filed" : k === "sales_uploaded" ? "Sales book uploaded" : "Purchase book uploaded",
     state: v ? `${v.dayBs}, by ${v.by}` : "not yet" } }));
   return { title: "VAT return", fileReport: "SulimhaVatReturn", filePeriod: `${y}-${String(m).padStart(2, "0")}`, periodText: `${r.label} (${bsWithAd(r.from)} to ${bsWithAd(r.to)})`,
     postedText: "Sulimha's VAT books (not the ledger)", warning: r.draft, orientation: "landscape", zero: "dash", signature: true, certify: SULIMHA_CERTIFY,
-    business: await sulimhaHeader(), pdfRows: sum.length + sales.length + r.purchases.length + 12 + (late ? 12 : 0),
-    extraLines: [...(r.nil ? [r.nil] : []), ...(r.filed ? [`Filed on ${bsLabelOf(r.filed.day)}, acknowledgement ${r.filed.ackNo}, paid Rs ${r.filed.paid.toFixed(2)}.`] : ["Not filed yet."]), r.due.text, r.ledger],
+    business: await sulimhaHeader(), pdfRows: sum.length + sales.length + r.purchases.length + 12 + (late ? 12 : 0) + kinds.length + voids.length,
+    extraLines: [...(r.nil ? [r.nil] : []), ...(r.filed ? [`Filed on ${bsLabelOf(r.filed.day)}, acknowledgement ${r.filed.ackNo}, paid Rs ${r.filed.paid.toFixed(2)}.`] : [voids.length && !r.history[0].corrected ? "Reopened: file it again." : "Not filed yet."]), ...(pf ? [`Paid from: ${pf}.`] : []), ...voids, r.due.text, r.ledger],
     sections: [
       { title: "Summary", columns: [{ key: "item", label: "", type: "text", width: 32 }, { key: "amount", label: "Rs", type: "money" }], rows: sum },
-      ...lateSection,
+      ...lateSection, ...kindSection,
       { title: "Sales book", columns: [DATE_COL, { key: "billNo", label: "Invoice no.", type: "text", width: 16 }, { key: "party", label: "Buyer", type: "text", width: 22 }, { key: "pan", label: "PAN", type: "text", width: 11 },
         { key: "source", label: "Made", type: "text", width: 7 }, { key: "total", label: "Total", type: "money" }, { key: "nonTaxable", label: "Non-taxable", type: "money" },
         { key: "taxable", label: "Taxable", type: "money" }, { key: "vat", label: "VAT", type: "money" }], rows: sales,
@@ -778,6 +784,32 @@ async function sulimhaVatReturnDoc(q: Record<string, any>): Promise<ReportDoc> {
         notes: [r.check.input.note] },
       { title: "Checklist", columns: [{ key: "item", label: "", type: "text", width: 26 }, { key: "state", label: "Done", type: "text", width: 30 }], rows: ticks },
     ] };
+}
+
+const voidedText = (f: import("./sulimhaVatReturn").FilingRecord) =>
+  `${f.corrected ? "VOIDED, record corrected" : "VOIDED"}: the filing of ${f.dayBs}, acknowledgement ${f.ackNo}, paid Rs ${f.paid.toFixed(2)}; by ${f.voidedBy} on ${f.voidedOnBs}. Reason: ${f.voidReason}`;
+// 080: the VAT filing register of one fiscal year: every month from the registration, and every voided filing under its month
+async function sulimhaVatFilingsDoc(q: Record<string, any>): Promise<ReportDoc> {
+  const { sulimhaPeriods, fyWords } = await import("./sulimhaVatReturn");
+  const fy = Number(q.fy);
+  if (!(Number.isInteger(fy) && fy >= 2080 && fy <= 2100)) throw new ExportError(400, "Choose the fiscal year, like 2083.");
+  const list = (await sulimhaPeriods(undefined, fy)).periods.reverse();
+  if (!list.length) throw new ExportError(400, `Sulimha has no VAT return in ${fyWords(fy)}.`);
+  type Rec = import("./sulimhaVatReturn").FilingRecord;
+  const filing = (f: Rec) => ({ lateFee: f.lateFee, interest: f.interest, penalty: f.penalty, paid: f.paid, filedOn: f.dayBs, ackNo: f.ackNo, from: f.paidFromLabel ?? f.paidFromNote ?? "", by: f.filedBy });
+  const rows: XRow[] = list.flatMap(p => [
+    { cells: { month: p.label, status: p.statusWords, output: p.output, input: p.input, creditIn: p.creditIn, payable: p.payable, carryOut: p.carryOut, due: p.dueBs, late: p.filing || p.status === "overdue" || p.status === "reopened" ? String(p.daysLate || "") : "", ...(p.filing ? filing(p.filing) : {}) } },
+    ...p.voided.map(f => ({ cells: { month: p.label, status: f.corrected ? "VOIDED (corrected)" : "VOIDED", output: f.output, input: f.input, creditIn: f.creditIn, payable: f.payable, carryOut: f.carryOut, ...filing(f),
+      why: `${f.voidReason} (${f.voidedBy}, ${f.voidedOnBs})` } }))]);
+  const filed = list.flatMap(p => p.filing ? [p.filing] : []), sum = (k: "payable" | "lateFee" | "interest" | "penalty" | "paid") => Math.round(filed.reduce((t, f) => t + f[k], 0) * 100) / 100;
+  rows.push({ style: "total", cells: { month: "Filed, in force", payable: sum("payable"), lateFee: sum("lateFee"), interest: sum("interest"), penalty: sum("penalty"), paid: sum("paid") } });
+  const money = (key: string, label: string) => ({ key, label, type: "money" as const }), text = (key: string, label: string, width: number) => ({ key, label, type: "text" as const, width });
+  return { title: "VAT filing register", fileReport: "SulimhaVatFilings", filePeriod: String(fy), periodText: `Fiscal year ${fyWords(fy)} (BS)`, postedText: "Sulimha's VAT books (not the ledger)", warning: null,
+    orientation: "landscape", zero: "dash", signature: true, certify: SULIMHA_CERTIFY, business: await sulimhaHeader(), pdfRows: rows.length,
+    extraLines: ["A month not filed shows its figures as they stand now. A voided filing stays in the register and is not in the total.", "The late fee, interest and penalty are as the IRD portal showed them. They are not VAT."],
+    sections: [{ title: "Filings", rows, columns: [text("month", "Month", 13), text("status", "Status", 14), money("output", "Output VAT"), money("input", "Input VAT"), money("creditIn", "Credit in"), money("payable", "VAT payable"), money("carryOut", "Credit out"),
+      text("due", "Due", 14), text("late", "Days late", 6), money("lateFee", "Late fee"), money("interest", "Interest"), money("penalty", "Penalty"), money("paid", "Paid"), text("filedOn", "Filed on", 14), text("ackNo", "Acknowledgement", 14),
+      text("from", "Paid from", 13), text("by", "Filed by", 10), text("why", "Why voided", 22)] }] };
 }
 
 // item-discounts: the Discounts report (the same function as the screen)
@@ -809,7 +841,7 @@ async function discountsDoc(q: Record<string, any>): Promise<ReportDoc> {
 }
 
 export const EXPORTS: Record<string, (q: Record<string, any>) => Promise<ReportDoc>> = {
-  "sulimha-purchase-register": sulimhaPurchaseRegisterDoc, "sulimha-vat-return": sulimhaVatReturnDoc,
+  "sulimha-purchase-register": sulimhaPurchaseRegisterDoc, "sulimha-vat-return": sulimhaVatReturnDoc, "sulimha-vat-filings": sulimhaVatFilingsDoc,
   "sulimha-trial-balance": sulimhaTrialBalanceDoc, "sulimha-audit-trail": sulimhaAuditTrailDoc, "sulimha-profit-loss": q => sulimhaStatementDocs(q, "pl"), "sulimha-balance-sheet": q => sulimhaStatementDocs(q, "bs"),
   "hotel-receivables": hotelReceivablesDoc, "hotel-commissions": hotelCommissionsDoc,
   "hotel-sales-register": hotelSalesRegisterDoc, "hotel-master-bill": hotelMasterBillDoc, "hotel-corrections": hotelCorrectionsDoc, "hotel-payments": hotelPaymentsDoc, "hotel-deposits": hotelDepositsDoc,

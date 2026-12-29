@@ -4,6 +4,7 @@
 // into the SD-TI series, the IRD export or the series checks. A line is voided with a reason, never edited or deleted.
 import { sql } from "drizzle-orm";
 import { HotelError } from "./hotel";
+import { txAs } from "./actor";
 
 type Ex = any;
 const r2 = (n: number) => Math.round(n * 100) / 100 || 0;
@@ -68,6 +69,22 @@ export async function addPaper(ex: Ex, input: PaperInput, user: string) {
       RETURNING id`);
     return Number(((r as any).rows ?? r)[0].id);
   });
+}
+
+// Voids one line. It takes the row a filing locks (FOR UPDATE), as adding one does: a void either comes before the filing and
+// is in its figures, or waits for it and is refused, so a filed month never changes (080).
+export async function voidPaper(id: number, reason: string, user: string): Promise<{ id: number; kind: string; paper_no: string; day: string; total: string }> {
+  return txAs(async (tx: Ex) => {
+    await tx.execute(sql`SELECT 1 FROM hotel_settings WHERE id = 1 FOR SHARE`);
+    const [p] = ((await tx.execute(sql`SELECT to_char(invoice_date, 'YYYY-MM-DD') AS day FROM sulimha_paper_invoices WHERE id = ${id}`)) as any).rows;
+    const { filedMonthOf } = await import("./sulimhaPurchases");
+    const filed = p ? await filedMonthOf(tx, p.day) : null;
+    if (filed) throw new HotelError(400, `Sulimha's VAT return for ${filed} is filed: that month is read-only (enter a paper credit note in an open month instead).`);
+    const [x] = ((await tx.execute(sql`UPDATE sulimha_paper_invoices SET status = 'void', void_reason = ${reason}, voided_by = ${user}, voided_at = ${new Date()}
+      WHERE id = ${id} AND status = 'active' RETURNING id, kind, paper_no, to_char(invoice_date, 'YYYY-MM-DD') AS day, total`)) as any).rows;
+    if (!x) throw new HotelError(400, "That paper invoice is not active.");
+    return x;
+  }, user);
 }
 
 export type PaperLine = { id: number; kind: string; paperNo: string; day: string; againstNo: string | null; buyerName: string; buyerPan: string | null;

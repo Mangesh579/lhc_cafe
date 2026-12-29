@@ -647,8 +647,18 @@ export const sulimhaVatFilingsTable = pgTable("sulimha_vat_filings", {
   datePaid: date("date_paid"),
   paymentReference: text("payment_reference"),
   note: text("note"),
-  paidFromNote: text("paid_from_note"), // "Paid from (for the books later)": free text, not an account; nothing posts
-}, (t) => ({ month: uniqueIndex("sulimha_vat_filings_month").on(t.bsYear, t.bsMonth) }));
+  paidFromNote: text("paid_from_note"), // a free-text note beside paidFrom; nothing posts
+  // 080: void-only (active -> void once, with a reason); a corrected record is a new row that names the one it replaces
+  status: text("status").notNull().default("active"), // active | void
+  voidReason: text("void_reason"),
+  voidedBy: text("voided_by"),
+  voidedAt: timestamp("voided_at"),
+  replacesId: integer("replaces_id"),
+  replaceKind: text("replace_kind"), // record | amended (amended: a later build)
+  paidFrom: text("paid_from"), // nabil | hbl | cash
+  totals: jsonb("totals"), // by kind and rate, frozen at filing; null on filings made before 080
+}, (t) => ({ month: uniqueIndex("sulimha_vat_filings_active_month").on(t.bsYear, t.bsMonth).where(sql`status = 'active'`),
+  replaces: uniqueIndex("sulimha_vat_filings_replaces").on(t.replacesId).where(sql`replaces_id IS NOT NULL`) }));
 export const sulimhaVatChecklistTable = pgTable("sulimha_vat_checklist", {
   id: serial("id").primaryKey(),
   bsYear: integer("bs_year").notNull(),

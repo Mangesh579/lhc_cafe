@@ -135,7 +135,7 @@ sudo -u postgres psql cafenexus -XAtc "SELECT sulimhadesk_app_grants()"         
 sudo -u postgres psql sulimhadesk_demo -XAtc "SELECT sulimhadesk_app_grants()"   # the demo (reset.sh does it by itself)
 ```
 
-The count today is **29** (18 insert-only, 10 never deleted, row_history; 074 added accounting_choices, 076 purchase_bill_corrections, 077 help_ticket_events (insert-only) and help_tickets (never deleted), 079 order_discounts (insert-only)). A lower number means the database holds an older function: re-run the file.
+The count today is **29** (17 insert-only, 11 never deleted, row_history; since 080 sulimha_vat_filings is void-only, so it moved from the first group to the second and the total stayed; 074 added accounting_choices, 076 purchase_bill_corrections, 077 help_ticket_events (insert-only) and help_tickets (never deleted), 079 order_discounts (insert-only)). A lower number means the database holds an older function: re-run the file.
 
 Each build's server steps list app_role.sql explicitly when it changed, with the expected count; when they do not list it, it did not change. The test `appRoleList.test.ts` fails when a table the schema overview marks insert-only, void-only, status-only or never deleted is missing from the file's lists (LHC's own protected tables, bill_print_logs, card_refunds, journal_entries, journal_lines and stay_events, keep ordinary rights on purpose: F3 is a later build), so a new protected table cannot be forgotten in the file.
 

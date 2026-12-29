@@ -1,6 +1,6 @@
 # SulimhaDesk database: table list
 
-Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 079), PostgreSQL 18.4. 162 tables.
+Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 080), PostgreSQL 18.4. 162 tables.
 Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. 'history kept': every UPDATE and DELETE writes the old and new row to row_history, with the user and the time; nothing is refused. 'TRUNCATE refused': a trigger refuses TRUNCATE, for every user. A superuser or the table's owner can still switch triggers off; the API is meant to connect as its own role, which owns nothing (docs/ird/db-role.md).
 
 | Table | Purpose | Database protection |
@@ -12,7 +12,7 @@ Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the 
 | [account_change_requests](#account_change_requests) | Requests to move a ledger account, decided once by the admin or accountant | status only; TRUNCATE refused; history kept |
 | [account_conversion_invoices](#account_conversion_invoices) | The invoices made by each conversion |  |
 | [account_conversions](#account_conversions) | Monthly-bill customers converted to invoices (step 5) |  |
-| [accounting_choices](#accounting_choices) | The accountant's choices (074): retention years, cash voucher limit, VAT due day, the account for old bills recorded only; a history, a change applies from its day (insert-only for the app role) | TRUNCATE refused; history kept |
+| [accounting_choices](#accounting_choices) | The accountant's choices (074): retention years, cash voucher limit, VAT due day, the account for old bills recorded only, the days of the VAT reminder (080); a history, a change applies from its day (insert-only for the app role) | TRUNCATE refused; history kept |
 | [accounts](#accounts) | Chart of accounts: code, name, type and normal side | TRUNCATE refused; history kept |
 | [activity_log](#activity_log) | How people used the app, one plain line per change (insert-only; 063; not a tax record) | yes; TRUNCATE refused |
 | [attendance_comments](#attendance_comments) | Comments on attendance |  |
@@ -155,7 +155,7 @@ Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the 
 | [sulimha_purchase_bills](#sulimha_purchase_bills) | Sulimha purchase bills, imports (customs notice) and debit notes for its VAT books, with the claim month (only a void may change; 070) | void flag only; TRUNCATE refused; history kept |
 | [sulimha_purchase_lines](#sulimha_purchase_lines) | Lines of each Sulimha purchase bill: description, quantity and unit, goods / services / capital / exempt / not claimable, value and VAT (insert-only; 070) | yes; TRUNCATE refused; history kept |
 | [sulimha_vat_checklist](#sulimha_vat_checklist) | IRD circular checklist per month: sales book and purchase book uploaded, with the day (insert-only; 070) | yes; TRUNCATE refused; history kept |
-| [sulimha_vat_filings](#sulimha_vat_filings) | Sulimha VAT returns filed on IRD's portal: day, acknowledgement, amount paid, the frozen figures (insert-only; 070); a late return's late fee, interest and penalty as the IRD portal showed them, the day paid, the payment reference, a note and "Paid from (for the books later)" (075; nothing posts) | yes; TRUNCATE refused; history kept |
+| [sulimha_vat_filings](#sulimha_vat_filings) | Sulimha VAT returns filed on IRD's portal: day, acknowledgement, amount paid, the frozen figures (070) with the totals by kind and rate (080); only a void may change, once, with who, when and why; a corrected record is a new row linked to the voided one (080); a late return's late fee, interest and penalty as the IRD portal showed them, the day paid, the payment reference, a note (075) and the account it was paid from (080); nothing posts | void flag only; TRUNCATE refused; history kept |
 | [supplier_payment_allocations](#supplier_payment_allocations) | How each payment is set against bills |  |
 | [supplier_payments](#supplier_payments) | Payments to suppliers (CV or PV) |  |
 | [suppliers](#suppliers) | Suppliers with PAN and credit days |  |
@@ -301,7 +301,7 @@ Unique: btree (old_order_id)
 
 ## accounting_choices
 
-The accountant's choices (074): retention years, cash voucher limit, VAT due day, the account for old bills recorded only; a history, a change applies from its day (insert-only for the app role) Truncate refused; history kept.
+The accountant's choices (074): retention years, cash voucher limit, VAT due day, the account for old bills recorded only, the days of the VAT reminder (080); a history, a change applies from its day (insert-only for the app role) Truncate refused; history kept.
 
 Primary key: (id)
 
@@ -3354,10 +3354,11 @@ Unique: btree (bs_year, bs_month, item)
 
 ## sulimha_vat_filings
 
-Sulimha VAT returns filed on IRD's portal: day, acknowledgement, amount paid, the frozen figures (insert-only; 070); a late return's late fee, interest and penalty as the IRD portal showed them, the day paid, the payment reference, a note and "Paid from (for the books later)" (075; nothing posts)  **Insert-only** (trigger function ird_insert_only). Truncate refused; history kept.
+Sulimha VAT returns filed on IRD's portal: day, acknowledgement, amount paid, the frozen figures (070) with the totals by kind and rate (080); only a void may change, once, with who, when and why; a corrected record is a new row linked to the voided one (080); a late return's late fee, interest and penalty as the IRD portal showed them, the day paid, the payment reference, a note (075) and the account it was paid from (080); nothing posts  **Only the void flag may change** (trigger function hotel_settlement_void_only). Truncate refused; history kept.
 
 Primary key: (id)
-Unique: btree (bs_year, bs_month)
+Foreign keys: (replaces_id) REFERENCES sulimha_vat_filings(id)
+Unique: btree (bs_year, bs_month) WHERE (status = 'active'::text); btree (replaces_id) WHERE (replaces_id IS NOT NULL)
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -3381,6 +3382,14 @@ Unique: btree (bs_year, bs_month)
 | payment_reference | text | yes |  |
 | note | text | yes |  |
 | paid_from_note | text | yes |  |
+| status | text | no | 'active'::text |
+| void_reason | text | yes |  |
+| voided_by | text | yes |  |
+| voided_at | timestamp without time zone | yes |  |
+| replaces_id | integer | yes |  |
+| replace_kind | text | yes |  |
+| paid_from | text | yes |  |
+| totals | jsonb | yes |  |
 
 ## supplier_payment_allocations
 
