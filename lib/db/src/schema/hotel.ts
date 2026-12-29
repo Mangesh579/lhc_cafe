@@ -582,6 +582,7 @@ export const sulimhaPaperInvoicesTable = pgTable("sulimha_paper_invoices", {
   voidedAt: timestamp("voided_at"),
   createdBy: text("created_by").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+  paymentMethod: text("payment_method"), // 084: how it was paid (lib/sulimhaPaper.ts PAPER_METHODS); empty before 084
 }, (t) => ({
   oneNo: uniqueIndex("sulimha_paper_invoices_no_idx").on(t.kind, t.paperNoKey).where(sql`status = 'active'`),
   byDate: index("sulimha_paper_invoices_date_idx").on(t.invoiceDate),

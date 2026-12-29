@@ -9,7 +9,8 @@ import { sql } from "drizzle-orm";
 import { hotelInvoicesTable, hotelInvoiceLinesTable, hotelPaymentsTable } from "@workspace/db";
 import { HotelError } from "./hotel";
 import { nextVoucherNumber } from "./fiscal";
-import { sulimha, vatOnDay, vatSplit, r2, fmt, MODE_LABEL } from "./hotelFolio";
+import { sulimha, vatOnDay, vatSplit, r2, fmt, MODE_LABEL, isTestInvoice } from "./hotelFolio";
+import { goLiveDate } from "./sulimhaPaper";
 import { cardMethodOf, machineNetToday } from "./cardRefund";
 
 export const COUNTER_MODES = ["cash", "nabil_pos", "hbl_pos", "nabil_qr", "hbl_qr"] as const;
@@ -122,6 +123,7 @@ export async function counterSales(ex: any, from: string, to: string) {
       (SELECT string_agg(l.description, ', ' ORDER BY l.id) FROM hotel_invoice_lines l WHERE l.invoice_id = i.id) AS items,
       (SELECT count(*)::int FROM hotel_print_log g WHERE g.doc_type = 'invoice' AND g.doc_id = i.id) AS prints
     FROM hotel_invoices i WHERE i.reservation_id IS NULL AND i.invoice_date BETWEEN ${from} AND ${to} ORDER BY i.id DESC`);
-  return inv.map(i => ({ id: i.id, invoiceNo: i.invoice_no, kind: i.kind, day: i.day, buyerName: i.buyer_name, buyerPan: i.buyer_pan, items: i.items, net: Number(i.net), vat: Number(i.vat),
+  const goLive = await goLiveDate(ex);
+  return inv.map(i => ({ id: i.id, invoiceNo: i.invoice_no, kind: i.kind, day: i.day, test: isTestInvoice(i.day, goLive), buyerName: i.buyer_name, buyerPan: i.buyer_pan, items: i.items, net: Number(i.net), vat: Number(i.vat),
     total: Number(i.total), credited: Number(i.credited), prints: Number(i.prints), createdBy: i.created_by }));
 }

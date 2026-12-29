@@ -52,6 +52,8 @@ export const PG_FILES = [
   "vatFilingStatus",
   // sulimha-purchase-correct: migration 082, a correction racing a VAT filing on separate connections, the void as sulimhadesk_app
   "sulimhaPurchaseCorrect",
+  // sulimha-journal: the general journal, migration 084 on a real database, no credit note on a test invoice
+  "sulimhaJournal",
 ].map(f => `src/__tests__/${f}.test.ts`);
 
 if (!process.env.TEST_PG_URL) {

@@ -187,7 +187,7 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
     <td className="text-right tabular-nums">{rs(i.total)}{i.credited ? <span className="block text-xs text-muted-foreground">credited {rs(i.credited)}</span> : null}</td>
     <td className="pl-2 text-xs">{state(i)}</td>
     <td className="text-right pl-2 whitespace-nowrap text-xs">{(money || role === "admin") && (i.prints === 0 || role === "admin") && <button className="underline inline-flex min-h-10 items-center px-1.5" onClick={() => print(`/hotel/invoices/${i.id}/print`, i.prints, i.invoiceNo)}>{i.prints ? "Reprint" : "Print"}</button>}
-      {canCredit && i.open > 0.004 && <button className="underline inline-flex min-h-10 items-center px-1.5" onClick={() => openCredit(i.id)}>Credit note</button>}</td></tr>;
+      {canCredit && i.open > 0.004 && <><button className="underline inline-flex min-h-10 items-center px-1.5 disabled:no-underline disabled:text-muted-foreground" disabled={i.test} onClick={() => openCredit(i.id)}>Credit note</button><Why text={i.test && "Test invoice: no credit note"} className="whitespace-normal" /></>}</td></tr>;
   const notIssued = (label: string, what: string, issue?: () => void) => <tr key={label}><td className="py-1.5 pr-2"><span className="font-medium">{label}</span><span className="block text-xs text-muted-foreground">{what}</span></td><td /><td className="pl-2 text-xs">Not issued</td>
     <td className="text-right pl-2 text-xs">{issue && money && live && <button className="underline inline-flex min-h-10 items-center px-1.5" onClick={issue}>Issue</button>}</td></tr>;
 

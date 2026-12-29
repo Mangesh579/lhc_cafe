@@ -128,6 +128,8 @@ async function main() {
   await pay(s5, "hbl_pos");
   issued.push(i5.invoiceNo, e5.invoiceNo);
 
+  // a credit note is refused on a test invoice, so the go-live date is today while the two samples are made (emptied below)
+  await must("go-live on", call(admin, "PATCH", "/hotel/settings", { sulimhaGoLiveDate: day }));
   const s6 = await stay("Demo Guest Cancelled");
   const i6 = await invoice(s6, buyer(6));
   const cn1 = await must("full credit note", call(acct, "POST", `/hotel/invoices/${i6.id}/credit-notes`, { reason: "Booking cancelled after invoicing, full credit (demo)", lines: i6.lines.map((l: any) => ({ lineId: l.id, amount: Number(l.amount) })) }));
@@ -139,6 +141,7 @@ async function main() {
   const cn2 = await must("part credit note", call(acct, "POST", `/hotel/invoices/${i7.id}/credit-notes`, { reason: "Goodwill on the night (demo)", lines: [{ lineId: night.id, amount: 565 }] }));
   await pay(s7, "cash");
   issued.push(i7.invoiceNo);
+  await must("go-live empty again", call(admin, "PATCH", "/hotel/settings", { sulimhaGoLiveDate: null }));
 
   const s8 = await stay("Demo Guest Bank");
   const i8 = await invoice(s8, buyer(8));
@@ -161,7 +164,7 @@ async function main() {
   // invoices above are tests), and its purchases: a VAT bill, a PAN bill, an import, a debit note on the VAT bill and a voided
   // bill. Every one is dated today, after the VAT registration and before the ledger start (VAT books only, nothing posts).
   for (const [paperNo, buyerName, taxable] of [["P-0001", "Demo Paper Buyer 1", 10000], ["P-0002", "Demo Paper Buyer 2", 4500]] as const)
-    await must(`paper invoice ${paperNo}`, call(acct, "POST", "/hotel/books/paper-invoices", { kind: "invoice", paperNo, invoiceDate: day, buyerName, taxable, nonTaxable: 0, vat: taxable * 0.13 }));
+    await must(`paper invoice ${paperNo}`, call(acct, "POST", "/hotel/books/paper-invoices", { kind: "invoice", paperNo, invoiceDate: day, buyerName, taxable, nonTaxable: 0, vat: taxable * 0.13, paymentMethod: paperNo === "P-0001" ? "nabil_pos" : "cash" }));
   const bill = (what: string, body: object) => must(what, call(acct, "POST", "/hotel/books/purchases", { kind: "bill", origin: "local", billDate: day, ...body }));
   const vatBill = await bill("VAT bill", { supplierName: "Demo Supplier VAT", supplierPan: "600000001", billNo: "DS-101", lines: [
     { description: "Bed linen (demo)", quantity: 20, unit: "nos", kind: "goods", amount: 30000, vat: 3900 }, { description: "Laundry service (demo)", kind: "services", amount: 5000, vat: 650 }] });

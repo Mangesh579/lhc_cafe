@@ -9,7 +9,7 @@ import { HotelError } from "../lib/hotel";
 import { nepalDay, isDay } from "../lib/ledgerData";
 import { vatRateOn } from "../lib/taxes";
 import { logActivity, rs, bsDay, plain } from "../lib/activity";
-import { validatePaper, addPaper, voidPaper, paperLines, goLiveDate } from "../lib/sulimhaPaper";
+import { validatePaper, addPaper, voidPaper, paperLines, paperSummary, goLiveDate, PAPER_METHODS } from "../lib/sulimhaPaper";
 
 const router = Router();
 const roleOf = (req: AuthRequest) => (req.user?.role as string | undefined) ?? "";
@@ -32,6 +32,13 @@ router.get("/hotel/books/paper-invoices", authenticate, async (req: AuthRequest,
     canVoid: VOIDERS.includes(roleOf(req)) });
 });
 
+// the month's paper invoices added up by VAT rate and by payment method, for the accountant's own journal; read only
+router.get("/hotel/books/paper-summary", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const year = Number(req.query.year), month = Number(req.query.month);
+  if (!(Number.isInteger(year) && year >= 2080 && year <= 2100 && Number.isInteger(month) && month >= 1 && month <= 12)) { res.status(400).json({ error: "Choose the BS month." }); return; }
+  await run(res, () => paperSummary(db, year, month));
+});
+
 router.post("/hotel/books/paper-invoices", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const today = nepalDay(new Date());
   const { registeredOn } = await import("../lib/sulimhaPurchases");
@@ -41,7 +48,7 @@ router.post("/hotel/books/paper-invoices", authenticate, async (req: AuthRequest
     const id = await addPaper(db, v.input, userOf(req));
     const i = v.input;
     logActivity(req, { page: PAGE, action: "add", refType: "sulimha_paper_invoice", refId: id,
-      what: `Entered ${words(i.kind)} ${i.paperNo} of ${bsDay(i.invoiceDate)} for ${plain(i.buyerName)}: ${rs(i.total)}, VAT ${rs(i.vat)}${i.againstNo ? `, on invoice ${i.againstNo}` : ""}` });
+      what: `Entered ${words(i.kind)} ${i.paperNo} of ${bsDay(i.invoiceDate)} for ${plain(i.buyerName)}: ${rs(i.total)}, VAT ${rs(i.vat)}${i.paymentMethod ? `, ${PAPER_METHODS[i.paymentMethod].label.toLowerCase()}` : ""}${i.againstNo ? `, on invoice ${i.againstNo}` : ""}` });
     res.status(201);
     return { id, warnings: v.warnings };
   });

@@ -473,7 +473,7 @@ Each step is its own branch, tested and released alone. The owner runs each migr
 | **1** | Correct a bill until its month is filed (6.2); the purchase book leaves out a replaced bill; a plain void before filing, if Q1 is yes | Q1 for the plain void; O1 and O2 | Yes, `replaces_id` | Small |
 | **2** | Accounts of 2.2; the account per line; supplier records and the link; the start date read from the settings; entry form and guide. **Posts nothing yet** | Q2, Q3 | Yes | Medium |
 | **3** | Payments, what is owed, supplier statement, the cash count. Posts nothing yet | Step 2 | Yes | Medium |
-| **4** | A general journal voucher for Sulimha, also linked to a bill | None | No | Small |
+| **4** | A general journal voucher for Sulimha, also linked to a bill. **Built 2026-12-29** (branch sulimha-journal); 084 is only for the paper-invoice summary beside it | None | 084 | Small |
 | **5** | Opening: S2100 per supplier and S1450; a supplier on a typed opening line (M8) | Step 3, Q10, Q11 | No | Small |
 | **6** | **Posting:** bills, debit notes, payments, voids, corrections, late documents, the checks; then the demo dry run | Steps 1 to 5 | No | Medium |
 | **7** | Imports; TDS on suppliers; paid by the owner | Q6; Q8; Q9 | Perhaps | Small each |

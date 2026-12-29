@@ -70,6 +70,7 @@ describe("money held never counts a platform's share", () => {
     expect(heldOf(500, 0, 2000)).toBe(0);
   });
   it("OTA collect 10,000, the invoice credited down to 8,000: a refund of 2,000 is refused", async () => {
+    await ctx.client.exec("UPDATE hotel_settings SET sulimha_go_live_date = '2026-12-06'"); // a test invoice takes no credit note
     const id = await book("103", { rate: 10000, channelId: ota, bookingRef: "BC-1" });
     expect((await api("rec", "POST", `/hotel/reservations/${id}/payments`, { kind: "payment", mode: "ota_collect", amount: 10000 })).status).toBe(201);
     const inv = await api("rec", "POST", `/hotel/reservations/${id}/invoice`, {});

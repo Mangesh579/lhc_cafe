@@ -5,6 +5,15 @@
 import { sql } from "drizzle-orm";
 import { HotelError } from "./hotel";
 import { txAs } from "./actor";
+import { bsMonthRange } from "./fiscal";
+import { vatRateOn } from "./taxes";
+
+// 084: how a paper invoice was paid (a credit note: how it was paid back), with the account that money sits on in Sulimha's chart
+export const PAPER_METHODS: Record<string, { label: string; account: string | null }> = {
+  cash: { label: "Cash", account: "S1100" }, nabil_pos: { label: "Nabil POS", account: "S1250" }, hbl_pos: { label: "HBL POS", account: "S1260" },
+  nabil_qr: { label: "Nabil QR", account: "S1270" }, hbl_qr: { label: "HBL QR", account: "S1275" }, bank_nabil: { label: "Bank transfer, Nabil", account: "S1200" },
+  bank_hbl: { label: "Bank transfer, HBL", account: "S1210" }, platform: { label: "Paid to the OTA or agency", account: "S1310" }, unpaid: { label: "Not paid yet", account: "S1300" },
+  mixed: { label: "More than one way", account: null } };
 
 type Ex = any;
 const r2 = (n: number) => Math.round(n * 100) / 100 || 0;
@@ -15,7 +24,7 @@ const money = (v: unknown) => (v == null || v === "" ? 0 : Number(v));
 export const paperKey = (no: string) => no.toLowerCase().replace(/\s+/g, "");
 
 export type PaperInput = { kind: "invoice" | "credit_note"; paperNo: string; invoiceDate: string; againstNo: string | null; buyerName: string; buyerPan: string | null;
-  taxable: number; nonTaxable: number; vat: number; total: number; note: string | null };
+  taxable: number; nonTaxable: number; vat: number; total: number; note: string | null; paymentMethod: string | null };
 
 // Pure checks. ctx: today (Nepal day), the go-live date (null = not set: every day is before it), the VAT rate in force.
 export function validatePaper(b: any, ctx: { today: string; goLive: string | null; vatRate: number; registeredOn?: string }): { input: PaperInput; warnings: string[] } | { error: string } {
@@ -41,10 +50,12 @@ export function validatePaper(b: any, ctx: { today: string; goLive: string | nul
   const total = r2(taxable + nonTaxable + vat);
   if (!(total > 0)) return { error: "Enter the amounts on the paper: the total cannot be 0." };
   if (vat > 0 && !(taxable > 0)) return { error: "VAT is charged on a taxable amount: enter the taxable amount." };
+  const paymentMethod = clean(b?.paymentMethod, 20); // a screen from before 084 sends none
+  if (paymentMethod && !Object.hasOwn(PAPER_METHODS, paymentMethod)) return { error: "Choose how it was paid from the list." };
   const warnings: string[] = [];
   const expected = r2(taxable * ctx.vatRate / 100);
   if (taxable > 0 && Math.abs(vat - expected) > 0.01) warnings.push(`The VAT (Rs ${vat.toFixed(2)}) is not ${ctx.vatRate}% of the taxable amount (Rs ${expected.toFixed(2)}). Check it against the paper.`);
-  return { input: { kind, paperNo, invoiceDate, againstNo, buyerName, buyerPan, taxable: r2(taxable), nonTaxable: r2(nonTaxable), vat: r2(vat), total, note: clean(b?.note, 300) }, warnings };
+  return { input: { kind, paperNo, invoiceDate, againstNo, buyerName, buyerPan, taxable: r2(taxable), nonTaxable: r2(nonTaxable), vat: r2(vat), total, note: clean(b?.note, 300), paymentMethod }, warnings };
 }
 
 export async function goLiveDate(ex: Ex): Promise<string | null> {
@@ -64,8 +75,8 @@ export async function addPaper(ex: Ex, input: PaperInput, user: string) {
     const key = paperKey(input.paperNo);
     const dup = ((await tx.execute(sql`SELECT id FROM sulimha_paper_invoices WHERE kind = ${input.kind} AND paper_no_key = ${key} AND status = 'active'`)) as any).rows;
     if (dup.length) throw new HotelError(409, `Paper ${input.kind === "invoice" ? "invoice" : "credit note"} ${input.paperNo} is already entered.`);
-    const r = await tx.execute(sql`INSERT INTO sulimha_paper_invoices (kind, paper_no, paper_no_key, invoice_date, against_no, buyer_name, buyer_pan, taxable, non_taxable, vat, total, note, created_by)
-      VALUES (${input.kind}, ${input.paperNo}, ${key}, ${input.invoiceDate}, ${input.againstNo}, ${input.buyerName}, ${input.buyerPan}, ${input.taxable}, ${input.nonTaxable}, ${input.vat}, ${input.total}, ${input.note}, ${user})
+    const r = await tx.execute(sql`INSERT INTO sulimha_paper_invoices (kind, paper_no, paper_no_key, invoice_date, against_no, buyer_name, buyer_pan, taxable, non_taxable, vat, total, note, payment_method, created_by)
+      VALUES (${input.kind}, ${input.paperNo}, ${key}, ${input.invoiceDate}, ${input.againstNo}, ${input.buyerName}, ${input.buyerPan}, ${input.taxable}, ${input.nonTaxable}, ${input.vat}, ${input.total}, ${input.note}, ${input.paymentMethod}, ${user})
       RETURNING id`);
     return Number(((r as any).rows ?? r)[0].id);
   });
@@ -88,11 +99,42 @@ export async function voidPaper(id: number, reason: string, user: string): Promi
 }
 
 export type PaperLine = { id: number; kind: string; paperNo: string; day: string; againstNo: string | null; buyerName: string; buyerPan: string | null;
-  taxable: number; nonTaxable: number; vat: number; total: number; note: string | null; status: string; voidReason: string | null; voidedBy: string | null; createdBy: string; createdAt: string };
+  taxable: number; nonTaxable: number; vat: number; total: number; note: string | null; status: string; voidReason: string | null; voidedBy: string | null; createdBy: string; createdAt: string; paymentMethod: string | null };
 export async function paperLines(ex: Ex, from: string, to: string): Promise<PaperLine[]> {
-  const r = await ex.execute(sql`SELECT id, kind, paper_no, to_char(invoice_date, 'YYYY-MM-DD') AS day, against_no, buyer_name, buyer_pan, taxable, non_taxable, vat, total, note, status, void_reason, voided_by, created_by, created_at
+  const r = await ex.execute(sql`SELECT id, kind, paper_no, to_char(invoice_date, 'YYYY-MM-DD') AS day, against_no, buyer_name, buyer_pan, taxable, non_taxable, vat, total, note, status, void_reason, voided_by, created_by, created_at, payment_method
     FROM sulimha_paper_invoices WHERE invoice_date BETWEEN ${from} AND ${to} ORDER BY invoice_date, id`);
   return (((r as any).rows ?? r) as any[]).map(x => ({ id: Number(x.id), kind: x.kind, paperNo: x.paper_no, day: x.day, againstNo: x.against_no, buyerName: x.buyer_name, buyerPan: x.buyer_pan,
     taxable: Number(x.taxable), nonTaxable: Number(x.non_taxable), vat: Number(x.vat), total: Number(x.total), note: x.note, status: x.status, voidReason: x.void_reason, voidedBy: x.voided_by,
-    createdBy: x.created_by, createdAt: x.created_at instanceof Date ? x.created_at.toISOString() : String(x.created_at) }));
+    createdBy: x.created_by, createdAt: x.created_at instanceof Date ? x.created_at.toISOString() : String(x.created_at), paymentMethod: x.payment_method ?? null }));
+}
+
+// The month's paper invoices added up for the accountant's own journal (owner, 2026-12-29): by VAT rate and by how they were
+// paid, credit notes on their own lines (negative), voids left out. Only read: nothing is posted from it.
+export async function paperSummary(ex: Ex, year: number, month: number) {
+  const m = bsMonthRange(year, month);
+  const lines = (await paperLines(ex, m.fromDay, m.toDay)).filter(l => l.status === "active");
+  type Sum = { kind: string; label: string; count: number; taxable: number; nonTaxable: number; vat: number; total: number };
+  const add = (map: Map<string, Sum & Record<string, unknown>>, key: string, head: Record<string, unknown> & { kind: string; label: string }, n: { taxable: number; nonTaxable: number; vat: number }) => {
+    const s = map.get(key) ?? { count: 0, taxable: 0, nonTaxable: 0, vat: 0, total: 0, ...head };
+    s.count++; for (const k of ["taxable", "nonTaxable", "vat"] as const) s[k] = r2(s[k] + n[k]);
+    s.total = r2(s.taxable + s.nonTaxable + s.vat); map.set(key, s);
+  };
+  const byRate = new Map<string, any>(), byMethod = new Map<string, any>(), all = new Map<string, any>(), oddVat: string[] = [];
+  const order = Object.keys(PAPER_METHODS);
+  for (const l of lines) {
+    const sg = l.kind === "credit_note" ? -1 : 1, n = { taxable: sg * l.taxable, nonTaxable: sg * l.nonTaxable, vat: sg * l.vat };
+    if (l.taxable > 0) {
+      const rate = await vatRateOn(l.day, ex); // null: no rate in the table for that day
+      add(byRate, `${l.kind}:${rate}`, { kind: l.kind, label: rate == null ? "VAT, no rate set for the day" : `VAT ${rate}%`, rate }, { ...n, nonTaxable: 0 });
+      if (rate != null && Math.abs(l.vat - r2(l.taxable * rate / 100)) > 0.01) oddVat.push(l.paperNo);
+    }
+    if (l.nonTaxable > 0) add(byRate, `${l.kind}:0`, { kind: l.kind, label: "No VAT", rate: 0 }, { taxable: 0, nonTaxable: n.nonTaxable, vat: 0 });
+    const p = l.paymentMethod ? PAPER_METHODS[l.paymentMethod] : null;
+    add(byMethod, `${l.kind}:${l.paymentMethod}`, { kind: l.kind, method: l.paymentMethod, label: p?.label ?? "Not recorded", account: p?.account ?? null }, n);
+    add(all, "all", { kind: "all", label: "Total" }, n);
+  }
+  const sorted = (map: Map<string, any>, by: (s: any) => number) => [...map.values()].sort((a, b) => b.kind.localeCompare(a.kind) || by(a) - by(b));
+  return { year, month, label: m.label, from: m.fromDay, to: m.toDay, goLiveDate: await goLiveDate(ex), oddVat,
+    byRate: sorted(byRate, s => -s.rate), byMethod: sorted(byMethod, s => (s.method ? order.indexOf(s.method) : 99)),
+    total: all.get("all") ?? { kind: "all", label: "Total", count: 0, taxable: 0, nonTaxable: 0, vat: 0, total: 0 } };
 }

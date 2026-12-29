@@ -205,7 +205,7 @@ export function CounterSales({ role }: { role: string }) {
               <td className="pr-2 max-w-[16rem] truncate" title={s.items}>{s.items}</td>
               <td className="pr-2 text-right tabular-nums">{rs(s.total)}</td><td className="pr-2 text-right tabular-nums">{s.credited ? rs(s.credited) : "—"}</td>
               <td className="whitespace-nowrap text-right"><Button size="sm" variant="ghost" onClick={() => print(s)}>{s.prints ? "Reprint" : "Print"}</Button>
-                {crediter && s.credited < s.total - 0.005 && <Button size="sm" variant="ghost" onClick={() => setOpen(s.id)}>Credit note</Button>}</td>
+                {crediter && s.credited < s.total - 0.005 && <><Button size="sm" variant="ghost" disabled={s.test} onClick={() => setOpen(s.id)}>Credit note</Button><Why text={s.test && "Test invoice: no credit note"} className="whitespace-normal" /></>}</td>
             </tr>))}</tbody>
         </table></div>}
       {open === "new" && data && <NewSaleDialog vatOn={!!data.vatOn} onDone={done} onCancel={() => setOpen(null)} />}

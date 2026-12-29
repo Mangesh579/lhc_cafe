@@ -28,7 +28,7 @@ import { choicesOn, choicesFrom, choiceHistory } from "../accountingChoices";
 import { vatRateOn } from "../taxes";
 import { dayCount } from "../bsCore";
 import { txAs } from "../actor";
-import { salesUploadLines } from "./irdUpload";
+import { salesUploadLines, inSalesBook } from "./irdUpload";
 import { hotelSalesRegister } from "./hotelRegisters";
 import { purchaseBookMonth, purchaseRegister, registeredOn, type PurchaseDoc } from "../sulimhaPurchases";
 import { HotelError } from "../hotel";
@@ -155,7 +155,7 @@ export async function sulimhaVatReturn(year: number, month: number, ex: Ex = db)
   // the check against the registers: the Sales Book of the same days (its test invoices left out the same way), and the
   // Purchase Register of the month's days (a bill claimed late or a void sits in another month there)
   const sr = await hotelSalesRegister(from, m.toDay, ex);
-  const regOutput = paisa((sr.lines as any[]).filter(l => !/void/.test(l.status) && (l.source === "paper" || (!!up.goLive && l.day >= up.goLive))).reduce((t, l) => t + l.vat, 0));
+  const regOutput = paisa((sr.lines as any[]).filter(l => inSalesBook(l, up.goLive)).reduce((t, l) => t + l.vat, 0));
   const pr = await purchaseRegister(ex, from, m.toDay);
   const regInput = paisa(pr.totals.claimableVat);
   const checks = rowsOf(await ex.execute(sql`SELECT item, to_char(done_on, 'YYYY-MM-DD') AS day, ticked_by FROM sulimha_vat_checklist WHERE bs_year = ${year} AND bs_month = ${month}`));
