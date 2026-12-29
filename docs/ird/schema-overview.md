@@ -1,6 +1,6 @@
 # SulimhaDesk database: table list
 
-Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 084), PostgreSQL 18.4. 163 tables.
+Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 084), PostgreSQL 18.4. 164 tables.
 Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. 'history kept': every UPDATE and DELETE writes the old and new row to row_history, with the user and the time; nothing is refused. 'TRUNCATE refused': a trigger refuses TRUNCATE, for every user. A superuser or the table's owner can still switch triggers off; the API is meant to connect as its own role, which owns nothing (docs/ird/db-role.md).
 
 | Table | Purpose | Database protection |
@@ -3347,6 +3347,7 @@ Unique: btree (kind, paper_no_key) WHERE (status = 'active'::text)
 Sulimha purchase bills, imports (customs notice) and debit notes for its VAT books, with the claim month (only a void may change; 070); a corrected bill names the voided bill it replaces (082)  **Only the void flag may change** (trigger function hotel_settlement_void_only). Truncate refused; history kept.
 
 Primary key: (id)
+Foreign keys: (replaces_id) REFERENCES sulimha_purchase_bills(id)
 Unique: btree (kind, COALESCE(supplier_pan, lower(btrim(supplier_name))), bill_no_key) WHERE (status = 'active'::text); btree (replaces_id) WHERE (replaces_id IS NOT NULL)
 
 | Column | Type | Null | Default |

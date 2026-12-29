@@ -8,7 +8,7 @@ import { nepalDay } from "./ledgerData";
 import { bsWithAd } from "./reportFormat";
 
 export type Question = typeof accountantQuestionsTable.$inferSelect;
-export const AREAS = { vat_return: "VAT return", cafe_move: "Café move", purchases_posting: "Purchases posting", pack: "Pack", other: "Other", owner: "Owner" };
+export const AREAS = { vat_return: "VAT return", cafe_move: "Café move", purchases_posting: "Purchases posting", journal: "Journal", pack: "Pack", other: "Other", owner: "Owner" };
 export const GROUPS = { before_2_jan: "Before 2 Jan 2027", before_15_jan: "Before 15 Jan 2027", before_13_feb: "Before 13 Feb 2027", later: "Later" };
 export const STATUSES = { open: "Open", asked: "Asked", answered: "Answered", not_needed: "Not needed", owner_decision: "Owner decision" };
 export const OPTIONS = { yes_no: "Yes or no", number: "A number", date: "A date", account: "An account code", text: "In words" };

@@ -112,7 +112,8 @@ const ACTIONS: Action[] = [
     return { path: `/hotel/reservations/${id}/refund`, body: { mode: "cash", amount: 100, reason: "shorter stay" }, count: () => rows("hotel_payments", `reservation_id = ${id} AND kind = 'refund'`) }; } },
   { name: "part of a hotel deposit kept", prepare: async () => { const id = await booking(2); await ok("POST", `/hotel/reservations/${id}/payments`, { kind: "deposit", mode: "cash", amount: 5000 }); await ok("POST", `/hotel/reservations/${id}/cancel`, { reason: "plans changed" });
     return { path: `/hotel/reservations/${id}/forfeit`, body: { amount: 100, reason: "late cancel" }, count: () => rows("hotel_payments", `reservation_id = ${id} AND kind = 'forfeit'`) }; } },
-  { name: "a part hotel credit note", prepare: async () => { const id = await booking(2); const inv = await ok("POST", `/hotel/reservations/${id}/invoice`, {});
+  { name: "a part hotel credit note", prepare: async () => { await ctx.client.exec(`UPDATE hotel_settings SET sulimha_go_live_date = '${TODAY}' WHERE id = 1`); // before it an invoice is a test and takes no credit note
+    const id = await booking(2); const inv = await ok("POST", `/hotel/reservations/${id}/invoice`, {});
     const line = await num(`SELECT min(id) AS n FROM hotel_invoice_lines WHERE invoice_id = ${inv.id}`);
     return { path: `/hotel/invoices/${inv.id}/credit-notes`, body: { reason: "noise", lines: [{ lineId: line, amount: 100 }] }, count: () => rows("hotel_credit_notes", `invoice_id = ${inv.id}`) }; } },
   { name: "a part fee discount", prepare: async () => { const e = await admission();

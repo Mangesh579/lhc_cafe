@@ -530,6 +530,7 @@ Then steps 4 to 9. Each task ends with a docs/CHANGELOG.md entry.
 ## sulimha-journal (branch sulimha-journal, pushed, not merged, 2026-12-29)
 - Hotel > Accounts > Journal: the accountant's own journal in Sulimha's books, with the month's paper invoices added up beside it. No credit note on a test invoice. Rules: CLAUDE.md "sulimha-journal"; guide docs/guides/sulimha-journal.md. Migration 084, not run yet.
 - Until the go-live date is set, a wrong test invoice cannot be credited, so its nights cannot be invoiced again in the app.
+- For the accountant, on the board (081): JNL-Q1 May a Sulimha journal be posted while the opening balances are still a draft? JNL-Q2 Does a journal need a second person to approve it? JNL-Q3 No screen reopens a locked Sulimha day. A month's journal typed late is dated on an open day with the month named in the reason. Is that acceptable?
 - Files in common with sulimha-purchase-correct (082): lib/access.ts, PageAccess.tsx, access-baseline.json, schema-overview.md, docs/ird/README.md, CHANGELOG, HANDOFF, CLAUDE.md, test-pg.mjs, helpGuides.test.ts. Whichever merges second keeps both sides.
 
 ## fix-refund-twice (branch pushed, not merged, 2026-12-29; migration 083)

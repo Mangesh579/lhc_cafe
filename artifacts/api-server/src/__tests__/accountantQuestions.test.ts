@@ -1,5 +1,5 @@
 // Accountant questions (accountant-board, owner's brief 2026-12-29; migration 081): who sees and who edits, the history of
-// every edit, the seed (77 questions; a second run changes nothing), and the two files: what is in them and in which order.
+// every edit, the seed (81 questions; a second run changes nothing), and the two files: what is in them and in which order.
 // PGlite + the real routes (also in pnpm test:pg).
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
@@ -63,15 +63,17 @@ beforeAll(async () => {
 afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); });
 
 describe("the seed", () => {
-  it("every question of the three documents, with their own numbers and English wording", async () => {
+  it("every question of the documents, with their own numbers and English wording", async () => {
     const rows = await board();
     const n = (k: number, p: string) => Array.from({ length: k }, (_, i) => `${p}${i + 1}`);
-    expect(rows.map(r => r.code).sort()).toEqual([...n(19, "VAT-Q"), ...n(4, "VAT-O"), ...n(30, "CAFE-Q"), ...n(19, "PUR-Q"), ...n(5, "PUR-O")].sort());
+    expect(rows.map(r => r.code).sort()).toEqual([...n(19, "VAT-Q"), ...n(4, "VAT-O"), ...n(31, "CAFE-Q"), ...n(19, "PUR-Q"), ...n(5, "PUR-O"), ...n(3, "JNL-Q")].sort());
     // the wording is the documents' own: every word of the question is in its line there (the two "for each" endings are ours)
     const words = (s: string) => s.replace(/\*\*/g, "").replace(/\s+/g, " ").replace(/ Yes or no for each\.$/, "").trim();
     const read = (f: string) => readFileSync(root(`docs/design/${f}.md`), "utf8"), vat = read("vat-return-and-fees"), pur = read("sulimha-purchases-posting"), cafe = words(readFileSync(root("docs/design/cafe-under-sulimha.md"), "utf8").split("## 5. Questions")[1]);
     for (const r of rows.filter(r => r.code.startsWith("CAFE-"))) expect(cafe, r.code).toContain(`${r.code.slice(6)}. ${r.questionEn}`);
-    for (const r of rows.filter(r => !r.code.startsWith("CAFE-") && !["VAT-Q9", "VAT-Q13", "VAT-O1", "VAT-Q19", "PUR-Q2"].includes(r.code))) {
+    const handoff = words(readFileSync(root("docs/HANDOFF.md"), "utf8"));
+    for (const r of rows.filter(r => r.code.startsWith("JNL-"))) expect(handoff, r.code).toContain(`${r.code} ${r.questionEn}`);
+    for (const r of rows.filter(r => !/^(CAFE|JNL)-/.test(r.code) && !["VAT-Q9", "VAT-Q13", "VAT-O1", "VAT-Q19", "PUR-Q2"].includes(r.code))) {
       const line = (r.code.startsWith("PUR-") ? pur : vat).split("\n").find(l => l.replace(/\*/g, "").startsWith(`| ${r.code.slice(4)} |`));
       expect(words(line ?? ""), r.code).toContain(words(r.questionEn));
     }
@@ -87,11 +89,14 @@ describe("the seed", () => {
     expect(rows.filter(r => r.status === "owner_decision").map(r => r.code)).toEqual(owners.map(r => r.code));
     const codes = (g: string) => rows.filter(r => r.grp === g).map(r => r.code);
     expect(codes("before_2_jan")).toEqual(["VAT-Q19"]);
-    expect(codes("before_15_jan")).toEqual(["CAFE-Q14", "VAT-O1", "CAFE-Q15", "CAFE-Q16", "CAFE-Q18", "VAT-Q1", "VAT-Q2", "PUR-Q1", "PUR-Q15"]);
+    expect(codes("before_15_jan")).toEqual(["CAFE-Q14", "VAT-O1", "CAFE-Q15", "CAFE-Q16", "CAFE-Q18", "VAT-Q1", "VAT-Q2", "PUR-Q1", "PUR-Q15", "JNL-Q1", "JNL-Q2", "JNL-Q3"]);
     expect(codes("before_13_feb").filter(c => !c.startsWith("CAFE-"))).toEqual(["VAT-O4", "PUR-Q2", "PUR-Q3", "PUR-Q8", "PUR-Q11"]);
     expect(codes("later").filter(c => c.startsWith("PUR-"))).toHaveLength(18);
     expect(codes("later")).toEqual(expect.arrayContaining(["VAT-Q4", "VAT-Q5", "VAT-Q6", "VAT-Q8"]));
     expect(rows.filter(r => r.nextSheet).map(r => r.code)).toEqual(["VAT-Q19", "CAFE-Q14", "CAFE-Q15", "CAFE-Q16", "CAFE-Q18", "VAT-Q1", "VAT-Q2"]);
+    // the four of release-2: open, off the next sheet, in the owner's groups
+    for (const c of ["JNL-Q1", "JNL-Q2", "JNL-Q3"]) expect(rows.find(r => r.code === c)).toMatchObject({ area: "journal", grp: "before_15_jan", status: "open", nextSheet: false, sourceDoc: "docs/HANDOFF.md" });
+    expect(rows.find(r => r.code === "CAFE-Q31")).toMatchObject({ area: "cafe_move", grp: "before_13_feb", status: "open", nextSheet: false, sourceSection: "5, question 31" });
     expect(rows.find(r => r.code === "PUR-O5")).toMatchObject({ sourceDoc: "docs/design/sulimha-purchases-posting.md", sourceSection: "11.2, O5", neededBy: null });
     expect(rows.find(r => r.code === "VAT-Q19").neededBy).toBe("2027-01-01");
     for (const r of rows) { expect(r.questionNe, r.code).toMatch(/[\u0900-\u097F]{3}/); expect(r.whyNe, r.code).toMatch(/[\u0900-\u097F]{3}/); expect(r.whyEn && r.ifNoAnswer && r.sourceSection, r.code).toBeTruthy(); }

@@ -89,7 +89,7 @@ describe("migration 082", () => {
     await ctx.client.exec("DROP TABLE sulimha_vat_checklist, sulimha_vat_filings, sulimha_purchase_lines, sulimha_purchase_bills");
     await expect(ctx.client.exec(mig(M082))).rejects.toThrow(/082 needs migration 070 first/);
     await ctx.client.exec("ROLLBACK");
-    for (const f of ["070_sulimha_purchases_vat_return.sql", "075_sulimha_vat_late_fees.sql", M082, M082]) await ctx.client.exec(mig(f));
+    for (const f of ["070_sulimha_purchases_vat_return.sql", "075_sulimha_vat_late_fees.sql", "080_sulimha_vat_filing_status.sql", M082, M082]) await ctx.client.exec(mig(f));
     expect(await proof()).toEqual(want);
   });
 });
@@ -232,7 +232,7 @@ describe("who may correct: \"Correct a Sulimha purchase bill\"", () => {
 });
 
 describe("the VAT filing", () => {
-  const input = async (month: number) => Number((await q(`SELECT input_vat FROM sulimha_vat_filings WHERE bs_month = ${month}`))[0].input_vat);
+  const input = async (month: number) => Number((await q(`SELECT input_vat FROM sulimha_vat_filings WHERE status = 'active' AND bs_month = ${month}`))[0].input_vat);
 
   it("after the bill's claim month is filed the correction is refused and the filed month stays as it was", async () => {
     const id = await bill("F-1", "2026-12-14");
@@ -249,6 +249,22 @@ describe("the VAT filing", () => {
     expect(c.body).toMatchObject({ claimMonth: "Poush 2083", claimLate: true });
     expect((await bookFile(9)).filter(x => x[0] === "L-1")).toEqual([["L-1", 1130, 130]]);
     expect((await ret(8)).summary).toEqual(before);
+  });
+
+  // 080 and 082 together: only an active filing closes a month, so a voided one no longer blocks the correction
+  it("after the filing is voided a bill of that month is corrected in it again, and the month is filed with the corrected figure", async () => {
+    const id = (await q("SELECT id FROM sulimha_purchase_bills WHERE bill_no = 'F-1' AND status = 'active'"))[0].id, filing = (await ret(8)).record.id, was = await input(8);
+    expect((await correct(id, { billNo: "F-1", billDate: "2026-12-14", lines: one(100) })).status).toBe(400);
+    expect((await api("admin", "POST", `/hotel/books/vat-return/filings/${filing}/void`, { reason: "never filed on the portal" })).status).toBe(200);
+    expect((await list()).docs.find((d: any) => d.id === id).correctBlocked).toBeNull();
+    const c = await correct(id, { billNo: "F-1", billDate: "2026-12-14", lines: one(100) });
+    expect(c.status, JSON.stringify(c.body)).toBe(201);
+    expect(c.body).toMatchObject({ replacesId: id, claimMonth: "Mangsir 2083", claimLate: false });
+    expect((await bookFile(8)).filter(x => x[0] === "F-1")).toEqual([["F-1", 1100, 100]]);
+    expect((await file(8, "2026-12-20")).status).toBe(201);
+    expect(await input(8)).toBeCloseTo(was - 30, 2);
+    expect((await correct(c.body.id, { billNo: "F-1", billDate: "2026-12-14" })).body.error).toMatch(/^The VAT return for Mangsir 2083 is filed/);
+    expect((await q("SELECT status FROM sulimha_vat_filings WHERE bs_month = 8 ORDER BY id")).map(r => r.status)).toEqual(["void", "active"]);
   });
 
   // whichever is first: the correction is in the filed figures, or it is refused; never a filed month without it, never both bills

@@ -6,7 +6,7 @@ import { pgTable, serial, integer, text, boolean, date, timestamp, index, unique
 export const accountantQuestionsTable = pgTable("accountant_questions", {
   id: serial("id").primaryKey(),
   code: text("code").notNull(),                 // e.g. VAT-Q19; never reused
-  area: text("area").notNull(),                 // vat_return | cafe_move | purchases_posting | pack | other | owner
+  area: text("area").notNull(),                 // vat_return | cafe_move | purchases_posting | journal | pack | other | owner
   questionEn: text("question_en").notNull(),
   questionNe: text("question_ne").notNull().default(""),
   whyEn: text("why_en").notNull().default(""),

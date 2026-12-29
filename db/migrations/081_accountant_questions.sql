@@ -4,19 +4,19 @@
 -- History: every edit keeps the old row in row_history (056's row_history_write), which the app can never change; a question
 -- is retired, never deleted (the app role cannot DELETE), and TRUNCATE is refused (057's no_truncate). Not a tax record
 -- (docs/ird/non-tax-tables.json), so the IRD pack's counts stay 29 tables with history and 32 TRUNCATE guards.
--- Seed: 77 questions, from docs/design/vat-return-and-fees.md section 7 (VAT-Q1 to VAT-Q19, the owner's VAT-O1 to VAT-O4),
--- docs/design/cafe-under-sulimha.md section 5 (CAFE-Q1 to CAFE-Q30, 1 to 13 the owner's) and
--- docs/design/sulimha-purchases-posting.md section 11 (PUR-Q1 to PUR-Q19, the owner's PUR-O1 to PUR-O5). A code already in the table is
--- left exactly as it is, so a second run never undoes an edit, an answer or a retirement. The Nepali was written by Claude:
+-- Seed: 81 questions, from docs/design/vat-return-and-fees.md section 7 (VAT-Q1 to VAT-Q19, the owner's VAT-O1 to VAT-O4),
+-- docs/design/cafe-under-sulimha.md section 5 (CAFE-Q1 to CAFE-Q31, 1 to 13 the owner's),
+-- docs/design/sulimha-purchases-posting.md section 11 (PUR-Q1 to PUR-Q19, the owner's PUR-O1 to PUR-O5) and docs/HANDOFF.md,
+-- sulimha-journal (JNL-Q1 to JNL-Q3). A code already in the table is left exactly as it is, so a second run never undoes an
+-- edit, an answer or a retirement. The Nepali was written by Claude:
 -- a native reader must check it (the page and the printed sheet say so).
--- Numbered 081: 080 is reserved for branch vat-filing-step1 (sulimha_vat_filings). The two do not depend on each other and
--- can be run in either order.
+-- Does not depend on 080 or on 082 to 084.
 --
 -- Run (after a backup, BEFORE ./deploy.sh; the new API reads the table):
 --   sudo -u postgres psql cafenexus -X -v ON_ERROR_STOP=1 < /mnt/e/lhc_cafe/db/migrations/081_accountant_questions.sql
---   sudo -u postgres psql cafenexus -X -v ON_ERROR_STOP=1 < /mnt/e/lhc_cafe/db/roles/app_role.sql   -- the file changed: 30 tables
+--   sudo -u postgres psql cafenexus -X -v ON_ERROR_STOP=1 < /mnt/e/lhc_cafe/db/roles/app_role.sql   -- once, after 080 to 084: 30 tables
 -- Needs 056/057 (row_history_write, no_truncate); stops with a clear error without them. Idempotent: a second run changes nothing.
--- Proof (read-only). Expected right after the first run: 77|22|55|7; then the 2 triggers; then t|f|t (when the app role exists):
+-- Proof (read-only). Expected right after the first run: 81|22|59|7; then the 2 triggers; then t|f|t (when the app role exists):
 --   SELECT count(*), count(*) FILTER (WHERE status = 'owner_decision'), count(*) FILTER (WHERE status = 'open'), count(*) FILTER (WHERE next_sheet) FROM accountant_questions;
 --   SELECT tgname FROM pg_trigger WHERE tgrelid = 'accountant_questions'::regclass AND NOT tgisinternal ORDER BY 1;
 --   SELECT has_table_privilege('sulimhadesk_app', 'accountant_questions', 'UPDATE'), has_table_privilege('sulimhadesk_app', 'accountant_questions', 'DELETE'),
@@ -71,7 +71,7 @@ DO $$ BEGIN
   ALTER TABLE accountant_questions DROP CONSTRAINT IF EXISTS accountant_questions_text_chk;
   ALTER TABLE accountant_questions ADD CONSTRAINT accountant_questions_text_chk CHECK (length(btrim(code)) BETWEEN 1 AND 20 AND length(btrim(question_en)) > 0);
   ALTER TABLE accountant_questions DROP CONSTRAINT IF EXISTS accountant_questions_area_chk;
-  ALTER TABLE accountant_questions ADD CONSTRAINT accountant_questions_area_chk CHECK (area IN ('vat_return', 'cafe_move', 'purchases_posting', 'pack', 'other', 'owner'));
+  ALTER TABLE accountant_questions ADD CONSTRAINT accountant_questions_area_chk CHECK (area IN ('vat_return', 'cafe_move', 'purchases_posting', 'journal', 'pack', 'other', 'owner'));
   ALTER TABLE accountant_questions DROP CONSTRAINT IF EXISTS accountant_questions_grp_chk;
   ALTER TABLE accountant_questions ADD CONSTRAINT accountant_questions_grp_chk CHECK (grp IN ('before_2_jan', 'before_15_jan', 'before_13_feb', 'later'));
   ALTER TABLE accountant_questions DROP CONSTRAINT IF EXISTS accountant_questions_options_chk;
@@ -93,11 +93,11 @@ INSERT INTO accountant_questions (sort_order, code, area, grp, answer_options, q
   needed_by, next_sheet, status, source_doc, source_section, created_by, updated_by)
 SELECT s.n * 10, s.code, s.area, s.grp, string_to_array(s.opts, ','), s.q_en, s.q_ne, s.w_en, s.w_ne, s.fallback,
   CASE s.grp WHEN 'before_2_jan' THEN DATE '2027-01-01' WHEN 'before_15_jan' THEN DATE '2027-01-14' WHEN 'before_13_feb' THEN DATE '2027-02-12' END,
-  s.grp IN ('before_2_jan', 'before_15_jan') AND s.code <> 'VAT-O1' AND s.code NOT LIKE 'PUR-%', -- the owner's choice (2026-12-29)
+  s.grp IN ('before_2_jan', 'before_15_jan') AND s.code <> 'VAT-O1' AND s.code NOT LIKE 'PUR-%' AND s.code NOT LIKE 'JNL-%', -- the owner's choice (2026-12-29)
   CASE s.area WHEN 'owner' THEN 'owner_decision' ELSE 'open' END,
-  CASE WHEN s.code LIKE 'VAT-%' THEN 'docs/design/vat-return-and-fees.md' WHEN s.code LIKE 'PUR-%' THEN 'docs/design/sulimha-purchases-posting.md' ELSE 'docs/design/cafe-under-sulimha.md' END,
+  CASE WHEN s.code LIKE 'VAT-%' THEN 'docs/design/vat-return-and-fees.md' WHEN s.code LIKE 'PUR-%' THEN 'docs/design/sulimha-purchases-posting.md' WHEN s.code LIKE 'JNL-%' THEN 'docs/HANDOFF.md' ELSE 'docs/design/cafe-under-sulimha.md' END,
   CASE WHEN s.code LIKE 'VAT-Q%' THEN '7.1, ' WHEN s.code LIKE 'VAT-O%' THEN '7.2, '
-    WHEN s.code LIKE 'PUR-Q%' THEN '11.1, ' WHEN s.code LIKE 'PUR-O%' THEN '11.2, ' ELSE '5, question ' END || regexp_replace(s.code, '^(VAT-|PUR-|CAFE-Q)', ''),
+    WHEN s.code LIKE 'PUR-Q%' THEN '11.1, ' WHEN s.code LIKE 'PUR-O%' THEN '11.2, ' WHEN s.code LIKE 'JNL-%' THEN 'sulimha-journal, ' ELSE '5, question ' END || regexp_replace(s.code, '^(VAT-|PUR-|JNL-|CAFE-Q)', ''),
   'migration 081', 'migration 081'
 FROM (VALUES
 -- Before 2 Jan 2027
@@ -162,6 +162,25 @@ FROM (VALUES
  'A day locks after 3 days, but its VAT month may be filed up to about 55 days after the bill.',
  'दिन ३ दिनपछि लक हुन्छ, तर भ्याट विवरण बिलको मितिले करिब ५५ दिनसम्ममा बुझाइन सक्छ।',
  'Yes'),
+-- JNL-Q1 to JNL-Q3 and CAFE-Q31 (release-2, 2026-12-29): the Nepali was written by Claude and needs a native reader, as all of it
+(10.1, 'JNL-Q1', 'journal', 'before_15_jan', 'yes_no',
+ 'May a Sulimha journal be posted while the opening balances are still a draft?',
+ 'सुरु मौज्दात मस्यौदामै हुँदा सुलिम्हाको जर्नल पोस्ट गर्न मिल्छ?',
+ 'The app allows it today. If not, a journal waits until the opening balances are confirmed.',
+ 'एपले अहिले पोस्ट गर्न दिन्छ। मिल्दैन भने सुरु मौज्दात पक्का नभएसम्म जर्नल पर्खनुपर्छ।',
+ 'It may be posted, as built'),
+(10.2, 'JNL-Q2', 'journal', 'before_15_jan', 'yes_no',
+ 'Does a journal need a second person to approve it?',
+ 'जर्नल पोस्ट गर्न दोस्रो व्यक्तिको स्वीकृति चाहिन्छ?',
+ 'Today the person who types a journal also posts it, with a reason. A posted journal is never edited, only reversed.',
+ 'अहिले जर्नल लेख्ने व्यक्तिले नै कारण लेखेर पोस्ट गर्छ। पोस्ट भएको जर्नल फेर्न मिल्दैन, उल्टाउन मात्र मिल्छ।',
+ 'No second person, as built'),
+(10.3, 'JNL-Q3', 'journal', 'before_15_jan', 'yes_no',
+ 'No screen reopens a locked Sulimha day. A month''s journal typed late is dated on an open day with the month named in the reason. Is that acceptable?',
+ 'सुलिम्हाको लक भइसकेको दिन खोल्ने स्क्रिन छैन। कुनै महिनाको जर्नल ढिलो राख्दा खुला दिनको मितिमा राखेर कारणमा त्यो महिनाको नाम लेखिन्छ। यसो गर्दा हुन्छ?',
+ 'The app refuses a journal on a locked day.',
+ 'लक भएको दिनमा एपले जर्नल पोस्ट गर्न दिँदैन।',
+ 'Dated on an open day with the month in the reason, as built'),
 -- Before 13 Feb 2027: the other café-move questions, the owner's first
 (11, 'CAFE-Q1', 'owner', 'before_13_feb', 'yes_no',
  'May the café''s move wait until 13 Feb 2027 (1 Falgun 2083) or later, instead of 15 Jan 2027?',
@@ -319,6 +338,12 @@ FROM (VALUES
  'If LHC passes the limit first, it may have to register for VAT itself.',
  'पहिले नै सीमा नाघ्यो भने LHC आफैँ भ्याटमा दर्ता हुनुपर्ने हुन सक्छ।',
  'LHC is taken to be below the limit'),
+(36.5, 'CAFE-Q31', 'cafe_move', 'before_13_feb', 'yes_no',
+ 'A part refund on a paid café bill: does it also need a credit note? Today none is made and it is missing from the Sales register.',
+ 'भुक्तानी भइसकेको क्याफे बिलको केही रकम फिर्ता गर्दा क्रेडिट नोट पनि चाहिन्छ? अहिले क्रेडिट नोट बन्दैन र त्यो फिर्ता बिक्री रजिस्टरमा देखिँदैन।',
+ 'The VAT return already shows the refund as a negative line, so the return and the Sales register do not agree.',
+ 'भ्याट विवरणमा त्यो फिर्ता घटाएर देखाइन्छ, त्यसैले विवरण र बिक्री रजिस्टर मिल्दैनन्।',
+ 'No credit note is made, as today'),
 (37, 'VAT-O4', 'owner', 'before_13_feb', 'date',
  'When does the café move under Sulimha''s PAN?',
  'क्याफे सुलिम्हाको प्यानमा कहिले सर्छ?',

@@ -267,7 +267,7 @@ and any bills after it must be entered again from the printed copies.
 
 ## 5. Questions
 
-**These questions are kept on the board now** (Accountant questions in the app, migration 081, 2026-12-29), with the same numbers (CAFE-Q1 to CAFE-Q30).
+**These questions are kept on the board now** (Accountant questions in the app, migration 081, 2026-12-29), with the same numbers (CAFE-Q1 to CAFE-Q31).
 Answer, change and print them there; this list is the wording they started from.
 
 Please answer yes, no or a date. Where a choice is needed, each part is a yes/no.
@@ -309,6 +309,7 @@ Please answer yes, no or a date. Where a choice is needed, each part is a yes/no
 28. Is VAT due on complimentary (NC) items?
 29. Must unused loyalty points be shown as a liability?
 30. Is LHC below the sales limit for compulsory VAT registration until the date?
+31. A part refund on a paid café bill: does it also need a credit note? Today none is made and it is missing from the Sales register.
 
 ---
 

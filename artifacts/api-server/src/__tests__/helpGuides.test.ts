@@ -118,13 +118,13 @@ const said: Record<string, string[]> = {
 };
 
 describe("the task guides", () => {
-  it("are there: one file each, named by their id, every one with its staff phrases below, at most 8 on one page", () => {
+  it("are there: one file each, named by their id, every one with its staff phrases below, at most 9 on one page", () => {
     const gs = guides();
     expect(gs.map(x => x.g.id).sort()).toEqual(Object.keys(said).sort());
     for (const { file, g } of gs) expect(file, g.id).toBe(`${g.id}.md`);
     const perPage = new Map<string, number>();
     for (const { g } of gs) perPage.set(g.page, (perPage.get(g.page) ?? 0) + 1);
-    for (const [page, n] of perPage) expect(n, page).toBeLessThanOrEqual(8);
+    for (const [page, n] of perPage) expect(n, page).toBeLessThanOrEqual(9); // 9: Hotel has six at the desk and three for Sulimha's books
   });
   it("each has its header and its parts: who it is for, the permission, numbered steps, what can go wrong", () => {
     for (const { g } of guides()) {

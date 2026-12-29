@@ -15,15 +15,15 @@
 --   unique index sulimha_vat_filings_active_month.
 --   accounting_choices  one more key, vat_reminder_days (25): how many days before the due day the Owner page starts to
 --                       remind of Sulimha's return. The admin changes it on Settings > Accountant's choices.
--- db/roles/app_role.sql changed: sulimha_vat_filings moves from insert_only to no_delete, so re-run the whole file. The
--- protected-table count stays 29, and the owner check stays 29|32 (no table and no history or TRUNCATE trigger is added).
+-- db/roles/app_role.sql changed: sulimha_vat_filings moves from insert_only to no_delete, so re-run the whole file, once,
+-- after 080 to 084 (release-2: 30 protected tables, the 30th is 081's). This migration alone adds none, and the owner check stays 29|32 (no table and no history or TRUNCATE trigger is added).
 -- Page access: "Void a VAT filing" (the admin) and "Correct a VAT filing's record" (the admin and the accountant) are page
 -- actions in the code; the built-in bundles follow it and no bundle row is written here. A role on a custom bundle gets
 -- them when the admin ticks them.
 --
 -- Run (after a backup, BEFORE ./deploy.sh; the new API reads the new columns; the old API keeps working after it):
 --   sudo -u postgres psql cafenexus -X -v ON_ERROR_STOP=1 < /mnt/e/lhc_cafe/db/migrations/080_sulimha_vat_filing_status.sql
---   sudo -u postgres psql cafenexus -X -v ON_ERROR_STOP=1 < /mnt/e/lhc_cafe/db/roles/app_role.sql   -- the file changed: 29 tables
+--   sudo -u postgres psql cafenexus -X -v ON_ERROR_STOP=1 < /mnt/e/lhc_cafe/db/roles/app_role.sql   -- once, after 080 to 084: 30 tables
 -- Needs 044, 070, 074 and 075 first; stops with a clear error without them. Idempotent: a second run changes nothing.
 -- Proof (read-only). Expected: 8; then 0; then 1|0|1; then void_only, no_truncate, row_history (3 rows); then 25; then
 -- t|f|t (when the app role exists):

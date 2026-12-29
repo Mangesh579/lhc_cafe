@@ -5,7 +5,7 @@
 --   it exists only when the money moved. response keeps the first answer, which a repeat gets back (lib/requestOnce.ts).
 -- An older till sends no number and writes no row here.
 -- A technical table like order_requests, not a tax record: no row history and no TRUNCATE guard, so the IRD pack's counts stay
--- 29 / 32, and db/roles/app_role.sql does not change (still 29 protected tables): a table made by postgres is usable by the
+-- 29 / 32, and it needs nothing in db/roles/app_role.sql (not a protected table): a table made by postgres is usable by the
 -- app role at once through its default privileges. Rows older than 30 days are cleared by the API.
 -- Stored values of existing rows are not changed.
 --

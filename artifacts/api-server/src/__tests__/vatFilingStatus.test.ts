@@ -89,6 +89,7 @@ describe("migration 080", () => {
       .toEqual(["sulimha_vat_filings_no_truncate", "sulimha_vat_filings_row_history", "sulimha_vat_filings_void_only"]);
     expect(await q("SELECT value, set_by FROM accounting_choices WHERE key = 'vat_reminder_days'")).toEqual([{ value: "25", set_by: "migration 080" }]);
     await expect(ctx.client.query(INS("", ""))).rejects.toThrow(/sulimha_vat_filings_active_month/); // two active filings for a month
+    await ctx.client.exec(mig("082_sulimha_purchase_correct.sql")); // the rest runs on the server's tables as they are after the release
   });
   it("the database: only active to void, once, with who, when and why; nothing else changes, nothing is deleted or emptied; the old row is in the history", async () => {
     const [{ id }] = await q("SELECT id FROM sulimha_vat_filings WHERE bs_year = 2090");

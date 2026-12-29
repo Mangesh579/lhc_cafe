@@ -5,11 +5,11 @@
 --                                           mixed; empty on every line entered before this (shown as "Not recorded").
 -- The general journal itself needs no table: it uses journal_entries and journal_lines.
 -- No existing row is changed, and none can be: 069's trigger lets only a void change a line, so a line entered before this is
--- voided and entered again when its method matters. No trigger, no grant and no protected-table count changes, and
--- db/roles/app_role.sql stays as it is.
+-- voided and entered again when its method matters. This migration changes no trigger, no grant and no protected-table
+-- count, and needs nothing in db/roles/app_role.sql.
 --
 -- Run (after a backup, BEFORE ./deploy.sh; the new API reads the new column):
---   sudo -u postgres psql cafenexus -X -v ON_ERROR_STOP=1 < /tmp/084.sql
+--   sudo -u postgres psql cafenexus -X -v ON_ERROR_STOP=1 < /mnt/e/lhc_cafe/db/migrations/084_paper_invoice_payment.sql
 -- Needs 069; stops with a clear error without it. Does not need 080 to 083. Idempotent: a second run changes nothing.
 -- Proof (read-only). Expected: payment_method|text|YES; then 1; then 0 (before the first new paper invoice); then 3:
 --   SELECT column_name, data_type, is_nullable FROM information_schema.columns WHERE table_name = 'sulimha_paper_invoices' AND column_name = 'payment_method';

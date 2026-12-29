@@ -4,11 +4,11 @@
 -- VAT return leave the replaced bill out completely.
 --   sulimha_purchase_bills.replaces_id   on the corrected bill: the id of the bill it replaces; empty on every other bill.
 -- The old row changes only by its void (status, void_reason, voided_by, voided_at), which 070's trigger already allows and
--- nothing else; so no trigger, no grant and no protected-table count changes, and db/roles/app_role.sql stays as it is.
+-- nothing else; so this migration changes no trigger, no grant and no protected-table count, and needs nothing in db/roles/app_role.sql.
 -- No existing row is changed.
 --
 -- Run (after a backup, BEFORE ./deploy.sh; the new API reads the new column):
---   sudo -u postgres psql cafenexus -X -v ON_ERROR_STOP=1 < /tmp/082.sql
+--   sudo -u postgres psql cafenexus -X -v ON_ERROR_STOP=1 < /mnt/e/lhc_cafe/db/migrations/082_sulimha_purchase_correct.sql
 -- Needs 070; stops with a clear error without it. Does not need 080 or 081. Idempotent: a second run changes nothing.
 -- Proof (read-only). Expected: replaces_id|integer|YES; then 3; then 0 (before the first correction); then 3:
 --   SELECT column_name, data_type, is_nullable FROM information_schema.columns WHERE table_name = 'sulimha_purchase_bills' AND column_name = 'replaces_id';
