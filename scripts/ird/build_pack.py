@@ -707,10 +707,14 @@ rich(("IRD upload files (DRAFT). ", True), (C("IRD's sales book and purchase boo
 rich(("Purchases and the VAT return (Sulimha). ", True), (C("Hotel > Accounts > Purchases: each purchase bill is entered as printed, from Sulimha's "
      "VAT registration (23 Mangsir 2083): the supplier, PAN (required on a VAT bill), bill number and date, and per line the description, "
      "quantity and unit, the kind (goods, services, capital asset, exempt, VAT not claimable), the value and the VAT; an import gives its "
-     "customs notice number. The same bill from the same supplier is refused. A wrong bill is voided with a reason, never edited or deleted, "
-     "and a void is a negative line in the month it is done; a purchase return is a debit note, a negative line.",
+     "customs notice number. The same bill from the same supplier is refused. A saved bill is never edited or deleted. Until the VAT return "
+     "that claims it is filed, a wrong bill is replaced by a corrected one, with a reason: the old bill is voided and kept, the new one names "
+     "it, and only the corrected bill is in the purchase book. A bill voided without a correction is a negative line in the month of the "
+     "void; a purchase return is a debit note, a negative line.",
      T+"enters bills, an import and a debit note; refuses a duplicate", T+"a void is a negative line in the month it is done",
-     T+"the database keeps them: lines never change, a bill only by its void", "mig:070_sulimha_purchases_vat_return.sql > sulimha_purchase_bills") + " " +
+     T+"the database keeps them: lines never change, a bill only by its void", "mig:070_sulimha_purchases_vat_return.sql > sulimha_purchase_bills",
+     "mig:082_sulimha_purchase_correct.sql > replaces_id", "test:sulimhaPurchaseCorrect.test.ts > Mangsir claims only the corrected bill and Poush nothing",
+     "test:sulimhaPurchaseCorrect.test.ts > both stay in the list, each naming the other, with the reason, who and when") + " " +
      C("A bill's VAT is claimed in its own BS month; when that month's return is filed, in the next open month, marked \"claimed late\". "
        "The Purchase Register lists the bills by date in IRD's purchase book columns, PDF and Excel.", T+"a filed month is read-only and a later bill of it is claimed late",
        T+"the Purchase Register lists the documents by date and the voids on their day") + " " +

@@ -1,7 +1,7 @@
 // Build 17 parts 1, 2 and 4 (owner's brief 2026-12-21; migration 070): Hotel > Accounts > Purchases and VAT return.
 // Sulimha's purchase bills, imports and debit notes (lib/sulimhaPurchases.ts), the Purchase Register, the purchase book upload
 // file, and the VAT return with its filing and checklist (lib/reports/sulimhaVatReturn.ts). Nothing here posts to any ledger.
-// Access: viewing is View on Sulimha's accounts, entering Add, the upload file Export; purchase voids, filing and the checklist
+// Access: viewing is View on Sulimha's accounts, entering Add, correcting a bill its own action (sulimha_bill_correct), the upload file Export; purchase voids, filing and the checklist
 // are on the locked list (the admin and the accountant, fixed). 080: voiding a filing and correcting its record are the page
 // actions vat_filing_void (the admin) and vat_filing_correct (the admin and the accountant), checked by lib/access.ts.
 import { Router } from "express";
@@ -12,9 +12,9 @@ import { HotelError } from "../lib/hotel";
 import { nepalDay, isDay } from "../lib/ledgerData";
 import { vatRateOn } from "../lib/taxes";
 import { logActivity, rs, bsDay, plain } from "../lib/activity";
-import { validatePurchase, addPurchase, voidPurchase, purchaseDocs, purchaseRegister, bookRow, registeredOn, LEDGER_START, LINE_KINDS } from "../lib/sulimhaPurchases";
+import { validatePurchase, addPurchase, voidPurchase, correctPurchase, correctBlock, filedKeys, purchaseDocs, purchaseRegister, bookRow, registeredOn, LEDGER_START, LINE_KINDS } from "../lib/sulimhaPurchases";
 import { sql } from "drizzle-orm";
-import { bsMonthRange } from "../lib/fiscal";
+import { bsMonthRange, bsYearMonthOf } from "../lib/fiscal";
 import { mayReq } from "../lib/access";
 
 const router = Router();
@@ -36,11 +36,14 @@ const monthOf = (req: AuthRequest): { year: number; month: number } | null => {
 router.get("/hotel/books/purchases", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const from = String(req.query.from ?? ""), to = String(req.query.to ?? "");
   if (!isDay(from) || !isDay(to) || from > to) { res.status(400).json({ error: "Choose the days." }); return; }
+  const now = bsYearMonthOf(nepalDay(new Date()));
   const docs = await purchaseDocs(db, sql`b.bill_date BETWEEN ${from} AND ${to}`);
+  const filed = await filedKeys(db), notes = docs.length ? ((await db.execute(sql`SELECT against_id, bill_no FROM sulimha_purchase_bills WHERE kind = 'debit_note' AND status = 'active' ORDER BY id`)) as any).rows as any[] : [];
   res.json({ from, to, registeredOn: await registeredOn(db), ledgerStart: LEDGER_START, notPosted: NOT_POSTED, kinds: LINE_KINDS,
     docs: docs.map(d => ({ ...d, claimLabel: bsMonthRange(d.claimYear, d.claimMonth).label, beforeLedgerStart: d.day < LEDGER_START ? BEFORE_START : null,
+      correctBlocked: correctBlock(d, filed, notes.filter(x => Number(x.against_id) === d.id).map(x => x.bill_no)),
       row: bookRow(d, { sign: d.kind === "debit_note" ? -1 : 1, day: d.day, what: "" }) })),
-    canVoid: LOCKED_ROLES.includes(roleOf(req)) });
+    canVoid: LOCKED_ROLES.includes(roleOf(req)), canCorrect: mayReq(req, PAGE, "sulimha_bill_correct"), thisMonth: bsMonthRange(now.year, now.month).label });
 });
 
 router.post("/hotel/books/purchases", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -55,6 +58,25 @@ router.post("/hotel/books/purchases", authenticate, async (req: AuthRequest, res
       what: `Entered Sulimha's ${doc} of ${bsDay(i.billDate)} from ${plain(r.supplierName)}: ${rs(r.total)}, VAT ${rs(r.vat)}; claimed in ${claim}${r.claim.late ? " (late)" : ""}${i.billDate < LEDGER_START ? ` (${BEFORE_START})` : ""}` });
     res.status(201);
     return { id: r.id, claimMonth: claim, claimLate: r.claim.late, beforeLedgerStart: i.billDate < LEDGER_START ? BEFORE_START : null, notPosted: NOT_POSTED, warnings: v.warnings };
+  });
+});
+
+// "Correct this bill": the old bill voided with the reason, the corrected one saved as a new row that replaces it
+router.post("/hotel/books/purchases/:id/correct", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: "That purchase is not in Sulimha's books." }); return; }
+  const reason = String(req.body?.reason ?? "").trim().replace(/\s+/g, " ").slice(0, 300);
+  if (!reason) { res.status(400).json({ error: "Say why the bill is corrected (for example \"VAT typed wrong\")." }); return; }
+  const today = nepalDay(new Date());
+  const v = validatePurchase({ ...req.body, kind: "bill", againstId: null }, { today, registeredOn: await registeredOn(db), vatRate: (await vatRateOn(String(req.body?.billDate ?? today))) ?? 13 });
+  if ("error" in v) { res.status(400).json({ error: v.error }); return; }
+  await run(res, async () => {
+    const r = await correctPurchase(db, id, v.input, reason, userOf(req));
+    const claim = bsMonthRange(r.claim.year, r.claim.month).label, i = v.input, o = r.old;
+    logActivity(req, { page: PAGE, action: "sulimha_bill_correct", refType: "sulimha_purchase", refId: r.id,
+      what: `Corrected Sulimha's purchase bill ${o.billNo} of ${bsDay(o.day)} from ${plain(o.supplierName)} (${rs(o.total)}, VAT ${rs(o.vat)}): now bill ${i.billNo} of ${bsDay(i.billDate)} from ${plain(r.supplierName)}, ${rs(r.total)}, VAT ${rs(r.vat)}; claimed in ${claim}${r.claim.late ? " (late)" : ""}. Why: ${reason}` });
+    res.status(201);
+    return { id: r.id, replacesId: id, claimMonth: claim, claimLate: r.claim.late, warnings: v.warnings };
   });
 });
 

@@ -2,7 +2,7 @@
 // its VAT registration (23 Mangsir 2083). VAT books only: nothing posts to Sulimha's ledger in this build, and a bill before the
 // ledger start (2027-01-15) never will ("VAT books only, before ledger start"). Each bill is claimed in a BS month: its own, or
 // the next month not filed yet when its own is filed ("claimed late"). A void is a negative line in the month it happens; a debit
-// note (purchase return) is a negative line in its own month. The lines carry what IRD's purchase book needs (the "Nepali PB"
+// note (purchase return) is a negative line in its own month. A corrected bill (082) replaces the old one, which leaves the books. The lines carry what IRD's purchase book needs (the "Nepali PB"
 // template, docs/ird/upload-templates.md): local or import (an import's customs notice number), and per line the kind, the
 // value before VAT, the VAT, and an optional quantity with its unit.
 import { sql } from "drizzle-orm";
@@ -103,6 +103,22 @@ export function claimMonthOf(day: string, filed: Set<number>) {
 
 const sumLines = (ls: PurchaseLineInput[]) => r2(ls.reduce((t, l) => t + l.amount + l.vat, 0));
 
+// The document and its lines: the duplicate check, the claim month, the rows (inside the caller's transaction, which holds the settings row)
+async function insertPurchase(tx: Ex, p: PurchaseInput, user: string, replacesId: number | null = null) {
+  const k = paperKey(p.billNo);
+  const who = p.supplierPan ?? p.supplierName.trim().toLowerCase();
+  const dup = rowsOf(await tx.execute(sql`SELECT id FROM sulimha_purchase_bills WHERE kind = ${p.kind} AND COALESCE(supplier_pan, lower(btrim(supplier_name))) = ${who} AND bill_no_key = ${k} AND status = 'active'`));
+  if (dup.length) throw new HotelError(409, p.kind === "bill"
+    ? `Bill ${p.billNo} from ${p.supplierPan ? `PAN ${p.supplierPan}` : p.supplierName} is already entered.` : `Debit note ${p.billNo} of ${p.supplierName} is already entered.`);
+  const claim = claimMonthOf(p.billDate, await filedKeys(tx));
+  const [row] = rowsOf(await tx.execute(sql`INSERT INTO sulimha_purchase_bills (kind, against_id, replaces_id, origin, supplier_name, supplier_pan, bill_no, bill_no_key, customs_notice_no, bill_date, claim_year, claim_month, claim_late, note, created_by)
+    VALUES (${p.kind}, ${p.againstId}, ${replacesId}, ${p.origin}, ${p.supplierName}, ${p.supplierPan}, ${p.billNo}, ${k}, ${p.customsNoticeNo}, ${p.billDate}, ${claim.year}, ${claim.month}, ${claim.late}, ${p.note}, ${user}) RETURNING id`));
+  const id = Number(row.id);
+  for (const [i, l] of p.lines.entries()) await tx.execute(sql`INSERT INTO sulimha_purchase_lines (bill_id, line_no, description, quantity, unit, kind, amount, vat)
+    VALUES (${id}, ${i + 1}, ${l.description}, ${l.quantity}, ${l.unit}, ${l.kind}, ${l.amount}, ${l.vat})`);
+  return { id, claim, total: sumLines(p.lines), vat: r2(p.lines.reduce((t, l) => t + l.vat, 0)), supplierName: p.supplierName };
+}
+
 export async function addPurchase(ex: Ex, input: PurchaseInput, user: string) {
   return ex.transaction(async (tx: Ex) => {
     await tx.execute(sql`SELECT 1 FROM hotel_settings WHERE id = 1 FOR SHARE`); // a filing takes this row FOR UPDATE: no month is filed while a bill takes its claim month
@@ -120,20 +136,16 @@ export async function addPurchase(ex: Ex, input: PurchaseInput, user: string) {
       if (sumLines(input.lines) > left + 0.004) throw new HotelError(400, `The debit note (Rs ${sumLines(input.lines).toFixed(2)}) is more than is left on bill ${bill.bill_no} (Rs ${left.toFixed(2)}).`);
       p = { ...input, origin: bill.origin, supplierName: bill.supplier_name, supplierPan: bill.supplier_pan };
     }
-    const k = paperKey(p.billNo);
-    const who = p.supplierPan ?? p.supplierName.trim().toLowerCase();
-    const dup = rowsOf(await tx.execute(sql`SELECT id FROM sulimha_purchase_bills WHERE kind = ${p.kind} AND COALESCE(supplier_pan, lower(btrim(supplier_name))) = ${who} AND bill_no_key = ${k} AND status = 'active'`));
-    if (dup.length) throw new HotelError(409, p.kind === "bill"
-      ? `Bill ${p.billNo} from ${p.supplierPan ? `PAN ${p.supplierPan}` : p.supplierName} is already entered.` : `Debit note ${p.billNo} of ${p.supplierName} is already entered.`);
-    const claim = claimMonthOf(p.billDate, await filedKeys(tx));
-    const [row] = rowsOf(await tx.execute(sql`INSERT INTO sulimha_purchase_bills (kind, against_id, origin, supplier_name, supplier_pan, bill_no, bill_no_key, customs_notice_no, bill_date, claim_year, claim_month, claim_late, note, created_by)
-      VALUES (${p.kind}, ${p.againstId}, ${p.origin}, ${p.supplierName}, ${p.supplierPan}, ${p.billNo}, ${k}, ${p.customsNoticeNo}, ${p.billDate}, ${claim.year}, ${claim.month}, ${claim.late}, ${p.note}, ${user}) RETURNING id`));
-    const id = Number(row.id);
-    for (const [i, l] of p.lines.entries()) await tx.execute(sql`INSERT INTO sulimha_purchase_lines (bill_id, line_no, description, quantity, unit, kind, amount, vat)
-      VALUES (${id}, ${i + 1}, ${l.description}, ${l.quantity}, ${l.unit}, ${l.kind}, ${l.amount}, ${l.vat})`);
-    return { id, claim, total: sumLines(p.lines), vat: r2(p.lines.reduce((t, l) => t + l.vat, 0)), supplierName: p.supplierName };
+    return insertPurchase(tx, p, user);
   });
 }
+
+const activeNotes = async (tx: Ex, id: number): Promise<string[]> =>
+  rowsOf(await tx.execute(sql`SELECT bill_no FROM sulimha_purchase_bills WHERE against_id = ${id} AND status = 'active' ORDER BY id`)).map(n => n.bill_no);
+const notesFirst = (notes: string[]) => `Void its debit note${notes.length > 1 ? "s" : ""} first (${notes.join(", ")}).`;
+// the only change a saved bill ever takes (070's trigger refuses any other)
+const markVoid = (tx: Ex, id: number, reason: string, user: string) =>
+  tx.execute(sql`UPDATE sulimha_purchase_bills SET status = 'void', void_reason = ${reason}, voided_by = ${user}, voided_at = ${new Date()} WHERE id = ${id}`);
 
 export async function voidPurchase(ex: Ex, id: number, reason: string, user: string) {
   return ex.transaction(async (tx: Ex) => {
@@ -142,25 +154,53 @@ export async function voidPurchase(ex: Ex, id: number, reason: string, user: str
     if (!d) throw new HotelError(404, "That purchase is not in Sulimha's books.");
     if (d.status !== "active") throw new HotelError(400, "It is already voided.");
     if (d.kind === "bill") {
-      const notes = rowsOf(await tx.execute(sql`SELECT bill_no FROM sulimha_purchase_bills WHERE against_id = ${id} AND status = 'active'`));
-      if (notes.length) throw new HotelError(400, `Void its debit note${notes.length > 1 ? "s" : ""} first (${notes.map(n => n.bill_no).join(", ")}).`);
+      const notes = await activeNotes(tx, id);
+      if (notes.length) throw new HotelError(400, notesFirst(notes));
     }
-    await tx.execute(sql`UPDATE sulimha_purchase_bills SET status = 'void', void_reason = ${reason}, voided_by = ${user}, voided_at = ${new Date()} WHERE id = ${id}`);
+    await markVoid(tx, id, reason, user);
     return { kind: d.kind as string, billNo: d.bill_no as string, supplierName: d.supplier_name as string, day: d.day as string };
   });
 }
 
+// "Correct this bill" (docs/design/sulimha-purchases-posting.md 6.2; migration 082). Why a bill cannot be corrected, or null.
+// The list shows it next to the greyed-out button; correctPurchase checks the same inside its transaction.
+export function correctBlock(d: { kind: string; status: string; claimYear: number; claimMonth: number }, filed: Set<number>, notes: string[]): string | null {
+  if (d.kind !== "bill") return "Only a purchase bill can be corrected here. For a wrong debit note, ask the accountant.";
+  if (d.status !== "active") return "This bill is voided: it can no longer be corrected.";
+  if (filed.has(key(d.claimYear, d.claimMonth))) return `The VAT return for ${bsMonthRange(d.claimYear, d.claimMonth).label} is filed: this bill can no longer be corrected. For goods returned or overcharged, enter the supplier's debit note; otherwise ask the accountant.`;
+  return notes.length ? notesFirst(notes) : null;
+}
+// The old bill is voided with the reason and the corrected bill saved as a new row naming it (replaces_id), in one transaction.
+// Both stay; the books leave the replaced bill out (notReplaced below). Whatever later hangs on a bill follows replaces_id.
+export async function correctPurchase(ex: Ex, id: number, input: PurchaseInput, reason: string, user: string) {
+  return ex.transaction(async (tx: Ex) => {
+    await tx.execute(sql`SELECT 1 FROM hotel_settings WHERE id = 1 FOR SHARE`); // a filing takes it FOR UPDATE: either the filing sees the corrected bill, or this sees the month filed
+    const [locked] = rowsOf(await tx.execute(sql`SELECT id FROM sulimha_purchase_bills WHERE id = ${id} FOR UPDATE`));
+    if (!locked) throw new HotelError(404, "That purchase is not in Sulimha's books.");
+    const [old] = await purchaseDocs(tx, sql`b.id = ${id}`);
+    const block = correctBlock(old, await filedKeys(tx), await activeNotes(tx, id));
+    if (block) throw new HotelError(400, block);
+    await markVoid(tx, id, reason, user); // first, so the corrected bill may keep the same number
+    const saved = await insertPurchase(tx, input, user, id);
+    return { ...saved, old: { billNo: old.billNo, supplierName: old.supplierName, day: old.day, total: sumLines(old.lines), vat: r2(old.lines.reduce((t, l) => t + l.vat, 0)) } };
+  });
+}
+
 // ── the documents and their rows in IRD's purchase book layout ──
-export type PurchaseDoc = { id: number; kind: string; againstId: number | null; againstNo: string | null; origin: string; supplierName: string; supplierPan: string | null; billNo: string;
+type Linked = { id: number; billNo: string; day: string };
+export type PurchaseDoc = { id: number; kind: string; againstId: number | null; againstNo: string | null; replaces: Linked | null; replacedBy: Linked | null; origin: string; supplierName: string; supplierPan: string | null; billNo: string;
   customsNoticeNo: string | null; day: string; claimYear: number; claimMonth: number; claimLate: boolean; note: string | null; status: string; voidReason: string | null;
   voidedBy: string | null; voidDay: string | null; createdBy: string; lines: (PurchaseLineInput & { lineNo: number })[] };
 export async function purchaseDocs(ex: Ex, where: any): Promise<PurchaseDoc[]> {
   const docs = rowsOf(await ex.execute(sql`SELECT b.*, to_char(b.bill_date, 'YYYY-MM-DD') AS day, a.bill_no AS against_no,
-      to_char(b.voided_at + interval '345 minutes', 'YYYY-MM-DD') AS void_day
-    FROM sulimha_purchase_bills b LEFT JOIN sulimha_purchase_bills a ON a.id = b.against_id WHERE ${where} ORDER BY b.bill_date, b.id`));
+      to_char(b.voided_at + interval '345 minutes', 'YYYY-MM-DD') AS void_day,
+      o.bill_no AS old_no, to_char(o.bill_date, 'YYYY-MM-DD') AS old_day, n.id AS new_id, n.bill_no AS new_no, to_char(n.bill_date, 'YYYY-MM-DD') AS new_day
+    FROM sulimha_purchase_bills b LEFT JOIN sulimha_purchase_bills a ON a.id = b.against_id
+      LEFT JOIN sulimha_purchase_bills o ON o.id = b.replaces_id LEFT JOIN sulimha_purchase_bills n ON n.replaces_id = b.id WHERE ${where} ORDER BY b.bill_date, b.id`));
   if (!docs.length) return [];
   const ls = rowsOf(await ex.execute(sql`SELECT * FROM sulimha_purchase_lines WHERE bill_id IN (${sql.join(docs.map(d => sql`${Number(d.id)}`), sql`, `)}) ORDER BY bill_id, line_no`));
-  return docs.map(d => ({ id: Number(d.id), kind: d.kind, againstId: d.against_id == null ? null : Number(d.against_id), againstNo: d.against_no ?? null, origin: d.origin, supplierName: d.supplier_name,
+  return docs.map(d => ({ id: Number(d.id), kind: d.kind, againstId: d.against_id == null ? null : Number(d.against_id), againstNo: d.against_no ?? null,
+    replaces: d.replaces_id == null ? null : { id: Number(d.replaces_id), billNo: d.old_no, day: d.old_day }, replacedBy: d.new_id == null ? null : { id: Number(d.new_id), billNo: d.new_no, day: d.new_day }, origin: d.origin, supplierName: d.supplier_name,
     supplierPan: d.supplier_pan, billNo: d.bill_no, customsNoticeNo: d.customs_notice_no, day: d.day, claimYear: Number(d.claim_year), claimMonth: Number(d.claim_month), claimLate: !!d.claim_late,
     note: d.note, status: d.status, voidReason: d.void_reason, voidedBy: d.voided_by, voidDay: d.void_day, createdBy: d.created_by,
     lines: ls.filter(l => Number(l.bill_id) === Number(d.id)).map(l => ({ lineNo: Number(l.line_no), description: l.description, quantity: l.quantity == null ? null : Number(l.quantity),
@@ -190,10 +230,12 @@ const docSign = (d: PurchaseDoc): 1 | -1 => (d.kind === "debit_note" ? -1 : 1);
 const docWhat = (d: PurchaseDoc) => d.kind === "debit_note" ? `debit note on bill ${d.againstNo}` : d.origin === "import" ? "import" : "bill";
 const voidWhat = (d: PurchaseDoc) => `void of ${d.kind === "debit_note" ? "debit note" : "bill"} ${d.billNo} of ${bsLabel(d.day)}: ${d.voidReason}`;
 
+// A bill replaced by its correction (082) is in no book: no positive line and no negative line. A plain void keeps its two lines.
+const notReplaced = sql`NOT (b.status = 'void' AND EXISTS (SELECT 1 FROM sulimha_purchase_bills r WHERE r.replaces_id = b.id))`;
 // The register (part 2): every document dated in the days, and every void done in them (a negative line on the void's day)
 export async function purchaseRegister(ex: Ex, from: string, to: string) {
-  const dated = await purchaseDocs(ex, sql`b.bill_date BETWEEN ${from} AND ${to}`);
-  const voided = await purchaseDocs(ex, sql`b.status = 'void' AND to_char(b.voided_at + interval '345 minutes', 'YYYY-MM-DD') BETWEEN ${from} AND ${to}`);
+  const dated = await purchaseDocs(ex, sql`b.bill_date BETWEEN ${from} AND ${to} AND ${notReplaced}`);
+  const voided = await purchaseDocs(ex, sql`b.status = 'void' AND ${notReplaced} AND to_char(b.voided_at + interval '345 minutes', 'YYYY-MM-DD') BETWEEN ${from} AND ${to}`);
   const rows = [...dated.map(d => bookRow(d, { sign: docSign(d), day: d.day, what: docWhat(d) + (d.status === "void" ? ` (voided ${bsLabel(d.voidDay!)})` : "") })),
     ...voided.map(d => bookRow(d, { sign: (-docSign(d)) as 1 | -1, day: d.voidDay!, what: voidWhat(d) }))]
     .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.id - b.id));
@@ -202,8 +244,8 @@ export async function purchaseRegister(ex: Ex, from: string, to: string) {
 // The purchase book of one BS month's return: the documents claimed in it, and the voids done in it
 export async function purchaseBookMonth(ex: Ex, year: number, month: number) {
   const m = bsMonthRange(year, month);
-  const claimed = await purchaseDocs(ex, sql`b.claim_year = ${year} AND b.claim_month = ${month}`);
-  const voided = await purchaseDocs(ex, sql`b.status = 'void' AND to_char(b.voided_at + interval '345 minutes', 'YYYY-MM-DD') BETWEEN ${m.fromDay} AND ${m.toDay}`);
+  const claimed = await purchaseDocs(ex, sql`b.claim_year = ${year} AND b.claim_month = ${month} AND ${notReplaced}`);
+  const voided = await purchaseDocs(ex, sql`b.status = 'void' AND ${notReplaced} AND to_char(b.voided_at + interval '345 minutes', 'YYYY-MM-DD') BETWEEN ${m.fromDay} AND ${m.toDay}`);
   const late = (d: PurchaseDoc) => (d.claimLate ? `, claimed late, bill dated ${bsMonthRange(bsYearMonthOf(d.day).year, bsYearMonthOf(d.day).month).label}` : "");
   const rows = [...claimed.map(d => bookRow(d, { sign: docSign(d), day: d.day, what: docWhat(d) + late(d) })),
     ...voided.map(d => bookRow(d, { sign: (-docSign(d)) as 1 | -1, day: d.voidDay!, what: voidWhat(d) }))]

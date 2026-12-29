@@ -50,6 +50,8 @@ export const PG_FILES = [
   "cancelTwice", "school6c",
   // 080: VAT filings void-only (as sulimhadesk_app too), a paper void waiting for a filing on another connection
   "vatFilingStatus",
+  // sulimha-purchase-correct: migration 082, a correction racing a VAT filing on separate connections, the void as sulimhadesk_app
+  "sulimhaPurchaseCorrect",
 ].map(f => `src/__tests__/${f}.test.ts`);
 
 if (!process.env.TEST_PG_URL) {

@@ -60,6 +60,7 @@ beforeAll(async () => {
   for (let i = 0; i < 2; i++) await ctx.client.exec(mig("070_sulimha_purchases_vat_return.sql"));
   for (let i = 0; i < 2; i++) await ctx.client.exec(mig("075_sulimha_vat_late_fees.sql")); // Build 21, twice (idempotent)
   for (const f of ["074_accounting_choices.sql", "080_sulimha_vat_filing_status.sql"]) await ctx.client.exec(mig(f));
+  await ctx.client.exec(mig("082_sulimha_purchase_correct.sql")); // the API reads replaces_id
   holder.db = ctx.db;
   const { signToken } = await import("../lib/auth");
   for (const [username, role] of [["admin", "admin"], ["acct", "accountant"], ["sup", "supervisor"], ["staff", "staff"], ["rec", "reception"]]) {

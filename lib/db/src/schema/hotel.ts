@@ -592,6 +592,7 @@ export const sulimhaPurchaseBillsTable = pgTable("sulimha_purchase_bills", {
   id: serial("id").primaryKey(),
   kind: text("kind").notNull().default("bill"), // bill | debit_note
   againstId: integer("against_id"),
+  replacesId: integer("replaces_id"), // 082: a corrected bill names the voided bill it replaces
   origin: text("origin").notNull().default("local"), // local | import
   supplierName: text("supplier_name").notNull(),
   supplierPan: text("supplier_pan"),
@@ -613,6 +614,7 @@ export const sulimhaPurchaseBillsTable = pgTable("sulimha_purchase_bills", {
   oneNo: uniqueIndex("sulimha_purchase_bills_no_idx").on(t.kind, sql`COALESCE(supplier_pan, lower(btrim(supplier_name)))`, t.billNoKey).where(sql`status = 'active'`),
   byDate: index("sulimha_purchase_bills_date_idx").on(t.billDate),
   byClaim: index("sulimha_purchase_bills_claim_idx").on(t.claimYear, t.claimMonth),
+  oneReplacement: uniqueIndex("sulimha_purchase_bills_replaces_idx").on(t.replacesId).where(sql`replaces_id IS NOT NULL`),
 }));
 export const sulimhaPurchaseLinesTable = pgTable("sulimha_purchase_lines", {
   id: serial("id").primaryKey(),
