@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { serverError } from "../lib/serverError";
 import { db, inventoryItemsTable } from "@workspace/db";
-import { sendMail } from "../lib/mail";
+import { sendMail, MAIL_FAILURE_TEXT } from "../lib/mail";
 import { SOFTWARE_NAME } from "../lib/brand";
 
 const router = Router();
@@ -44,7 +44,7 @@ router.get("/alerts/low-stock-check", async (req, res): Promise<void> => {
       </tr>
     `).join("");
 
-    await sendMail({
+    const mail = await sendMail({
       from: FROM_EMAIL,
       to: ADMIN_EMAIL,
       subject: `⚠️ ${lowStock.length} item${lowStock.length > 1 ? "s" : ""} low on stock — LHC Cafe`,
@@ -67,6 +67,7 @@ router.get("/alerts/low-stock-check", async (req, res): Promise<void> => {
       `,
     });
 
+    if (!mail.sent) { res.status(502).json({ sent: false, reason: mail.reason, itemCount: lowStock.length, error: `The low-stock email was not sent: ${MAIL_FAILURE_TEXT[mail.reason]}.` }); return; }
     res.json({ sent: true, itemCount: lowStock.length });
   } catch (err) {
     serverError(res, err, "low-stock alert email", "The low-stock email could not be sent. Check the email settings on the System page, then try again.");

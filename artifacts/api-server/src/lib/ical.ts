@@ -187,9 +187,9 @@ function httpsGet(o: { url: URL; address: string; family: number; headers: Recor
   });
 }
 
-async function sendMail(to: string[], subject: string, html: string) {
-  if (!process.env.RESEND_API_KEY) return;
-  await send({ to, subject, html });
+async function sendMail(to: string[], subject: string, html: string): Promise<boolean> {
+  if (!process.env.RESEND_API_KEY) return false;
+  return (await send({ to, subject, html })).sent;
 }
 
 // The network and email, replaceable in tests
@@ -197,7 +197,7 @@ export const icalDeps = {
   lookup: async (host: string) => dnsLookup(host, { all: true, verbatim: true }) as Promise<{ address: string; family: number }[]>,
   request: httpsGet as (o: { url: URL; address: string; family: number; headers: Record<string, string>; timeoutMs: number }) => Promise<Reply>,
   fetchFeed: (url: string, cond: { etag?: string | null; lastModified?: string | null }) => fetchFeed(url, cond),
-  mail: sendMail as (to: string[], subject: string, html: string) => Promise<void>,
+  mail: sendMail as (to: string[], subject: string, html: string) => Promise<boolean | void>,
 };
 
 export type FeedReply = { status: 200; body: string; etag: string | null; lastModified: string | null } | { status: 304 };

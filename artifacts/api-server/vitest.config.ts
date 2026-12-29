@@ -4,6 +4,7 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts"],
     environment: "node",
+    setupFiles: ["src/__tests__/setup.ts"],
     // audit 2026-11-29: posting tests on the in-memory database took just over 5 s when the suite ran in parallel (tds5b,
     // tds5c); 20 s keeps a real hang visible without failing on a busy machine
     testTimeout: 20000,

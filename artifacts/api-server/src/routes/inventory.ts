@@ -367,21 +367,17 @@ router.get("/inventory/export-data", authenticate, async (req: AuthRequest, res:
   const isAdmin = seesCosts(req, STOCK_AREAS); // Build 11: See costs on a stock page
   const items = await db.select().from(inventoryItemsTable).where(deptSql(inventoryItemsTable.department, await scopeOf(req))).orderBy(inventoryItemsTable.department, inventoryItemsTable.name);
 
-  // Net quantity used by orders (includes prep waste, minus quantities restored by cancellations)
-  const logs = await db
-    .select({ id: inventoryLogsTable.inventoryItemId, change: inventoryLogsTable.changeAmount, createdAt: inventoryLogsTable.createdAt })
+  // Net quantity used by orders (includes prep waste, minus quantities restored by cancellations).
+  // small-hardening-2: summed in the database, one row per ingredient (was every sale's Stock Log row sent to Node)
+  const since = new Date(Date.now() - 30 * 24 * 3600 * 1000);
+  const usageRows = await db
+    .select({ id: inventoryLogsTable.inventoryItemId,
+      all: sql<string>`COALESCE(SUM(-${inventoryLogsTable.changeAmount}), 0)`,
+      d30: sql<string>`COALESCE(SUM(-${inventoryLogsTable.changeAmount}) FILTER (WHERE ${inventoryLogsTable.createdAt} >= ${since.toISOString()}::timestamptz), 0)` })
     .from(inventoryLogsTable)
-    .where(sql`${inventoryLogsTable.orderId} IS NOT NULL`);
-  const since = Date.now() - 30 * 24 * 3600 * 1000;
-  const usage = new Map<number, { all: number; d30: number }>();
-  for (const l of logs) {
-    if (l.id == null) continue;
-    const used = -parseFloat(String(l.change));
-    const u = usage.get(l.id) ?? { all: 0, d30: 0 };
-    u.all += used;
-    if (new Date(l.createdAt).getTime() >= since) u.d30 += used;
-    usage.set(l.id, u);
-  }
+    .where(sql`${inventoryLogsTable.orderId} IS NOT NULL AND ${inventoryLogsTable.inventoryItemId} IS NOT NULL`)
+    .groupBy(inventoryLogsTable.inventoryItemId);
+  const usage = new Map<number, { all: number; d30: number }>(usageRows.map(u => [u.id!, { all: parseFloat(String(u.all)), d30: parseFloat(String(u.d30)) }]));
 
   const recipeRows = await db
     .select({ inventoryItemId: recipesTable.inventoryItemId, menuName: menuItemsTable.name })

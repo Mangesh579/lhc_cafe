@@ -1,7 +1,8 @@
 import { askConfirm } from "@/components/ui/ask";
 import { useState, useEffect, Fragment } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { paymentSummary, orderHasMode, rs } from "@/lib/payments";
-import { useListOrders, useListMenuCategories, useListMenuItems } from "@workspace/api-client-react";
+import { useListOrders, useListMenuCategories, useListMenuItems, type Order } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
@@ -231,6 +232,10 @@ function DiscountLines({ order }: { order: any }) {
   );
 }
 
+// small-hardening-2: bills per page of All history
+const ORDER_LOG_PAGE = 100;
+const API_BASE = import.meta.env.VITE_API_BASE ?? "";
+
 export default function OrderLog() {
   const [useNepaliDate, setUseNepaliDate] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
@@ -317,22 +322,77 @@ export default function OrderLog() {
       ).slice(0, 6)
     : [];
 
-  const { data: orders, isLoading, refetch: refetchOrders } = useListOrders(dateFilter ? { date: dateFilter } : allHistory ? {} : { from: since30 });
+  // small-hardening-2: All history comes from the server in pages of 100 (Load more); the day view and the last 30 days load whole.
+  // Fix round: in All history every filter and search runs on the server over the whole history (GET /orders with the same
+  // filters, X-Total-Count for the number that match), and the exports fetch every matching bill. The page's own check below
+  // still runs on the rows, so an older API that ignores the filters shows the right bills too
+  const paged = allHistory && !dateFilter;
+  const [billSearch, setBillSearch] = useState("");
+  const [dayFrom, setDayFrom] = useState("");
+  const [dayTo, setDayTo] = useState("");
+  // the text boxes reach the server after a pause in typing, never on every key
+  const [typed, setTyped] = useState({ table: "", bill: "" });
+  useEffect(() => { const t = setTimeout(() => setTyped({ table: tableFilterText.trim(), bill: billSearch.trim() }), 250); return () => clearTimeout(t); }, [tableFilterText, billSearch]);
+  const serverFilters = new URLSearchParams(Object.entries({
+    status: statusFilter === "all" ? "" : statusFilter, payment: paymentFilter === "all" ? "" : paymentFilter,
+    paymentStatus: paymentStatusFilter === "all" ? "" : paymentStatusFilter, categoryId: categoryFilter === "all" ? "" : categoryFilter,
+    table: typed.table, staff: staffFilterValue, customerId: selectedCustomerId == null ? "" : String(selectedCustomerId), bill: typed.bill, dayFrom, dayTo,
+  }).filter(([, v]) => v !== "")).toString();
+  const fetchOrders = async (qs: string): Promise<{ rows: Order[]; total: number | null }> => {
+    const r = await fetch(`${API_BASE}/api/orders?${qs}`, { headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}` } });
+    if (!r.ok) throw new Error("orders");
+    const t = r.headers.get("X-Total-Count");
+    return { rows: await r.json(), total: t == null ? null : Number(t) };
+  };
+  const pageQs = (offset: number) => [serverFilters, `limit=${ORDER_LOG_PAGE}&offset=${offset}`].filter(Boolean).join("&");
+  const listQuery = useListOrders<Order[]>(dateFilter ? { date: dateFilter } : { from: since30 }, { query: { enabled: !paged } as any });
+  const pageQuery = useQuery({ queryKey: ["order-log-all", serverFilters], queryFn: () => fetchOrders(pageQs(0)), enabled: paged });
+  const firstPage = paged ? pageQuery.data?.rows : listQuery.data;
+  const isLoading = paged ? pageQuery.isLoading : listQuery.isLoading;
+  const refetchOrders = () => (paged ? pageQuery.refetch() : listQuery.refetch());
+  const matchingTotal = paged ? pageQuery.data?.total ?? null : null;
+  const [morePages, setMorePages] = useState<NonNullable<typeof firstPage>>([]);
+  const [lastPageFull, setLastPageFull] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  useEffect(() => { setMorePages([]); setLastPageFull(paged && (firstPage?.length ?? 0) === ORDER_LOG_PAGE); }, [firstPage, paged]);
+  // a refresh brings page 1 again; newer bills can push an older one into a later page, so each bill is kept once
+  const orders = !paged ? firstPage : firstPage && [...firstPage, ...morePages.filter(o => !firstPage.some(f => f.id === o.id))];
+  const loadMore = async () => {
+    setLoadingMore(true);
+    try {
+      const next = (await fetchOrders(pageQs((firstPage?.length ?? 0) + morePages.length))).rows;
+      setMorePages(m => [...m, ...next]);
+      setLastPageFull(next.length === ORDER_LOG_PAGE);
+    } catch { toast({ title: "Could not load more bills. Try again.", variant: "destructive" }); }
+    finally { setLoadingMore(false); }
+  };
+  // what an export works on: the bills loaded, or in All history every bill matching the filters
+  const ordersForExport = async () => {
+    if (!paged) return orders ?? [];
+    try { return applyFilters((await fetchOrders(serverFilters)).rows); }
+    catch (e) { toast({ title: "Could not load the bills for the export. Try again.", variant: "destructive" }); throw e; }
+  };
+  // every name that entered a bill (All history); the day view and the last 30 days list the names in their own bills
+  const { data: allStaff } = useQuery<string[]>({ queryKey: ["orders-staff"], enabled: paged, queryFn: async () => {
+    const r = await fetch(`${API_BASE}/api/orders-staff`, { headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}` } });
+    return r.ok ? r.json() : [];
+  } });
 
   
 
   useEffect(() => {
+    if (paged && allStaff) { setStaffOptions(allStaff); return; }
     if (!orders) return;
     const names = Array.from(new Set(orders.map((o: any) => o.createdBy).filter(Boolean))) as string[];
     setStaffOptions(names.sort());
-  }, [orders]);
+  }, [orders, paged, allStaff]);
   const { data: categories } = useListMenuCategories();
   const { data: menuItems } = useListMenuItems({});
 
   const itemCategoryMap = new Map<number, number>();
   menuItems?.forEach(item => { if (item.categoryId) itemCategoryMap.set(item.id, item.categoryId); });
 
-  const filteredOrders = orders?.filter(order => {
+  const applyFilters = (list: NonNullable<typeof orders>) => list.filter(order => {
     if (statusFilter !== "all" && order.orderStatus !== statusFilter) return false;
     if (paymentFilter === "credit_open") { if (!((order as any).creditOutstanding > 0)) return false; }
     else if (paymentFilter !== "all" && !orderHasMode(order as any, paymentFilter)) return false;
@@ -352,15 +412,26 @@ export default function OrderLog() {
       if ((order as any).createdBy !== staffFilterValue) return false;
     }
     if (selectedCustomerId !== null && (order as any).loyaltyCustomerId !== selectedCustomerId) return false;
+    // the All history boxes (the server does the same; this keeps them right on an older API)
+    if (paged && billSearch.trim()) {
+      const q = billSearch.trim().toLowerCase(), n = /^#?\d{1,9}$/.test(q) ? Number(q.replace("#", "")) : null;
+      const o = order as any;
+      if (!(n === order.id || String(o.invoiceNumber ?? "").toLowerCase().includes(q) || String(o.taxInvoiceNo ?? "").toLowerCase().includes(q))) return false;
+    }
+    if (paged && (dayFrom || dayTo)) {
+      const d = nepalDay((order as any).backdatedAt ?? order.createdAt);
+      if ((dayFrom && d < dayFrom) || (dayTo && d > dayTo)) return false;
+    }
     return true;
-  }) ?? [];
+  });
+  const filteredOrders = orders ? applyFilters(orders) : [];
 
-  const exportCSV = () => {
+  const exportCSV = async () => {
     const from = exportFrom ? new Date(exportFrom) : null;
     const to = exportTo ? new Date(exportTo) : null;
     if (to) to.setHours(23, 59, 59, 999);
 
-    const ordersToExport = (orders ?? []).filter(o => {
+    const ordersToExport = (await ordersForExport()).filter(o => {
       const orderDate = new Date((o as any).backdatedAt ?? o.createdAt);
       if (from && orderDate < from) return false;
       if (to && orderDate > to) return false;
@@ -403,7 +474,7 @@ export default function OrderLog() {
     const from = exportFrom ? new Date(exportFrom) : null;
     const to = exportTo ? new Date(exportTo) : null;
     if (to) to.setHours(23, 59, 59, 999);
-    const ordersToExport = (orders ?? []).filter(o => {
+    const ordersToExport = (await ordersForExport()).filter(o => {
       const orderDate = new Date((o as any).backdatedAt ?? o.createdAt);
       if (from && orderDate < from) return false;
       if (to && orderDate > to) return false;
@@ -469,7 +540,7 @@ export default function OrderLog() {
     const from = exportFrom ? new Date(exportFrom) : null;
     const to = exportTo ? new Date(exportTo) : null;
     if (to) to.setHours(23, 59, 59, 999);
-    const ordersToExport = (orders ?? []).filter(o => {
+    const ordersToExport = (await ordersForExport()).filter(o => {
       const orderDate = new Date((o as any).backdatedAt ?? o.createdAt);
       if (from && orderDate < from) return false;
       if (to && orderDate > to) return false;
@@ -622,7 +693,7 @@ export default function OrderLog() {
             {totalCreditNotes > 0 && <p className="text-[11px] opacity-80">Rs. {grossSales.toFixed(0)} less Rs. {totalCreditNotes.toFixed(0)} credit notes</p>}
           </CardContent>
         </Card>
-        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Filtered Orders</p><p className="text-xl font-bold mt-1">{filteredOrders.length}</p></CardContent></Card>
+        <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Filtered Orders</p><p className="text-xl font-bold mt-1">{paged && matchingTotal != null ? matchingTotal : filteredOrders.length}</p>{paged && matchingTotal != null && <p className="text-xs text-muted-foreground">{filteredOrders.length} loaded; the sales figures are for the loaded bills</p>}</CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Paid Orders</p><p className="text-xl font-bold mt-1">{paidCount}</p></CardContent></Card>
         <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">Avg. Order</p><p className="text-xl font-bold mt-1">Rs. {paidCount > 0 ? (totalSales / paidCount).toFixed(0) : 0}</p></CardContent></Card>
       </div>
@@ -734,7 +805,7 @@ export default function OrderLog() {
               )}
               {!dateFilter && (
                 <p className="text-sm text-muted-foreground">
-                  {allHistory ? "Showing all history." : "Showing the last 30 days."}{" "}
+                  {allHistory ? (isLoading ? "Showing all history: counting the matching bills..." : `Showing all history: ${matchingTotal ?? orders?.length ?? 0} matching bills, ${orders?.length ?? 0} loaded${lastPageFull ? " (Load more at the end of the list)" : ""}.`) : "Showing the last 30 days."}{" "}
                   <button type="button" className="underline" onClick={() => setAllHistory(v => !v)}>{allHistory ? "Last 30 days only" : "Show all history"}</button>
                 </p>
               )}
@@ -793,6 +864,23 @@ export default function OrderLog() {
           </Select>
         </div>
       </div>
+      {paged && (
+        // small-hardening-2 (fix round): searched on the server over the whole history, with the filters above
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-3 bg-muted/20 rounded-lg border">
+          <div className="space-y-1 col-span-2 md:col-span-2">
+            <Label htmlFor="ol-bill" className="text-xs font-semibold text-muted-foreground uppercase">Bill number</Label>
+            <Input id="ol-bill" placeholder="Order # or invoice number, e.g. 1234 or 2082/83-00012" value={billSearch} onChange={e => setBillSearch(e.target.value)} className="text-sm h-9" />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="ol-from" className="text-xs font-semibold text-muted-foreground uppercase">From day</Label>
+            <Input id="ol-from" type="date" value={dayFrom} onChange={e => setDayFrom(e.target.value)} className="text-sm h-9" />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="ol-to" className="text-xs font-semibold text-muted-foreground uppercase">To day</Label>
+            <Input id="ol-to" type="date" value={dayTo} onChange={e => setDayTo(e.target.value)} className="text-sm h-9" />
+          </div>
+        </div>
+      )}
 
       {showPrintLogTab && isAdmin && (
         <Card>
@@ -1111,6 +1199,11 @@ export default function OrderLog() {
           </div>
         </CardContent>
       </Card>
+      {paged && lastPageFull && (
+        <div className="flex justify-center">
+          <Button variant="outline" className="min-h-10" disabled={loadingMore} onClick={loadMore}>{loadingMore ? "Loading..." : `Load more (next ${ORDER_LOG_PAGE} bills)`}</Button>
+        </div>
+      )}
 
       <Dialog open={exportDialogOpen} onOpenChange={setExportDialogOpen}>
         <DialogContent className="sm:max-w-sm">

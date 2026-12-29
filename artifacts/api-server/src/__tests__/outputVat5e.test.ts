@@ -101,15 +101,34 @@ describe("switching VAT on", () => {
     const why = async () => (await api("admin", "PATCH", "/gl/settings", { vatEnabled: true, confirmText: "SWITCH ON VAT" })).body.error as string;
     expect(await why()).toMatch(/cannot be switched on yet: .*VAT number.*start date/);
     expect((await api("admin", "PATCH", "/gl/settings", { vatNumber: "194139113", vatStartDate: "2026-12-21" })).status).toBe(200);
-    expect(await why()).toMatch(/confirmed by the accountant/);
+    // ird-guards: the PAN and a start date are not a registration: LHC's VAT certificate (number and date) must be recorded
+    expect(await why()).toMatch(/LHC's VAT registration is recorded: the number and date on its VAT certificate.*confirmed by the accountant/);
     const rate = (await api("acct", "GET", "/gl/tax-rates")).body.find((r: any) => r.tax === "vat");
     expect((await api("acct", "POST", `/gl/tax-rates/${rate.id}/confirm`)).status).toBe(200);
+    // everything else is right, and it is still refused
+    expect(await why()).toBe("VAT cannot be switched on yet: LHC's VAT registration is recorded: the number and date on its VAT certificate, under LHC's PAN 194139113. Until LHC is registered its bills must not be tax invoices.");
+    const reg = (vatRegistration: unknown, who = "admin") => api(who, "PATCH", "/gl/settings", { vatRegistration });
+    expect((await reg({ number: "194139113", registeredOn: "2026-12-10" }, "acct")).status).toBe(403);
+    expect((await reg({ number: "108826304", registeredOn: "2026-12-09" })).body.error).toMatch(/must be LHC's own/); // Sulimha's registration is not LHC's
+    for (const d of [undefined, "", "2026-12-21"]) expect((await reg({ number: "194139113", registeredOn: d })).body.error, String(d)).toMatch(/registration date on the VAT certificate \(today or earlier\)/);
+    expect((await api("admin", "GET", "/gl/settings")).body).toMatchObject({ vatEnabled: false, vatRegistration: null });
+    expect((await reg({ number: "194139113", registeredOn: "2026-12-10" })).status).toBe(200);
+    expect((await reg(null)).status).toBe(200); // entered by mistake: cleared, and refused again
+    expect(await why()).toMatch(/LHC's VAT registration is recorded/);
+    expect((await reg({ number: "194 139 113", registeredOn: "2026-12-10" })).status).toBe(200);
+    expect((await api("admin", "GET", "/gl/settings")).body.vatRegistration).toEqual({ number: "194139113", registeredOn: "2026-12-10" });
+    // under another number the record does not count
+    expect((await api("admin", "PATCH", "/gl/settings", { vatEnabled: true, vatNumber: "108826304", confirmText: "SWITCH ON VAT" })).body.error).toMatch(/LHC's VAT registration is recorded/);
     expect((await api("admin", "PATCH", "/gl/settings", { vatEnabled: true, confirmText: "switch on" })).body.error).toMatch(/Type SWITCH ON VAT/);
     const checklist = (await api("admin", "GET", "/gl/settings")).body.vatChecklist;
     expect(checklist.every((c: any) => c.ok)).toBe(true);
     const on = await api("admin", "PATCH", "/gl/settings", { vatEnabled: true, confirmText: "SWITCH ON VAT" });
     expect(on.status, JSON.stringify(on.body)).toBe(200);
     expect(on.body).toMatchObject({ vatEnabled: true, vatStartDate: "2026-12-21" });
+  });
+
+  it("while VAT is on, the registration record cannot be cleared", async () => {
+    expect((await api("admin", "PATCH", "/gl/settings", { vatRegistration: null })).body.error).toMatch(/switch it off before clearing/);
   });
 
   it("5e-fix: while VAT is on, the start date cannot be changed or cleared (the same date is fine)", async () => {

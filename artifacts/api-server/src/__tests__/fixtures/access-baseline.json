@@ -1311,6 +1311,11 @@
   "housekeeping",
   "ird"
  ],
+ "GET /orders-staff": [
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "GET /orders-signal": [
   "reception",
   "housekeeping",

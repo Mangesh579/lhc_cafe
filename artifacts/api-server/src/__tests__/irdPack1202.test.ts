@@ -69,7 +69,7 @@ beforeAll(async () => {
   // a PAN bill before VAT, then VAT on from the 21st (as in 5e)
   ids.panBill = await bill(2);
   expect((await api("staff", "PATCH", `/orders/${ids.panBill}/payment`, { paymentStatus: "paid", payments: [{ mode: "cash", amount: 500 }] })).status).toBe(200);
-  expect((await api("admin", "PATCH", "/gl/settings", { vatNumber: "194139113", vatStartDate: "2026-12-21" })).status).toBe(200);
+  expect((await api("admin", "PATCH", "/gl/settings", { vatNumber: "194139113", vatRegistration: { number: "194139113", registeredOn: "2026-12-01" }, vatStartDate: "2026-12-21" })).status).toBe(200);
   const rate = (await api("acct", "GET", "/gl/tax-rates")).body.find((r: any) => r.tax === "vat");
   expect((await api("acct", "POST", `/gl/tax-rates/${rate.id}/confirm`)).status).toBe(200);
   expect((await api("admin", "PATCH", "/gl/settings", { vatEnabled: true, confirmText: "SWITCH ON VAT" })).status).toBe(200);

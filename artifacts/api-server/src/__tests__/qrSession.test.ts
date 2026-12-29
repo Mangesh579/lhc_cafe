@@ -187,3 +187,15 @@ describe("the cycle-ending level (migration 041)", () => {
     expect((await ctx.db.select().from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, asha)))[0]).toMatchObject({ totalPoints: 950, loopNumber: 1 });
   });
 });
+
+// small-hardening-2: a code Resend refused is not "sent": the guest is told so (502) and the answer never holds the address
+describe("a code that could not be emailed", () => {
+  it("answers 502 with a plain message instead of OTP sent", async () => {
+    const { mailDeps } = await import("../lib/mail");
+    const spy = vi.spyOn(mailDeps, "send").mockResolvedValue({ error: { name: "invalid_from_address", statusCode: 422, message: "bina@example.com" } } as any);
+    const r = await call("POST", "/public/loyalty/request-otp", { phone: "+9779800000002", email: "bina@example.com" });
+    spy.mockRestore();
+    expect(r.status).toBe(502);
+    expect(r.body).toEqual({ sent: false, error: "The code could not be emailed just now. Please try again in a minute, or ask staff." });
+  });
+});

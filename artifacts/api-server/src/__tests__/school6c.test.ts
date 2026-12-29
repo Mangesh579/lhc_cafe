@@ -268,6 +268,22 @@ describe("Magh: more, less, VAT, the drawer; the earning stops", () => {
     }
   });
 
+  // fix-cancel-twice: the note was read without a lock, so two voids at once each put the released money back (pnpm test:pg)
+  it("a credit note voided twice at the same time puts the money it released back once (5 rounds)", async () => {
+    const b = (await api("admin", "POST", "/school/batches", { courseId: batchS.courseId, name: "Chaitra", startDate: "2027-03-15" })).body;
+    const z = (await admit(b.id, "Zed")).body;
+    expect((await api("acct", "POST", "/receipts", { customerId: z.customerId, mode: "bank", bankAccount: "nabil", amount: 4000, allocations: [{ feeInvoiceId: z.invoice.id, amount: 4000 }] })).status).toBe(201);
+    const allocated = async () => Number((await ctx.client.query<any>(`SELECT sum(amount) AS s FROM fee_allocations WHERE fee_invoice_id = ${z.invoice.id}`)).rows[0].s);
+    for (let round = 0; round < 5; round++) {
+      const c = await api("acct", "POST", `/school/enrolments/${z.id}/cancel`, { reason: "changed plans" });
+      expect(c.status, JSON.stringify(c.body)).toBeLessThan(300);
+      expect(await allocated()).toBe(0);
+      const rs = await Promise.all([1, 2].map(() => api("admin", "POST", `/school/credit-notes/${c.body.note.id}/void`, { reason: "x" })));
+      expect(await allocated(), `round ${round}: ${rs.map(r => r.status)}`).toBe(4000);
+      expect(rs.map(r => r.status).sort()).toEqual([200, 400]);
+    }
+  });
+
   it("migration 028 runs twice", async () => {
     await ctx.client.exec(mig("028_school_corrections.sql"));
     const c = (await ctx.client.query<any>(`SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE conrelid = 'fee_allocations'::regclass AND contype = 'c'`)).rows.map((r: any) => r.d);

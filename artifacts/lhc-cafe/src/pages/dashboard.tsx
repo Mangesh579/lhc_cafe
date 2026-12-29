@@ -1,5 +1,7 @@
 import { nepalWall } from "@/lib/bsDate";
-import { useGetDashboardStats, useGetDashboardActivity, useGetSalesByDay, useGetTopMenuItems } from "@workspace/api-client-react";
+import { useGetDashboardStats, useGetDashboardActivity, useGetSalesByDay, type TopMenuItem } from "@workspace/api-client-react";
+import { useQuery } from "@tanstack/react-query";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { TicketsCard } from "@/components/TicketsCard";
 import { AlertCircle, Coffee, DollarSign, Package, ShoppingBag, Users, ExternalLink, Activity } from "lucide-react";
@@ -45,7 +47,16 @@ export default function Dashboard() {
   const { data: stats } = useGetDashboardStats();
   const { data: activityItems } = useGetDashboardActivity({ limit: 10 });
   const { data: salesByDay } = useGetSalesByDay({ days: 7 });
-  const { data: topItems } = useGetTopMenuItems();
+  // small-hardening-2: how many top items to show (the server's default is 50)
+  const [topLimit, setTopLimit] = useState("50");
+  const { data: topItems } = useQuery<TopMenuItem[]>({
+    queryKey: ["dashboard-top-items", topLimit],
+    queryFn: async () => {
+      const r = await fetch(`${import.meta.env.VITE_API_BASE ?? ""}/api/dashboard/top-items?limit=${topLimit}`, { headers: { Authorization: `Bearer ${localStorage.getItem("lhc_token")}` } });
+      if (!r.ok) throw new Error("top items");
+      return r.json();
+    },
+  });
   const [health, setHealth] = useState<SystemHealth | null>(null);
   const [healthLoading, setHealthLoading] = useState(true);
 
@@ -169,11 +180,21 @@ export default function Dashboard() {
         {/* Top Items */}
         <Card>
           <CardHeader>
-            <CardTitle>Top Items</CardTitle>
-            <CardDescription>Best selling menu items</CardDescription>
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <CardTitle>Top Items</CardTitle>
+                <CardDescription>Best selling menu items</CardDescription>
+              </div>
+              <Select value={topLimit} onValueChange={setTopLimit}>
+                <SelectTrigger className="w-28" aria-label="How many top items to show"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {["10", "50", "100", "200"].map(n => <SelectItem key={n} value={n}>Top {n}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
+            <div className="space-y-4 max-h-[28rem] overflow-y-auto pr-1">
               {topItems?.map((item, i) => (
                 <div key={item.menuItemId} className="flex items-center justify-between">
                   <div className="flex items-center gap-3">

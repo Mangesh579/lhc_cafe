@@ -1,8 +1,8 @@
 // Step 5a: the tax settings (docs/specs/step5-vat-tds.md, owner's answers 2026-11-28). Every rate and threshold is an
 // editable row (tax_rates, tds_types); the starting values are researched and UNVERIFIED until the accountant confirms them.
 // The validators are pure; the readers take the rate in force on a document's date.
-import { db, taxRatesTable, tdsTypesTable, ledgerSettingsTable } from "@workspace/db";
-import { and, eq, asc } from "drizzle-orm";
+import { db, taxRatesTable, tdsTypesTable, ledgerSettingsTable, auditLogTable } from "@workspace/db";
+import { and, eq, asc, desc, inArray } from "drizzle-orm";
 import { LHC } from "./books";
 
 const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -57,6 +57,22 @@ export function expenseTaxFields(b: any, amount: number): { billType: string | n
   if (billType === "vat" && !(vat > 0)) return { error: "A VAT bill shows its VAT: enter it." };
   if (billType === "vat" && !panRaw) return { error: "A VAT bill needs the supplier's PAN/VAT number." };
   return { billType, vatAmount: Math.round(vat * 100) / 100, supplierPan: panRaw || null };
+}
+
+// ird-guards (owner, 2026-12-29): LHC's VAT registration as on its certificate (number and date). VAT cannot be switched on
+// without it: the VAT number alone proves nothing, because it is the PAN. Kept as lines of the insert-only audit_log (who and
+// when; nothing to migrate); the newest line counts, and a "cleared" one means not registered.
+export const VAT_REG_RECORDED = "vat_registration_recorded", VAT_REG_CLEARED = "vat_registration_cleared";
+export type VatRegistration = { number: string; registeredOn: string };
+export async function vatRegistration(ex: any = db): Promise<VatRegistration | null> {
+  const [r] = await ex.select({ action: auditLogTable.action, detail: auditLogTable.detail }).from(auditLogTable)
+    .where(and(eq(auditLogTable.ref, LHC), inArray(auditLogTable.action, [VAT_REG_RECORDED, VAT_REG_CLEARED]))).orderBy(desc(auditLogTable.id)).limit(1);
+  const m = r?.action === VAT_REG_RECORDED ? /^VAT number (\d{9}), registered on (\d{4}-\d{2}-\d{2})$/.exec(r.detail ?? "") : null;
+  return m ? { number: m[1], registeredOn: m[2] } : null;
+}
+export async function recordVatRegistration(ex: any, reg: VatRegistration | null, by: { username: string; ip?: string | null }) {
+  await ex.insert(auditLogTable).values({ username: by.username, ip: by.ip ?? null, ref: LHC, action: reg ? VAT_REG_RECORDED : VAT_REG_CLEARED,
+    detail: reg ? `VAT number ${reg.number}, registered on ${reg.registeredOn}` : "LHC's VAT registration record cleared" });
 }
 
 // 5d: VAT is in force on a day when it is switched on, its start date is set, and the day is on or after that date.

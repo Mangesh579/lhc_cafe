@@ -489,7 +489,9 @@ router.post("/credit-notes/:id/void", authenticate, async (req: AuthRequest, res
       if (!n || n.status !== "active") throw new HttpError(404, "Credit note not found");
       if (n.kind === "reissue") throw new HttpError(400, "This credit note moved the invoice to another customer and cannot be voided. To move it back, use Wrong customer on the new invoice.");
       await lockCustomer(tx, n.customerId);
-      await tx.update(creditNotesTable).set({ status: "void", voidReason: reason, voidedBy: user, voidedAt: new Date() }).where(eq(creditNotesTable.id, id));
+      // still active now that the customer is locked: a second void that waited here must not take the stock out again
+      const voided = await tx.update(creditNotesTable).set({ status: "void", voidReason: reason, voidedBy: user, voidedAt: new Date() }).where(and(eq(creditNotesTable.id, id), eq(creditNotesTable.status, "active"))).returning({ id: creditNotesTable.id });
+      if (!voided.length) throw new HttpError(404, "Credit note not found");
       // Take out exactly what the note put back; a note whose Stock Log lines cannot be found falls back to today's recipe
       if (n.stockRestored && !(await reverseNoteStock(tx, n.orderId, n.noteNo, `${n.noteNo} voided: stock taken out again`, user))) {
         await moveStockForSold(tx, await soldLinesOfNote(tx, id), recipes, -1, `${n.noteNo} voided: stock taken out again (by today's recipe)`, n.orderId, user);

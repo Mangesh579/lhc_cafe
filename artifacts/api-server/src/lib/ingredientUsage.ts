@@ -4,25 +4,26 @@ import { eq } from "drizzle-orm";
 export type Leaf = { inventoryItemId: number; quantity: number };
 
 // Breaks an ingredient quantity down into the basic ingredients it is made of.
-export async function expandUsage(inventoryItemId: number, quantity: number, trail: number[] = []): Promise<Leaf[]> {
+// ex: db, or the transaction the caller is in (a query on db inside a transaction waits for a second connection)
+export async function expandUsage(inventoryItemId: number, quantity: number, trail: number[] = [], ex: any = db): Promise<Leaf[]> {
   if (trail.includes(inventoryItemId) || trail.length > 6) return [{ inventoryItemId, quantity }];
-  const components = await db.select().from(ingredientComponentsTable).where(eq(ingredientComponentsTable.parentItemId, inventoryItemId));
+  const components: (typeof ingredientComponentsTable.$inferSelect)[] = await ex.select().from(ingredientComponentsTable).where(eq(ingredientComponentsTable.parentItemId, inventoryItemId));
   if (components.length === 0) return [{ inventoryItemId, quantity }];
 
-  const [parent] = await db.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, inventoryItemId));
+  const [parent] = await ex.select().from(inventoryItemsTable).where(eq(inventoryItemsTable.id, inventoryItemId));
   const batchYield = parseFloat(String((parent as any)?.batchYield ?? 1)) || 1;
   const factor = quantity / batchYield;
 
   const out: Leaf[] = [];
   for (const c of components) {
-    out.push(...await expandUsage(c.childItemId, parseFloat(String(c.quantity)) * factor, [...trail, inventoryItemId]));
+    out.push(...await expandUsage(c.childItemId, parseFloat(String(c.quantity)) * factor, [...trail, inventoryItemId], ex));
   }
   return out;
 }
 
 // A menu item's recipe lines, with composite ingredients replaced by their basic ingredients.
-export async function expandRecipeLines(menuItemId: number) {
-  const lines = await db.select().from(recipesTable).where(eq(recipesTable.menuItemId, menuItemId));
+export async function expandRecipeLines(menuItemId: number, ex: any = db) {
+  const lines: (typeof recipesTable.$inferSelect)[] = await ex.select().from(recipesTable).where(eq(recipesTable.menuItemId, menuItemId));
   // componentQuantity: the part of quantityRequired that comes through a prepared item (a sauce or syrup made from other
   // ingredients); the Stock Log types that part "recipe_component" (migration 042). The totals are as before.
   const merged = new Map<number, { inventoryItemId: number; quantityRequired: number; wasteQuantity: number; componentQuantity: number }>();
@@ -37,8 +38,8 @@ export async function expandRecipeLines(menuItemId: number) {
   for (const line of lines) {
     const qty = parseFloat(String(line.quantityRequired));
     const waste = parseFloat(String((line as any).wasteQuantity ?? 0));
-    for (const leaf of await expandUsage(line.inventoryItemId, qty)) add(leaf.inventoryItemId, leaf.quantity, 0, leaf.inventoryItemId !== line.inventoryItemId);
-    if (waste > 0) for (const leaf of await expandUsage(line.inventoryItemId, waste)) add(leaf.inventoryItemId, 0, leaf.quantity, false);
+    for (const leaf of await expandUsage(line.inventoryItemId, qty, [], ex)) add(leaf.inventoryItemId, leaf.quantity, 0, leaf.inventoryItemId !== line.inventoryItemId);
+    if (waste > 0) for (const leaf of await expandUsage(line.inventoryItemId, waste, [], ex)) add(leaf.inventoryItemId, 0, leaf.quantity, false);
   }
   return Array.from(merged.values());
 }

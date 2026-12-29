@@ -15,6 +15,8 @@ export const PG_FILES = [
   "appScan", "accountConversionRun", "accountsMonth", "d1Refunds", "eventsRewards", "g1CardRefunds", "guests3f", "hotelCounter", "hotelExtras", "hotelIcal",
   "hotelLate", "hotelSettle", "irdPack1202", "monthClose", "owner8", "ownerRequests1213", "purchaseBills", "qrMyOrdersScope", "reports4b",
   "reportsPerf", "routeSweep", "school6a", "stockAdjustments", "stockCounts", "stockIntegrity", "vatReturn5f",
+  // ird-guards: test invoices never post to Sulimha's ledger; LHC's VAT switch needs a recorded registration
+  "sulimhaTestInvoices", "outputVat5e",
   // Build 10: the stock split (migration 061 on a real database, the roles x routes x department table)
   "stockAreas",
   // Build 11: actions per page (migration 062 on a real database, the converted pages)
@@ -44,6 +46,8 @@ export const PG_FILES = [
   "madeCost", "loyaltyLock", "billCorrections", "helpTickets",
   // user-disable: migration 078 on a real database, sign-in refused and sessions stopped
   "userDisable", "mixedDeptBills",
+  // fix-cancel-twice: two cancels, two KOT cancels and two credit note voids (café, school) at once on separate connections
+  "cancelTwice", "school6c",
 ].map(f => `src/__tests__/${f}.test.ts`);
 
 if (!process.env.TEST_PG_URL) {

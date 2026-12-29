@@ -20,6 +20,9 @@ import { freshDb } from "./pgliteDb";
 
 const dir = fileURLToPath(new URL("../../../../db/migrations/", import.meta.url));
 const MIGS = readdirSync(dir).filter(f => /^\d{3}_.*\.sql$/.test(f) && f >= "013").sort();
+// These tests check results, not speed: many real requests each, slow only when the machine is loaded. 20 s (10 s for a hook)
+// failed them under a full run; a real hang still fails, after two or three minutes.
+vi.setConfig({ testTimeout: 120000, hookTimeout: 180000 });
 let ctx: Awaited<ReturnType<typeof freshDb>>;
 let server: any, base = "";
 const tokens: Record<string, string> = {};
@@ -98,7 +101,7 @@ describe("names", () => {
       for (const name of ["Boss", "Bos", "Bo ss"]) await add(name);
       for (const twin of ["boss ", " BOSS", "bo  ss", "Bo\tss", "BOS"]) await expect(add(twin), twin).rejects.toThrow();
     } finally { await pushed.client.close(); }
-  }, 120000); // a second database: on real PostgreSQL, with the other files running, it can take longer than 20 s
+  });
 });
 
 describe("copy a built-in role", () => {

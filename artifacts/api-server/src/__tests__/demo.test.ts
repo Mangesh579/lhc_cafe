@@ -30,7 +30,7 @@ describe("email in the demo", () => {
   it("with DEMO_EMAIL_TO unset nothing is sent", async () => {
     process.env.DEMO_MODE = "true"; delete process.env.DEMO_EMAIL_TO;
     const send = vi.spyOn(mailDeps, "send").mockResolvedValue(undefined);
-    expect(await sendMail({ ...guest, to: "guest@example.com" })).toEqual({ sent: false });
+    expect(await sendMail({ ...guest, to: "guest@example.com" })).toMatchObject({ sent: false, reason: "other" });
     expect(send).not.toHaveBeenCalled();
     expect(demoMessage(guest, undefined)).toBeNull();
   });
