@@ -64,7 +64,7 @@ beforeAll(async () => {
   const { default: app } = await import("../app");
   await new Promise<void>(resolve => { server = app.listen(0, "127.0.0.1", () => resolve()); });
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
-  await ok("admin", "PATCH", "/hotel/settings", { sulimhaBooksStart: "2027-01-11" });
+  await ok("admin", "PATCH", "/hotel/settings", { sulimhaBooksStart: "2027-01-11", sulimhaGoLiveDate: "2027-01-11" });
   await ok("acct", "POST", "/hotel/books/chart/approve", {});
   await ok("acct", "POST", "/hotel/books/opening/fill", {});
   await ok("acct", "POST", "/hotel/books/opening/confirm", {});

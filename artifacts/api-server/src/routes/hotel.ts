@@ -928,6 +928,9 @@ router.patch("/hotel/settings", authenticate, async (req: AuthRequest, res: Resp
         if ((cur.sulimhaGoLiveDate ?? "9999") <= end.toDay || (d ?? "9999") <= end.toDay)
           throw new HotelError(400, `Sulimha's VAT return for ${end.label} is filed: the go-live date cannot move into a filed month.`);
       }
+      const { goLiveMoveError } = await import("../lib/sulimhaBooks");
+      const moved = await goLiveMoveError(db, cur.sulimhaGoLiveDate, d); // app invoices before it are tests and never post
+      if (moved) throw new HotelError(400, moved);
       set.sulimhaGoLiveDate = d;
       goLiveAudit = d ? `Sulimha go-live date ${d}` : "Sulimha go-live date cleared";
     }

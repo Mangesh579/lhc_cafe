@@ -213,7 +213,7 @@
   - **Record receipt:** "TDS withheld by the customer" pre-fills rate x the invoices being settled. It can be typed over, and warns softly when much higher.
 
 43. Step 5e, output VAT on sales, 2026-11-28 (docs/specs/step5-vat-tds.md section 17). Migration 025 run (recorded 2026-11-28).
-  - **Switching on:** Chart of Accounts > settings has "Switch VAT on". The checklist needs the VAT number, a start date today or later, and the rate confirmed by the accountant on the Taxes tab. The admin types SWITCH ON VAT.
+  - **Switching on:** Chart of Accounts > settings has "Switch VAT on". The checklist needs LHC's VAT registration recorded first (the number and date on its certificate; ird-guards, 2026-12-29), the VAT number, a start date today or later, and the rate confirmed by the accountant on the Taxes tab. The admin types SWITCH ON VAT.
   - **Every bill from the start date:** VAT 13% on top (the server works it out), a tax invoice number TI-2083/84-00001..., and a tax invoice print after payment. Order Log reprints it as a copy. NC has no VAT.
   - **Reports > Tax invoices:** the month's tax invoices with the gap check. A cancelled invoice keeps its number.
   - **Nothing changes until VAT is switched on.**
@@ -509,7 +509,15 @@ Then steps 4 to 9. Each task ends with a docs/CHANGELOG.md entry.
 - The database now stops one statement after 60 s and a transaction left idle after 60 s; a long report that ever hits it shows "Something went wrong" and the log says "canceling statement due to statement timeout".
 - Open (reported, not built): Order Log "All history" and /waste/monthly-report load every row; uploads are not compressed; the POS grid's photos are not lazy.
 
+## fix-cancel-twice (branch pushed, not merged, 2026-12-29; no migration, no SQL, API only)
+- Cancelling an order, a KOT, a customer credit note's void and a school credit note's void apply once when sent twice at the same moment.
+- Open (CHANGELOG 2026-12-29 has the whole table): a refund on a paid bill (POST /orders/:id/corrections), the TDS and SSF deposits, petty cash payouts, cash movements, expenses and advances can still apply twice.
+
+## ird-guards (branch ird-guards, pushed, not merged, 2026-12-29)
+- No migration, no SQL, no app_role.sql change. LHC's VAT cannot be switched on until its VAT registration is recorded; app invoices before Sulimha's go-live date never post to Sulimha's ledger. Rules: CLAUDE.md "ird-guards".
+- Open, for the owner and the accountant: (1) from 15 Jan 2027 until the go-live date Sulimha's paper invoices are in its VAT books but not in its ledger, so its sales and output VAT are missing there and guests' money waits on S2360 / S1300; (2) the month-end accrual counts every night with no app invoice, also nights billed on paper; (3) a credit note made after the go-live on a test invoice counts in the VAT return and the sales upload file although its invoice does not; (4) cancelling a paid café bill makes no credit note. The findings on cancellations and the list of the pack's sentences: docs/cancellation-report.md.
+
 ## accountant-board (branch accountant-board, pushed, not merged, 2026-12-29)
-- **081_accountant_questions.sql** (not run on the server): the table, its history and TRUNCATE guards, and 53 seeded questions; then db/roles/app_role.sql again (**30** protected tables), on production and the demo; then deploy.sh. The owner check stays 29|32 (the table is on the non-tax list). The new web against the old API: only the admin sees the menu item, and the page says it could not load until the API is deployed.
+- **081_accountant_questions.sql** (not run on the server): the table, its history and TRUNCATE guards, and 77 seeded questions (proof 77|22|55|7); then db/roles/app_role.sql again (**30** protected tables), on production and the demo; then deploy.sh. The owner check stays 29|32 (the table is on the non-tax list). The new web against the old API: only the admin sees the menu item, and the page says it could not load until the API is deployed.
 - **080 is not in this branch or in main:** it is unfinished work in another worktree (sulimha_vat_filing_status). No clash of numbers. That branch also changes app_role.sql (it moves sulimha_vat_filings to the never-deleted list) and docs/ird/schema-overview.md: whichever merges second keeps both edits of app_role.sql, regenerates the schema overview and checks the protected-table count.
 - **Open:** a native reader for the Nepali of every question; the readings in CLAUDE.md, accountant-questions.

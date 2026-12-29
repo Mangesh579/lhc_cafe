@@ -63,6 +63,7 @@ beforeAll(async () => {
   const { default: app } = await import("../app");
   await new Promise<void>(resolve => { server = app.listen(0, "127.0.0.1", () => resolve()); });
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
+  await ok("admin", "PATCH", "/hotel/settings", { sulimhaGoLiveDate: "2026-12-14" }); // before it an app invoice is a test and never posts
 }, 240000);
 afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); vi.useRealTimers(); });
 

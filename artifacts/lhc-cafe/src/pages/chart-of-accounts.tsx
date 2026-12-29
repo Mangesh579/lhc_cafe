@@ -149,10 +149,13 @@ function VatSwitch({ settings, isAdmin, onSaved }: { settings: any; isAdmin: boo
   const [edit, setEdit] = useState(false);
   const [vatDate, setVatDate] = useState(settings.vatStartDate ?? "");
   const [vatNo, setVatNo] = useState(settings.vatNumber ?? "");
+  const regWas = settings.vatRegistration?.registeredOn ?? ""; // ird-guards: the date on LHC's VAT certificate, needed before VAT can be on
+  const [regDate, setRegDate] = useState(regWas);
   const [abbr, setAbbr] = useState(String(Number(settings.abbreviatedInvoiceLimit ?? 10000))); // IRD (migration 033)
   const save = async () => {
     try {
       await apiJson("/gl/settings", "PATCH", { ...(vatDate !== (settings.vatStartDate ?? "") ? { vatStartDate: vatDate || null } : {}), ...(vatNo !== (settings.vatNumber ?? "") ? { vatNumber: vatNo } : {}),
+        ...(regDate !== regWas ? { vatRegistration: regDate ? { number: vatNo, registeredOn: regDate } : null } : {}),
         ...(Number(abbr) !== Number(settings.abbreviatedInvoiceLimit ?? 10000) ? { abbreviatedInvoiceLimit: abbr } : {}) });
       toast({ title: "VAT settings saved" }); setEdit(false); onSaved();
     } catch (e: any) { toast({ title: "Not saved", description: e?.error, variant: "destructive" }); }
@@ -168,15 +171,18 @@ function VatSwitch({ settings, isAdmin, onSaved }: { settings: any; isAdmin: boo
     <Card className="mt-3"><CardContent className="p-3 text-sm space-y-1">
       <p className="text-xs uppercase tracking-wider text-muted-foreground">VAT</p>
       <p className="text-sm">VAT: {settings.vatEnabled ? <strong className="text-green-700">on</strong> : <strong>off (VAT bills are refused until LHC is VAT registered)</strong>}
-        {settings.vatStartDate && <span className="text-muted-foreground"> · registered from {bsAd(settings.vatStartDate)}</span>}{settings.vatNumber && <span className="text-muted-foreground"> · VAT no. {settings.vatNumber}</span>}
+        {settings.vatStartDate && <span className="text-muted-foreground"> · VAT charged from {bsAd(settings.vatStartDate)}</span>}{settings.vatNumber && <span className="text-muted-foreground"> · VAT no. {settings.vatNumber}</span>}
+        <span className="block text-muted-foreground">{regWas ? `VAT registration recorded: registered on ${bsAd(regWas)}.` : "No VAT registration is recorded, so VAT cannot be switched on."}</span>
         <span className="block text-muted-foreground">Abbreviated tax invoice (no buyer named) up to Rs {Number(settings.abbreviatedInvoiceLimit ?? 10000).toLocaleString("en-IN")}; above it, or with a buyer named, a full tax invoice.</span></p>
-      {isAdmin && (!edit ? <button type="button" className="text-xs underline text-primary-text" onClick={() => setEdit(true)}>Change the VAT date, number or invoice limit</button> : (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-md border p-2">
-          <div className="space-y-1"><Label htmlFor="vat-from" className="text-xs">VAT registered from</Label><Input id="vat-from" type="date" className="h-8" value={vatDate} min={settings.today} disabled={settings.vatEnabled} onChange={e => setVatDate(e.target.value)} />
+      {isAdmin && (!edit ? <button type="button" className="text-xs underline text-primary-text" onClick={() => setEdit(true)}>Change the VAT registration, dates or invoice limit</button> : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-md border p-2">
+          <div className="space-y-1"><Label htmlFor="vat-reg" className="text-xs">VAT registration date (on LHC's VAT certificate)</Label><Input id="vat-reg" type="date" className="h-8" value={regDate} max={settings.today} onChange={e => setRegDate(e.target.value)} />
+            <p className="text-sm text-muted-foreground">Leave it empty until LHC has its certificate.</p></div>
+          <div className="space-y-1"><Label htmlFor="vat-from" className="text-xs">Charge VAT from</Label><Input id="vat-from" type="date" className="h-8" value={vatDate} min={settings.today} disabled={settings.vatEnabled} onChange={e => setVatDate(e.target.value)} />
             {settings.vatEnabled && <p className="text-sm text-muted-foreground">Fixed while VAT is on.</p>}</div>
           <div className="space-y-1"><Label htmlFor="vat-no" className="text-xs">VAT number (the PAN)</Label><Input id="vat-no" className="h-8" value={vatNo} placeholder="194139113" onChange={e => setVatNo(e.target.value)} /></div>
           <div className="space-y-1"><Label htmlFor="abbr-limit" className="text-xs">Abbreviated tax invoice up to (Rs, VAT included)</Label><Input id="abbr-limit" className="h-8" inputMode="decimal" value={abbr} onChange={e => setAbbr(e.target.value)} /></div>
-          <div className="flex gap-2 sm:col-span-3"><Button size="sm" onClick={save}>Save</Button><Button size="sm" variant="outline" onClick={() => setEdit(false)}>Cancel</Button></div>
+          <div className="flex gap-2 sm:col-span-2"><Button size="sm" onClick={save}>Save</Button><Button size="sm" variant="outline" onClick={() => setEdit(false)}>Cancel</Button></div>
         </div>))}
       {isAdmin && <div className="rounded-md border p-2 space-y-1 text-xs">
         {!settings.vatEnabled ? <>

@@ -1,5 +1,5 @@
 // Accountant questions (accountant-board, owner's brief 2026-12-29; migration 081): who sees and who edits, the history of
-// every edit, the seed (53 questions; a second run changes nothing), and the two files: what is in them and in which order.
+// every edit, the seed (77 questions; a second run changes nothing), and the two files: what is in them and in which order.
 // PGlite + the real routes (also in pnpm test:pg).
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
@@ -63,30 +63,36 @@ beforeAll(async () => {
 afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); });
 
 describe("the seed", () => {
-  it("every question of the two documents, with their own numbers and English wording", async () => {
+  it("every question of the three documents, with their own numbers and English wording", async () => {
     const rows = await board();
     const n = (k: number, p: string) => Array.from({ length: k }, (_, i) => `${p}${i + 1}`);
-    expect(rows.map(r => r.code).sort()).toEqual([...n(19, "VAT-Q"), ...n(4, "VAT-O"), ...n(30, "CAFE-Q")].sort());
+    expect(rows.map(r => r.code).sort()).toEqual([...n(19, "VAT-Q"), ...n(4, "VAT-O"), ...n(30, "CAFE-Q"), ...n(19, "PUR-Q"), ...n(5, "PUR-O")].sort());
     // the wording is the documents' own: every word of the question is in its line there (the two "for each" endings are ours)
     const words = (s: string) => s.replace(/\*\*/g, "").replace(/\s+/g, " ").replace(/ Yes or no for each\.$/, "").trim();
-    const vat = readFileSync(root("docs/design/vat-return-and-fees.md"), "utf8"), cafe = words(readFileSync(root("docs/design/cafe-under-sulimha.md"), "utf8").split("## 5. Questions")[1]);
+    const read = (f: string) => readFileSync(root(`docs/design/${f}.md`), "utf8"), vat = read("vat-return-and-fees"), pur = read("sulimha-purchases-posting"), cafe = words(readFileSync(root("docs/design/cafe-under-sulimha.md"), "utf8").split("## 5. Questions")[1]);
     for (const r of rows.filter(r => r.code.startsWith("CAFE-"))) expect(cafe, r.code).toContain(`${r.code.slice(6)}. ${r.questionEn}`);
-    for (const r of rows.filter(r => r.code.startsWith("VAT-") && !["VAT-Q9", "VAT-Q13", "VAT-O1", "VAT-Q19"].includes(r.code))) {
-      const line = vat.split("\n").find(l => l.replace(/\*/g, "").startsWith(`| ${r.code.slice(4)} |`));
+    for (const r of rows.filter(r => !r.code.startsWith("CAFE-") && !["VAT-Q9", "VAT-Q13", "VAT-O1", "VAT-Q19", "PUR-Q2"].includes(r.code))) {
+      const line = (r.code.startsWith("PUR-") ? pur : vat).split("\n").find(l => l.replace(/\*/g, "").startsWith(`| ${r.code.slice(4)} |`));
       expect(words(line ?? ""), r.code).toContain(words(r.questionEn));
     }
+    // PUR-Q2 names the 14 accounts itself (the document only points at its section 2.2)
+    const q2 = rows.find(r => r.code === "PUR-Q2").questionEn, accounts = [...pur.split("### 2.2")[1].split("### 2.3")[0].matchAll(/^\| (S\d{4}) \| ([^|]+) \|/gm)];
+    expect(accounts).toHaveLength(14);
+    for (const [, code, name] of accounts) expect(q2).toContain(`${code} ${name}`);
   });
   it("the owner's are owner decisions; groups, days and the next sheet as the owner asked; Nepali on every question", async () => {
     const rows = await board();
     const owners = rows.filter(r => r.area === "owner");
-    expect(owners.map(r => r.code).sort()).toEqual([...Array.from({ length: 13 }, (_, i) => `CAFE-Q${i + 1}`), "VAT-O1", "VAT-O2", "VAT-O3", "VAT-O4"].sort());
+    expect(owners.map(r => r.code).sort()).toEqual([...Array.from({ length: 13 }, (_, i) => `CAFE-Q${i + 1}`), "VAT-O1", "VAT-O2", "VAT-O3", "VAT-O4", "PUR-O1", "PUR-O2", "PUR-O3", "PUR-O4", "PUR-O5"].sort());
     expect(rows.filter(r => r.status === "owner_decision").map(r => r.code)).toEqual(owners.map(r => r.code));
     const codes = (g: string) => rows.filter(r => r.grp === g).map(r => r.code);
     expect(codes("before_2_jan")).toEqual(["VAT-Q19"]);
-    expect(codes("before_15_jan")).toEqual(["CAFE-Q14", "VAT-O1", "CAFE-Q15", "CAFE-Q16", "CAFE-Q18", "VAT-Q1", "VAT-Q2"]);
-    expect(codes("before_13_feb").filter(c => !c.startsWith("CAFE-"))).toEqual(["VAT-O4"]);
+    expect(codes("before_15_jan")).toEqual(["CAFE-Q14", "VAT-O1", "CAFE-Q15", "CAFE-Q16", "CAFE-Q18", "VAT-Q1", "VAT-Q2", "PUR-Q1", "PUR-Q15"]);
+    expect(codes("before_13_feb").filter(c => !c.startsWith("CAFE-"))).toEqual(["VAT-O4", "PUR-Q2", "PUR-Q3", "PUR-Q8", "PUR-Q11"]);
+    expect(codes("later").filter(c => c.startsWith("PUR-"))).toHaveLength(18);
     expect(codes("later")).toEqual(expect.arrayContaining(["VAT-Q4", "VAT-Q5", "VAT-Q6", "VAT-Q8"]));
-    expect(rows.filter(r => r.nextSheet).map(r => r.grp)).toEqual(["before_2_jan", ...Array(7).fill("before_15_jan")]);
+    expect(rows.filter(r => r.nextSheet).map(r => r.code)).toEqual(["VAT-Q19", "CAFE-Q14", "CAFE-Q15", "CAFE-Q16", "CAFE-Q18", "VAT-Q1", "VAT-Q2"]);
+    expect(rows.find(r => r.code === "PUR-O5")).toMatchObject({ sourceDoc: "docs/design/sulimha-purchases-posting.md", sourceSection: "11.2, O5", neededBy: null });
     expect(rows.find(r => r.code === "VAT-Q19").neededBy).toBe("2027-01-01");
     for (const r of rows) { expect(r.questionNe, r.code).toMatch(/[\u0900-\u097F]{3}/); expect(r.whyNe, r.code).toMatch(/[\u0900-\u097F]{3}/); expect(r.whyEn && r.ifNoAnswer && r.sourceSection, r.code).toBeTruthy(); }
   });
@@ -190,7 +196,7 @@ describe("add, edit, answer, retire: every change keeps the old row", () => {
 });
 
 describe("the order and the files", () => {
-  const SHEET = ["VAT-Q19", "CAFE-Q14", "VAT-O1", "CAFE-Q15", "CAFE-Q16", "CAFE-Q18", "VAT-Q1", "VAT-Q2"];
+  const SHEET = ["VAT-Q19", "CAFE-Q14", "CAFE-Q15", "CAFE-Q16", "CAFE-Q18", "VAT-Q1", "VAT-Q2"];
   const sheet = async () => table((await file("admin", "/accountant-questions/export/sheet?format=xlsx")).buf);
   it("the sheet (Excel): only the ticked ones, in the admin's order, both languages, the answer space, the day; one A4 page", async () => {
     const t = await sheet();
@@ -207,7 +213,7 @@ describe("the order and the files", () => {
     const [a, b] = await board();
     expect((await api("admin", "POST", `/accountant-questions/${b.id}/move`, { withId: a.id })).status).toBe(200);
     expect((await board()).slice(0, 2).map(x => x.code)).toEqual(["CAFE-Q14", "VAT-Q19"]);
-    expect((await sheet()).rows.slice(0, 3).map(r => r.Code)).toEqual(["CAFE-Q14", "VAT-Q19", "VAT-O1"]);
+    expect((await sheet()).rows.slice(0, 3).map(r => r.Code)).toEqual(["CAFE-Q14", "VAT-Q19", "CAFE-Q15"]);
     for (const body of [{}, { withId: b.id }, { withId: "x" }]) expect((await api("admin", "POST", `/accountant-questions/${b.id}/move`, body)).status).toBe(400);
     expect((await api("admin", "POST", `/accountant-questions/${b.id}/move`, { withId: 999999 })).status).toBe(404);
     await api("admin", "POST", `/accountant-questions/${a.id}/move`, { withId: b.id });
@@ -220,9 +226,9 @@ describe("the order and the files", () => {
     const raw = f.buf.toString("latin1");
     expect(raw.match(/\/Type \/Page\b(?!s)/g)).toHaveLength(1);
     expect(raw).toMatch(/\/FontName \/\w+\+NotoSansDevanagari/);
-    // the drawing: a rectangle for each tick box (8 questions, all yes or no)
+    // the drawing: a rectangle for each tick box (7 questions, all yes or no)
     const drawn = [...raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)].map(m => { try { return inflateSync(Buffer.from(m[1], "latin1")).toString("latin1"); } catch { return ""; } }).join("\n");
-    expect(drawn.match(/ 9 9 re/g)?.length).toBe(16);
+    expect(drawn.match(/ 9 9 re/g)?.length).toBe(14);
   });
   it("everything (Excel): every question with its answer, retired ones marked; refusals", async () => {
     const { id } = await byCode("VAT-Q3");

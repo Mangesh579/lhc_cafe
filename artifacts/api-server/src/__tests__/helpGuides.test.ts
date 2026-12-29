@@ -24,7 +24,10 @@ const SEARCH = "../../../lhc-cafe/src/lib/guideSearch";
 beforeAll(async () => { ({ parseGuide, searchGuides, guideState, AREA_ORDER } = await import(/* @vite-ignore */ SEARCH)); });
 
 const files = readdirSync(DIR).filter(f => f.endsWith(".md"));
-const guides = () => files.map(f => ({ file: f, g: parseGuide(readFileSync(join(DIR, f), "utf8")) }));
+// read once: reading every guide again for each look-up took one test past 20 s on a loaded machine
+const parse = () => files.map(f => ({ file: f, g: parseGuide(readFileSync(join(DIR, f), "utf8")) }));
+let parsed: ReturnType<typeof parse> | null = null;
+const guides = () => parsed ??= parse();
 const walk = (d: string): string[] => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? (f === "__tests__" ? [] : walk(p)) : /\.tsx?$/.test(f) ? [p] : []; });
 // the code's text as the screen shows it (JSX writes ' and " as entities)
 let code = "";

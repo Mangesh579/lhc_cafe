@@ -146,7 +146,8 @@ export async function voidFeeInvoice(tx: any, invoiceId: number, reasonRaw: unkn
 
 // A credit note voided (admin): only when no refund was paid from the money it released; the allocations come back
 export async function voidCreditNote(tx: any, noteId: number, reasonRaw: unknown, user: string) {
-  const [n] = await tx.select().from(feeCreditNotesTable).where(eq(feeCreditNotesTable.id, noteId));
+  // locked, so a second void at the same time waits and then finds it void (it must not put the allocations back twice)
+  const [n] = await tx.select().from(feeCreditNotesTable).where(eq(feeCreditNotesTable.id, noteId)).for("update");
   if (!n) fail(404, "Credit note not found");
   if (n.status !== "active") fail(400, "This credit note is already void.");
   const reason = String(reasonRaw ?? "").trim().slice(0, 300);

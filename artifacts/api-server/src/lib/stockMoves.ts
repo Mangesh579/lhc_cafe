@@ -1,15 +1,15 @@
 // Put a sale's ingredients back into stock, or take them out again, with a Stock Log line each.
 import { inventoryItemsTable, inventoryLogsTable, orderItemsTable, type MovementType } from "@workspace/db";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { expandRecipeLines } from "./ingredientUsage";
 
 type Recipes = Map<number, Awaited<ReturnType<typeof expandRecipeLines>>>;
 
-// Read before the transaction: expandRecipeLines uses the shared connection, not the transaction's.
+// Read before the transaction, or inside it with ex = the transaction.
 // Today's recipe is only the fallback (see restoreSaleStock).
-export async function recipesFor(menuItemIds: number[]): Promise<Recipes> {
+export async function recipesFor(menuItemIds: number[], ex?: any): Promise<Recipes> {
   const out: Recipes = new Map();
-  for (const id of new Set(menuItemIds)) out.set(id, await expandRecipeLines(id));
+  for (const id of new Set(menuItemIds)) out.set(id, await expandRecipeLines(id, ex));
   return out;
 }
 
@@ -49,6 +49,9 @@ export const splitUse = (r: { quantityRequired: number; componentQuantity?: numb
 
 // By today's recipe (recipe quantity plus prep waste, per unit sold), sign +1 puts back, -1 takes out
 export async function moveStockForSold(tx: any, lines: { menuItemId: number; quantity: number }[], recipes: Recipes, sign: 1 | -1, reason: string, orderId: number, user: string) {
+  // the ingredients are locked in one order first, so two orders moving the same ones at once wait instead of deadlocking
+  const ids = [...new Set(lines.flatMap(l => (recipes.get(l.menuItemId) ?? []).map(r => r.inventoryItemId)))];
+  if (ids.length) await tx.select({ id: inventoryItemsTable.id }).from(inventoryItemsTable).where(inArray(inventoryItemsTable.id, ids)).orderBy(inventoryItemsTable.id).for("update");
   for (const l of lines) {
     for (const r of recipes.get(l.menuItemId) ?? []) {
       if (sign === 1) { await moveOne(tx, r.inventoryItemId, (r.quantityRequired + r.wasteQuantity) * l.quantity, reason, l.menuItemId, orderId, user, "sale_reversal"); continue; }

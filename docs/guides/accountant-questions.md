@@ -15,6 +15,7 @@ related: report-download, accounting-close-month, users-page-access
 
 1. Open **Accountant questions** from the menu.
 2. Tick **On the next sheet** on each question to ask now.
+   - Only if a question is marked **Owner decision**: leave it off the sheet. It is for the owner; press **Answer** when it is decided.
 3. Put them in order with **Move up** and **Move down**.
 4. Press **Download sheet (PDF)**, print it and give it to the accountant.
    - Only if the accountant wants to type: press **Download sheet (Excel)**.

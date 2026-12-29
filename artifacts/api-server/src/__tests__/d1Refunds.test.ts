@@ -19,6 +19,9 @@ vi.mock("resend", () => ({ Resend: class { emails = { send: async () => ({ id: "
 import { usersTable, menuItemsTable, menuCategoriesTable, cafeTablesTable } from "@workspace/db";
 import { freshDb } from "./pgliteDb";
 
+// These tests check results, not speed: many real requests each, slow only when the machine is loaded. 20 s (10 s for a hook)
+// failed them under a full run; a real hang still fails, after two or three minutes.
+vi.setConfig({ testTimeout: 120000, hookTimeout: 180000 });
 let ctx: Awaited<ReturnType<typeof freshDb>>;
 let server: any, base = "";
 const tokens: Record<string, string> = {};
@@ -183,7 +186,7 @@ describe("KOTs on one table at the same moment", () => {
 describe("VAT on: cancels and part refunds in the VAT sales book", () => {
   it("a same-day cancel is a nil line, a part refund a negative line; the book's VAT equals the 2200 movement", async () => {
     setNow("2027-01-21", "05:00");
-    await api("admin", "PATCH", "/gl/settings", { vatNumber: "194139113", vatStartDate: "2027-01-22" });
+    await api("admin", "PATCH", "/gl/settings", { vatNumber: "194139113", vatRegistration: { number: "194139113", registeredOn: "2026-12-01" }, vatStartDate: "2027-01-22" });
     const rate = (await api("accountant", "GET", "/gl/tax-rates")).body.find((r: any) => r.tax === "vat");
     await api("accountant", "POST", `/gl/tax-rates/${rate.id}/confirm`);
     expect((await api("admin", "PATCH", "/gl/settings", { vatEnabled: true, confirmText: "SWITCH ON VAT" })).status).toBe(200);

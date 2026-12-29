@@ -68,7 +68,7 @@ export function SulimhaPaperInvoices({ role }: { role: string }) {
     catch (e: any) { toast({ title: "Not voided", description: e.error, variant: "destructive" }); }
   };
   const saveGoLive = async () => {
-    if (!(await askConfirm(goLive ? { title: "Set the go-live date?", body: `From ${bsDay(goLive)} Sulimha's invoices made in the app count, and no paper invoice dated on or after it can be entered.`, confirm: "Set go-live date" } : { title: "Clear the go-live date?", body: "Every app invoice is then a test again.", confirm: "Clear go-live date", danger: true }))) return;
+    if (!(await askConfirm(goLive ? { title: "Set the go-live date?", body: `From ${bsDay(goLive)} Sulimha's invoices made in the app count, and no paper invoice dated on or after it can be entered. Those made before it stay tests and are never posted to Sulimha's ledger. Once a day is posted, this date cannot move across it.`, confirm: "Set go-live date" } : { title: "Clear the go-live date?", body: "Every app invoice is then a test again.", confirm: "Clear go-live date", danger: true }))) return;
     try { await call("/hotel/settings", "PATCH", { sulimhaGoLiveDate: goLive || null }); toast({ title: "Go-live date saved" }); load(); }
     catch (e: any) { toast({ title: "Not saved", description: e.error, variant: "destructive" }); }
   };
@@ -79,7 +79,7 @@ export function SulimhaPaperInvoices({ role }: { role: string }) {
       <Card><CardContent className="p-3 text-sm flex flex-wrap items-end gap-3">
         <div>
           <p className="font-medium">Go-live date</p>
-          <p className="text-sm text-muted-foreground">{d?.goLiveDate ? `App invoices count from ${bsDay(d.goLiveDate)}; before it they are tests.` : "Not set: every invoice made in the app is a test."}</p>
+          <p className="text-sm text-muted-foreground">{d?.goLiveDate ? `App invoices count from ${bsDay(d.goLiveDate)}; before it they are tests and are never posted to Sulimha's ledger.` : "Not set: every invoice made in the app is a test and is never posted to Sulimha's ledger."}</p>
         </div>
         {role === "admin" && <>
           <div className="space-y-1"><Label htmlFor="pi-golive">Set it (the admin only)</Label><Input id="pi-golive" type="date" value={goLive} onChange={e => setGoLive(e.target.value)} /></div>
