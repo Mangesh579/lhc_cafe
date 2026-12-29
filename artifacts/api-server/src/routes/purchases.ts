@@ -15,6 +15,7 @@ import {
 } from "@workspace/db";
 import { and, eq, gte, lte, desc, inArray, ne, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
+import { once, claimRequest } from "../lib/requestOnce";
 import { drawerCashError } from "./cash";
 import { validateBill, validateSupplier, normalizePan, billNumberKey, overdueDays } from "../lib/purchaseRules";
 import { createPurchaseBill, voidPurchaseBill, findDuplicate, billPaid, PurchaseError } from "../lib/purchasePosting";
@@ -363,14 +364,14 @@ router.get("/supplier-payments/:id", authenticate, async (req: AuthRequest, res:
   res.json({ ...p, supplierPan: supplier?.pan ?? null });
 });
 
-router.post("/supplier-payments", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/supplier-payments", authenticate, once("supplier_payment"), async (req: AuthRequest, res: Response): Promise<void> => {
   if (!(await lockGuard(res, req.body?.paymentDate ?? nepalDay(new Date()), "This supplier payment"))) return;
   const now = new Date();
   const v = validatePayment(req.body, { today: nepalDay(now), currentFiscalYear: safeFiscalLabel(now), fiscalYearOf: (d) => safeFiscalLabel(new Date(`${d}T06:00:00Z`)) });
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
   if (v.paidVia === "drawer") { const short = await drawerCashError(v.paymentDate, v.amount); if (short) { res.status(400).json({ error: short }); return; } }
   try {
-    const id = await createSupplierPayment(db, v, req.body?.allocations, { user: req.user?.username ?? "user" });
+    const id = await db.transaction(async (tx) => { await claimRequest(tx, req); return createSupplierPayment(tx, v, req.body?.allocations, { user: req.user?.username ?? "user" }); });
     const [p] = await loadPayments(db, eq(supplierPaymentsTable.id, id));
     // 5b: a TDS type the accountant has not confirmed yet is allowed, with a warning
     const [row] = await db.select({ code: supplierPaymentsTable.tdsType }).from(supplierPaymentsTable).where(eq(supplierPaymentsTable.id, id));
@@ -428,14 +429,14 @@ router.get("/debit-notes/:id", authenticate, async (req: AuthRequest, res: Respo
   res.json(n);
 });
 
-router.post("/debit-notes", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/debit-notes", authenticate, once("debit_note"), async (req: AuthRequest, res: Response): Promise<void> => {
   if (!(await lockGuard(res, req.body?.noteDate ?? nepalDay(new Date()), "This debit note"))) return;
   const now = new Date();
   try {
-    const id = await createDebitNote(db, req.body, { today: nepalDay(now), currentFiscalYear: safeFiscalLabel(now), fiscalYearOf: (d) => safeFiscalLabel(new Date(`${d}T06:00:00Z`)) }, {
+    const id = await db.transaction(async (outer) => { await claimRequest(outer, req); return createDebitNote(outer, req.body, { today: nepalDay(now), currentFiscalYear: safeFiscalLabel(now), fiscalYearOf: (d) => safeFiscalLabel(new Date(`${d}T06:00:00Z`)) }, {
       user: req.user?.username ?? "user",
       billBalance: async (tx, billId) => (await loadBills(tx, eq(purchaseBillsTable.id, billId)))[0]?.balance ?? 0,
-    });
+    }); });
     const [n] = await loadDebitNotes(db, eq(debitNotesTable.id, id));
     const dn: any = n ?? {};
     logActivity(req, { what: `Returned goods to ${dn.supplierName}: debit note ${dn.noteNo} on bill ${dn.billNumber}, ${rs(dn.total)}`, refType: "debit_note", refId: id });

@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { newRequestId } from "@/lib/requestId";
 import { useToast } from "@/hooks/use-toast";
 import { useAccess } from "@/lib/access";
 import { PayBadge, BalanceDueDialog, BALANCE_DUE, ExtrasInvoiceDialog, EXTRAS_FIRST } from "@/components/hotel/PlatformMoney";
@@ -154,7 +155,7 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
     await close({ reason: null });
   };
   const openCredit = async (invoiceId: number) => {
-    try { const inv = await call(`/hotel/invoices/${invoiceId}`); setCredit({ ...inv, amounts: Object.fromEntries(inv.lines.map((l: any) => [l.id, ""])), reason: "" }); setMode("credit"); }
+    try { const inv = await call(`/hotel/invoices/${invoiceId}`); setCredit({ ...inv, requestId: newRequestId(), amounts: Object.fromEntries(inv.lines.map((l: any) => [l.id, ""])), reason: "" }); setMode("credit"); }
     catch (e: any) { toast({ title: "Could not load the invoice", description: e.error, variant: "destructive" }); }
   };
 
@@ -167,7 +168,7 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
   const vatOn = f.vatOn ?? (f.settings?.vatEnabled && f.settings?.vatStartDate && f.settings.vatStartDate <= new Date(Date.now() + 345 * 60000).toISOString().slice(0, 10)); // the server's day, as the invoice uses
   const rooms = f.invoices.filter((i: any) => !i.extras), extrasBills = f.invoices.filter((i: any) => i.extras), cafe: any[] = f.cafeExtras ?? [];
   const cafeOwed = cafe.reduce((t, c) => t + (c.outstanding > 0.004 ? c.outstanding : 0), 0);
-  const startPay = (amount: number) => { setForm({ kind: f.status === "confirmed" ? "deposit" : "payment", mode: "cash", bank: "", amount: amount > 0 ? String(amount) : "", reference: "" }); setMode("pay"); later("fo-pa"); };
+  const startPay = (amount: number) => { setForm({ requestId: newRequestId(), kind: f.status === "confirmed" ? "deposit" : "payment", mode: "cash", bank: "", amount: amount > 0 ? String(amount) : "", reference: "" }); setMode("pay"); later("fo-pa"); };
   // what stops check-out, in the order the desk fixes it, each with the button that fixes it (the server still decides)
   const blockers: { text: string; fix?: { label: string; run: () => void } }[] = [];
   if (f.unpriced > 0) blockers.push({ text: `${f.unpriced} night${f.unpriced === 1 ? " has" : "s have"} no rate`, fix: desk ? { label: "Set rate", run: () => { setForm({ rate: "", includesVat: true }); setMode("rate"); later("fo-rate"); } } : undefined });
@@ -257,7 +258,7 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
                 <Input aria-label={`Credit on ${l.description}`} type="number" min="0" step="0.01" className="h-8" value={credit.amounts[l.id]} onChange={e => setCredit({ ...credit, amounts: { ...credit.amounts, [l.id]: e.target.value } })} /></div>)}
               <div className="space-y-1"><Label htmlFor="fo-cr">Reason *</Label><Input id="fo-cr" value={credit.reason} onChange={e => setCredit({ ...credit, reason: e.target.value })} /></div>
               <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => setCredit({ ...credit, amounts: Object.fromEntries(credit.lines.map((l: any) => [l.id, l.left > 0.004 && l.amount > 0 ? String(l.left) : ""])) })}>Everything left</Button>
-                <Button size="sm" disabled={busy || !credit.reason.trim() || !Object.values(credit.amounts).some((v: any) => Number(v) > 0)} onClick={() => act(() => call(`/hotel/invoices/${credit.id}/credit-notes`, "POST", { reason: credit.reason, lines: Object.entries(credit.amounts).filter(([, v]: any) => Number(v) > 0).map(([k, v]: any) => ({ lineId: Number(k), amount: Number(v) })) }), "Credit note issued")}>Issue credit note</Button>
+                <Button size="sm" disabled={busy || !credit.reason.trim() || !Object.values(credit.amounts).some((v: any) => Number(v) > 0)} onClick={() => act(() => call(`/hotel/invoices/${credit.id}/credit-notes`, "POST", { requestId: credit.requestId, reason: credit.reason, lines: Object.entries(credit.amounts).filter(([, v]: any) => Number(v) > 0).map(([k, v]: any) => ({ lineId: Number(k), amount: Number(v) })) }), "Credit note issued")}>Issue credit note</Button>
               <Why text={!busy && (!Object.values(credit.amounts).some((v: any) => Number(v) > 0) ? "Type an amount on at least one line first." : !credit.reason.trim() && "Type the reason first.")} /></div>
               <p className="text-sm text-muted-foreground">A fully credited night goes back on the booking to be billed again (at the right rate), or released by changing the dates.</p>
             </div>}
@@ -305,7 +306,7 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
             </tbody></table>}
           </Block>
 
-          <Block title="Deposits and payments" right={money && live ? <Button size="sm" variant="outline" className="h-10 sm:h-8" onClick={() => { setForm({ kind: f.status === "confirmed" ? "deposit" : "payment", mode: "cash", bank: "", amount: f.status === "confirmed" ? "" : String(Math.max(0, f.balance)), reference: "" }); setMode(mode === "pay" ? "" : "pay"); }}>Take payment</Button> : undefined}>
+          <Block title="Deposits and payments" right={money && live ? <Button size="sm" variant="outline" className="h-10 sm:h-8" onClick={() => { setForm({ requestId: newRequestId(), kind: f.status === "confirmed" ? "deposit" : "payment", mode: "cash", bank: "", amount: f.status === "confirmed" ? "" : String(Math.max(0, f.balance)), reference: "" }); setMode(mode === "pay" ? "" : "pay"); }}>Take payment</Button> : undefined}>
             {mode === "pay" && <div className="rounded-md border p-2 grid grid-cols-2 gap-2">
               <div className="space-y-1"><Label htmlFor="fo-pk">Kind</Label><select id="fo-pk" className={SELECT} value={form.kind} onChange={e => set("kind", e.target.value)}><option value="deposit">Deposit (advance)</option><option value="payment">Payment</option></select></div>
               <div className="space-y-1"><Label htmlFor="fo-pm">How</Label><select id="fo-pm" className={SELECT} value={form.mode} onChange={e => set("mode", e.target.value)}>{payModes.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
@@ -336,14 +337,14 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
                   {role === "admin" && p.status === "active" && <button className="underline text-destructive" onClick={async () => { const why = await askText({ title: "Void this payment?", body: "It stays in the list, marked void, and no longer counts as paid.", label: "Reason", confirm: "Void payment", danger: true, undoable: false }); if (why) act(() => call(`/hotel/payments/${p.id}/void`, "POST", { reason: why }), "Payment voided"); }}>Void</button>}</td></tr>))}
             </tbody></table>}
             {outcome && f.held > 0.004 && <div className="flex gap-2">
-              <Button size="sm" variant="outline" onClick={() => { setForm({ mode: "cash", bank: "", amount: String(f.held), reason: "" }); setMode("refund"); }}>Refund…</Button>
-              {["cancelled", "no_show"].includes(f.status) && <Button size="sm" variant="outline" onClick={() => { setForm({ amount: String(f.held), reason: "" }); setMode("forfeit"); }}>Keep deposit…</Button>}
+              <Button size="sm" variant="outline" onClick={() => { setForm({ requestId: newRequestId(), mode: "cash", bank: "", amount: String(f.held), reason: "" }); setMode("refund"); }}>Refund…</Button>
+              {["cancelled", "no_show"].includes(f.status) && <Button size="sm" variant="outline" onClick={() => { setForm({ requestId: newRequestId(), amount: String(f.held), reason: "" }); setMode("forfeit"); }}>Keep deposit…</Button>}
             </div>}
           </Block>
         </div>
         {extrasAsk && <ExtrasInvoiceDialog reservationId={f.reservationId} onCancel={() => setExtrasAsk(null)} onDone={async () => { const retry = extrasAsk.retry; setExtrasAsk(null); await load(); onChanged(); if (retry) close(retry); }} />}
         {leave && <BalanceDueDialog reservationId={f.reservationId} message={leave} isAdmin={can("hotel_money", "owed_by")} onCancel={() => setLeave(null)} onRecorded={() => { if (late) { setLeave(null); load(); onChanged(); } else close({}); }}
-          onPay={() => { setLeave(null); setForm({ kind: "payment", mode: "cash", bank: "", amount: String(Math.max(0, f.due)), reference: "" }); setMode("pay"); }} />}
+          onPay={() => { setLeave(null); setForm({ requestId: newRequestId(), kind: "payment", mode: "cash", bank: "", amount: String(Math.max(0, f.due)), reference: "" }); setMode("pay"); }} />}
         <DialogFooter className="sticky bottom-0 -mx-6 -mb-6 mt-2 flex-row flex-wrap items-center justify-between gap-2 border-t bg-background px-6 py-3">
           <div className="flex flex-wrap items-center gap-1.5">
             {primary && <Button className="min-h-10" disabled={busy} onClick={primary.run}>{primary.label}</Button>}

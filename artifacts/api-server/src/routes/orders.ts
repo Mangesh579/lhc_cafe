@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import { Router } from "express";
 import { checkOrderItems } from "../lib/orderItems";
-import { db, orderPaymentsTable, ordersTable, orderItemsTable, orderDiscountsTable, menuItemsTable, inventoryItemsTable, inventoryLogsTable, recipesTable, loyaltyCustomersTable, cafeTablesTable, tableSessionsTable, loyaltyRedemptionsTable, orderCorrectionsTable, billPrintLogsTable, invoiceSequencesTable, wasteLogsTable, orderKotCancellationsTable, roomStaysTable, creditNotesTable } from "@workspace/db";
+import { db, cardRefundsTable, orderPaymentsTable, ordersTable, orderItemsTable, orderDiscountsTable, menuItemsTable, inventoryItemsTable, inventoryLogsTable, recipesTable, loyaltyCustomersTable, cafeTablesTable, tableSessionsTable, loyaltyRedemptionsTable, orderCorrectionsTable, billPrintLogsTable, invoiceSequencesTable, wasteLogsTable, orderKotCancellationsTable, roomStaysTable, creditNotesTable } from "@workspace/db";
 import { eq, and, or, gte, lte, desc, sql, inArray, notInArray, isNull } from "drizzle-orm";
 import { pendingTableRequests } from "./tableRequests";
 import { authenticate, requireAdmin, requireAdminOrSupervisor } from "../middlewares/auth";
+import { once, claimRequest } from "../lib/requestOnce";
 import { can } from "../lib/access";
 import { applyPrepWaste } from "../lib/prepWaste";
 import { claimOrderRequest, completeOrderRequest, releaseOrderRequest } from "../lib/idempotency";
@@ -1337,13 +1338,13 @@ router.post("/orders/:id/items/:itemId/remove", authenticate, async (req: any, r
 });
 
 // ── Change an unpaid order's table (merges into the new table's open bill if it has one) ──
-router.patch("/orders/:id/table", authenticate, async (req: any, res): Promise<void> => {
+router.patch("/orders/:id/table", authenticate, once("table_move"), async (req: any, res): Promise<void> => {
   const id = parseId(req.params.id);
   const raw = req.body?.tableId;
   const newTableId: number | null = raw === null || raw === undefined || raw === "" ? null : parseInt(String(raw), 10);
   if (newTableId !== null && Number.isNaN(newTableId)) { res.status(400).json({ error: "Invalid table" }); return; }
 
-  const [order] = await db.select().from(ordersTable).where(eq(ordersTable.id, id));
+  let [order] = await db.select().from(ordersTable).where(eq(ordersTable.id, id));
   if (!order) { res.status(404).json({ error: "Order not found" }); return; }
   if (order.paymentStatus !== "pending") { res.status(400).json({ error: "Only unpaid orders can be moved to another table." }); return; }
   if (order.accountBill) { res.status(400).json({ error: "This is a monthly account bill. It belongs to the customer, not to a table." }); return; }
@@ -1357,10 +1358,20 @@ router.patch("/orders/:id/table", authenticate, async (req: any, res): Promise<v
   const username = req.user?.username ?? "staff";
   let mergedInto = null as number | null;
 
-  await db.transaction(async (tx) => {
-    const target = newTableId === null ? undefined : (await tx.select().from(ordersTable)
+  try { await db.transaction(async (tx) => {
+    await claimRequest(tx, req);
+    let target = newTableId === null ? undefined : (await tx.select().from(ordersTable)
       .where(and(eq(ordersTable.tableId, newTableId), eq(ordersTable.paymentStatus, "pending"), eq(ordersTable.isNc, false), sql`${ordersTable.orderStatus} <> 'cancelled'`, sql`${ordersTable.id} <> ${id}`))
       .orderBy(desc(ordersTable.createdAt)).limit(1))[0];
+    // fix-refund-twice: both bills are held (in id order) and read again, so two moves at once never add the bill twice
+    const held = await tx.select().from(ordersTable).where(inArray(ordersTable.id, target ? [id, target.id] : [id])).orderBy(ordersTable.id).for("update");
+    order = held.find(o => o.id === id)!;
+    if (order.paymentStatus !== "pending") throw new PaymentRefused(400, "Only unpaid orders can be moved to another table.");
+    if ((order.tableId ?? null) === newTableId) throw new PaymentRefused(400, "The order is already on that table.");
+    if (target) {
+      target = held.find(o => o.id === target!.id)!;
+      if (target.paymentStatus !== "pending" || target.orderStatus === "cancelled" || target.tableId !== newTableId) throw new PaymentRefused(409, "The bill on that table just changed. Try again.");
+    }
 
     if (!target) {
       await tx.update(ordersTable).set({ tableId: newTableId }).where(eq(ordersTable.id, id));
@@ -1408,7 +1419,10 @@ router.patch("/orders/:id/table", authenticate, async (req: any, res): Promise<v
       orderStatus: "cancelled", paymentStatus: "cancelled", totalAmount: "0", discountAmount: "0",
       notes: [order.notes, `Merged into order #${target.id} (table changed by ${username})`].filter(Boolean).join(" | "),
     }).where(eq(ordersTable.id, id));
-  });
+  }); } catch (e) {
+    if (e instanceof PaymentRefused) { res.status(e.status).json({ error: e.message }); return; }
+    throw e;
+  }
 
   const result = await getOrderWithItems(mergedInto ?? id);
   logActivity(req, { refType: "order", refId: mergedInto ?? id, what: mergedInto ? `Moved order #${id} to ${atOf(result)}, joined to its open order #${mergedInto}` : `Moved order #${id} to ${atOf(result)}` });
@@ -1432,54 +1446,75 @@ router.patch("/orders/:id/notes", authenticate, async (req, res): Promise<void> 
   res.json(result);
 });
 
-router.post("/orders/:id/corrections", authenticate, requireAdmin, async (req: any, res): Promise<void> => {
+router.post("/orders/:id/corrections", authenticate, requireAdmin, once("bill_refund"), async (req: any, res): Promise<void> => {
   const id = parseId(req.params.id);
   const { correctionType, amount, reason } = req.body;
   if (!correctionType || amount === undefined || !reason) {
     res.status(400).json({ error: "correctionType, amount, and reason are required" });
     return;
   }
-  const [order] = await db.select().from(ordersTable).where(eq(ordersTable.id, id));
-  if (!order) { res.status(404).json({ error: "Order not found" }); return; }
-  if (!(await lockGuard(res, orderDay(order), "This bill", { alt: PAID_ORDER_ALT }))) return;
-  if (order.paymentStatus === "converted") { res.status(400).json({ error: CONVERTED_MSG }); return; }
-  // D1: a credit on a bill paid in cash is a cash refund: where it came from, recorded on today's drawer and posted
-  // (Dr 4900 and its VAT share / Cr 1100 or 3000); never more than the bill's cash not yet refunded
-  let refund: { from: "drawer" | "owner"; today: string } | null = null;
-  let card: { day: string; method: NonNullable<ReturnType<typeof cardMethodOf>>; refunds: { mode: string; amount: number }[] } | null = null;
-  const amt = Math.round(Number(amount) * 100) / 100;
-  if (correctionType === "credit" && order.paymentStatus === "paid") {
-    const { left } = await cashLeftToRefund(db, id);
-    // G1: a credit goes back to the cash part (refundFrom) or to a card/QR part (refundMethod); only one per credit
-    const cardParts = await cardLeftToRefund(db, id);
-    const toCard = cardParts.length > 0 && (req.body?.refundMethod != null || req.body?.refundMode != null || !(left > 0));
-    if (toCard) {
-      const day = nepalDay(new Date()), method = cardMethodOf(req.body);
-      const p = await planCardRefunds(db, { orderId: id, kind: "credit", day, method, amount: amt, mode: req.body?.refundMode ?? null, paidToday: false });
-      if ("error" in p) { res.status(400).json({ error: p.error, needsRefundMethod: p.needsRefundMethod ?? false, cardParts: p.parts }); return; }
-      card = { day, method: method!, refunds: p.refunds };
-    } else if (left > 0) {
-      if (!(amt > 0)) { res.status(400).json({ error: "Enter the amount refunded." }); return; }
-      if (amt > left + 0.004) { res.status(400).json({ error: `Only Rs. ${left.toFixed(2)} of this bill's cash is left to refund.` }); return; }
-      const from = refundFromOf(req.body?.refundFrom);
-      if (!from) { res.status(400).json({ error: `This bill was paid in cash${cardParts.length ? " and by card or QR" : ""}. Say where the refund of Rs. ${amt.toFixed(2)} came from: today's drawer or the owner's pocket${cardParts.length ? ", or that it went back to the card or QR" : ""}.`, needsRefundFrom: true, cash: left, cardParts }); return; }
-      const today = nepalDay(new Date());
-      const closed = await drawerOpenError(db, today);
-      if (closed) { res.status(400).json({ error: closed }); return; }
-      refund = { from, today };
+  const [seen] = await db.select().from(ordersTable).where(eq(ordersTable.id, id));
+  if (!seen) { res.status(404).json({ error: "Order not found" }); return; }
+  if (!(await lockGuard(res, orderDay(seen), "This bill", { alt: PAID_ORDER_ALT }))) return;
+  // one transaction holding the bill's row: a second refund waits, then sees what is left after the first
+  let done;
+  try { done = await db.transaction(async (tx) => {
+    await claimRequest(tx, req);
+    const [order] = await tx.select().from(ordersTable).where(eq(ordersTable.id, id)).for("update");
+    if (order.paymentStatus === "converted") { throw new CancelRefused(400, { error: CONVERTED_MSG }); }
+    // D1: a credit on a bill paid in cash is a cash refund: where it came from, recorded on today's drawer and posted
+    // (Dr 4900 and its VAT share / Cr 1100 or 3000); never more than the bill's cash not yet refunded
+    let refund: { from: "drawer" | "owner"; today: string } | null = null;
+    let card: { day: string; method: NonNullable<ReturnType<typeof cardMethodOf>>; refunds: { mode: string; amount: number }[] } | null = null;
+    const amt = Math.round(Number(amount) * 100) / 100;
+    // fix-refund-twice: nothing is left to refund on a cancelled bill, on one whose credits already come to its total, or on
+    // one whose cash, card and QR money has all gone back
+    const refunded = (extra: string) => new CancelRefused(400, { error: `This bill is already refunded${extra}. Nothing was recorded.`, alreadyRefunded: true });
+    if (correctionType === "credit" && order.paymentStatus === "cancelled") throw refunded(" or cancelled");
+    if (correctionType === "credit" && order.paymentStatus === "paid") {
+      const [done] = await tx.select({ n: sql<string>`COALESCE(SUM(${orderCorrectionsTable.amount}), 0)` }).from(orderCorrectionsTable)
+        .where(and(eq(orderCorrectionsTable.originalOrderId, id), eq(orderCorrectionsTable.correctionType, "credit")));
+      const credited = Number(done?.n ?? 0) + ((await creditNotesByOrder([id], tx)).get(id) ?? 0), total = Number(order.totalAmount);
+      if (total > 0 && credited >= total - 0.004) throw refunded(` in full (Rs. ${total.toFixed(2)})`);
+      const { cash, left } = await cashLeftToRefund(tx, id);
+      // G1: a credit goes back to the cash part (refundFrom) or to a card/QR part (refundMethod); only one per credit
+      const cardParts = await cardLeftToRefund(tx, id);
+      const paidByCard = (await tx.select({ id: cardRefundsTable.id }).from(cardRefundsTable).where(eq(cardRefundsTable.orderId, id)).limit(1)).length > 0;
+      if (!(left > 0) && !cardParts.length && (cash > 0 || paidByCard)) throw refunded(" in full");
+      const toCard = cardParts.length > 0 && (req.body?.refundMethod != null || req.body?.refundMode != null || !(left > 0));
+      if (toCard) {
+        const day = nepalDay(new Date()), method = cardMethodOf(req.body);
+        const p = await planCardRefunds(tx, { orderId: id, kind: "credit", day, method, amount: amt, mode: req.body?.refundMode ?? null, paidToday: false });
+        if ("error" in p) { throw new CancelRefused(400, { error: p.error, needsRefundMethod: p.needsRefundMethod ?? false, cardParts: p.parts }); }
+        card = { day, method: method!, refunds: p.refunds };
+      } else if (left > 0) {
+        if (!(amt > 0)) { throw new CancelRefused(400, { error: "Enter the amount refunded." }); }
+        if (amt > left + 0.004) { throw new CancelRefused(400, { error: `Only Rs. ${left.toFixed(2)} of this bill's cash is left to refund.` }); }
+        const from = refundFromOf(req.body?.refundFrom);
+        if (!from) { throw new CancelRefused(400, { error: `This bill was paid in cash${cardParts.length ? " and by card or QR" : ""}. Say where the refund of Rs. ${amt.toFixed(2)} came from: today's drawer or the owner's pocket${cardParts.length ? ", or that it went back to the card or QR" : ""}.`, needsRefundFrom: true, cash: left, cardParts }); }
+        const today = nepalDay(new Date());
+        const closed = await drawerOpenError(tx, today);
+        if (closed) { throw new CancelRefused(400, { error: closed }); }
+        refund = { from, today };
+      }
     }
-  }
 
-  const [correction] = await db.insert(orderCorrectionsTable).values({
-    originalOrderId: id,
-    createdAt: new Date(),
-    correctionType,
-    amount: String(amount),
-    reason,
-    createdBy: req.user?.username ?? "admin",
-  }).returning();
-  const movement = refund ? await recordRefund(db, { day: refund.today, orderId: id, invoice: order.invoiceNumber ?? null, mode: "credit", from: refund.from, paidToday: false, amount: amt, reason: String(reason).slice(0, 200), user: req.user?.username ?? "admin" }) : null;
-  const cardRows = card ? await recordCardRefunds(db, { orderId: id, kind: "credit", day: card.day, method: card.method, refunds: card.refunds, reason: String(reason), user: req.user?.username ?? "admin" }) : [];
+    const [correction] = await tx.insert(orderCorrectionsTable).values({
+      originalOrderId: id,
+      createdAt: new Date(),
+      correctionType,
+      amount: String(amount),
+      reason,
+      createdBy: req.user?.username ?? "admin",
+    }).returning();
+    const movement = refund ? await recordRefund(tx, { day: refund.today, orderId: id, invoice: order.invoiceNumber ?? null, mode: "credit", from: refund.from, paidToday: false, amount: amt, reason: String(reason).slice(0, 200), user: req.user?.username ?? "admin" }) : null;
+    const cardRows = card ? await recordCardRefunds(tx, { orderId: id, kind: "credit", day: card.day, method: card.method, refunds: card.refunds, reason: String(reason), user: req.user?.username ?? "admin" }) : [];
+    return { order, correction, movement, cardRows, refund, card };
+  }); } catch (e) {
+    if (e instanceof CancelRefused) { res.status(e.status).json(e.body); return; }
+    throw e;
+  }
+  const { order, correction, movement, cardRows, refund, card } = done;
 
   logActivity(req, { page: "order_log", action: "change", refType: "order", refId: id,
     what: `Recorded a ${correctionType} correction of ${rs(amount)} on ${billOf(order)}${refund ? `, refunded from ${refund.from === "drawer" ? "today's drawer" : "the owner's pocket"}` : card ? ", refunded to the card or QR" : ""}: ${reason}` });

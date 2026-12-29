@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { useRequestId } from "@/lib/requestId";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
 import { apiJson } from "@/lib/expenseApi";
@@ -271,6 +272,8 @@ export function FolioDialog({ folio, onClose, onPaid }: { folio: any; onClose: (
   const [amount, setAmount] = useState(String(owed));
   const [reference, setReference] = useState("");
   const [busy, setBusy] = useState(false);
+  const [paid, setPaid] = useState(0); // the popup stays open after a payment: the next one gets its own number
+  const requestId = useRequestId(paid);
   useEffect(() => { setAmount(String(round2(folio.extrasOwed ?? 0))); }, [folio.extrasOwed]);
   const bills: any[] = folio.bills ?? [];
   const extras = bills.filter(b => b.stayCharge === "extra" && b.onGuest);
@@ -282,9 +285,9 @@ export function FolioDialog({ folio, onClose, onPaid }: { folio: any; onClose: (
     for (const b of extras) { if (left <= 0) break; const take = round2(Math.min(left, b.outstanding)); if (take > 0) { allocations.push({ orderId: b.orderId, amount: take }); left = round2(left - take); } }
     setBusy(true);
     try {
-      const r = await apiJson("/receipts", "POST", { customerId: folio.customerId, amount: parseFloat(amount), mode, reference: reference || undefined, allocations });
+      const r = await apiJson("/receipts", "POST", { requestId, customerId: folio.customerId, amount: parseFloat(amount), mode, reference: reference || undefined, allocations });
       toast({ title: `Payment recorded (${r.voucherNo})` });
-      setReference(""); await onPaid();
+      setPaid(n => n + 1); setReference(""); await onPaid();
     } catch (e: any) { toast({ title: "Not saved", description: e?.error, variant: "destructive" }); }
     finally { setBusy(false); }
   };

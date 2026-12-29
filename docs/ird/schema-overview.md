@@ -1,6 +1,6 @@
 # SulimhaDesk database: table list
 
-Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 084), PostgreSQL 18.4. 162 tables.
+Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 084), PostgreSQL 18.4. 163 tables.
 Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. 'history kept': every UPDATE and DELETE writes the old and new row to row_history, with the user and the time; nothing is refused. 'TRUNCATE refused': a trigger refuses TRUNCATE, for every user. A superuser or the table's owner can still switch triggers off; the API is meant to connect as its own role, which owns nothing (docs/ird/db-role.md).
 
 | Table | Purpose | Database protection |
@@ -14,6 +14,7 @@ Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the 
 | [account_conversions](#account_conversions) | Monthly-bill customers converted to invoices (step 5) |  |
 | [accounting_choices](#accounting_choices) | The accountant's choices (074): retention years, cash voucher limit, VAT due day, the account for old bills recorded only, the days of the VAT reminder (080); a history, a change applies from its day (insert-only for the app role) | TRUNCATE refused; history kept |
 | [accounts](#accounts) | Chart of accounts: code, name, type and normal side | TRUNCATE refused; history kept |
+| [action_requests](#action_requests) | The number of each money form already saved, with its first answer, so the same request sent twice counts once (083); cleared after 30 days; technical, not a tax record |  |
 | [activity_log](#activity_log) | How people used the app, one plain line per change (insert-only; 063; not a tax record) | yes; TRUNCATE refused |
 | [attendance_comments](#attendance_comments) | Comments on attendance |  |
 | [attendance_punches](#attendance_punches) | Attendance punches in and out |  |
@@ -337,6 +338,24 @@ Primary key: (code)
 | created_at | timestamp without time zone | no | now() |
 | updated_by | text | yes |  |
 | updated_at | timestamp without time zone | yes |  |
+
+## action_requests
+
+The number of each money form already saved, with its first answer, so the same request sent twice counts once (083); cleared after 30 days; technical, not a tax record
+
+Primary key: (id)
+Unique: btree (action, request_id)
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| id | integer | no | nextval('action_requests_id_seq'::regclass) |
+| action | text | no |  |
+| request_id | text | no |  |
+| fingerprint | text | no |  |
+| username | text | no |  |
+| status | integer | yes |  |
+| response | jsonb | yes |  |
+| created_at | timestamp with time zone | no | now() |
 
 ## activity_log
 

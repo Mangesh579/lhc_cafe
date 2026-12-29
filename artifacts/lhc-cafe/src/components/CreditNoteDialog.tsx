@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { useRequestId } from "@/lib/requestId";
 import { useToast } from "@/hooks/use-toast";
 import { apiJson } from "@/lib/expenseApi";
 import { round2, rs } from "@/lib/payments";
@@ -44,6 +45,7 @@ export function CreditNoteDialog({ orderId, onClose, onDone }: { orderId: number
   const [noteReason, setNoteReason] = useState("");
   const [noteCredit, setNoteCredit] = useState<Record<number, { qty: string; amount: string }>>({});
   const [busy, setBusy] = useState(false);
+  const requestId = useRequestId(orderId);
 
   useEffect(() => {
     setNoteInv(null); setNoteReason(""); setNoteCredit({});
@@ -70,7 +72,7 @@ export function CreditNoteDialog({ orderId, onClose, onDone }: { orderId: number
     if (!noteInv) return;
     setBusy(true);
     try {
-      const n = await apiJson("/credit-notes", "POST", { orderId: noteInv.orderId, reason: noteReason, lines: noteLines() });
+      const n = await apiJson("/credit-notes", "POST", { requestId, orderId: noteInv.orderId, reason: noteReason, lines: noteLines() });
       toast({ title: `Credit note ${n.noteNo} issued`, description: `${rs(n.total)} taken off what ${n.customerName} owes.` });
       onClose();
       if (await askConfirm({ title: "Print the credit note?", confirm: "Print credit note", cancel: "Not now" })) printNote(n);

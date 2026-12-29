@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { useRequestId } from "@/lib/requestId";
 import { useToast } from "@/hooks/use-toast";
 import { bsDay } from "@/lib/bsDate";
 import { openPdf } from "@/components/hotel/Folio";
@@ -119,6 +120,7 @@ function CreditDialog({ id, onDone, onCancel }: { id: number; onDone: () => void
   const [amt, setAmt] = useState<Record<number, string>>({});
   const [reason, setReason] = useState("");
   const [refund, setRefund] = useState({ mode: "", method: "machine", bank: "nabil" });
+  const requestId = useRequestId(id);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     call(`/hotel/counter-sales/${id}`).then(x => {
@@ -132,7 +134,7 @@ function CreditDialog({ id, onDone, onCancel }: { id: number; onDone: () => void
   const save = async () => {
     setBusy(true);
     try {
-      const n = await call(`/hotel/invoices/${id}/credit-notes`, "POST", { reason, lines: Object.entries(amt).filter(([, a]) => Number(a) > 0).map(([lineId, a]) => ({ lineId: Number(lineId), amount: Number(a) })),
+      const n = await call(`/hotel/invoices/${id}/credit-notes`, "POST", { requestId, reason, lines: Object.entries(amt).filter(([, a]) => Number(a) > 0).map(([lineId, a]) => ({ lineId: Number(lineId), amount: Number(a) })),
         refundMode: refund.mode, ...(refund.mode !== "cash" ? { refundMethod: refund.method, refundBank: refund.bank } : {}) });
       toast({ title: `Credit note ${n.noteNo}`, description: `${rs(n.total)} refunded` });
       openPdf(`/hotel/credit-notes/${n.id}/print`, {}).catch(() => {});

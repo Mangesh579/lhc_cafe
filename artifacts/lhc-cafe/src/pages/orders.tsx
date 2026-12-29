@@ -17,6 +17,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useRequestId } from "@/lib/requestId";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -92,6 +93,7 @@ export default function Orders() {
   const [correctionAmount, setCorrectionAmount] = useState("");
   const [correctionReason, setCorrectionReason] = useState("");
   const [correctionSaving, setCorrectionSaving] = useState(false);
+  const correctionRequestId = useRequestId(correctionOrder);
   // D1: a refund of a bill paid in cash says where it came from (today's drawer, or the owner's pocket)
   // G1: or, for a card or QR part, how it went back: on the machine, or by bank transfer from Nabil or HBL
   const [correctionRefundFrom, setCorrectionRefundFrom] = useState<"" | "drawer" | "owner" | "machine" | "bank:nabil" | "bank:hbl">("");
@@ -107,7 +109,7 @@ export default function Orders() {
       const r = await fetch(`${API_BASE}/api/orders/${correctionOrder.id}/corrections`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` },
-        body: JSON.stringify({ correctionType, amount: parseFloat(correctionAmount), reason: correctionReason, ...refundBody(correctionRefundFrom), ...(correctionMode ? { refundMode: correctionMode } : {}) }),
+        body: JSON.stringify({ requestId: correctionRequestId, correctionType, amount: parseFloat(correctionAmount), reason: correctionReason, ...refundBody(correctionRefundFrom), ...(correctionMode ? { refundMode: correctionMode } : {}) }),
       });
       const data = await r.json().catch(() => null);
       if (!r.ok) { if (Array.isArray(data?.cardParts)) setCorrectionCardParts(data.cardParts); toast({ title: "Correction not recorded", description: data?.error, variant: "destructive" }); return; }
@@ -440,6 +442,7 @@ export default function Orders() {
   const [tableChoices, setTableChoices] = useState<any[]>([]);
   const [newTableId, setNewTableId] = useState("");
   const [tableSaving, setTableSaving] = useState(false);
+  const tableRequestId = useRequestId(tableDialog);
 
   const openTableDialog = async (order: any) => {
     setTableDialog({ order }); setNewTableId("");
@@ -457,7 +460,7 @@ export default function Orders() {
       const r = await fetch(`${API_BASE}/api/orders/${tableDialog.order.id}/table`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` },
-        body: JSON.stringify({ tableId: newTableId === "none" ? null : parseInt(newTableId) }),
+        body: JSON.stringify({ requestId: tableRequestId, tableId: newTableId === "none" ? null : parseInt(newTableId) }),
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { toast({ title: "Couldn't change table", description: d?.error, variant: "destructive" }); return; }

@@ -7,6 +7,7 @@ import { logActivity, rs, bsDay } from "../lib/activity";
 import { db, customerReceiptsTable, receiptAllocationsTable, loyaltyCustomersTable, ordersTable, orderItemsTable, menuItemsTable, creditNotesTable, creditNoteItemsTable, creditSettingsTable, orderPaymentsTable, roomStaysTable, hotelSettingsTable, orderDiscountsTable } from "@workspace/db";
 import { and, eq, gte, lte, desc, inArray, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
+import { once, claimRequest } from "../lib/requestOnce";
 import { mayReq } from "../lib/access";
 import { isDay, nepalDay, isDrawerClosed } from "../lib/ledgerData";
 import { creditInvoices, customerBalances, creditDefaults, syncLoyaltyForOrder } from "../lib/receivables";
@@ -226,7 +227,7 @@ async function openInvoiceMap(tx: any, customerId: number) {
   return new Map(inv.filter(i => i.outstanding > 0).map(i => [i.orderId, { orderId: i.orderId, customerId: i.customerId, outstanding: i.outstanding }]));
 }
 
-router.post("/receipts", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/receipts", authenticate, once("receipt"), async (req: AuthRequest, res: Response): Promise<void> => {
   const b = req.body ?? {};
   const customerId = Number(b.customerId);
   const amount = round2(num(b.amount));
@@ -255,6 +256,7 @@ router.post("/receipts", authenticate, async (req: AuthRequest, res: Response): 
   const user = req.user?.username ?? "user";
   try {
     const id = await db.transaction(async (tx) => {
+      await claimRequest(tx, req);
       await lockCustomer(tx, customerId);
       const split = splitAllocations(b.allocations);
       const v = validateAllocations(split.orders, round2(amount + Math.max(0, tds)), customerId, await openInvoiceMap(tx, customerId));
@@ -431,7 +433,7 @@ router.get("/credit-notes", authenticate, async (req: AuthRequest, res: Response
   res.json(await notesWithItems(conds.length ? and(...conds) : undefined));
 });
 
-router.post("/credit-notes", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/credit-notes", authenticate, once("credit_note"), async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, ADMIN_ROLES, "Only the admin or the accountant can issue credit notes.")) return;
   const b = req.body ?? {};
   const orderId = Number(b.orderId);
@@ -445,6 +447,7 @@ router.post("/credit-notes", authenticate, async (req: AuthRequest, res: Respons
   const user = req.user?.username ?? "user";
   try {
     const id = await db.transaction(async (tx) => {
+      await claimRequest(tx, req);
       const [o] = await tx.select({ customerId: ordersTable.loyaltyCustomerId }).from(ordersTable).where(eq(ordersTable.id, orderId));
       if (!o?.customerId) throw new HttpError(400, "Credit notes are only for credit invoices of loyalty customers.");
       await lockCustomer(tx, o.customerId);

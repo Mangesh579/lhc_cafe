@@ -28,4 +28,5 @@ related: purchase-supplier-bill, cash-drawer-petty-cash
 - **It is stock (milk, vegetables, coffee).** Enter it as a supplier bill instead (guide: Record a supplier bill).
 - **It is a salary.** Salaries go through Payroll, not Expenses.
 - **The expense was typed wrong.** Press **Edit** on its row, or **Void** with a reason.
+- **The screen gave no answer and you do not know if it saved.** Press the button again without changing anything: it is saved once. If you see "This form was already saved once, with other details. Check the list before you enter it again.", it was saved the first time.
 - **There is no bill.** Small cash payments without a bill are petty cash (guide: Pay petty cash from the drawer).

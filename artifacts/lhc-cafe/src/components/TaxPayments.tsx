@@ -5,6 +5,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { newRequestId } from "@/lib/requestId";
 import { useToast } from "@/hooks/use-toast";
 import { apiJson } from "@/lib/expenseApi";
 import { rs } from "@/lib/payments";
@@ -55,8 +56,8 @@ export function TaxPaymentsTab() {
       <Card><CardContent className="p-0 overflow-x-auto">
         <div className="flex items-center justify-between px-3 py-2 bg-muted/40"><p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">TDS deposits and VAT returns (voucher TX)</p>
           {!form && <div className="flex gap-2">
-            <Button size="sm" variant="outline" className="h-7" onClick={() => setForm({ kind: "tds_deposit", month: "", paymentDate: nepalToday(), bankAccount: "nabil", reference: "", amount: "", notes: "" })}>Record a TDS deposit</Button>
-            <Button size="sm" variant="outline" className="h-7" onClick={() => setForm({ kind: "vat_payment", month: "", paymentDate: nepalToday(), bankAccount: "nabil", reference: "", amount: "", notes: "" })}>File a VAT return</Button></div>}</div>
+            <Button size="sm" variant="outline" className="h-7" onClick={() => setForm({ requestId: newRequestId(), kind: "tds_deposit", month: "", paymentDate: nepalToday(), bankAccount: "nabil", reference: "", amount: "", notes: "" })}>Record a TDS deposit</Button>
+            <Button size="sm" variant="outline" className="h-7" onClick={() => setForm({ requestId: newRequestId(), kind: "vat_payment", month: "", paymentDate: nepalToday(), bankAccount: "nabil", reference: "", amount: "", notes: "" })}>File a VAT return</Button></div>}</div>
         {form && <div className="p-3 border-b grid sm:grid-cols-3 gap-2 items-end">
           <label className="text-xs space-y-0.5"><span className="block text-muted-foreground">{form.kind === "vat_payment" ? "VAT return for the BS month *" : "TDS of the BS month *"}</span>
             <select className={sel} value={form.month} onChange={e => pickMonth(e.target.value)}><option value="">Choose…</option>{months.map(m => <option key={key(m)} value={key(m)}>{m.label}</option>)}</select></label>

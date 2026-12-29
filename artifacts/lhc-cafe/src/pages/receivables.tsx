@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { useRequestId } from "@/lib/requestId";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/auth";
 import { Plus, Printer, ArrowLeft } from "lucide-react";
@@ -204,6 +205,7 @@ export default function Receivables() {
     setRvAlloc(next);
   };
 
+  const rvRequestId = useRequestId(rvOpen);
   const saveReceipt = async () => {
     if (!rvCustomer) return;
     const allocations = Object.entries(rvAlloc).map(([k, v]) => ({ ...(k.startsWith("f") ? { feeInvoiceId: Number(k.slice(1)) } : { orderId: Number(k) }), amount: round2(parseFloat(v) || 0) })).filter(a => a.amount > 0);
@@ -212,7 +214,7 @@ export default function Receivables() {
       let r: any;
       if (rvTarget) r = await apiJson(`/receipts/${rvTarget.id}/allocate`, "POST", { allocations });
       else {
-        const body = { customerId: rvCustomer.id, date: rvDate, mode: rvMode, bankAccount: rvMode === "bank" ? rvBank : undefined, amount: amountNum, reference: rvRef, notes: rvNotes, allocations,
+        const body = { requestId: rvRequestId, customerId: rvCustomer.id, date: rvDate, mode: rvMode, bankAccount: rvMode === "bank" ? rvBank : undefined, amount: amountNum, reference: rvRef, notes: rvNotes, allocations,
           ...(tdsNum > 0 ? { tdsAmount: tdsNum, tdsReference: rvTdsRef } : {}), ...(rvSulimha ? { sulimhaAccount: rvSulimha } : {}) };
         // step 8: TDS above the default rate is a warning: confirm to save it as typed
         try { r = await apiJson("/receipts", "POST", body); }

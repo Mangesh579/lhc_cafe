@@ -8,6 +8,7 @@ import { logActivity, rs, bsDay, changes, type ChangeRow } from "../lib/activity
 import { db, feeCreditNotesTable, feeRefundsTable, coursesTable, courseChargesTable, courseBatchesTable, enrolmentsTable, feeScheduleTable, feeInvoicesTable, feeInvoiceLinesTable, feeAllocationsTable, loyaltyCustomersTable, customerReceiptsTable } from "@workspace/db";
 import { and, eq, desc, asc, inArray, ne, sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
+import { once, claimRequest } from "../lib/requestOnce";
 import { can as canDo } from "../lib/access";
 import { drawerCashError } from "./cash";
 import { nepalDay, isDrawerClosed } from "../lib/ledgerData";
@@ -282,11 +283,11 @@ router.post("/school/enrolments/:id/cancel", authenticate, async (req: AuthReque
   await corrected(res, async () => { const out = await db.transaction(tx => cancelAdmission(tx, idOf(req.params.id), req.body?.reason, today, userOf(req)));
     logActivity(req, { page: "school", action: "change", what: `Cancelled the admission of ${await admissionOf(idOf(req.params.id))}${noteText(out.note)}: ${String(req.body?.reason ?? "").trim()}`, refType: "enrolment", refId: idOf(req.params.id) }); return out; });
 });
-router.post("/school/enrolments/:id/adjust", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/school/enrolments/:id/adjust", authenticate, once("school_discount"), async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, ["admin"], "Only the admin can give a discount after admission.")) return;
   const today = nepalDay(new Date());
   if (!(await lockGuard(res, today, "This credit note"))) return;
-  await corrected(res, async () => { const out = await db.transaction(tx => adjustFee(tx, idOf(req.params.id), req.body?.fee, req.body?.reason, today, userOf(req)));
+  await corrected(res, async () => { const out = await db.transaction(async tx => { await claimRequest(tx, req); return adjustFee(tx, idOf(req.params.id), req.body?.fee, req.body?.reason, today, userOf(req)); });
     logActivity(req, { page: "school", action: "change", what: `Gave ${await admissionOf(idOf(req.params.id))} a discount of ${rs(req.body?.fee)} after admission${noteText((out as any)?.note)}: ${String(req.body?.reason ?? "").trim()}`, refType: "enrolment", refId: idOf(req.params.id) }); return out; });
 });
 router.post("/school/enrolments/:id/complete", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
@@ -334,13 +335,13 @@ router.get("/school/refunds", authenticate, async (req: AuthRequest, res: Respon
     .where(Number.isInteger(customerId) && customerId > 0 ? eq(feeRefundsTable.customerId, customerId) : undefined).orderBy(desc(feeRefundsTable.id)).limit(500);
   res.json(rows.map(({ f, ...r }) => ({ ...f, ...r, amount: num(f.amount) })));
 });
-router.post("/school/refunds", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/school/refunds", authenticate, once("school_refund"), async (req: AuthRequest, res: Response): Promise<void> => {
   if (!can(req, res, FEE_CORRECT, "Only the admin or the accountant can refund.")) return;
   const today = nepalDay(new Date());
   if (!(await lockGuard(res, today, "This refund"))) return;
   if (req.body?.paidVia === "drawer" && await isDrawerClosed(today)) { res.status(400).json({ error: "Today's cash drawer is closed. Ask the admin to reopen it first, or pay by cheque or online." }); return; }
   if (req.body?.paidVia === "drawer") { const short = await drawerCashError(today, Number(req.body?.amount)); if (short) { res.status(400).json({ error: short }); return; } }
-  await corrected(res, async () => { const f = await db.transaction(tx => createRefund(tx, req.body ?? {}, today, userOf(req)));
+  await corrected(res, async () => { const f = await db.transaction(async tx => { await claimRequest(tx, req); return createRefund(tx, req.body ?? {}, today, userOf(req)); });
     const [c] = await db.select({ name: loyaltyCustomersTable.name }).from(loyaltyCustomersTable).where(eq(loyaltyCustomersTable.id, f.customerId));
     logActivity(req, { page: "school", action: "add", what: `Refunded ${rs(f.amount)} to ${c?.name ?? "a customer"} ${viaText(f)}, ${f.voucherNo}: ${f.reason ?? ""}`.replace(/  +/g, " ").replace(/: $/, ""), refType: "fee_refund", refId: f.id }); return f; });
 });
