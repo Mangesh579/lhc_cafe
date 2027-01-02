@@ -74,7 +74,7 @@ beforeAll(async () => {
 afterAll(async () => { await new Promise(r => server?.close(r)); await ctx?.client.close(); }, 120000);
 
 // One action: its request (the payload an older till sends; the number is added by the test) and how many times it counted.
-type Action = { name: string; prepare: () => Promise<{ method?: string; path: string; body: Record<string, unknown>; count: () => Promise<number> }> };
+type Action = { name: string; prepare: () => Promise<{ method?: string; path: string; body: Record<string, unknown>; count: () => Promise<number>; before?: () => Promise<unknown> }> };
 const purchase = async (lines = 20) => { const b = await ok("POST", "/purchase-bills", { supplierId: dairy, pan: "123456789", billNumber: `B-${randomUUID().slice(0, 6)}`, billDate: TODAY, terms: "credit", creditDays: 15, lines: [{ inventoryItemId: rice, quantity: lines, amount: 100 * lines, priceConfirmed: true }] }); return b.id as number; };
 let student: any;
 const admission = async () => {
@@ -91,6 +91,9 @@ const ACTIONS: Action[] = [
     return { path: `/orders/${b.id}/corrections`, body: { correctionType: "credit", amount: 100, reason: "cold", refundMethod: "machine" }, count: async () => { const n = await rows("order_corrections", `original_order_id = ${b.id}`); expect(await rows("card_refunds", `order_id = ${b.id}`)).toBe(n); return n; } }; } },
   { name: "a part credit note", prepare: async () => { const b = await bill(null, 10, [["credit", 2500]], ram);
     return { path: "/credit-notes", body: { orderId: b.id, reason: "one was cold", lines: [{ orderItemId: b.itemId, quantity: 1 }] }, count: () => rows("credit_notes", `order_id = ${b.id}`) }; } },
+  // the count is real changes: the payment is put back to cash before each real change, so a second real one has something to change
+  { name: "a payment method change", prepare: async () => { const b = await bill(null, 10, [["cash", 2500]]), pay = await num(`SELECT id AS n FROM order_payments WHERE order_id = ${b.id}`);
+    return { path: `/orders/${b.id}/payment-method`, body: { paymentId: pay, from: "cash", to: "nabil_qr", reason: "wrong button" }, count: () => rows("payment_method_changes", `order_id = ${b.id}`), before: () => ctx.client.exec(`UPDATE order_payments SET mode = 'cash' WHERE id = ${pay}`) }; } },
   { name: "an advance receipt", prepare: async () => ({ path: "/receipts", body: { customerId: ram, amount: 700, mode: "cash", allocations: [] }, count: () => rows("customer_receipts", "amount = 700") }) },
   { name: "a part debit note", prepare: async () => { const id = await purchase(); const line = (await ok("GET", `/purchase-bills/${id}`)).items[0].id;
     return { path: "/debit-notes", body: { billId: id, noteDate: TODAY, reason: "damp", lines: [{ billItemId: line, quantity: 1 }] }, count: () => rows("debit_notes", `bill_id = ${id}`) }; } },
@@ -133,11 +136,13 @@ describe("migration 083", () => {
 describe.each(ACTIONS)("$name", ({ prepare }) => {
   let a: Awaited<ReturnType<Action["prepare"]>>;
   const send = (requestId?: string, extra: object = {}) => api(a.method ?? "POST", a.path, { ...a.body, ...extra, ...(requestId ? { requestId } : {}) });
+  const fresh = async () => { await a.before?.(); }; // before each real change, never between a request and its repeat
   beforeAll(async () => { a = await prepare(); });
 
   it("two at once with one number count once, and both get the same answer (5 rounds)", async () => {
     for (let round = 0; round < 5; round++) {
       const n = await a.count(), id = randomUUID();
+      await fresh();
       const [x, y] = await Promise.all([send(id), send(id)]);
       expect(await a.count(), `round ${round}: ${JSON.stringify([x, y])}`).toBe(n + 1);
       expect(x.status).toBeLessThan(300);
@@ -147,10 +152,12 @@ describe.each(ACTIONS)("$name", ({ prepare }) => {
   });
   it("a retry gets the first answer and changes nothing; a second real one with a new number counts", async () => {
     const n = await a.count(), id = randomUUID();
+    await fresh();
     const first = await send(id);
     expect(first.status, JSON.stringify(first.body)).toBeLessThan(300);
     expect(await send(id)).toEqual(first);
     expect(await a.count()).toBe(n + 1);
+    await fresh();
     const second = await send(randomUUID());
     expect(second.status, JSON.stringify(second.body)).toBeLessThan(300);
     expect(second.body).not.toEqual(first.body);
@@ -158,12 +165,13 @@ describe.each(ACTIONS)("$name", ({ prepare }) => {
   });
   it("an older till sends no number: each request counts, as before, and nothing is kept about it", async () => {
     const n = await a.count(), kept = await rows("action_requests");
-    for (const _ of [1, 2]) { const r = await send(); expect(r.status, JSON.stringify(r.body)).toBeLessThan(300); }
+    for (const _ of [1, 2]) { await fresh(); const r = await send(); expect(r.status, JSON.stringify(r.body)).toBeLessThan(300); }
     expect(await a.count()).toBe(n + 2);
     expect(await rows("action_requests")).toBe(kept);
   });
   it("the same number with other details is refused, and changes nothing", async () => {
     const n = await a.count(), id = randomUUID();
+    await fresh();
     await send(id);
     const field = "reason" in a.body ? "reason" : "reference" in a.body ? "reference" : "amount";
     const r = await send(id, { [field]: field === "amount" ? 5 : "another" });

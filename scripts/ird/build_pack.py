@@ -432,7 +432,7 @@ numbered([
     C(f"The database itself refuses UPDATE and DELETE on these records, the journal, the audit log and the print logs ({len(INSERT_ONLY + VOID_ONLY + STATUS_ONLY)} "
       f"tables in all, listed in Part 2.3), keeps the old row of every change on {len(HISTORY)} tables with the user and the time, and refuses "
       f"TRUNCATE on {len(TRUNC)} tables.", "doc:docs/ird/schema-overview.md > Database protection",
-      "test:ledgerHistory.test.ts > 29 tables with history, 32 guards", "test:rowHistory.test.ts > every tracked table: an update keeps the old and the new row") + " " +
+      "test:ledgerHistory.test.ts > 30 tables with history, 33 guards", "test:rowHistory.test.ts > every tracked table: an update keeps the old and the new row") + " " +
     C(APPROLE, "switch:app_role_on_production", "test:dbProtectionPg.test.ts > as sulimhadesk_app every way round the protection is refused") + " " +
     C("Sulimha's books in the software start on 1 Magh 2083 (15 January 2027): from then each document posts one journal entry, and a "
       "correction is a reversing entry plus a new entry.", "test:gl.test.ts > a reversal mirrors the entry once", "doc:CLAUDE.md > They start on **1 Magh 2083 (2027-01-15)**") + " " +
@@ -521,7 +521,7 @@ bullets([
       "test:rowHistory.test.ts > is refused on every protected table", "test:ledgerHistory.test.ts > TRUNCATE is refused on each"),
     C(f"{len(NON_TAX)} more tables carry the same guards but are not tax records (who may do what in the app, how it was used, the accountant's dated choices, questions staff ask the admin, and questions for the accountant), so "
       f"these counts leave them out; Appendix A shows their guards: {', '.join(sorted(NON_TAX))}.",
-      "doc:docs/ird/non-tax-tables.json > not tax records", "test:ledgerHistory.test.ts > 29 tables with history, 32 guards"),
+      "doc:docs/ird/non-tax-tables.json > not tax records", "test:ledgerHistory.test.ts > 30 tables with history, 33 guards"),
     C("A booking with a folio line, an invoice or a payment is never deleted (a database trigger). Rates and channel room codes are "
       "deactivated, not deleted; only the admin removes one for good, with a reason, kept in the history and the audit log.",
       "test:rowHistory.test.ts > a booking with a folio line, an invoice or a payment is never deleted",
@@ -784,7 +784,9 @@ rich(("POS and Active Orders. ", True), ("Pick a table or take-away, add items, 
      "note or payment, and close the bill. Each bill gets the next invoice number. Removing an item after it was sent needs a reason "
      "(admin, supervisor or head barista); cancelling a whole kitchen ticket is the admin's. Cancelling a paid bill needs a reason and "
      "makes a credit note.", False))
-rich(("Order Log. ", True), ("All past bills with filters; open one to see its items, corrections and print history.", False))
+rich(("Order Log. ", True), ("All past bills with filters; open one to see its items, corrections and print history. The admin "
+     "(or a role the admin chooses) can correct how a paid bill was paid, for example cash instead of QR, with a reason; the amount never "
+     "changes, a tax invoice is refused, and every correction is kept with the old and the new method, who and when.", False))
 rich(("Menu, Inventory, Suppliers and Settlements. ", True), ("Menu items, categories and recipes; stock, waste and equipment; suppliers "
      "with purchase bills, payments, returns (debit notes) and aging; card and QR money matched to the bank.", False))
 rich(("School, Staff, Loyalty and the Owner page. ", True), ("Courses, batches, admissions and fees; attendance and shifts; loyalty "

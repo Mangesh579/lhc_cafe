@@ -886,6 +886,24 @@
   "housekeeping",
   "ird"
  ],
+ "GET /hotel/books/journal-options": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "GET /hotel/books/journals": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "GET /hotel/books/opening": [
   "supervisor",
   "staff",
@@ -896,6 +914,15 @@
   "ird"
  ],
  "GET /hotel/books/paper-invoices": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "GET /hotel/books/paper-summary": [
   "supervisor",
   "staff",
   "head_chef",
@@ -1367,6 +1394,16 @@
   "housekeeping",
   "ird"
  ],
+ "GET /orders/:id/payment-method": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "GET /orders/:id/vat-preview": [
   "reception",
   "housekeeping",
@@ -1825,6 +1862,15 @@
   "ird"
  ],
  "GET /reports/parties": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "GET /reports/payment-method-changes": [
   "supervisor",
   "staff",
   "head_chef",
@@ -3365,6 +3411,24 @@
   "housekeeping",
   "ird"
  ],
+ "POST /hotel/books/journals": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /hotel/books/journals/:id/reverse": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "POST /hotel/books/lhc-links/:id/journal": [
   "supervisor",
   "staff",
@@ -4270,6 +4334,16 @@
   "housekeeping",
   "ird"
  ],
+ "POST /orders/:id/payment-method": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "POST /orders/:id/print-log": [
   "accountant",
   "supervisor",
@@ -4846,51 +4920,6 @@
  ],
  "PUT /staff/shifts/:userId": [
   "accountant",
-  "supervisor",
-  "staff",
-  "head_chef",
-  "head_barista",
-  "reception",
-  "housekeeping",
-  "ird"
- ],
- "GET /hotel/books/journal-options": [
-  "supervisor",
-  "staff",
-  "head_chef",
-  "head_barista",
-  "reception",
-  "housekeeping",
-  "ird"
- ],
- "GET /hotel/books/journals": [
-  "supervisor",
-  "staff",
-  "head_chef",
-  "head_barista",
-  "reception",
-  "housekeeping",
-  "ird"
- ],
- "POST /hotel/books/journals": [
-  "supervisor",
-  "staff",
-  "head_chef",
-  "head_barista",
-  "reception",
-  "housekeeping",
-  "ird"
- ],
- "POST /hotel/books/journals/:id/reverse": [
-  "supervisor",
-  "staff",
-  "head_chef",
-  "head_barista",
-  "reception",
-  "housekeeping",
-  "ird"
- ],
- "GET /hotel/books/paper-summary": [
   "supervisor",
   "staff",
   "head_chef",

@@ -56,6 +56,8 @@ export const PG_FILES = [
   "sulimhaPurchaseCorrect",
   // sulimha-journal: the general journal, migration 084 on a real database, no credit note on a test invoice
   "sulimhaJournal",
+  // change-payment-method: migration 086, a change racing another, a settlement, a drawer close and a refund; the two ledgers after it
+  "paymentMethodChange", "paymentMethodLedger",
 ].map(f => `src/__tests__/${f}.test.ts`);
 
 if (!process.env.TEST_PG_URL) {

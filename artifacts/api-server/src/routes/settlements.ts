@@ -10,6 +10,7 @@ import { isDay, nepalDay, addDays } from "../lib/ledgerData";
 import { settlementFigures, validateSettlementInput, MACHINES, type Machine, type FeeRule } from "../lib/settlementRules";
 import { round2 } from "../lib/payments";
 import { machineCellsBetween } from "../lib/cardRefund";
+import { lastMethodChange, lockMethodChanges, METHOD_CHANGED_MSG } from "../lib/paymentMethodChange";
 
 const router = Router();
 const BANK_LABEL: Record<string, string> = { nabil: "Nabil Bank", hbl: "HBL" };
@@ -116,6 +117,7 @@ router.post("/settlements", authenticate, async (req: AuthRequest, res: Response
   if ("error" in v) { res.status(400).json({ error: v.error }); return; }
   const rule = cfg.rules.get(v.machine);
   if (!rule) { res.status(400).json({ error: "That machine is not set up." }); return; }
+  const methodMark = await lastMethodChange(db); // 086: a payment method changed while this is worked out asks for a reload
   const cell = (await salesBetween(v.day, v.day)).find(c => c.machine === v.machine && c.day === v.day);
   const gross = cell?.gross ?? 0;
   // The screen sends the total it showed; if a bill changed since, ask to reload rather than settle a different figure
@@ -133,6 +135,8 @@ router.post("/settlements", authenticate, async (req: AuthRequest, res: Response
   const bank = BANK_LABEL[account] ?? account;
   try {
     const id = await db.transaction(async (tx) => {
+      await lockMethodChanges(tx);
+      if (await lastMethodChange(tx) !== methodMark) throw new HttpError(409, METHOD_CHANGED_MSG);
       const [exists] = await tx.select({ id: settlementsTable.id }).from(settlementsTable)
         .where(and(eq(settlementsTable.machine, v.machine), eq(settlementsTable.salesDay, v.day), eq(settlementsTable.status, "active")));
       if (exists) throw new HttpError(409, "This machine and day is already settled.");

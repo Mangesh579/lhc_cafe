@@ -4,7 +4,15 @@
 import { billItemsHtml, billDiscountTotalsHtml, paidFigures } from "@/lib/billDiscounts";
 import { buildTaxInvoiceHtml, copyLabel, cancelledLine } from "@/lib/taxInvoice";
 import { wrapReceipt } from "@/lib/kot";
+import { bsDay } from "@/lib/bsDate";
+import { paymentSummary } from "@/lib/payments";
 
+// migration 086: a bill whose payment method was corrected says how it is paid now and when that was corrected. Every other
+// bill reprints as it always did, with no payment line. A tax invoice never comes here: its method cannot be changed.
+export function methodCorrectedLines(o: any): string {
+  const last = (o?.paymentMethodChanges ?? []).at(-1);
+  return last ? `<p>Payment: ${escHtml(paymentSummary(o))}</p><p style="font-size:11px;">Payment method corrected on ${bsDay(last.changedAt)}</p>` : "";
+}
 const escHtml = (v: unknown) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 function stayBillLines(o: any): string {
   const st = o?.stay;
@@ -89,6 +97,7 @@ export function printCafeReprint(order: any, copyNo: number, printBillType: stri
       ` : `
         <div style="display:flex;justify-content:space-between;font-weight:bold;"><span>TOTAL</span><span>Rs. ${total.toFixed(0)}</span></div>
       `}
+      ${methodCorrectedLines(order)}
     </div>
   `;
   const iframe = document.createElement("iframe");

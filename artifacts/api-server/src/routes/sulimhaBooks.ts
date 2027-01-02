@@ -2,6 +2,7 @@
 // sulimha book (lib/sulimhaBooks.ts, lib/sulimhaChart.ts); LHC's routes are fixed to lhc. Area hotel_books (admin and
 // accountant) for the books; device settlements and cash counts are front-desk documents (area hotel_money).
 import { txAs } from "../lib/actor";
+import { lockMethodChanges } from "../lib/paymentMethodChange";
 import { Router } from "express";
 import type { Response } from "express";
 import { db } from "@workspace/db";
@@ -239,6 +240,7 @@ router.post("/hotel/device-settlements", authenticate, async (req: AuthRequest, 
     if (receivedDay < salesDay || receivedDay > today()) throw new HotelError(400, "The money arrives on or after the sales day, and not in the future.");
     const bank = b.bank === "nabil" || b.bank === "hbl" ? b.bank : null;
     if (!bank) throw new HotelError(400, "Choose the bank that received it: Nabil or HBL.");
+    await lockMethodChanges(tx); // 086: no café payment method changes while the takings are added up
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`device:${device}:${salesDay}`}))`);
     const gross = await takings(tx, device, salesDay);
     if (!(gross > 0)) throw new HotelError(400, `Nothing was taken on that device on ${salesDay}.`);

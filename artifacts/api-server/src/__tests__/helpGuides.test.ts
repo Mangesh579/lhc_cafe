@@ -74,6 +74,7 @@ const said: Record<string, string[]> = {
   "hotel-cancel-booking": ["cancel a booking", "guest never came", "no-show", "the guest cancelled", "बुकिङ रद्द"],
   "hotel-housekeeping": ["room is clean", "start cleaning", "mark the room ready", "housekeeping", "कोठा सफा"],
   "order-cancel-paid-bill": ["cancel a paid bill", "refund the guest", "the order was entered twice and paid", "give the money back", "बिल रद्द"],
+  "order-change-payment-method": ["it was QR not cash", "marked cash by mistake", "wrong card machine", "change the payment method", "भुक्तानी गल्ती"],
   "order-reprint": ["reprint a bill", "guest lost the bill", "print the KOT again", "copy of the bill", "बिल फेरि छाप्ने"],
   "menu-retire-item": ["retire a menu item", "we stopped making the club sandwich", "delete a dish that was sold", "discontinued item", "मेनुबाट हटाउने"],
   "cash-drawer-reopen": ["reopen the drawer day", "closed the drawer too early", "recount the cash after closing", "open the closed day again", "दराज फेरि खोल्ने"],

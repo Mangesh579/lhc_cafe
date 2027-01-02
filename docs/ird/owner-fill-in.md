@@ -145,7 +145,7 @@ rebuild (`python scripts/ird/build_pack.py <old pack.docx> <new pack.docx>`) and
 | Switch | The check |
 |---|---|
 | `wal_archive_on` | Started 18 Dec 2026; after a full day of archiving: `sudo -u postgres psql -XAtc 'show archive_mode'` gives `on` and `pg_stat_archiver` shows no failures (docs/ird/backup-now.md part 5). The owner, 28 Dec 2026: the server's archive was not affected by the Drive copy's 22 failed runs (19 to 22 Dec); its "done" text in build_pack.py says so and does not claim an unbroken Drive copy |
-| `app_role_on_production` | The user in `DATABASE_URL` is `sulimhadesk_app` (docs/ird/db-role.md); never copy the password. And `SELECT sulimhadesk_app_grants();` prints **30 protected tables** (since 081; 080 moved one table to another group): a lower number means the database holds an older copy of the function, so re-run db/roles/app_role.sql (without `-v app_password`), then the function |
+| `app_role_on_production` | The user in `DATABASE_URL` is `sulimhadesk_app` (docs/ird/db-role.md); never copy the password. And `SELECT sulimhadesk_app_grants();` prints **31 protected tables** (since 086, 30 since 081; 080 moved one table to another group): a lower number means the database holds an older copy of the function, so re-run db/roles/app_role.sql (without `-v app_password`), then the function |
 | `drive_copies_encrypted` | `CRYPT_REMOTE` is set in `/home/lhc_cafe/backups.env` |
 | `cbms_connected` | IRD's test server report is in hand and the link is live |
 | `server_schedule_confirmed` | Both the 23:00 shutdown (Task Scheduler) and the 07:00 start (BIOS power-on) are scheduled |
@@ -159,8 +159,9 @@ and 19 tested by the owner. 074 gives accounting_choices row history and the TRU
 tables left out below (settings, not a tax record), so the expected numbers stay.
 
 ```sql
--- 29 tables keep history, 32 refuse TRUNCATE (the pack's numbers; every migration to 084 must have been run;
+-- 30 tables keep history, 33 refuse TRUNCATE (the pack's numbers; every migration to 086 must have been run;
 -- 080 to 084 change neither number).
+-- After 084 only (086 not run yet) the answer is history 29, truncate_guards 32.
 -- After 078 only (079 not run yet) the answer is history 28, truncate_guards 31.
 -- After 075 only (076 not run yet) the answer is history 27, truncate_guards 30.
 -- After 069 only (070 not run yet) the answer is history 23, truncate_guards 26.
@@ -171,11 +172,11 @@ SELECT count(*) FILTER (WHERE tgfoid = 'row_history_write'::regproc) AS history,
        count(*) FILTER (WHERE tgfoid = 'no_truncate'::regproc)       AS truncate_guards
 FROM pg_trigger
 WHERE NOT tgisinternal AND tgrelid::regclass::text NOT IN ('access_bundle_actions', 'activity_log', 'roles', 'accounting_choices', 'help_tickets', 'help_ticket_events', 'accountant_questions');
--- expected: history 29, truncate_guards 32
+-- expected: history 30, truncate_guards 33
 ```
 
-After a migration, when the app role is in use: **re-run db/roles/app_role.sql when the file changed in this build, then the function** (`SELECT sulimhadesk_app_grants();`, which must print the count the build gives: 24 until 074, 25 after 074 and its app_role.sql, 26 after 076 and its app_role.sql, 28 after 077 and its app_role.sql, 29 after 079 and its app_role.sql, 30 after 081 and its app_role.sql). The function is stored in the database as it was when the file last ran, so running only the function keeps its old table list (db-role.md, "After every later migration").
+After a migration, when the app role is in use: **re-run db/roles/app_role.sql when the file changed in this build, then the function** (`SELECT sulimhadesk_app_grants();`, which must print the count the build gives: 24 until 074, 25 after 074 and its app_role.sql, 26 after 076 and its app_role.sql, 28 after 077 and its app_role.sql, 29 after 079 and its app_role.sql, 30 after 081 and its app_role.sql, 31 after 086 and its app_role.sql). The function is stored in the database as it was when the file last ran, so running only the function keeps its old table list (db-role.md, "After every later migration").
 
-The pack counts the tables that hold tax records: bills, payments, purchases, the journal, the number series and their logs. The seven tables left out above also refuse to be emptied, and all but the activity log keep a history, but they hold the app's settings and its use, not tax records, so the pack does not count them. Their list is kept in one place, [non-tax-tables.json](non-tax-tables.json); a test runs this query on a test database and expects 29 and 32, so these numbers and the code cannot drift apart.
+The pack counts the tables that hold tax records: bills, payments, purchases, the journal, the number series and their logs. The seven tables left out above also refuse to be emptied, and all but the activity log keep a history, but they hold the app's settings and its use, not tax records, so the pack does not count them. Their list is kept in one place, [non-tax-tables.json](non-tax-tables.json); a test runs this query on a test database and expects 30 and 33, so these numbers and the code cannot drift apart.
 
 If the numbers differ, the server is missing a migration: do not print the pack until they match.

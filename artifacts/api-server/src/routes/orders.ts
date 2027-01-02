@@ -35,6 +35,7 @@ import { hotelSettings } from "./stays";
 import { saleVat, saleVatOn, nextTaxInvoiceNumber, SaleVatError, taxInvoiceKind } from "../lib/salesVat";
 import { bsLabel } from "../lib/fiscal";
 import { logger } from "../lib/logger";
+import { changeMethod, changesByOrder, methodOptions, MethodRefused, type MethodChange } from "../lib/paymentMethodChange";
 import { applyDiscounts, parseDiscount, activeDiscounts, allDiscounts, reverseDiscounts, sumRows, freezeLines, cleanReason, DISCOUNT_REASONS, type NewDiscount, type Applied } from "../lib/discounts";
 
 const router = Router();
@@ -73,8 +74,9 @@ async function paymentInfo(orders: { id: number; totalAmount: unknown; paymentMe
   const invNo = new Map<number, string | null>();
   for (const r of await (newIds.length || noteRows.length ? db.select({ id: ordersTable.id, inv: ordersTable.invoiceNumber }).from(ordersTable).where(inArray(ordersTable.id, [...newIds, ...noteRows.map(n => n.orderId)])) : Promise.resolve([]))) invNo.set(r.id, r.inv);
   const stays = await stayInfoByOrder(ids);
+  const changes = await changesByOrder(ids); // 086: payment methods corrected after the payment
   const info = new Map<number, { payments: { mode: string; label: string; amount: number; reference: string | null }[]; creditAmount: number; creditPaid: number; creditNotes: number; creditOutstanding: number;
-    stay: StayInfo | null; stayText: string; salesCreditNotes: number; salesCreditNotesNet: number; creditNoteList: { noteNo: string; noteDate: string; kind: string; total: number }[]; movedTo: string | null; reissueOf: string | null }>();
+    stay: StayInfo | null; stayText: string; salesCreditNotes: number; salesCreditNotesNet: number; creditNoteList: { noteNo: string; noteDate: string; kind: string; total: number }[]; movedTo: string | null; reissueOf: string | null; paymentMethodChanges: MethodChange[] }>();
   for (const o of orders) {
     const parts = o.paymentStatus === "paid" && !o.isNc ? partsFor(o, byOrder.get(o.id)) : [];
     const creditAmount = creditAmountOf(parts);
@@ -93,6 +95,7 @@ async function paymentInfo(orders: { id: number; totalAmount: unknown; paymentMe
       creditNoteList: mine.map(n => ({ noteNo: n.noteNo, noteDate: n.noteDate, kind: n.kind, total: round2(parseFloat(String(n.total))) })),
       movedTo: move?.reissuedOrderId ? (invNo.get(move.reissuedOrderId) ?? `#${move.reissuedOrderId}`) : null,
       reissueOf: from ? (invNo.get(from.orderId) ?? `#${from.orderId}`) : null,
+      paymentMethodChanges: changes.get(o.id) ?? [],
     });
   }
   return info;
@@ -1549,6 +1552,25 @@ router.get("/order-corrections", authenticate, requireAdmin, async (_req, res): 
     .orderBy(desc(orderCorrectionsTable.createdAt))
     .limit(200);
   res.json(corrections);
+});
+
+// Migration 086: what may be changed on a paid bill's payments, and why not (the Order Log's dialog)
+router.get("/orders/:id/payment-method", authenticate, async (req, res): Promise<void> => {
+  const out = await methodOptions(db, parseId(req.params.id));
+  if (!out) { res.status(404).json({ error: "Order not found" }); return; }
+  res.json(out);
+});
+
+// Correct one payment's method (never the amount): { paymentId (null on an old bill without payment rows), from, to, reason }
+router.post("/orders/:id/payment-method", authenticate, once("payment_method_change"), async (req: any, res): Promise<void> => {
+  const id = parseId(req.params.id);
+  let c: Awaited<ReturnType<typeof changeMethod>>;
+  try {
+    c = await db.transaction((tx) => changeMethod(tx, id, req.body ?? {}, { user: req.user?.username ?? "user", requestId: req.requestOnce?.requestId ?? null, claim: () => claimRequest(tx, req) }));
+  } catch (e) { if (e instanceof MethodRefused) { res.status(e.status).json({ error: e.message }); return; } throw e; }
+  const [o] = await db.select({ id: ordersTable.id, invoiceNumber: ordersTable.invoiceNumber }).from(ordersTable).where(eq(ordersTable.id, id));
+  logActivity(req, { page: "order_log", action: "payment_method_change", what: `Changed the payment method of ${rs(Number(c.amount))} on ${billOf(o)} from ${modeName(c.oldMethod)} to ${modeName(c.newMethod)}: ${c.reason}`, refType: "order", refId: id });
+  res.json(await getOrderWithItems(id));
 });
 
 router.post("/orders/:id/print-log", authenticate, requireAdmin, async (req: any, res): Promise<void> => {

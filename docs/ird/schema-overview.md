@@ -1,6 +1,6 @@
 # SulimhaDesk database: table list
 
-Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 084), PostgreSQL 18.4. 164 tables.
+Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 086), PostgreSQL 18.4. 165 tables.
 Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. 'history kept': every UPDATE and DELETE writes the old and new row to row_history, with the user and the time; nothing is refused. 'TRUNCATE refused': a trigger refuses TRUNCATE, for every user. A superuser or the table's owner can still switch triggers off; the API is meant to connect as its own role, which owns nothing (docs/ird/db-role.md).
 
 | Table | Purpose | Database protection |
@@ -125,6 +125,7 @@ Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the 
 | [order_requests](#order_requests) | Orders placed by guests from the table QR page, before staff accept |  |
 | [orders](#orders) | Bills: table, status, totals, discount, VAT, invoice and tax-invoice numbers, paid date |  |
 | [payables_settings](#payables_settings) | Payables settings (default supplier credit days) |  |
+| [payment_method_changes](#payment_method_changes) | Every correction of how a paid bill was paid (086, insert-only for the app role): the payment, the old and the new method, the amount (never changed), the reason, who, when, the request number | TRUNCATE refused; history kept |
 | [payroll_rules](#payroll_rules) | Payroll rules (SSF, gratuity, festival, caps) with confirmation |  |
 | [payroll_runs](#payroll_runs) | Monthly payroll runs: draft, approved, posted |  |
 | [payslips](#payslips) | Payslips per employee and month |  |
@@ -2708,6 +2709,25 @@ Primary key: (id)
 | cv_cost_limit | numeric | no | '25000'::numeric |
 | updated_by | text | yes |  |
 | updated_at | timestamp with time zone | yes |  |
+
+## payment_method_changes
+
+Every correction of how a paid bill was paid (086, insert-only for the app role): the payment, the old and the new method, the amount (never changed), the reason, who, when, the request number Truncate refused; history kept.
+
+Primary key: (id)
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| id | integer | no | nextval('payment_method_changes_id_seq'::regclass) |
+| order_id | integer | no |  |
+| payment_id | integer | no |  |
+| old_method | text | no |  |
+| new_method | text | no |  |
+| amount | numeric | no |  |
+| reason | text | no |  |
+| request_id | text | yes |  |
+| changed_by | text | no |  |
+| changed_at | timestamp with time zone | no | now() |
 
 ## payroll_rules
 

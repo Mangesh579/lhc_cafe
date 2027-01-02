@@ -12,7 +12,7 @@ import { amt, side, drcr, select, PeriodPicker, PeriodLine, Pager, DownloadButto
 import { TdsPayableTab } from "@/components/reports/TdsPayable";
 import { TdsReceivableTab } from "@/components/reports/TdsReceivable";
 import { TaxInvoicesTab } from "@/components/reports/TaxInvoices";
-import { SalesRegisterTab, PurchaseRegisterTab, AuditTrailTab, DiscountsTab } from "@/components/reports/IrdRegisters";
+import { SalesRegisterTab, PurchaseRegisterTab, AuditTrailTab, DiscountsTab, PaymentMethodChangesTab } from "@/components/reports/IrdRegisters";
 import { VatReturnTab } from "@/components/reports/VatReturn";
 import { AdvanceFeesTab } from "@/components/reports/AdvanceFees";
 import { FeesDueTab, FeesCollectedTab, BatchFeesTab } from "@/components/school/SchoolReports";
@@ -23,7 +23,7 @@ import { LoadError } from "@/components/ui/load-error";
 const REPORT_SECTIONS: { key: string; label: string; tabs: [string, string][] }[] = [
   { key: "books", label: "Books", tabs: [["daybook", "Day Book"], ["ledger", "General Ledger"], ["books", "Cash and Bank Books"], ["tb", "Trial Balance"], ["audit", "Audit trail"]] },
   { key: "statements", label: "Statements", tabs: [["pl", "Profit and Loss"], ["bs", "Balance Sheet"], ["statements", "Statements"], ["compare", "Compare"]] },
-  { key: "tax", label: "Tax", tabs: [["vat", "VAT return"], ["taxinv", "Tax invoices"], ["salesreg", "Sales register"], ["purchreg", "Purchase register"], ["discounts", "Discounts"], ["tds", "TDS payable"], ["tdsr", "TDS receivable"]] },
+  { key: "tax", label: "Tax", tabs: [["vat", "VAT return"], ["taxinv", "Tax invoices"], ["salesreg", "Sales register"], ["purchreg", "Purchase register"], ["discounts", "Discounts"], ["paymethods", "Payment method changes"], ["tds", "TDS payable"], ["tdsr", "TDS receivable"]] },
   { key: "school", label: "School", tabs: [["advance", "Advance course fees"], ["feesdue", "Course fees due"], ["feescollected", "Course fees collected"], ["batchfees", "Fees by batch"]] },
 ];
 const NAV_BTN = "min-h-10 shrink-0 rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -91,6 +91,7 @@ export default function Reports() {
         <TabsContent value="purchreg"><PurchaseRegisterTab /></TabsContent>
         <TabsContent value="audit"><AuditTrailTab /></TabsContent>
         <TabsContent value="discounts"><DiscountsTab /></TabsContent>
+        <TabsContent value="paymethods"><PaymentMethodChangesTab /></TabsContent>
         <TabsContent value="vat"><VatReturnTab /></TabsContent>
         <TabsContent value="advance"><AdvanceFeesTab initialAt={new URLSearchParams(search).get("at") ?? undefined} /></TabsContent>
         <TabsContent value="feesdue"><FeesDueTab /></TabsContent>

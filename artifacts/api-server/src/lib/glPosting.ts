@@ -28,6 +28,7 @@ import { mirrorLines } from "./glRules";
 import { bsLabel } from "./fiscal";
 
 import { lockOnDay } from "./periodLock";
+import { methodWhen } from "./paymentMethodChange";
 import { LHC } from "./books"; // H2b slice 1: this file posts LHC's documents only
 import { choiceHistory, choicesFrom } from "./accountingChoices";
 import { ingredientCosts } from "./ingredientUsage";
@@ -454,6 +455,16 @@ export async function machinesAsOf(day: string) {
   return m;
 }
 
+// 086: both of Sulimha's card machines post to 1280, so LHC's lines look the same when a payment moves from one to the other
+// after posting. It is reversed and posted again all the same, so that Sulimha's book (the mirror) moves it between its devices.
+async function movedBetweenSulimhaMachines(): Promise<Set<number>> {
+  const r: any = await db.execute(sql`SELECT DISTINCT e.source_id FROM journal_entries e JOIN order_payments p ON p.order_id = e.source_id
+    WHERE e.book = ${LHC} AND e.source_type = 'order' AND e.kind = 'post' AND EXISTS (SELECT 1 FROM payment_method_changes c WHERE c.order_id = e.source_id)
+      AND NOT EXISTS (SELECT 1 FROM journal_entries r WHERE r.reverses_entry_id = e.id)
+      AND p.mode IN ('card_sulimha_nabil', 'card_sulimha_hbl') AND p.mode <> ${methodWhen(sql`e.created_at`)}`); // book: the reversal of an LHC entry is LHC's
+  return new Set(r.rows.map((x: any) => Number(x.source_id)));
+}
+
 // ── The review of one day ──
 
 export async function reviewDay(day: string, opts_: { preview?: boolean } = {}) {
@@ -506,12 +517,13 @@ export async function reviewDay(day: string, opts_: { preview?: boolean } = {}) 
     // 6b: a posted fee_recognition is not re-checked either: the next earning day books any change (earned to date less earned before)
     const keys = [...posted.keys()].map(k => { const [type, id] = k.split(":"); return { type, id: Number(id) }; }).filter(k => k.type !== "stock_adjustment" && k.type !== "fee_recognition");
     const now = await currentOf(keys, opts);
+    const moved = await movedBetweenSulimhaMachines(); // 086
     for (const k of keys) {
       const e = posted.get(`${k.type}:${k.id}`)!, cur = now.get(`${k.type}:${k.id}`);
       const draft = cur?.postable ? cur.built?.entry ?? null : null;
       // problems of a posted source were acknowledged when it posted: raise them again only if its entry changes
       if (!draft) late.push({ action: "reverse", sourceType: k.type, sourceId: k.id, sourceRef: null, entryId: e.id, entryNo: e.entryNo, oldLines: e.lines, reason: cur ? "cancelled or voided after posting" : "the document no longer exists" });
-      else if (!sameLines(e.lines, draft.lines)) {
+      else if (!sameLines(e.lines, draft.lines) || (k.type === "order" && moved.has(k.id))) {
         problems.push(...(cur!.built?.problems ?? []));
         late.push({ action: "repost", sourceType: k.type, sourceId: k.id, sourceRef: draft.sourceRef, entryId: e.id, entryNo: e.entryNo, oldLines: e.lines, draft: { ...draft, date: day }, reason: "changed after posting" });
       }

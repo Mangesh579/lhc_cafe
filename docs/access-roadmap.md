@@ -40,6 +40,7 @@ Round 3 (owner's decisions 2026-12-20; one commit per page, the baseline unchang
 - Customer phone numbers: a view-only page **Customer phone numbers in searches** (the accountant, the supervisor, the head barista: every role that may search but staff, as before; reception never reaches the search). Who may search stays fixed.
 - Hotel: renaming a guest and changing the channel before a bill follow Hotel bookings Change (the same holders as `NAME_ROLES`); **Change who collects after check-out** (Hotel bookings), **Remove a rate or mapping for good** and **Out of order** (Hotel settings), the admin's.
 - Loyalty `scope=all` (the Sulimha Durbar picker) follows Hotel settings Change (only the admin holds it by default).
+- Order Log: **Change a payment method** (migration 086, 2027-01-02: the admin's by default, sensitive, any role can be given it).
 - Order Log: **Daily profit report** and **Recalculate costs**; Menu: **See costs** (an item's costing); ingredients: **Set the cost per unit** (per department). All the admin's.
 - School fee reports: **Export** (the Excel and PDF), held by the API's holders before, the accountant and the head barista (decision 2). The web download buttons follow it, so the head barista now sees them.
 - Credit notes and voids (decision 1): the wording now says they are the admin's and the accountant's today and are not changeable in bundles; they stay locked.

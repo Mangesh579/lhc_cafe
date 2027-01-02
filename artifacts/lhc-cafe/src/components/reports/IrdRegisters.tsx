@@ -155,3 +155,32 @@ export function DiscountsTab() {
     </div>
   );
 }
+
+// Migration 086: Reports > Payment method changes, by the day of the change. Excel and PDF from the same function.
+export function PaymentMethodChangesTab() {
+  const range = useRange();
+  const q = range.ok ? `from=${range.from}&to=${range.to}` : null;
+  const { r, err } = useReport(q ? `/reports/payment-method-changes?${q}` : null);
+  return (
+    <div className="space-y-3 mt-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">{range.picker}<DownloadButtons path={q ? `/reports/export/payment-method-changes?${q}` : null} /></div>
+      {err && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{err}</p>}
+      {!r && !err && <p className="text-sm text-muted-foreground">Loading…</p>}
+      {r && <>
+        <p className="text-sm"><strong>{r.fromBs}</strong> to <strong>{r.toBs}</strong> · {r.changes.length} change(s)</p>
+        <Card><CardContent className="p-0 overflow-x-auto">
+          <table className="w-full text-sm min-w-[900px]"><thead className="text-xs text-muted-foreground bg-muted/40"><tr>
+            <th className={th}>When (Nepal time)</th><th className={th}>Bill</th><th className={th}>From</th><th className={th}>To</th><th className={thr}>Rupees</th><th className={th}>Reason</th><th className={th}>By</th></tr></thead>
+            <tbody className="divide-y">
+              {r.changes.length === 0 && <tr><td colSpan={7} className="px-3 py-3 text-xs text-muted-foreground">No payment method was changed in these dates. It is changed in Order Log &gt; the bill &gt; Change payment method.</td></tr>}
+              {r.changes.map((c: any) => <tr key={c.id}>
+                <td className={`${td} whitespace-nowrap`}>{c.dayBs} {c.time}<span className="block text-xs text-muted-foreground">{c.day}</span></td>
+                <td className={`${td} font-medium`}>{c.bill}<span className="block text-xs font-normal text-muted-foreground">of {c.billDayBs}</span></td><td className={td}>{c.from}</td><td className={td}>{c.to}</td><td className={tdr}>{amt(c.amount)}</td>
+                <td className={`${td} max-w-[260px] break-words`}>{c.reason}</td><td className={td}>{c.by}</td></tr>)}
+            </tbody></table>
+        </CardContent></Card>
+        <p className="text-sm text-muted-foreground">Only the way the bill was paid changed, never its amount. The bill itself stays in the Order Log.</p>
+      </>}
+    </div>
+  );
+}
