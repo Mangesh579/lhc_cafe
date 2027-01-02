@@ -16,7 +16,7 @@ export async function paymentMethodChangesReport(from: string, to: string) {
     changes: (r.rows as any[]).map(c => ({
       id: Number(c.id), orderId: Number(c.order_id), day: String(c.day), dayBs: bsLabel(String(c.day)), time: String(c.time),
       bill: String(c.invoice_number ?? `Order #${c.order_id}`), billDay: String(c.bill_day), billDayBs: bsLabel(String(c.bill_day)),
-      from: MODE_LABEL[c.old_method] ?? c.old_method, to: MODE_LABEL[c.new_method] ?? c.new_method, amount: Number(c.amount), reason: String(c.reason), by: String(c.changed_by),
+      from: MODE_LABEL[c.old_method] ?? c.old_method, to: MODE_LABEL[c.new_method] ?? c.new_method, amount: Number(c.amount), taxInvoice: c.tax_invoice === true, reason: String(c.reason), by: String(c.changed_by),
     })),
   };
 }

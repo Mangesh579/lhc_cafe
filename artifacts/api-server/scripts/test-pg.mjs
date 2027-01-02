@@ -23,6 +23,8 @@ export const PG_FILES = [
   "accessActions", "accessStage3",
   // Build 13b: the supplier guard in the database (migration 065), two vouchers saved at once (the duplicate guard, the CV series)
   "cashVoucher",
+  // release-3: reprint approvals and payment method changes together (two prints on one approval, two changes at once)
+  "reprintMethodInterplay",
   // fix-refund-twice: the same money request twice at once counts once (migration 083)
   "requestOnce",
   // Build 14: custom roles (migration 066: the unique name index, the triggers)

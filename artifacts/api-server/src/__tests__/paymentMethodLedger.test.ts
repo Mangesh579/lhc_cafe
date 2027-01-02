@@ -109,4 +109,25 @@ describe("a payment method changed after its day was posted", () => {
     await ok("POST", "/hotel/books/days/2027-01-13/post", { note: "test" });
     for (const b of ["A", "B", "C"]) expect(await entries(bills[b])).toHaveLength(3);
   });
+  // release-3: a tax invoice whose payment record was corrected after posting: the money moves, the VAT and the sale do not
+  it("a tax invoice: the cash moves to the QR receivable, and 2200, the sale and the VAT sales book stay as they were", async () => {
+    await at("2027-01-14", "04:00");
+    await pay("T", 1, "cash");
+    await q(`UPDATE orders SET total_amount = 113, vat_amount = 13, vat_rate = 13, taxable_amount = 100, tax_invoice_no = 'TI-2083/84-00001', tax_invoice_at = paid_at, bill_type = 'vat' WHERE id = ${bills.T}`);
+    await q(`UPDATE order_payments SET amount = 113 WHERE order_id = ${bills.T}`);
+    await at("2027-01-15");
+    await post("2027-01-14");
+    const { salesBook } = await import("../lib/reports/vatReturn");
+    const look = async () => ({ vat: await bal("lhc", "2200"), sale: await bal("lhc", "4010"), book: await salesBook("2027-01-14", "2027-01-15") });
+    const before = await look(), cash = await bal("lhc", "1100"), qr = await bal("lhc", "1270");
+    expect([before.vat, before.book.length]).toEqual([-13, 1]);
+    await ok("PUT", "/accounting-choices", { taxInvoiceMethodCorrection: "on" });
+    await at("2027-01-15", "04:00");
+    await change("T", "cash", "nabil_qr");
+    await at("2027-01-16");
+    await post("2027-01-15");
+    expect(await entries(bills.T)).toHaveLength(3);
+    expect(await look()).toEqual(before);
+    expect([await bal("lhc", "1100") - cash, await bal("lhc", "1270") - qr]).toEqual([-113, 113]);
+  });
 });

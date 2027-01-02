@@ -12,7 +12,8 @@
 -- It is a request and not a tax record (docs/ird/non-tax-tables.json): each copy is still a row of bill_print_logs or
 -- hotel_print_log, so the owner check stays 29|32. No existing row is changed.
 --
--- Run (after a backup, BEFORE ./deploy.sh: the new API reads the table; the old API keeps working after it):
+-- Run (after a backup, BEFORE ./deploy.sh: the new API reads the table; the old API keeps working after it,
+--   except Settings > Accountant's choices, which it cannot load until the new API runs: it does not know the new keys):
 --   sudo -u postgres psql cafenexus -X -v ON_ERROR_STOP=1 < /mnt/e/lhc_cafe/db/migrations/085_reprint_requests.sql
 --   sudo -u postgres psql cafenexus -X -v ON_ERROR_STOP=1 < /mnt/e/lhc_cafe/db/roles/app_role.sql   -- the file changed: 32 protected tables (it lists 086's table too; run it once, after 086)
 -- Needs 056, 057, 062 and 080; stops with a clear error without them. Idempotent: a second run changes nothing.
@@ -23,7 +24,8 @@
 --   SELECT has_table_privilege('sulimhadesk_app', 'reprint_requests', 'SELECT'), has_table_privilege('sulimhadesk_app', 'reprint_requests', 'INSERT'),
 --          has_table_privilege('sulimhadesk_app', 'reprint_requests', 'UPDATE'), has_table_privilege('sulimhadesk_app', 'reprint_requests', 'DELETE');
 -- Undo (only with the previous API deployed again, and only while no one has asked for a reprint):
---   DROP TABLE IF EXISTS reprint_requests; the two accounting_choices rows and the bundle rows may stay: the previous API ignores them.
+--   DROP TABLE IF EXISTS reprint_requests; the bundle rows may stay: the previous API ignores them. The
+--   accounting_choices rows stay too; the previous API's Accountant's choices screen cannot load beside them (nothing else is affected).
 
 SET lock_timeout = '5s';
 
@@ -86,10 +88,11 @@ CREATE TRIGGER reprint_requests_row_history AFTER UPDATE OR DELETE ON reprint_re
 DROP TRIGGER IF EXISTS reprint_requests_no_truncate ON reprint_requests;
 CREATE TRIGGER reprint_requests_no_truncate BEFORE TRUNCATE ON reprint_requests FOR EACH STATEMENT EXECUTE FUNCTION no_truncate();
 
+-- the last key is 086's: named here too, so that running this file again after 086 is not refused
 ALTER TABLE accounting_choices DROP CONSTRAINT IF EXISTS accounting_choices_key_check;
 ALTER TABLE accounting_choices ADD CONSTRAINT accounting_choices_key_check CHECK (key IN ('vat_retention_years', 'income_tax_retention_years',
   'cv_cost_limit', 'vat_due_day', 'vat_due_months_after', 'vat_reminder_days', 'nonclaimable_vat', 'recorded_only_account',
-  'reprint_valid_hours', 'reprint_prints_allowed'));
+  'reprint_valid_hours', 'reprint_prints_allowed', 'tax_invoice_method_correction'));
 -- the admin's own bundles: View and the request, once (the new settings key marks the first run: a box the
 -- admin unticks later stays unticked on a second run)
 DO $$ BEGIN

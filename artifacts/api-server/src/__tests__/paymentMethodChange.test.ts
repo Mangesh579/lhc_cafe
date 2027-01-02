@@ -18,6 +18,7 @@ vi.mock("resend", () => ({ Resend: class { emails = { send: async () => ({ id: "
 
 import { usersTable, ordersTable, orderItemsTable, orderPaymentsTable, loyaltyCustomersTable, menuItemsTable, cashDaysTable, accessBundlesTable, accessBundleAreasTable, accessBundleActionsTable, roleBundlesTable } from "@workspace/db";
 import { nepalDay, addDays } from "../lib/ledgerData";
+import { bsYearMonthOf } from "../lib/fiscal";
 import { ACTIONS, AREAS, SENSITIVE_ACTIONS } from "../lib/access";
 import { freshDb } from "./pgliteDb";
 
@@ -59,6 +60,7 @@ async function refused(b: Bill, from: string, to: string, why: RegExp, more: Rec
   expect([await modes(b), await summary(b), await n("payment_method_changes")]).toEqual(before);
 }
 const settle = (machine: string, gross: number) => ctx.client.exec(`INSERT INTO settlements (machine, sales_day, bank_account, bills, gross, received, charge, charge_pct, settled_on, reference, created_by) VALUES ('${machine}', '${YDAY}', 'nabil', 1, ${gross}, ${gross}, 0, 0, '${TODAY}', 'R', 'x')`);
+const drawer = (status: string) => ctx.client.exec(`UPDATE cash_days SET status = '${status}' WHERE day = '${YDAY}'`);
 const unsettle = () => ctx.client.exec("UPDATE settlements SET status = 'void'");
 const clearBills = () => ctx.client.exec("UPDATE orders SET payment_status = 'cancelled', order_status = 'cancelled' WHERE payment_status = 'paid'");
 
@@ -190,12 +192,61 @@ describe("refused, with the reason", () => {
     expect((await api("POST", `/orders/${b.id}/corrections`, { correctionType: "credit", amount: 10, reason: "cold", refundFrom: "drawer" })).status).toBe(201);
     await refused(b, "cash", "nabil_qr", /already refunded/);
   });
-  it("the drawer is counted; the day is locked; the month is closed", async () => {
-    const b = await bill([["cash", 100]]);
-    await ctx.client.exec(`UPDATE cash_days SET status = 'closed' WHERE day = '${YDAY}'`);
-    await refused(b, "cash", "nabil_qr", /cash drawer .* counted and closed/);
-    expect((await api("GET", `/orders/${b.id}/payment-method`)).body.blocked).toMatch(/counted and closed/);
-    await ctx.client.exec(`UPDATE cash_days SET status = 'open' WHERE day = '${YDAY}'`);
+  it("the drawer is counted: nothing to or from cash; card, QR and Sulimha's machines still change among themselves (release-3)", async () => {
+    const cash = await bill([["cash", 100]]), split = await bill([["cash", 60], ["card_nabil", 40]]);
+    await drawer("closed");
+    try {
+      await refused(cash, "cash", "nabil_qr", /cash drawer .* counted and closed/);
+      const o = (await api("GET", `/orders/${split.id}/payment-method`)).body;
+      expect([o.blocked, o.payments[0].blocked, o.payments[1].blocked, o.methods.filter((m: any) => m.blocked).map((m: any) => m.mode)]).toEqual([null, expect.stringMatching(/counted and closed/), null, ["cash"]]);
+      for (const [from, to] of [["card_nabil", "nabil_qr"], ["nabil_qr", "card_hbl"], ["card_sulimha_nabil", "card_sulimha_hbl"], ["card_sulimha_hbl", "card_sulimha_nabil"]]) {
+        const b = await bill([[from, 100]]);
+        await refused(b, from, "cash", /cash drawer .* counted and closed/);
+        expect((await change(b, from, to)).status, `${from} to ${to}`).toBe(200);
+        expect([await modes(b), await summary(b)]).toEqual([[to], to]);
+      }
+      // the card part of a split too; its cash part stays shut
+      expect((await change(split, "card_nabil", "nabil_qr", { paymentId: split.pay[1] })).status).toBe(200);
+      await refused(split, "cash", "nabil_qr", /counted and closed/);
+      // the cash counted that day is untouched
+      expect((await q(`SELECT status FROM cash_days WHERE day = '${YDAY}'`))[0].status).toBe("closed");
+    } finally { await drawer("open"); }
+    expect((await change(cash, "cash", "nabil_qr")).status).toBe(200);
+  });
+  it("the drawer is counted and the card or QR settlement is recorded: refused from it and to it", async () => {
+    const card = await bill([["card_nabil", 100]]), qr = await bill([["nabil_qr", 100]]), sd = await bill([["card_sulimha_nabil", 100]]);
+    await drawer("closed"); await settle("nabil_pos", 100); await settle("sulimha_nabil_pos", 100);
+    try {
+      await refused(card, "card_nabil", "nabil_qr", /Card - LHC Nabil POS is already settled/);
+      await refused(qr, "nabil_qr", "card_nabil", /Card - LHC Nabil POS is already settled/);
+      await refused(sd, "card_sulimha_nabil", "card_sulimha_hbl", /already settled/);
+      expect((await change(qr, "nabil_qr", "card_hbl")).status).toBe(200); // neither of these two is settled
+    } finally { await unsettle(); await drawer("open"); }
+  });
+  it("the drawer is counted: every other refusal stands for card to QR too", async () => {
+    await drawer("closed");
+    try {
+      await refused(await bill([["card_nabil", 100]], { paymentStatus: "cancelled", orderStatus: "cancelled" }), "card_nabil", "nabil_qr", /cancelled/);
+      await refused(await bill([["nc", 100]], { isNc: true }, false), "nc", "nabil_qr", /complimentary/);
+      await refused(await bill([["credit", 100]], { stayCharge: "extra", loyaltyCustomerId: ram }), "credit", "nabil_qr", /hotel room/);
+      await refused(await bill([["credit", 100]], { loyaltyCustomerId: ram }), "credit", "nabil_qr", /money owed/);
+      await refused(await bill([["card_nabil", 113]], { taxInvoiceNo: "TI-2083/84-00009", vatAmount: "13" }), "card_nabil", "nabil_qr", /tax invoice.*Use a credit note/);
+      for (const amount of [10, 100]) { // partly and fully refunded on the machine
+        const b = await bill([["card_nabil", 100]]);
+        await ctx.client.exec(`INSERT INTO card_refunds (order_id, day, kind, mode, method, amount, reason, created_by) VALUES (${b.id}, '${TODAY}', 'credit', 'card_nabil', 'machine', ${amount}, 'x', 'x')`);
+        await refused(b, "card_nabil", "nabil_qr", /already refunded/);
+      }
+      const old = await bill([["card_nabil", 100]], { paidAt: new Date(NOON.getTime() - 20 * 86400000) }), day = addDays(YDAY, -20);
+      await ctx.client.exec(`INSERT INTO posting_days (book, day, status, entries, posted_by) VALUES ('lhc', '${day}', 'posted', 0, 'x')`);
+      await refused(old, "card_nabil", "nabil_qr", /is locked/);
+      await ctx.client.exec(`DELETE FROM posting_days WHERE day = '${day}'`);
+      const { year, month } = bsYearMonthOf(day);
+      await ctx.client.exec(`INSERT INTO period_closes (book, bs_year, bs_month, from_day, to_day, status, closed_by) VALUES ('lhc', ${year}, ${month}, '${day}', '${day}', 'closed', 'x')`);
+      await refused(old, "card_nabil", "nabil_qr", /month is closed/);
+      await ctx.client.exec("DELETE FROM period_closes");
+    } finally { await drawer("open"); }
+  });
+  it("the day is locked; the month is closed", async () => {
     const old = await bill([["cash", 100]], { paidAt: new Date(NOON.getTime() - 20 * 86400000) }), day = addDays(YDAY, -20);
     await ctx.client.exec(`INSERT INTO posting_days (book, day, status, entries, posted_by) VALUES ('lhc', '${day}', 'posted', 0, 'x')`);
     await refused(old, "cash", "nabil_qr", /is locked\. Ask the admin to reopen the day/);
@@ -217,6 +268,88 @@ describe("refused, with the reason", () => {
     await refused(d, "card_sulimha_nabil", "card_sulimha_hbl", /settled in Sulimha's books/);
     await ctx.client.exec("UPDATE hotel_device_settlements SET status = 'void', void_reason = 'x', voided_by = 'x', voided_at = now()");
     expect((await change(d, "card_sulimha_nabil", "card_sulimha_hbl")).status).toBe(200);
+  });
+});
+
+// release-3 (owner, 2027-01-02, option B): Settings > Accountant's choices > "Allow payment method correction on tax invoices"
+describe("a tax invoice", () => {
+  const setting = (v: string, who = "admin") => api("PUT", "/accounting-choices", { taxInvoiceMethodCorrection: v }, who);
+  let no = 0;
+  const invoice = (pay: [string, number][] = [["nabil_qr", 113]], more: Record<string, unknown> = {}, rows = true) => bill(pay, { taxInvoiceNo: `TI-2083/84-${1000 + ++no}`, taxInvoiceAt: more.paidAt ?? NOON, vatAmount: "13", taxableAmount: "100", vatRate: "13", billType: "vat", ...more }, rows);
+  // the whole bill and its lines, without the one column that says how it was paid
+  const frozen = async (b: Bill) => (await q(`SELECT (to_jsonb(o) - 'payment_method' - 'updated_at')::text AS o, (SELECT jsonb_agg(to_jsonb(i) ORDER BY i.id)::text FROM order_items i WHERE i.order_id = o.id) AS i, (SELECT sum(amount)::text FROM order_payments p WHERE p.order_id = o.id) AS paid FROM orders o WHERE o.id = ${b.id}`))[0];
+
+  it("the setting is off by default, the admin's only, and its change is in the audit log", async () => {
+    expect((await api("GET", "/accounting-choices")).body.values.taxInvoiceMethodCorrection).toBe("off");
+    for (const who of ["accountant", "supervisor", "staff"]) expect((await setting("on", who)).status, who).toBe(403);
+    expect((await setting("maybe")).status).toBe(400);
+    await refused(await invoice(), "nabil_qr", "card_nabil", /tax invoice \(TI-.*Use a credit note/);
+    await refused(await invoice([["nabil_qr", 113]], { taxInvoiceNo: null }), "nabil_qr", "card_nabil", /tax invoice, so/); // VAT, no TI- number
+    expect((await setting("on")).body).toMatchObject({ changed: 1, values: { taxInvoiceMethodCorrection: "on" } });
+    const [a] = await q(`SELECT username, detail FROM audit_log WHERE action = 'accountant''s choices' ORDER BY id DESC LIMIT 1`);
+    expect([a.username, JSON.parse(a.detail).changes]).toEqual(["admin", [["Allow payment method correction on tax invoices", "off", "on"]]]);
+  });
+  it("on: the admin corrects the payment record, with a reason; the invoice itself does not change; every list marks it", async () => {
+    const b = await invoice(), before = await frozen(b);
+    expect((await api("GET", `/orders/${b.id}/payment-method`)).body).toMatchObject({ blocked: null, taxInvoice: true });
+    await refused(b, "nabil_qr", "card_nabil", /reason/, { reason: " " });
+    const r = await change(b, "nabil_qr", "card_nabil");
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.paymentMethodChanges).toMatchObject([{ oldMethod: "nabil_qr", newMethod: "card_nabil", taxInvoice: true }]);
+    expect([await frozen(b), await modes(b), await summary(b)]).toEqual([before, ["card_nabil"], "card_nabil"]);
+    await vi.waitFor(async () => expect((await q(`SELECT what FROM activity_log WHERE ref_id = '${b.id}' AND action = 'payment_method_change'`))[0]?.what).toMatch(/ \(tax invoice\) from QR Payment to Card - LHC Nabil POS: Wrong button pressed$/));
+    const plain = await bill([["nabil_qr", 100]]);
+    expect((await change(plain, "nabil_qr", "card_nabil")).status).toBe(200);
+    const rep = (await api("GET", `/reports/payment-method-changes?from=${TODAY}&to=${TODAY}`)).body.changes;
+    expect([b, plain].map(x => rep.find((c: any) => c.orderId === x.id).taxInvoice)).toEqual([true, false]);
+    const { EXPORTS } = await import("../lib/reports/exportDocs");
+    const rows = JSON.stringify((await EXPORTS["payment-method-changes"]({ from: TODAY, to: TODAY })).sections);
+    expect(rows.match(/\(tax invoice\)/g)).toHaveLength(1);
+    const trail = JSON.stringify((await api("GET", `/reports/audit-trail?from=${YDAY}&to=${TODAY}`)).body);
+    expect(trail).toMatch(/T-[0-9a-f]{8} \(tax invoice\)/);
+  });
+  it("on: the permission alone is not enough, only the admin; without the permission nobody", async () => {
+    const b = await invoice();
+    expect((await change(b, "nabil_qr", "card_nabil", {}, "staff")).status).toBe(403);
+    const r = await change(b, "nabil_qr", "card_nabil", {}, "supervisor"); // has "Change a payment method" since the test above
+    expect([r.status, r.body.error]).toEqual([400, expect.stringMatching(/Only the admin/)]);
+    expect(await modes(b)).toEqual(["nabil_qr"]);
+  });
+  it("on: every other lock still applies", async () => {
+    await drawer("closed");
+    await refused(await invoice([["cash", 113]]), "cash", "nabil_qr", /counted and closed/);
+    await refused(await invoice(), "nabil_qr", "cash", /counted and closed/);
+    expect((await change(await invoice(), "nabil_qr", "card_hbl")).status).toBe(200);
+    await drawer("open");
+    await settle("qr", 113); await refused(await invoice(), "nabil_qr", "card_nabil", /already settled/); await unsettle();
+    await refused(await invoice([["nabil_qr", 113]], { paymentStatus: "cancelled", orderStatus: "cancelled" }), "nabil_qr", "card_nabil", /cancelled/);
+    await refused(await invoice([["credit", 113]], { loyaltyCustomerId: ram }), "credit", "cash", /money owed/);
+    await refused(await invoice([["credit", 113]], { stayCharge: "extra", loyaltyCustomerId: ram }), "credit", "cash", /hotel room/);
+    await refused(await invoice([["nc", 113]], { isNc: true }, false), "nc", "cash", /complimentary/);
+    for (const amount of [13, 113]) {
+      const b = await invoice([["card_nabil", 113]]);
+      await ctx.client.exec(`INSERT INTO card_refunds (order_id, day, kind, mode, method, amount, reason, created_by) VALUES (${b.id}, '${TODAY}', 'credit', 'card_nabil', 'machine', ${amount}, 'x', 'x')`);
+      await refused(b, "card_nabil", "nabil_qr", /already refunded/);
+    }
+    const old = await invoice([["nabil_qr", 113]], { paidAt: new Date(NOON.getTime() - 20 * 86400000) }), day = addDays(YDAY, -20);
+    await ctx.client.exec(`INSERT INTO posting_days (book, day, status, entries, posted_by) VALUES ('lhc', '${day}', 'posted', 0, 'x')`);
+    await refused(old, "nabil_qr", "card_nabil", /is locked/);
+    await ctx.client.exec(`DELETE FROM posting_days WHERE day = '${day}'`);
+  });
+  it("on: refused once the VAT return of the invoice's own day is filed, also when the month was reopened; a voided filing frees it", async () => {
+    const b = await invoice([["nabil_qr", 113]], { paidAt: new Date(NOON.getTime() - 45 * 86400000), taxInvoiceAt: NOON }), plain = await bill([["nabil_qr", 100]]), { year, month } = bsYearMonthOf(YDAY);
+    await ctx.client.exec(`INSERT INTO tax_payments (voucher_no, kind, bs_year, bs_month, payment_date, amount, bank_account, created_by) VALUES ('TX-T-1', 'vat_payment', ${year}, ${month}, '${TODAY}', 0, 'nabil', 'x')`);
+    await refused(b, "nabil_qr", "card_nabil", /is in the VAT return of .*already filed with IRD/);
+    expect((await api("GET", `/orders/${b.id}/payment-method`)).body.blocked).toMatch(/already filed with IRD/);
+    expect((await change(plain, "nabil_qr", "card_nabil")).status).toBe(200); // a PAN bill has no VAT in it
+    await ctx.client.exec("UPDATE tax_payments SET status = 'void' WHERE voucher_no = 'TX-T-1'");
+    expect((await change(b, "nabil_qr", "card_nabil")).status).toBe(200);
+  });
+  it("off again: refused again, and what was corrected stays in the history", async () => {
+    expect((await setting("off")).body.changed).toBe(1);
+    await refused(await invoice(), "nabil_qr", "card_nabil", /Use a credit note/);
+    expect(await n("payment_method_changes", "tax_invoice")).toBe(3);
+    expect(await n("accounting_choices", "key = 'tax_invoice_method_correction'")).toBe(3); // off, on, off: a history
   });
 });
 
@@ -283,6 +416,6 @@ describe("the reprint", () => {
     const src = readFileSync(fileURLToPath(new URL("../../../lhc-cafe/src/lib/cafeReprint.ts", import.meta.url)), "utf8");
     expect(src).toContain("Payment method corrected on ${bsDay(last.changedAt)}");
     expect(src).toMatch(/return last \? .* : "";/);
-    expect(src.match(/methodCorrectedLines\(order\)/g)).toHaveLength(1); // the PAN bill only: not the tax invoice, not NC
+    expect(src.match(/methodCorrectedLines\(order\)/g)).toHaveLength(1); // the PAN bill only; what really prints: reprintMethodInterplay.test.ts
   });
 });

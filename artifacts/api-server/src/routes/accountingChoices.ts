@@ -14,7 +14,8 @@ import { CHOICES, KEYS, NONCLAIMABLE_ONLY_COST, choiceHistory, choicesFrom, setC
 const router = Router();
 const roleOf = (req: AuthRequest) => req.user?.role as string | undefined;
 const userOf = (req: AuthRequest) => req.user?.username ?? "user";
-const shown = (k: ChoiceKey, v: string) => k === "nonclaimable_vat" ? "the cost of the purchase" : CHOICES[k].options ? (CHOICES[k].options!.find(o => o.value === v)?.label ?? v) : k === "cv_cost_limit" ? `Rs ${Number(v).toLocaleString("en-IN")}` : String(Number(v));
+// a key this version does not know (the API was rolled back) is shown as it is stored
+const shown = (k: ChoiceKey, v: string) => !CHOICES[k] ? v : k === "nonclaimable_vat" ? "the cost of the purchase" : CHOICES[k].options ? (CHOICES[k].options!.find(o => o.value === v)?.label ?? v) : k === "cv_cost_limit" ? `Rs ${Number(v).toLocaleString("en-IN")}` : String(Number(v));
 
 async function view(req: AuthRequest) {
   const today = nepalDay(new Date()), rows = await choiceHistory(db);

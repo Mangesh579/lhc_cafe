@@ -2725,6 +2725,7 @@ Primary key: (id)
 | old_method | text | no |  |
 | new_method | text | no |  |
 | amount | numeric | no |  |
+| tax_invoice | boolean | no | false |
 | reason | text | no |  |
 | request_id | text | yes |  |
 | changed_by | text | no |  |

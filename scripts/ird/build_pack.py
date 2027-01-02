@@ -788,7 +788,9 @@ rich(("POS and Active Orders. ", True), ("Pick a table or take-away, add items, 
      "makes a credit note.", False))
 rich(("Order Log. ", True), ("All past bills with filters; open one to see its items, corrections and print history. The admin "
      "(or a role the admin chooses) can correct how a paid bill was paid, for example cash instead of QR, with a reason; the amount never "
-     "changes, a tax invoice is refused, and every correction is kept with the old and the new method, who and when.", False))
+     "changes, and every correction is kept with the old and the new method, who and when. A tax invoice is refused; only if the admin "
+     "switches on a setting (off by default) may the admin correct its payment record, never the invoice itself, its number, amounts, VAT "
+     "or printed copy, and never after its VAT return is filed.", False))
 rich(("Menu, Inventory, Suppliers and Settlements. ", True), ("Menu items, categories and recipes; stock, waste and equipment; suppliers "
      "with purchase bills, payments, returns (debit notes) and aging; card and QR money matched to the bank.", False))
 rich(("School, Staff, Loyalty and the Owner page. ", True), ("Courses, batches, admissions and fees; attendance and shifts; loyalty "

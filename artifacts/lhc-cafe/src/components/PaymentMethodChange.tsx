@@ -15,8 +15,8 @@ import { bsDay } from "@/lib/bsDate";
 import { API_BASE, authHeaders, modeLabel, paymentSummary, rs } from "@/lib/payments";
 
 const REASONS = ["Wrong button pressed", "Guest paid another way", "Card or QR did not go through", "Other"] as const;
-type Change = { id: number; oldMethod: string; newMethod: string; amount: number; reason: string; changedBy: string; changedAt: string };
-type Options = { blocked: string | null; dayBs: string; posted: boolean; payments: { id: number | null; mode: string; label: string; amount: number; blocked: string | null }[]; methods: { mode: string; label: string; blocked: string | null }[] };
+type Change = { id: number; oldMethod: string; newMethod: string; amount: number; taxInvoice?: boolean; reason: string; changedBy: string; changedAt: string };
+type Options = { blocked: string | null; dayBs: string; posted: boolean; taxInvoice?: boolean; payments: { id: number | null; mode: string; label: string; amount: number; blocked: string | null }[]; methods: { mode: string; label: string; blocked: string | null }[] };
 
 export function PaymentMethodLines({ order, onDone }: { order: any; onDone: () => void }) {
   const may = useAccess().can("order_log", "payment_method_change");
@@ -26,7 +26,7 @@ export function PaymentMethodLines({ order, onDone }: { order: any; onDone: () =
   return (
     <div className="space-y-1 mt-1">
       <p className="text-sm text-muted-foreground">Paid by: {paymentSummary(order)}</p>
-      {changes.map(c => <p key={c.id} className="text-sm text-amber-700 dark:text-amber-600 break-words">Payment method changed on {bsDay(c.changedAt)}: {rs(Number(c.amount))} from {modeLabel(c.oldMethod)} to {modeLabel(c.newMethod)} by {c.changedBy} ({c.reason})</p>)}
+      {changes.map(c => <p key={c.id} className="text-sm text-amber-700 dark:text-amber-600 break-words">Payment method changed on {bsDay(c.changedAt)}: {rs(Number(c.amount))} from {modeLabel(c.oldMethod)} to {modeLabel(c.newMethod)} by {c.changedBy} ({c.reason}){c.taxInvoice ? " · tax invoice" : ""}</p>)}
       {may && <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Change payment method</Button>}
       {open && <ChangeDialog order={order} onClose={() => setOpen(false)} onDone={() => { setOpen(false); onDone(); }} />}
     </div>
@@ -76,6 +76,7 @@ function ChangeDialog({ order, onClose, onDone }: { order: any; onClose: () => v
         {!o && !failed && <p className="text-sm text-muted-foreground">Loading…</p>}
         {o?.blocked && <p role="alert" className="text-sm font-medium">{o.blocked}</p>}
         {o && !o.blocked && <form id="pay-method" className="space-y-4" onSubmit={e => { e.preventDefault(); void save(); }}>
+          {o.taxInvoice && <p className="text-sm font-medium">This is a tax invoice. Only the payment record is corrected: the invoice, its number, amounts, VAT and printed copy stay as they are.</p>}
           <fieldset>
             <legend className="text-sm font-semibold">{o.payments.length > 1 ? "Which payment is wrong?" : "Paid by"}</legend>
             {o.payments.map((x, i) => <label key={i} className={radio}>

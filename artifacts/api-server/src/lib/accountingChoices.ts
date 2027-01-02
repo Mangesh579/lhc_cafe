@@ -7,8 +7,8 @@ import { asc } from "drizzle-orm";
 import { nepalDay } from "./ledgerData";
 
 type Ex = any;
-export type ChoiceKey = "vat_retention_years" | "income_tax_retention_years" | "cv_cost_limit" | "vat_due_day" | "vat_due_months_after" | "vat_reminder_days" | "nonclaimable_vat" | "recorded_only_account" | "reprint_valid_hours" | "reprint_prints_allowed";
-export type Choices = { vatRetentionYears: number; incomeTaxRetentionYears: number; cvCostLimit: number; vatDueDay: number; vatDueMonthsAfter: number; vatReminderDays: number; nonclaimableVat: "cost"; recordedOnlyAccount: RecordedOnlyAccount; reprintValidHours: number; reprintPrintsAllowed: number };
+export type ChoiceKey = "vat_retention_years" | "income_tax_retention_years" | "cv_cost_limit" | "vat_due_day" | "vat_due_months_after" | "vat_reminder_days" | "nonclaimable_vat" | "recorded_only_account" | "reprint_valid_hours" | "reprint_prints_allowed" | "tax_invoice_method_correction";
+export type Choices = { vatRetentionYears: number; incomeTaxRetentionYears: number; cvCostLimit: number; vatDueDay: number; vatDueMonthsAfter: number; vatReminderDays: number; nonclaimableVat: "cost"; recordedOnlyAccount: RecordedOnlyAccount; reprintValidHours: number; reprintPrintsAllowed: number; taxInvoiceMethodCorrection: "off" | "on" };
 // Answer 8 (owner, 2026-12-22): where an old bill recorded only (stock already counted) is debited
 export type RecordedOnlyAccount = "5150" | "inventory";
 
@@ -28,6 +28,10 @@ export const CHOICES: Record<ChoiceKey, { field: keyof Choices; label: string; a
   // 085: an approved reprint request (lib/reprints.ts); frozen on the approval, so a change applies to approvals made after it
   reprint_valid_hours: { field: "reprintValidHours", label: "An approved reprint can be used for (hours)", answer: "Counted from the approval. Not from the accountant's answers.", min: 1, max: 168, def: "24" },
   reprint_prints_allowed: { field: "reprintPrintsAllowed", label: "Reprints one approval allows", answer: "1 to 5 copies of that one bill. Not from the accountant's answers.", min: 1, max: 5, def: "1" },
+  // 086 (owner, 2027-01-02, release-3): lib/paymentMethodChange.ts
+  tax_invoice_method_correction: { field: "taxInvoiceMethodCorrection", label: "Allow payment method correction on tax invoices",
+    answer: "On: the admin may correct which money method a tax invoice was paid with, with a reason, until its VAT return is filed. The invoice, its number, amounts, VAT and printed copy never change. Turn it on only after the accountant agrees.",
+    values: ["off", "on"], options: [{ value: "off", label: "Off: use a credit note" }, { value: "on", label: "On: the admin may correct the payment record" }], def: "off" },
 };
 export const KEYS = Object.keys(CHOICES) as ChoiceKey[];
 // shown next to the greyed other choice on the screen and in the refusal

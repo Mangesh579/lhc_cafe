@@ -25,6 +25,7 @@ export const paymentMethodChangesTable = pgTable("payment_method_changes", {
   oldMethod: text("old_method").notNull(),
   newMethod: text("new_method").notNull(),
   amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  taxInvoice: boolean("tax_invoice").notNull().default(false), // corrected while the admin's setting allowed it on tax invoices
   reason: text("reason").notNull(),
   requestId: text("request_id"),
   changedBy: text("changed_by").notNull(),

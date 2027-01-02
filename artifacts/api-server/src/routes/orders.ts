@@ -1556,8 +1556,8 @@ router.get("/order-corrections", authenticate, requireAdmin, async (_req, res): 
 });
 
 // Migration 086: what may be changed on a paid bill's payments, and why not (the Order Log's dialog)
-router.get("/orders/:id/payment-method", authenticate, async (req, res): Promise<void> => {
-  const out = await methodOptions(db, parseId(req.params.id));
+router.get("/orders/:id/payment-method", authenticate, async (req: any, res): Promise<void> => {
+  const out = await methodOptions(db, parseId(req.params.id), req.user?.role === "admin");
   if (!out) { res.status(404).json({ error: "Order not found" }); return; }
   res.json(out);
 });
@@ -1567,10 +1567,10 @@ router.post("/orders/:id/payment-method", authenticate, once("payment_method_cha
   const id = parseId(req.params.id);
   let c: Awaited<ReturnType<typeof changeMethod>>;
   try {
-    c = await db.transaction((tx) => changeMethod(tx, id, req.body ?? {}, { user: req.user?.username ?? "user", requestId: req.requestOnce?.requestId ?? null, claim: () => claimRequest(tx, req) }));
+    c = await db.transaction((tx) => changeMethod(tx, id, req.body ?? {}, { user: req.user?.username ?? "user", admin: req.user?.role === "admin", requestId: req.requestOnce?.requestId ?? null, claim: () => claimRequest(tx, req) }));
   } catch (e) { if (e instanceof MethodRefused) { res.status(e.status).json({ error: e.message }); return; } throw e; }
   const [o] = await db.select({ id: ordersTable.id, invoiceNumber: ordersTable.invoiceNumber }).from(ordersTable).where(eq(ordersTable.id, id));
-  logActivity(req, { page: "order_log", action: "payment_method_change", what: `Changed the payment method of ${rs(Number(c.amount))} on ${billOf(o)} from ${modeName(c.oldMethod)} to ${modeName(c.newMethod)}: ${c.reason}`, refType: "order", refId: id });
+  logActivity(req, { page: "order_log", action: "payment_method_change", what: `Changed the payment method of ${rs(Number(c.amount))} on ${billOf(o)}${c.taxInvoice ? " (tax invoice)" : ""} from ${modeName(c.oldMethod)} to ${modeName(c.newMethod)}: ${c.reason}`, refType: "order", refId: id });
   res.json(await getOrderWithItems(id));
 });
 

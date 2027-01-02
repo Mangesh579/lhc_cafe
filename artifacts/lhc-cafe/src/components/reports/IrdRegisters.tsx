@@ -175,7 +175,7 @@ export function PaymentMethodChangesTab() {
               {r.changes.length === 0 && <tr><td colSpan={7} className="px-3 py-3 text-xs text-muted-foreground">No payment method was changed in these dates. It is changed in Order Log &gt; the bill &gt; Change payment method.</td></tr>}
               {r.changes.map((c: any) => <tr key={c.id}>
                 <td className={`${td} whitespace-nowrap`}>{c.dayBs} {c.time}<span className="block text-xs text-muted-foreground">{c.day}</span></td>
-                <td className={`${td} font-medium`}>{c.bill}<span className="block text-xs font-normal text-muted-foreground">of {c.billDayBs}</span></td><td className={td}>{c.from}</td><td className={td}>{c.to}</td><td className={tdr}>{amt(c.amount)}</td>
+                <td className={`${td} font-medium`}>{c.bill}{c.taxInvoice && <span className="block text-xs font-normal">tax invoice</span>}<span className="block text-xs font-normal text-muted-foreground">of {c.billDayBs}</span></td><td className={td}>{c.from}</td><td className={td}>{c.to}</td><td className={tdr}>{amt(c.amount)}</td>
                 <td className={`${td} max-w-[260px] break-words`}>{c.reason}</td><td className={td}>{c.by}</td></tr>)}
             </tbody></table>
         </CardContent></Card>

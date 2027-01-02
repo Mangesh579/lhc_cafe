@@ -8,8 +8,10 @@ import { bsDay } from "@/lib/bsDate";
 import { paymentSummary } from "@/lib/payments";
 
 // migration 086: a bill whose payment method was corrected says how it is paid now and when that was corrected. Every other
-// bill reprints as it always did, with no payment line. A tax invoice never comes here: its method cannot be changed.
+// bill reprints as it always did, with no payment line. Nor does a tax invoice, also an old VAT bill without a TI- number:
+// its payment record can be corrected (the admin's setting), its copy always repeats the invoice as issued.
 export function methodCorrectedLines(o: any): string {
+  if (o?.taxInvoiceNo || Number(o?.vatAmount ?? 0) > 0) return "";
   const last = (o?.paymentMethodChanges ?? []).at(-1);
   return last ? `<p>Payment: ${escHtml(paymentSummary(o))}</p><p style="font-size:11px;">Payment method corrected on ${bsDay(last.changedAt)}</p>` : "";
 }
@@ -97,7 +99,7 @@ export function printCafeReprint(order: any, copyNo: number, printBillType: stri
       ` : `
         <div style="display:flex;justify-content:space-between;font-weight:bold;"><span>TOTAL</span><span>Rs. ${total.toFixed(0)}</span></div>
       `}
-      ${methodCorrectedLines(order)}
+      ${billTypeToUse === "vat" ? "" : methodCorrectedLines(order)}
     </div>
   `;
   const iframe = document.createElement("iframe");
