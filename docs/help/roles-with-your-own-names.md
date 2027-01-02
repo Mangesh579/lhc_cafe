@@ -2,7 +2,7 @@
 
 The app comes with its roles: Staff, Head chef, Head barista, Supervisor, Accountant, Reception and Housekeeping. When a job does not fit one of them, the admin can make a role with the café's own name, such as **Cashier** or **Night manager**, on **Users > Roles**.
 
-A role of your own can do exactly what its bundles give, and nothing more. It never gets what is always the admin's: users, roles and bundles, the IRD officer's login, the VAT and tax settings, credit notes and voids, reprints, month close and the backups.
+A role of your own can do exactly what its bundles give, and nothing more. It never gets what is always the admin's: users, roles and bundles, the IRD officer's login, the VAT and tax settings, credit notes and voids, the print log, month close and the backups.
 
 ## Making a role
 

@@ -19,6 +19,8 @@ import { InvoiceFixButtons } from "@/components/InvoiceFix";
 import { useAuth } from "@/contexts/auth";
 import { useToast } from "@/hooks/use-toast";
 import { printCafeReprint } from "@/lib/cafeReprint";
+import { ReprintButton } from "@/components/ReprintButton";
+import { useRequestId } from "@/lib/requestId";
 import { useAccess } from "@/lib/access";
 import { LoadError } from "@/components/ui/load-error";
 import { discountSplit } from "@/lib/billDiscounts";
@@ -274,6 +276,7 @@ export default function OrderLog() {
   const [printBillType, setPrintBillType] = useState<"pan" | "vat">("pan");
   const [printReason, setPrintReason] = useState("");
   const [printSaving, setPrintSaving] = useState(false);
+  const printRequestId = useRequestId(printOrder);
   const [showPrintLogTab, setShowPrintLogTab] = useState(false);
   const [showCorrectionsTab, setShowCorrectionsTab] = useState(false);
   const [correctionLogs, setCorrectionLogs] = useState<any[]>([]);
@@ -593,7 +596,7 @@ export default function OrderLog() {
       const r = await fetch(`${API_BASE}/api/orders/${printOrder.id}/print-log`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("lhc_token")}` },
-        body: JSON.stringify({ billType: printBillType, reason: printReason }),
+        body: JSON.stringify({ billType: printBillType, reason: printReason, requestId: printRequestId }),
       });
       const logged = await r.json().catch(() => ({}));
       if (!r.ok) { toast({ title: "Could not reprint", description: logged?.error, variant: "destructive" }); return; }
@@ -1146,11 +1149,9 @@ export default function OrderLog() {
                         <div className="flex items-center justify-end gap-2">
                           Rs. {parseFloat(String(order.totalAmount)).toFixed(0)}
                           {canCancel(order) && <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-destructive" onClick={(e) => { e.stopPropagation(); setCancelPaid(order); }}>Cancel bill</Button>}
-                          {isAdmin && (
-                            <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={(e) => { e.stopPropagation(); setPrintOrder(order); setPrintBillType((order as any).isNc ? "nc" as any : "pan"); setPrintReason(""); }}>
-                              Print
-                            </Button>
-                          )}
+                          {/* an unpaid bill has nothing to reprint; before reprint-approval the admin saw the button and was refused */}
+                          {order.paymentStatus === "paid" && <ReprintButton type="cafe_bill" id={order.id} what={`bill ${(order as any).invoiceNumber ?? `#${order.id}`}`} printed={1} className="inline-flex min-h-10 items-center rounded-md px-2 text-xs font-medium text-foreground hover:bg-muted"
+                            onDirect={() => { setPrintOrder(order); setPrintBillType((order as any).isNc ? "nc" as any : "pan"); setPrintReason(""); }} />}
                         </div>
                       </td>
                     </tr>

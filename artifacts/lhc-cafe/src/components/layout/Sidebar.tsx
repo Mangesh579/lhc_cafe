@@ -20,7 +20,8 @@ import { Button } from "@/components/ui/button";
 import { UserRole } from "@workspace/api-client-react";
 import { allows, gateFor, type Access } from "@/lib/access";
 
-import { ClipboardPen, PartyPopper, Wallet, Receipt, Banknote, BookOpen, HandCoins, Landmark, Truck, BedDouble, Library, ScrollText, GraduationCap, IdCard, Gauge, Download, MessageCircleQuestion } from "lucide-react";
+import { ClipboardPen, PartyPopper, Wallet, Receipt, Banknote, BookOpen, HandCoins, Landmark, Truck, BedDouble, Library, ScrollText, GraduationCap, IdCard, Gauge, Download, MessageCircleQuestion, Printer } from "lucide-react";
+import { useTicketSignal } from "@/lib/ticketSignal";
 import { SOFTWARE_NAME } from "@/lib/release";
 
 const navItems = [
@@ -29,6 +30,7 @@ const navItems = [
   { group: "Today", href: "/pos", label: "POS", icon: Coffee, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista"] },
   { group: "Today", href: "/orders", label: "Active Orders", icon: ClipboardList, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista"] },
   { group: "Today", href: "/order-log", label: "Order Log", icon: History, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista", "accountant"] },
+  { group: "Today", href: "/reprint-requests", label: "Reprint requests", icon: Printer, roles: ["admin", "accountant", "supervisor", "staff", "head_chef", "head_barista", "reception", "housekeeping"] },
   { group: "Stock & menu", href: "/menu", label: "Menu", icon: MenuSquare, roles: ["admin", "supervisor"] },
   { group: "Stock & menu", href: "/inventory", label: "Inventory", icon: PackageSearch, roles: ["admin", "supervisor", "staff", "head_chef", "head_barista", "accountant"] },
   { group: "Stock & menu", href: "/tables", label: "Tables", icon: Grid2X2, roles: ["admin", "supervisor"] },
@@ -66,6 +68,7 @@ const ROLE_LABEL: Record<string, string> = { admin: "Admin", accountant: "Accoun
 export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [location] = useLocation();
   const { user, logout } = useAuth();
+  const reprints = useTicketSignal().reprints;
 
   if (!user) return null;
 
@@ -123,6 +126,10 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
                       >
                         <Icon className="w-4 h-4" />
                         {item.label}
+                        {item.href === "/reprint-requests" && !!(reprints?.waiting || reprints?.ready) && (
+                          <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">
+                            {reprints.waiting || reprints.ready}<span className="sr-only">{reprints.waiting ? " waiting for approval" : " approved, ready to print"}</span>
+                          </span>)}
                       </span>
                     </Link>
                   );

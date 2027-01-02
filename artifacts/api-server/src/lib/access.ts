@@ -26,7 +26,7 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
   delete: { label: "Delete", description: "Remove records for good." },
   approve: { label: "Approve", description: "Approve or reject what others send for approval." },
   export: { label: "Export", description: "Download the page's lists." },
-  print: { label: "Print", description: "Print the page's documents (reprints stay the admin's)." },
+  print: { label: "Print", description: "Print the page's documents. Reprinting one that was printed before follows Bill reprints." },
   see_costs: { label: "See costs", description: "See cost prices and profit." },
   override: { label: "Override", description: "Go past the page's usual checks, with a reason." },
   // page-specific (Build 11, stage 3)
@@ -86,10 +86,14 @@ export const ACTIONS: Record<string, { label: string; description: string }> = {
   // 080 (owner, 2026-12-28): two real permissions on Sulimha's accounts, given or taken away per role like any other
   vat_filing_void: { label: "Void a VAT filing", description: "Void Sulimha's latest VAT filing, with a reason. Its month opens again; the filing stays in the history. It does not change anything on IRD's portal. Given to no one but the admin by default." },
   vat_filing_correct: { label: "Correct a VAT filing's record", description: "Correct the day, acknowledgement number, fees or payment of a filed Sulimha VAT return, with a reason. The VAT figures never change and the month stays closed." },
+  // 085 (owner, 2027-01-02): a reprint of a numbered bill, receipt or voucher needs reprint_direct, or the approval of that one bill
+  reprint_request: { label: "Request a bill reprint", description: "Ask the admin for a copy of a bill that was printed before, with a reason. It prints only after the request is approved." },
+  reprint_direct: { label: "Reprint without approval", description: "Reprint a bill, receipt or voucher of a page the role can open, without asking. Every copy is numbered and logged." },
+  reprint_approve: { label: "Approve bill reprints", description: "See every reprint request and approve or reject it. Never one's own." },
 };
 export const ACTION_ORDER = Object.keys(ACTIONS);
 // the actions Page access and the access list mark "sensitive" (Build 15: one list, was the web's)
-export const SENSITIVE_ACTIONS = ["delete", "approve", "see_costs", "override", "payroll_approve", "purchase_approve", "gl_reverse", "checkout_open_requests", "bill_correct", "vat_filing_void", "sulimha_bill_correct", "sulimha_journal"];
+export const SENSITIVE_ACTIONS = ["delete", "approve", "see_costs", "override", "payroll_approve", "purchase_approve", "gl_reverse", "checkout_open_requests", "bill_correct", "vat_filing_void", "sulimha_bill_correct", "sulimha_journal", "reprint_direct", "reprint_approve"];
 
 // roles other than the admin; the admin always has everything
 export const GRID_ROLES = ["accountant", "supervisor", "staff", "head_chef", "head_barista", "reception", "housekeeping"] as const;
@@ -149,6 +153,8 @@ export const AREAS: AreaDef[] = [
   { key: "tickets", label: "Help requests (Ask admin): see, answer and close", group: "Today", levels: ["view", "edit"], view: [], edit: [], hint: "Anyone can ask the admin from any page; this is the board where questions are answered. An answer never changes what a role can do: access stays in Users > Page access, the admin's." },
   // accountant-board (owner, 2026-12-29; migration 081): "See accountant questions" is View, "Edit accountant questions" is Edit
   { key: "accountant_questions", label: "Accountant questions: see them (View), edit them (Edit)", group: "Money", levels: ["view", "edit"], view: [AC], edit: [], hint: "View: read the questions for the accountant and download the sheet. Edit: add, change, reorder, retire and answer them, and choose the next sheet." },
+  // reprint-approval (owner, 2027-01-02; migration 085): every role asks; the admin reprints directly and approves, as the only one before
+  { key: "reprints", label: "Bill reprints: ask, approve, reprint", group: "Today", levels: ["view"], view: [...GRID_ROLES], edit: [], hint: "View: see one's own requests. A person asks only for a bill they can open, and prints only that bill once it is approved.", acts: { reprint_request: [...GRID_ROLES], reprint_direct: [], reprint_approve: [] }, since: { reprint_request: "2027-01-02", reprint_direct: "2027-01-02", reprint_approve: "2027-01-02" } },
 ];
 export const AREA = new Map(AREAS.map(a => [a.key, a]));
 
@@ -172,7 +178,7 @@ export const LOCKED: { what: string; why: string; pages: string[] }[] = [
   { what: "Both VAT switches, the VAT number and date, the abbreviated-invoice limit, the ledger start date, Sulimha's go-live date and VAT registration day", why: "Tax settings: a wrong change affects every bill from then on.", pages: ["accounts", "taxes", "hotel_setup"] },
   { what: "Credit notes, voids and reversals, cancelling or moving an invoice, cancelling a paid bill", why: "Tax rule: a paid bill is never changed, only corrected, with a reason. Today credit notes and voids are the admin's and the accountant's (a few voids the admin's alone, and a supervisor may cancel a paid bill of the same day); no bundle changes who does them, with one exception: voiding a Sulimha VAT filing and correcting its record are ticked on its accounts page.", pages: ["pos", "order_log", "receivables", "purchases", "expenses", "settlements", "taxes", "cash_drawer", "hotel_money", "hotel_platform", "hotel_books", "school", "accounts"] },
   { what: "Filing Sulimha's VAT return and ticking its checklist (Sales book uploaded, Purchase book uploaded)", why: "A filed return is final: its month becomes read-only. The admin and the accountant, by name.", pages: ["hotel_books"] },
-  { what: "Reprints and the print log", why: "Tax rule: every copy of a bill is numbered and recorded.", pages: ["pos", "order_log", "hotel_money"] },
+  { what: "The print log of reprints", why: "Tax rule: every copy of a bill is numbered and recorded, and no one changes the log. Who may reprint is ticked under Bill reprints.", pages: ["pos", "order_log", "hotel_money"] },
   { what: "Month close and reopen, reopening a posted day or a drawer day, confirming and reopening opening balances", why: "Closed books stay closed unless the admin reopens them, with a reason.", pages: ["accounts", "cash_drawer", "hotel_books"] },
   { what: "Backups and the data export", why: "They hold all of the café's data.", pages: [] },
   { what: "Who did what (Users > Activity)", why: "The log shows everyone's work, including the people who could change access: only the admin reads it.", pages: [] },
@@ -200,6 +206,9 @@ export const ROUTE_ACCESS: Record<string, Spec> = {
   "GET /accountant-questions": v("accountant_questions"), "GET /accountant-questions/:id/history": v("accountant_questions"), "GET /accountant-questions/export/:what": v("accountant_questions"),
   "POST /accountant-questions": a("accountant_questions"), "PATCH /accountant-questions/:id": c("accountant_questions"), "POST /accountant-questions/:id/answer": c("accountant_questions"),
   "POST /accountant-questions/:id/move": c("accountant_questions"), "POST /accountant-questions/:id/retire": c("accountant_questions"), "POST /accountant-questions/:id/restore": c("accountant_questions"),
+  // reprint-approval (085): one's own requests, and the approver's list
+  "POST /reprint-requests": act("reprint_request")("reprints"), "GET /reprint-requests/mine": v("reprints"), "POST /reprint-requests/:id/cancel": v("reprints"),
+  "GET /reprint-requests": act("reprint_approve")("reprints"), "POST /reprint-requests/:id/approve": act("reprint_approve")("reprints"), "POST /reprint-requests/:id/reject": act("reprint_approve")("reprints"),
   "GET /help-tickets": v("tickets"), "POST /help-tickets/:id/answer": c("tickets"), "POST /help-tickets/:id/close": c("tickets"),
   // Build 12: Users > Activity, the admin's only (LOCKED below)
   "GET /activity/people": "fixed", "GET /activity/pages": "fixed", "GET /activity/lines": "fixed", "GET /activity/lines/:key": "fixed", "GET /activity/download": "fixed",
@@ -629,8 +638,8 @@ export async function can(role: string, area: string, action: string): Promise<b
 
 // Reception and housekeeping are confined to their screens (a fixed rule in authenticate): only these areas work for them
 export const CONFINED: Record<string, string[]> = {
-  reception: ["hotel_rooms", "hotel_desk", "housekeeping", "hotel_money", "hotel_platform", "hotel_books", "hotel_refunds", "hotel_setup", "usd_rate", "sulimha_registers"],
-  housekeeping: ["housekeeping"],
+  reception: ["hotel_rooms", "hotel_desk", "housekeeping", "hotel_money", "hotel_platform", "hotel_books", "hotel_refunds", "hotel_setup", "usd_rate", "sulimha_registers", "reprints"],
+  housekeeping: ["housekeeping", "reprints"],
 };
 
 // Separation of duties (NIST static SoD, pairs): warned before saving, the admin may go ahead (logged)
@@ -671,6 +680,8 @@ export function recommendationsFor(role: string, e: Effective): Recommendation[]
 export const HANDLER_ACTIONS: string[] = [
   // item-discounts: giving an item or a bill discount (PATCH /orders/:id/payment, PATCH /orders/:id/discount, the reverse route)
   "pos.pos_item_discount", "pos.pos_bill_discount",
+  // 085: a reprint without an approval (POST /orders/:id/print-log and the hotel print routes; lib/reprints.ts)
+  "reprints.reprint_direct",
   // Build 11: a stock change without a request (POST /inventory/:id/adjust, the stock field of PATCH /inventory/:id)
   "stock_kitchen.stock_direct_adjust", "stock_drinks.stock_direct_adjust",
   // moving an ingredient to the other department (PATCH /inventory/:id with a new department)

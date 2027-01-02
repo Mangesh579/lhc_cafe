@@ -3,7 +3,8 @@
 // due on the 15th of the next month, Mark paid), the payment state badge, and the dialog for a balance due at check-out.
 // The server enforces every rule; buttons only follow the grid (area hotel_platform) and the fixed void rule.
 import { Why } from "@/components/ui/why";
-import { askReprint, askText } from "@/components/ui/ask";
+import { askText } from "@/components/ui/ask";
+import { ReprintButton } from "@/components/ReprintButton";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAccess } from "@/lib/access";
 import { STATUS_LOOK } from "@/components/hotel/Status";
 import { bsDay, dayCount, nepalToday, addDays, BS_MONTHS } from "@/lib/bsDate";
-import { openPdf } from "@/components/hotel/Folio";
+import { openPdf } from "@/lib/printDoc";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm w-full";
@@ -45,15 +46,6 @@ function UsdFields({ v, set, id }: { v: any; set: (x: any) => void; id: string }
 }
 const usdBody = (v: any) => v.currency === "USD" ? { currency: "USD", usdAmount: Number(v.usdAmount), ...(v.usdRate !== "" ? { usdRate: Number(v.usdRate), usdRateReason: v.usdRateReason } : {}) } : { currency: "NPR" };
 const USD0 = { currency: "NPR", usdAmount: "", usdRate: "", usdRateReason: "" };
-// a voucher print: the first is the original; a reprint is the admin's, with a reason (Copy of Original)
-async function printVoucher(path: string, role: string, toast: any) {
-  try { await openPdf(path, { reason: null }); }
-  catch (e: any) {
-    if (role === "admin" && /reprint|Give the reason/.test(e.error ?? "")) { const why = await askReprint("this voucher"); if (why) { try { await openPdf(path, { reason: why }); } catch (x: any) { toast({ title: "Not printed", description: x.error, variant: "destructive" }); } } return; }
-    toast({ title: "Not printed", description: e.error, variant: "destructive" });
-  }
-}
-
 // ── the payment state badge ──
 export type PayState = { state: "none" | "paid" | "part_paid" | "unpaid" | "owed"; label: string; unpaidAtCheckout: boolean; owed: number };
 export function PayBadge({ s }: { s?: PayState | null }) {
@@ -235,7 +227,7 @@ export function HotelReceivables({ role }: { role: string }) {
               <span className="block text-xs text-muted-foreground">{s.lines.map((l: any) => `#${l.reservationId} ${rs(l.bookingAmount)}${l.commissionDeducted > 0 ? ` (commission ${rs(l.commissionDeducted)})` : ""}`).join(" · ")}</span>
               {s.status === "void" && <span className="block text-xs">void: {s.voidReason}</span>}</td>
             <td className={`px-3 py-1.5 text-right tabular-nums ${s.status === "void" ? "line-through" : ""}`}>{rs(s.amountReceived)}</td>
-            <td className="px-3 py-1.5 text-right whitespace-nowrap space-x-2 text-xs">{edit && s.settlementNo && <button className="underline" onClick={() => printVoucher(`/hotel/platform-settlements/${s.id}/print`, role, toast)}>Print</button>}
+            <td className="px-3 py-1.5 text-right whitespace-nowrap space-x-2 text-xs">{edit && s.settlementNo && <ReprintButton type="settlement" id={s.id} what={s.settlementNo} printed={s.prints ?? 0} onDone={load} />}
               {voider && s.status === "active" && <button className="underline text-destructive" onClick={() => voidIt(s)}>Void</button>}</td></tr>))}
         </tbody></table></div>}
       </CardContent></Card>
@@ -328,7 +320,7 @@ export function HotelCommissions({ role }: { role: string }) {
               <td className="px-3 py-1.5 text-xs whitespace-nowrap">{l.status === "paid" ? <><Badge variant="secondary">{l.mode === "deducted" ? "Deducted" : "Paid"} {l.paidDay ? bsDay(l.paidDay) : ""}{l.paidBank ? ` · ${BANK[l.paidBank]}` : ""}</Badge>{l.paymentNo && <span className="block">{l.paymentNo}{l.paidCurrency === "USD" ? ` · US$ ${l.paidUsdAmount} at ${l.paidUsdRate}` : ""}{l.paidFxDifference ? ` · exch. diff. ${rs(l.paidFxDifference)}` : ""}</span>}</> : l.status === "void" ? `void: ${l.voidReason ?? ""}` : l.overdue ? <span className="text-red-700 font-medium">{dayCount(l.daysOverdue)} overdue</span> : "Open"}</td>
               <td className="px-3 py-1.5 text-right whitespace-nowrap space-x-2 text-xs">
                 {edit && l.status === "open" && <Button size="sm" className="h-7" onClick={() => setPay({ id: l.id, what: `#${l.reservationId} ${l.channel} ${rs(l.amount)}`, bank: "nabil", day: nepalToday(), reference: "", ...USD0 })}>Mark paid</Button>}
-                {edit && l.paymentNo && <button className="underline" onClick={() => printVoucher(`/hotel/commissions/${l.id}/print`, role, toast)}>Print</button>}
+                {edit && l.paymentNo && <ReprintButton type="commission_payment" id={l.id} what={l.paymentNo} printed={l.prints ?? 0} onDone={load} />}
                 {voider && l.status !== "void" && !(l.mode === "deducted" && l.settlementId) && <button className="underline text-destructive" onClick={async () => { const why = await askText({ title: `Void the commission of booking #${l.reservationId}?`, body: "It stays in the list, marked void.", label: "Reason", confirm: "Void commission", danger: true, undoable: false }); if (why) run(() => call(`/hotel/commissions/${l.id}/void`, "POST", { reason: why }), "Commission voided"); }}>Void</button>}</td></tr>))}
           </tbody></table></div>
         </CardContent></Card>))}

@@ -30,11 +30,24 @@ export const once = (action: string) => (r: Request, res: Response, next: NextFu
   res.json = (out: unknown) => {
     res.json = send;
     answer(o, res, out).catch(err => { logger.error({ err, action }, "request number: could not read or keep the answer"); return { status: res.statusCode, out }; })
-      .then(a => { res.status(a.status); send(a.out); });
+      .then(a => { res.status(a.status); const f = a.out as KeptPdf | null; if (f?.pdfBase64) pdfHeaders(res, f.name).send(Buffer.from(f.pdfBase64, "base64")); else send(a.out); });
     return res;
   };
   next();
 };
+
+// A print route answers with a PDF, not JSON (reprint-approval): the same file is kept as the answer, so a retry after a lost
+// connection gets the copy it already used up, with the same copy number, instead of needing another approval.
+type KeptPdf = { pdfBase64?: string; name: string };
+const pdfHeaders = (res: Response, name: string) => res.set({ "Content-Disposition": `inline; filename="${name.replace(/[^A-Za-z0-9._-]+/g, "_")}.pdf"`,
+  "Access-Control-Expose-Headers": "Content-Disposition", "Cache-Control": "no-store" }).type("application/pdf");
+export async function sendPdfOnce(res: Response, pdf: Buffer, name: string): Promise<void> {
+  const o = (res.req as Req).requestOnce;
+  // a failure here must not lose the print that was just logged
+  if (o?.claimed) await db.update(actionRequestsTable).set({ status: 200, response: { pdfBase64: pdf.toString("base64"), name } }).where(mine(o))
+    .catch(err => logger.error({ err, action: o.action }, "request number: could not keep the PDF"));
+  pdfHeaders(res, name).send(pdf);
+}
 
 export async function claimRequest(tx: any, r: unknown): Promise<void> {
   const o = (r as Req).requestOnce;

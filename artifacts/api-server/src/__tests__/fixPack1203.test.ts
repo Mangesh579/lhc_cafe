@@ -133,7 +133,7 @@ describe("prints", () => {
   });
   it("logPrint turns the unique index's refusal into a 409 'try again'", async () => {
     const tx = { select: () => ({ from: () => ({ where: async () => [{ n: null }] }) }), insert: () => ({ values: async () => { throw Object.assign(new Error("duplicate key"), { code: "23505" }); } }) };
-    const e = await logPrint(tx, "invoice", 1, "reception", "rec", null).catch(x => x);
+    const e = await logPrint(tx, { user: { id: 1, username: "rec", role: "reception" } } as any, "invoice", 1, null).catch(x => x);
     expect(e).toBeInstanceOf(HotelError);
     expect([e.status, e.message]).toEqual([409, "Someone printed this at the same moment. Try again."]);
   });

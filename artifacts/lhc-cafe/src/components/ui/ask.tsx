@@ -34,7 +34,7 @@ export function askText(opts: TextOpts): Promise<string | null> {
   return new Promise(done => send({ kind: "text", opts, done }))
 }
 
-// A reprint (the admin's): the reason asked the same way everywhere. The bill prints as a Copy of Original, as before.
+// A reprint by someone who may reprint without approval: the reason asked the same way everywhere. The bill prints as a Copy of Original, as before.
 export const askReprint = (what: string) =>
   askText({ title: `Reprint ${what}?`, body: "It prints marked as a Copy of Original, and the reprint is logged.", label: "Reason for the reprint", placeholder: "e.g. the guest lost the first copy", confirm: "Reprint" })
 

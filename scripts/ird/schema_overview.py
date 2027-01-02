@@ -75,6 +75,7 @@ PURPOSE = {
  "help_tickets": "Questions staff ask the admin with Ask admin (077): who, role, page, text, status, the answer; closed, never deleted; not a tax record", "help_ticket_events": "History of every question, answer, answer change and close (077, insert-only for the app role)", "activity_log": "How people used the app, one plain line per change (insert-only; 063; not a tax record)",
  "roles": "The café's own role names, switched on or off (066; access settings, not a tax record)",
  "stock_count_settings": "Stock count cycle and gap days per department (064)",
+ "reprint_requests": "Every step of a request to reprint a bill (085, insert-only for the app role): asked with its reason, approved with its hours and prints, rejected, cancelled, printed with the copy number; not a tax record, the copies are in the print logs",
  "action_requests": "The number of each money form already saved, with its first answer, so the same request sent twice counts once (083); cleared after 30 days; technical, not a tax record",
  "fx_rates": "USD rates from Nepal Rastra Bank or entered with a reason", "room_stays": "Room stays charged from the café (older stay model)", "stay_events": "History of each stay (insert-only)",
 }

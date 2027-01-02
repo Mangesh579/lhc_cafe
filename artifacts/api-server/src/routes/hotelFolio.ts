@@ -12,7 +12,7 @@ import { logActivity, rs, qty as fmtQty, changes, type ChangeRow } from "../lib/
 import { bookingName } from "../lib/activityHotel";
 const modeWords = (mode: unknown, bank?: unknown) => `${MODE_LABEL[String(mode)] ?? mode}${bank ? ` (${bank === "hbl" ? "HBL" : "Nabil"})` : ""}`;
 import { authenticate, type AuthRequest } from "../middlewares/auth";
-import { once, claimRequest } from "../lib/requestOnce";
+import { once, claimRequest, sendPdfOnce } from "../lib/requestOnce";
 import { mayReq } from "../lib/access";
 import { nepalDay, addDays } from "../lib/ledgerData";
 import { nextVoucherNumber } from "../lib/fiscal";
@@ -47,10 +47,7 @@ async function run(res: Response, fn: () => Promise<unknown>, status = 200) {
 async function sendPdf(res: Response, fn: () => Promise<{ pdf: Buffer; name: string }>) {
   try {
     const { pdf, name } = await fn();
-    res.setHeader("Content-Disposition", `inline; filename="${name.replace(/[^A-Za-z0-9._-]+/g, "_")}.pdf"`);
-    res.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
-    res.setHeader("Cache-Control", "no-store");
-    res.type("application/pdf").send(pdf);
+    await sendPdfOnce(res, pdf, name);
   } catch (e: any) {
     if (e instanceof HotelError) { res.status(e.status).json({ error: e.message }); return; }
     if (uniqueViolation(e)) { res.status(409).json({ error: "Printed at the same moment by someone else. Try again." }); return; }
@@ -298,48 +295,51 @@ router.post("/hotel/invoices/:id/credit-notes", authenticate, once("hotel_credit
 // ── prints: the first is the original (copy 0); a reprint is the admin's, with a reason ──
 // fix pack 2026-12-03: each print builds its PDF inside the transaction that logs it, so a PDF that fails to build rolls
 // the print log back (the copy number is not used up)
-router.post("/hotel/invoices/:id/print", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/hotel/invoices/:id/print", authenticate, once("print_invoice"), async (req: AuthRequest, res: Response): Promise<void> => {
   await sendPdf(res, async () => {
     const id = idOf(req.params.id);
     return txAs(async (tx) => {
+      await claimRequest(tx, req);
       const [inv] = await tx.select({ id: hotelInvoicesTable.id }).from(hotelInvoicesTable).where(eq(hotelInvoicesTable.id, id)).for("update");
       if (!inv) throw new HotelError(404, "Invoice not found.");
-      const copyNo = await logPrint(tx, "invoice", id, roleOf(req), userOf(req), clean(req.body?.reason, 300));
+      const { copyNo, reason } = await logPrint(tx, req, "invoice", id, clean(req.body?.reason, 300));
       const view = await invoiceView(tx, id);
-      logActivity(req, { what: `${copyNo ? `Reprinted invoice ${view.invoiceNo} (copy ${copyNo}${req.body?.reason ? `: ${clean(req.body.reason, 300)}` : ""})` : `Printed invoice ${view.invoiceNo}`}`, refType: "hotel_invoice", refId: id });
+      logActivity(req, { what: `${copyNo ? `Reprinted invoice ${view.invoiceNo} (copy ${copyNo}${reason ? `: ${reason}` : ""})` : `Printed invoice ${view.invoiceNo}`}`, refType: "hotel_invoice", refId: id });
       return { pdf: await invoicePdf(view, copyNo, userOf(req), await invoicePay(tx, view)), name: view.invoiceNo };
     });
   });
 });
 
-router.post("/hotel/credit-notes/:id/print", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/hotel/credit-notes/:id/print", authenticate, once("print_credit_note"), async (req: AuthRequest, res: Response): Promise<void> => {
   await sendPdf(res, async () => {
     const id = idOf(req.params.id);
     return txAs(async (tx) => {
+      await claimRequest(tx, req);
       const [n] = await tx.select({ id: hotelCreditNotesTable.id }).from(hotelCreditNotesTable).where(eq(hotelCreditNotesTable.id, id)).for("update");
       if (!n) throw new HotelError(404, "Credit note not found.");
-      const copyNo = await logPrint(tx, "credit_note", id, roleOf(req), userOf(req), clean(req.body?.reason, 300));
+      const { copyNo, reason } = await logPrint(tx, req, "credit_note", id, clean(req.body?.reason, 300));
       const [note] = await tx.select().from(hotelCreditNotesTable).where(eq(hotelCreditNotesTable.id, id));
       const inv = await invoiceView(tx, note.invoiceId);
       const lines = (await tx.select({ c: hotelCreditNoteLinesTable, description: hotelInvoiceLinesTable.description, invoiced: hotelInvoiceLinesTable.amount }).from(hotelCreditNoteLinesTable)
         .innerJoin(hotelInvoiceLinesTable, eq(hotelInvoiceLinesTable.id, hotelCreditNoteLinesTable.invoiceLineId)).where(eq(hotelCreditNoteLinesTable.noteId, id)).orderBy(asc(hotelCreditNoteLinesTable.id)))
         .map(x => ({ description: x.description, invoiced: Number(x.invoiced), amount: Number(x.c.amount) }));
-      logActivity(req, { what: `${copyNo ? `Reprinted credit note ${note.noteNo} (copy ${copyNo}${req.body?.reason ? `: ${clean(req.body.reason, 300)}` : ""})` : `Printed credit note ${note.noteNo}`}`, refType: "hotel_invoice", refId: note.invoiceId });
+      logActivity(req, { what: `${copyNo ? `Reprinted credit note ${note.noteNo} (copy ${copyNo}${reason ? `: ${reason}` : ""})` : `Printed credit note ${note.noteNo}`}`, refType: "hotel_invoice", refId: note.invoiceId });
       return { pdf: await creditNotePdf(note, inv, lines, copyNo, userOf(req)), name: note.noteNo };
     });
   });
 });
 
-router.post("/hotel/payments/:id/print", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/hotel/payments/:id/print", authenticate, once("print_receipt"), async (req: AuthRequest, res: Response): Promise<void> => {
   await sendPdf(res, async () => {
     const id = idOf(req.params.id);
     return txAs(async (tx) => {
+      await claimRequest(tx, req);
       const [p] = await tx.select().from(hotelPaymentsTable).where(eq(hotelPaymentsTable.id, id)).for("update");
       if (!p) throw new HotelError(404, "Payment not found.");
       if (!p.receiptNo || p.reservationId == null) throw new HotelError(400, "Only a deposit or a payment received by Sulimha has a receipt (a counter sale's invoice is its receipt).");
-      const copyNo = await logPrint(tx, "receipt", id, roleOf(req), userOf(req), clean(req.body?.reason, 300));
+      const { copyNo, reason } = await logPrint(tx, req, "receipt", id, clean(req.body?.reason, 300));
       const f = await folioOf(tx, p.reservationId);
-      logActivity(req, { what: `${copyNo ? `Reprinted receipt ${p.receiptNo} (copy ${copyNo}${req.body?.reason ? `: ${clean(req.body.reason, 300)}` : ""})` : `Printed receipt ${p.receiptNo}`} of ${rs(p.amount)} for ${f.guestName ?? "a guest"}`, refType: "booking", refId: p.reservationId });
+      logActivity(req, { what: `${copyNo ? `Reprinted receipt ${p.receiptNo} (copy ${copyNo}${reason ? `: ${reason}` : ""})` : `Printed receipt ${p.receiptNo}`} of ${rs(p.amount)} for ${f.guestName ?? "a guest"}`, refType: "booking", refId: p.reservationId });
       return { pdf: await receiptPdf(p, await sulimha(tx), f.guestName ?? "Guest", f.room, copyNo, userOf(req)), name: p.receiptNo! };
     });
   });
@@ -351,7 +351,7 @@ router.post("/hotel/reservations/:id/statement", authenticate, async (req: AuthR
     const id = idOf(req.params.id);
     return txAs(async (tx) => {
       await lockRes(tx, id);
-      await logPrint(tx, "statement", id, roleOf(req), userOf(req), null);
+      await logPrint(tx, req, "statement", id, null);
       const f = await folioOf(tx, id, { today: today() });
       logActivity(req, { what: `Printed the guest statement of ${await bookingName(id, tx)}`, refType: "booking", refId: id });
       return { pdf: await statementPdf(f, await sulimha(tx), 0, userOf(req)), name: `Statement-${id}` };

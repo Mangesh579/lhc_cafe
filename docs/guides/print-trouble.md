@@ -22,5 +22,5 @@ related: order-reprint, app-slow-offline
 ## What can go wrong
 
 - **The print window does not open.** Allow pop-ups for the app in the browser, then press print again.
-- **The bill printed twice.** Keep one; a reprint of a paid bill is the admin's (guide: Reprint a bill or KOT).
+- **The bill printed twice.** Keep one; a reprint of a paid bill needs the admin's approval (guide: Ask for a reprint).
 - **Still nothing after these steps.** Write the bill by hand for the guest and press **Ask admin** at the top, saying which printer.

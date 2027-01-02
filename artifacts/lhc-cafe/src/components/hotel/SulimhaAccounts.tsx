@@ -3,7 +3,8 @@
 // Opening. Everything here is the sulimha book only: the API routes are fixed to it, and nothing here is added to LHC's.
 // Also Hotel > Cash & devices (the front desk): cash box counts and device settlements.
 import { Why } from "@/components/ui/why";
-import { askConfirm, askReprint, askText } from "@/components/ui/ask";
+import { askConfirm, askText } from "@/components/ui/ask";
+import { ReprintButton } from "@/components/ReprintButton";
 import { PageHelp } from "@/components/ui/page-help";
 import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,7 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAccess } from "@/lib/access";
 import { bsDay, nepalToday, addDays } from "@/lib/bsDate";
 import { DownloadButtons } from "@/components/reports/common";
-import { openPdf } from "@/components/hotel/Folio";
+import { openPdf } from "@/lib/printDoc";
 import { SulimhaPaperInvoices } from "@/components/hotel/SulimhaPaperInvoices";
 import { SulimhaPurchases } from "@/components/hotel/SulimhaPurchases";
 import { SulimhaVatReturn } from "@/components/hotel/SulimhaVatReturn";
@@ -313,16 +314,6 @@ export function DeskMoney({ role }: { role: string }) {
   }, []);
   useEffect(() => { load(); }, [load]);
   const act = async (fn: () => Promise<any>, ok: string) => { try { await fn(); toast({ title: ok }); load(); } catch (e: any) { toast({ title: "Not done", description: e.error, variant: "destructive" }); } };
-  const printSettlement = async (s: any) => {
-    let reason: string | null = null;
-    if (s.prints > 0) {
-      if (role !== "admin") { toast({ title: "Already printed", description: `Only the admin can reprint ${s.settlementNo} (as a Copy of Original).`, variant: "destructive" }); return; }
-      reason = await askReprint(s.settlementNo);
-      if (!reason) return;
-    }
-    try { await openPdf(`/hotel/device-settlements/${s.id}/print`, { reason }); load(); }
-    catch (e: any) { toast({ title: "Not printed", description: e.error, variant: "destructive" }); }
-  };
   const DEV: Record<string, string> = { nabil_pos: "Sulimha Nabil POS", hbl_pos: "Sulimha HBL POS", nabil_qr: "Sulimha Nabil QR", hbl_qr: "Sulimha HBL QR" };
   return (
     <div className="grid gap-3 md:grid-cols-2 mt-3">
@@ -355,7 +346,7 @@ export function DeskMoney({ role }: { role: string }) {
         <p className="text-xs font-semibold uppercase text-muted-foreground pt-2">Settled</p>
         <table className="w-full text-xs"><tbody className="divide-y">{(dev?.settled ?? []).map((s: any) => <tr key={s.id} className={s.status === "void" ? "text-muted-foreground line-through" : ""}>
           <td className="py-1 pr-2 whitespace-nowrap">{s.settlementNo ?? "—"}</td><td>{DEV[s.device]}</td><td>{bsDay(s.salesDay)}</td><td className="text-right tabular-nums">{rs(s.netReceived)}</td><td className="text-right tabular-nums">fee {rs(s.fee)}</td><td className="pl-2">{s.bank === "nabil" ? "Nabil" : "HBL"}</td>
-          <td className="text-right space-x-2 whitespace-nowrap">{s.settlementNo && <button className="underline" onClick={() => printSettlement(s)}>{s.prints ? "Reprint" : "Print"}</button>}{voider && s.status === "active" && <button className="underline text-destructive" onClick={async () => { const why = await askText({ title: "Void this settlement?", body: "It stays in the list, marked void.", label: "Reason", confirm: "Void settlement", danger: true, undoable: false }); if (why) act(() => call(`/hotel/device-settlements/${s.id}/void`, "POST", { reason: why }), "Settlement voided"); }}>Void</button>}</td></tr>)}</tbody></table>
+          <td className="text-right space-x-2 whitespace-nowrap">{s.settlementNo && <ReprintButton type="device_settlement" id={s.id} what={s.settlementNo} printed={s.prints} onDone={load} />}{voider && s.status === "active" && <button className="underline text-destructive" onClick={async () => { const why = await askText({ title: "Void this settlement?", body: "It stays in the list, marked void.", label: "Reason", confirm: "Void settlement", danger: true, undoable: false }); if (why) act(() => call(`/hotel/device-settlements/${s.id}/void`, "POST", { reason: why }), "Settlement voided"); }}>Void</button>}</td></tr>)}</tbody></table>
       </CardContent></Card>
     </div>
   );

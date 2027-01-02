@@ -5,9 +5,9 @@
 // bill > Take payment > Check out) and says what blocks check-out. Below: nights, charges and payments.
 // Step 10 H2a (spec v3, 6.3): a booking's Sulimha folio. Nights and charges, café extras (shown only: paid at the café),
 // deposits and payments, invoices (SD- / SD-TI-) and credit notes, the balance, and check-out. Prints open as A4 PDFs; the
-// first print is the original, a reprint is the admin's. The server enforces every rule; the buttons only follow the roles.
+// first print is the original, a reprint needs its permission or the admin's approval (components/ReprintButton.tsx). The server enforces every rule; the buttons only follow the roles.
 import { Why } from "@/components/ui/why";
-import { askConfirm, askReason, askReprint, askText } from "@/components/ui/ask";
+import { askConfirm, askReason, askText } from "@/components/ui/ask";
 import { useState, useEffect, useCallback, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +19,9 @@ import { useToast } from "@/hooks/use-toast";
 import { useAccess } from "@/lib/access";
 import { PayBadge, BalanceDueDialog, BALANCE_DUE, ExtrasInvoiceDialog, EXTRAS_FIRST } from "@/components/hotel/PlatformMoney";
 import { bsDay, dayCount, nepalDay } from "@/lib/bsDate";
-import { printCafeReprint } from "@/lib/cafeReprint";
+import { openPdf, printDoc, type DocType } from "@/lib/printDoc";
+import { reprintsChanged, useMyReprints } from "@/lib/myReprints";
+import { ReprintButton } from "@/components/ReprintButton";
 import { useLocation } from "wouter";
 import { StatusPill, stayStatus } from "@/components/hotel/Status";
 
@@ -33,30 +35,13 @@ async function call(path: string, method = "GET", body?: unknown) {
   if (!r.ok) throw { status: r.status, ...(data ?? {}), error: data?.error ?? "Request failed" };
   return data;
 }
-// Opens a printed PDF in a new tab (the tab is opened first, so a popup blocker allows it)
-export async function openPdf(path: string, body: unknown) {
-  const w = window.open("", "_blank");
-  try {
-    const r = await fetch(`${API_BASE}/api${path}`, { method: "POST", headers: headers(), body: JSON.stringify(body) });
-    if (!r.ok) { const d = await r.json().catch(() => null); throw { error: d?.error ?? "The print failed" }; }
-    const url = URL.createObjectURL(await r.blob());
-    if (w) w.location.href = url;
-    else { // the browser blocked the tab: download the PDF instead
-      const a = document.createElement("a");
-      a.href = url; a.download = (r.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1]) ?? "Sulimha.pdf";
-      document.body.appendChild(a); a.click(); a.remove();
-    }
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } catch (e) { w?.close(); throw e; }
-}
-
 const MODES: [string, string][] = [["cash", "Cash (Sulimha's cash box)"], ["nabil_pos", "Sulimha Nabil POS"], ["hbl_pos", "Sulimha HBL POS"], ["nabil_qr", "Sulimha Nabil QR"], ["hbl_qr", "Sulimha HBL QR"],
   ["bank_transfer", "Bank transfer"], ["ota_collect", "OTA collect (the platform owes it)"], ["agency_credit", "Agency credit (the agency owes it)"]];
 const MODE: Record<string, string> = { ...Object.fromEntries(MODES), on_account: "On account (left at check-out)" };
 const KIND: Record<string, string> = { deposit: "Deposit", payment: "Payment", refund: "Refund", forfeit: "Deposit kept" };
 const STATUS: Record<string, string> = { confirmed: "Confirmed", checked_in: "In house", checked_out: "Checked out", cancelled: "Cancelled", no_show: "No show" };
 
-type Doc = { label: string; reprint: boolean; run: (reason: string | null) => Promise<boolean> };
+type Doc = { label: string; reprint: boolean; run: (reason: string | null) => Promise<void> };
 const addDay = (d: string) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
 const later = (id: string) => setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50); // the form opened below
 
@@ -85,58 +70,46 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
   const load = useCallback(() => call(`/hotel/reservations/${id}/folio`).then(setF).catch((e: any) => toast({ title: "Could not load the folio", description: e.error, variant: "destructive" })), [id]);
   useEffect(() => { load(); call("/hotel/charge-items").then(setItems).catch(() => setItems([])); }, [load]);
 
+  const reprints = useMyReprints();
   const act = async (fn: () => Promise<any>, ok: string) => {
     setBusy(true);
     try { const r = await fn(); toast({ title: ok }); setMode(""); setForm({}); setCredit(null); await load(); onChanged(); return r; }
     catch (e: any) { toast({ title: "Not done", description: e.error, variant: "destructive" }); }
     finally { setBusy(false); }
   };
-  const print = async (path: string, printed: number, what: string) => {
-    let reason: string | null = null;
-    if (printed > 0) {
-      if (role !== "admin") { toast({ title: "Already printed", description: `Only the admin can reprint ${what} (as a Copy of Original).`, variant: "destructive" }); return; }
-      reason = await askReprint(what);
-      if (!reason) return;
-    }
-    try { await openPdf(path, { reason }); await load(); }
-    catch (e: any) { toast({ title: "Not printed", description: e.error, variant: "destructive" }); }
-  };
-  // a café bill charged to the room: the original printed at the café; a reprint is the admin's, logged in bill_print_logs
-  // and printed exactly as the Order log reprints it
-  const cafeReprint = async (c: any, given?: string | null) => {
-    const reason = given ?? await askReprint(`café bill ${c.invoiceNumber}`);
-    if (!reason?.trim()) return false;
-    try {
-      const log = await call(`/orders/${c.orderId}/print-log`, "POST", { billType: "pan", reason: reason.trim() });
-      const order = (await call(`/orders?date=${nepalDay(new Date(c.at))}`)).find((o: any) => o.id === c.orderId);
-      if (!order) throw { error: "The café bill could not be loaded." };
-      printCafeReprint(order, log.copyNo, "pan"); await load(); return true;
-    } catch (e: any) { toast({ title: "Not printed", description: e.error, variant: "destructive" }); return false; }
+  // the first print of a document just made; every later one goes through ReprintButton
+  const printNew = async (type: DocType, docId: number) => {
+    try { await printDoc(type, docId, { reason: null, requestId: newRequestId() }); await load(); }
+    catch (e: any) { toast({ title: "Not printed", description: e.error ?? "Check the connection, then press Print on the bill.", variant: "destructive" }); }
   };
   const statement = () => openPdf(`/hotel/reservations/${id}/statement`, {}).catch((e: any) => toast({ title: "Not printed", description: e.error, variant: "destructive" }));
   // Print all: the issued bills in order (room, extras, café), one print window per click so no popup is blocked; each is its
-  // own document with its own number and print-log line. An already printed bill is reprinted by the admin only (one reason).
+  // own document with its own number and print-log line. A bill printed before is included when this login may reprint (one reason
+  // for all) or has an approved request for it; the others are named.
   const printAll = async () => {
     const docs: Doc[] = [], skipped: string[] = [];
-    for (const i of [...rooms, ...extrasBills]) {
-      if (i.prints && role !== "admin") { skipped.push(i.invoiceNo); continue; }
-      docs.push({ label: `${i.extras ? "Extras bill" : "Room bill"} ${i.invoiceNo}`, reprint: i.prints > 0, run: (reason) => openPdf(`/hotel/invoices/${i.id}/print`, { reason: i.prints ? reason : null }).then(() => true) });
-    }
-    for (const c of cafe.filter((c: any) => c.paid && c.invoiceNumber)) {
-      if (role !== "admin") { skipped.push(c.invoiceNumber); continue; }
-      docs.push({ label: `Café bill ${c.invoiceNumber}`, reprint: true, run: (reason) => cafeReprint(c, reason) });
-    }
-    if (!docs.length) { toast({ title: "Nothing to print", description: skipped.length ? `Already printed: ${skipped.join(", ")}. A reprint is the admin's.` : "No bill is issued yet." }); return; }
+    const add = (type: DocType, docId: number, no: string, label: string, printed: boolean, day?: string) => {
+      if (printed && !reprints.direct && reprints.openOn(type, docId)?.status !== "approved") { skipped.push(no); return; }
+      const requestId = newRequestId(); // the same on a second press after a lost connection
+      docs.push({ label: `${label} ${no}`, reprint: printed, run: (reason) => printDoc(type, docId, { reason: printed && reprints.direct ? reason : null, requestId, day }) });
+    };
+    for (const i of [...rooms, ...extrasBills]) add("invoice", i.id, i.invoiceNo, i.extras ? "Extras bill" : "Room bill", i.prints > 0);
+    for (const c of cafe.filter((c: any) => c.paid && c.invoiceNumber)) add("cafe_bill", c.orderId, c.invoiceNumber, "Café bill", true, nepalDay(new Date(c.at)));
+    if (!docs.length) { toast({ title: "Nothing to print", description: skipped.length ? `Already printed: ${skipped.join(", ")}. Press Request reprint next to a bill to ask for a copy.` : "No bill is issued yet." }); return; }
     let reason: string | null = null;
-    if (docs.some(d => d.reprint)) { reason = await askText({ title: "Reprint some bills?", body: "Some of these bills were printed before and print as a Copy of Original. Each reprint is logged.", label: "Reason for the reprints", confirm: "Print all" }); if (!reason) return; }
+    if (reprints.direct && docs.some(d => d.reprint)) { reason = await askText({ title: "Reprint some bills?", body: "Some of these bills were printed before and print as a Copy of Original. Each reprint is logged.", label: "Reason for the reprints", confirm: "Print all" }); if (!reason) return; }
     setQueue({ docs, at: 0, reason, skipped });
   };
   const printNext = async () => {
     if (!queue) return;
     const d = queue.docs[queue.at];
-    try { await d.run(queue.reason); } catch (e: any) { toast({ title: `${d.label} not printed`, description: e.error, variant: "destructive" }); }
+    try { await d.run(queue.reason); } catch (e: any) {
+      toast({ title: `${d.label} not printed`, description: e.error ?? "The connection was lost. Press Print again: it prints the same copy.", variant: "destructive" });
+      if (!e.error) return; // the same bill again
+    }
+    if (d.reprint && !reprints.direct) await reprintsChanged();
     await load();
-    if (queue.at + 1 >= queue.docs.length) { setQueue(null); toast({ title: "Print all done", description: queue.skipped.length ? `Not reprinted (the admin's): ${queue.skipped.join(", ")}` : undefined }); }
+    if (queue.at + 1 >= queue.docs.length) { setQueue(null); toast({ title: "Print all done", description: queue.skipped.length ? `Not reprinted (needs approval): ${queue.skipped.join(", ")}` : undefined }); }
     else setQueue({ ...queue, at: queue.at + 1 });
   };
   const close = async (body: Record<string, unknown>) => {
@@ -187,7 +160,7 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
   const billRow = (label: string, i: any) => <tr key={i.id}><td className="py-1.5 pr-2"><span className="font-medium">{label}</span><span className="block text-xs text-muted-foreground">{i.kind === "tax_invoice" ? "Tax invoice " : "Invoice "}{i.invoiceNo} · {i.invoiceDate}</span></td>
     <td className="text-right tabular-nums">{rs(i.total)}{i.credited ? <span className="block text-xs text-muted-foreground">credited {rs(i.credited)}</span> : null}</td>
     <td className="pl-2 text-xs">{state(i)}</td>
-    <td className="text-right pl-2 whitespace-nowrap text-xs">{(money || role === "admin") && (i.prints === 0 || role === "admin") && <button className="underline inline-flex min-h-10 items-center px-1.5" onClick={() => print(`/hotel/invoices/${i.id}/print`, i.prints, i.invoiceNo)}>{i.prints ? "Reprint" : "Print"}</button>}
+    <td className="text-right pl-2 whitespace-nowrap text-xs">{(money || role === "admin") && <ReprintButton type="invoice" id={i.id} what={i.invoiceNo} printed={i.prints} onDone={load} />}
       {canCredit && i.open > 0.004 && <><button className="underline inline-flex min-h-10 items-center px-1.5 disabled:no-underline disabled:text-muted-foreground" disabled={i.test} onClick={() => openCredit(i.id)}>Credit note</button><Why text={i.test && "Test invoice: no credit note"} className="whitespace-normal" /></>}</td></tr>;
   const notIssued = (label: string, what: string, issue?: () => void) => <tr key={label}><td className="py-1.5 pr-2"><span className="font-medium">{label}</span><span className="block text-xs text-muted-foreground">{what}</span></td><td /><td className="pl-2 text-xs">Not issued</td>
     <td className="text-right pl-2 text-xs">{issue && money && live && <button className="underline inline-flex min-h-10 items-center px-1.5" onClick={issue}>Issue</button>}</td></tr>;
@@ -239,18 +212,18 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
               {cafe.map((c: any) => <tr key={`c${c.orderId}`}><td className="py-1.5 pr-2"><span className="font-medium">Café bill</span><span className="block text-xs text-muted-foreground">{c.invoiceNumber ? `Invoice ${c.invoiceNumber}` : `Order ${c.orderId}`} · LHC, paid at the café</span></td>
                 <td className="text-right tabular-nums">{rs(c.total)}</td>
                 <td className="pl-2 text-xs">{!c.paid ? "Not issued (open at the café)" : c.outstanding > 0.004 ? `Issued · unpaid (${rs(c.outstanding)})` : "Issued · paid"}</td>
-                <td className="text-right pl-2 text-xs whitespace-nowrap">{c.paid && c.invoiceNumber && role === "admin" && <button className="underline inline-flex min-h-10 items-center px-1.5" onClick={() => cafeReprint(c)}>Reprint</button>}</td></tr>)}
+                <td className="text-right pl-2 text-xs whitespace-nowrap">{c.paid && c.invoiceNumber && <ReprintButton type="cafe_bill" id={c.orderId} what={`café bill ${c.invoiceNumber}`} printed={1} day={nepalDay(new Date(c.at))} onDone={load} />}</td></tr>)}
             </tbody></table>
-            {cafe.length > 0 && role !== "admin" && <p className="text-sm text-muted-foreground">A café bill is printed at the café; only the admin reprints it.</p>}
+            {cafe.length > 0 && !reprints.direct && <p className="text-sm text-muted-foreground">A café bill is printed at the café; a copy needs the admin's approval.</p>}
             {mode === "invoice" && <div className="rounded-md border p-2 grid grid-cols-2 gap-2">
               <div className="space-y-1 col-span-2"><Label htmlFor="fo-bn">Buyer (as printed)</Label><Input id="fo-bn" value={form.buyerName} onChange={e => set("buyerName", e.target.value)} /></div>
               <div className="space-y-1"><Label htmlFor="fo-bp">Buyer's PAN (optional)</Label><Input id="fo-bp" inputMode="numeric" value={form.buyerPan} onChange={e => set("buyerPan", e.target.value)} /></div>
               <div className="space-y-1"><Label htmlFor="fo-ba">Buyer's address (optional)</Label><Input id="fo-ba" value={form.buyerAddress} onChange={e => set("buyerAddress", e.target.value)} /></div>
               <p className="col-span-2 text-xs text-muted-foreground">Invoices {f.pendingNights} room night{f.pendingNights === 1 ? "" : "s"} (VAT inside), dated today; the charges go on their own invoice (the Extras bill). An invoice is never edited: a mistake is corrected by a credit note.{(ota || agency) ? " The invoice names the guest; the platform's share is taken as a payment (OTA collect / agency credit)." : ""}</p>
-              <Button size="sm" className="col-span-2" disabled={busy || !form.buyerName?.trim()} onClick={async () => { const inv = await act(() => call(`/hotel/reservations/${id}/invoice`, "POST", form), "Invoice issued"); if (inv) print(`/hotel/invoices/${inv.id}/print`, 0, inv.invoiceNo); }}>Issue and print</Button>
+              <Button size="sm" className="col-span-2" disabled={busy || !form.buyerName?.trim()} onClick={async () => { const inv = await act(() => call(`/hotel/reservations/${id}/invoice`, "POST", form), "Invoice issued"); if (inv) printNew("invoice", inv.id); }}>Issue and print</Button>
               <Why text={!busy && !form.buyerName?.trim() && "Type the buyer's name first."} />
             </div>}
-            {f.creditNotes.length > 0 && <ul className="text-xs space-y-0.5">{f.creditNotes.map((n: any) => <li key={n.id}>{n.noteNo} · {n.noteDate} · {rs(n.total)} · {n.reason} · <button className="underline inline-flex min-h-10 items-center px-1.5" onClick={() => print(`/hotel/credit-notes/${n.id}/print`, n.prints, n.noteNo)}>{n.prints ? "Reprint" : "Print"}</button></li>)}</ul>}
+            {f.creditNotes.length > 0 && <ul className="text-xs space-y-0.5">{f.creditNotes.map((n: any) => <li key={n.id}>{n.noteNo} · {n.noteDate} · {rs(n.total)} · {n.reason} · <ReprintButton type="credit_note" id={n.id} what={n.noteNo} printed={n.prints} onDone={load} /></li>)}</ul>}
             {mode === "credit" && credit && <div className="rounded-md border p-2 space-y-2">
               <p className="text-xs font-semibold">Credit note against {credit.invoiceNo}: the amount to credit on each line (with VAT)</p>
               {credit.lines.filter((l: any) => l.left > 0.004 && l.amount > 0).map((l: any) => <div key={l.id} className="grid grid-cols-3 gap-2 items-center">
@@ -315,7 +288,7 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
               <div className="space-y-1"><Label htmlFor="fo-pr">Reference (optional)</Label><Input id="fo-pr" value={form.reference} onChange={e => set("reference", e.target.value)} placeholder="slip, transfer or approval number" /></div>
               <Button size="sm" className="col-span-2" disabled={busy || !(Number(form.amount) > 0) || (form.mode === "bank_transfer" && !form.bank)} onClick={async () => {
                 const p = await act(() => call(`/hotel/reservations/${id}/payments`, "POST", { ...form, amount: Number(form.amount) }), form.kind === "deposit" ? "Deposit taken" : "Payment taken");
-                if (p?.receiptNo) print(`/hotel/payments/${p.id}/print`, 0, p.receiptNo);
+                if (p?.receiptNo) printNew("receipt", p.id);
               }}>Save{["ota_collect", "agency_credit"].includes(form.mode) ? "" : " and print the receipt"}</Button>
               <Why text={!busy && (!(Number(form.amount) > 0) ? "Type the amount first." : form.mode === "bank_transfer" && !form.bank && "Choose the bank first.")} />
             </div>}
@@ -333,7 +306,7 @@ export function FolioDialog({ id, role, onClose, onChanged, onCheckIn }: { id: n
               <tr key={p.id} className={p.status === "void" ? "text-muted-foreground line-through" : ""}><td className="py-1 pr-2 whitespace-nowrap text-xs">{p.day}<span className="block">{p.receiptNo ?? ""}</span></td>
                 <td className="text-xs">{KIND[p.kind]}{p.mode ? ` · ${MODE[p.mode] ?? p.mode}` : ""}{p.bank ? ` (${p.bank === "nabil" ? "Nabil" : "HBL"})` : ""}{p.channelName ? ` · ${p.channelName}` : p.payerName ? ` · ${p.payerName}` : ""}{p.dueDay ? ` · due ${bsDay(p.dueDay)}` : ""}{p.reason ? <span className="block">{p.reason}</span> : null}{p.status === "void" ? <span className="block no-underline">void: {p.voidReason}</span> : null}</td>
                 <td className="text-right tabular-nums">{p.kind === "refund" || p.kind === "forfeit" ? `− ${rs(p.amount)}` : rs(p.amount)}</td>
-                <td className="text-right pl-2 space-x-2 whitespace-nowrap text-xs">{p.receiptNo && <button className="underline inline-flex min-h-10 items-center px-1.5" onClick={() => print(`/hotel/payments/${p.id}/print`, p.prints, p.receiptNo)}>{p.prints ? "Reprint" : "Receipt"}</button>}
+                <td className="text-right pl-2 space-x-2 whitespace-nowrap text-xs">{p.receiptNo && <ReprintButton type="receipt" id={p.id} what={p.receiptNo} printed={p.prints} label="Receipt" onDone={load} />}
                   {role === "admin" && p.status === "active" && <button className="underline text-destructive" onClick={async () => { const why = await askText({ title: "Void this payment?", body: "It stays in the list, marked void, and no longer counts as paid.", label: "Reason", confirm: "Void payment", danger: true, undoable: false }); if (why) act(() => call(`/hotel/payments/${p.id}/void`, "POST", { reason: why }), "Payment voided"); }}>Void</button>}</td></tr>))}
             </tbody></table>}
             {outcome && f.held > 0.004 && <div className="flex gap-2">

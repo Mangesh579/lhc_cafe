@@ -137,6 +137,12 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       if (was) {
         if (d.lastOpenId != null && (was.lastOpenId == null || d.lastOpenId > was.lastOpenId)) toast({ title: "New question for the admin", description: "Open Questions to the admin to answer it." });
         if (d.answered > was.answered) toast({ title: "The admin answered your question", description: "Open Ask admin > My questions to read it." });
+        const a = was.reprints, b = d.reprints;
+        if (a && b) {
+          if (b.lastAsked != null && b.lastAsked > (a.lastAsked ?? 0)) toast({ title: "New reprint request", description: "Open Reprint requests to approve or reject it." });
+          if (b.ready > a.ready) toast({ title: "Your reprint was approved", description: "Open Reprint requests, or the bill, to print it." });
+          if (b.rejected > a.rejected) toast({ title: "Your reprint request was rejected", description: "Open Reprint requests to read the answer." });
+        }
       }
       lastTickets.current = d; setTicketSignal(d);
     } catch { /* non-critical */ }

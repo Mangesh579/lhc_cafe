@@ -443,8 +443,10 @@ numbered([
       "invoices before 11 December 2026 are SD-), taken inside the same database transaction as the document, so a refused or failed "
       "bill uses no number.", "test:hotel2a.test.ts > a night without a rate cannot be invoiced, and the refusal takes no number",
       "test:hotel2a.test.ts > from the VAT date: SD-TI-2083/84-00001") + " " +
-    C("A reprint is made by the admin only, with a reason, and is marked \"Copy of Original (n)\" with a running copy number.",
-      "test:hotel2a.test.ts > a reprint is the admin's, with a reason, numbered 1, 2", "test:hotelDocs.test.ts > a credit-noted invoice reprinted as Copy of Original (2)") + " " +
+    C("A reprint needs a reason and is marked \"Copy of Original (n)\" with a running copy number. Only the admin, or a role the admin gave that "
+      "right, reprints directly; anyone else needs the admin's approval of a request for that one bill, and the approval is used up by the print.",
+      "test:hotel2a.test.ts > a reprint is the admin's, with a reason, numbered 1, 2", "test:reprintRequests.test.ts > refuses without an approval, prints once with one, and logs who, the reason and the copy number",
+      "test:hotelDocs.test.ts > a credit-noted invoice reprinted as Copy of Original (2)") + " " +
     C("An invoice credited in full prints \"CANCELLED BY CREDIT NOTE\" with the note numbers.",
       "test:hotelDocs.test.ts > a partial credit is not cancelled; credit notes covering the total are") + " " +
     C("Every print and reprint is written to an insert-only print log; logins, voids, reprints, renames, channel changes, month reopens, "
@@ -530,7 +532,7 @@ bullets([
       "only by the owner for backups, migrations and restore tests.", "switch:app_role_on_production",
       "test:dbProtectionPg.test.ts > for the record: what a table owner and a superuser can still do"),
     C("Invoice, credit note and receipt numbers come from gap-free series, taken in the same transaction as the document, and each number "
-      "has a unique index. Reprints are admin only, with a reason, and numbered \"Copy of Original (n)\".",
+      "has a unique index. Reprints need a reason and the admin's right or approval for that bill, and are numbered \"Copy of Original (n)\".",
       "test:hotel2a.test.ts > the refusal takes no number", "test:hotel2a.test.ts > numbered 1, 2, ... even at the same moment"),
     C("A hotel invoice is never edited, cancelled or deleted; a mistake is corrected by a credit note, whole or by line, issued by the "
       "accountant or the admin, never for more than is left on the invoice. A reprint of an invoice credited in full prints "
@@ -626,7 +628,7 @@ bullets([
       "total only. Units and quantities are filled only where the bill's line has them, and a bill of more than one line shows \"विविध सामान\" "
       "(several items) in the description, as on the sales book.", "doc:docs/ird/upload-templates.md > What the purchase file cannot fill",
       T+"the upload file of Poush: the template's headings"),
-    C("The IRD officer login cannot print or reprint: a print writes the print log, and reprints are the admin's.", "test:irdRole.test.ts > refuses writes and everything else"),
+    C("The IRD officer login cannot print or reprint: a print writes the print log, and the officer can neither reprint nor ask for one.", "test:irdRole.test.ts > refuses writes and everything else"),
 ])
 
 # ════════════════════ Part 3 ════════════════════
@@ -642,7 +644,7 @@ P(C("Each person has their own username and password (at least 8 characters). Th
     "test:irdRole.test.ts > role ird with an optional last day", "doc:docs/help/signing-in.md > IRD officer") + " " +
   C("What a role may open or change is set by the admin in Users > Page access, as bundles of pages with View or Edit level; some rules "
     "are fixed in the software and cannot be switched: voids and reversals of documents, credit notes, month close and reopen, salaries, the VAT "
-    "switches, reprints, cost and profit figures, and the IRD officer's reach.", "test:accessMatrix.test.ts > every route refuses exactly the roles",
+    "switches, cost and profit figures, and the IRD officer's reach.", "test:accessMatrix.test.ts > every route refuses exactly the roles",
     "test:irdRole.test.ts > also routes the grid would open") + " " +
   C("Changing or resetting a password signs the person out of every device; five wrong passwords lock a login for 15 minutes.",
     "doc:docs/help/signing-in.md > signed out on every device", "test:irdRole.test.ts > five wrong passwords lock the login for 15 minutes"))
@@ -681,8 +683,8 @@ rich(("USD. ", True), ("A foreign guest can be quoted in USD at the Nepal Rastra
      "rate, read daily; the accountant enters a missing day with a reason). Invoices always show NPR, with the USD amount and rate as information.", False))
 rich(("VAT and numbers. ", True), ("Until IRD's permission every number below is a test document, not an official tax invoice. "
      "Sulimha's VAT is on from 11 December 2026 (Hotel > Settings, admin only). Invoices before that day are SD-2083/84-00001 onward; "
-     "from it, tax invoices are SD-TI-2083/84-00001 onward, credit notes SD-CN-, receipts SD-RC-, each series without gaps. Reprints are "
-     "the admin's, with a reason, and print \"Copy of Original (n)\".", False))
+     "from it, tax invoices are SD-TI-2083/84-00001 onward, credit notes SD-CN-, receipts SD-RC-, each series without gaps. Reprints need "
+     "a reason and the admin's right or approval, and print \"Copy of Original (n)\".", False))
 rich(("Registers. ", True), (C("Books > Registers has the Sales register (the Sales Book), the Master bill (IRD, Schedule 5), Corrected and "
      "cancelled, Payments by mode, Deposits held, Platform receivables and the Commission register, each for a range of dates, in Excel and PDF.",
      "doc:docs/help/registers.md > ## The other tabs", "shot:3.2-hotel-registers") + " " +
