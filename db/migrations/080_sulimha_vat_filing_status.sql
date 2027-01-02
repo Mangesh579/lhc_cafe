@@ -96,9 +96,11 @@ DROP TRIGGER IF EXISTS sulimha_vat_filings_void_only ON sulimha_vat_filings;
 CREATE TRIGGER sulimha_vat_filings_void_only BEFORE UPDATE OR DELETE ON sulimha_vat_filings
   FOR EACH ROW EXECUTE FUNCTION hotel_settlement_void_only();
 
+-- the two reprint keys are 085's: named here too, so that running this file again after 085 is not refused
 ALTER TABLE accounting_choices DROP CONSTRAINT IF EXISTS accounting_choices_key_check;
 ALTER TABLE accounting_choices ADD CONSTRAINT accounting_choices_key_check CHECK (key IN ('vat_retention_years', 'income_tax_retention_years',
-  'cv_cost_limit', 'vat_due_day', 'vat_due_months_after', 'vat_reminder_days', 'nonclaimable_vat', 'recorded_only_account'));
+  'cv_cost_limit', 'vat_due_day', 'vat_due_months_after', 'vat_reminder_days', 'nonclaimable_vat', 'recorded_only_account',
+  'reprint_valid_hours', 'reprint_prints_allowed'));
 INSERT INTO accounting_choices (key, value, from_day, set_by, note)
 SELECT 'vat_reminder_days', '25', DATE '2000-01-01', 'migration 080', 'as LHC''s reminder: from the end of the month'
 WHERE NOT EXISTS (SELECT 1 FROM accounting_choices WHERE key = 'vat_reminder_days');

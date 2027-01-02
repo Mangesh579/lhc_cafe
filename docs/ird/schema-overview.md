@@ -1,6 +1,6 @@
 # SulimhaDesk database: table list
 
-Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 084), PostgreSQL 18.4. 164 tables.
+Generated from a database built from the code (drizzle push of lib/db, then every migration in order, as scripts/demo/reset.sh does) (all migrations to 085), PostgreSQL 18.4. 165 tables.
 Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the database itself (a trigger), whatever the application does; 'void flag only' and 'status only' tables allow just that change. 'history kept': every UPDATE and DELETE writes the old and new row to row_history, with the user and the time; nothing is refused. 'TRUNCATE refused': a trigger refuses TRUNCATE, for every user. A superuser or the table's owner can still switch triggers off; the API is meant to connect as its own role, which owns nothing (docs/ird/db-role.md).
 
 | Table | Purpose | Database protection |
@@ -138,6 +138,7 @@ Database protection: 'yes' (insert-only) tables refuse UPDATE and DELETE in the 
 | [receipt_allocations](#receipt_allocations) | How each receipt is set against invoices |  |
 | [recipes](#recipes) | Ingredients and amounts per menu item |  |
 | [report_settings](#report_settings) | Report header settings (business name, PAN, signature line) |  |
+| [reprint_requests](#reprint_requests) | Every step of a request to reprint a bill (085, insert-only for the app role): asked with its reason, approved with its hours and prints, rejected, cancelled, printed with the copy number; not a tax record, the copies are in the print logs | TRUNCATE refused; history kept |
 | [role_area_access](#role_area_access) | Older per-role page access (before bundles) |  |
 | [role_bundles](#role_bundles) | Which bundles each role has |  |
 | [roles](#roles) | The café's own role names, switched on or off (066; access settings, not a tax record) | TRUNCATE refused; history kept |
@@ -3015,6 +3016,34 @@ Primary key: (id)
 | highlight_min | numeric | no | '1000'::numeric |
 | updated_by | text | no |  |
 | updated_at | timestamp without time zone | no | now() |
+
+## reprint_requests
+
+Every step of a request to reprint a bill (085, insert-only for the app role): asked with its reason, approved with its hours and prints, rejected, cancelled, printed with the copy number; not a tax record, the copies are in the print logs Truncate refused; history kept.
+
+Primary key: (id)
+Foreign keys: (request_id) REFERENCES reprint_requests(id)
+Unique: btree (request_id) WHERE (event = ANY (ARRAY['approved'::text, 'rejected'::text, 'cancelled'::text])); btree (request_id, print_no) WHERE (event = 'printed'::text)
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| id | integer | no | nextval('reprint_requests_id_seq'::regclass) |
+| request_id | integer | yes |  |
+| event | text | no |  |
+| doc_type | text | yes |  |
+| doc_id | integer | yes |  |
+| doc_no | text | yes |  |
+| reason_code | text | yes |  |
+| reason | text | yes |  |
+| note | text | yes |  |
+| valid_until | timestamp with time zone | yes |  |
+| prints_allowed | integer | yes |  |
+| print_no | integer | yes |  |
+| copy_no | integer | yes |  |
+| made_by_id | integer | no |  |
+| made_by | text | no |  |
+| made_role | text | no |  |
+| made_at | timestamp with time zone | no | now() |
 
 ## role_area_access
 

@@ -7,6 +7,8 @@ import { hotelSettingsTable, hotelReservationsTable, hotelRoomNightsTable, hotel
   hotelCreditNotesTable, hotelCreditNoteLinesTable, hotelPrintLogTable, hotelChannelsTable, loyaltyCustomersTable, cafeTablesTable, ordersTable, billPrintLogsTable } from "@workspace/db";
 import { and, eq, asc, desc, inArray, sql } from "drizzle-orm";
 import { HotelError } from "./hotel";
+import { mayReprintDirectly, useApproval } from "./reprints";
+import type { AuthRequest } from "../middlewares/auth";
 import { nextVoucherNumber } from "./fiscal";
 import { storedRate, fetchNrb, usdToNpr } from "./fx";
 import { creditInvoices } from "./receivables";
@@ -370,19 +372,23 @@ async function creditedVat(ex: any, invoiceLineId: number) {
   return num(r?.v);
 }
 
-// ── the print log: copy 0 is the original (anyone at the desk); a reprint is the admin's, with a reason ──
-export async function logPrint(tx: any, docType: "invoice" | "credit_note" | "receipt" | "statement" | "settlement" | "commission_payment" | "device_settlement", docId: number, role: string, user: string, reason: string | null) {
+// ── the print log: copy 0 is the original (anyone at the desk). A reprint needs "Reprint without approval" and a reason, or the
+// person's own approved request for this document, one print of which is used here (lib/reprints.ts; the caller holds the row) ──
+export async function logPrint(tx: any, req: AuthRequest, docType: "invoice" | "credit_note" | "receipt" | "statement" | "settlement" | "commission_payment" | "device_settlement", docId: number, reason: string | null): Promise<{ copyNo: number; reason: string | null }> {
   const [last] = await tx.select({ n: sql<number>`MAX(${hotelPrintLogTable.copyNo})` }).from(hotelPrintLogTable).where(and(eq(hotelPrintLogTable.docType, docType), eq(hotelPrintLogTable.docId, docId)));
   const copyNo = last?.n == null ? 0 : Number(last.n) + 1;
   if (copyNo > 0 && docType !== "statement") {
-    if (role !== "admin") throw new HotelError(403, "This document was printed already. Only the admin can reprint it (as a Copy of Original).");
+    if (!mayReprintDirectly(req)) {
+      reason = await useApproval(tx, req, docType, docId, copyNo);
+      if (!reason) throw new HotelError(403, "This document was printed already. A reprint (as a Copy of Original) needs the admin's approval: press Request reprint.");
+    }
     if (!reason) throw new HotelError(400, "Give the reason for the reprint.");
   }
   try {
-    await tx.insert(hotelPrintLogTable).values({ docType, docId, copyNo, reason, printedBy: user });
+    await tx.insert(hotelPrintLogTable).values({ docType, docId, copyNo, reason, printedBy: req.user?.username ?? "user" });
   } catch (e: any) {
     if (e?.code === "23505" || e?.cause?.code === "23505") throw new HotelError(409, "Someone printed this at the same moment. Try again.");
     throw e;
   }
-  return copyNo;
+  return { copyNo, reason };
 }

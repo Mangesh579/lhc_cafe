@@ -11,6 +11,7 @@ import { authenticate, type AuthRequest } from "../middlewares/auth";
 import { mayReq, roleLabel } from "../lib/access";
 import { logActivity } from "../lib/activity";
 import { serverError } from "../lib/serverError";
+import { reprintSignal } from "../lib/reprints";
 import { validateQuestion, validateAnswer, MAX_OPEN, ticketWords } from "../lib/helpTickets";
 
 const router = Router();
@@ -66,7 +67,8 @@ router.get("/help-tickets/signal", authenticate, async (req: AuthRequest, res: R
     const u = userOf(req);
     const [mine] = await db.select({ n: sql<number>`count(*)::int`, last: sql<number | null>`max(id)` }).from(helpTicketsTable)
       .where(and(eq(helpTicketsTable.askedById, u.id), isNotNull(helpTicketsTable.answeredAt), or(isNull(helpTicketsTable.askerSeenAt), gt(helpTicketsTable.answeredAt, helpTicketsTable.askerSeenAt))));
-    const out: { answered: number; open: number | null; lastOpenId: number | null } = { answered: mine.n, open: null, lastOpenId: null };
+    // 085: the same poll tells of reprint requests (an older web ignores it)
+    const out: { answered: number; open: number | null; lastOpenId: number | null; reprints: Awaited<ReturnType<typeof reprintSignal>> } = { answered: mine.n, open: null, lastOpenId: null, reprints: await reprintSignal(req) };
     if (mayBoard(req, "view")) {
       const [o] = await db.select({ n: sql<number>`count(*)::int`, last: sql<number | null>`max(id)` }).from(helpTicketsTable).where(eq(helpTicketsTable.status, "open"));
       out.open = o.n; out.lastOpenId = o.last == null ? null : Number(o.last);

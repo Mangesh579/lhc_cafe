@@ -29,7 +29,7 @@ To sign out, open the menu (the button at the top left) and press the **Log out*
 | Housekeeping | Exists, but is not used yet |
 | IRD officer | An officer of the Inland Revenue Department. Read only: see below |
 
-The admin decides which pages each role may use, and what it may do on each, under **Users > Page access**. Some rules are fixed in the software and cannot be changed there. For example, only the admin reprints a bill and only the admin or the accountant issues a credit note.
+The admin decides which pages each role may use, and what it may do on each, under **Users > Page access**. Some rules are fixed in the software and cannot be changed there. For example, only the admin or the accountant issues a credit note. A bill is printed again by the admin, or after the admin approves the request.
 
 ## Bundles, and kitchen and drinks stock
 
@@ -83,7 +83,7 @@ To check everyone's access on paper, open **Users > Roles** and press **Print ac
 
 ### Always the admin's
 
-Some things are never in a bundle, whatever is ticked. **Users > Page access** lists them under **Always the admin's**, each with its reason: users, bundles and roles; the IRD officer's login; the VAT switches and the tax settings; credit notes, voids and reversals, cancelling or moving an invoice and cancelling a paid bill; reprints and the print log; month close and reopen, and reopening a posted day or a drawer day; backups and the data export; and reading **Users > Activity**.
+Some things are never in a bundle, whatever is ticked. **Users > Page access** lists them under **Always the admin's**, each with its reason: users, bundles and roles; the IRD officer's login; the VAT switches and the tax settings; credit notes, voids and reversals, cancelling or moving an invoice and cancelling a paid bill; the print log; month close and reopen, and reopening a posted day or a drawer day; backups and the data export; and reading **Users > Activity**.
 
 Credit notes and voids are the admin's and the accountant's today (a few voids are the admin's alone, and a supervisor may cancel a paid bill of the same day). They stay locked: no bundle gives them to another role or takes them from these two.
 

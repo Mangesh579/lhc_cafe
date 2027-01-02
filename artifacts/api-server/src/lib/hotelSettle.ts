@@ -224,12 +224,12 @@ export async function voidCommission(tx: any, id: number, reason: string | null,
 
 // Commission lines, newest month first (Hotel > Commissions groups them by month and platform)
 export async function commissionList(ex: any, today: string, status?: string) {
-  const list = await rows(ex, sql`SELECT k.id, k.reservation_id, k.channel_id, ch.name AS channel, k.settlement_id, k.month, k.pct, k.amount, k.override_reason, k.mode, k.due_day::text AS due_day,
+  const list = await rows(ex, sql`SELECT k.id, (SELECT count(*)::int FROM hotel_print_log g WHERE g.doc_type = 'commission_payment' AND g.doc_id = k.id) AS prints, k.reservation_id, k.channel_id, ch.name AS channel, k.settlement_id, k.month, k.pct, k.amount, k.override_reason, k.mode, k.due_day::text AS due_day,
       k.status, k.paid_day::text AS paid_day, k.paid_bank, k.paid_reference, k.paid_by, k.void_reason, k.created_by, k.payment_no, k.paid_currency, k.paid_usd_amount, k.paid_usd_rate, k.paid_npr, k.paid_fx_difference, r.booking_ref, r.departure::text AS departure, c.name AS guest, t.name AS room
     FROM hotel_commissions k JOIN hotel_reservations r ON r.id = k.reservation_id LEFT JOIN hotel_channels ch ON ch.id = k.channel_id
     LEFT JOIN loyalty_customers c ON c.id = r.customer_id LEFT JOIN cafe_tables t ON t.id = r.table_id ORDER BY k.month DESC, ch.name, k.id`);
   const s = await commissionSettings(ex);
-  const lines = list.map(k => ({ id: k.id, reservationId: k.reservation_id, channelId: k.channel_id, channel: k.channel, settlementId: k.settlement_id, month: k.month, pct: k.pct == null ? null : num(k.pct),
+  const lines = list.map(k => ({ id: k.id, prints: k.prints, reservationId: k.reservation_id, channelId: k.channel_id, channel: k.channel, settlementId: k.settlement_id, month: k.month, pct: k.pct == null ? null : num(k.pct),
     amount: num(k.amount), overrideReason: k.override_reason, mode: k.mode, dueDay: k.due_day, status: k.status, paidDay: k.paid_day, paidBank: k.paid_bank, paidReference: k.paid_reference, paidBy: k.paid_by,
     voidReason: k.void_reason, paymentNo: k.payment_no, paidCurrency: k.paid_currency, paidUsdAmount: k.paid_usd_amount == null ? null : num(k.paid_usd_amount),
     paidUsdRate: k.paid_usd_rate == null ? null : num(k.paid_usd_rate), paidNpr: k.paid_npr == null ? null : num(k.paid_npr), paidFxDifference: k.paid_fx_difference == null ? null : num(k.paid_fx_difference),
@@ -356,14 +356,15 @@ export async function voidSettlement(tx: any, id: number, reason: string | null,
 
 export async function settlementList(ex: any, from: string, to: string) {
   const ss = await rows(ex, sql`SELECT s.id, s.channel_id, ch.name AS channel, s.payer_name, s.received_as, s.bank, s.day::text AS day, s.amount_received, s.reference, s.status, s.void_reason, s.created_by,
-      s.settlement_no, s.currency, s.usd_amount, s.usd_rate, s.usd_rate_day::text AS usd_rate_day, s.usd_rate_reason, s.fx_difference
+      s.settlement_no, s.currency, s.usd_amount, s.usd_rate, s.usd_rate_day::text AS usd_rate_day, s.usd_rate_reason, s.fx_difference,
+      (SELECT count(*)::int FROM hotel_print_log g WHERE g.doc_type = 'settlement' AND g.doc_id = s.id) AS prints
     FROM hotel_platform_settlements s LEFT JOIN hotel_channels ch ON ch.id = s.channel_id WHERE s.day BETWEEN ${from} AND ${to} ORDER BY s.day, s.id`);
   const ls = ss.length ? await rows(ex, sql`SELECT l.settlement_id, l.reservation_id, l.booking_amount, l.commission_deducted, r.booking_ref, c.name AS guest
     FROM hotel_platform_settlement_lines l JOIN hotel_reservations r ON r.id = l.reservation_id LEFT JOIN loyalty_customers c ON c.id = r.customer_id
     WHERE l.settlement_id IN (${sql.join(ss.map(s => sql`${s.id}`), sql`, `)}) ORDER BY l.id`) : [];
   return ss.map(s => ({ id: s.id, channelId: s.channel_id, payer: s.channel ?? s.payer_name, receivedAs: s.received_as, bank: s.bank, day: s.day, amountReceived: num(s.amount_received), reference: s.reference,
     status: s.status, voidReason: s.void_reason, createdBy: s.created_by, settlementNo: s.settlement_no, currency: s.currency, usdAmount: s.usd_amount == null ? null : num(s.usd_amount),
-    usdRate: s.usd_rate == null ? null : num(s.usd_rate), usdRateDay: s.usd_rate_day, usdRateReason: s.usd_rate_reason, fxDifference: num(s.fx_difference),
+    usdRate: s.usd_rate == null ? null : num(s.usd_rate), usdRateDay: s.usd_rate_day, usdRateReason: s.usd_rate_reason, fxDifference: num(s.fx_difference), prints: s.prints,
     lines: ls.filter(l => l.settlement_id === s.id).map(l => ({ reservationId: l.reservation_id, bookingRef: l.booking_ref, guest: l.guest, bookingAmount: num(l.booking_amount), commissionDeducted: num(l.commission_deducted) })) }));
 }
 

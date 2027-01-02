@@ -3,6 +3,7 @@ import healthRouter from "./health";
 import activityRouter from "./activity";
 import helpTicketsRouter from "./helpTickets";
 import accountantQuestionsRouter from "./accountantQuestions";
+import reprintRequestsRouter from "./reprintRequests";
 import accessListRouter from "./accessList";
 import authRouter from "./auth";
 import menuRouter from "./menu";
@@ -98,5 +99,6 @@ router.use(dataExportRouter);
 router.use(speedRouter);
 router.use(helpTicketsRouter);
 router.use(accountantQuestionsRouter);
+router.use(reprintRequestsRouter); // ask for a reprint, approve it (migration 085)
 
 export default router;

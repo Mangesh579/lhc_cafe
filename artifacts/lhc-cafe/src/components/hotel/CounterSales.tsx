@@ -3,7 +3,7 @@
 // of the extras invoice, payment in full on Sulimha's modes; the invoice PDF is the receipt. The accountant and the admin
 // view, print and issue credit notes (the refund goes back at once). The server enforces every rule.
 import { Why } from "@/components/ui/why";
-import { askReprint } from "@/components/ui/ask";
+import { ReprintButton } from "@/components/ReprintButton";
 import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { useRequestId } from "@/lib/requestId";
 import { useToast } from "@/hooks/use-toast";
 import { bsDay } from "@/lib/bsDate";
-import { openPdf } from "@/components/hotel/Folio";
+import { openPdf } from "@/lib/printDoc";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 const SELECT = "h-9 rounded-md border border-input bg-background px-2 text-sm";
@@ -178,15 +178,6 @@ export function CounterSales({ role }: { role: string }) {
   const [open, setOpen] = useState<"new" | number | null>(null);
   const load = useCallback(() => { call(`/hotel/counter-sales?days=${days}`).then(setData).catch(() => setData(null)); }, [days]);
   useEffect(() => { load(); }, [load]);
-  const print = async (s: any) => {
-    let reason: string | null = null;
-    if (s.prints > 0) {
-      if (role !== "admin") { toast({ title: "Already printed", description: `Only the admin can reprint ${s.invoiceNo} (as a Copy of Original).`, variant: "destructive" }); return; }
-      reason = await askReprint(s.invoiceNo);
-      if (!reason) return;
-    }
-    try { await openPdf(`/hotel/invoices/${s.id}/print`, { reason }); load(); } catch (e: any) { toast({ title: "Not printed", description: e.error, variant: "destructive" }); }
-  };
   const done = () => { setOpen(null); load(); };
   return (
     <Card className="mt-3"><CardContent className="p-3 space-y-2 text-sm">
@@ -206,7 +197,7 @@ export function CounterSales({ role }: { role: string }) {
               <td className="pr-2">{s.buyerName}{s.buyerPan ? <span className="text-xs text-muted-foreground"> PAN {s.buyerPan}</span> : null}</td>
               <td className="pr-2 max-w-[16rem] truncate" title={s.items}>{s.items}</td>
               <td className="pr-2 text-right tabular-nums">{rs(s.total)}</td><td className="pr-2 text-right tabular-nums">{s.credited ? rs(s.credited) : "—"}</td>
-              <td className="whitespace-nowrap text-right"><Button size="sm" variant="ghost" onClick={() => print(s)}>{s.prints ? "Reprint" : "Print"}</Button>
+              <td className="whitespace-nowrap text-right"><ReprintButton type="invoice" id={s.id} what={s.invoiceNo} printed={s.prints} onDone={load} />
                 {crediter && s.credited < s.total - 0.005 && <><Button size="sm" variant="ghost" disabled={s.test} onClick={() => setOpen(s.id)}>Credit note</Button><Why text={s.test && "Test invoice: no credit note"} className="whitespace-normal" /></>}</td>
             </tr>))}</tbody>
         </table></div>}

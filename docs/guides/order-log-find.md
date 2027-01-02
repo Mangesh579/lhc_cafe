@@ -26,5 +26,5 @@ related: pos-missed-order, orders-take-payment
 - **An old order is not in All history.** Check the filters and boxes: a payment type, staff or day range left set hides it. Clear them, or type the bill number.
 - **The sales figures look small in All history.** They count the bills loaded so far, not every match. Press **Load more**, or use Reports for a period's sales.
 - **You need to cancel a paid bill.** Only the admin, or a supervisor for today's bills, sees **Cancel bill**. Ask them.
-- **You need a copy of a bill.** Reprints are the admin's. Ask the admin.
+- **You need a copy of a bill.** Press **Request reprint** on its row (guide: Ask for a reprint).
 - **The order is missing.** It may never have been entered. Use Log Missed Order on the POS (guide: Enter an order you forgot to enter).

@@ -305,9 +305,10 @@
   },
   {
    "part": "Part 1",
-   "text": "A reprint is made by the admin only, with a reason, and is marked \"Copy of Original (n)\" with a running copy number.",
+   "text": "A reprint needs a reason and is marked \"Copy of Original (n)\" with a running copy number. Only the admin, or a role the admin gave that right, reprints directly; anyone else needs the admin's approval of a request for that one bill, and the approval is used up by the print.",
    "sources": [
     "test:hotel2a.test.ts > a reprint is the admin's, with a reason, numbered 1, 2",
+    "test:reprintRequests.test.ts > refuses without an approval, prints once with one, and logs who, the reason and the copy number",
     "test:hotelDocs.test.ts > a credit-noted invoice reprinted as Copy of Original (2)"
    ]
   },
@@ -424,10 +425,10 @@
   },
   {
    "part": "Part 2",
-   "text": "164 tables, generated from a database built from the code with all migrations 001 to 084.",
+   "text": "165 tables, generated from a database built from the code with all migrations 001 to 085.",
    "sources": [
-    "doc:docs/ird/schema-overview.md > (all migrations to 084)",
-    "doc:docs/ird/schema-overview.md > 164 tables."
+    "doc:docs/ird/schema-overview.md > (all migrations to 085)",
+    "doc:docs/ird/schema-overview.md > 165 tables."
    ]
   },
   {
@@ -476,7 +477,7 @@
   },
   {
    "part": "Part 2",
-   "text": "7 more tables carry the same guards but are not tax records (who may do what in the app, how it was used, the accountant's dated choices, questions staff ask the admin, and questions for the accountant), so these counts leave them out; Appendix A shows their guards: access_bundle_actions, accountant_questions, accounting_choices, activity_log, help_ticket_events, help_tickets, roles.",
+   "text": "8 more tables carry the same guards but are not tax records (who may do what in the app, how it was used, the accountant's dated choices, questions staff ask the admin, questions for the accountant, and requests to reprint a bill), so these counts leave them out; Appendix A shows their guards: access_bundle_actions, accountant_questions, accounting_choices, activity_log, help_ticket_events, help_tickets, reprint_requests, roles.",
    "sources": [
     "doc:docs/ird/non-tax-tables.json > not tax records",
     "test:ledgerHistory.test.ts > 29 tables with history, 32 guards"
@@ -501,7 +502,7 @@
   },
   {
    "part": "Part 2",
-   "text": "Invoice, credit note and receipt numbers come from gap-free series, taken in the same transaction as the document, and each number has a unique index. Reprints are admin only, with a reason, and numbered \"Copy of Original (n)\".",
+   "text": "Invoice, credit note and receipt numbers come from gap-free series, taken in the same transaction as the document, and each number has a unique index. Reprints need a reason and the admin's right or approval for that bill, and are numbered \"Copy of Original (n)\".",
    "sources": [
     "test:hotel2a.test.ts > the refusal takes no number",
     "test:hotel2a.test.ts > numbered 1, 2, ... even at the same moment"
@@ -779,7 +780,7 @@
   },
   {
    "part": "Part 2",
-   "text": "The IRD officer login cannot print or reprint: a print writes the print log, and reprints are the admin's.",
+   "text": "The IRD officer login cannot print or reprint: a print writes the print log, and the officer can neither reprint nor ask for one.",
    "sources": [
     "test:irdRole.test.ts > refuses writes and everything else"
    ]
@@ -803,7 +804,7 @@
   },
   {
    "part": "Part 3",
-   "text": "What a role may open or change is set by the admin in Users > Page access, as bundles of pages with View or Edit level; some rules are fixed in the software and cannot be switched: voids and reversals of documents, credit notes, month close and reopen, salaries, the VAT switches, reprints, cost and profit figures, and the IRD officer's reach.",
+   "text": "What a role may open or change is set by the admin in Users > Page access, as bundles of pages with View or Edit level; some rules are fixed in the software and cannot be switched: voids and reversals of documents, credit notes, month close and reopen, salaries, the VAT switches, cost and profit figures, and the IRD officer's reach.",
    "sources": [
     "test:accessMatrix.test.ts > every route refuses exactly the roles",
     "test:irdRole.test.ts > also routes the grid would open"
@@ -1077,8 +1078,8 @@
   "HAVE": 15
  },
  "rows": 45,
- "tables": 164,
- "migration": "084",
+ "tables": 165,
+ "migration": "085",
  "history": 29,
  "truncate": 32,
  "guarded": 27

@@ -6,6 +6,7 @@ import { eq, and, or, gte, lte, desc, sql, inArray, notInArray, isNull } from "d
 import { pendingTableRequests } from "./tableRequests";
 import { authenticate, requireAdmin, requireAdminOrSupervisor } from "../middlewares/auth";
 import { once, claimRequest } from "../lib/requestOnce";
+import { mayReprintDirectly, maySeeDoc, useApproval, ReprintRefused } from "../lib/reprints";
 import { can } from "../lib/access";
 import { applyPrepWaste } from "../lib/prepWaste";
 import { claimOrderRequest, completeOrderRequest, releaseOrderRequest } from "../lib/idempotency";
@@ -1551,23 +1552,32 @@ router.get("/order-corrections", authenticate, requireAdmin, async (_req, res): 
   res.json(corrections);
 });
 
-router.post("/orders/:id/print-log", authenticate, requireAdmin, async (req: any, res): Promise<void> => {
-  const id = parseId(req.params.id);
-  const billType = String(req.body?.billType ?? "").trim().slice(0, 20), reason = String(req.body?.reason ?? "").trim().slice(0, 300);
-  if (!billType || !reason) { res.status(400).json({ error: "billType and reason are required" }); return; }
+// A reprint: "Reprint without approval" (the admin by default) gives a reason; anyone else uses their approved request for this
+// bill (lib/reprints.ts). withBill also answers the bill itself, for a screen that does not hold it (the hotel, Reprint requests).
+router.post("/orders/:id/print-log", authenticate, once("print_cafe_bill"), async (req: any, res): Promise<void> => {
+  const id = parseId(req.params.id), direct = mayReprintDirectly(req);
+  const given = String(req.body?.billType ?? "").trim().slice(0, 20), typed = String(req.body?.reason ?? "").trim().slice(0, 300);
+  if (direct && (!given || !typed)) { res.status(400).json({ error: "billType and reason are required" }); return; }
   // IRD (migration 033): every reprint is numbered per bill ("Copy of Original (n)"); the bill row is locked so two
   // reprints at once never get the same number
+  const notApproved = () => new ReprintRefused(403, "A reprint of this bill needs the admin's approval. Press Request reprint.");
+  // a refusal is thrown, so the request number goes back with everything else and the same button works once it is approved
   const log = await db.transaction(async (tx) => {
-    const locked = await tx.execute(sql`SELECT id FROM orders WHERE id = ${id} AND payment_status = 'paid' FOR UPDATE`);
-    if (!((locked as any).rows ?? locked)[0]) return null;
+    await claimRequest(tx, req);
+    const locked = await tx.execute(sql`SELECT is_nc, bill_type FROM orders WHERE id = ${id} AND payment_status = 'paid' FOR UPDATE`);
+    const bill = ((locked as any).rows ?? locked)[0];
+    if (!(await maySeeDoc(tx, req, "cafe_bill", id))) throw notApproved();
+    if (!bill) throw direct ? new ReprintRefused(400, "Only a paid bill can be reprinted.") : notApproved();
     const [{ n }] = await tx.select({ n: sql<number>`COALESCE(MAX(${billPrintLogsTable.copyNo}), 0)` }).from(billPrintLogsTable).where(eq(billPrintLogsTable.orderId, id));
-    const [row] = await tx.insert(billPrintLogsTable).values({ orderId: id, billType, reason, printedBy: req.user?.username ?? "admin", copyNo: Number(n) + 1 }).returning();
+    const reason = direct ? typed : await useApproval(tx, req, "cafe_bill", id, Number(n) + 1);
+    if (!reason) throw notApproved();
+    const [row] = await tx.insert(billPrintLogsTable).values({ orderId: id, billType: given || (bill.is_nc ? "nc" : bill.bill_type ?? "pan"), reason, printedBy: req.user?.username ?? "admin", copyNo: Number(n) + 1 }).returning();
     return row;
-  });
-  if (!log) { res.status(400).json({ error: "Only a paid bill can be reprinted." }); return; }
+  }).catch((e: any) => { if (e instanceof ReprintRefused || e?.expose) { res.status(e.status).json({ error: e.message }); return null; } throw e; });
+  if (!log) return;
   const [o] = await db.select({ id: ordersTable.id, invoiceNumber: ordersTable.invoiceNumber }).from(ordersTable).where(eq(ordersTable.id, id));
-  logActivity(req, { page: "order_log", action: "print", what: `Reprinted ${billOf(o)} (${billType}), copy ${log.copyNo}: ${reason}`, refType: "order", refId: id });
-  res.status(201).json(log);
+  logActivity(req, { page: "order_log", action: "print", what: `Reprinted ${billOf(o)} (${log.billType}), copy ${log.copyNo}: ${log.reason}`, refType: "order", refId: id });
+  res.status(201).json(req.body?.withBill === true ? { ...log, bill: (await buildOrderList([eq(ordersTable.id, id)], req.user?.role))[0] } : log);
 });
 
 router.get("/bill-print-logs", authenticate, requireAdmin, async (_req, res): Promise<void> => {

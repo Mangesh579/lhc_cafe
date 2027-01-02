@@ -542,3 +542,8 @@ Then steps 4 to 9. Each task ends with a docs/CHANGELOG.md entry.
 ## accountant-board (branch accountant-board, pushed, not merged, 2026-12-29)
 - **081_accountant_questions.sql** (not run on the server): the table, its history and TRUNCATE guards, and 81 seeded questions (proof 81|22|59|7; release-2 added CAFE-Q31 and JNL-Q1 to Q3); then db/roles/app_role.sql again (**30** protected tables), on production and the demo; then deploy.sh. The owner check stays 29|32 (the table is on the non-tax list). The new web against the old API: only the admin sees the menu item, and the page says it could not load until the API is deployed.
 - **Open:** a native reader for the Nepali of every question; the readings in CLAUDE.md, accountant-questions.
+
+## reprint-approval (branch reprint-approval, pushed, not merged, 2027-01-02)
+- **085_reprint_requests.sql** (not run on the server; needs release-2's 080 to 084 first), then db/roles/app_role.sql again (**31** protected tables), on production and the demo; then deploy.sh. Proof queries in the migration's header; the owner check stays 29|32. The old API works on the new table, so the SQL can go first; the new web before the new API keeps the admin's reprint working.
+- **Undo:** the previous API ignores the table; nothing else to undo.
+- **Open:** whether the browser-built papers (receipt vouchers, LHC credit and debit notes, cash vouchers, school papers, payslips) should get a print log and this approval too; a native reader for the Nepali search words; the IRD pack is to be rebuilt by the owner.

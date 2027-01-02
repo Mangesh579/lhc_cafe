@@ -19,7 +19,7 @@ export function ThemeMenu() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="sm" className="h-9 gap-1.5 px-2.5 text-sm font-normal text-muted-foreground hover:text-foreground">
-          <Icon className="h-4 w-4" aria-hidden="true" /><span>Theme: {current.label}</span>
+          <Icon className="h-4 w-4" aria-hidden="true" /><span className="max-sm:sr-only">Theme: {current.label}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">

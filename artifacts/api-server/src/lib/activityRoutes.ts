@@ -21,6 +21,7 @@ export const NO_LOG: Record<string, string> = {
   "PUT /auth/roles/:role/bundles": AUDITED,
   "POST /auth/roles/:role/add-area": AUDITED,
   "POST /inventory/:id/purchase": "closed since step 2: answers 410 and changes nothing",
+  "GET /reprint-requests": "a view: the approver's list of reprint requests (085); asking, deciding and printing write their own lines",
   "POST /events/claims/check": "only checks a claim before it is verified (a view on Events); it changes nothing",
 };
 
@@ -34,6 +35,10 @@ export const VIA: Record<string, string> = {
   "POST /accountant-questions/:id/answer": "change",
   "POST /accountant-questions/:id/retire": "change",
   "POST /accountant-questions/:id/restore": "change",
+  "POST /reprint-requests": "saveStep", // 085: ask, cancel, approve and reject share one function
+  "POST /reprint-requests/:id/cancel": "saveStep",
+  "POST /reprint-requests/:id/approve": "saveStep",
+  "POST /reprint-requests/:id/reject": "saveStep",
   "POST /inventory/:id/hide": "setHidden", // Build 20: Hide and Show again share one handler
   "POST /inventory/:id/show": "setHidden",
   "POST /hotel/reservations/:id/refund": "outflow",

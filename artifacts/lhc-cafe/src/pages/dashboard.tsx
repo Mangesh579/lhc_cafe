@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { TicketsCard } from "@/components/TicketsCard";
+import { ReprintsCard } from "@/components/ReprintsCard";
 import { AlertCircle, Coffee, DollarSign, Package, ShoppingBag, Users, ExternalLink, Activity } from "lucide-react";
 import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis, Tooltip } from "recharts";
 import { format } from "date-fns";
@@ -91,6 +92,7 @@ export default function Dashboard() {
       </div>
 
       <TicketsCard />
+      <ReprintsCard />
       <StockRequestsCard />
       <CountStatusCard />
       <PurchaseRequestsCard />

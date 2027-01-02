@@ -22,7 +22,7 @@ The first print of an invoice gives **two copies in one print**:
 1. the first copy, headed **TAX INVOICE**: the buyer's copy, given to the guest;
 2. the second copy, headed **INVOICE**: the seller's copy, kept by Sulimha.
 
-This is one print and one line in the print log. After that, the invoice can only be reprinted by the admin, as a **Copy of Original** (see *Reprinting a Copy of Original*).
+This is one print and one line in the print log. After that, the invoice is reprinted only by the admin, or after the admin approves a request, as a **Copy of Original** (see *Reprinting a Copy of Original*).
 
 ## What the invoice shows
 

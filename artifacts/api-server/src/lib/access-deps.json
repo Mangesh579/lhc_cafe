@@ -49,6 +49,16 @@
   {
    "page": "/dashboard",
    "needs": [
+    "reprints"
+   ],
+   "level": "edit",
+   "routes": [
+    "GET /reprint-requests"
+   ]
+  },
+  {
+   "page": "/dashboard",
+   "needs": [
     "stock_kitchen",
     "stock_drinks"
    ],
@@ -130,17 +140,6 @@
   {
    "page": "/hotel",
    "needs": [
-    "pos",
-    "order_log"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /orders"
-   ]
-  },
-  {
-   "page": "/hotel",
-   "needs": [
     "receivables"
    ],
    "level": "view",
@@ -160,17 +159,6 @@
   }
  ],
  "hotel_desk": [
-  {
-   "page": "/hotel",
-   "needs": [
-    "pos",
-    "order_log"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /orders"
-   ]
-  },
   {
    "page": "/hotel",
    "needs": [
@@ -196,17 +184,6 @@
   {
    "page": "/hotel",
    "needs": [
-    "pos",
-    "order_log"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /orders"
-   ]
-  },
-  {
-   "page": "/hotel",
-   "needs": [
     "receivables"
    ],
    "level": "view",
@@ -226,17 +203,6 @@
   }
  ],
  "hotel_platform": [
-  {
-   "page": "/hotel",
-   "needs": [
-    "pos",
-    "order_log"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /orders"
-   ]
-  },
   {
    "page": "/hotel",
    "needs": [
@@ -262,17 +228,6 @@
   {
    "page": "/hotel",
    "needs": [
-    "pos",
-    "order_log"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /orders"
-   ]
-  },
-  {
-   "page": "/hotel",
-   "needs": [
     "receivables"
    ],
    "level": "view",
@@ -295,17 +250,6 @@
   {
    "page": "/hotel",
    "needs": [
-    "pos",
-    "order_log"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /orders"
-   ]
-  },
-  {
-   "page": "/hotel",
-   "needs": [
     "receivables"
    ],
    "level": "view",
@@ -325,17 +269,6 @@
   }
  ],
  "housekeeping": [
-  {
-   "page": "/hotel",
-   "needs": [
-    "pos",
-    "order_log"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /orders"
-   ]
-  },
   {
    "page": "/hotel",
    "needs": [
@@ -548,17 +481,6 @@
   {
    "page": "/hotel",
    "needs": [
-    "pos",
-    "order_log"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /orders"
-   ]
-  },
-  {
-   "page": "/hotel",
-   "needs": [
     "receivables"
    ],
    "level": "view",
@@ -613,17 +535,6 @@
   }
  ],
  "usd_rate": [
-  {
-   "page": "/hotel",
-   "needs": [
-    "pos",
-    "order_log"
-   ],
-   "level": "view",
-   "routes": [
-    "GET /orders"
-   ]
-  },
   {
    "page": "/hotel",
    "needs": [

@@ -7,6 +7,7 @@ import type { Response } from "express";
 import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
 import { authenticate, type AuthRequest } from "../middlewares/auth";
+import { once, claimRequest, sendPdfOnce } from "../lib/requestOnce";
 import { nepalDay, isDay, addDays } from "../lib/ledgerData";
 import { LedgerError } from "../lib/ledger";
 import { HotelError, uniqueViolation } from "../lib/hotel";
@@ -264,21 +265,19 @@ router.post("/hotel/device-settlements/:id/void", authenticate, async (req: Auth
   });
 });
 // the settlement voucher (SD-DS-): the original by anyone who records settlements, a reprint by the admin with a reason (Copy of Original (n))
-router.post("/hotel/device-settlements/:id/print", authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/hotel/device-settlements/:id/print", authenticate, once("print_device_settlement"), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const out = await txAs(async (tx) => {
+      await claimRequest(tx, req);
       const [d] = await rows(tx, sql`SELECT * FROM hotel_device_settlements WHERE id = ${Number(req.params.id)} FOR UPDATE`);
       if (!d) throw new HotelError(404, "Settlement not found.");
       if (!d.settlement_no) throw new HotelError(400, "This settlement was recorded before settlements were numbered: it has no voucher.");
-      const copyNo = await logPrint(tx, "device_settlement", d.id, roleOf(req), userOf(req), String(req.body?.reason ?? "").trim().slice(0, 300) || null);
+      const { copyNo, reason } = await logPrint(tx, req, "device_settlement", d.id, String(req.body?.reason ?? "").trim().slice(0, 300) || null);
       const cafe = await cafeTakings(tx, d.device, String(d.sales_day).slice(0, 10));
-      logActivity(req, { what: copyNo ? `Reprinted settlement voucher ${d.settlement_no} (copy ${copyNo}${req.body?.reason ? `: ${String(req.body.reason).trim().slice(0, 300)}` : ""})` : `Printed settlement voucher ${d.settlement_no}`, refType: "device_settlement", refId: d.id });
+      logActivity(req, { what: copyNo ? `Reprinted settlement voucher ${d.settlement_no} (copy ${copyNo}${reason ? `: ${reason}` : ""})` : `Printed settlement voucher ${d.settlement_no}`, refType: "device_settlement", refId: d.id });
       return { pdf: await deviceSettlementPdf(d, cafe, await sulimha(tx), copyNo, userOf(req)), name: String(d.settlement_no) };
     });
-    res.setHeader("Content-Disposition", `inline; filename="${out.name.replace(/[^A-Za-z0-9._-]+/g, "_")}.pdf"`);
-    res.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
-    res.setHeader("Cache-Control", "no-store");
-    res.type("application/pdf").send(out.pdf);
+    await sendPdfOnce(res, out.pdf, out.name);
   } catch (e: any) {
     if (e instanceof HotelError) { res.status(e.status).json({ error: e.message }); return; }
     if (uniqueViolation(e)) { res.status(409).json({ error: "Printed at the same moment by someone else. Try again." }); return; }

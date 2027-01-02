@@ -56,6 +56,8 @@ export const PG_FILES = [
   "sulimhaPurchaseCorrect",
   // sulimha-journal: the general journal, migration 084 on a real database, no credit note on a test invoice
   "sulimhaJournal",
+  // reprint-approval: migration 085, two prints on one approval at once, every step written as sulimhadesk_app
+  "reprintRequests",
 ].map(f => `src/__tests__/${f}.test.ts`);
 
 if (!process.env.TEST_PG_URL) {

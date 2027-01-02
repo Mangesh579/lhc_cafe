@@ -7,8 +7,8 @@ import { asc } from "drizzle-orm";
 import { nepalDay } from "./ledgerData";
 
 type Ex = any;
-export type ChoiceKey = "vat_retention_years" | "income_tax_retention_years" | "cv_cost_limit" | "vat_due_day" | "vat_due_months_after" | "vat_reminder_days" | "nonclaimable_vat" | "recorded_only_account";
-export type Choices = { vatRetentionYears: number; incomeTaxRetentionYears: number; cvCostLimit: number; vatDueDay: number; vatDueMonthsAfter: number; vatReminderDays: number; nonclaimableVat: "cost"; recordedOnlyAccount: RecordedOnlyAccount };
+export type ChoiceKey = "vat_retention_years" | "income_tax_retention_years" | "cv_cost_limit" | "vat_due_day" | "vat_due_months_after" | "vat_reminder_days" | "nonclaimable_vat" | "recorded_only_account" | "reprint_valid_hours" | "reprint_prints_allowed";
+export type Choices = { vatRetentionYears: number; incomeTaxRetentionYears: number; cvCostLimit: number; vatDueDay: number; vatDueMonthsAfter: number; vatReminderDays: number; nonclaimableVat: "cost"; recordedOnlyAccount: RecordedOnlyAccount; reprintValidHours: number; reprintPrintsAllowed: number };
 // Answer 8 (owner, 2026-12-22): where an old bill recorded only (stock already counted) is debited
 export type RecordedOnlyAccount = "5150" | "inventory";
 
@@ -25,6 +25,9 @@ export const CHOICES: Record<ChoiceKey, { field: keyof Choices; label: string; a
   recorded_only_account: { field: "recordedOnlyAccount", label: "An old bill recorded only (stock already counted) is debited to",
     answer: "Answer 8: 5150 Stock adjustment, so the stock count's gain for the same goods is cancelled and nothing is counted twice. Applies to bills entered from the day it changes.",
     values: ["5150", "inventory"], options: [{ value: "5150", label: "5150 Stock adjustment" }, { value: "inventory", label: "Inventory (1400 kitchen / 1410 drinks), as before" }], def: "5150" },
+  // 085: an approved reprint request (lib/reprints.ts); frozen on the approval, so a change applies to approvals made after it
+  reprint_valid_hours: { field: "reprintValidHours", label: "An approved reprint can be used for (hours)", answer: "Counted from the approval. Not from the accountant's answers.", min: 1, max: 168, def: "24" },
+  reprint_prints_allowed: { field: "reprintPrintsAllowed", label: "Reprints one approval allows", answer: "1 to 5 copies of that one bill. Not from the accountant's answers.", min: 1, max: 5, def: "1" },
 };
 export const KEYS = Object.keys(CHOICES) as ChoiceKey[];
 // shown next to the greyed other choice on the screen and in the refusal

@@ -44,6 +44,8 @@ const Events = lazyPage(() => import("@/pages/events"));
 const Settings = lazyPage(() => import("@/pages/settings"));
 const Help = lazyPage(() => import("@/pages/help"));
 const Tickets = lazyPage(() => import("@/pages/tickets"));
+import { ReprintsWaiting } from "@/components/ReprintsCard";
+const ReprintRequests = lazyPage(() => import("@/pages/reprint-requests"));
 const DataExport = lazyPage(() => import("@/pages/data-export"));
 
 const Users = lazyPage(() => import("@/pages/users"));
@@ -69,6 +71,7 @@ function AppLayout({ children }: { children: React.ReactNode }) {
           <Button aria-label="Open menu" variant="ghost" size="icon" onClick={() => setSidebarOpen(true)}>
             <Menu className="w-5 h-5" />
           </Button>
+          <ReprintsWaiting />
           <span className="text-xs text-muted-foreground hidden sm:inline">{SOFTWARE_NAME}</span>
           <span className="text-xs text-muted-foreground hidden sm:inline" aria-hidden="true">/</span>
           <h2 className="font-semibold text-sm">{location === "/help" ? "Help" : location === "/data-export" ? "Data export" : pageTitle(location)}</h2>
@@ -129,7 +132,7 @@ function Router() {
     return <AppLayout><Switch><Route path="/hotel" component={Hotel} /><Route path="/data-export" component={DataExport} /><Route path="/help" component={Help} /><Route><Redirect to="/hotel?tab=registers" /></Route></Switch></AppLayout>;
   }
   if (r === "reception" || r === "housekeeping") {
-    return <AppLayout><Switch>{r === "reception" && <Route path="/stays/:id" component={StayFolio} />}<Route path="/hotel" component={Hotel} /><Route path="/help" component={Help} /><Route path="/tickets" component={Tickets} /><Route><Redirect to="/hotel" /></Route></Switch></AppLayout>;
+    return <AppLayout><Switch>{r === "reception" && <Route path="/stays/:id" component={StayFolio} />}<Route path="/hotel" component={Hotel} /><Route path="/help" component={Help} /><Route path="/tickets" component={Tickets} /><Route path="/reprint-requests" component={ReprintRequests} /><Route><Redirect to="/hotel" /></Route></Switch></AppLayout>;
   }
 
   // Page access: a page the admin's grid does not open for this role says so instead of rendering (the API refuses it too)
@@ -176,6 +179,7 @@ function Router() {
         <Route path="/settings" component={Settings} />
         <Route path="/help" component={Help} />
         <Route path="/tickets" component={Tickets} />
+        <Route path="/reprint-requests" component={ReprintRequests} />
         <Route path="/data-export" component={DataExport} />
         <Route path="/staff" component={Staff} />
         <Route path="/" component={Dashboard} />

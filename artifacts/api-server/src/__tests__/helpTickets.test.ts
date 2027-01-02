@@ -122,7 +122,7 @@ describe("the board, the answer and the notifications", () => {
     const s = await api("admin", "GET", "/help-tickets/signal");
     expect(s.body.open).toBe(await n("help_tickets", "status = 'open'"));
     expect(s.body.lastOpenId).toBe((await q(`SELECT max(id) AS m FROM help_tickets`))[0].m);
-    expect((await api("staff", "GET", "/help-tickets/signal")).body).toEqual({ answered: 0, open: null, lastOpenId: null });
+    expect((await api("staff", "GET", "/help-tickets/signal")).body).toEqual({ answered: 0, open: null, lastOpenId: null, reprints: { last: 0, ready: 0, rejected: 0, waiting: null, lastAsked: null } }); // 085: reprints
     const b = await api("admin", "GET", "/help-tickets?status=open&role=reception");
     expect(b.status).toBe(200);
     expect(b.body.tickets.map((t: any) => t.askedBy)).toEqual(["desk"]);

@@ -112,6 +112,8 @@ const said: Record<string, string[]> = {
   "sulimha-purchase-correct": ["correct a sulimha bill", "sulimha purchase bill is wrong", "wrong VAT on a sulimha bill", "hotel supplier bill typed wrong", "सुलिम्हाको बिल सच्याउने"],
   "sulimha-journal": ["post a journal for sulimha", "monthly entry for paper invoices", "reverse a sulimha journal", "journal voucher in the hotel books", "सुलिम्हा जर्नल"],
   "users-disable-login": ["disable a login", "staff left the job", "block his login", "let him sign in again", "लगइन बन्द"],
+  "reprint-ask": ["ask for a reprint", "request a copy from the admin", "ask the admin to print again", "permission to reprint", "कपी माग्ने"],
+  "reprint-approve": ["approve a reprint", "someone asked to print a bill again", "allow the reprint", "reject a reprint request", "बिल छाप्न स्वीकृति"],
   "print-trouble": ["the bill will not print", "KOT did not come out", "printer not working", "nothing prints", "प्रिन्ट भएन"],
   "app-slow-offline": ["the app is slow", "no internet", "page will not load", "app stuck", "एप चलेन"],
   "ask-admin-read-answer": ["how do I ask the admin", "send a question to the admin", "where is my answer", "I do not know how to do this", "एडमिनलाई सोध्ने"],
@@ -183,7 +185,7 @@ describe("the task guides", () => {
   });
   it("state 4, Only the admin can do this: a task no permission key opens", () => {
     const g = (id: string) => guides().find(x => x.g.id === id)!.g;
-    for (const id of ["order-reprint", "cash-drawer-reopen", "order-cancel-paid-bill"]) {
+    for (const id of ["cash-drawer-reopen", "order-cancel-paid-bill"]) {
       expect(g(id).adminOnly, id).toBe(true);
       expect(guideState(g(id), canOf("admin"), open, "admin"), id).toBe("do");
       expect(guideState(g(id), canOf("accountant"), open, "accountant"), id).toBe("admin");
@@ -191,7 +193,10 @@ describe("the task guides", () => {
     }
     // the code lets a supervisor cancel today's paid bills too (order-log.tsx canCancel)
     expect(guideState(g("order-cancel-paid-bill"), canOf("supervisor"), open, "supervisor")).toBe("do");
-    expect(guideState(g("order-reprint"), canOf("supervisor"), open, "supervisor")).toBe("admin");
+    // reprint-approval: the admin reprints, everyone else sends a request
+    expect(guideState(g("order-reprint"), canOf("admin"), open, "admin")).toBe("do");
+    expect(guideState(g("order-reprint"), canOf("supervisor"), open, "supervisor")).toBe("approval");
+    expect(guideState(g("reprint-approve"), canOf("supervisor"), open, "supervisor")).toBe("needs");
   });
   it("the admin or the accountant: guides the code also lets the accountant do say so", () => {
     const g = (id: string) => guides().find(x => x.g.id === id)!.g;
