@@ -17,6 +17,23 @@ export const orderPaymentsTable = pgTable("order_payments", {
   byPaidAt: index("order_payments_paid_at_idx").on(t.paidAt),
 }));
 
+// Migration 086: a payment's method corrected after the payment (Order Log), the amount never. Insert-only for the app role.
+export const paymentMethodChangesTable = pgTable("payment_method_changes", {
+  id: serial("id").primaryKey(),
+  orderId: integer("order_id").notNull(),
+  paymentId: integer("payment_id").notNull(), // order_payments.id; a bill from before that table gets its row with the change
+  oldMethod: text("old_method").notNull(),
+  newMethod: text("new_method").notNull(),
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  reason: text("reason").notNull(),
+  requestId: text("request_id"),
+  changedBy: text("changed_by").notNull(),
+  changedAt: timestamp("changed_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  byOrder: index("payment_method_changes_order_idx").on(t.orderId),
+  byChangedAt: index("payment_method_changes_changed_idx").on(t.changedAt),
+}));
+
 // G1 (migration 049): a card or QR part of a bill refunded on the machine (nets that machine's settlement of the refund
 // day) or by bank transfer from LHC's bank. Insert-only. Cash parts stay with D1 (cash_movements).
 export const cardRefundsTable = pgTable("card_refunds", {

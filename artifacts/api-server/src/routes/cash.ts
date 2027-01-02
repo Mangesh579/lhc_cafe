@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { lastMethodChange, lockMethodChanges, METHOD_CHANGED_MSG } from "../lib/paymentMethodChange";
 import type { Response } from "express";
 import { logActivity, rs, bsDay } from "../lib/activity";
 import { db, cashDaysTable, cashMovementsTable, expensesTable, expenseChangesTable, auditLogTable } from "@workspace/db";
@@ -240,14 +241,21 @@ router.post("/cash/close", authenticate, async (req: AuthRequest, res: Response)
   if (!day) return;
   const counted = num(req.body?.counted);
   if (isNaN(counted) || counted < 0) { res.status(400).json({ error: "Enter the cash you counted." }); return; }
+  const methodMark = await lastMethodChange(db); // 086: a payment method changed while the cash is added up asks for a reload
   const data = await computeDay(day);
   const diff = round2(counted - data.expected);
   const note = clean(req.body?.note, 300);
   if (Math.abs(diff) >= 0.005 && !note) { res.status(400).json({ error: "The count differs from the expected cash. Add a note explaining it." }); return; }
-  await db.update(cashDaysTable).set({
-    status: "closed", expectedClosing: String(data.expected), countedClosing: String(round2(counted)), difference: String(diff),
-    note, closedBy: req.user?.username ?? "user", closedAt: new Date(),
-  }).where(eq(cashDaysTable.day, day));
+  const closed = await db.transaction(async (tx) => {
+    await lockMethodChanges(tx);
+    if (await lastMethodChange(tx) !== methodMark) return false;
+    await tx.update(cashDaysTable).set({
+      status: "closed", expectedClosing: String(data.expected), countedClosing: String(round2(counted)), difference: String(diff),
+      note, closedBy: req.user?.username ?? "user", closedAt: new Date(),
+    }).where(eq(cashDaysTable.day, day));
+    return true;
+  });
+  if (!closed) { res.status(409).json({ error: METHOD_CHANGED_MSG }); return; }
   logActivity(req, { what: `Closed the cash drawer of ${bsDay(day)}: counted ${rs(counted)}, expected ${rs(data.expected)}${Math.abs(diff) >= 0.005 ? `, ${diff > 0 ? "over" : "short"} by ${rs(Math.abs(diff))} (${note})` : ""}`, refType: "cash_day", refId: day });
   res.json({ expected: data.expected, counted: round2(counted), difference: diff });
 });

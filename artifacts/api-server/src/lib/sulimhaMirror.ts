@@ -15,6 +15,7 @@ import { sql } from "drizzle-orm";
 import { LHC, SULIMHA } from "./books";
 import { postEntry, LedgerError } from "./ledger";
 import { lockStatusOf } from "./periodLock";
+import { methodWhen } from "./paymentMethodChange";
 
 type Ex = any;
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -57,7 +58,7 @@ export async function lhcSplitAt(ex: Ex, day: string): Promise<{ s2400: number; 
 // LHC entries dated from the start to a day that touch Sulimha's balance and have no Sulimha entry linked to them yet
 async function unlinked(ex: Ex, start: string, day: string) {
   const sul = await sulimhaCustomerId(ex);
-  return rows(ex, sql`SELECT e.id, e.entry_no, e.entry_date::text AS entry_date, e.kind, e.narration, COALESCE(r.source_type, e.source_type) AS src_type, COALESCE(r.source_id, e.source_id) AS src_id
+  return rows(ex, sql`SELECT e.id, e.entry_no, e.entry_date::text AS entry_date, e.kind, e.narration, COALESCE(r.id, e.id) AS made_by_id, COALESCE(r.source_type, e.source_type) AS src_type, COALESCE(r.source_id, e.source_id) AS src_id
     FROM journal_entries e LEFT JOIN journal_entries r ON r.id = e.reverses_entry_id AND r.book = ${LHC}
     WHERE e.book = ${LHC} AND e.entry_date BETWEEN ${start} AND ${day}
       AND EXISTS (SELECT 1 FROM journal_lines l WHERE l.entry_id = e.id AND ((l.account_code = '1300' AND l.customer_id = ${sul ?? -1}) OR l.account_code = '1280')) -- book: the entry's own lines (e is LHC's)
@@ -95,7 +96,9 @@ async function mirrorOf(ex: Ex, e: any, sul: number | null): Promise<{ lines: Li
       voucherType = "SPV";
     } else if (type === "order" || type === "receipt") {
       const pays = type === "order"
-        ? await rows(ex, sql`SELECT mode, amount FROM order_payments WHERE order_id = ${id} AND mode IN ('card_sulimha_nabil', 'card_sulimha_hbl')`)
+        // 086: the machines as they were when the entry (or the entry it reverses) was made: a method changed later is not its
+        ? await rows(ex, sql`SELECT mode, amount FROM (SELECT ${methodWhen(sql`(SELECT x.created_at FROM journal_entries x WHERE x.id = ${e.made_by_id} AND x.book = 'lhc')`)} AS mode, p.amount, p.id FROM order_payments p WHERE p.order_id = ${id}) t
+            WHERE mode IN ('card_sulimha_nabil', 'card_sulimha_hbl') ORDER BY id`) // book: by the entry's own id
         : await rows(ex, sql`SELECT mode, amount FROM customer_receipts WHERE id = ${id} AND mode IN ('card_sulimha_nabil', 'card_sulimha_hbl')`);
       const total = pays.reduce((t, p) => t + num(p.amount), 0);
       if (!total) return { why: "café takings on Sulimha's machines whose machine is not known" };

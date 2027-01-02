@@ -1394,6 +1394,16 @@
   "housekeeping",
   "ird"
  ],
+ "GET /orders/:id/payment-method": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
  "GET /orders/:id/vat-preview": [
   "reception",
   "housekeeping",
@@ -1852,6 +1862,15 @@
   "ird"
  ],
  "GET /reports/parties": [
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "GET /reports/payment-method-changes": [
   "supervisor",
   "staff",
   "head_chef",
@@ -4319,6 +4338,16 @@
   "ird"
  ],
  "POST /orders/:id/kots/:kot/cancel": [
+  "accountant",
+  "supervisor",
+  "staff",
+  "head_chef",
+  "head_barista",
+  "reception",
+  "housekeeping",
+  "ird"
+ ],
+ "POST /orders/:id/payment-method": [
   "accountant",
   "supervisor",
   "staff",

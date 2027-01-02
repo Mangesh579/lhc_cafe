@@ -58,6 +58,8 @@ export const PG_FILES = [
   "sulimhaJournal",
   // reprint-approval: migration 085, two prints on one approval at once, every step written as sulimhadesk_app
   "reprintRequests",
+  // change-payment-method: migration 086, a change racing another, a settlement, a drawer close and a refund; the two ledgers after it
+  "paymentMethodChange", "paymentMethodLedger",
 ].map(f => `src/__tests__/${f}.test.ts`);
 
 if (!process.env.TEST_PG_URL) {

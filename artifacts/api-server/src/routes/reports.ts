@@ -259,6 +259,8 @@ router.get("/reports/hotel-commissions", authenticate, async (req: AuthRequest, 
 router.get("/reports/hotel-deposits", authenticate, async (_req: AuthRequest, res: Response): Promise<void> => { res.json(await (await import("../lib/reports/hotelRegisters")).hotelDepositsHeld()); });
 // item-discounts: every discount given, by person and by reason, and item sales with gross, discount and net (?from=&to=)
 router.get("/reports/discounts", authenticate, irdRoute(async r => (await import("../lib/reports/discounts")).discountsReport(r.from, r.to)));
+// migration 086: every payment method corrected after the payment (?from=&to=, the day of the correction)
+router.get("/reports/payment-method-changes", authenticate, irdRoute(async r => (await import("../lib/reports/paymentMethodChanges")).paymentMethodChangesReport(r.from, r.to)));
 router.get("/reports/audit-trail", authenticate, irdRoute((r, req) => auditTrail(r.from, r.to, { user: req.query.user ? String(req.query.user).slice(0, 40) : undefined })));
 
 export default router;

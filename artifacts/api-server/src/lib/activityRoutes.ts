@@ -5,6 +5,7 @@ export const NO_LOG: Record<string, string> = {
   "POST /auth/login": AUDITED,
   "POST /auth/logout": "nothing is stored: the token is dropped by the browser",
   "POST /help-tickets/seen": "only marks that the asker opened their own answers (help-tickets); no work is changed",
+  "GET /orders/:id/payment-method": "only reads what the Change payment method popup shows; the change itself (POST) writes its line",
   "POST /auth/change-password": AUDITED,
   "POST /auth/users": AUDITED,
   "PATCH /auth/users/:id": AUDITED,

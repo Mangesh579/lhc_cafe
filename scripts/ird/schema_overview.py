@@ -23,6 +23,7 @@ PURPOSE = {
  # sales
  "orders": "Bills: table, status, totals, discount, VAT, invoice and tax-invoice numbers, paid date", "order_items": "Items on a bill with price and quantity; from 079 each paid line keeps its item discount, its share of the bill discount and its net",
  "order_discounts": "Every discount on a bill (079, insert-only for the app role): the item or the whole bill, Rs or %, the rupees, the reason, who and when; taken back by a reversing row", "order_payments": "Payment parts of a bill by mode (cash, QR, card machine, credit)",
+ "payment_method_changes": "Every correction of how a paid bill was paid (086, insert-only for the app role): the payment, the old and the new method, the amount (never changed), the reason, who, when, the request number",
  "order_corrections": "Item removals and corrections on bills, with reason and user", "order_kot_cancellations": "Kitchen ticket cancellations, with reason and user", "order_requests": "Orders placed by guests from the table QR page, before staff accept",
  "bill_print_logs": "Every bill print and reprint (insert-only): copy number, reason, user", "cafe_tables": "Café tables and hotel rooms kept as tables, with QR codes", "table_sessions": "QR table sessions (a guest's phone at a table)",
  "table_requests": "Guest requests from a table (call waiter, bill)", "qr_session_customers": "Loyalty members signed in on a QR session", "cash_days": "Cash drawer days: opening, expected and counted cash",

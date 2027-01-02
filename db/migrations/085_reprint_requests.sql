@@ -14,7 +14,7 @@
 --
 -- Run (after a backup, BEFORE ./deploy.sh: the new API reads the table; the old API keeps working after it):
 --   sudo -u postgres psql cafenexus -X -v ON_ERROR_STOP=1 < /mnt/e/lhc_cafe/db/migrations/085_reprint_requests.sql
---   sudo -u postgres psql cafenexus -X -v ON_ERROR_STOP=1 < /mnt/e/lhc_cafe/db/roles/app_role.sql   -- the file changed: 31 protected tables
+--   sudo -u postgres psql cafenexus -X -v ON_ERROR_STOP=1 < /mnt/e/lhc_cafe/db/roles/app_role.sql   -- the file changed: 32 protected tables (it lists 086's table too; run it once, after 086)
 -- Needs 056, 057, 062 and 080; stops with a clear error without them. Idempotent: a second run changes nothing.
 -- Proof (read-only). Expected: 0; then the 2 triggers; then reprint_prints_allowed 1 and reprint_valid_hours 24; then t|t|f|f:
 --   SELECT count(*) FROM reprint_requests;

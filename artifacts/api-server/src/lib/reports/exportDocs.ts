@@ -843,6 +843,18 @@ async function discountsDoc(q: Record<string, any>): Promise<ReportDoc> {
     ] };
 }
 
+// migration 086: the Payment method changes report (the same function as the screen)
+async function paymentMethodChangesDoc(q: Record<string, any>): Promise<ReportDoc> {
+  const { paymentMethodChangesReport } = await import("./paymentMethodChanges");
+  const range = irdRange(q);
+  const r = await paymentMethodChangesReport(range.from, range.to);
+  const rows: XRow[] = r.changes.map(c => ({ cells: { date: c.dayBs, ad: c.day, time: c.time, bill: c.bill, billDay: c.billDayBs, from: c.from, to: c.to, amount: c.amount, reason: nameCell(c.reason, "reason", c.id), by: c.by } }));
+  return { ...irdBase("Payment method changes", "PaymentMethodChanges", r, rows.length + 2), postedText: "Every correction as recorded (not the ledger)", signature: false,
+    extraLines: ["Only the way a bill was paid was corrected. No amount, tax or customer balance changed."],
+    sections: [{ title: "Payment method changes", rows, columns: [DATE_COL, { key: "time", label: "Time", type: "text", width: 7 }, { key: "bill", label: "Bill", type: "text", width: 18 }, { key: "billDay", label: "Bill's day", type: "text", width: 14 },
+      { key: "from", label: "From", type: "text", width: 22 }, { key: "to", label: "To", type: "text", width: 22 }, { key: "amount", label: "Rs", type: "money" }, { key: "reason", label: "Reason", type: "text", width: 26 }, { key: "by", label: "By", type: "text", width: 12 }] }] };
+}
+
 export const EXPORTS: Record<string, (q: Record<string, any>) => Promise<ReportDoc>> = {
   "sulimha-purchase-register": sulimhaPurchaseRegisterDoc, "sulimha-vat-return": sulimhaVatReturnDoc, "sulimha-vat-filings": sulimhaVatFilingsDoc,
   "sulimha-trial-balance": sulimhaTrialBalanceDoc, "sulimha-audit-trail": sulimhaAuditTrailDoc, "sulimha-profit-loss": q => sulimhaStatementDocs(q, "pl"), "sulimha-balance-sheet": q => sulimhaStatementDocs(q, "bs"),
@@ -852,7 +864,7 @@ export const EXPORTS: Record<string, (q: Record<string, any>) => Promise<ReportD
   "payroll-register": payrollRegisterDoc, "salary-tds": salaryTdsDoc, ssf: ssfDoc,
   "fees-due": feesDueDoc, "fees-collected": feesCollectedDoc, "batch-fees": batchFeesDoc,
   "tds-payable": tdsPayableDoc,
-  discounts: discountsDoc,
+  discounts: discountsDoc, "payment-method-changes": paymentMethodChangesDoc,
   "advance-course-fees": advanceFeesDoc,
   "vat-return": vatReturnDoc,
   "tds-receivable": tdsReceivableDoc,

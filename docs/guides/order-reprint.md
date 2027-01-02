@@ -36,3 +36,4 @@ To print a KOT again (anyone on Active Orders):
 - **"Could not reprint"** The reprint was not logged, so nothing printed. Try again; if it repeats, ask admin.
 - **You want to see who reprinted what.** The admin presses the **Print Log** button at the top of the Order Log.
 - **The printer printed nothing.** See the guide on a bill or KOT that will not print.
+- **The payment method was corrected after the bill was printed.** The new copy of a PAN bill shows the method as it is now and "Payment method corrected on" with the date (guide: Change a payment method).

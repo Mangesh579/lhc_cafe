@@ -264,10 +264,10 @@
   },
   {
    "part": "Part 1",
-   "text": "The database itself refuses UPDATE and DELETE on these records, the journal, the audit log and the print logs (27 tables in all, listed in Part 2.3), keeps the old row of every change on 29 tables with the user and the time, and refuses TRUNCATE on 32 tables.",
+   "text": "The database itself refuses UPDATE and DELETE on these records, the journal, the audit log and the print logs (27 tables in all, listed in Part 2.3), keeps the old row of every change on 30 tables with the user and the time, and refuses TRUNCATE on 33 tables.",
    "sources": [
     "doc:docs/ird/schema-overview.md > Database protection",
-    "test:ledgerHistory.test.ts > 29 tables with history, 32 guards",
+    "test:ledgerHistory.test.ts > 30 tables with history, 33 guards",
     "test:rowHistory.test.ts > every tracked table: an update keeps the old and the new row"
    ]
   },
@@ -425,10 +425,10 @@
   },
   {
    "part": "Part 2",
-   "text": "165 tables, generated from a database built from the code with all migrations 001 to 085.",
+   "text": "166 tables, generated from a database built from the code with all migrations 001 to 086.",
    "sources": [
-    "doc:docs/ird/schema-overview.md > (all migrations to 085)",
-    "doc:docs/ird/schema-overview.md > 165 tables."
+    "doc:docs/ird/schema-overview.md > (all migrations to 086)",
+    "doc:docs/ird/schema-overview.md > 166 tables."
    ]
   },
   {
@@ -457,7 +457,7 @@
   },
   {
    "part": "Part 2",
-   "text": "History of every change: an UPDATE or DELETE on any of these 29 tables writes the old row (and the new one) to row_history, with the time and the user of the change: account_change_requests, accounts, fx_rates, hotel_cash_counts, hotel_channel_room_map, hotel_channels, hotel_charge_items, hotel_commissions, hotel_device_settlements, hotel_payments, hotel_platform_settlements, hotel_rates, hotel_reservations, hotel_room_blocks, hotel_room_nights, hotel_room_types, hotel_rooms, hotel_seasons, hotel_service_requests, hotel_settings, ledger_settings, opening_balance_lines, order_discounts, purchase_bill_corrections, sulimha_paper_invoices, sulimha_purchase_bills, sulimha_purchase_lines, sulimha_vat_checklist, sulimha_vat_filings. Nothing is refused by it, and row_history itself cannot be changed.",
+   "text": "History of every change: an UPDATE or DELETE on any of these 30 tables writes the old row (and the new one) to row_history, with the time and the user of the change: account_change_requests, accounts, fx_rates, hotel_cash_counts, hotel_channel_room_map, hotel_channels, hotel_charge_items, hotel_commissions, hotel_device_settlements, hotel_payments, hotel_platform_settlements, hotel_rates, hotel_reservations, hotel_room_blocks, hotel_room_nights, hotel_room_types, hotel_rooms, hotel_seasons, hotel_service_requests, hotel_settings, ledger_settings, opening_balance_lines, order_discounts, payment_method_changes, purchase_bill_corrections, sulimha_paper_invoices, sulimha_purchase_bills, sulimha_purchase_lines, sulimha_vat_checklist, sulimha_vat_filings. Nothing is refused by it, and row_history itself cannot be changed.",
    "sources": [
     "mig:056_row_history.sql",
     "mig:059_ledger_history.sql",
@@ -467,7 +467,7 @@
   },
   {
    "part": "Part 2",
-   "text": "TRUNCATE (emptying a table at once) is refused by a trigger, for every user, on 32 tables: the documents, the payments, the journal, the audit and print logs, the number series, row_history and the ledger masters.",
+   "text": "TRUNCATE (emptying a table at once) is refused by a trigger, for every user, on 33 tables: the documents, the payments, the journal, the audit and print logs, the number series, row_history and the ledger masters.",
    "sources": [
     "mig:057_truncate_guard.sql",
     "mig:059_ledger_history.sql",
@@ -480,7 +480,7 @@
    "text": "8 more tables carry the same guards but are not tax records (who may do what in the app, how it was used, the accountant's dated choices, questions staff ask the admin, questions for the accountant, and requests to reprint a bill), so these counts leave them out; Appendix A shows their guards: access_bundle_actions, accountant_questions, accounting_choices, activity_log, help_ticket_events, help_tickets, reprint_requests, roles.",
    "sources": [
     "doc:docs/ird/non-tax-tables.json > not tax records",
-    "test:ledgerHistory.test.ts > 29 tables with history, 32 guards"
+    "test:ledgerHistory.test.ts > 30 tables with history, 33 guards"
    ]
   },
   {
@@ -1078,9 +1078,9 @@
   "HAVE": 15
  },
  "rows": 45,
- "tables": 165,
- "migration": "085",
- "history": 29,
- "truncate": 32,
+ "tables": 166,
+ "migration": "086",
+ "history": 30,
+ "truncate": 33,
  "guarded": 27
 }

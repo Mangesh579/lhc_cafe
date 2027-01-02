@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PaidBillCancel } from "@/components/PaidBillCancel";
+import { PaymentMethodLines } from "@/components/PaymentMethodChange";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -1047,7 +1048,7 @@ export default function OrderLog() {
                     ))}
                   </div>
                 )}
-                {!(order as any).isNc && <p className="text-xs text-muted-foreground">{paymentSummary(order as any)}</p>}
+                <PaymentMethodLines order={order} onDone={() => refetchOrders()} />
                 {(order as any).creditAmount > 0 && order.paymentStatus === "paid" && (
                   <p className={`text-xs font-medium ${(order as any).creditOutstanding > 0 ? "text-amber-700" : "text-green-700"}`}>
                     Credit invoice{(order as any).invoiceNumber ? ` ${(order as any).invoiceNumber}` : ""}: {rs((order as any).creditAmount)} on credit
@@ -1189,6 +1190,7 @@ export default function OrderLog() {
                                 ))}
                               </div>
                             )}
+                            <PaymentMethodLines order={order} onDone={() => refetchOrders()} />
                           </div>
                         </td>
                       </tr>
