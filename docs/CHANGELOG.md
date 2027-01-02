@@ -5041,3 +5041,14 @@ Owner, 2026-12-07: "less congested". Same content, numbering, COPY labelling, VA
 - docs/server/release-2.md: the one server runbook, with the expected output of every step. Its SQL was run as written on two copies at 079 (the 14 Dec server backup brought to 079, and the demo).
 - Runs: both typechecks, the API build and the web build (once) rc=0. 080 to 084 twice on both copies: the second run changed no schema and no row. Full API suite once on PGlite: 1,834 passed, 9 skipped, 0 failed. Then pnpm test:pg once (TEST_PG_APP=1, PostgreSQL 18.4 on port 5600): 870 passed, 1 skipped, 0 failed (64 files). Page audit (18 pages, admin and accountant, 2 sizes, light and dark): nothing sideways, under 40 px, unnamed or of low contrast; two 12 px notes on the Owner page, as before. Popup check: 176 popups in each theme, none failing. The VAT dry run passed on the migrated demo copy, with the API connected as sulimhadesk_app.
 - Open: a rollback of the API is not safe once a VAT filing has been voided or corrected, or a Sulimha purchase bill corrected (the runbook has the check).
+
+## 2026-12-29: the owner's word on migrations 077, 078 and 079 (docs only)
+- Migrations 077_help_tickets.sql (help tickets), 078_user_disable.sql (user disable) and 079_item_discounts.sql (item discounts) have been run on production and on the demo: the owner's word, 2026-12-29 (079 was already recorded on 2026-12-28). No proof numbers were given for 077 and 078 on their own.
+- Files: docs/HANDOFF.md (077 and 078 moved out of "Not yet applied on the server"; user-disable's line also said "not merged", and it is in main), CLAUDE.md (the list of migrations run, and the user-disable line). Earlier entries here that say "not run on the server" keep their wording: they were true on their day.
+- No code, no migration, no SQL; nothing run on the server by Claude. No tests run (docs only).
+
+## 2027-01-02: release-2 takes main at b5f28f5 (branch release-2; docs only)
+- From main: one commit, b5f28f5, the owner's word that migrations 077, 078 and 079 are run on production and on the demo (CLAUDE.md, docs/CHANGELOG.md, docs/HANDOFF.md). No code, no migration.
+- Conflicts: docs/CHANGELOG.md (both sides' entries kept) and docs/HANDOFF.md (release-2's lines for 080 to 084 kept under "Not yet applied on the server"; 077 and 078 moved out of it, as main did).
+- docs/server/release-2.md checked, not changed: its step 1 already expects 077 to 079 in place and 162 tables; db/ is the same as before the merge, so its counts stand (81|22|59|7, 30 protected tables, 29|32, 164 tables). 080 to 084 are still not run on the server.
+- Runs: both typechecks and the web build rc=0; accountantQuestions (it reads HANDOFF.md), appRoleList and ledgerHistory on PGlite: 26 passed. The full API suite and pnpm test:pg were not run: main brought no API code.
